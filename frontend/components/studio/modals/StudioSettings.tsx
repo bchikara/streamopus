@@ -8,7 +8,9 @@ import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings } from '@/types/recording';
-import { cameraLimits, micLine, micReport, qualityFits, qualityLabel, type VideoQuality } from '@/lib/media/capabilities';
+import { cameraLimits, micLine, micReport, type VideoQuality } from '@/lib/media/capabilities';
+import { useRecordingBudget } from '@/hooks/useRecordingBudget';
+import { asFrameRate, type FrameRate } from '@/lib/recording/qualityBudget';
 
 /**
  * Studio settings: your camera and mic, and how your recording is saved.
@@ -22,6 +24,11 @@ import { cameraLimits, micLine, micReport, qualityFits, qualityLabel, type Video
  * Browsers record audio as Opus, which tops out at 510 kbps. "Lossless"
  * also records each mic as 48 kHz WAV next to it (lib/recording/PcmRecorder),
  * the way Riverside and Zencastr offer WAV for heavy editing.
+ * Frame rate: 60 fps opens only on a camera that reports 50 fps or more
+ * (Riverside and OBS show the same choice); the call itself stays at 30.
+ * Under the choices, the size it makes ("about 450 MB per 10 minutes", the
+ * way Riverside and Descript put it) and a calm line when this browser's
+ * storage or last measured upload would not keep up.
  */
 
 type Video = RecordingQualitySettings['videoQuality'];
@@ -32,6 +39,10 @@ const VIDEO: ReadonlyArray<{ value: Video; label: string; note: string }> = [
   { value: '1080p', label: '1080p', note: 'Best for most shows' },
   { value: '720p', label: '720p', note: 'Smaller files, slower computers' },
   { value: '480p', label: '480p', note: 'Weak computers only' },
+];
+const FPS: ReadonlyArray<{ value: '30' | '60'; label: string; note: string }> = [
+  { value: '30', label: '30 fps', note: 'Talk shows, lighter files' },
+  { value: '60', label: '60 fps', note: 'Smooth motion, games, demos' },
 ];
 const AUDIO: ReadonlyArray<{ value: Audio; label: string; note: string }> = [
   { value: 'wav', label: 'Lossless', note: 'Adds a WAV copy, ~350 MB an hour' },
@@ -131,17 +142,30 @@ function RecordingChoices({ lock, busy, limits, actual, mic, audioOnly, run }: {
 }) {
   const { qualitySettings, updateQualitySettings } = useRecording();
   const { setCaptureQuality } = useResilientStudio();
+  const fps = asFrameRate(qualitySettings.frameRate);
+  const { caps, offQuality, offFps, budget } = useRecordingBudget({ quality: qualitySettings.videoQuality as VideoQuality, fps, audioQuality: qualitySettings.audioQuality, limits });
+  const pickFps = (v: FrameRate) => { updateQualitySettings({ frameRate: v }); void run(() => setCaptureQuality(qualitySettings.videoQuality, v)); };
+  // A saved 60 fps the plan no longer includes falls back to 30 instead of recording what the plan does not cover.
+  const planDrops60 = fps === 60 && Boolean(caps?.enforced) && caps!.maxFps < 60;
+  useEffect(() => { if (planDrops60 && !lock) updateQualitySettings({ frameRate: 30 }); }, [planDrops60, lock, updateQualitySettings]);
   return (
     <>
       {audioOnly && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">This session records audio only. The video choice sets what others see, not what is saved.</p>}
       <Choice name="Video" options={VIDEO} value={qualitySettings.videoQuality} disabled={lock}
-        off={(v) => (qualityFits(v as VideoQuality, limits) ? null : `This camera tops out at ${qualityLabel(limits!.top)}`)}
+        off={(v) => offQuality(v as VideoQuality)}
         onChange={(v) => { updateQualitySettings({ videoQuality: v }); void run(() => setCaptureQuality(v)); }} />
       {actual?.width && actual.height ? (
         <p className="-mt-3 text-[13px] text-[#4A4E55]">
           {busy ? 'Reopening your camera…' : `Your camera is giving ${actual.width}×${actual.height}${actual.frameRate ? ` at ${Math.round(actual.frameRate)} fps` : ''}.${audioOnly ? '' : ' Recordings are saved at this size.'}`}
         </p>
       ) : null}
+      {!audioOnly && <Choice name="Frame rate" options={FPS} value={String(fps) as '30' | '60'} disabled={lock} off={(v) => offFps(asFrameRate(Number(v)))} onChange={(v) => pickFps(asFrameRate(Number(v)))} />}
+      {!audioOnly && (
+        <div className="-mt-3 space-y-1 text-[13px] text-[#4A4E55]">
+          <p>Your recording at this setting: {budget.perTen}.</p>
+          {budget.warnings.map((w) => <p key={w} role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-black">{w}</p>)}
+        </div>
+      )}
       <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />
       {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} This browser records it as {audioCodec()}{qualitySettings.audioQuality === 'wav' ? ', plus an uncompressed 48 kHz WAV of every mic for editing' : ''}.</p>}
     </>

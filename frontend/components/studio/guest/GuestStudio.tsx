@@ -41,6 +41,8 @@ import { GuestPrompter } from '@/components/studio/prompter/GuestPrompter';
 import { useInteract } from '@/components/studio/interact/useInteract';
 import { InteractPanel } from '@/components/studio/interact/InteractPanel';
 import { needsMe } from '@/lib/studio/interact';
+import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
+import { RehearsalBar } from '@/components/studio/attendee/Rehearsal';
 
 /**
  * The guest's studio (desktop and tablet first, still usable on a phone).
@@ -111,6 +113,8 @@ type Room = ReturnType<typeof useGuestRoom>;
 
 function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Session }) {
   const r = useGuestRoom(sessionId, s);
+  const attendee = useAttendee({ socket: s.socket, sessionId });
+  useHandSync({ socket: s.socket, sessionId, me: r.myId, up: s.hasRaisedHand, toggle: s.toggleRaiseHand, notify: (m) => s.showToast('info', m, 5000) });
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio session={s} />
@@ -118,6 +122,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
       {/* Same 3-2-1 as the host's, at the same moment; guests cannot cancel it. */}
       <RecordCountdown />
       <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} durationMs={s.recordingDuration} place={r.backstage.place} />
+      <RehearsalBar rehearsal={attendee.rehearsal} role="guest" />
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <GuestStage session={s} room={r} sessionId={sessionId} />
         <GuestPanels session={s} room={r} sessionId={sessionId} />

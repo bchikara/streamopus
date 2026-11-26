@@ -6,6 +6,8 @@ import { logger } from '@/lib/logger';
 import { assetUrl } from '@/lib/stage/assets';
 import { MEDIA_TRACK_NAME, isMediaTrackName, type MediaPlayback } from '@/lib/stage/playback';
 import { useClipSync } from '@/components/stage/SyncedMedia';
+import { VoiceSidechain, followGain } from '@/lib/audio/voiceSidechain';
+import { roomVoices } from '@/lib/audio/roomVoices';
 
 /**
  * How the people in the studio hear a clip. The host's browser plays the
@@ -17,7 +19,7 @@ import { useClipSync } from '@/components/stage/SyncedMedia';
  * Everyone else just plays that track.
  */
 
-interface Graph { ctx: AudioContext; gain: GainNode; pub: LocalTrackPublication | null; track: MediaStreamTrack }
+interface Graph { ctx: AudioContext; gain: GainNode; duck: GainNode; pub: LocalTrackPublication | null; track: MediaStreamTrack }
 
 /** The host's player for the loaded clip, read with CORS from the session's file route so Web Audio may take its sound. */
 function usePlayer(sessionId: string, itemId: string | null): HTMLAudioElement | null {
@@ -38,15 +40,18 @@ async function buildGraph(room: Room, el: HTMLAudioElement): Promise<Graph> {
   const ctx = new AudioContext();
   const source = ctx.createMediaElementSource(el);
   const gain = ctx.createGain();
+  // "Duck under voices": lowered here, so the room hears it ducked; the stream page ducks its own copy the same way (programDuck.ts).
+  const duck = ctx.createGain();
   const out = ctx.createMediaStreamDestination();
   source.connect(gain);
-  gain.connect(out);
+  gain.connect(duck);
+  duck.connect(out);
   // The host hears it too, at the same level as the room.
-  gain.connect(ctx.destination);
+  duck.connect(ctx.destination);
   await ctx.resume().catch(() => undefined);
   const track = out.stream.getAudioTracks()[0];
   const pub = await room.localParticipant.publishTrack(track, { name: MEDIA_TRACK_NAME, source: Track.Source.Unknown, dtx: false, audioPreset: AudioPresets.music, stopMicTrackOnMute: false });
-  return { ctx, gain, pub, track };
+  return { ctx, gain, duck, pub, track };
 }
 
 async function releaseGraph(room: Room | null, g: Graph): Promise<void> {
@@ -75,16 +80,27 @@ export function useClipPublisher({ sessionId, getRoom, media, offset, enabled }:
 
   const volume = media?.volume ?? 1;
   useEffect(() => { if (graph) graph.gain.gain.value = Math.min(1, Math.max(0, volume)); }, [graph, volume]);
+  const duck = Boolean(media?.duck);
+  useEffect(() => {
+    if (!graph) return;
+    if (!duck) { followGain(graph.duck, 1); return; }
+    const chain = new VoiceSidechain(graph.ctx, () => roomVoices(getRoom()), (g) => followGain(graph.duck, g));
+    chain.start();
+    return () => chain.stop();
+  }, [graph, duck, getRoom]);
 }
 
-/** Everyone but the host: plays the clip's room track while there is one. */
-export function useClipReceiver({ getRoom, enabled }: { getRoom: () => Room | null; enabled: boolean }): void {
+/**
+ * Everyone but the host: plays the clip's room track (and any soundboard track) while there is one.
+ * `only`: just that track name; the host takes only a producer's soundboard (`media:board`) this way.
+ */
+export function useClipReceiver({ getRoom, enabled, only }: { getRoom: () => Room | null; enabled: boolean; only?: string }): void {
   useEffect(() => {
     const room = getRoom();
     if (!room || !enabled) return;
     const playing = new Map<string, HTMLMediaElement>();
     const start = (track: RemoteTrack, pub: RemoteTrackPublication) => {
-      if (!isMediaTrackName(pub.trackName) || track.kind !== Track.Kind.Audio || playing.has(pub.trackSid)) return;
+      if (!isMediaTrackName(pub.trackName) || (only && pub.trackName !== only) || track.kind !== Track.Kind.Audio || playing.has(pub.trackSid)) return;
       const el = track.attach();
       el.dataset.clip = 'room';
       // In the document (hidden), like the room's other audio: Safari is more reliable with attached elements, and it can be found.
@@ -108,5 +124,5 @@ export function useClipReceiver({ getRoom, enabled }: { getRoom: () => Room | nu
       playing.forEach((el) => { el.pause(); el.remove(); });
       playing.clear();
     };
-  }, [getRoom, enabled]);
+  }, [getRoom, enabled, only]);
 }

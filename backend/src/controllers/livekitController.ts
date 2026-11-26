@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { notifyWebinarLive } from '../services/webinarReminders';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
 import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
@@ -9,6 +10,7 @@ import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { acceptableStreamUrl, streamTargets } from '../utils/streamUrl';
 import { guestSources } from '../services/guestPermissions';
+import { endRehearsalFor } from '../services/attendeeState';
 import { guestCanOf } from '../services/stageState';
 import { guestLiveView } from '../services/liveView';
 import { hostConnected } from '../services/hostPresence';
@@ -17,6 +19,7 @@ import { mayStartStream } from '../utils/producerControl';
 import { listLiveStreams, pushLiveState } from '../services/liveStreams';
 import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
+import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -49,9 +52,9 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       metadata: participantMetadata(access.role, me?.picture),
       ttl: '6h',
     });
-    // A guest's grant leaves out the screen while the host has screen sharing off for guests.
+    // A guest's grant leaves out the screen while the host has screen sharing off for guests, unless they were made a presenter.
     // Producers publish only the push-to-talk mic: never a camera or a screen (owner decision 2026-11-24).
-    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session)) : access.role === 'producer' ? [TrackSource.MICROPHONE] : [];
+    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session), (access.session.presenters ?? []).map(String).includes(String(resolvedIdentity))) : access.role === 'producer' ? [TrackSource.MICROPHONE] : [];
     at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(canPublishSources.length ? { canPublishSources } : {}) });
     const token = await at.toJwt();
 
@@ -74,7 +77,7 @@ const CANVAS: Record<Exclude<Canvas, 'landscape'>, { layout: string; width: numb
 };
 
 /** One egress for one canvas. Cue's own renderer (stage only, branded) when configured; LiveKit's grid otherwise. */
-async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string): Promise<{ egressId: string; status: unknown }> {
+export async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string): Promise<{ egressId: string; status: unknown }> {
   const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
   const canvas = format === 'landscape' ? null : CANVAS[format];
   const { apiKey, apiSecret, host } = livekitConfig();
@@ -98,6 +101,12 @@ async function canvasGroups(body: { destinations?: unknown; format?: string; set
   return [{ format, destinations: body.destinations as CanvasGroup['destinations'] }];
 }
 
+/** Going live and ending, in the activity log of the show's workspace (or the host's own when the session has no show). */
+function logLive(userId: string | undefined, action: 'live.started' | 'live.ended', session: { _id: unknown; name?: string; userId?: unknown; projectId?: unknown }, detail?: string): void {
+  const where = session.projectId ? { projectId: session.projectId } : { doc: { userId: session.userId } };
+  void recordActivity({ actorId: userId ?? null, action, target: { kind: 'session', id: session._id, name: session.name ?? 'Session' }, where, ...(detail ? { detail } : {}) });
+}
+
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown };
@@ -108,6 +117,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     // Producers go live only with the host's saved setups and only while the host is in the studio (utils/producerControl.ts).
     const verdict = mayStartStream({ role, hostPresent: role === 'producer' ? await hostConnected(room) : true, usesHostSetup: typeof body.setupId === 'string' && Boolean(body.setupId) });
     if (!verdict.ok || !access) { res.status(verdict.ok ? 403 : verdict.status).json({ error: verdict.ok ? 'Only the host or a producer can start a stream' : verdict.message }); return; }
+    if (access.session.kind === 'meeting') { res.status(409).json({ error: 'A meeting is not streamed or recorded' }); return; }
 
     // Streams are billed to the session's host.
     const hostId = String(access.session.userId);
@@ -125,6 +135,10 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     await syncStageToRoom(room);
     const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
     for (const t of targets) started.push({ format: t.format, ...(await startCanvasEgress(room, t.format, t.urls as string[], hostId)) });
+    // Go live from a rehearsal: the run-through ends and the real show starts in the same room (utils/rehearsal.ts).
+    await endRehearsalFor(room);
+    // Stream health watches each destination from here on (services/streamHealth/monitor.ts).
+    targets.forEach((t, i) => watchStream(room, started[i].egressId, t.format, t.urls as string[]));
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
     if (io) {
@@ -134,6 +148,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     }
     // Registrants hear "We're live" now, not at the next reminder tick.
     void notifyWebinarLive(room);
+    logLive(req.user?.userId, 'live.started', access.session, `${started.length} stream${started.length === 1 ? '' : 's'}`);
     res.json({ egressId: started[0].egressId, status: started[0].status, egresses: started.map(({ format, egressId }) => ({ format, egressId })) });
   } catch (error) {
     logger.error('LiveKit egress start failed', error as Error);
@@ -179,6 +194,8 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     void settleStreams().catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
     pushLive(room);
+    const ended = await findSessionRole(room, req.user?.userId);
+    if (ended) logLive(req.user?.userId, 'live.ended', ended.session);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
     logger.error('LiveKit egress stop failed', error as Error);
@@ -210,6 +227,7 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
 
     const info = await egressClient.updateStream(egressId, addUrls, removeUrls);
     logger.info('LiveKit egress updated', { egressId, added: addUrls.length, removed: removeUrls.length });
+    noteStreamUpdate(egressId, addUrls, removeUrls);
     pushLive(room);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {

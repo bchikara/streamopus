@@ -4,6 +4,7 @@ import { generateToken, startEgress, stopEgress, updateEgress, listEgress } from
 
 import { startTestStream, stopTestStream, testStreamAvailable } from '../controllers/testStreamController';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { getStreamHealth, listStreamReports, reportRendererHealth, retryStreamDestination } from '../controllers/streamHealthController';
 const router = Router();
 
 router.post('/token', protect, generateToken);
@@ -14,5 +15,10 @@ router.get('/egress/list', protect, listEgress);
 router.get('/egress/test', protect, testStreamAvailable);
 router.post('/egress/test', protect, heavyWorkLimiter, startTestStream);
 router.post('/egress/test/stop', protect, stopTestStream);
+// Stream health: the stream page signs its readings with its own egress token, not a user session.
+router.post('/egress/health', reportRendererHealth);
+router.get('/egress/health', protect, getStreamHealth);
+router.post('/egress/retry', protect, heavyWorkLimiter, retryStreamDestination);
+router.get('/stream-reports', protect, listStreamReports);
 
 export default router;

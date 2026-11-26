@@ -45,6 +45,12 @@ export interface StageState {
   next?: NextScene | null;
   /** Guests who still have to agree to be recorded (backend utils/recordingConsent.ts); a guest gets only themselves. */
   needConsent?: string[];
+  /** Rehearsal, raised hands (first up first), spotlight and presenters (backend services/attendeeState.ts). */
+  rehearsal?: { on: boolean; record: boolean; since: number };
+  hands?: Array<{ userId: string; at: number }>;
+  spotlight?: string | null;
+  /** Guests who present: may share a screen, advance slides and draw on them (attendee controls, utils/presenter.ts). */
+  presenters?: string[];
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }

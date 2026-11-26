@@ -25,10 +25,21 @@ const me = (req: Request) => String(req.user?.userId);
 
 async function ownUpload(req: Request): Promise<string> {
   const uploadId = req.params.uploadId;
-  const upload = await MultipartUpload.findOne({ uploadId }).select('userId');
+  const upload = await MultipartUpload.findOne({ uploadId }).select('userId phoneUploadId');
   if (!upload) throw new HttpError(404, 'Upload not found');
   if (String(upload.userId) !== me(req)) throw new HttpError(403, 'This upload belongs to someone else');
+  // A phone link reaches only the uploads made with that same link.
+  if (req.phoneUpload && String(upload.phoneUploadId ?? '') !== req.phoneUpload.id) throw new HttpError(403, 'This upload belongs to someone else');
   return uploadId;
+}
+
+/** A phone link adds whole files to its one show, nothing else (no take segments, no multitrack slots). */
+function phoneMayStart(req: Request, input: { projectId?: string; sessionId?: string; multitrack?: string; recordingClientId?: string }): void {
+  const phone = req.phoneUpload;
+  if (!phone) return;
+  if (input.sessionId || input.recordingClientId || input.multitrack !== undefined || String(input.projectId ?? '') !== phone.projectId) {
+    throw new HttpError(403, 'This link only adds files to its show.');
+  }
 }
 
 function handle(fn: (req: Request) => Promise<unknown>) {
@@ -60,6 +71,7 @@ export const initiate = handle(async (req) => {
   if (typeof input.mimeType !== 'string' || !input.mimeType) input.mimeType = 'application/octet-stream';
   // Every upload belongs to a show or a session, so it is counted and can be deleted.
   if (!input.projectId && !input.sessionId) throw new HttpError(400, 'Choose a show for this upload');
+  phoneMayStart(req, input);
   if (input.projectId) {
     if (!(await canUploadTo(me(req), input.projectId, input.sessionId))) throw new HttpError(403, 'You cannot upload into this project');
   } else if (input.sessionId && !(await findSessionRole(input.sessionId, me(req)))) {
@@ -85,7 +97,9 @@ export const initiate = handle(async (req) => {
     const refused = await refuseStorage(me(req), Number((input as { fileSize?: number }).fileSize) || 0);
     if (refused) throw new HttpError(402, refused);
   }
-  return r2MultipartService.initiateUpload({ userId: me(req), ...input });
+  const started = await r2MultipartService.initiateUpload({ userId: me(req), ...input });
+  if (req.phoneUpload) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { phoneUploadId: req.phoneUpload.id } });
+  return started;
 });
 
 /** POST /api/uploads/multipart/:uploadId/part-url {partNumber} */
@@ -139,6 +153,7 @@ export const finalize = handle(async (req) => {
   // POST /api/recordings/takes/:clientId/complete; only whole files become recordings.
   if (upload.segmentIndex !== undefined && upload.segmentIndex !== null) return { ...result, recordingId: null };
   const recording = await addWholeFile(upload, result.key);
+  await MultipartUpload.updateOne({ _id: upload._id }, { $set: { recordingId: recording._id } });
   return { ...result, recordingId: String(recording._id) };
 });
 
@@ -167,11 +182,14 @@ async function addWholeFile(upload: IMultipartUpload, key: string) {
     if (!(await slotOpen(String(upload.userId), slot.recordingId, slot.slot))) return refuse(409, 'This file is not expected for that recording.');
     return attachFile({ userId: String(upload.userId), recordingId: slot.recordingId, slot: slot.slot, r2Key: key, size, probe: admitted.probe });
   }
-  return createRecordingFromFile({ userId: String(upload.userId), projectId: String(upload.projectId), ...(upload.sessionId ? { sessionId: String(upload.sessionId) } : {}), name: upload.fileName, size, r2Key: key, probe: admitted.probe });
+  return createRecordingFromFile({
+    userId: String(upload.userId), projectId: String(upload.projectId), ...(upload.sessionId ? { sessionId: String(upload.sessionId) } : {}),
+    name: upload.fileName, size, r2Key: key, probe: admitted.probe, origin: upload.phoneUploadId ? 'phone' : 'upload',
+  });
 }
 
-/** GET /api/uploads/multipart: the caller's added files whose upload stopped part way, with the parts already in. */
-export const listOpen = handle(async (req) => ({ success: true, uploads: await listOpenUploads(me(req)) }));
+/** GET /api/uploads/multipart: the caller's added files whose upload stopped part way, with the parts already in (a phone: its link's only). */
+export const listOpen = handle(async (req) => ({ success: true, uploads: await listOpenUploads(me(req), Date.now(), req.phoneUpload?.id) }));
 
 /** DELETE /api/uploads/multipart/:uploadId */
 export const abort = handle(async (req) => r2MultipartService.abortUpload(await ownUpload(req)));

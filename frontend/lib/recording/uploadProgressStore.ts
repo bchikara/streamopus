@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { recordingOrchestrator, type PerStreamProgress } from './RecordingOrchestrator';
+import { noteUploadRate } from './uploadRate';
 import { NO_UPLOAD, sameUploadDisplay, smoothSpeed, summarizeUploads, type UploadSummary } from './uploadProgress';
 
 /**
@@ -20,6 +21,9 @@ let attached = false;
 function apply(entries: PerStreamProgress[]): void {
   const raw = entries.reduce((n, e) => n + (e.status === 'uploading' ? e.speed : 0), 0);
   speed = entries.length === 0 ? 0 : smoothSpeed(speed, raw);
+  // Measured while a pile is waiting, the speed is the connection's (Settings warns when a setting needs more).
+  const moving = entries.filter((e) => e.status === 'uploading' || e.status === 'recording');
+  noteUploadRate(moving.reduce((n, e) => n + e.speed, 0), moving.reduce((n, e) => n + Math.max(0, e.totalBytes - e.uploadedBytes), 0));
   const next = summarizeUploads(entries, speed);
   if (sameUploadDisplay(summary, next)) return;
   summary = next;

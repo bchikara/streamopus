@@ -24,9 +24,9 @@ import { logger } from '../utils/logger';
 export const GUEST_KEYS = ['screen', 'chat', 'unmute'] as const;
 export type GuestKey = (typeof GUEST_KEYS)[number];
 
-/** Sources a guest may publish. An empty list means every source (LiveKit's own rule). */
-export function guestSources(can: GuestCan): TrackSource[] {
-  return can.screen ? [] : [TrackSource.CAMERA, TrackSource.MICROPHONE];
+/** Sources a guest may publish. An empty list means every source (LiveKit's own rule). A presenter may always share. */
+export function guestSources(can: GuestCan, presenter = false): TrackSource[] {
+  return can.screen || presenter ? [] : [TrackSource.CAMERA, TrackSource.MICROPHONE];
 }
 
 export async function guestCanIn(sessionId: string): Promise<GuestCan> {
@@ -34,13 +34,13 @@ export async function guestCanIn(sessionId: string): Promise<GuestCan> {
   return guestCanOf(s ?? {});
 }
 
-/** Applies the screen rule to every guest already in the LiveKit room. */
-async function applyToRoom(sessionId: string, guestIds: string[], can: GuestCan): Promise<void> {
+/** Applies the screen rule to these guests if they are in the LiveKit room (presenters keep their screen). */
+export async function applyToRoom(sessionId: string, guestIds: string[], can: GuestCan, presenters: readonly string[] = []): Promise<void> {
   if (guestIds.length === 0) return;
   const { apiKey, apiSecret, host } = livekitConfig();
   const rooms = new RoomServiceClient(host, apiKey, apiSecret);
-  const permission = { canPublish: true, canSubscribe: true, canPublishData: true, canPublishSources: guestSources(can) };
-  await Promise.all(guestIds.map((id) => rooms.updateParticipant(sessionId, id, { permission }).catch((error: Error) => {
+  const permissionOf = (id: string) => ({ canPublish: true, canSubscribe: true, canPublishData: true, canPublishSources: guestSources(can, presenters.includes(id)) });
+  await Promise.all(guestIds.map((id) => rooms.updateParticipant(sessionId, id, { permission: permissionOf(id) }).catch((error: Error) => {
     // Not in the video room right now; their token carries the rule when they join.
     logger.debug('Guest permission not applied in the room', { sessionId, userId: id, error: error.message });
   })));
@@ -53,10 +53,10 @@ export async function setGuestCan(sessionId: string, change: Partial<Record<Gues
   if (Object.keys(set).length === 0) return null;
   // Guests may unmute themselves again: nobody needs a personal go-ahead any more.
   const update = set['guestCan.unmute'] === true ? { $set: { ...set, mayUnmute: [] } } : { $set: set };
-  const s = await Session.findByIdAndUpdate(sessionId, update, { new: true }).select('guestCan crew');
+  const s = await Session.findByIdAndUpdate(sessionId, update, { new: true }).select('guestCan crew presenters');
   if (!s) return null;
   const can = guestCanOf(s);
-  if ('guestCan.screen' in set) await applyToRoom(sessionId, (s.crew ?? []).filter((c) => c.role === 'guest').map((c) => String(c.userId)), can);
+  if ('guestCan.screen' in set) await applyToRoom(sessionId, (s.crew ?? []).filter((c) => c.role === 'guest').map((c) => String(c.userId)), can, (s.presenters ?? []).map(String));
   return can;
 }
 

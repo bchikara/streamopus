@@ -11,6 +11,9 @@ import { handOver, staleSeatFor } from '../../utils/seatHandoff';
 import { splitForStage } from '../../utils/recordingConsent';
 import { consentedAmong } from '../../services/recordingConsent';
 import { ensureBackupCopy } from '../../services/backupCopy';
+import { maySlide } from '../../utils/presenter';
+import { slideChanged } from '../../services/annotationStore';
+import { sendAnnotation } from './presenterHandlers';
 
 /**
  * Backstage: bring guests on stage, send them back, talk privately, and relay
@@ -180,13 +183,16 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     }
   });
 
-  // Next or previous slide of a click-to-advance slideshow on air (host or producer; a presenter's clicker sends Page Down/Up).
+  // Next or previous slide of a click-to-advance slideshow on air (host, producer or a guest presenter; a clicker sends Page Down/Up).
   socket.on('slide:set', async ({ sessionId, layerId, index }: { sessionId: string; layerId: unknown; index: unknown }) => {
     try {
-      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can change slides.');
+      const access = await findSessionRole(sessionId, me(socket));
+      if (!access || !maySlide(access.role, me(socket), (access.session.presenters ?? []).map(String))) return deny(socket, 'Only the host, a producer or a presenter can change slides.');
       if (typeof layerId !== 'string' || !/^[\w-]{1,40}$/.test(layerId) || typeof index !== 'number' || !Number.isFinite(index)) return;
       await Session.updateOne({ _id: sessionId }, { $set: { [`slides.${layerId}`]: Math.max(0, Math.min(MAX_SLIDES - 1, Math.round(index))) } });
       await broadcastStage(io, sessionId);
+      // Marks drawn on the old slide go with it, unless the presenter keeps them (services/annotationStore.ts).
+      sendAnnotation(io, null, sessionId, slideChanged(sessionId));
     } catch (error) {
       logger.error('slide:set failed', { sessionId, error: (error as Error).message });
     }

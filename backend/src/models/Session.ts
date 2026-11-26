@@ -5,6 +5,8 @@ export interface ISession extends Document {
   userId: mongoose.Types.ObjectId;
   projectId?: mongoose.Types.ObjectId;
   name: string;
+  /** 'meeting': a team meeting with a live transcript and nothing recorded (services/meetingLive.ts). Missing means 'show'. */
+  kind?: 'show' | 'meeting';
   date: Date;
   startTime: string;
   endTime: string;
@@ -97,6 +99,13 @@ export interface ISession extends Document {
   mayUnmute?: mongoose.Types.ObjectId[];
   /** Guests the host asked onto the stage who have not agreed to be recorded yet: they stay backstage until they do (utils/recordingConsent.ts). */
   stageAsk?: mongoose.Types.ObjectId[];
+  /** A private run-through before going live (utils/rehearsal.ts); `rehearsalTakeIds` are takes recorded in one. */
+  rehearsal?: { on: boolean; record: boolean; since: Date };
+  rehearsalTakeIds?: string[];
+  /** Raised hands in the order they went up; who is spotlit in the stream; presenters: guests who may share a screen, advance slides and draw on them (utils/attendeeControls.ts, utils/presenter.ts). */
+  hands?: Array<{ userId: mongoose.Types.ObjectId; at: Date }>;
+  spotlight?: mongoose.Types.ObjectId | null;
+  presenters?: mongoose.Types.ObjectId[];
   crew: Array<{
     userId: mongoose.Types.ObjectId;
     name: string;
@@ -176,6 +185,7 @@ const SessionSchema = new Schema<ISession>(
       required: true,
       trim: true,
     },
+    kind: { type: String, enum: ['show', 'meeting'], default: 'show' },
     date: {
       type: Date,
       required: true,
@@ -356,6 +366,11 @@ const SessionSchema = new Schema<ISession>(
     guestCan: { screen: { type: Boolean, default: true }, chat: { type: Boolean, default: true }, unmute: { type: Boolean, default: true } },
     mayUnmute: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     stageAsk: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+    rehearsal: { type: Schema.Types.Mixed },
+    rehearsalTakeIds: [{ type: String }],
+    hands: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, at: { type: Date } }],
+    spotlight: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    presenters: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {
         _id: false,

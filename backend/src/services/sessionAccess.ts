@@ -42,5 +42,7 @@ export async function canUploadTo(userId: string, projectId: string | undefined,
   // recording, so it cannot be borrowed from someone else's session.
   if (!sessionId) return canInProject(userId, projectId, 'edit');
   const found = await findSessionRole(sessionId, userId);
+  // Nothing is uploaded into a meeting: it keeps only its transcript.
+  if (found?.session.kind === 'meeting') return false;
   return Boolean(found && found.session.projectId && String(found.session.projectId) === String(projectId));
 }

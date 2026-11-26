@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_LOOK, SceneRenderer } from '@/components/stage/SceneRenderer';
 import { useStageRoom } from '@/lib/stage/useStageRoom';
@@ -8,6 +8,11 @@ import { useShowScene } from '@/lib/stage/useShow';
 import { assetUrl } from '@/lib/stage/assets';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
 import { MediaAudible } from '@/components/stage/SyncedMedia';
+import { AnnotationLayer } from '@/components/stage/AnnotationLayer';
+import { ProgramDuck, useProgramDuck } from '@/components/stage/programDuck';
+import { BoardContext } from '@/components/stage/BoardView';
+import { useBoardFeed } from '@/components/stage/useBoardFeed';
+import { useRendererHealth } from '@/lib/stage/useRendererHealth';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -48,12 +53,20 @@ function sceneSound(scene: Scene | null, audio: Map<string, MediaStream>, hostOf
 function Template() {
   const params = useSearchParams();
   const view = useStageRoom(params.get('url'), params.get('token'));
+  // The studio whiteboard, for the board on air and Whiteboard scene sources (LiveKit data, topic `whiteboard`).
+  const board = useBoardFeed(view.room, params.get('token'));
   // The live show (lower third, moment, countdown, goal, ticker, clean feed) on top of the scene. Egress runs on synced servers, so no clock offset.
   const scene = useShowScene(view.scene, view.show, 0, view.moment);
   // LiveKit passes the egress `layout`: 'portrait' is the 9:16 stream (1080x1920), 'square' the 1:1 one (1080x1080).
   const asked = params.get('layout') ?? params.get('format');
   const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
   const started = useRef(false);
+  const heard = sceneSound(view.scene, view.sources.audio, view.hostOffAir);
+  // The voices a ducked clip goes under: everyone on air plus the host's microphone sources (not screen or computer sound).
+  const voices = useMemo(() => [...view.audio, ...heard.filter((a) => a.key.startsWith('audio:') || a.key.startsWith('camera:')).map((a) => a.stream)], [view.audio, heard]);
+  const duck = useProgramDuck(voices);
+  // How the page is drawing, for the studio's Health panel (lib/stage/useRendererHealth.ts).
+  useRendererHealth(view.room, params.get('token'), format);
 
   useEffect(() => {
     if (started.current || (!view.connected && !view.failed)) return;
@@ -66,14 +79,21 @@ function Template() {
   return (
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
-      <div className="w-full">
+      <div className="relative w-full">
         {/* A clip played into the show is heard here, from the file on the server's clock (components/stage/SyncedMedia.tsx). */}
         <MediaAudible.Provider value>
-          <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
+          <ProgramDuck.Provider value={duck}>
+            <BoardContext.Provider value={board}>
+              <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
+            </BoardContext.Provider>
+          </ProgramDuck.Provider>
         </MediaAudible.Provider>
+        {/* Marks drawn while presenting are placed on the 16:9 program; the 9:16 and 1:1 versions re-place layers, so they go without. */}
+        {format === 'landscape' && <AnnotationLayer state={view.annot} output />}
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
-      {sceneSound(view.scene, view.sources.audio, view.hostOffAir).map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
+      {heard.map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
+      {(view.board ?? []).map((s, i) => <Audio key={s.getAudioTracks()[0]?.id ?? i} stream={s} />)}
     </main>
   );
 }

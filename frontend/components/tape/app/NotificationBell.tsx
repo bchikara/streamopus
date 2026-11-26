@@ -31,6 +31,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   export_ready: Download, export_failed: AlertCircle, take_ready: CheckCircle2, upload_failed: AlertCircle,
   transcript_ready: FileText, clips_ready: Sparkles, guest_joined: UserPlus,
   comment_mention: AtSign, comment_reply: MessageSquare, comment_new: MessageSquare,
+  approval_request: CheckCircle2, approval_decision: CheckCircle2,
 };
 
 export function ago(iso: string, now = Date.now()): string {

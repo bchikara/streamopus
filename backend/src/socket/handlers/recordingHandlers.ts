@@ -9,6 +9,8 @@ import { rememberAudioOnlyTake } from '../../services/recordingMode';
 import { startBackupCopies, stopBackupCopies } from '../../services/backupCopy';
 import { endTakeOnSession, resetTakeControl, takeControlPayload } from '../../services/takeControl';
 import { roleIn, runsSession } from './access';
+import { mayRecord, readRehearsal } from '../../utils/rehearsal';
+import { rememberRehearsalTake } from '../../services/attendeeState';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -56,13 +58,17 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       if (!(await runsSession(socket, sessionId))) return;
 
       const session = await Session.findById(sessionId);
-      if (!session) return;
+      // A meeting is never recorded: transcript only.
+      if (!session || session.kind === 'meeting') return;
 
       if (session.recordingActive) {
         socket.emit('recording-already-active', { sessionId, recordingStartTime: session.recordingStartTime?.getTime() });
         return;
       }
 
+      // A rehearsal is not recorded unless the host chose to keep it (utils/rehearsal.ts).
+      const rehearsal = mayRecord(readRehearsal(session.rehearsal));
+      if (!rehearsal.ok) return void socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: rehearsal.message });
       const gate = await consentGate(session, sessionId);
       if (gate.ids.length) {
         // Calm, not an error: the take starts once they agree (their screen shows the line).
@@ -82,6 +88,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       // The mode comes from the session, never from the caller: every client records what the server says.
       const audioOnly = Boolean(session.audioOnly);
       if (audioOnly) await rememberAudioOnlyTake(sessionId, recordingId);
+      if (rehearsal.value.rehearsalTake) await rememberRehearsalTake(sessionId, recordingId);
       await attachTake(sessionId, gate.stage, recordingId);
 
       // The host's mic is now on tape: a private talk they were in has to end. Broadcasting also

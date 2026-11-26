@@ -219,6 +219,39 @@ export const watchLimiter = rateLimit({
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
 
+/**
+ * Watch heartbeats (one per 30 s while playing): per connection and link, so
+ * many viewers behind one office connection do not share a limit, with a
+ * per-connection ceiling below so tokens still cannot be guessed at speed.
+ */
+export const beatLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 90,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});
+
+export const beatIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 3000,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});
+
+/** Certificate verification by code: per connection. */
+export const certificateLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});
+
 /** The team's support reply routes (shared key): per connection, so a guessed key cannot be hammered. */
 export const supportTeamLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
@@ -291,4 +324,36 @@ export const workspaceInviteLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => `wsinv:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many invites in an hour. Try again later.' },
+});
+
+/**
+ * Live meeting transcript chunks: one every 6 s per person while they talk
+ * (150 in 15 minutes), per signed-in person. A ceiling, not a working limit.
+ */
+export const meetingChunkLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 250,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many transcript chunks. Try again in a few minutes.' },
+});
+
+/** The phone page behind a "From your phone" link: a wide ceiling per connection, so a script cannot walk through tokens. */
+export const phoneLinkIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests from this connection. Try again in a few minutes.' },
+});
+
+/** Imports from a link: each one downloads a whole file on the server. Per signed-in person (after protect). */
+export const urlImportLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `urlimp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'That is a lot of imports in one hour. Try again a little later.' },
 });

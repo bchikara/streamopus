@@ -7,6 +7,7 @@ import { useSession, type Session } from '@/contexts/SessionContext';
 import { useLibrary } from '../library/data';
 import { API_BASE_URL } from '@/lib/api-config';
 import { clock, slotOf, zoneName } from './time';
+import { SEGMENT, SEGMENTED } from '../ui';
 
 /**
  * Booking a session: the few things a host decides when planning an
@@ -54,6 +55,8 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
   const first = defaults();
 
   const [name, setName] = useState(editing?.name ?? '');
+  // A meeting is transcribed and never recorded; fixed once booked.
+  const [kind, setKind] = useState<'show' | 'meeting'>(editing?.kind === 'meeting' ? 'meeting' : 'show');
   const [date, setDate] = useState(editing ? String(editing.date).slice(0, 10) : first.date);
   const [start, setStart] = useState(editing?.startTime ?? first.start);
   const [length, setLength] = useState(editing ? minutesBetween(editing.startTime, editing.endTime) : 60);
@@ -101,7 +104,7 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
     try {
       let id: string;
       if (editing) { await updateSession(editing.id, { ...input, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); id = editing.id; }
-      else { id = (await createSession(input, showId || undefined)).id; }
+      else { id = (await createSession({ ...input, kind }, showId || undefined)).id; }
       // Riverside and Calendly email guests at booking; only people not emailed before get one.
       const fresh = all.map((e) => e.toLowerCase()).filter((e) => !editing?.invitees?.some((i) => i.email.toLowerCase() === e && i.invitedAt));
       if (fresh.length) await emailInvites(id, fresh).catch(() => undefined);
@@ -126,6 +129,18 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
             <label htmlFor="b-name" className={label}>What is it?</label>
             <input id="b-name" ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="Episode 12 with Sam" maxLength={120} aria-required="true" {...invalid('name')} className={FIELD} />
           </div>
+
+          {!editing && (
+            <div role="radiogroup" aria-label="Kind" className="flex flex-wrap items-center gap-3">
+              <span className="text-[14px] font-medium">Kind</span>
+              <div className={SEGMENTED}>
+                {(['show', 'meeting'] as const).map((k) => (
+                  <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={SEGMENT}>{k === 'show' ? 'Recording' : 'Meeting'}</button>
+                ))}
+              </div>
+              {kind === 'meeting' && <p className="w-full text-[13px] text-[#4A4E55]">Transcribed live; no audio or video is saved.</p>}
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

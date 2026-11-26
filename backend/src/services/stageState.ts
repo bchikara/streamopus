@@ -19,6 +19,9 @@ import { needingConsent } from '../utils/recordingConsent';
 import { consentedAmong } from './recordingConsent';
 import { emitOverlayFromStage } from './overlayFeed';
 import { interactAirOf } from './interactStore';
+import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeState';
+import { boardAirOf } from './whiteboardStore';
+import { emitPresenterStage } from './presenterFeed';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -84,6 +87,11 @@ export interface StageState {
    * without a record, which stops a take from starting. A guest sees only themselves.
    */
   needConsent: string[];
+  /** Rehearsal, raised hands, spotlight and presenters (services/attendeeState.ts). */
+  rehearsal: AttendeeView['rehearsal'];
+  hands: AttendeeView['hands'];
+  spotlight: AttendeeView['spotlight'];
+  presenters: AttendeeView['presenters'];
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -92,7 +100,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show');
+  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
@@ -108,7 +116,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   activeBrands.set(sessionId, brand);
   // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer;
   // the on-air scene and when it went on air travel with it too, so in animations start together everywhere.
-  const show: ShowState = { ...normalizeShow(s.show), interact: await interactAirOf(sessionId), scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
+  const show: ShowState = { ...normalizeShow(s.show), interact: await interactAirOf(sessionId), board: await boardAirOf(sessionId), scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
@@ -132,6 +140,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     serverNow: Date.now(),
     next,
     needConsent,
+    ...attendeeViewOf(s, hostId, stage),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId) } : null,
   };
 }
@@ -223,6 +232,8 @@ export async function broadcastStage(io: Server, sessionId: string): Promise<voi
   await mirrorStageToRoom(state);
   // The setup's overlay link pages (OBS browser sources) follow the same change.
   await emitOverlayFromStage(io, state);
+  // Presenter windows (/studio/<id>/presenter) follow the slides too.
+  await emitPresenterStage(io, state);
 }
 
 /** People whose sockets are in the room right now (user ids). */

@@ -24,6 +24,17 @@ export interface IUser extends Document {
   notificationPrefs?: { email: string[]; emailOff?: string[] };
   useCase?: string;
   teamSize?: string;
+  /** First-run questions (services/onboarding). `startedAt` is set only on accounts made since onboarding existed, so older accounts are never asked. */
+  onboarding?: {
+    startedAt?: Date;
+    making?: 'podcast' | 'video' | 'live' | 'webinar' | 'meetings';
+    company?: 'solo' | 'guests';
+    answeredAt?: Date;
+    skippedAt?: Date;
+    checklistDismissedAt?: Date;
+  };
+  /** When the account first reached each milestone, kept for a later product-analytics integration. Written once (services/onboarding/activation). */
+  activation?: { firstTakeAt?: Date; firstGuestJoinedAt?: Date; firstExportAt?: Date; firstLiveAt?: Date };
   // Social media links
   website?: string;
   twitter?: string;
@@ -118,6 +129,20 @@ const userSchema = new Schema<IUser>(
     teamSize: {
       type: String,
       enum: ['solo', '2-5', '6-10', '11-50', '50+'],
+    },
+    onboarding: {
+      startedAt: Date,
+      making: { type: String, enum: ['podcast', 'video', 'live', 'webinar', 'meetings'] },
+      company: { type: String, enum: ['solo', 'guests'] },
+      answeredAt: Date,
+      skippedAt: Date,
+      checklistDismissedAt: Date,
+    },
+    activation: {
+      firstTakeAt: Date,
+      firstGuestJoinedAt: Date,
+      firstExportAt: Date,
+      firstLiveAt: Date,
     },
     // Social Media Links
     website: {

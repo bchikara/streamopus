@@ -3,7 +3,9 @@ import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { Clip } from '../models/Clip';
 import Marker from '../models/Marker';
-import { detectClips, DETECTOR_VERSION } from '../services/clipDetectionService';
+import { detectClips, DETECTOR_VERSION, type AvInput } from '../services/clipDetectionService';
+import { takeAvEvents } from '../services/avSignals/takeSignals';
+import { parseAvWeights } from '../utils/clipAvScore';
 import { getIO } from '../services/socketService';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
@@ -22,9 +24,17 @@ export type { ClipDetectionJob } from '../types/jobs';
  *
  * Detection writes proposals only — no media is cut. Rendering is a separate,
  * later step, triggered per clip the user actually keeps.
+ *
+ * Sound and picture moments (laughter, loud moments, talking over each
+ * other, movement) are measured here too, once per take and kept
+ * (services/avSignals). That reads the take's files, so the job may run for
+ * minutes on a long take the first time; it is skipped with CLIP_AV_SIGNALS
+ * off and scoring falls back to the transcript when the files cannot be read.
  */
 
 const MAX_CLIPS_PER_RECORDING = 10;
+/** Room for the first sound and picture read of a long take (its own budget is at most 45 min). */
+const JOB_TIMEOUT_MS = 50 * 60 * 1000;
 
 export const clipDetectionQueue = new Queue<ClipDetectionJob>('clip-detection', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
@@ -65,11 +75,15 @@ clipDetectionQueue.process(async (job) => {
   const marks = recording.tempRecordingId
     ? (await Marker.find({ takeId: recording.tempRecordingId }).select('atMs').lean<Array<{ atMs: number }>>()).map((m) => m.atMs / 1000)
     : [];
+  const av: AvInput | undefined = env.CLIP_AV_SIGNALS
+    ? { events: await takeAvEvents(recordingId, transcript.words, transcript.duration), weights: parseAvWeights(env.CLIP_AV_WEIGHTS) }
+    : undefined;
   const candidates = detectClips(
     transcript.words,
     transcript.duration,
     MAX_CLIPS_PER_RECORDING,
     marks,
+    av,
   );
 
   if (candidates.length === 0) {
@@ -106,6 +120,7 @@ clipDetectionQueue.process(async (job) => {
           score: c.score,
           signals: c.signals,
           hostMarked: c.hostMarked,
+          reasons: c.reasons,
           ...(c.markSec !== undefined ? { markSec: c.markSec } : {}),
         },
         $setOnInsert: {
@@ -143,6 +158,7 @@ clipDetectionQueue.process(async (job) => {
       title: c.title,
       score: c.score,
       hostMarked: c.hostMarked,
+      reasons: c.reasons,
     })),
   });
 
@@ -168,7 +184,7 @@ export async function addClipDetectionJob(
 ): Promise<Queue.Job<ClipDetectionJob>> {
   const job = await clipDetectionQueue.add(
     { recordingId, userId },
-    { attempts: 2, backoff: { type: 'exponential', delay: 5000 }, timeout: 120000 },
+    { attempts: 2, backoff: { type: 'exponential', delay: 5000 }, timeout: JOB_TIMEOUT_MS },
   );
   logger.info('Clip detection job queued', { jobId: job.id, recordingId });
   return job;

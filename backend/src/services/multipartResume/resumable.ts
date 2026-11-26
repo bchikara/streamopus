@@ -28,13 +28,17 @@ export function staleUploadQuery(now: number): Record<string, unknown> {
   };
 }
 
-/** Mongo filter for one person's resumable uploads: their own added files, unfinished, active within RESUME_DAYS. */
-export function openUploadQuery(userId: string, now: number): Record<string, unknown> {
+/**
+ * Mongo filter for one person's resumable uploads: their own added files, unfinished, active within RESUME_DAYS.
+ * Files a phone is sending with a "From your phone" link are that phone's (`phoneUploadId`), never the desktop tray's.
+ */
+export function openUploadQuery(userId: string, now: number, phoneUploadId?: string): Record<string, unknown> {
   return {
     userId,
     status: OPEN,
     sessionId: null,
     segmentIndex: null,
+    phoneUploadId: phoneUploadId ?? null,
     updatedAt: { $gte: new Date(now - RESUME_DAYS * DAY_MS) },
   };
 }

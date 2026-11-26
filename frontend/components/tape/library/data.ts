@@ -15,7 +15,9 @@ export interface TakePrep { state: 'preparing' | 'ready' | 'error'; editable: bo
 /** `audioOnly`: the take has sound and no picture (recorded in audio-only mode, or nobody had a camera on). */
 /** Someone whose part of the take came (wholly or in stretches) from the server's backup copy. */
 export interface BackupUsed { person: string; whole: boolean; stretches: Array<{ fromSec: number; toSec: number }> }
-export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[] }
+/** Read from an added file by the server (backend services/media/importTags.ts). */
+export interface ImportTags { fileDate?: string; type: 'video' | 'audio'; duration: number; resolution?: string; quality?: string; orientation?: 'landscape' | 'portrait' | 'square'; origin: 'upload' | 'phone' | 'link' }
+export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[]; tags?: ImportTags }
 /** Whether the editor can open this take: it has a length, and an added file has been read and can play. */
 export const canEdit = (t: LibraryTake): boolean => t.duration > 0 && (!t.prep || t.prep.editable);
 export interface LibraryItem {
@@ -28,7 +30,7 @@ export interface LibraryShow { id: string; name: string; sessions: number }
 export interface FileTrack { id: string; type: string; source: string; status: string; person: string; duration: number; size: number; format: string; peaks?: number[]; preview?: boolean; width?: number; height?: number }
 export interface SessionTake extends LibraryTake { tracks: FileTrack[] }
 /** `marked`: the moment holds a point the host marked while recording (K in the studio). */
-export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** A made clip cut before the last change to its start, end, crop or formats. */ outOfDate?: boolean; /** Shapes it can be downloaded in (clip formats). */ files?: string[]; /** A waveform audiogram rather than a cut of the picture. */ kind?: 'audiogram' }
+export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** Why Cue picked it, strongest first ("laughter", "loud moment"); absent on older ones. */ reasons?: string[]; /** A made clip cut before the last change to its start, end, crop or formats. */ outOfDate?: boolean; /** Shapes it can be downloaded in (clip formats). */ files?: string[]; /** A waveform audiogram rather than a cut of the picture. */ kind?: 'audiogram' }
 export interface SessionDetail { key: string; name: string; showId: string; showName: string; at: string; takes: SessionTake[]; clips: Moment[] }
 
 export const frameUrl = (takeId: string) => `${API_BASE_URL}/api/stream/thumbnail/${takeId}`;

@@ -2,6 +2,8 @@ import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import { hostsSession, roleIn } from './access';
+import { setHand } from '../../services/attendeeState';
+import { broadcastStage } from '../../services/stageState';
 
 export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('update-layout', async ({ sessionId, layout }: { sessionId: string; layout: string }) => {
@@ -55,6 +57,9 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
         userId: participant.userId?.toString(),
         hasRaisedHand,
       });
+      // The ordered queue the host sees (services/attendeeState.ts); raising again keeps your place.
+      if (participant.userId) await setHand(sessionId, String(participant.userId), hasRaisedHand === true);
+      await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('Error updating raise-hand state', { sessionId, error: (error as Error).message });
     }

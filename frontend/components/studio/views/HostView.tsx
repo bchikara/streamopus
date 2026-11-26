@@ -49,6 +49,9 @@ import { BTN_PRIMARY } from '@/components/tape/ui';
 import '../../../app/studio/script-editor.css';
 import { StudioShortcuts, useMarks } from '@/components/studio/StudioShortcuts';
 import { ShowPanel } from '@/components/studio/show/ShowPanel';
+import { StreamHealthPanel } from '@/components/studio/health/StreamHealthPanel';
+import { HealthNotice } from '@/components/studio/health/HealthNotice';
+import { useStreamHealth } from '@/hooks/useStreamHealth';
 import { useStudioShow } from '@/components/studio/show/useStudioShow';
 import { SHOW_KEY_ROWS, useShowKeys } from '@/components/studio/show/useShowKeys';
 import { useShowScene } from '@/lib/stage/useShow';
@@ -66,6 +69,17 @@ import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
 import { useStudioPrompter } from '@/components/studio/prompter/useStudioPrompter';
 import { useInteract } from '@/components/studio/interact/useInteract';
 import { InteractPanel } from '@/components/studio/interact/InteractPanel';
+import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
+import { RehearsalBar, RehearseButton } from '@/components/studio/attendee/Rehearsal';
+import { PersonControls } from '@/components/studio/attendee/PersonControls';
+import { spotlightOrder } from '@/lib/studio/attendeeControls';
+import { ProgramAnnotateBar, ProgramAnnotateOverlay, useProgramAnnotate } from '@/components/studio/presenter/ProgramAnnotate';
+import { PresenterEntry, PresenterGrants } from '@/components/studio/presenter/PresenterGrants';
+import { useWhiteboard } from '@/components/studio/whiteboard/useWhiteboard';
+import { WhiteboardStage } from '@/components/studio/whiteboard/WhiteboardStage';
+import { WhiteboardPanel } from '@/components/studio/whiteboard/WhiteboardPanel';
+import { BoardContext } from '@/components/stage/BoardView';
+import { boardColors } from '@/lib/stage/whiteboardSync';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -142,6 +156,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const { getRoom, watchSceneSources } = useResilientStudio();
   const cue = useCueCards({ socket, sessionId, participants, canSend: canRun });
   const interact = useInteract(socket, sessionId);
+  // Rehearsal, hand queue, Mute all, Spotlight, Presenter (components/studio/attendee/).
+  const attendee = useAttendee({ socket, sessionId });
+  useHandSync({ socket, sessionId, me: backstage.me, up: hasRaisedHand, toggle: toggleRaiseHand });
+  // The shared whiteboard (tracker web-whiteboard): on the stage while open, on the stream as a scene source.
+  const board = useWhiteboard({ socket, sessionId, me: backstage.me, role });
   const producer = useProducerSeat({
     enabled: isProducer && isJoined, connected: connectionState === 'connected', socket, sessionId, getRoom, me: backstage.me,
     talkPartner: backstage.talk?.mine ? backstage.talk.userId : null, participants, onStage: backstage.onStage, isRecording, onCue: () => cue.open(),
@@ -201,9 +220,13 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const togglePanel = (next: StudioPanel) => { setShowScriptEditor(false); setPanel((cur) => (cur === next ? null : next)); };
   useEffect(() => { if (showScriptEditor) setPanel(null); }, [showScriptEditor]);
   const closePanel = () => setPanel(null);
+  // Stream health for the host and producers (components/studio/health).
+  const streamHealth = useStreamHealth(sessionId, canRun && isJoined);
   // A producer draws the host's scene sources from the room (the stream renderer's tracks), so their Stream view matches the stream.
   const hostSources = useRemoteSceneSources({ getRoom, watch: watchSceneSources, hostId: backstage.hostId, enabled: isProducer && isJoined && (stageView === 'program' || panel === 'stream') });
   const programSources = isProducer ? hostSources : sceneSources.streams;
+  // Drawing on the program while presenting (tracker web-annotation); marks show for everyone watching Program.
+  const annotate = useProgramAnnotate({ socket, sessionId, enabled: canRun && stageView === 'program' && Boolean(backstage.liveScene?.active), canDraw: canRun });
 
   const speaker = useSpeakerChoice(localStream);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
@@ -235,6 +258,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const liveScene = backstage.liveScene;
 
   return (
+    <BoardContext.Provider value={board.doc}>
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <MediaAudioReceiver />
       <PlaybackAudio sessionId={sessionId} role={role} />
@@ -272,7 +296,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onLiveStream={() => setShowLiveStreamPanel(true)}
         live={scenes.live}
         onPlanStream={scenes.vis.planInMore ? () => { scenes.plan(); setShowScriptEditor(false); setPanel('stream'); } : undefined}
+        rehearse={canRun && !attendee.rehearsal?.on ? <RehearseButton onStart={attendee.startRehearsal} recording={isRecording} /> : undefined}
       />
+      <RehearsalBar rehearsal={attendee.rehearsal} role={role} onGoLive={canRun ? () => setShowLiveStreamPanel(true) : undefined} onEnd={canRun ? attendee.endRehearsal : undefined} />
 
       {/* Stage column (stage, backstage, dock), then the open panel (docked, nothing covered), then the rail.
           Phones stack the rail above the stage; landscape phones keep clear of the notch (safe-area insets). */}
@@ -300,7 +326,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 isCameraOn={isCameraOn}
               />
               <RecordingStartsNotice isRecording={isRecording} place={backstage.place} />
+              {canRun && panel !== 'health' && <HealthNotice alerts={streamHealth.health?.alerts ?? []} onOpen={() => setPanel('health')} />}
               <RecordCountdown onCancel={canRun ? takeControls.cancel : undefined} />
+              <WhiteboardStage board={board} colors={boardColors(liveScene?.brand?.colors)} title={sessionName} />
+              {programOn && <ProgramAnnotateBar a={annotate} scene={liveScene?.active} />}
+              {role === 'guest' && <PresenterEntry sessionId={sessionId} me={backstage.me} />}
               {programOn && liveScene?.active && <SlideControls scene={liveScene.active} onSet={(layerId, index) => socket?.emit('slide:set', { sessionId, layerId, index })} />}
               {programOn && liveScene?.active ? (
                 <ProgramStage
@@ -310,10 +340,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                   failed={sceneSources.failed}
                   cameraOffDevice={isCameraOn ? null : callCamDevice.current}
                   onStage={backstage.onStage}
-                  stageOrder={backstage.stageOrder}
+                  stageOrder={spotlightOrder(backstage.stageOrder, attendee.spotlight)}
                   looks={backstage.looks}
                   me={me}
                   hostId={backstage.hostId}
+                  overlay={<ProgramAnnotateOverlay a={annotate} />}
                 />
               ) : stageEmpty ? <EmptyStage /> : (
                 <ParticipantGrid
@@ -438,14 +469,15 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         isMicOn={isMicOn}
         isCameraOn={isCameraOn}
         onInvite={() => setShowInvitePeople(true)}
-        onMuteAll={canRun ? () => {
-          Array.from(participants.values()).forEach((p) => { if (p.isMicOn && p.role === 'guest') socket?.emit('participant:mute', { sessionId, userId: p.userId, kind: 'mic' }); });
-        } : undefined}
+        onMuteAll={canRun ? attendee.muteAll : undefined}
+        onPersonAction={canRun ? attendee.run : undefined}
+        personControls={canRun ? (p) => <PersonControls userId={p.userId} name={p.userName || 'Guest'} targetRole={p.role ?? 'guest'} viewer={role} live={scenes.live.live} onAction={attendee.run} /> : undefined}
         guestRules={canRun ? { rules: guestRules.rules, onChange: guestRules.setRule, mayUnmute: guestRules.mayUnmute, onAskUnmute: guestRules.askUnmute } : undefined}
         onCue={canRun ? cue.open : undefined}
         roleMenu={isHost ? { sessionId, isRecording } : undefined}
+        extra={canRun ? <PresenterGrants socket={socket} sessionId={sessionId} participants={participants} /> : undefined}
       />
-      <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} />
+      <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} sceneKeys={sceneKeys} />
       {canRun && (
         <StreamPreviewPanel
           isOpen={panel === 'stream'}
@@ -469,6 +501,11 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         </StreamPreviewPanel>
       )}
       {canRun && <ShowPanel isOpen={panel === 'show'} onClose={closePanel} studio={showCtl} />}
+      {canRun && <WhiteboardPanel isOpen={panel === 'board'} onClose={closePanel} board={board} participants={participants} title={sessionName} />}
+      {canRun && (
+        <StreamHealthPanel isOpen={panel === 'health'} onClose={closePanel} state={streamHealth}
+          guests={[...participants.values()].filter((p) => p.role === 'guest').map((p) => ({ id: p.userId, name: p.userName, quality: p.connectionQuality }))} />
+      )}
       <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />
       <ChatSidebar
         isOpen={panel === 'chat'}
@@ -551,5 +588,6 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         />
       )}
     </div>
+    </BoardContext.Provider>
   );
 }

@@ -15,8 +15,8 @@ export interface PatchInput {
   backupPaths: string[];
   /** What each source holds; a source without sound or picture gets silence or black. */
   has: { local: { video: boolean; audio: boolean }; backup: Array<{ video: boolean; audio: boolean }> };
-  /** The output's frame; null for a sound-only output (audio-only take, or a mic-only stream). */
-  frame: { width: number; height: number } | null;
+  /** The output's frame and rate (the person's own file's: a 60 fps take stays 60); null for a sound-only output. */
+  frame: { width: number; height: number; fps?: number } | null;
 }
 
 const num = (n: number): string => String(Math.round(n * 1000) / 1000);
@@ -24,7 +24,7 @@ const num = (n: number): string => String(Math.round(n * 1000) / 1000);
 interface Built { inputs: string[]; parts: string[]; labels: string[] }
 
 function addBlank(b: Built, i: number, d: number, frame: PatchInput['frame']): void {
-  if (frame) { b.parts.push(`color=c=black:s=${frame.width}x${frame.height}:r=30:d=${num(d)}[v${i}]`); b.labels.push(`[v${i}]`); }
+  if (frame) { b.parts.push(`color=c=black:s=${frame.width}x${frame.height}:r=${frame.fps ?? 30}:d=${num(d)}[v${i}]`); b.labels.push(`[v${i}]`); }
   b.parts.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${num(d)}[a${i}]`);
   b.labels.push(`[a${i}]`);
 }
@@ -35,8 +35,8 @@ function addSource(b: Built, i: number, path: string, from: number, to: number, 
   b.inputs.push('-ss', num(from), '-t', num(d), '-i', path);
   if (frame) {
     b.parts.push(has.video
-      ? `[${input}:v]setpts=PTS-STARTPTS,scale=${frame.width}:${frame.height}:force_original_aspect_ratio=decrease,pad=${frame.width}:${frame.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,trim=duration=${num(d)}[v${i}]`
-      : `color=c=black:s=${frame.width}x${frame.height}:r=30:d=${num(d)}[v${i}]`);
+      ? `[${input}:v]setpts=PTS-STARTPTS,scale=${frame.width}:${frame.height}:force_original_aspect_ratio=decrease,pad=${frame.width}:${frame.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${frame.fps ?? 30},trim=duration=${num(d)}[v${i}]`
+      : `color=c=black:s=${frame.width}x${frame.height}:r=${frame.fps ?? 30}:d=${num(d)}[v${i}]`);
     b.labels.push(`[v${i}]`);
   }
   // apad + atrim: a source whose sound ends early still fills its stretch, so the picture and sound stay together.

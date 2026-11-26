@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
+import type { LinkApproval } from '@/lib/approvals/api';
 import type { Abilities, CommentSet, Moment, Person, ReviewComment, ShareAccess, ShareLinkView } from './types';
 
 /**
@@ -66,6 +67,8 @@ export async function revokeShare(id: string): Promise<true | Failure> {
 export interface ReviewInfo extends CommentSet {
   kind: 'take' | 'export'; title: string; duration: number; access: ShareAccess; expiresAt: string | null;
   media: { video?: string; audio?: string }; me: { name: string | null; owner: boolean } | null;
+  /** The approval asked for on what is shared, when there is one (backend services/approvals/viaLink.ts). */
+  approval: LinkApproval | null;
 }
 
 async function publicCall(token: string, path: string, init: RequestInit, key: string | null): Promise<Body> {
@@ -91,6 +94,7 @@ export async function openReview(token: string, key: string | null): Promise<Rev
     access: b.access === 'view' ? 'view' : 'comment', expiresAt: typeof b.expiresAt === 'string' ? b.expiresAt : null,
     media: { ...(media.video ? { video: `${API_BASE_URL}${media.video}` } : {}), ...(media.audio ? { audio: `${API_BASE_URL}${media.audio}` } : {}) },
     me: (b.me as ReviewInfo['me']) ?? null,
+    approval: (b.approval as LinkApproval | null | undefined) ?? null,
   };
 }
 
@@ -108,3 +112,9 @@ export const reviewComments = {
   remove: (token: string, key: string | null, id: string) =>
     publicSet(token, `/comments/${id}`, { method: 'DELETE' }, key, 'The comment was not deleted. Try again.'),
 };
+
+/** A link holder approves or asks for changes (only when the maker allowed link holders to decide). */
+export async function decideOnLink(token: string, key: string | null, name: string, decision: 'approved' | 'changes_requested', note: string): Promise<LinkApproval | Failure> {
+  const b = await publicCall(token, '/approval', { method: 'POST', body: JSON.stringify({ name, decision, note }) }, key);
+  return b.success !== false && b.approval ? (b.approval as LinkApproval) : fail(b, 'Your decision was not saved. Try again.');
+}

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { AlertTriangle, AudioLines, Check, Copy, Download, ExternalLink, Loader2, MoreHorizontal, Pencil, RotateCw, Scissors, Trash2 } from 'lucide-react';
+import { AlertTriangle, AudioLines, Check, Copy, Download, ExternalLink, Image as ImageIcon, Loader2, MoreHorizontal, Pencil, RotateCw, Scissors, Trash2 } from 'lucide-react';
 import { downloadKind, editedAgo, exportStatus, percent, type EditListRow } from '@/lib/edit/library';
 import { FOCUS, MENU, MENU_ITEM } from '../ui';
 import { frameUrl, length } from './data';
@@ -118,6 +118,7 @@ function RowMenu({ row, busy, onRename, onAgain, onCopy, onDelete }: MenuProps) 
         <div ref={m.box} role="menu" aria-label={`Actions for ${row.name}`} onKeyDown={m.onKeyDown} className={`absolute right-0 top-11 z-20 w-[232px] ${MENU}`}>
           <Link role="menuitem" href={`/dashboard/edit/${row.id}`} className={MENU_ITEM}><Scissors size={15} aria-hidden /> Open in editor</Link>
           <button role="menuitem" type="button" onClick={pick(onRename)} className={MENU_ITEM}><Pencil size={15} aria-hidden /> Rename</button>
+          <Link role="menuitem" href={`/dashboard/thumbnail/edit/${row.id}`} className={MENU_ITEM}><ImageIcon size={15} aria-hidden /> Thumbnail</Link>
           {row.exports.last
             ? <button role="menuitem" type="button" onClick={pick(onAgain)} className={MENU_ITEM}><RotateCw size={15} aria-hidden /> Export again</button>
             : <Link role="menuitem" href={`/dashboard/edit/${row.id}?export=1`} className={MENU_ITEM}><Download size={15} aria-hidden /> Export</Link>}

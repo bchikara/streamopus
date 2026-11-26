@@ -62,11 +62,13 @@ const KEEP = (
   <>
     <ul>
       <li><strong>Your account, recordings, shows, sessions and their chat:</strong> until you delete them or your account.</li>
+      <li><strong>Meetings:</strong> only the text transcript is kept (who said what, and when), until the host deletes it, the session, or their account. The sound of your mic is used to write the text and deleted straight away; no audio or video of a meeting is ever saved. You can turn off transcription of your own mic in any meeting.</li>
       <li><strong>Name-only guest accounts:</strong> deleted after 90 days without use, unless they appear in a recording.</li>
       <li><strong>A guest&apos;s tile photo:</strong> removed a day after it was added, or sooner when the guest removes it.</li>
       <li><strong>Webinar registrations</strong> (name, email and answers given on a host&apos;s registration page): deleted 30 days after the show by default (the host can choose 1 to 365 days), or kept with the show if the host exports the list; always deleted with the show or the host&apos;s account. You can stop the emails for an event with the link in any of them.</li>
       <li><strong>Notifications:</strong> 90 days.</li>
       <li><strong>Review comments and review links:</strong> comments stay as long as the recording or edit they are on. Someone commenting through a review link without an account gives only a name, stored on their comments. A review link is deleted 30 days after it is turned off or expires.</li>
+      <li><strong>Workspace activity and approvals:</strong> the log of who did what in a workspace is kept for 1 year. Approvals stay as long as the export or recording they are about.</li>
       <li><strong>Download links in a data export:</strong> 7 days.</li>
       <li><strong>Unfinished uploads:</strong> 7 days after the last activity (1 day for parts of a live take).</li>
       <li><strong>Sign-ins:</strong> end after 30 days without use. Password reset links last 1 hour, email verification links 24 hours.</li>

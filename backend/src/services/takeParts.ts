@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 import { Recording, IRecording } from '../models/Project';
+import { noteActivationForShow } from './onboarding/activation';
 import type { TakeAssemblyJob } from '../types/jobs';
 import type { TakeGap } from './takeGaps';
+import { recordActivity } from './activity';
 
 /**
  * One studio take is one Recording shared by everyone in it, but each
@@ -81,6 +83,8 @@ export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording
       { upsert: true, new: true },
     );
     if (!recording) throw new Error(`Could not create recording for take ${data.recordingClientId}`);
+    void recordActivity({ actorId: data.userId, action: 'take.created', target: { kind: 'take', id: recording._id, name: recording.name }, where: { projectId: data.projectId }, detail: 'recorded in the studio' });
+    noteActivationForShow(data.projectId, 'firstTakeAt');
     return recording;
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;

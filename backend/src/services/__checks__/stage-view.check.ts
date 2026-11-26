@@ -36,6 +36,10 @@ const full: StageState = {
   serverNow: 1000,
   next: { setupId: 'setup-secret', sceneId: 'b', by: pat, byName: 'Yash Lineup', at: 900 },
   needConsent: [sam, ana],
+  rehearsal: { on: true, record: false, since: 500 },
+  hands: [{ userId: sam, at: 700 }],
+  spotlight: sam,
+  presenters: [sam],
 };
 
 // Sam: on stage, not in any talk.
@@ -81,6 +85,8 @@ check(meta.talks.length === 1 && meta.talks[0].by === host && meta.talks[0].with
 check(!metaText.includes(ana) || full.stage.includes(ana), 'metadata never names the backstage talk partner');
 check(!metaText.includes('Draft ticker') && !metaText.includes('Prepared title'), 'metadata show is on-air only');
 check(JSON.stringify(meta.stage) === JSON.stringify(full.stage) && meta.host === host, 'metadata keeps the stage for the renderer');
+check(meta.spotlight === sam, 'metadata carries the spotlight for the renderer');
+check(g.rehearsal.on && g.hands.length === 1 && g.spotlight === sam && g.presenters.includes(sam), 'guest sees rehearsal, hand queue, spotlight and presenters (late joiners included)');
 
 // The crew copy is the full state (emitStage sends `state` itself to studio:<id>:control).
 check(full.scene?.scenes.length === 3 && full.talks[0].with === ana && full.next?.sceneId === 'b', 'the crew state is untouched by projecting');

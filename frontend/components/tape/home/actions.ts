@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useSession } from '@/contexts/SessionContext';
+import { defaultSessionFields, useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { logger } from '@/lib/logger';
 import type { Booking } from './data';
@@ -15,9 +15,9 @@ import type { Booking } from './data';
  */
 export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
   const router = useRouter();
-  const { createQuickSession } = useSession();
+  const { createQuickSession, createSession } = useSession();
   const { showToast } = useToast();
-  const [busy, setBusy] = useState<'record' | 'invite' | null>(null);
+  const [busy, setBusy] = useState<'record' | 'invite' | 'meeting' | null>(null);
 
   const record = useCallback(async () => {
     if (busy) return;
@@ -55,5 +55,20 @@ export function useStudioActions(nextBooking?: Booking, openLink?: Booking) {
     }
   }, [busy, createQuickSession, nextBooking, openLink, showToast]);
 
-  return { record, invite, busy };
+  // A team meeting: people and chat with a live transcript, nothing recorded (components/studio/meeting).
+  const meeting = useCallback(async () => {
+    if (busy) return;
+    setBusy('meeting');
+    try {
+      const day = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const s = await createSession({ name: `Meeting – ${day}`, kind: 'meeting', ...defaultSessionFields() });
+      router.push(`/studio/${s.id}`);
+    } catch (err) {
+      logger.error('Could not start a meeting', err);
+      showToast('error', 'Could not start a meeting. Check your connection and try again.');
+      setBusy(null);
+    }
+  }, [busy, createSession, router, showToast]);
+
+  return { record, invite, meeting, busy };
 }

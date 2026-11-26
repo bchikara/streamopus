@@ -1,3 +1,4 @@
+import Meeting from '../models/Meeting';
 import { Request, Response } from 'express';
 import { deleteWebinarsOf } from '../services/webinarService';
 import { afterBookingSaved, afterBookingDeleted, bookingBefore, slotKey } from '../services/bookingChanges';
@@ -9,6 +10,7 @@ import { logger } from '../utils/logger';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { roleInSession } from '../services/sessionAccess';
 import { deleteInteract } from '../services/interactStore';
+import { deleteBoards } from '../services/whiteboardStore';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
 
@@ -17,7 +19,7 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations,
-      preRecordedMediaIds, streamDestinations,
+      preRecordedMediaIds, streamDestinations, kind,
     } = req.body;
 
     if (!name || !date || !startTime || !endTime) {
@@ -53,6 +55,8 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
     const session = await Session.create({
       userId: req.user?.userId,
       name,
+      // A team meeting: live transcript, nothing recorded (services/meetingLive.ts).
+      kind: kind === 'meeting' ? 'meeting' : 'show',
       date: sessionDate,
       startTime,
       endTime,
@@ -120,6 +124,8 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
         status: session.status,
         // So an invited guest knows before joining that their camera is not recorded.
         audioOnly: Boolean(session.audioOnly),
+        // A meeting: the join page says it is transcribed and nothing is recorded.
+        kind: session.kind === 'meeting' ? 'meeting' : 'show',
         // The producer link: the page tells them they run the show off camera.
         asProducer: isProducerLink(session.producerToken, token),
       },
@@ -337,6 +343,8 @@ export const deleteSession = async (req: Request, res: Response): Promise<void> 
 
     await Session.findByIdAndDelete(id);
     await deleteInteract([id]);
+    await Meeting.deleteMany({ sessionId: session._id });
+    await deleteBoards([id]);
     await deleteWebinarsOf({ sessionId: session._id });
     afterBookingDeleted(session);
     res.status(200).json({ success: true, message: 'Session deleted successfully' });

@@ -5,6 +5,7 @@ import Setup from '../models/Setup';
 import Brand from '../models/Brand';
 import type { WorkspaceRole } from '../utils/workspaceRoles';
 import { logger } from '../utils/logger';
+import { purgeActivityOf } from './activity';
 
 /**
  * Before an account is deleted (services/accountDeletion.ts): what it made in
@@ -61,7 +62,9 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
   const alone: Id[] = [];
   for (const ws of owned) if (!(await handOver(ws, uid))) alone.push(ws._id);
   await keepTeamWork(uid);
+  const gone = await Workspace.find({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }).distinct('_id') as Id[];
   await Promise.all([
+    purgeActivityOf(gone),
     Workspace.updateMany({ 'members.userId': uid }, { $pull: { members: { userId: uid } } }),
     Workspace.deleteMany({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }),
     WorkspaceInvite.deleteMany({ $or: [{ invitedBy: uid }, { workspaceId: { $in: alone } }] }),

@@ -22,6 +22,12 @@ interface Env {
   UPLOAD_MAX_GB: number;
   /** Start the transcript by itself once an added file is ready (the plan's AI minutes still apply). */
   UPLOAD_AUTO_TRANSCRIBE: boolean;
+  /**
+   * TEST ONLY: let imports from a link reach private, loopback and link-local
+   * addresses and any port (the e2e test serves its file from localhost). Never
+   * honoured in production, whatever it is set to.
+   */
+  URL_IMPORT_ALLOW_PRIVATE: boolean;
   /** Sentry project key; empty keeps error reporting off. */
   SENTRY_DSN: string;
   /** Back the database up to the bucket once a day (services/backup.ts). */
@@ -49,6 +55,12 @@ interface Env {
   R2_SECRET_ACCESS_KEY: string;
   R2_BUCKET_NAME: string;
   CDN_URL: string;
+  /** The API's public address for podcast feeds and episode files (https://api.example.com); empty: taken from each request. */
+  PUBLIC_API_URL: string;
+  /** Days a counted podcast download row (hashed address) is kept for dedupe and the stats chart. */
+  PODCAST_STATS_DAYS: number;
+  /** Salt for hashing a listener's address and browser; empty: JWT_SECRET. */
+  PODCAST_STATS_SALT: string;
 
   LIVEKIT_API_KEY: string;
   LIVEKIT_API_SECRET: string;
@@ -66,6 +78,10 @@ interface Env {
   EXPORT_BROWSER_PATH: string;
   /** The Python with numpy and OpenCV that finds people for Keep in frame (assets/subject/detect.py). */
   SUBJECT_PYTHON: string;
+  /** Clip detection also listens and looks (laughter, loud moments, movement; services/avSignals). Off: transcript only. */
+  CLIP_AV_SIGNALS: boolean;
+  /** JSON of points per sound/picture signal, e.g. {"laughter":14,"motion":0} (utils/clipAvScore DEFAULT_AV_WEIGHTS). Empty: the defaults. */
+  CLIP_AV_WEIGHTS: string;
   EXPORT_LAYER_URL: string;
   EXPORT_OVERLAY_LOAD_MS: number;
 
@@ -158,6 +174,7 @@ export const env: Env = {
   USAGE_ENFORCE: bool('USAGE_ENFORCE', IS_PROD),
   UPLOAD_MAX_GB: Math.max(1, num('UPLOAD_MAX_GB', 10)),
   UPLOAD_AUTO_TRANSCRIBE: bool('UPLOAD_AUTO_TRANSCRIBE', true),
+  URL_IMPORT_ALLOW_PRIVATE: !IS_PROD && bool('URL_IMPORT_ALLOW_PRIVATE', false),
   SENTRY_DSN: optional('SENTRY_DSN', ''),
   BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
   BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),
@@ -179,6 +196,9 @@ export const env: Env = {
   R2_SECRET_ACCESS_KEY: IS_PROD ? required('R2_SECRET_ACCESS_KEY') : optional('R2_SECRET_ACCESS_KEY', ''),
   R2_BUCKET_NAME: optional('R2_BUCKET_NAME', 'opus-recordings'),
   CDN_URL: optional('CDN_URL', ''),
+  PUBLIC_API_URL: optional('PUBLIC_API_URL', '').replace(/\/+$/, ''),
+  PODCAST_STATS_DAYS: Math.max(2, num('PODCAST_STATS_DAYS', 30)),
+  PODCAST_STATS_SALT: optional('PODCAST_STATS_SALT', ''),
 
   LIVEKIT_API_KEY: optional('LIVEKIT_API_KEY', 'devkey'),
   LIVEKIT_API_SECRET: optional('LIVEKIT_API_SECRET', 'secret'),
@@ -191,6 +211,8 @@ export const env: Env = {
   // The headless browser that draws added layers (docs/editor/EXPORT_WORKER.md); empty: Playwright's own chromium-headless-shell.
   EXPORT_BROWSER_PATH: optional('EXPORT_BROWSER_PATH', ''),
   SUBJECT_PYTHON: optional('SUBJECT_PYTHON', 'python3'),
+  CLIP_AV_SIGNALS: bool('CLIP_AV_SIGNALS', true),
+  CLIP_AV_WEIGHTS: optional('CLIP_AV_WEIGHTS', ''),
   // Where the export's layer page is served (frontend app/export-layer); empty: FRONTEND_URL.
   EXPORT_LAYER_URL: optional('EXPORT_LAYER_URL', ''),
   EXPORT_OVERLAY_LOAD_MS: Math.max(2000, num('EXPORT_OVERLAY_LOAD_MS', 15000)),

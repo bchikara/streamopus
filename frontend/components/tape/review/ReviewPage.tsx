@@ -10,6 +10,8 @@ import { BTN_SECONDARY } from '../ui';
 import { CommentComposer } from './CommentComposer';
 import { CommentThreads, type ThreadActions } from './CommentThreads';
 import { ReviewPlayer, type ReviewPlayerHandle } from './ReviewPlayer';
+import { ReviewApproval } from './ReviewApproval';
+import type { LinkApproval } from '@/lib/approvals/api';
 
 /**
  * The page behind a review link (/review/<token>). Frame.io's and Loom's
@@ -56,11 +58,12 @@ function useReview(token: string) {
     setInfo((cur) => (cur ? { ...cur, ...r } : cur));
     return true;
   }, []);
-  return { key, info, failure, problem, apply };
+  const setApproval = useCallback((approval: LinkApproval) => setInfo((cur) => (cur ? { ...cur, approval } : cur)), []);
+  return { key, info, failure, problem, apply, setApproval };
 }
 
 export function ReviewPage({ token }: { token: string }) {
-  const { key, info, failure, problem, apply } = useReview(token);
+  const { key, info, failure, problem, apply, setApproval } = useReview(token);
   const player = useRef<ReviewPlayerHandle>(null);
   const [name, setName] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
@@ -100,6 +103,7 @@ export function ReviewPage({ token }: { token: string }) {
         <main className="mx-auto grid max-w-[1280px] gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px]">
           <ReviewPlayer ref={player} video={info.media.video} audio={info.media.audio} onTime={onTime} />
           <aside className="space-y-4" data-testid="review-comments">
+            {info.approval && <ReviewApproval token={token} reviewerKey={key} name={asName} approval={info.approval} onChange={setApproval} />}
             <h2 className="text-[15px] font-semibold">Comments</h2>
             {info.can.comment
               ? <CommentComposer people={info.people} now={now} askName={info.me ? undefined : { value: name, onChange: setName }} placeholder="Comment at the player's time" onSend={send} />

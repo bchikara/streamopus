@@ -11,6 +11,8 @@ export interface AudioTrack {
   duration?: number;
   color: string;
   isPreset: boolean;
+  /** Built-in sounds: 'music' starts as a music bed (lib/audio/boardPrefs.ts). */
+  category?: string;
 }
 
 /** One soundboard pad: outlined, lime when it is the selected sound. */
@@ -24,8 +26,14 @@ export function TrackTile({
   onRename,
   onDelete,
   formatTime,
+  keyHint,
+  bed = false,
 }: {
   track: AudioTrack;
+  /** The pad's hotkey as shown ('1', 'Alt+A'), Stream Deck style. */
+  keyHint?: string | null;
+  /** A music bed: fades in and out, usually ducks. */
+  bed?: boolean;
   /** Kept for callers; pads have one layout. */
   viewMode?: 'grid' | 'list';
   isSelected: boolean;
@@ -53,8 +61,16 @@ export function TrackTile({
           {isLocked && !isSelected && <Lock className="h-3 w-3 shrink-0" />}
           <span className="truncate">{track.name}</span>
         </span>
-        {track.duration ? <span className="text-[12px] text-[#4A4E55]">{formatTime(track.duration)}</span> : null}
+        <span className="flex items-center gap-1.5 text-[12px] text-[#4A4E55]">
+          {track.duration ? <span>{formatTime(track.duration)}</span> : null}
+          {bed && <span>Bed</span>}
+        </span>
       </button>
+      {keyHint && (
+        <kbd aria-hidden className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-[6px] border-[1.5px] border-black bg-white px-1.5 text-[11px] font-semibold leading-[18px] text-black" data-testid="pad-key-hint">
+          {keyHint}
+        </kbd>
+      )}
       {!track.isPreset && !isLocked && (
         <button
           type="button"

@@ -55,7 +55,7 @@ export async function withBackup(recordingId: string, userId: string, stitched: 
     const isVideo = stitched.mimeType.startsWith('video/');
     const local: LocalFile = {
       path: stitched.outputPath, durationSec: stitched.durationSec, covered: stitched.covered, hasAudio: stitched.hasAudio,
-      frame: isVideo && stitched.width && stitched.height ? { width: stitched.width, height: stitched.height } : null,
+      frame: isVideo && stitched.width && stitched.height ? { width: stitched.width, height: stitched.height, fps: stitched.fps } : null,
     };
     const file = await renderWithBackup(copy, userId, decision, local, !isVideo);
     await afterDecision(recordingId, userId, copy, decision);
@@ -109,7 +109,7 @@ export async function repairPerson(recordingId: string, userId: string): Promise
     const probe = await probeSegment(localPath);
     const local: LocalFile = {
       path: localPath, durationSec: done.durationSec, covered: done.covered ?? [{ fromSec: 0, toSec: done.durationSec }],
-      hasAudio: Boolean(probe.audio), frame: probe.video ? { width: probe.video.width, height: probe.video.height } : null,
+      hasAudio: Boolean(probe.audio), frame: probe.video ? { width: probe.video.width, height: probe.video.height, fps: probe.fps } : null,
     };
     rendered = await renderWithBackup(copy, userId, decision, local, !probe.video);
     await replaceStreamTracks(recordingId, userId, stream, rendered, `${stream}, with backup copy`);

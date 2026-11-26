@@ -11,6 +11,8 @@ import { useBackstageStatusReport } from '@/hooks/useBackstageStatusReport';
 import { useUploadStatusReport } from '@/hooks/useUploadStatusReport';
 import { useOnStageAnnouncement } from './GuestBackstage';
 import { StageTileActions } from './StageTileActions';
+import { TileControls } from '@/components/studio/attendee/PersonControls';
+import { actionEvent } from '@/lib/studio/attendeeControls';
 
 /**
  * Everything the studio view needs for backstage, in one place: where I am,
@@ -72,6 +74,7 @@ export function useBackstage(o: {
         onMute={(kind) => emit('participant:mute', { userId, kind })}
         onRemove={() => emit('participant:remove', { userId })}
         askUnmute={state?.guestCan?.unmute === false ? { asked: (state.mayUnmute ?? []).includes(userId), onAsk: () => emit('participant:ask-unmute', { userId }) } : undefined}
+        extra={(btn) => <TileControls userId={userId} name={p.userName} btn={btn} onAction={(a) => { const e = actionEvent(a, userId); emit(e.event, e.payload); }} />}
       />
     );
   }, [participants, canRun, partnerId, myTalk, me, talkBlocked, emit, state]);

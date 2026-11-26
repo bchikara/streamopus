@@ -53,6 +53,8 @@ export interface ShowState {
   lastMoment: string;
   /** The poll or question on stream (utils/interactState.ts airGraphic); filled in by the stage state, never stored on the session. */
   interact?: InteractAir | null;
+  /** The whiteboard on stream, full or beside the people (services/whiteboardStore.ts boardAirOf); filled in by the stage state, never stored. */
+  board?: { mode: 'full' | 'side' } | null;
   /** Scene layers shown or hidden live from the Show panel, by layer id. */
   layers: Record<string, ShowLayer>;
   /**

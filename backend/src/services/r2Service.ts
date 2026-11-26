@@ -68,6 +68,25 @@ export async function getFile(key: string, filePath: string): Promise<void> {
   await pipeline(r.Body as Readable, createWriteStream(filePath));
 }
 
+/** A small object read into memory; null when missing or larger than `maxBytes`. */
+export async function getSmallObject(key: string, maxBytes: number): Promise<Buffer | null> {
+  try {
+    const r = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
+    if (r.ContentLength && r.ContentLength > maxBytes) { (r.Body as Readable).destroy(); return null; }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of r.Body as Readable) {
+      const b = Buffer.from(chunk as Uint8Array);
+      size += b.length;
+      if (size > maxBytes) { (r.Body as Readable).destroy(); return null; }
+      chunks.push(b);
+    }
+    return Buffer.concat(chunks);
+  } catch {
+    return null;
+  }
+}
+
 /** Keys under a prefix with their dates, oldest first. */
 export async function listKeys(prefix: string): Promise<Array<{ key: string; at: Date; size: number }>> {
   const out: Array<{ key: string; at: Date; size: number }> = [];

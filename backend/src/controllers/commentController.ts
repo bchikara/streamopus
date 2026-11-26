@@ -9,6 +9,7 @@ import { abilities, type Actor } from '../services/review/access';
 import { allowed, createComment, deleteComment, editBody, findInStream, loadComments, parseNewComment, setResolved, viewComments } from '../services/review/comments';
 import { notifyComment } from '../services/review/commentNotify';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
 
 /**
  * The owner's comments on their own take or edit (the Library's Review tab
@@ -85,6 +86,7 @@ export const patchComment = async (req: Request, res: Response): Promise<void> =
       if (c.parentId || !allowed(actor, 'resolve', c)) { res.status(403).json({ success: false, message: 'Only a thread can be resolved' }); return; }
       const user = await User.findById(me(req)).select('name').lean<{ name?: string }>();
       await setResolved(c._id, b.resolved, user?.name || 'Owner');
+      void recordActivity({ actorId: me(req), action: b.resolved ? 'comment.resolved' : 'comment.reopened', target: { kind: 'comment', id: c._id, name: t.title }, where: { projectId: t.projectId } });
     }
     if (typeof b.body === 'string') {
       const body = b.body.trim();

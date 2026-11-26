@@ -9,6 +9,7 @@ import { Track } from '../models/Track';
 import { R2FileManager } from '../services/r2Service';
 import { stitchTakeSegments, removeStitchOutput, NoSoundToKeepError } from '../services/takeStitchService';
 import { createAudioTracks, createVideoTracks } from '../services/uploadRecordingService';
+import { enqueueTakePreview } from './mediaPrepareQueue';
 import { primaryStream, withBackup } from '../services/backupCopy/fallback';
 import { removeRendered } from '../services/backupCopy/apply';
 import { getIOSafe } from '../services/socketService';
@@ -89,6 +90,11 @@ async function saveStreamTracks(
   };
   const trackIds = isVideo ? await createVideoTracks(source, recording, key) : await createAudioTracks(source, recording, key);
   await Recording.updateOne({ _id: recording._id }, { $addToSet: { trackIds: { $each: trackIds } } });
+  // 4K and 60 fps takes edit from a 720p copy (services/media/takePreview.ts); the original is kept for export.
+  if (isVideo && trackIds[0]) {
+    void enqueueTakePreview({ recordingId: String(recording._id), userId: data.userId, trackId: String(trackIds[0]) })
+      .catch((err: Error) => logger.warn('Take preview not queued', { recordingId: String(recording._id), error: err.message }));
+  }
 }
 
 /** Download → stitch → upload → tracks for one stream. Returns the stitched duration. */

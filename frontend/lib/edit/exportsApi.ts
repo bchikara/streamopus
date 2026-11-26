@@ -43,6 +43,8 @@ export async function downloadLinks(exportId: string): Promise<{ files: Download
   if (r.status === 200 && Array.isArray(r.body?.files) && r.body.files.length > 0) return { files: r.body.files };
   if (r.status === 404) return { message: 'This export does not exist any more.' };
   if (r.status === 409) return { message: r.body?.message ?? 'This export is not ready yet.' };
+  // The workspace needs this export approved before it is downloaded (Settings > Team).
+  if (r.status === 403 && r.body?.message) return { message: r.body.message };
   return { message: r.status === 0 ? 'No connection to Cue. Check your internet and try again.' : 'The download could not be started. Try again.' };
 }
 

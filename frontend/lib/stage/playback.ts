@@ -19,11 +19,18 @@ export interface PlaybackItem { id: string; name: string; kind: MediaKind; src: 
 export interface MediaPlayback {
   item: PlaybackItem | null; playing: boolean; anchorAt: number | null; positionMs: number;
   loop: boolean; volume: number; display: MediaDisplay; by: string;
+  /** Lowered under the voices while anyone on stage talks (lib/audio/liveDuck.ts). */
+  duck: boolean;
 }
 
 /** The room track that carries a clip's sound to the people in the studio. */
 export const MEDIA_TRACK_NAME = 'media:playback';
 export const isMediaTrackName = (name: string | undefined): boolean => typeof name === 'string' && name.startsWith('media:');
+/**
+ * The soundboard's room track (components/studio/sidebars/useBoardAudio.ts): already faded and ducked by the
+ * browser that plays it, so unlike the clip's track the stream renderer takes it as it is, from the host or a producer.
+ */
+export const BOARD_TRACK_NAME = 'media:board';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -35,7 +42,7 @@ export function readMedia(raw: unknown): MediaPlayback | null {
   const item: PlaybackItem | null = it ? { id: String(it.id), name: String(it.name ?? 'Clip'), kind: it.kind === 'audio' ? 'audio' : 'video', src: String(it.src), durationMs: Math.max(0, num(it.durationMs, 0)), ref: String(it.ref ?? '') } : null;
   const anchorAt = typeof raw.anchorAt === 'number' && Number.isFinite(raw.anchorAt) ? raw.anchorAt : null;
   const playing = Boolean(item) && raw.playing === true && anchorAt !== null;
-  return { item, playing, anchorAt: playing ? anchorAt : null, positionMs: Math.max(0, num(raw.positionMs, 0)), loop: raw.loop === true, volume: Math.min(1, Math.max(0, num(raw.volume, 1))), display: raw.display === 'corner' ? 'corner' : 'full', by: String(raw.by ?? '') };
+  return { item, playing, anchorAt: playing ? anchorAt : null, positionMs: Math.max(0, num(raw.positionMs, 0)), loop: raw.loop === true, volume: Math.min(1, Math.max(0, num(raw.volume, 1))), display: raw.display === 'corner' ? 'corner' : 'full', by: String(raw.by ?? ''), duck: raw.duck === true };
 }
 
 /** Where the clip is at server time `serverNow`, in ms (same rule as the server). */
@@ -87,7 +94,7 @@ export function mediaLayer(m: MediaPlayback | null, offset: number): Layer | nul
     radius: m.display === 'corner' ? 16 : 0, visible: true, locked: true,
     props: {
       playback: true, src: m.item.src, kind: m.item.kind, sound: m.item.kind === 'audio', fit: 'contain', playing: m.playing, anchorAt: m.anchorAt ?? 0,
-      positionMs: m.positionMs, durationMs: m.item.durationMs, loop: m.loop, volume: m.volume, offset,
+      positionMs: m.positionMs, durationMs: m.item.durationMs, loop: m.loop, volume: m.volume, offset, duck: m.duck,
     },
   };
 }
@@ -99,7 +106,7 @@ export function mediaFromLayer(l: Layer): MediaPlayback {
   const playing = p.playing === true;
   return {
     item: { id: l.id, name: l.name, kind, src: String(p.src), durationMs: num(p.durationMs, 0), ref: '' }, playing, anchorAt: playing ? num(p.anchorAt, 0) : null,
-    positionMs: num(p.positionMs, 0), loop: p.loop === true, volume: num(p.volume, 1), display: 'full', by: '',
+    positionMs: num(p.positionMs, 0), loop: p.loop === true, volume: num(p.volume, 1), display: 'full', by: '', duck: p.duck === true,
   };
 }
 
@@ -123,4 +130,9 @@ export const canControlPlayback = (role: string | null | undefined): boolean => 
 /** Which room tracks the stream renderer (and so the program recording) subscribes to: people on stage, never a producer, never the clip's room track. */
 export function rendererWantsTrack(onStage: boolean, trackName: string | undefined): boolean {
   return onStage && !isMediaTrackName(trackName);
+}
+
+/** The soundboard track reaches the stream only from the host or a producer (both run the board; guests have none). */
+export function rendererWantsBoard(trackName: string | undefined, isHost: boolean, role: string | null): boolean {
+  return trackName === BOARD_TRACK_NAME && (isHost || role === 'producer');
 }

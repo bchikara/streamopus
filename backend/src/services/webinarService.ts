@@ -5,6 +5,7 @@ import Brand from '../models/Brand';
 import User from '../models/User';
 import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant, { IRegistrant } from '../models/Registrant';
+import Certificate from '../models/Certificate';
 import { env } from '../config/env';
 import { bookingSlot } from './inviteEmail';
 import { sendEmail } from './emailService';
@@ -153,5 +154,5 @@ export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegis
 
 /** Removes a session's webinar and registrants (the session or account is being deleted). */
 export async function deleteWebinarsOf(filter: { sessionId?: unknown; userId?: unknown }): Promise<void> {
-  await Promise.all([Registrant.deleteMany(filter), Webinar.deleteMany(filter)]);
+  await Promise.all([Registrant.deleteMany(filter), Webinar.deleteMany(filter), Certificate.deleteMany(filter)]);
 }

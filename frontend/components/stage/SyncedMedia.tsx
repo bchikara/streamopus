@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { hasEnded, mediaFromLayer, syncStep, type MediaPlayback } from '@/lib/stage/playback';
 import type { Layer } from '@/lib/stage/scene';
+import { ProgramDuck } from './programDuck';
 
 /**
  * A clip playing into the show, drawn as a scene layer (lib/stage/playback.ts
@@ -43,6 +44,18 @@ export function useClipSync(el: HTMLMediaElement | null, m: MediaPlayback | null
   return ended;
 }
 
+/** On the stream page, a clip marked "Duck under voices" follows the program ducker (programDuck.ts). */
+function useDuckedLevel(el: HTMLMediaElement | null, m: MediaPlayback | null): void {
+  const duck = useContext(ProgramDuck);
+  const on = Boolean(el && m?.duck && duck);
+  const base = Math.min(1, Math.max(0, m?.volume ?? 1));
+  useEffect(() => {
+    if (!on || !el || !duck) return;
+    const off = duck.subscribe((g) => { el.volume = Math.min(1, Math.max(0, base * g)); });
+    return () => { off(); el.volume = base; };
+  }, [on, el, duck, base]);
+}
+
 /** `src`: the file as this page loads it (the renderer's asset resolver). */
 export function SyncedMedia({ layer, src }: { layer: Layer; src: string }) {
   const audible = useContext(MediaAudible);
@@ -52,6 +65,7 @@ export function SyncedMedia({ layer, src }: { layer: Layer; src: string }) {
   const key = JSON.stringify(layer.props);
   const m = useMemo(() => mediaFromLayer(layer), [key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is the layer's props, the only part that matters
   const ended = useClipSync(el, m, offset);
+  useDuckedLevel(el, audible ? m : null);
   if (layer.props.kind === 'audio') return <audio ref={setEl} src={src} preload="auto" muted={!audible} />;
   return (
     <video

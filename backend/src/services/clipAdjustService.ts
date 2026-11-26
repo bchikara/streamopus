@@ -2,6 +2,7 @@ import type { ITranscriptWord } from '../models/Transcript';
 import { CLIP_LONG_MAX_SEC, lengthWords } from '../utils/platformFormats';
 import { captionPreset, type ClipCaptionChoice } from '../utils/clipCaptions';
 import { audiogramLook, type AudiogramStyle } from '../utils/audiogram';
+import { activeExtras, extrasKey, sanitizeExtras, type ClipExtras } from '../utils/clipExtras';
 
 /**
  * Pure rules for adjusting a clip before it is rendered: which range and crop
@@ -38,11 +39,15 @@ export interface ClipRangeFields {
   cropBias?: number | null;
   /** Follow the speaker; absent means the default (on where it can be done). */
   follow?: boolean | null;
+  /** Auto-frame faces; absent: off. */
+  autoFrame?: boolean | null;
   /** Animated captions preset; absent: off. */
   captionStyle?: string | null;
   /** 'audiogram' for a waveform clip (utils/audiogram); absent: video. */
   kind?: string | null;
   audiogram?: AudiogramStyle | null;
+  /** Hook, end card, zoom and music (utils/clipExtras); absent: none. */
+  extras?: unknown;
 }
 
 export interface EffectiveClip {
@@ -55,10 +60,23 @@ export interface EffectiveClip {
   follow: boolean;
   /** The person chose it themselves, rather than the default. */
   followSet: boolean;
+  /** Auto-frame faces is wanted (off unless the person turned it on). */
+  autoFrame: boolean;
   /** The caption style burned into every shape, or 'off'. */
   captions: ClipCaptionChoice;
   /** An audiogram's look (utils/audiogram audiogramLook); '' for a video clip. */
   look: string;
+  /** The extras that change the made file (a video clip only); empty when none. */
+  extras: ClipExtras;
+  /** utils/clipExtras extrasKey of `extras`: '' when none. */
+  extrasKey: string;
+}
+
+/** A video clip's stored extras, cleaned, keeping only what changes the file. */
+function extrasOf(clip: ClipRangeFields): ClipExtras {
+  if (clip.kind === 'audiogram') return {};
+  const checked = sanitizeExtras(clip.extras);
+  return checked.ok ? activeExtras(checked.extras) : {};
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -76,8 +94,11 @@ export function effectiveClip(clip: ClipRangeFields): EffectiveClip {
     adjusted: startSec !== clip.startSec || endSec !== clip.endSec,
     follow: clip.follow !== false,
     followSet: typeof clip.follow === 'boolean',
+    autoFrame: clip.autoFrame === true,
     captions: captionPreset(clip.captionStyle)?.id ?? 'off',
     look: clip.kind === 'audiogram' && clip.audiogram ? audiogramLook(clip.audiogram) : '',
+    extras: extrasOf(clip),
+    extrasKey: extrasKey(extrasOf(clip)),
   };
 }
 

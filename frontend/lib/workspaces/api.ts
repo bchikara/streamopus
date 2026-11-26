@@ -20,6 +20,8 @@ export interface MemberPage {
   members: Member[];
   invites: Invite[];
   seats: Seats;
+  /** Team rules (owners and admins change them): exports download only once approved. */
+  settings?: { requireApproval: boolean };
 }
 export interface InvitePreview { workspace: string; inviter: string; email: string; role: WorkspaceRole; state: 'pending' | 'accepted' | 'revoked' | 'expired' }
 
@@ -62,6 +64,7 @@ export const revokeInvite = (id: string, inviteId: string) => send<unknown>('del
 export const changeRole = (id: string, userId: string, role: WorkspaceRole) => send<unknown>('patch', `${at(id)}/members/${encodeURIComponent(userId)}`, { role });
 export const removeMember = (id: string, userId: string) => send<unknown>('delete', `${at(id)}/members/${encodeURIComponent(userId)}`);
 export const leaveWorkspace = (id: string) => send<unknown>('post', `${at(id)}/leave`);
+export const setTeamRules = (id: string, rules: { requireApproval: boolean }) => send<{ settings: { requireApproval: boolean } }>('patch', `${at(id)}/settings`, rules);
 export const transferOwnership = (id: string, userId: string) => send<unknown>('post', `${at(id)}/transfer`, { userId });
 export const acceptInvite = (token: string) => send<{ workspace: { workspaceId: string; name: string } }>('post', `/api/workspaces/invites/${encodeURIComponent(token)}/accept`);
 

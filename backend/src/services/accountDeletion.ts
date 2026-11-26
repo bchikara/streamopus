@@ -1,6 +1,8 @@
+import Meeting from '../models/Meeting';
 import path from 'path';
 import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
+import Certificate from '../models/Certificate';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import User from '../models/User';
@@ -10,6 +12,7 @@ import Brand from '../models/Brand';
 import Template from '../models/Template';
 import { EditTemplate } from '../models/EditTemplate';
 import CaptionStyle from '../models/CaptionStyle';
+import { ClipPreset } from '../models/ClipPreset';
 import Background from '../models/Background';
 import ChatMessage from '../models/ChatMessage';
 import Participant from '../models/Participant';
@@ -24,11 +27,13 @@ import { deleteSoundFiles } from './soundLibrary';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { releaseWorkspaces } from './workspaceCleanup';
+import { deleteUserPodcasts } from './podcast/podcastStore';
 import { logger } from '../utils/logger';
 import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
 import { deleteInteract } from './interactStore';
+import { deleteBoards } from './whiteboardStore';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
@@ -37,6 +42,7 @@ import { StreamRun, Usage } from '../models/Usage';
 import { forgetConsentsOf } from './recordingConsent';
 import { forgetReviewOf } from './review/reviewCleanup';
 import { Asset, AssetFolder } from '../models/Asset';
+import { forgetActivityOf } from './activity';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -103,6 +109,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // Exports are removed with their recordings above; this catches any left without one.
   await purgeExports({ userId: uid });
+  // Podcasts: feeds stop answering, stored episode files, covers and download counts go too.
+  await deleteUserPodcasts(uid);
 
   await Promise.all([
     ChatMessage.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
@@ -110,14 +118,18 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     UserSessionScript.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     Marker.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
     deleteInteract(sessionIds.map(String)),
+    deleteBoards(sessionIds.map(String)),
     Session.deleteMany({ userId: uid }),
+    Meeting.deleteMany({ userId: uid }),
     Webinar.deleteMany({ userId: uid }),
     Registrant.deleteMany({ userId: uid }),
+    Certificate.deleteMany({ userId: uid }),
     Setup.deleteMany({ userId: uid }),
     Brand.deleteMany({ userId: uid }),
     Template.deleteMany({ userId: uid }),
     EditTemplate.deleteMany({ userId: uid }),
     CaptionStyle.deleteMany({ userId: uid }),
+    ClipPreset.deleteMany({ userId: uid }),
     Background.deleteMany({ userId: uid }),
     Clip.deleteMany({ userId: uid }),
     ChapterSet.deleteMany({ userId: uid }),
@@ -138,6 +150,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     forgetConsentsOf(uid),
     // Review comments and links: on their work they go; written on others' work they stay as "Former member".
     forgetReviewOf(uid),
+    // Activity lines they wrote stay with their teams as "Deleted account".
+    forgetActivityOf(uid),
   ]);
   // Their place in other people's sessions (crew lists) goes too.
   await Session.updateMany({ 'crew.userId': uid }, { $pull: { crew: { userId: uid } } });

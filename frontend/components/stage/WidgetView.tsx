@@ -6,6 +6,7 @@ import type { Layer } from '@/lib/stage/scene';
 import { TitleView } from './TitleView';
 import { PollAirView, QuestionAirView } from './InteractWidgets';
 import { SocialView } from './SocialView';
+import { BoardWidget } from './BoardView';
 
 /**
  * Widgets Cue draws itself, inside the scene renderer, so they appear in the
@@ -117,6 +118,8 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
     case 'moment': return <Moment p={p} />;
     case 'poll': return <PollAirView p={p} />;
     case 'question': return <QuestionAirView p={p} />;
+    // The studio whiteboard (components/stage/BoardView.tsx), from the board the renderer holds.
+    case 'whiteboard': return <BoardWidget />;
     case 'social': return <SocialView p={p} brand={title?.brand ?? DEFAULT_BRAND} edit={edit} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />;
     // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
     case 'custom': return <iframe title={layer.name} srcDoc={`<style>html,body{margin:0;overflow:hidden;background:transparent}</style>${String(p.html)}`} scrolling="no" sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;

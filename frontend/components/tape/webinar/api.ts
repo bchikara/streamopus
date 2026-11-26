@@ -23,6 +23,10 @@ export interface WatchView {
   title: string; description: string; host: string; name: string; start: number; end: number; timezone: string; state: WatchState;
   brand: PageBrand; live: { embedUrl?: string; linkUrl?: string; platform: string } | null; replay: { expiresAt: number | null } | null;
   unsubscribed: boolean; calendar: CalendarLinks;
+  /** Attendance certificates are on: the page sends watch heartbeats. */
+  certificates: boolean;
+  /** This registrant's certificate code once issued. */
+  certificate: string | null;
 }
 
 export interface WebinarSettings {

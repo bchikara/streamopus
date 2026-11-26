@@ -10,6 +10,8 @@ import { healthReport } from './services/healthChecks';
 import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
 import multipartRoutes from './routes/multipartRoutes';
+import phoneUploadRoutes from './routes/phoneUploadRoutes';
+import urlImportRoutes from './routes/urlImportRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -51,18 +53,24 @@ import voiceRoutes from './routes/voiceRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
 import captionStyleRoutes from './routes/captionStyleRoutes';
+import thumbnailRoutes from './routes/thumbnailRoutes';
 import editSoundRoutes from './routes/editSoundRoutes';
 import assetRoutes from './routes/assetRoutes';
 import editLookRoutes from './routes/editLookRoutes';
 import editTemplateRoutes from './routes/editTemplateRoutes';
 import trackRoutes from './routes/trackRoutes';
 import exportRoutes from './routes/exportRoutes';
+import onboardingRoutes from './routes/onboardingRoutes';
 import notificationRoutes from './routes/notificationRoutes';
 import commentRoutes from './routes/commentRoutes';
 import shareRoutes from './routes/shareRoutes';
 import reviewRoutes from './routes/reviewRoutes';
 import workspaceRoutes from './routes/workspaceRoutes';
 import webinarRoutes from './routes/webinarRoutes';
+import approvalRoutes from './routes/approvalRoutes';
+import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
+import quoteRoutes from './routes/quoteRoutes';
+import meetingRoutes from './routes/meetingRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -72,10 +80,12 @@ import './queues/waveformQueue';
 import './queues/recordingProcessingQueue';
 import './queues/clipDetectionQueue';
 import './queues/clipRenderQueue';
+import './queues/quoteVideoQueue';
 import './queues/takeAssemblyQueue';
 import './queues/programRecordingQueue';
 import './queues/backupCopyQueue';
 import './queues/mediaPrepareQueue';
+import './queues/urlImportQueue';
 import './queues/multitrackSyncQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
@@ -126,6 +136,8 @@ app.use(cors({
     callback(null, false);
   },
   credentials: true,
+  // The thumbnail designer reads its fit and contrast notes from this header (controllers/thumbnailController.ts).
+  exposedHeaders: ['X-Thumb-Info'],
 }));
 
 app.use(express.json({ limit: '10mb' }));
@@ -181,15 +193,19 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/voices', voiceRoutes);
   app.use('/api/transcripts', transcriptRoutes);
   app.use('/api/clips', clipRoutes);
+  app.use('/api/quotes', quoteRoutes);
   app.use('/api/library', libraryRoutes);
   app.use('/api/usage', usageRoutes);
   app.use('/api/uploads/multipart', multipartRoutes);
+  app.use('/api/phone-uploads', phoneUploadRoutes);
+  app.use('/api/imports', urlImportRoutes);
   app.use('/api/setups', setupRoutes);
   app.use('/api/overlay', overlayRoutes);
   app.use('/api/brands', brandRoutes);
   app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
   app.use('/api/caption-styles', captionStyleRoutes);
+  app.use('/api/thumbnails', thumbnailRoutes);
   app.use('/api/edit-sounds', editSoundRoutes);
   app.use('/api/assets', assetRoutes);
   app.use('/api/edit-looks', editLookRoutes);
@@ -197,11 +213,17 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/onboarding', onboardingRoutes);
   app.use('/api/comments', commentRoutes);
   app.use('/api/shares', shareRoutes);
   app.use('/api/review', reviewRoutes);
   app.use('/api/workspaces', workspaceRoutes);
   app.use('/api/webinars', webinarRoutes);
+  app.use('/api/approvals', approvalRoutes);
+  app.use('/api/podcasts', podcastRouter);
+  // Public: podcast feeds and episode files (no sign-in; podcast apps keep these addresses).
+  app.use('/api/pod', podcastFeedRouter);
+  app.use('/api/meetings', meetingRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.

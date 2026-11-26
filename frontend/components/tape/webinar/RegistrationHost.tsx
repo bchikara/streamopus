@@ -12,6 +12,7 @@ import { RowsSkeleton } from '../states/Skeleton';
 import { BTN_PRIMARY, BTN_SECONDARY, CHIP, FOCUS } from '../ui';
 import { RegistrationSettings } from './RegistrationSettings';
 import { RegistrantsTable } from './RegistrantsTable';
+import { CertificatesSection } from './CertificatesSection';
 import { loadSettings, saveSettings, type Choices, type WebinarSettings } from './api';
 
 /**
@@ -87,6 +88,10 @@ export function RegistrationHost({ sessionId }: { sessionId: string }) {
             <section aria-label="Registrants" className="space-y-3">
               <h2 className="text-[18px] font-semibold">Registrants</h2>
               <RegistrantsTable sessionId={sessionId} title={name} retentionDays={w.retentionDays} exported={Boolean(w.exportedAt)} onExported={() => update({ ...w, exportedAt: new Date().toISOString() })} />
+            </section>
+            <section aria-label="Certificates" className="space-y-3">
+              <h2 className="text-[18px] font-semibold">Certificates</h2>
+              <CertificatesSection sessionId={sessionId} title={name} />
             </section>
             <section aria-label="Settings" className="space-y-3">
               <h2 className="text-[18px] font-semibold">Settings</h2>

@@ -3,6 +3,8 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takeStatusFor } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
+import { isRehearsalTake } from '../services/attendeeState';
+import { rehearsalTakeName } from '../utils/rehearsal';
 import { takePausesOf } from '../services/takeControl';
 import { missingSegmentIndexes, parseLost, stillExpected, type LostMap } from '../services/takeGaps';
 import { logger } from '../utils/logger';
@@ -100,7 +102,8 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       userId: String(userId),
       projectId: String(anchor.projectId),
       sessionId: anchor.sessionId ? String(anchor.sessionId) : undefined,
-      name,
+      // A take recorded during a rehearsal is named as one in the Library (utils/rehearsal.ts).
+      name: (await isRehearsalTake(sessionId, clientId)) ? rehearsalTakeName(name) : name,
       streams,
       ...(Object.keys(lost).length ? { lost } : {}),
       startedAt,

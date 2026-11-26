@@ -20,7 +20,7 @@ import { can, docHome, scopeFilter, type OwnedDoc, type WorkspaceAction, type Wo
 type Id = mongoose.Types.ObjectId;
 const asId = (v: unknown): Id | null => (typeof v === 'string' || v instanceof mongoose.Types.ObjectId) && mongoose.Types.ObjectId.isValid(String(v)) ? new mongoose.Types.ObjectId(String(v)) : null;
 
-export type WorkspaceLean = Pick<IWorkspace, 'name' | 'ownerId' | 'personalOf' | 'members' | 'createdAt'> & { _id: Id };
+export type WorkspaceLean = Pick<IWorkspace, 'name' | 'ownerId' | 'personalOf' | 'members' | 'createdAt' | 'settings'> & { _id: Id };
 
 export const isPersonal = (ws: Pick<WorkspaceLean, 'personalOf'>): boolean => Boolean(ws.personalOf);
 

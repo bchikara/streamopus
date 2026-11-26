@@ -8,6 +8,7 @@ import {
   type CropKey, type SpokenWord, type Talk,
 } from '../utils/clipFollow';
 import type { SubjectSample } from '../utils/keepInFrame';
+import type { Speakers } from '../utils/autoFrame';
 import { ASPECTS, FOLLOW_ASPECTS, type AspectId } from '../utils/platformFormats';
 import { logger } from '../utils/logger';
 
@@ -33,6 +34,8 @@ export interface FollowPlan {
   people: number;
   /** Keys over the whole take, SOURCE seconds; empty for a shape that does not follow. */
   keysFor: (aspect: AspectId, srcW: number, srcH: number) => CropKey[];
+  /** Who talks when and where they sit, for Auto-frame faces to frame the speaker's face ('speakers' only). */
+  speakers?: Speakers;
 }
 
 interface SourceTrackLike { _id: unknown; recordingId: unknown; sourceType?: string; s3Key?: string; duration?: number }
@@ -69,6 +72,7 @@ async function speakerPlan(recordingId: string): Promise<FollowPlan> {
   return {
     from: 'speakers',
     people: people.length,
+    speakers: { talks, seats },
     keysFor: (aspect, srcW, srcH) => (FOLLOW_ASPECTS.includes(aspect)
       ? speakerCropKeys(talks, seats, windowOf(srcW, srcH, ASPECTS[aspect].w, ASPECTS[aspect].h)) : []),
   };

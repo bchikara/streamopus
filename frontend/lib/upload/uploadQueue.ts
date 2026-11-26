@@ -1,6 +1,6 @@
 import { logger } from '@/lib/logger';
 import { ChunkUploader } from './ChunkUploader';
-import { discardUpload, listPausedUploads, sendSmallFile, type PausedUpload } from './multipartApi';
+import { discardUpload, listPausedUploads, sendingWithLink, sendSmallFile, type PausedUpload } from './multipartApi';
 import { browserRetryEnv, classifyError, withRetry } from './retry';
 import { edgeHash, fileFingerprint, fingerprintText, matchPicked, planResume } from './resumePlan';
 import { addSample, ACTIVE, PENDING, pickToStart, rateOf, secondsLeft, type JobState, type Sample } from './scheduler';
@@ -174,7 +174,8 @@ export const uploadQueue = {
       id: `u${++seq}`, name: file.name, size: file.size, projectId, projectName: opts.projectName ?? r?.projectName ?? '',
       multitrack: opts.multitrack ?? r?.multitrack ?? undefined, state: 'queued', speed: 0, secondsLeft: null,
       loaded: r ? planResume(file.size, r.partSize, r.parts).doneBytes : 0,
-      small: !r && file.size <= DIRECT_LIMIT, reconnecting: false, uploadId: r?.uploadId ?? null,
+      // A phone link may only use the resumable route (it lists the link's files for the desktop).
+      small: !r && !sendingWithLink() && file.size <= DIRECT_LIMIT, reconnecting: false, uploadId: r?.uploadId ?? null,
     };
     if (r) paused = paused.filter((p) => p.uploadId !== r.uploadId);
     const promise = new Promise<void>((resolve, reject) => {

@@ -22,10 +22,10 @@ function numberIn(raw: unknown, fallback: number, lo: number, hi: number): numbe
 }
 const on = (raw: unknown) => raw === '1' || raw === 'true';
 /** `sources=id,id`: recording ids, each checked against the take's show by the service. */
-const idsOf = (raw: unknown): string[] => (typeof raw === 'string' ? Array.from(new Set(raw.split(',').filter((x) => mongoose.Types.ObjectId.isValid(x)))).slice(0, MAX_SOURCES) : []);
+export const idsOf = (raw: unknown): string[] => (typeof raw === 'string' ? Array.from(new Set(raw.split(',').filter((x) => mongoose.Types.ObjectId.isValid(x)))).slice(0, MAX_SOURCES) : []);
 
 /** The edit's take when the edit is the caller's, else null. */
-async function editTake(req: Request): Promise<OwnedRecording | null> {
+export async function editTake(req: Request): Promise<OwnedRecording | null> {
   const userId = String(req.user?.userId);
   const id = req.params.id;
   const edit = await editFor<{ recordingId: mongoose.Types.ObjectId }>(id, userId, actionFor(req), 'recordingId');

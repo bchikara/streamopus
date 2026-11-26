@@ -4,7 +4,7 @@ import { can } from '../utils/workspaceRoles';
 import { currentWorkspace, isPersonal, workspacesOf, type WorkspaceLean } from '../services/workspaceAccess';
 import {
   WorkspaceError, acceptInvite, changeRole, createTeam, inviteMember, leaveWorkspace, memberContext, membersOf, previewInvite,
-  removeMember, renameWorkspace, revokeInvite, seatState, switchWorkspace, transferOwnership,
+  removeMember, renameWorkspace, revokeInvite, seatState, setWorkspaceSettings, switchWorkspace, transferOwnership,
 } from '../services/workspaceMembers';
 
 /**
@@ -67,10 +67,16 @@ export const listMembers = handle('load the members', async (req, res) => {
     success: true,
     workspace: summary(ws, role, true),
     you: { userId: me(req), role, canManage: can(role, 'members') },
+    settings: { requireApproval: Boolean(ws.settings?.requireApproval) },
     ...people,
     // Plan details are for the people who manage the team (billing-visible settings).
     seats: can(role, 'billing') ? seats : { used: seats.used, limit: seats.limit, enforced: seats.enforced },
   });
+});
+
+/** PATCH /api/workspaces/:id/settings {requireApproval}: team rules, owners and admins. */
+export const patchSettings = handle('change the team rules', async (req, res) => {
+  res.json({ success: true, settings: await setWorkspaceSettings(req.params.id, me(req), req.body) });
 });
 
 /** POST /api/workspaces/:id/invites {email, role} */

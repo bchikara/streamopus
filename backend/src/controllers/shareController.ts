@@ -4,6 +4,7 @@ import { Export } from '../models/Project';
 import { editTarget, takeTarget } from '../services/review/targets';
 import { createShare, listShares, ownedShare, ownedShareTarget, parseNewShare, revokeShare, updateShare, viewShare, type ShareLean } from '../services/review/shares';
 import { logger } from '../utils/logger';
+import { recordActivity } from '../services/activity';
 
 /**
  * Review links, owner only: make one for a take or a finished export
@@ -50,6 +51,7 @@ export const postShare = async (req: Request, res: Response): Promise<void> => {
     const made = await createShare(t, b.kind as 'take' | 'export', input);
     if ('error' in made) { res.status(made.status).json({ success: false, message: made.error }); return; }
     logger.info('Review link made', { kind: b.kind, by: me(req), access: input.access });
+    void recordActivity({ actorId: me(req), action: 'review_link.created', target: { kind: 'review_link', id: made.share._id, name: t.title }, where: { projectId: t.projectId }, detail: input.access === 'comment' ? 'view and comment' : 'view only' });
     res.status(201).json({ success: true, share: viewShare(made.share, t.title) });
   } catch (error) {
     logger.error('Make review link failed', error as Error);
@@ -79,6 +81,7 @@ export const deleteShare = async (req: Request, res: Response): Promise<void> =>
     if (!s) { notFound(res); return; }
     await revokeShare(s);
     logger.info('Review link revoked', { id: String(s._id), by: me(req) });
+    void recordActivity({ actorId: me(req), action: 'review_link.revoked', target: { kind: 'review_link', id: s._id, name: s.kind === 'take' ? 'take link' : 'export link' }, where: { projectId: s.projectId } });
     res.json({ success: true });
   } catch (error) {
     logger.error('Revoke review link failed', error as Error);

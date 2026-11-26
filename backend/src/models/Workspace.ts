@@ -21,6 +21,8 @@ export interface IWorkspace extends Document {
   /** Set on a person's own workspace: their user id. */
   personalOf?: mongoose.Types.ObjectId;
   members: IWorkspaceMember[];
+  /** Team rules set by owners and admins. requireApproval: exports download only once approved (utils/approvalRules.ts). */
+  settings?: { requireApproval?: boolean };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,6 +38,7 @@ const WorkspaceSchema = new Schema<IWorkspace>({
   ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   personalOf: { type: Schema.Types.ObjectId, ref: 'User' },
   members: { type: [MemberSchema], default: [] },
+  settings: { requireApproval: { type: Boolean, default: false } },
 }, { timestamps: true });
 
 // One personal workspace per person, even when two first requests race.

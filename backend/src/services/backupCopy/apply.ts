@@ -52,7 +52,7 @@ export function decisionFor(copy: RecordingBackupCopy | null, userId: string, lo
 export interface Rendered { outputPath: string; durationSec: number; size: number; mimeType: string; hasAudio: boolean; width?: number; height?: number; covered: Span[] }
 
 /** The person's own stitched file, on the take's clock. */
-export type LocalFile = LocalCopy & { path: string; frame: { width: number; height: number } | null; hasAudio: boolean };
+export type LocalFile = LocalCopy & { path: string; frame: { width: number; height: number; fps?: number } | null; hasAudio: boolean };
 
 const even = (n: number): number => Math.max(2, Math.round(n / 2) * 2);
 
@@ -73,7 +73,9 @@ export async function renderWithBackup(
     const probes = await Promise.all(backupPaths.map((p) => probeSegment(p)));
     const backupFrame = probes.find((p) => p.video)?.video;
     const frameOf = local ? local.frame : backupFrame ? { width: backupFrame.width, height: backupFrame.height } : null;
-    const frame = soundOnly || !frameOf ? null : { width: even(frameOf.width), height: even(frameOf.height) };
+    // The person's own rate: their 60 fps take stays 60 where the 30 fps backup fills a hole.
+    const fps = local?.frame?.fps;
+    const frame = soundOnly || !frameOf ? null : { width: even(frameOf.width), height: even(frameOf.height), ...(fps ? { fps } : {}) };
     const timeline = buildTimeline(local, decision.stretches, pieces, copy.cuts ?? []);
     const outputPath = path.join(workDir, frame ? 'take.mp4' : 'take.m4a');
     const args = buildPatchArgs(timeline, {
@@ -87,7 +89,7 @@ export async function renderWithBackup(
     const want = timelineLength(timeline);
     if (Math.abs(out.durationSec - want) > Math.max(1.5, want * 0.05)) throw new Error(`Backup render is ${out.durationSec.toFixed(1)}s, expected ${want.toFixed(1)}s`);
     const covered = [...(local?.covered ?? []), ...decision.stretches];
-    return { outputPath, durationSec: out.durationSec, size: fs.statSync(outputPath).size, mimeType: frame ? 'video/mp4' : 'audio/mp4', hasAudio: true, ...(frame ? frame : {}), covered };
+    return { outputPath, durationSec: out.durationSec, size: fs.statSync(outputPath).size, mimeType: frame ? 'video/mp4' : 'audio/mp4', hasAudio: true, ...(frame ? { width: frame.width, height: frame.height } : {}), covered };
   } catch (error) {
     fs.rmSync(workDir, { recursive: true, force: true });
     throw error;
