@@ -18,6 +18,8 @@ import { LengthNote, PlatformPicker } from './ClipFormats';
 import { CaptionsRow, type ClipCaptionView } from './ClipCaptions';
 import { captionPreset, clipCaptionCues } from '@/lib/clips/clipCaptions';
 import { AudiogramReview } from './AudiogramReview';
+import { ClipExtrasPanel } from './ClipExtras';
+import { extrasView } from '@/lib/clips/extrasView';
 import type { AudiogramPreviewHandle } from './AudiogramPreview';
 
 /**
@@ -43,6 +45,10 @@ import type { AudiogramPreviewHandle } from './AudiogramPreview';
  * Captions (Submagic / Opus Clip animated captions): one row of styles; the
  * preview draws the chosen one over the player from the same rules the file
  * is burned with, and a change marks made files out of date (Cut it again).
+ *
+ * Extras (ClipExtras: hook title, end card, auto-zoom, music, presets) are
+ * previewed over the same player (ClipExtrasOverlay); the made file is the
+ * authority.
  */
 
 export interface ClipReviewHandle {
@@ -138,6 +144,8 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
     const { cues, layout } = clipCaptionCues(words, r.range, aspect, ASPECTS[aspect], safeZoneFor(targets, aspect));
     return { preset, cues, layout };
   }, [r.captions, r.range, words, targetsNow, shownNow]);
+  const extrasInfo = r.data?.extras ?? null;
+  const extrasNow = useMemo(() => extrasView(r.extras, extrasInfo, words, r.range), [r.extras, extrasInfo, words, r.range]);
 
   if (r.failed) return <LoadFailed error={new LoadError(isReachable() ? 'server' : 'offline')} what="this moment" onRetry={r.retry} compact />;
   if (!r.data) return <div role="status" aria-busy="true" aria-label="Loading the preview" className="space-y-2"><Bone className="aspect-video w-full rounded-[14px]" /><Bone className="h-3 w-2/3" /></div>;
@@ -167,7 +175,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
       }}
     >
       {source
-        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} captions={captionView} />
+        ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} captions={captionView} extras={extrasNow} />
         : <p className="rounded-[14px] bg-[#1B1D21] p-6 text-center text-[14px] text-white/80">This take has no video to play yet.</p>}
       <LengthNote lengthSec={lengthOf(r.range)} targets={targets} locked={Boolean(locked)} onTrim={r.trimToFit} />
       <ClipWords words={words} range={r.range} limits={r.limits} now={now} locked={Boolean(locked)} onRange={r.setRange} onSeek={(sec) => player.current?.playFrom(sec)} />
@@ -183,6 +191,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
         <CaptionsRow value={r.captions} locked={Boolean(locked)} phrases={captionView ? captionView.cues.length : 1} onChange={r.setCaptions} />
         {canFollow && <FollowRow info={follow} on={r.follow} locked={Boolean(locked)} moves={moves} onFollow={r.setFollow} />}
         {canCrop === true && !(canFollow && r.follow) && <CropRow label={aspect.label} bias={r.bias} locked={Boolean(locked)} note={spread} canSpread={others > 0} onBias={(at) => { setSpread(''); r.setBias(at); }} onSpread={() => { void cropForAll(); }} />}
+        <ClipExtrasPanel value={r.extras} info={extrasInfo} words={words} range={r.range} view={extrasNow} locked={Boolean(locked)} following={moves} onChange={r.setExtras} />
         {canCrop === false && <p className="text-[13px] text-[#4A4E55]">This video is already upright, so nothing is cut from the sides.</p>}
         </>
       )}

@@ -9,6 +9,9 @@ import { biasAt, type CropKey } from '@/lib/clips/follow';
 import type { AspectId, SafeZone } from '@/lib/clips/platformFormats';
 import { SafeZoneOverlay } from './ClipFormats';
 import { CaptionOverlay, type ClipCaptionView } from './ClipCaptions';
+import { ExtrasOverlay, useClipMusic, zoomStyle } from './ClipExtrasOverlay';
+import type { ClipExtrasView } from '@/lib/clips/extrasView';
+import { ASPECTS } from '@/lib/clips/platformFormats';
 
 /**
  * Plays the source take from the clip's start to its end, in place, with the
@@ -30,7 +33,9 @@ import { CaptionOverlay, type ClipCaptionView } from './ClipCaptions';
  * every frame while playing, and the frame cannot be dragged.
  *
  * Animated captions (ClipCaptions) are drawn over the part of the picture
- * that is made: the whole shape view, or inside the crop frame.
+ * that is made: the whole shape view, or inside the crop frame. So are the
+ * hook title and end card (ClipExtrasOverlay); auto-zoom scales the picture
+ * in the shape view, and the music bed plays along, ducked under the words.
  */
 
 export interface ClipPlayerHandle { toggle: () => void; playFrom: (sec: number) => void; time: () => number }
@@ -50,6 +55,8 @@ interface Props {
   followKeys?: CropKey[] | null;
   /** Animated captions of the shape shown; null when off. */
   captions?: ClipCaptionView | null;
+  /** Hook, end card, zoom and music of the clip (lib/clips/extrasView); null when none are on. */
+  extras?: ClipExtrasView | null;
 }
 
 const pct = (n: number) => `${(n * 100).toFixed(3)}%`;
@@ -117,7 +124,7 @@ function PlayerBar({ playing, played, length, loop, view, label, shapes, guide, 
   );
 }
 
-export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias: fixedBias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop, followKeys = null, captions = null }, ref) {
+export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlayer({ trackId, range, bias: fixedBias, aspect, size, locked, shapes, onShape, safe, onBias, onTime, onCanCrop, followKeys = null, captions = null, extras = null }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const first = useRef(range.startSec);
@@ -133,7 +140,7 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
   const moving = Boolean(followKeys && followKeys.length > 1);
   const bias = moving && followKeys ? biasAt(followKeys, now, fixedBias) : fixedBias;
   const follows = useRef(moving);
-  follows.current = moving || Boolean(captions);
+  follows.current = moving || Boolean(captions) || Boolean(extras);
 
   const can = dims.w > 0 ? canMoveCrop(dims.w, dims.h, aspect.w, aspect.h) : null;
   useEffect(() => { onCanCrop(can); }, [can, onCanCrop]);
@@ -188,6 +195,8 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
   const length = range.endSec - range.startSec;
   const played = Math.min(length, Math.max(0, now - range.startSec));
   const showFrame = view === 'frame' && can === true;
+  useClipMusic(extras, playing, played, length);
+  const shapeSize = ASPECTS[shapes.find((s) => s === aspect.label) ?? shapes[0] ?? '9:16'];
 
   return (
     <div>
@@ -204,13 +213,14 @@ export const ClipPlayer = forwardRef<ClipPlayerHandle, Props>(function ClipPlaye
           <video
             ref={video} src={`${trackUrl(trackId)}#t=${first.current.toFixed(2)}`} preload="metadata" playsInline
             className="absolute inset-0 h-full w-full"
-            style={{ objectFit: view === 'frame' ? 'contain' : 'cover', objectPosition: `${(bias * 100).toFixed(2)}% 50%` }}
+            style={{ objectFit: view === 'frame' ? 'contain' : 'cover', objectPosition: `${(bias * 100).toFixed(2)}% 50%`, ...(view === 'result' ? zoomStyle(extras, played, bias) : {}) }}
             onLoadedMetadata={(e) => { const v = e.currentTarget; setDims({ w: v.videoWidth, h: v.videoHeight }); if (Math.abs(v.currentTime - first.current) > 0.5) v.currentTime = first.current; }}
             onTimeUpdate={(e) => { setNow(e.currentTarget.currentTime); onTime(e.currentTarget.currentTime); }}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setBroken(true)}
           />
           {showFrame && <CropOverlay frame={f} bias={bias} label={aspect.label} locked={locked} onBias={onBias} moving={moving} />}
           {captions && (view === 'result' || can !== null) && <CaptionOverlay view={captions} t={now - range.startSec} box={view === 'result' ? { left: 0, top: 0, width: 1, height: 1 } : f} />}
+          {extras && (view === 'result' || can !== null) && <ExtrasOverlay view={extras} t={played} box={view === 'result' ? { left: 0, top: 0, width: 1, height: 1 } : f} shape={shapeSize} />}
           {view === 'result' && safe && guide && <SafeZoneOverlay zone={safe} />}
           {broken && <p className="absolute inset-0 grid place-items-center p-4 text-center text-[14px] text-white/80">This take cannot be played here.</p>}
         </div>

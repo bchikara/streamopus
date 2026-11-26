@@ -130,6 +130,8 @@ const CHECKS = [
   ['backend', 'node', ['src/services/__checks__/clip-follow-render.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/clip-captions-render.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/clip-captions.check.ts']],
+  ['backend', 'node', ['src/services/__checks__/clip-extras-render.check.mjs']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/clip-extras.check.ts']],
   ['backend', 'node', ['src/services/__checks__/audiogram-render.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/quote-score.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/quote-text.check.ts']],

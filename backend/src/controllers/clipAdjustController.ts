@@ -15,6 +15,8 @@ import {
   effectiveClip, validateCropBias, validateRange, wordsBetween,
 } from '../services/clipAdjustService';
 import { logger } from '../utils/logger';
+import { sanitizeExtras } from '../utils/clipExtras';
+import { extrasReview, ownsSound } from '../services/clipExtrasReview';
 
 /**
  * Review and adjust a clip before it is rendered (REST, owner only).
@@ -43,6 +45,8 @@ export function present(clip: IClip) {
     follow: now.follow,
     /** Animated captions burned into every shape: 'off' or a utils/clipCaptions preset. */
     captions: now.captions,
+    /** Hook, end card, auto-zoom and music as stored (utils/clipExtras), a hook without words included. */
+    extras: storedExtras(clip),
     adjusted: now.adjusted,
     /** False when a ready file was cut with older values than the ones shown. */
     renderUpToDate: renderUpToDate(clip),
@@ -57,6 +61,12 @@ export function present(clip: IClip) {
     kind: clip.kind ?? 'video',
     audiogram: clip.kind === 'audiogram' && clip.audiogram ? sanitizeAudiogram(clip.audiogram) : null,
   };
+}
+
+/** The clip's extras as the person set them; {} when none or unreadable. */
+function storedExtras(clip: IClip) {
+  const checked = sanitizeExtras(clip.extras);
+  return checked.ok ? checked.extras : {};
 }
 
 /** Follow the speaker for the review: whether this take can, and the crop keys of each narrow shape (SOURCE seconds). */
@@ -133,6 +143,8 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
       // 10 min when every chosen platform takes it (YouTube, TikTok, LinkedIn), else 3 min.
       limits: { minSec: CLIP_MIN_SEC, maxSec: clipMaxSec(targetsOf(clip)) },
       follow: await followReview(clip, track),
+      // Hook suggestions, the brand kit for the cards, sounds for the music, and what auto-zoom reads.
+      extras: clip.kind === 'audiogram' ? null : await extrasReview(clip, from, to),
       // An audiogram plays the take's sound (the program file, else the first voice) under its drawn preview.
       audio: clip.kind === 'audiogram' ? await audiogramReview(recordingId, from, to) : null,
       // The main shape; `clip.formats` lists every shape it is made in.
@@ -147,15 +159,17 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
 /**
  * PATCH /api/clips/:id/adjust — save the person's start, end, crop position, Follow the speaker and captions.
  * Body: `{ startSec, endSec }` (both or neither) and/or `{ cropBias }` and/or `{ follow: boolean }`
- * and/or `{ captions: 'off' | preset id }` (utils/clipCaptions).
+ * and/or `{ captions: 'off' | preset id }` (utils/clipCaptions) and/or `{ extras }` (utils/clipExtras; {} turns them all off).
  * A range outside the take or the length limits is refused, not clamped.
  */
 export const adjustClip = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!isId(req.params.id)) { res.status(404).json({ success: false, message: 'Clip not found' }); return; }
-    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown; follow?: unknown; captions?: unknown };
+    const body = req.body as { startSec?: unknown; endSec?: unknown; cropBias?: unknown; follow?: unknown; captions?: unknown; extras?: unknown };
     const hasRange = body.startSec !== undefined || body.endSec !== undefined;
-    if (!hasRange && body.cropBias === undefined && body.follow === undefined && body.captions === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
+    if (!hasRange && body.cropBias === undefined && body.follow === undefined && body.captions === undefined && body.extras === undefined) { res.status(400).json({ success: false, message: 'Nothing to update' }); return; }
+    const extras = body.extras === undefined ? null : sanitizeExtras(body.extras);
+    if (extras && !extras.ok) { res.status(400).json({ success: false, message: extras.message }); return; }
     if (body.follow !== undefined && typeof body.follow !== 'boolean') { res.status(400).json({ success: false, message: 'follow must be true or false' }); return; }
     if (body.captions !== undefined && !isCaptionChoice(body.captions)) { res.status(400).json({ success: false, message: 'That caption style is not one Cue makes.' }); return; }
 
@@ -173,6 +187,12 @@ export const adjustClip = async (req: Request, res: Response): Promise<void> => 
     }
     if (typeof body.follow === 'boolean') clip.follow = body.follow;
     if (isCaptionChoice(body.captions)) clip.captionStyle = body.captions === 'off' ? undefined : body.captions;
+    if (extras?.ok) {
+      const music = extras.extras.music;
+      if (music && !(await ownsSound(req.user!.userId, music.file))) { res.status(400).json({ success: false, message: 'That sound is not in your library.' }); return; }
+      clip.extras = Object.keys(extras.extras).length ? extras.extras : undefined;
+      clip.markModified('extras');
+    }
     if (hasRange) {
       const track = await findClipSourceTrack(String(clip.recordingId));
       const range = validateRange(body.startSec, body.endSec, await takeLength(String(clip.recordingId), track?.duration), clipMaxSec(targetsOf(clip)));

@@ -11,6 +11,7 @@ import { probeMedia } from '../services/media/probe';
 import { clipKeys, type CropKey } from '../utils/clipFollow';
 import { FOLLOW_ASPECTS, type AspectId } from '../utils/platformFormats';
 import { findClipSourceTrack } from '../services/clipSource';
+import { prepareExtras, shapeExtras, type ExtrasPrep } from '../services/clipExtrasPrep';
 import { renderAudiogramShapes } from '../services/audiogramShapes';
 import { R2FileManager, deleteObject } from '../services/r2Service';
 import { getIOSafe } from '../services/socketService';
@@ -110,8 +111,10 @@ function followFor(aspect: AspectId, cut: EffectiveClip, plan: FollowPlan, size:
 
 interface ShapeContext {
   sourcePath: string; cut: EffectiveClip; plan: FollowPlan; size: { w: number; h: number }; onProgress: (f: number) => void;
-  /** The take's words when captions are on (services/clipCaptionFile), else empty. */
+  /** The take's words when captions or auto-zoom are on (services/clipCaptionFile), else empty. */
   words: CaptionWordIn[];
+  /** The extras' inputs (services/clipExtrasPrep.ts); null when the clip has none. */
+  extras: ExtrasPrep | null;
 }
 
 /**
@@ -127,11 +130,12 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
     const old = existing.find((r) => r.aspect === aspect);
     if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION) { renders.push(old); continue; }
     const keys = followFor(aspect, cut, ctx.plan, ctx.size);
-    const captionsPath = writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip));
+    const captionsPath = cut.captions === 'off' ? null : writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip));
     if (captionsPath) made.paths.push(captionsPath);
+    const extras = ctx.extras ? shapeExtras(ctx.extras, cut, aspect, ctx.words, made) : null;
     const rendered = await renderClip({
       sourcePath: ctx.sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect,
-      followKeys: keys, ...(captionsPath ? { captionsPath } : {}),
+      followKeys: keys, ...(captionsPath ? { captionsPath } : {}), ...(extras ? { extras } : {}),
       onProgress: (f) => ctx.onProgress((i + f) / shapes.length),
     });
     made.paths.push(rendered.outputPath);
@@ -140,6 +144,7 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
     renders.push({
       aspect, s3Key: key, url, size: rendered.size, width: rendered.width, height: rendered.height,
       startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION, captions: cut.captions,
+      ...(cut.extrasKey ? { extras: cut.extrasKey } : {}),
       ...(FOLLOW_ASPECTS.includes(aspect) ? { follow: cut.follow, followKeys: keys } : {}),
     });
   }
@@ -156,11 +161,13 @@ async function videoRenders(
   const localSource = await R2FileManager.downloadFromR2(track.s3Key);
   made.paths.push(localSource);
   started();
-  const [plan, size, words] = await Promise.all([
+  const needWords = cut.captions !== 'off' || Boolean(cut.extras.zoom);
+  const [plan, size, words, extras] = await Promise.all([
     followPlanFor(track), sourceSize(localSource, track),
-    cut.captions === 'off' ? Promise.resolve([]) : captionWordsFor(String(clip.recordingId)),
+    needWords ? captionWordsFor(String(clip.recordingId)) : Promise.resolve([]),
+    prepareExtras(clip, cut, localSource, made),
   ]);
-  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, onProgress }, made), plan };
+  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress }, made), plan };
 }
 
 /** The source picture's size as shown, for the crop's width; the track's stored size when probing fails. */
