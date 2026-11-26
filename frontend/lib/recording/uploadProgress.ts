@@ -23,6 +23,10 @@ export interface UploadEntry {
   offline?: boolean;
   /** Browser storage for the crash journal is nearly full. */
   storageLow?: boolean;
+  /** The connection is slower than the recording (it finishes uploading after the take). */
+  uploadBehind?: boolean;
+  /** The camera was stepped down mid-take; the sentence to show. */
+  qualityNote?: string;
 }
 
 export interface UploadSummary {
@@ -38,6 +42,9 @@ export interface UploadSummary {
   /** Uploads are waiting for the network; nothing is lost, they go up when it is back. */
   offline: boolean;
   storageLow: boolean;
+  /** Set only when true / present, so summaries without them read as before. */
+  uploadBehind?: boolean;
+  qualityNote?: string;
 }
 
 /** What each recorded person sends the host and producers (socket `upload:status`). */
@@ -78,7 +85,12 @@ export function summarizeUploads(entries: readonly UploadEntry[], speed?: number
     total += e.totalBytes;
     rawSpeed += e.speed;
   }
-  const base = { parts: entries.length, saved: count.completed, failed: count.failed, truncated: count.truncated, offline: count.offline > 0, storageLow: count.storageLow > 0 };
+  const note = entries.find((e) => e.qualityNote)?.qualityNote;
+  const behind = entries.some((e) => e.status === 'recording' && e.uploadBehind);
+  const base = {
+    parts: entries.length, saved: count.completed, failed: count.failed, truncated: count.truncated, offline: count.offline > 0, storageLow: count.storageLow > 0,
+    ...(behind ? { uploadBehind: true } : {}), ...(note ? { qualityNote: note } : {}),
+  };
   if (count.recording > 0) return { ...base, phase: 'recording', percent: null, secondsLeft: null };
   if (count.uploading > 0) {
     const remaining = Math.max(0, total - uploaded);
@@ -116,7 +128,8 @@ export function formatTimeLeft(seconds: number | null): string | null {
 export function sameUploadDisplay(a: UploadSummary, b: UploadSummary): boolean {
   return a.phase === b.phase && a.percent === b.percent && formatTimeLeft(a.secondsLeft) === formatTimeLeft(b.secondsLeft)
     && a.parts === b.parts && a.saved === b.saved && a.failed === b.failed && a.truncated === b.truncated
-    && a.offline === b.offline && a.storageLow === b.storageLow;
+    && a.offline === b.offline && a.storageLow === b.storageLow
+    && Boolean(a.uploadBehind) === Boolean(b.uploadBehind) && a.qualityNote === b.qualityNote;
 }
 
 export type SelfUploadTone = 'progress' | 'safe' | 'failed';
@@ -124,6 +137,7 @@ export interface SelfUploadLine { text: string; tone: SelfUploadTone }
 
 export const OFFLINE_RECORDING_LINE = 'Offline · recording continues, will upload when you’re back';
 export const OFFLINE_UPLOADING_LINE = 'Offline · your recording will upload when you’re back · keep this tab open';
+export const UPLOAD_BEHIND_LINE = 'Your connection is slower than this recording · it keeps recording and finishes uploading after you stop';
 export const STORAGE_LOW_LINE = 'This browser is almost out of space · recording continues, keep this tab open';
 
 /**
@@ -135,6 +149,8 @@ export function selfUploadLine(s: UploadSummary): SelfUploadLine | null {
   if (s.phase === 'recording') {
     if (s.offline) return { text: OFFLINE_RECORDING_LINE, tone: 'progress' };
     if (s.storageLow) return { text: STORAGE_LOW_LINE, tone: 'progress' };
+    if (s.qualityNote) return { text: s.qualityNote, tone: 'progress' };
+    if (s.uploadBehind) return { text: UPLOAD_BEHIND_LINE, tone: 'progress' };
     return null;
   }
   if ((s.phase === 'uploading' || s.phase === 'finishing') && s.offline) return { text: OFFLINE_UPLOADING_LINE, tone: 'progress' };

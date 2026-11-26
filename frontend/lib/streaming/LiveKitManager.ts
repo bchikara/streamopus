@@ -8,6 +8,7 @@ import { apiOrigin } from '@/lib/api-config';
 import { readStudioSound } from '@/lib/prefs/studioSound';
 import { IdentityChangedError } from '@/lib/studio/identityGuard';
 import { readPhoto, readRole } from '@/lib/studio/participantMeta';
+import { CALL_PUBLISH, captureResolution, type CaptureFps, type CaptureQuality } from './captureSize';
 import {
   DisconnectReason,
   Room,
@@ -22,7 +23,6 @@ import {
   createLocalVideoTrack,
   createLocalAudioTrack,
   createLocalScreenTracks,
-  VideoPresets,
   ConnectionQuality,
   ConnectionState,
   ParticipantEvent,
@@ -96,31 +96,13 @@ export interface JoinOptions {
   enableCamera?: boolean;
   enableMicrophone?: boolean;
   videoQuality?: CaptureQuality;
+  frameRate?: CaptureFps;
   /** The camera and mic picked in the green room (null: the browser's default). */
   cameraId?: string | null;
   micId?: string | null;
 }
 
-export type CaptureQuality = '480p' | '720p' | '1080p' | '4k';
-
-/**
- * The camera opens at the recording quality, so each person's local recording
- * is saved at that size (Riverside's model: record locally in full quality,
- * send the call lighter). The call's top layer is capped so a 4K camera does
- * not cost 4K upload; viewers' tiles pull the lower simulcast layers.
- */
-const CALL_PUBLISH = {
-  videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 },
-  simulcast: true,
-  videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360],
-};
-
-const QUALITY_PRESETS = {
-  '480p': VideoPresets.h540,
-  '720p': VideoPresets.h720,
-  '1080p': VideoPresets.h1080,
-  '4k': VideoPresets.h2160,
-};
+export type { CaptureQuality, CaptureFps } from './captureSize';
 
 export class LiveKitManager {
   private room: Room;
@@ -141,7 +123,7 @@ export class LiveKitManager {
   private sourceFeed: string | null = null;
 
   /** What the camera and mic were opened with, for re-enables and rejoins. */
-  private capture: { quality: CaptureQuality; cameraId: string | null; micId: string | null } = { quality: '1080p', cameraId: null, micId: null };
+  private capture: { quality: CaptureQuality; fps: CaptureFps; cameraId: string | null; micId: string | null } = { quality: '1080p', fps: 30, cameraId: null, micId: null };
 
   constructor(callbacks: LiveKitCallbacks) {
     this.callbacks = callbacks;
@@ -194,8 +176,8 @@ export class LiveKitManager {
   }
 
   async join(options: JoinOptions): Promise<void> {
-    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '1080p', cameraId = null, micId = null } = options;
-    this.capture = { quality: videoQuality, cameraId, micId };
+    const { roomName, identity, participantName, enableCamera = true, enableMicrophone = true, videoQuality = '1080p', frameRate = 30, cameraId = null, micId = null } = options;
+    this.capture = { quality: videoQuality, fps: frameRate, cameraId, micId };
 
     const { token, wsUrl } = await this.fetchToken(roomName, identity, participantName);
     this.joinContext = { roomName, identity, participantName, wsUrl };
@@ -223,9 +205,9 @@ export class LiveKitManager {
     micId?: string | null;
   }): Promise<void> {
     const { enableCamera = true, enableMicrophone = true, videoQuality = '1080p', cameraId = null, micId = null } = options;
-    const preset = QUALITY_PRESETS[videoQuality];
+    const resolution = captureResolution(videoQuality, this.capture.fps);
     // Turning the camera back on later (setCameraEnabled) reuses these.
-    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution: preset.resolution, ...(cameraId ? { deviceId: cameraId } : {}) };
+    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution, ...(cameraId ? { deviceId: cameraId } : {}) };
     // Mic processing follows the person's Studio sound settings (Settings > Audio).
     this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...readStudioSound(), ...(micId ? { deviceId: micId } : {}) };
     this.room.options.publishDefaults = { ...this.room.options.publishDefaults, ...CALL_PUBLISH };
@@ -236,7 +218,7 @@ export class LiveKitManager {
       await this.room.localParticipant.publishTrack(audioTrack);
     }
 
-    if (enableCamera) await this.publishCamera(preset.resolution, cameraId);
+    if (enableCamera) await this.publishCamera(resolution, cameraId);
 
     this.rebuildLocalStreamsFromPublications();
     this.callbacks.onLocalStreamsReady(this.localStreams);
@@ -284,7 +266,7 @@ export class LiveKitManager {
   }
 
   /** Open the camera, put the effect on it, then publish: nobody ever sees the raw picture first. */
-  private async publishCamera(resolution = QUALITY_PRESETS[this.capture.quality].resolution, cameraId = this.capture.cameraId): Promise<void> {
+  private async publishCamera(resolution = captureResolution(this.capture.quality, this.capture.fps), cameraId = this.capture.cameraId): Promise<void> {
     const videoTrack = await createLocalVideoTrack({ resolution, ...(cameraId ? { deviceId: cameraId } : {}) });
     await this.effects.attach(videoTrack);
     await this.room.localParticipant.publishTrack(videoTrack, CALL_PUBLISH);
@@ -343,14 +325,15 @@ export class LiveKitManager {
     this.refreshLocalStreams();
   }
 
-  /** Reopen the camera at a new recording quality (not during a take: the recorder holds the old track). */
-  async setCaptureQuality(quality: CaptureQuality): Promise<void> {
+  /** Reopen the camera at a new recording quality and rate (not during a take: the recorder holds the old track). */
+  async setCaptureQuality(quality: CaptureQuality, fps: CaptureFps = this.capture.fps): Promise<void> {
     this.capture.quality = quality;
-    const preset = QUALITY_PRESETS[quality];
-    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution: preset.resolution };
+    this.capture.fps = fps;
+    const resolution = captureResolution(quality, fps);
+    this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution };
     const track = this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
     if (track && !track.isMuted) {
-      await track.restartTrack({ resolution: preset.resolution, ...(this.capture.cameraId ? { deviceId: this.capture.cameraId } : {}) });
+      await track.restartTrack({ resolution, ...(this.capture.cameraId ? { deviceId: this.capture.cameraId } : {}) });
     }
     this.rebuildLocalStreamsFromPublications();
     this.callbacks.onLocalStreamsReady(this.localStreams);

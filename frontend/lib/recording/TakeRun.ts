@@ -5,6 +5,8 @@ import { planResume, takeJournal } from './takeJournal';
 import { openSegmentUpload, resumeSegmentUpload, type SegmentContext } from './segmentUploads';
 import { declareTake, waitForAssembly, type AssemblyResult, type LostMap, type LostSegment, type Outcome, type TakeGap } from './takeDeclare';
 import { watchStorage, type StoragePressure } from './storageGuard';
+import { watchRecorderLoad, type LoadWatch } from './recorderLoadWatch';
+import { pushBacklog, uploadFallingBehind, type BacklogSample } from './qualityBudget';
 import { browserUploadLink, type UploadLink } from '@/lib/upload/uploadLink';
 import type { StreamingSegmentUpload } from '@/lib/upload/streamingSegment';
 import { logger } from '@/lib/logger';
@@ -44,6 +46,10 @@ interface ActiveStream {
   startFailed: boolean;
   /** Last upload sample, for a speed estimate. */
   sample: { bytes: number; at: number };
+  /** Bytes recorded but not yet uploaded, over the last minute (is the connection keeping up?). */
+  backlog: BacklogSample[];
+  /** Camera only: steps the camera down if the recorder falls behind. */
+  load?: LoadWatch;
 }
 
 export interface TakeHooks {
@@ -103,7 +109,7 @@ export class TakeRun {
   private newEntry(streamType: StreamType, recorder: LocalRecorder | null, status: PerStreamProgress['status']): ActiveStream {
     const o = this.options;
     const progress: PerStreamProgress = { streamType, participantId: o.participantId, recordingId: o.recordingId, percent: 0, uploadedBytes: 0, totalBytes: 0, speed: 0, status, paused: this.paused };
-    return { recorder, progress, segments: new Map(), summary: null, startFailed: false, sample: { bytes: 0, at: Date.now() } };
+    return { recorder, progress, segments: new Map(), summary: null, startFailed: false, sample: { bytes: 0, at: Date.now() }, backlog: [] };
   }
 
   /** Continues what an earlier run of this take recorded but never sent, under its original numbers. */
@@ -130,6 +136,7 @@ export class TakeRun {
     const o = this.options;
     const entry = this.newEntry(streamType, null, 'recording');
     const progress = entry.progress;
+    if (streamType === 'camera') this.watchLoad(entry, stream);
     entry.recorder = new LocalRecorder({
       stream, participantId: o.participantId, streamType, qualitySettings: o.qualitySettings, recordingId: o.recordingId,
       // Only a take joined or resumed mid-way has an earlier origin; a fresh take starts at its first segment.
@@ -143,7 +150,7 @@ export class TakeRun {
       onTakeEnd: (summary) => this.handleTakeEnd(streamType, entry, summary),
       onStreamLost: () => this.offerReplacement(streamType, entry),
       onError: (error) => { progress.error = error.message; this.hooks.onChange(); },
-      onChunk: (bytes) => { progress.capturedBytes = (progress.capturedBytes ?? 0) + bytes; progress.lastCaptureAt = Date.now(); this.refresh(entry); },
+      onChunk: (bytes) => { entry.load?.chunk(); progress.capturedBytes = (progress.capturedBytes ?? 0) + bytes; progress.lastCaptureAt = Date.now(); this.refresh(entry); },
     });
     this.active.set(streamType, entry);
     try {
@@ -157,6 +164,13 @@ export class TakeRun {
       throw error;
     }
     this.hooks.onChange();
+  }
+
+  /** The recorded camera, watched for a recorder that cannot keep up (lib/recording/recorderLoadWatch.ts). */
+  private watchLoad(entry: ActiveStream, stream: MediaStream): void {
+    const load = watchRecorderLoad(stream, this.options.qualitySettings, (line) => { entry.progress.qualityNote = line; this.refresh(entry); });
+    entry.load = load;
+    this.cleanups.push(() => load.stop());
   }
 
   /** Registers a segment's upload and settles the take once it is done. */
@@ -180,6 +194,7 @@ export class TakeRun {
 
   private handleTakeEnd(streamType: StreamType, entry: ActiveStream, summary: TakeSummary): void {
     entry.summary = summary;
+    entry.load?.stop();
     entry.progress.interruptions = summary.interruptions;
     if (summary.truncated) {
       entry.progress.truncated = true;
@@ -210,7 +225,7 @@ export class TakeRun {
   pause(at = Date.now()): void {
     if (this.paused) return;
     this.paused = true;
-    this.active.forEach((entry) => { entry.recorder?.pause(at); entry.progress.paused = true; });
+    this.active.forEach((entry) => { entry.recorder?.pause(at); entry.load?.reset(); entry.backlog = []; entry.progress.paused = true; });
     this.hooks.onChange();
   }
 
@@ -218,7 +233,7 @@ export class TakeRun {
   resume(at = Date.now()): void {
     if (!this.paused) return;
     this.paused = false;
-    this.active.forEach((entry) => { entry.recorder?.resume(at); entry.progress.paused = false; });
+    this.active.forEach((entry) => { entry.recorder?.resume(at); entry.load?.reset(); entry.progress.paused = false; });
     this.hooks.onChange();
   }
 
@@ -326,7 +341,16 @@ export class TakeRun {
     const unfinished = p.status === 'recording' || p.status === 'uploading';
     p.offline = unfinished && this.link.state() === 'offline';
     p.storageLow = unfinished && this.storage !== 'ok';
+    p.uploadBehind = this.uploadBehind(entry);
     if (emit) this.hooks.onChange();
+  }
+
+  /** Recording, online, and the pile waiting to upload keeps growing: the connection is slower than the recording. */
+  private uploadBehind(entry: ActiveStream): boolean {
+    const p = entry.progress;
+    if (p.status !== 'recording' || p.offline || p.paused) { entry.backlog = []; return false; }
+    entry.backlog = pushBacklog(entry.backlog, { at: Date.now(), bytes: Math.max(0, p.totalBytes - p.uploadedBytes) });
+    return uploadFallingBehind(entry.backlog);
   }
 
   private statusOf(entry: ActiveStream, uploads: SegmentUpload[]): PerStreamProgress['status'] {

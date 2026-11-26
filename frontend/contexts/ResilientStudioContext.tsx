@@ -73,8 +73,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const { qualitySettings } = useRecording();
   // Read at join time (and on every rejoin): the devices picked in the green
   // room and the recording quality, which sets the camera's capture size.
-  const captureRef = useRef({ cameraId: mediaSettings.selectedCamera, micId: mediaSettings.selectedMicrophone, quality: qualitySettings.videoQuality });
-  captureRef.current = { cameraId: mediaSettings.selectedCamera, micId: mediaSettings.selectedMicrophone, quality: qualitySettings.videoQuality };
+  const captureRef = useRef({ cameraId: mediaSettings.selectedCamera, micId: mediaSettings.selectedMicrophone, quality: qualitySettings.videoQuality, fps: qualitySettings.frameRate });
+  captureRef.current = { cameraId: mediaSettings.selectedCamera, micId: mediaSettings.selectedMicrophone, quality: qualitySettings.videoQuality, fps: qualitySettings.frameRate };
   const { user } = useUserProfile();
   const { projectIdForSession } = useSession();
   const { showToast } = useToast();
@@ -285,6 +285,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
         enableCamera: camOn,
         enableMicrophone: micOn,
         videoQuality: asCaptureQuality(captureRef.current.quality),
+        frameRate: captureRef.current.fps === 60 ? 60 : 30,
         cameraId: captureRef.current.cameraId,
         micId: captureRef.current.micId,
       });
@@ -481,8 +482,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
   const getRoom = useCallback(() => studioManagerRef.current?.getRoom() ?? null, []);
   const watchSceneSources = useCallback((identity: string | null) => studioManagerRef.current?.setSceneSourceFeed(identity), []);
-  const setCaptureQuality = useCallback(async (quality: string) => {
-    await studioManagerRef.current?.setCaptureQuality(asCaptureQuality(quality));
+  const setCaptureQuality = useCallback(async (quality: string, fps?: number) => {
+    await studioManagerRef.current?.setCaptureQuality(asCaptureQuality(quality), fps === undefined ? undefined : fps === 60 ? 60 : 30);
   }, []);
   const switchDevice = useCallback(async (kind: 'camera' | 'microphone', deviceId: string) => {
     await studioManagerRef.current?.switchDevice(kind, deviceId);

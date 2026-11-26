@@ -50,6 +50,10 @@ export interface PerStreamProgress {
   offline?: boolean;
   /** Browser storage for the crash journal is nearly full (lib/recording/storageGuard.ts). */
   storageLow?: boolean;
+  /** The connection is slower than the recording: it keeps recording and finishes uploading after the take (qualityBudget.ts). */
+  uploadBehind?: boolean;
+  /** The camera was stepped down mid-take because the computer could not keep up; the plain sentence to show. */
+  qualityNote?: string;
   /** Stretches the server filled because their segment never arrived (seconds into the take). */
   gaps?: Array<{ fromSec: number; toSec: number }>;
 }

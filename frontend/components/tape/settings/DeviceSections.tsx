@@ -1,6 +1,8 @@
 'use client';
 
-import { cameraLimits, qualityFits, qualityLabel } from '@/lib/media/capabilities';
+import { cameraLimits, qualityLabel, type CameraLimits } from '@/lib/media/capabilities';
+import { useRecordingBudget } from '@/hooks/useRecordingBudget';
+import { asFrameRate, type FrameRate, type VideoQuality } from '@/lib/recording/qualityBudget';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Sparkles, Video } from 'lucide-react';
 import dynamic from 'next/dynamic';
@@ -154,7 +156,6 @@ function effectName(e: VideoEffect | null | undefined): string {
  */
 export function VideoSection() {
   const { settings, updateSettings } = useMediaSettings();
-  const { qualitySettings, updateQualitySettings } = useRecording();
   const [mirror, setMirror] = useSelfMirror();
   const { list, reload } = useDevices();
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -207,17 +208,44 @@ export function VideoSection() {
           <button type="button" onClick={() => { setEffects(true); if (!stream) void start(); }} className={BTN_SECONDARY}><Sparkles size={15} /> Choose</button>
         </Row>
         <Toggle label="Mirror my video" hint="See yourself like a mirror. Only your own view; guests, recordings and the stream always get the true picture." on={mirror} onChange={setMirror} />
-        <Row title="Camera quality" hint={limits ? `What your camera sends and records. This camera goes up to ${qualityLabel(limits.top)}${limits.maxFps ? ` at ${limits.maxFps} fps` : ''}.` : 'What your camera sends and records. Higher needs a faster computer and connection; 4K only if your camera supports it.'}>
-          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Camera quality" className={SEGMENTED}>
-            {(['720p', '1080p', '4k'] as const).map((q) => {
-              const fits = qualityFits(q, limits);
-              return <button key={q} type="button" role="radio" aria-checked={qualitySettings.videoQuality === q} disabled={!fits} title={fits ? undefined : `This camera tops out at ${qualityLabel(limits!.top)}`} onClick={() => updateQualitySettings({ videoQuality: q })} className={`${SEGMENT} disabled:cursor-not-allowed disabled:opacity-40`}>{qualityLabel(q)}</button>;
-            })}
-          </div>
-        </Row>
+        <QualityRows limits={limits} />
       </Group>
       <p className="text-[14px] text-[#6B6F76]">Saved on this computer. The green room uses these, and you can still change them before you go in.</p>
       {effects && <VisualEffectsModal isOpen={effects} onClose={() => setEffects(false)} onApplyEffect={applyEffect} currentEffect={settings.videoEffect ?? { type: 'blur', value: '0' }} stream={shown} />}
     </div>
+  );
+}
+
+/**
+ * Camera quality and frame rate, with what the setting makes on disk
+ * (Riverside's and Descript's "about N GB per hour" line). 60 fps opens only
+ * on a camera that reports 50 fps or more; sizes and rates above the plan
+ * are greyed out only when the server enforces plan limits.
+ */
+function QualityRows({ limits }: { limits: CameraLimits | null }) {
+  const { qualitySettings, updateQualitySettings } = useRecording();
+  const fps = asFrameRate(qualitySettings.frameRate);
+  const { offQuality, offFps, budget } = useRecordingBudget({ quality: qualitySettings.videoQuality as VideoQuality, fps, audioQuality: qualitySettings.audioQuality, limits });
+  const disabledCls = `${SEGMENT} disabled:cursor-not-allowed disabled:opacity-40`;
+  return (
+    <>
+      <Row title="Camera quality" hint={limits ? `What your camera sends and records. This camera goes up to ${qualityLabel(limits.top)}${limits.maxFps ? ` at ${limits.maxFps} fps` : ''}.` : 'What your camera sends and records. Higher needs a faster computer and connection; 4K only if your camera supports it.'}>
+        <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Camera quality" className={SEGMENTED}>
+          {(['720p', '1080p', '4k'] as const).map((q) => {
+            const why = offQuality(q);
+            return <button key={q} type="button" role="radio" aria-checked={qualitySettings.videoQuality === q} disabled={Boolean(why)} title={why ?? undefined} onClick={() => updateQualitySettings({ videoQuality: q })} className={disabledCls}>{qualityLabel(q)}</button>;
+          })}
+        </div>
+      </Row>
+      <Row title="Frame rate" hint={`60 fps for fast motion (games, demos); 30 for talk. The call stays at 30 either way. Your recording: ${budget.perTen}.`}>
+        <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Frame rate" className={SEGMENTED}>
+          {([30, 60] as const).map((f: FrameRate) => {
+            const why = offFps(f);
+            return <button key={f} type="button" role="radio" aria-checked={fps === f} disabled={Boolean(why)} title={why ?? undefined} onClick={() => updateQualitySettings({ frameRate: f })} className={disabledCls}>{f} fps</button>;
+          })}
+        </div>
+      </Row>
+      {budget.warnings.map((w) => <p key={w} role="note" className="px-5 py-3 text-[14px] text-[#4A4E55]">{w}</p>)}
+    </>
   );
 }

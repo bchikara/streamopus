@@ -261,7 +261,7 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
   const updateQualitySettings = useCallback((settings: Partial<RecordingQualitySettings>) => {
     setQualitySettings(prev => {
       const next = { ...prev, ...settings };
-      try { localStorage.setItem(QUALITY_KEY, JSON.stringify({ videoQuality: next.videoQuality, audioQuality: next.audioQuality })); } catch { /* not remembered */ }
+      try { localStorage.setItem(QUALITY_KEY, JSON.stringify({ videoQuality: next.videoQuality, audioQuality: next.audioQuality, frameRate: next.frameRate })); } catch { /* not remembered */ }
       return next;
     });
   }, []);
