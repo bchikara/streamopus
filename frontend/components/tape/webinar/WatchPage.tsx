@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import Link from 'next/link';
+import { Award, ExternalLink } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import { CalendarButtons, EventShell, Notice } from './EventShell';
 import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
+import { publicPdfUrl } from './certApi';
+import { usePageVisible, useWatchBeat } from './useWatchBeat';
 
 /**
  * A registrant's own watch page (YouTube premieres and StreamYard On-Air:
@@ -15,6 +18,9 @@ import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
  * 30 seconds; nothing blocks. The replay plays from Cue's storage through a
  * short signed link. Unsubscribe is one button here (?unsubscribe=1 from the
  * email), with undo, never a GET that unsubscribes on a link preview.
+ * With attendance certificates on, the page sends a heartbeat every 30 s
+ * while the live show is in front or the replay plays (useWatchBeat), and
+ * shows the certificate once it is issued.
  */
 
 function useCountdown(start: number): string {
@@ -37,8 +43,10 @@ function Upcoming({ w }: { w: WatchView }) {
   );
 }
 
-function Live({ w }: { w: WatchView }) {
+function Live({ w, token }: { w: WatchView; token: string }) {
   const v = w.live;
+  const visible = usePageVisible();
+  useWatchBeat(token, w.certificates ? 'live' : null, visible);
   if (v?.embedUrl) {
     return (
       <section aria-label="Live now" className="space-y-3">
@@ -62,11 +70,13 @@ function Live({ w }: { w: WatchView }) {
 
 function Replay({ w, token }: { w: WatchView; token: string }) {
   const [failed, setFailed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  useWatchBeat(token, w.certificates ? 'replay' : null, playing);
   const expires = w.replay?.expiresAt ? new Date(w.replay.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : null;
   return (
     <section aria-label="Replay" className="space-y-3">
       <p className="text-[15px] font-semibold">Replay{expires ? ` · available until ${expires}` : ''}</p>
-      <video controls playsInline preload="metadata" src={apiUrl(`/api/webinars/watch/${token}/replay`)} onError={() => setFailed(true)} className="aspect-video w-full rounded-[16px] border-2 border-black bg-black" />
+      <video controls playsInline preload="metadata" src={apiUrl(`/api/webinars/watch/${token}/replay`)} onError={() => setFailed(true)} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onWaiting={() => setPlaying(false)} className="aspect-video w-full rounded-[16px] border-2 border-black bg-black" />
       {failed && <p role="status" className="text-[15px] text-[#4A4E55]">The replay did not load. Refresh the page to try again.</p>}
     </section>
   );
@@ -75,12 +85,26 @@ function Replay({ w, token }: { w: WatchView; token: string }) {
 function Body({ w, token }: { w: WatchView; token: string }) {
   switch (w.state) {
     case 'upcoming': return <Upcoming w={w} />;
-    case 'live': return <Live w={w} />;
+    case 'live': return <Live w={w} token={token} />;
     case 'replay': return <Replay w={w} token={token} />;
     case 'expired': return <Notice title="The replay has ended" body="The host made the replay available for a limited time, and that time is over." />;
     case 'cancelled': return <Notice title="This event was cancelled" />;
     default: return <Notice title="The show has ended" body="Thanks for registering. If the host shares a replay, we will email you when it is ready." />;
   }
+}
+
+function CertificateCard({ code }: { code: string }) {
+  return (
+    <section aria-label="Your certificate" className="mt-6 flex flex-wrap items-center gap-3 rounded-[20px] border-[1.5px] border-black bg-white p-5">
+      <Award size={22} aria-hidden />
+      <div className="min-w-0 flex-1">
+        <p className="text-[16px] font-semibold">Your certificate of attendance</p>
+        <p className="font-mono text-[13px] text-[#4A4E55]">{code}</p>
+      </div>
+      <a href={publicPdfUrl(code)} target="_blank" rel="noreferrer" className={BTN_PRIMARY}>Download PDF</a>
+      <Link href={`/certificate/${code}`} className={BTN_SECONDARY}>Verification page</Link>
+    </section>
+  );
 }
 
 function Subscription({ token, initial, ask }: { token: string; initial: boolean; ask: boolean }) {
@@ -111,6 +135,7 @@ export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubsc
   return (
     <EventShell brand={w.brand} host={w.host} title={w.title} start={w.start} end={w.end}>
       <Body w={w} token={token} />
+      {w.certificate && <CertificateCard code={w.certificate} />}
       {w.description && <p className="mt-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{w.description}</p>}
       <Subscription token={token} initial={w.unsubscribed} ask={askUnsubscribe || w.unsubscribed} />
     </EventShell>

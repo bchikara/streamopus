@@ -219,6 +219,39 @@ export const watchLimiter = rateLimit({
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
 
+/**
+ * Watch heartbeats (one per 30 s while playing): per connection and link, so
+ * many viewers behind one office connection do not share a limit, with a
+ * per-connection ceiling below so tokens still cannot be guessed at speed.
+ */
+export const beatLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 90,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});
+
+export const beatIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 3000,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});
+
+/** Certificate verification by code: per connection. */
+export const certificateLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});
+
 /** The team's support reply routes (shared key): per connection, so a guessed key cannot be hammered. */
 export const supportTeamLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,

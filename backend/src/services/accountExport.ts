@@ -24,6 +24,7 @@ import { consentsForExport } from './recordingConsent';
 import Webinar from '../models/Webinar';
 import Meeting from '../models/Meeting';
 import Registrant from '../models/Registrant';
+import Certificate from '../models/Certificate';
 import { logger } from '../utils/logger';
 
 /**
@@ -105,6 +106,7 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     // Meeting transcripts this person hosted (text only; meetings keep no audio).
     meetings: await Meeting.find({ userId: uid }).lean(),
     registrants: await Registrant.find({ userId: uid }).select('-nonce -tokenHash').lean(),
+    certificates: await Certificate.find({ userId: uid }).lean(),
     aiWritingUsage: await LlmUsage.find({ userId: uid }).sort({ createdAt: -1 }).lean(),
   };
 }

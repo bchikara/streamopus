@@ -18,9 +18,17 @@ export interface OutgoingEmail {
   text?: string;
   replyTo?: string;
   icalEvent?: { filename: string; method: CalendarMethod; content: string };
+  /** Files sent with the email (a certificate PDF). */
+  attachments?: EmailAttachment[];
 }
 
-export interface OutboxMessage extends OutgoingEmail {
+export interface EmailAttachment { filename: string; contentType: string; content: Buffer }
+
+/** In the outbox an attachment is saved next to the message; the JSON names the file. */
+export interface OutboxAttachment { filename: string; contentType: string; size: number; file: string }
+
+export interface OutboxMessage extends Omit<OutgoingEmail, 'attachments'> {
+  attachments?: OutboxAttachment[];
   id: string;
   /** ISO time it was written. */
   at: string;
@@ -30,7 +38,13 @@ export function writeOutbox(dir: string, mail: OutgoingEmail, now = Date.now()):
   fs.mkdirSync(dir, { recursive: true });
   // Time first so a plain sort of the names is the order they were sent.
   const id = `${String(now).padStart(15, '0')}-${randomBytes(4).toString('hex')}`;
-  const message: OutboxMessage = { id, at: new Date(now).toISOString(), ...mail };
+  const { attachments, ...rest } = mail;
+  const saved = (attachments ?? []).map((a, i) => {
+    const name = `${id}-${i}-${a.filename.replace(/[^\w.-]+/g, '_').slice(0, 80)}`;
+    fs.writeFileSync(path.join(dir, name), a.content);
+    return { filename: a.filename, contentType: a.contentType, size: a.content.length, file: name };
+  });
+  const message: OutboxMessage = { id, at: new Date(now).toISOString(), ...rest, ...(saved.length ? { attachments: saved } : {}) };
   const file = path.join(dir, `${id}.json`);
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(message, null, 2));
   fs.renameSync(`${file}.tmp`, file);

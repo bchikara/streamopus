@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { randomBytes } from 'crypto';
 import { DEFAULT_OFFSETS, DEFAULT_RETENTION_DAYS, type WebinarField } from '../utils/webinarRules';
+import { DEFAULT_DESIGN, type CertificateDesign } from '../utils/certificateRules';
 
 /**
  * Audience registration for one booked session (a webinar or live show): the
@@ -34,6 +35,8 @@ export interface IWebinar extends Document {
   replaySentAt?: Date;
   /** Registrants deleted by the retention sweep. */
   purgedAt?: Date;
+  /** Attendance certificate design and rule (utils/certificateRules.ts). */
+  certificate: CertificateDesign;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,6 +72,19 @@ const WebinarSchema = new Schema<IWebinar>({
   liveSentFor: { type: Number },
   replaySentAt: { type: Date },
   purgedAt: { type: Date },
+  certificate: {
+    enabled: { type: Boolean, default: DEFAULT_DESIGN.enabled },
+    minMinutes: { type: Number, default: null },
+    replayCounts: { type: Boolean, default: DEFAULT_DESIGN.replayCounts },
+    title: { type: String, default: DEFAULT_DESIGN.title },
+    body: { type: String, default: DEFAULT_DESIGN.body },
+    signName: { type: String, default: '' },
+    signTitle: { type: String, default: '' },
+    signImage: { type: String, default: '' },
+    layout: { type: String, enum: ['classic', 'modern'], default: DEFAULT_DESIGN.layout },
+    paper: { type: String, enum: ['a4', 'letter'], default: DEFAULT_DESIGN.paper },
+    autoSend: { type: Boolean, default: DEFAULT_DESIGN.autoSend },
+  },
 }, { timestamps: true, minimize: false });
 
 export default mongoose.model<IWebinar>('Webinar', WebinarSchema);

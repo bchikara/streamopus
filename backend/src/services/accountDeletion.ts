@@ -2,6 +2,7 @@ import Meeting from '../models/Meeting';
 import path from 'path';
 import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
+import Certificate from '../models/Certificate';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import User from '../models/User';
@@ -122,6 +123,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Meeting.deleteMany({ userId: uid }),
     Webinar.deleteMany({ userId: uid }),
     Registrant.deleteMany({ userId: uid }),
+    Certificate.deleteMany({ userId: uid }),
     Setup.deleteMany({ userId: uid }),
     Brand.deleteMany({ userId: uid }),
     Template.deleteMany({ userId: uid }),
