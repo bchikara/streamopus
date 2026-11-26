@@ -44,7 +44,7 @@ export function AssetGrid({ assets, view, selectedId, onSelect, label }: {
                 <span className="block truncate text-[14px] font-medium">{a.name}</span>
                 <span className="block truncate text-[12px] text-[#6B6F76]">{KIND_LABEL[a.kind]} · {formatBytes(a.sizeBytes)}{a.tags.length ? ` · ${a.tags.map((t) => `#${t}`).join(' ')}` : ''}</span>
               </span>
-              <span className={`shrink-0 text-[12px] ${a.usedIn ? 'text-black' : 'text-[#9AA0A8]'}`}>{usedText(a.usedIn)}</span>
+              <span className={`shrink-0 text-[12px] ${a.usedIn ? 'text-black' : 'text-[#6B6F76]'}`}>{usedText(a.usedIn)}</span>
             </button>
           </li>
         ))}

@@ -15,7 +15,7 @@ export function AssetToolbar({ query, set, view, setView, lockKind }: {
     <div className="flex flex-wrap items-center gap-2">
       <label className="flex min-w-[200px] flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
         <Search size={16} className="text-[#6B6F76]" aria-hidden />
-        <input value={query.text} onChange={(e) => set({ text: e.target.value })} placeholder="Search by name, #tag or type" aria-label="Search assets" data-testid="asset-search" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#9AA0A8]" />
+        <input value={query.text} onChange={(e) => set({ text: e.target.value })} placeholder="Search by name, #tag or type" aria-label="Search assets" data-testid="asset-search" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#6B6F76]" />
       </label>
       {!lockKind && (
         <select aria-label="Type" value={query.kind} onChange={(e) => set({ kind: e.target.value as KindFilter })} className={SELECT} data-testid="asset-kind">
