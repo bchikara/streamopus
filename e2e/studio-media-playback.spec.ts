@@ -43,7 +43,7 @@ test('host plays a clip; the stream draws it in step, a guest hears it, pause sy
   await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
 
   // Host: Sounds > Clips > Upload a clip. It goes on air at once.
-  await host.getByRole('button', { name: 'Sounds' }).first().click();
+  await host.getByRole('tab', { name: 'Sounds' }).first().click();
   const panel = host.getByTestId('clip-panel');
   await expect(panel).toBeVisible({ timeout: 30_000 });
   await panel.locator('input[type="file"]').setInputFiles(FIXTURE);
