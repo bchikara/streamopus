@@ -78,6 +78,10 @@ interface Env {
   EXPORT_BROWSER_PATH: string;
   /** The Python with numpy and OpenCV that finds people for Keep in frame (assets/subject/detect.py). */
   SUBJECT_PYTHON: string;
+  /** Clip detection also listens and looks (laughter, loud moments, movement; services/avSignals). Off: transcript only. */
+  CLIP_AV_SIGNALS: boolean;
+  /** JSON of points per sound/picture signal, e.g. {"laughter":14,"motion":0} (utils/clipAvScore DEFAULT_AV_WEIGHTS). Empty: the defaults. */
+  CLIP_AV_WEIGHTS: string;
   EXPORT_LAYER_URL: string;
   EXPORT_OVERLAY_LOAD_MS: number;
 
@@ -207,6 +211,8 @@ export const env: Env = {
   // The headless browser that draws added layers (docs/editor/EXPORT_WORKER.md); empty: Playwright's own chromium-headless-shell.
   EXPORT_BROWSER_PATH: optional('EXPORT_BROWSER_PATH', ''),
   SUBJECT_PYTHON: optional('SUBJECT_PYTHON', 'python3'),
+  CLIP_AV_SIGNALS: bool('CLIP_AV_SIGNALS', true),
+  CLIP_AV_WEIGHTS: optional('CLIP_AV_WEIGHTS', ''),
   // Where the export's layer page is served (frontend app/export-layer); empty: FRONTEND_URL.
   EXPORT_LAYER_URL: optional('EXPORT_LAYER_URL', ''),
   EXPORT_OVERLAY_LOAD_MS: Math.max(2000, num('EXPORT_OVERLAY_LOAD_MS', 15000)),

@@ -14,6 +14,7 @@ import { ChapterSet } from '../models/Chapter';
 import { MetadataDraft } from '../models/MetadataDraft';
 import { TrackPeaks } from '../models/TrackPeaks';
 import { TrackShots } from '../models/TrackShots';
+import { TakeAvSignals } from '../models/TakeAvSignals';
 import { CleanSound } from '../models/CleanSound';
 import { FootageJob } from '../models/FootageJob';
 import { MediaFolder } from '../models/MediaFolder';
@@ -111,6 +112,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Edit.deleteMany({ recordingId }),
     deleteVersions({ recordingId }),
     TrackPeaks.deleteMany({ recordingId }),
+    TakeAvSignals.deleteMany({ recordingId }),
     TrackShots.deleteMany({ recordingId }),
     CleanSound.deleteMany({ recordingId }),
     FootageJob.deleteMany({ recordingId }),

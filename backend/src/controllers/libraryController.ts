@@ -189,7 +189,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     const recIds = recs.map((r) => r._id);
     const [tracks, clips, session] = await Promise.all([
       Track.find({ recordingId: { $in: recIds }, isTranslatedTrack: { $ne: true } }).select('recordingId participantId type sourceType status duration size format waveformData width height proxy.status').lean<TrackLean[]>(),
-      Clip.find({ recordingId: { $in: recIds } }).select('recordingId title startSec endSec adjustedStartSec adjustedEndSec cropBias follow captionStyle kind audiogram rendered score status hostMarked targets renders s3Key aspectRatio rendererVersion').sort({ score: -1 }).lean<Array<{ _id: Id; recordingId: Id; title?: string; startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number; follow?: boolean; captionStyle?: string; rendered?: { startSec: number; endSec: number; cropBias: number }; score?: number; status: string; hostMarked?: boolean } & Pick<ClipFormatFields, 'targets' | 'renders' | 's3Key' | 'aspectRatio' | 'rendererVersion' | 'kind' | 'audiogram'>>>(),
+      Clip.find({ recordingId: { $in: recIds } }).select('recordingId title startSec endSec adjustedStartSec adjustedEndSec cropBias follow captionStyle kind audiogram rendered score status hostMarked reasons targets renders s3Key aspectRatio rendererVersion').sort({ score: -1 }).lean<Array<{ _id: Id; recordingId: Id; title?: string; startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; cropBias?: number; follow?: boolean; captionStyle?: string; rendered?: { startSec: number; endSec: number; cropBias: number }; score?: number; status: string; hostMarked?: boolean; reasons?: string[] } & Pick<ClipFormatFields, 'targets' | 'renders' | 's3Key' | 'aspectRatio' | 'rendererVersion' | 'kind' | 'audiogram'>>>(),
       recId ? null : Session.findById(id).select('name date startTime').lean<{ name: string; date: Date; startTime: string } | null>(),
     ]);
     const names = await namesFor(tracks.map((t) => t.participantId).filter((x): x is Id => Boolean(x)), recs);
@@ -215,7 +215,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
             })),
           };
         }),
-        clips: clips.map((c) => ({ id: String(c._id), takeId: String(c.recordingId), title: c.title ?? 'Untitled moment', startSec: c.adjustedStartSec ?? c.startSec, endSec: c.adjustedEndSec ?? c.endSec, score: c.score ?? null, status: c.status, marked: Boolean(c.hostMarked), outOfDate: clipOutOfDate(c), files: clipFiles(c), ...(c.kind === 'audiogram' ? { kind: 'audiogram' } : {}) })),
+        clips: clips.map((c) => ({ id: String(c._id), takeId: String(c.recordingId), title: c.title ?? 'Untitled moment', startSec: c.adjustedStartSec ?? c.startSec, endSec: c.adjustedEndSec ?? c.endSec, score: c.score ?? null, status: c.status, marked: Boolean(c.hostMarked), ...(c.reasons?.length ? { reasons: c.reasons } : {}), outOfDate: clipOutOfDate(c), files: clipFiles(c), ...(c.kind === 'audiogram' ? { kind: 'audiogram' } : {}) })),
       },
     });
   } catch (error) {
