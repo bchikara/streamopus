@@ -31,6 +31,7 @@ import { MetadataDraft } from '../models/MetadataDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
 import { forgetConsentsOf } from './recordingConsent';
+import { Asset, AssetFolder } from '../models/Asset';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -70,10 +71,12 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   const sessions = await Session.find({ userId: uid }).select('_id');
   const sessionIds = sessions.map((s) => s._id);
 
-  const [setups, brands, templates] = await Promise.all([
+  const [setups, brands, templates, library] = await Promise.all([
     Setup.find({ userId: uid }).lean(), Brand.find({ userId: uid }).lean(), Template.find({ userId: uid }).lean(),
+    Asset.find({ userId: uid }).select('src copies').lean(),
   ]);
-  const assets = assetKeys([...setups, ...brands, ...templates]);
+  // The asset library holds files nothing refers to any more too (uploaded straight into it).
+  const assets = assetKeys([...setups, ...brands, ...templates, ...library]);
   const photo = ownAvatarKey(user.picture);
   if (photo) assets.push(photo);
 
@@ -111,6 +114,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     MetadataDraft.deleteMany({ userId: uid }),
     Edit.deleteMany({ userId: uid }),
     MediaFolder.deleteMany({ userId: uid }),
+    Asset.deleteMany({ userId: uid }),
+    AssetFolder.deleteMany({ userId: uid }),
     deleteVersions({ userId: uid }),
     deleteSoundFiles(uid),
     LookFile.deleteMany({ userId: uid }),
