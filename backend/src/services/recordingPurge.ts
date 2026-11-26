@@ -54,7 +54,7 @@ function storageKey(raw: string | undefined | null): string | null {
 async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
   const [tracks, clips, cleaned, steadied, multi] = await Promise.all([
     Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
-    Clip.find({ recordingId }).select('s3Key').lean<{ s3Key?: string }[]>(),
+    Clip.find({ recordingId }).select('s3Key thumbnail').lean<{ s3Key?: string; thumbnail?: string }[]>(),
     CleanSound.find({ recordingId }).select('key previewKey').lean<{ key?: string; previewKey?: string }[]>(),
     FootageJob.find({ recordingId, key: { $exists: true } }).select('key').lean<{ key?: string }[]>(),
     Recording.findById(recordingId).select('multitrack.files.r2Key multitrack.files.alignedKey backupCopy.pieces.key').lean<{ multitrack?: { files?: Array<{ r2Key?: string; alignedKey?: string }> }; backupCopy?: { pieces?: Array<{ key?: string }> } }>(),
@@ -76,7 +76,7 @@ async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget
   const uploads = await MultipartUpload.find(uploadQuery).select('key uploadId status')
     .lean<{ _id: unknown; key: string; uploadId: string; status: string }[]>();
   const keys = new Set<string>();
-  [...trackKeys, ...proxyKeys, ...cleanKeys, ...clips.map((c) => storageKey(c.s3Key)), storageKey(target.thumbnail), ...uploads.map((u) => storageKey(u.key))]
+  [...trackKeys, ...proxyKeys, ...cleanKeys, ...clips.flatMap((c) => [storageKey(c.s3Key), storageKey(c.thumbnail)]), storageKey(target.thumbnail), ...uploads.map((u) => storageKey(u.key))]
     .forEach((k) => { if (k) keys.add(k); });
   return { keys, uploads };
 }

@@ -51,6 +51,7 @@ import voiceRoutes from './routes/voiceRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
 import captionStyleRoutes from './routes/captionStyleRoutes';
+import thumbnailRoutes from './routes/thumbnailRoutes';
 import editSoundRoutes from './routes/editSoundRoutes';
 import assetRoutes from './routes/assetRoutes';
 import editLookRoutes from './routes/editLookRoutes';
@@ -126,6 +127,8 @@ app.use(cors({
     callback(null, false);
   },
   credentials: true,
+  // The thumbnail designer reads its fit and contrast notes from this header (controllers/thumbnailController.ts).
+  exposedHeaders: ['X-Thumb-Info'],
 }));
 
 app.use(express.json({ limit: '10mb' }));
@@ -190,6 +193,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
   app.use('/api/caption-styles', captionStyleRoutes);
+  app.use('/api/thumbnails', thumbnailRoutes);
   app.use('/api/edit-sounds', editSoundRoutes);
   app.use('/api/assets', assetRoutes);
   app.use('/api/edit-looks', editLookRoutes);

@@ -193,6 +193,8 @@ export interface IExport extends Document {
   /** Plain words for the person, set when status is error. */
   error?: string;
   files?: IExportFile[];
+  /** Storage key of a cover made in the thumbnail designer (services/thumbnails/); for an audio export, the episode image. */
+  thumbnail?: string;
   /** `reached` is false when the target could not be met without distortion; `integrated` is then as loud as it could cleanly go. */
   loudness?: { target: number; integrated: number; truePeak: number; reached?: boolean };
   /** Set while the export is queued or rendering, unique, so the same export cannot be started twice. */
@@ -438,6 +440,7 @@ const EditSchema = new Schema<IEdit>(
 // Export Schema
 const ExportSchema = new Schema<IExport>(
   {
+    thumbnail: { type: String },
     projectId: {
       type: Schema.Types.ObjectId,
       ref: 'Project',

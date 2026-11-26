@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import Link from 'next/link';
 import { api } from '@/lib/api';
 import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
 import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
@@ -82,6 +83,7 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
                     <span className="rounded-full bg-[#C7F000] px-3 py-1 text-[13px] font-medium">{m.kind === 'audiogram' ? (stale ? 'Made before your last change' : 'Made') : stale ? 'Cut before your last change' : 'Kept and cut'}</span>
                     {stale && <button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>{m.kind === 'audiogram' ? 'Make it again' : 'Cut it again'}</button>}
                     <ClipDownload clipId={m.id} shapes={files[m.id] ?? m.files} />
+                    <Link href={`/dashboard/thumbnail/clip/${m.id}`} data-testid="clip-thumbnail" className={BTN_SECONDARY}>Thumbnail</Link>
                   </>}
                   {m.status === 'error' && <><span className="text-[14px] font-medium text-[#C42A14]">{m.kind === 'audiogram' ? 'Couldn’t make this one' : 'Couldn’t cut this one'}</span><button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>Try again</button></>}
                 </span>

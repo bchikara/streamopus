@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { AudioLines, Clapperboard, Download, Film, Image as ImageIcon, ListOrdered, Loader2, Repeat, Trash2, Users } from 'lucide-react';
 import { youtubeProblems, youtubeText, YT_MIN_LENGTH_SEC } from '@/lib/edit/chapters';
 import { choiceOf, clock, filesByPerson, isActive, isStale, loudnessNote, loudnessText, percent, settingsText, sizeText, skippedText, statusText, type ExportView, type SavedEdit } from '@/lib/edit/exports';
@@ -155,6 +156,9 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
           <button type="button" data-testid="export-download" onClick={() => void download(0)} disabled={saving >= 0} aria-label={`Download ${e.files?.[0]?.name ?? label}`} title={e.files?.[0]?.name} className={MAIN}>
             {saving >= 0 ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Download size={13} aria-hidden />} Download
           </button>
+        )}
+        {e.status === 'ready' && (e.kind === 'video' || e.kind === 'audio') && (
+          <Link href={`/dashboard/thumbnail/${e.kind === 'audio' ? 'episode' : 'export'}/${e.id}`} data-testid="export-thumbnail" target="_blank" rel="noopener" aria-label={e.kind === 'audio' ? 'Episode image' : 'Thumbnail'} title={e.kind === 'audio' ? 'Episode image' : 'Thumbnail'} className={ICON_BTN}><ImageIcon size={14} aria-hidden /></Link>
         )}
         {(e.status === 'error' || e.status === 'cancelled') && <button type="button" onClick={() => void again()} disabled={busy === 'again'} className={SMALL}>{busy === 'again' && <Loader2 size={13} className="animate-spin" aria-hidden />} {e.status === 'error' ? 'Try again' : 'Export again'}</button>}
         {!active && <button type="button" onClick={() => setAsking(true)} aria-label={`Delete the ${label} export`} title="Delete" className={ICON_BTN}><Trash2 size={14} aria-hidden /></button>}
