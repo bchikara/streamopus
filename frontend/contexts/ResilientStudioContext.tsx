@@ -26,6 +26,7 @@ import { LiveKitManager, type ParticipantStream, type BackgroundEffect, type Cap
 import { useRecording } from '@/contexts/RecordingContext';
 import { toBackgroundEffect } from '@/lib/video/cameraEffects';
 import { useRecordOriginalCamera } from '@/hooks/useRecordOriginalCamera';
+import { liveKitRoomFor } from '@/lib/streaming/roomSwitch';
 
 const CAPTURE: readonly CaptureQuality[] = ['480p', '720p', '1080p', '4k'];
 const asCaptureQuality = (q: string): CaptureQuality => (CAPTURE as readonly string[]).includes(q) ? (q as CaptureQuality) : '1080p';
@@ -279,7 +280,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       manager.setRecordOriginal(recordOriginalRef.current);
 
       await manager.join({
-        roomName: sid,
+        // The main room, or the breakout room the server put this person in (lib/streaming/roomSwitch.ts).
+        roomName: liveKitRoomFor(sid),
         identity: userId,
         participantName: userName,
         enableCamera: camOn,
@@ -348,9 +350,22 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
   const stageError = useCallback((message: string) => showToast('error', message), [showToast]);
   // Re-applied on every stage-state, which the server sends right after join-studio.
-  useStageRouting({
+  const applyRouting = useStageRouting({
     socket, managerRef: studioManagerRef, myIdRef: userInfoRef, sessionIdRef, onError: stageError,
   });
+
+  // Breakout rooms: leave this LiveKit room and join liveKitRoomFor(session) with the same devices.
+  const switchRoom = useCallback(async () => {
+    const u = userInfoRef.current;
+    const sid = sessionIdRef.current;
+    if (!u || !sid) return;
+    const old = studioManagerRef.current;
+    studioManagerRef.current = null;
+    await old?.leave().catch((err) => logger.warn('[ResilientStudio] leave before room switch failed', { error: String(err) }));
+    const want = wantedDevices.current;
+    await joinSession(sid, u.userId, u.userName, u.role, { isCameraOn: want.camera, isMicOn: want.microphone });
+    applyRouting();
+  }, [joinSession, wantedDevices, applyRouting]);
 
   useRecordingModeSync(socket, sessionId, showToast);
   // Countdown and pause state for every role, and this browser's recorder pausing with the room.
@@ -523,6 +538,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     globalAudioSettings,
     joinSession,
     leaveSession,
+    switchRoom,
     toggleCamera,
     toggleMic,
     toggleRaiseHand,

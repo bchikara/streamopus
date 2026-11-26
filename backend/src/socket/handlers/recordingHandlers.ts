@@ -11,6 +11,7 @@ import { endTakeOnSession, resetTakeControl, takeControlPayload } from '../../se
 import { roleIn, runsSession } from './access';
 import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
+import { breakoutsOpen } from '../../services/breakouts';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -69,6 +70,11 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       // A rehearsal is not recorded unless the host chose to keep it (utils/rehearsal.ts).
       const rehearsal = mayRecord(readRehearsal(session.rehearsal));
       if (!rehearsal.ok) return void socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: rehearsal.message });
+      // Nothing in a breakout is recorded: no take while rooms are open (services/breakouts.ts).
+      if (await breakoutsOpen(sessionId)) {
+        socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: 'Breakout rooms are open. Bring everyone back before recording.' });
+        return;
+      }
       const gate = await consentGate(session, sessionId);
       if (gate.ids.length) {
         // Calm, not an error: the take starts once they agree (their screen shows the line).
