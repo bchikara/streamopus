@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -13,6 +13,8 @@ import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { VoiceoverMaker } from './VoiceoverMaker';
+import { PhonePanel } from './PhonePanel';
+import { LinkImportPanel } from './LinkImportPanel';
 import type { LibraryShow } from './data';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 
@@ -52,7 +54,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
-  const [mode, setMode] = useState<'files' | 'voice'>('files');
+  const [mode, setMode] = useState<'files' | 'phone' | 'link' | 'voice'>('files');
   const [arrange, setArrange] = useState<'after' | 'together'>('after');
   const [plan, setPlan] = useState<PlannedFile[]>([]);
   const [takeId, setTakeId] = useState('');
@@ -60,6 +62,8 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   const together = arrange === 'together' && items.length >= 2;
   const input = useRef<HTMLInputElement>(null);
   const done = items.length > 0 && items.every((i) => i.state === 'done');
+  /** Phone and link: the files arrive by another way, so the file list and the Add button step aside. */
+  const elsewhere = mode === 'phone' || mode === 'link';
 
   // Closing mid-upload is fine: the upload tray carries on (and warns before the tab is left).
   const panel = useFocusScope(true, onClose);
@@ -78,17 +82,22 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
   const remove = (n: number) => { setItems((c) => c.filter((_, i) => i !== n)); setPlan((c) => c.filter((_, i) => i !== n)); };
   const patch = (n: number, p: Partial<Item>) => setItems((cur) => cur.map((it, i) => (i === n ? { ...it, ...p } : it)));
 
+  /** The chosen show's id, making the new show first when that is the choice; null (with a reason shown) when it cannot. */
+  const ensureShow = async (): Promise<string | null> => {
+    if (show !== NEW) return show;
+    if (!newName.trim()) { setError('Name the new show.'); return null; }
+    const r = (await api.post('/api/projects', { name: newName })) as { show?: { id: string }; message?: string };
+    if (!r.show) { setError(r.message || 'Could not create the show.'); return null; }
+    setMade({ id: r.show.id, name: newName.trim(), sessions: 0 });
+    setShow(r.show.id);
+    return r.show.id;
+  };
+  const fileIn = useCallback(() => onDone(), [onDone]);
+
   const start = async () => {
     setError('');
-    let projectId = show;
-    if (show === NEW) {
-      if (!newName.trim()) { setError('Name the new show.'); return; }
-      const r = (await api.post('/api/projects', { name: newName })) as { show?: { id: string }; message?: string };
-      if (!r.show) { setError(r.message || 'Could not create the show.'); return; }
-      projectId = r.show.id;
-      setMade({ id: projectId, name: newName.trim(), sessions: 0 });
-      setShow(projectId);
-    }
+    const projectId = await ensureShow();
+    if (!projectId) return;
     if (together && !slots.current.length) {
       const problem = planProblem(plan);
       if (problem) { setError(problem); return; }
@@ -140,12 +149,17 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           </label>
           {show === NEW && <input value={newName} onChange={(e) => setNewName(e.target.value)} disabled={busy} placeholder="Name of the new show" aria-label="Name of the new show" className={`${INPUT} -mt-2`} />}
 
-          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="What to add" className={`${SEGMENTED} w-fit`}>
+          <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="What to add" className={`${SEGMENTED} w-fit flex-wrap`}>
             <button type="button" role="radio" aria-checked={mode === 'files'} onClick={() => setMode('files')} className={SEGMENT}>Files</button>
+            <button type="button" role="radio" aria-checked={mode === 'phone'} onClick={() => setMode('phone')} className={SEGMENT}>From your phone</button>
+            <button type="button" role="radio" aria-checked={mode === 'link'} onClick={() => setMode('link')} className={SEGMENT}>From a link</button>
             <button type="button" role="radio" aria-checked={mode === 'voice'} onClick={() => setMode('voice')} className={SEGMENT}>Voiceover</button>
           </div>
 
-          {mode === 'voice' ? <VoiceoverMaker disabled={busy} onReady={(f) => add([f])} /> : (
+          {mode === 'phone' && <PhonePanel projectId={show === NEW ? null : show} ensureShow={ensureShow} onFileIn={fileIn} />}
+          {mode === 'link' && <LinkImportPanel ensureShow={ensureShow} onFileIn={fileIn} />}
+          {mode === 'voice' && <VoiceoverMaker disabled={busy} onReady={(f) => add([f])} />}
+          {mode === 'files' && (
           <div onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) add(e.dataTransfer.files); }}
             className={`grid place-items-center rounded-[20px] border-2 border-dashed px-6 py-8 text-center ${over ? 'border-black bg-[#F6F7F8]' : 'border-[#C9CDD2]'}`}>
             <Upload size={22} aria-hidden />
@@ -165,7 +179,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           {together && !done && <MultitrackFiles names={items.map((i) => i.file.name)} plan={plan} disabled={busy || Boolean(takeId)} onChange={(n, p) => setPlan((c) => c.map((x, i) => (i === n ? { ...x, ...p } : x)))} />}
           {together && done && takeId && <MultitrackSync recordingId={takeId} />}
 
-          {items.length > 0 && (
+          {items.length > 0 && !elsewhere && (
             <ul className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black" aria-label="Files">
               {items.map((it, n) => (
                 <li key={`${it.file.name}-${it.file.size}`} className="px-4 py-3">
@@ -191,8 +205,8 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E3E5E8] px-6 py-4">
-          <p className="text-[13px] text-[#6B6F76]">{busy ? 'You can close this; the files carry on in the corner. Keep the tab open.' : done && together ? 'All in. They are synced into one recording; you can close this, it carries on.' : done ? 'All in. Each file is being prepared for editing, and its transcript starts by itself.' : ' '}</p>
-          {done
+          <p className="text-[13px] text-[#6B6F76]">{busy ? 'You can close this; the files carry on in the corner. Keep the tab open.' : done && together ? 'All in. They are synced into one recording; you can close this, it carries on.' : done ? 'All in. Each file is being prepared for editing, and its transcript starts by itself.' : elsewhere ? 'Each file is prepared for editing and transcribed by itself once it is in.' : ' '}</p>
+          {done || elsewhere
             ? <button type="button" onClick={onClose} className={BTN_PRIMARY}>Done</button>
             : <button type="button" onClick={() => void start()} disabled={busy || items.length === 0} className={BTN_PRIMARY}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} {items.some((i) => i.state === 'failed') ? 'Try again' : together ? `Add as one recording` : `Add ${items.length || ''} ${items.length === 1 ? 'file' : 'files'}`.replace('  ', ' ')}</button>}
         </div>

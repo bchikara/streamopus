@@ -9,6 +9,7 @@ import User from '../models/User';
 import { logger } from '../utils/logger';
 import type { BackupUse } from '../types/backupCopy';
 import { canInProject, workspaceScope } from '../services/workspaceAccess';
+import type { ImportTags } from '../services/media/importTags';
 
 /**
  * The library: everything you have recorded, one item per session (the takes
@@ -19,7 +20,7 @@ import { canInProject, workspaceScope } from '../services/workspaceAccess';
  */
 
 type Id = mongoose.Types.ObjectId;
-interface RecLean { _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; status?: string; thumbnail?: string; audioOnly?: boolean; createdAt: Date; prep?: IRecordingPrep; participants?: Array<{ participantId?: Id; participantName?: string }>; multitrack?: { state?: string }; backupCopy?: { used?: BackupUse[] } }
+interface RecLean { _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; status?: string; thumbnail?: string; audioOnly?: boolean; createdAt: Date; prep?: IRecordingPrep; participants?: Array<{ participantId?: Id; participantName?: string }>; multitrack?: { state?: string }; backupCopy?: { used?: BackupUse[] }; importTags?: ImportTags }
 interface TrackLean { _id: Id; recordingId: Id; participantId?: Id; type: string; sourceType?: string; status: string; duration?: number; size?: number; format?: string; waveformData?: number[]; width?: number; height?: number; proxy?: { status?: string } }
 
 /** An added file on its way to the editor (services/media/prepare.ts); absent on studio takes. */
@@ -40,6 +41,9 @@ function backupUsedOf(r: RecLean): Array<{ person: string; whole: boolean; stret
   const used = r.backupCopy?.used ?? [];
   return used.length ? used.map((u) => ({ person: u.name, whole: Boolean(u.whole), stretches: u.stretches ?? [] })) : undefined;
 }
+
+/** An added file's own tags (services/media/importTags.ts); the length the prepare job measured fills one the file did not say. */
+const tagsOf = (r: RecLean): ImportTags | undefined => (r.importTags ? { ...r.importTags, duration: r.importTags.duration || (r.duration ?? 0) } : undefined);
 
 const PEAKS = 160;
 
@@ -178,7 +182,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     const projects = await visibleShows(userId, recId, id);
     const owned = new Set(projects.map((p) => String(p._id)));
     const recs = (await Recording.find(recId ? { _id: recId } : { sessionId: id })
-      .select('projectId sessionId name duration status thumbnail audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used').sort({ createdAt: 1 }).lean<RecLean[]>())
+      .select('projectId sessionId name duration status thumbnail audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used importTags').sort({ createdAt: 1 }).lean<RecLean[]>())
       .filter((r) => owned.has(String(r.projectId)));
     if (recs.length === 0) { res.status(404).json({ success: false, message: 'Not found in your library' }); return; }
 
@@ -202,7 +206,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
         takes: recs.map((r) => {
           const own = tracks.filter((t) => String(t.recordingId) === String(r._id));
           return {
-            id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r),
+            id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), tags: tagsOf(r),
             tracks: own.map((t) => ({
               id: String(t._id), type: t.type, source: t.sourceType ?? t.type, status: t.status,
               person: names.get(String(t.participantId)) ?? 'Guest', duration: t.duration ?? 0, size: t.size ?? 0,

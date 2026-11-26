@@ -22,6 +22,12 @@ interface Env {
   UPLOAD_MAX_GB: number;
   /** Start the transcript by itself once an added file is ready (the plan's AI minutes still apply). */
   UPLOAD_AUTO_TRANSCRIBE: boolean;
+  /**
+   * TEST ONLY: let imports from a link reach private, loopback and link-local
+   * addresses and any port (the e2e test serves its file from localhost). Never
+   * honoured in production, whatever it is set to.
+   */
+  URL_IMPORT_ALLOW_PRIVATE: boolean;
   /** Sentry project key; empty keeps error reporting off. */
   SENTRY_DSN: string;
   /** Back the database up to the bucket once a day (services/backup.ts). */
@@ -164,6 +170,7 @@ export const env: Env = {
   USAGE_ENFORCE: bool('USAGE_ENFORCE', IS_PROD),
   UPLOAD_MAX_GB: Math.max(1, num('UPLOAD_MAX_GB', 10)),
   UPLOAD_AUTO_TRANSCRIBE: bool('UPLOAD_AUTO_TRANSCRIBE', true),
+  URL_IMPORT_ALLOW_PRIVATE: !IS_PROD && bool('URL_IMPORT_ALLOW_PRIVATE', false),
   SENTRY_DSN: optional('SENTRY_DSN', ''),
   BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
   BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),

@@ -8,8 +8,8 @@ import { canInProject } from '../workspaceAccess';
  * gone, browser crashed), newest first, with the parts the server holds. Only
  * their own uploads (the query is by userId), never studio take segments.
  */
-export async function listOpenUploads(userId: string, now = Date.now()): Promise<ResumableUpload[]> {
-  const docs = await MultipartUpload.find(openUploadQuery(userId, now))
+export async function listOpenUploads(userId: string, now = Date.now(), phoneUploadId?: string): Promise<ResumableUpload[]> {
+  const docs = await MultipartUpload.find(openUploadQuery(userId, now, phoneUploadId))
     .select('uploadId projectId multitrack fileName fileSize fileType mimeType totalParts partSize fingerprint completedParts.partNumber completedParts.size createdAt updatedAt')
     .sort({ updatedAt: -1 })
     .limit(50)

@@ -30,15 +30,34 @@ export interface MediaProbe {
   audioCodec?: string;
   sampleRate?: number;
   channels?: number;
+  /** When the file says it was made (container or stream creation_time), ISO 8601. */
+  createdAt?: string;
 }
 
 interface RawStream {
   codec_type?: string; codec_name?: string; width?: number; height?: number; pix_fmt?: string;
   avg_frame_rate?: string; r_frame_rate?: string; sample_rate?: string; channels?: number; duration?: string;
-  disposition?: { attached_pic?: number }; tags?: { rotate?: string };
+  disposition?: { attached_pic?: number }; tags?: { rotate?: string; creation_time?: string };
   side_data_list?: Array<{ rotation?: number | string }>;
 }
-interface RawProbe { streams?: RawStream[]; format?: { format_name?: string; duration?: string; bit_rate?: string; tags?: { major_brand?: string } } }
+type RawTags = { major_brand?: string; creation_time?: string; 'com.apple.quicktime.creationdate'?: string };
+export interface RawProbe { streams?: RawStream[]; format?: { format_name?: string; duration?: string; bit_rate?: string; tags?: RawTags } }
+
+/**
+ * When the file was made, from its own metadata: the phone's capture date
+ * (QuickTime creationdate, with its time zone) first, then the container's or a
+ * stream's creation_time. Years before 1990 are dropped (MP4's zero date is 1904,
+ * cameras with no clock write 1970). Undefined when the file does not say.
+ */
+export function createdAtOf(raw: RawProbe): string | undefined {
+  const candidates = [raw.format?.tags?.['com.apple.quicktime.creationdate'], raw.format?.tags?.creation_time, ...(raw.streams ?? []).map((s) => s.tags?.creation_time)];
+  for (const c of candidates) {
+    if (typeof c !== 'string' || !c.trim()) continue;
+    const t = Date.parse(c.trim());
+    if (Number.isFinite(t) && new Date(t).getUTCFullYear() >= 1990 && t <= Date.now() + 86_400_000) return new Date(t).toISOString();
+  }
+  return undefined;
+}
 
 /** Containers that are pictures or text, not recordings, even when ffprobe finds a "video" stream in them. */
 const NOT_RECORDINGS = /(^|,)(image2|tty|[a-z0-9]+_pipe|gif|apng|webp|svg|srt|ass|webvtt|lrc|txt)(,|$)/;
@@ -119,6 +138,8 @@ export function parseProbe(raw: RawProbe): MediaProbe | null {
     bitrate: num(raw.format?.bit_rate),
     hasVideo: Boolean(video), hasAudio: Boolean(audio), rotation,
   };
+  const createdAt = createdAtOf(raw);
+  if (createdAt) probe.createdAt = createdAt;
   if (video) {
     Object.assign(probe, {
       videoCodec: video.codec_name, pixFmt: video.pix_fmt,

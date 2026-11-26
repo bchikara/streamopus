@@ -33,6 +33,9 @@ const open = openUploadQuery('u1', now) as Record<string, unknown> & { updatedAt
 t('open: by owner', open.userId === 'u1');
 t('open: never studio segments', open.sessionId === null && open.segmentIndex === null);
 t('open: active within 7 days', open.updatedAt.$gte.getTime() === now - 7 * DAY);
+t('open: never a phone link\'s uploads in the desktop tray', open.phoneUploadId === null);
+const phoneOpen = openUploadQuery('u1', now, 'link1') as Record<string, unknown>;
+t('open: a phone sees only its own link\'s uploads', phoneOpen.phoneUploadId === 'link1' && phoneOpen.userId === 'u1');
 
 const doc = {
   uploadId: 'up1', projectId: 'p1', fileName: 'a.mp4', fileSize: 12 * 1024 * 1024, fileType: 'video', mimeType: 'video/mp4', totalParts: 3,
