@@ -2,6 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 import { ASPECT_ORDER, PLATFORMS, type Target } from '../utils/platformFormats';
 import { CLIP_CAPTION_PRESETS } from '../utils/clipCaptions';
 import { AUDIOGRAM_ASPECTS, AUDIOGRAM_WAVES, type AudiogramStyle } from '../utils/audiogram';
+import type { ClipExtras } from '../utils/clipExtras';
 
 /**
  * A candidate short-form cut detected inside a Recording.
@@ -58,6 +59,8 @@ export interface IClipRender {
   captions?: string;
   /** An audiogram's look when it was made (utils/audiogram audiogramLook); absent on video clips. */
   look?: string;
+  /** What the extras made (utils/clipExtras extrasKey); absent: none. */
+  extras?: string;
 }
 
 /** A clip cut from the take's picture, or an audiogram (waveform over a background) made from its sound. */
@@ -87,6 +90,8 @@ export interface IClip extends Document {
   follow?: boolean;
   /** Animated captions burned into every shape (utils/clipCaptions preset id); absent: no captions. */
   captionStyle?: string;
+  /** Hook title, end card, auto-zoom and music (utils/clipExtras sanitizeExtras); absent: none. */
+  extras?: ClipExtras;
   /** Absent: a video clip. */
   kind?: ClipKind;
   /** An audiogram's background, waveform, title and shapes (utils/audiogram). */
@@ -162,6 +167,7 @@ const ClipSchema = new Schema<IClip>(
     cropBias: { type: Number, min: 0, max: 1 },
     follow: { type: Boolean },
     captionStyle: { type: String, enum: CLIP_CAPTION_PRESETS.map((p) => p.id) },
+    extras: { type: Schema.Types.Mixed },
     kind: { type: String, enum: ['video', 'audiogram'] },
     audiogram: {
       type: new Schema({
@@ -227,6 +233,7 @@ const ClipSchema = new Schema<IClip>(
         followKeys: { type: [[Number]], default: undefined },
         captions: { type: String },
         look: { type: String },
+        extras: { type: String },
       }, { _id: false })],
       default: undefined,
     },

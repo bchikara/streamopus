@@ -55,12 +55,12 @@ export function rendersOf(clip: ClipFormatFields): IClipRender[] {
 
 /**
  * True when this file was cut with the clip's current start, end, crop,
- * captions and Follow the speaker setting (wide 16:9 files never follow). A file made
+ * captions, extras and Follow the speaker setting (wide 16:9 files never follow). A file made
  * before the setting existed counts as current until the person chooses one.
  */
-export function renderMatches(r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias' | 'aspect' | 'follow' | 'captions' | 'look'>, cut: EffectiveClip): boolean {
+export function renderMatches(r: Pick<IClipRender, 'startSec' | 'endSec' | 'cropBias' | 'aspect' | 'follow' | 'captions' | 'look' | 'extras'>, cut: EffectiveClip): boolean {
   const same = r.startSec === cut.startSec && r.endSec === cut.endSec && r.cropBias === cut.cropBias
-    && (r.captions ?? 'off') === cut.captions && (r.look ?? '') === cut.look;
+    && (r.captions ?? 'off') === cut.captions && (r.look ?? '') === cut.look && (r.extras ?? '') === cut.extrasKey;
   // An audiogram has no crop to follow: its picture is drawn, not cut.
   if (same && cut.look) return true;
   if (!same || !isAspect(r.aspect) || !FOLLOW_ASPECTS.includes(r.aspect)) return same;

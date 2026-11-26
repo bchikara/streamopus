@@ -7,6 +7,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import { ASPECTS, type AspectId } from '../utils/platformFormats';
 import type { CropKey } from '../utils/clipFollow';
+import type { ZoomMoment } from '../utils/clipZoom';
+import { logoFilter, musicGraph, zoomFilter } from './clipExtrasGraph';
 
 // No shell: paths and file names are arguments, never parsed as commands.
 const execFileAsync = promisify(execFile);
@@ -57,6 +59,22 @@ export interface RenderClipParams {
   onProgress?: (fraction: number) => void;
   /** An ASS file (utils/clipCaptions buildAss) burned in after the crop, in the same pass. */
   captionsPath?: string;
+  /** Hook, end card, auto-zoom and music (utils/clipExtras.ts); absent: the plain cut, the same graph as before extras existed. */
+  extras?: RenderExtras;
+}
+
+/** The extras of one shape, ready to render (services/clipExtrasPrep.ts makes them). */
+export interface RenderExtras {
+  /** Punch-in zooms, CLIP seconds; empty: none. */
+  zoom?: ReadonlyArray<ZoomMoment>;
+  /** ASS of the hook title and end card (services/clipExtrasGraph cardsAss), in the captions' folder. */
+  cardsPath?: string;
+  /** The brand logo picture shown on the end card from `fromSec`. */
+  logo?: { path: string; fromSec: number };
+  /** A music bed: a local sound file, its level 0..1, ducked under the voice or not. */
+  music?: { path: string; level: number; duck: boolean };
+  /** The source has sound of its own (a voice to mix the music under). */
+  voice?: boolean;
 }
 
 /** Fixed part of a render's time limit, and the encode time allowed per second of clip (slow CPUs, 1080x1920). */
@@ -226,6 +244,77 @@ export async function assertUsableOutput(outputPath: string, requestedSec: numbe
   }
 }
 
+export interface RenderPlan {
+  args: string[];
+  /** ffmpeg's working folder: where the ASS files are, so they are named, never escaped. */
+  cwd?: string;
+  captioned: boolean;
+  /** Which extras made it into the graph, for the log. */
+  extras: string[];
+}
+
+/** The ASS files to burn (they must share a folder) and the folder ffmpeg runs in. */
+function assFiles(params: RenderClipParams): { files: string[]; cwd?: string } {
+  const files = [params.captionsPath, params.extras?.cardsPath].filter((f): f is string => Boolean(f && fs.existsSync(f)));
+  if (!files.length) return { files };
+  const cwd = path.dirname(files[0]);
+  if (files.some((f) => path.dirname(f) !== cwd)) throw new Error('Captions and cards must be in one folder');
+  return { files, cwd };
+}
+
+/** The picture's filter chain: crop (fixed or following), then zoom, captions, hook and end card. */
+function videoChain(params: RenderClipParams, aspect: AspectId, ass: string[]): string {
+  const keys = params.followKeys ?? [];
+  const parts = [buildCropFilter(params.cropBias, aspect, keys)];
+  const zoom = params.extras?.zoom?.length
+    ? zoomFilter(params.extras.zoom, ASPECTS[aspect], followExpression(keys) ?? Math.min(Math.max(params.cropBias ?? 0.5, 0), 1).toFixed(4))
+    : null;
+  if (zoom) parts.push(zoom);
+  for (const file of ass) parts.push(captionFilter(file));
+  return parts.join(',');
+}
+
+/**
+ * The ffmpeg arguments of one cut. With no extras this is exactly the plain
+ * cut (`-vf` crop and captions), byte for byte what it was before extras
+ * existed; a logo or music needs a second input, so those use one
+ * `-filter_complex` graph with the picture and the sound mapped from it.
+ */
+export function buildRenderArgs(params: RenderClipParams, aspect: AspectId, outputPath: string): RenderPlan {
+  const durationSec = params.endSec - params.startSec;
+  const ex = params.extras;
+  const { files, cwd } = assFiles(params);
+  const chain = videoChain(params, aspect, files);
+  const head = ['-hide_banner', '-loglevel', 'error', '-y', '-ss', params.startSec.toFixed(3), '-i', params.sourcePath];
+  const tail = [
+    '-c:v', 'libx264', '-crf', String(VIDEO_CRF), '-preset', String(VIDEO_PRESET), '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', String(AUDIO_BITRATE),
+    // faststart puts the moov atom first so the clip streams without a full
+    // download — it plays in a browser preview immediately.
+    '-movflags', '+faststart',
+    outputPath,
+  ];
+  const used = [ex?.zoom?.length ? 'zoom' : '', ex?.cardsPath && files.includes(ex.cardsPath) ? 'cards' : '', ex?.logo ? 'logo' : '', ex?.music ? 'music' : ''].filter(Boolean);
+  const captioned = Boolean(params.captionsPath && files.includes(params.captionsPath));
+  if (!ex?.logo && !ex?.music) {
+    return { args: [...head, '-t', durationSec.toFixed(3), '-vf', chain, ...tail], cwd, captioned, extras: used };
+  }
+  const inputs: string[] = [];
+  let next = 1;
+  const musicInput = ex.music ? next++ : -1;
+  if (ex.music) inputs.push('-stream_loop', '-1', '-i', ex.music.path);
+  const logoInput = ex.logo ? next++ : -1;
+  if (ex.logo) inputs.push('-loop', '1', '-i', ex.logo.path);
+  const graph = [ex.logo ? `[0:v]${chain}[base];${logoFilter(logoInput, 'base', 'vout', ASPECTS[aspect], ex.logo.fromSec)}` : `[0:v]${chain}[vout]`];
+  if (ex.music) graph.push(musicGraph({ musicInput, level: ex.music.level, duck: ex.music.duck, lengthSec: durationSec, voice: ex.voice !== false }));
+  const args = [
+    ...head, ...inputs, '-t', durationSec.toFixed(3),
+    '-filter_complex', graph.join(';'), '-map', '[vout]', '-map', ex.music ? '[aout]' : '0:a?',
+    ...tail,
+  ];
+  return { args, cwd, captioned, extras: used };
+}
+
 /**
  * Cuts [startSec, endSec) out of `sourcePath` and writes an MP4 in the asked shape.
  *
@@ -233,7 +322,7 @@ export async function assertUsableOutput(outputPath: string, requestedSec: numbe
  * still lands on the exact frame rather than the previous keyframe.
  */
 export async function renderClip(params: RenderClipParams): Promise<RenderedClip> {
-  const { sourcePath, startSec, endSec, cropBias } = params;
+  const { sourcePath, startSec, endSec } = params;
   const aspect = params.aspect ?? DEFAULT_ASPECT;
 
   if (!fs.existsSync(sourcePath)) {
@@ -248,26 +337,10 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
   fs.mkdirSync(outDir, { recursive: true });
   const outputPath = path.join(outDir, `clip_${uuidv4()}_${aspect.replace(':', 'x')}.mp4`);
 
-  // The captions file is named relative to ffmpeg's working folder, so no path ever needs filtergraph escaping.
-  const captions = params.captionsPath && fs.existsSync(params.captionsPath) ? params.captionsPath : null;
-  const filter = buildCropFilter(cropBias, aspect, params.followKeys ?? []) + (captions ? `,${captionFilter(captions)}` : '');
-  const args = [
-    '-hide_banner', '-loglevel', 'error', '-y',
-    '-ss', startSec.toFixed(3),
-    '-i', sourcePath,
-    '-t', durationSec.toFixed(3),
-    '-vf', filter,
-    '-c:v', 'libx264', '-crf', String(VIDEO_CRF), '-preset', String(VIDEO_PRESET), '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', String(AUDIO_BITRATE),
-    // faststart puts the moov atom first so the clip streams without a full
-    // download — it plays in a browser preview immediately.
-    '-movflags', '+faststart',
-    outputPath,
-  ];
-
+  const plan = buildRenderArgs(params, aspect, outputPath);
   const startedAt = Date.now();
   try {
-    await runFfmpeg(args, durationSec, renderTimeoutMs(durationSec), params.onProgress, captions ? path.dirname(captions) : undefined);
+    await runFfmpeg(plan.args, durationSec, renderTimeoutMs(durationSec), params.onProgress, plan.cwd);
   } catch (error) {
     // Don't leave a half-written file behind to be mistaken for a good render.
     if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
@@ -281,7 +354,8 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
     durationSec: Number(durationSec.toFixed(2)),
     aspect,
     followed: Boolean(params.followKeys && params.followKeys.length > 1),
-    captioned: Boolean(captions),
+    captioned: Boolean(plan.captioned),
+    extras: plan.extras,
     size,
     elapsedMs: Date.now() - startedAt,
   });

@@ -10,6 +10,7 @@ import Brand from '../models/Brand';
 import Template from '../models/Template';
 import { EditTemplate } from '../models/EditTemplate';
 import CaptionStyle from '../models/CaptionStyle';
+import { ClipPreset } from '../models/ClipPreset';
 import Background from '../models/Background';
 import ChatMessage from '../models/ChatMessage';
 import Participant from '../models/Participant';
@@ -118,6 +119,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     Template.deleteMany({ userId: uid }),
     EditTemplate.deleteMany({ userId: uid }),
     CaptionStyle.deleteMany({ userId: uid }),
+    ClipPreset.deleteMany({ userId: uid }),
     Background.deleteMany({ userId: uid }),
     Clip.deleteMany({ userId: uid }),
     ChapterSet.deleteMany({ userId: uid }),

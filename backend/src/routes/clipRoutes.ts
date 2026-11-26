@@ -10,6 +10,7 @@ import {
 } from '../controllers/clipController';
 import { fitClipToFormats, setClipFormats } from '../controllers/clipFormatController';
 import { createAudiogram, getAudiogramOptions, updateAudiogram } from '../controllers/audiogramController';
+import { deleteClipPreset, listClipPresets, saveClipPreset } from '../controllers/clipPresetController';
 import { adjustClip, getClip, getClipReview, resetClipAdjust, setCropForRecording } from '../controllers/clipAdjustController';
 
 const router = Router();
@@ -25,6 +26,11 @@ router.patch('/:id', protect, updateClip);
 
 // POST /api/clips/crop — one crop position for every clip of a recording
 router.post('/crop', protect, setCropForRecording);
+
+// GET|POST /api/clips/presets, DELETE /api/clips/presets/:presetId — saved clip extras (hook, end card, zoom, music)
+router.get('/presets', protect, listClipPresets);
+router.post('/presets', protect, saveClipPreset);
+router.delete('/presets/:presetId', protect, deleteClipPreset);
 
 // GET /api/clips/audiogram/options?recordingId= — the look a new audiogram starts with
 router.get('/audiogram/options', protect, getAudiogramOptions);
