@@ -52,6 +52,7 @@ function liveStore(): LiveStatusStore {
     // No sound available: the banner still shows.
     chime: () => playChime([880, 587]),
     now: () => Date.now(),
+    // timer-ok: the store's own scheduler; it clears every interval it starts (lib/studio/liveStatusStore).
     setInterval: (fn, ms) => window.setInterval(fn, ms),
     clearInterval: (id) => window.clearInterval(id as number),
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),

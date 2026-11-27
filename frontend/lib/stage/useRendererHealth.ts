@@ -5,6 +5,7 @@ import { Track, type Room } from 'livekit-client';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 import { frameMeter, levelDb } from '@/lib/studio/streamHealth';
+import { holdAudioContext, type AudioHold } from '@/lib/audio/sharedAudioContext';
 
 /**
  * The stream page reports how it is drawing (tracker stream-health): frames
@@ -19,7 +20,7 @@ import { frameMeter, levelDb } from '@/lib/studio/streamHealth';
 const REPORT_MS = 3000;
 const LEVEL_MS = 250;
 
-interface Meter { ctx: AudioContext | null; nodes: Map<string, { src: MediaStreamAudioSourceNode; an: AnalyserNode }>; buf: Float32Array<ArrayBuffer> }
+interface Meter { ctx: AudioContext | null; hold: AudioHold | null; nodes: Map<string, { src: MediaStreamAudioSourceNode; an: AnalyserNode }>; buf: Float32Array<ArrayBuffer> }
 
 function audioTracks(room: Room): Map<string, MediaStreamTrack> {
   const out = new Map<string, MediaStreamTrack>();
@@ -34,8 +35,9 @@ function audioTracks(room: Room): Map<string, MediaStreamTrack> {
 function loudest(room: Room, m: Meter): number {
   const tracks = audioTracks(room);
   if (!m.ctx && tracks.size) {
-    m.ctx = new AudioContext();
-    void m.ctx.resume().catch(() => undefined);
+    // The page's shared context (lib/audio/sharedAudioContext.ts), borrowed while there is sound to measure.
+    m.hold = holdAudioContext();
+    m.ctx = m.hold?.ctx ?? null;
   }
   m.nodes.forEach((node, sid) => { if (!tracks.has(sid)) { node.src.disconnect(); m.nodes.delete(sid); } });
   let best = -100;
@@ -65,7 +67,7 @@ function incomingKbps(room: Room): number {
 export function useRendererHealth(room: Room | null, token: string | null, format: string): void {
   useEffect(() => {
     if (!room || !token) return;
-    const meter: Meter = { ctx: null, nodes: new Map(), buf: new Float32Array(1024) };
+    const meter: Meter = { ctx: null, hold: null, nodes: new Map(), buf: new Float32Array(1024) };
     let gaps: number[] = [];
     let last = performance.now();
     let spanStart = last;
@@ -93,7 +95,7 @@ export function useRendererHealth(room: Room | null, token: string | null, forma
       window.clearInterval(levels);
       window.clearInterval(report);
       meter.nodes.forEach((n) => n.src.disconnect());
-      void meter.ctx?.close().catch(() => undefined);
+      meter.hold?.release();
     };
   }, [room, token, format]);
 }
