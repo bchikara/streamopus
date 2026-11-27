@@ -7,6 +7,7 @@ import { CUE_EASE } from '@/components/cue/overlay';
 import { normalise, useVoiceFollow, voiceFollowSupported } from '@/hooks/useVoiceFollow';
 import { cleanRich } from '@/lib/text/cleanRich';
 import { usePrompterLink, type PrompterLink } from '@/components/studio/prompter/usePrompterLink';
+import { useViewportFit } from '@/components/studio/prompter/useViewportFit';
 
 /**
  * The teleprompter, built from what people ask of one (owner, 2026-11-14):
@@ -90,9 +91,13 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, l
   const [follow, setFollow] = useState(false);
   const [words, setWords] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const spans = useRef<HTMLSpanElement[]>([]);
   const canFollow = voiceFollowSupported();
+  // The remembered height, never taller than what fits on screen (a phone held sideways has ~390 px).
+  const fit = useViewportFit(isOpen, section, box);
+  const shown = fit === null ? height : Math.min(height, fit);
 
   useEffect(() => { setPrefs(readPrefs()); }, []);
   useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify({ speed, size, height, mirror, see })); } catch { /* not remembered */ } }, [speed, size, height, mirror, see]);
@@ -150,7 +155,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, l
   const bump = (d: number) => setPrefs((p) => ({ ...p, speed: Math.min(10, Math.max(0.5, Math.round((p.speed + d * 0.5) * 2) / 2)) }));
   // Drag the bottom edge to make the window taller or shorter (Riverside: drag to resize).
   const startResize = (e: React.PointerEvent) => {
-    const y0 = e.clientY; const h0 = height;
+    const y0 = e.clientY; const h0 = shown;
     const move = (ev: PointerEvent) => setPrefs((p) => ({ ...p, height: Math.min(560, Math.max(160, h0 + ev.clientY - y0)) }));
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
@@ -188,6 +193,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, l
         <div className="pointer-events-none fixed inset-x-0 top-[64px] z-[60] flex justify-center px-4">
         {/* Centred by the wrapper: the animation's transform would cancel a translate centring. */}
         <motion.section
+          ref={section}
           aria-label="Teleprompter"
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
@@ -213,7 +219,7 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, l
               onWheel={onManualScroll}
               onPointerUp={onManualScroll}
               className={`${link?.kind === 'follow' ? 'overflow-hidden' : 'overflow-y-auto'} px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
-              style={{ height, maskImage: empty ? undefined : 'linear-gradient(to bottom, transparent 0, black 18%, black 82%, transparent 100%)' }}
+              style={{ height: shown, maskImage: empty ? undefined : 'linear-gradient(to bottom, transparent 0, black 18%, black 82%, transparent 100%)' }}
             >
               {empty ? (
                 <div className="grid h-full place-items-center text-center">
@@ -225,9 +231,9 @@ export default function Teleprompter({ isOpen, onClose, scriptContent, onEdit, l
                 </div>
               ) : (
                 <>
-                  <div style={{ height: height * READ_LINE }} />
+                  <div style={{ height: shown * READ_LINE }} />
                   <div ref={text} className="text-center font-medium leading-[1.45] text-black [&_*]:text-black" style={{ fontSize: `${size}px`, transform: mirror ? 'scaleX(-1)' : undefined, textShadow: see === 'solid' ? undefined : '0 0 3px #fff, 0 0 8px #fff, 0 0 14px rgba(255,255,255,0.9)' }} />
-                  <div style={{ height: height * 0.75 }} />
+                  <div style={{ height: shown * 0.75 }} />
                 </>
               )}
             </div>

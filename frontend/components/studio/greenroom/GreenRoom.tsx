@@ -25,14 +25,11 @@ import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { SupportChat } from '@/components/support';
 import { fetchConsent, sendConsent, type ConsentNotice } from '@/lib/studio/consent';
-<<<<<<< HEAD
 import { canPickSpeaker } from '@/lib/media/speaker';
 import { facingOf, flipTarget } from '@/lib/mobile/camera';
 import { useCameraResume } from '@/hooks/useCameraResume';
 import { ResumeCameraPrompt } from '@/components/studio/ResumeCamera';
-=======
 import { watchLevel } from '@/lib/audio/levelMeter';
->>>>>>> perf/studio-audit
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */

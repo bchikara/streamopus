@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
@@ -46,6 +46,8 @@ import { isHoldingScene } from '@/components/studio/modals/GoLiveChecks';
 import { BTN_PRIMARY } from '@/components/tape/ui';
 import '../../../app/studio/script-editor.css';
 import { StudioShortcuts, useMarks } from '@/components/studio/StudioShortcuts';
+import { useBreakoutAway } from '@/components/studio/breakouts/useBreakoutAway';
+import { withoutAway } from '@/lib/studio/breakouts';
 import { StreamHealthPanel } from '@/components/studio/health/StreamHealthPanel';
 import { HealthNotice } from '@/components/studio/health/HealthNotice';
 import { useStreamHealth } from '@/hooks/useStreamHealth';
@@ -229,6 +231,9 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const { reactions: participantReactions, remove: removeReaction } = useStudioReactions(socket);
 
   usePreloadPanels(isJoined && canRun);
+  // Guests away in breakout rooms have no video here: no empty tiles for them (People says "In <Room>").
+  const away = useBreakoutAway(sessionId);
+  const stageHere = useMemo(() => withoutAway(backstage.onStage, away), [backstage.onStage, away]);
 
   // Reset invite card when participants join
   useEffect(() => {
@@ -252,7 +257,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
   const showSelf = backstage.place === 'stage' && !selfViewHidden;
   const programOn = canRun && stageView === 'program' && scenes.vis.streamToggle && Boolean(backstage.liveScene?.active);
   // Only a producer can face an empty stage: the host is always on it, a backstage guest sees their own screen.
-  const stageEmpty = !programOn && isProducer && backstage.onStage.size === 0;
+  const stageEmpty = !programOn && isProducer && stageHere.size === 0;
   const liveScene = backstage.liveScene;
 
   return (
@@ -346,7 +351,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
                 />
               ) : stageEmpty ? <EmptyStage /> : (
                 <ParticipantGrid
-                  participants={backstage.onStage}
+                  participants={stageHere}
                   showSelf={showSelf}
                   renderTileActions={backstage.renderTileActions}
                   looks={backstage.looks}
@@ -474,6 +479,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         onCue={canRun ? cue.open : undefined}
         roleMenu={isHost ? { sessionId, isRecording } : undefined}
         extra={canRun ? <PresenterGrants socket={socket} sessionId={sessionId} participants={participants} /> : undefined}
+        away={away}
       />
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} sceneKeys={sceneKeys} />
       {canRun && (

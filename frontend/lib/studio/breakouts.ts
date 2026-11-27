@@ -99,6 +99,31 @@ export function freshBroadcast(view: BreakoutView | null, seen: ReadonlySet<stri
   return b && !seen.has(b.id) ? b : null;
 }
 
+/**
+ * Crew only: who is away from the main room in a breakout, and in which room
+ * ("In Design" in People; their main-room tile is hidden, it would be empty).
+ * Guests assigned to a room and crew visiting one. Nothing while rooms are a
+ * draft (nobody has moved yet) or for a guest's own view.
+ */
+export function awayFromMain(view: BreakoutView | null): Map<string, string> {
+  const away = new Map<string, string>();
+  if (!view || !view.crew || view.phase === 'draft') return away;
+  const name = (roomId: string) => view.rooms.find((r) => r.id === roomId)?.name;
+  const add = (pairs: Record<string, string> | undefined) => Object.entries(pairs ?? {}).forEach(([userId, roomId]) => {
+    const room = name(roomId);
+    if (room) away.set(userId, room);
+  });
+  add(view.assign);
+  add(view.visiting);
+  return away;
+}
+
+/** The main room's stage without the people away in breakouts. Same map back when nobody is away. */
+export function withoutAway<T>(people: Map<string, T>, away: ReadonlyMap<string, string>): Map<string, T> {
+  if (away.size === 0 || ![...people.keys()].some((id) => away.has(id))) return people;
+  return new Map([...people].filter(([id]) => !away.has(id)));
+}
+
 /** "Room 1".."Room n" for the setup form. */
 export function defaultRoomNames(n: number): string[] {
   const count = Math.min(20, Math.max(1, Math.round(n)));

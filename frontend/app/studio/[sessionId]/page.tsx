@@ -19,10 +19,7 @@ import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useStudioIdentityGuard } from '@/hooks/useStudioIdentityGuard';
 import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 import { RoleChangeWatcher } from '@/components/studio/roles/RoleChangeWatcher';
-<<<<<<< HEAD
-import { MeetingStudio } from '@/components/studio/meeting/MeetingStudio';
 import { BreakoutLayer } from '@/components/studio/breakouts/BreakoutLayer';
-=======
 
 /*
  * Each seat's studio is its own chunk: a guest no longer downloads the host's
@@ -44,7 +41,6 @@ function preloadSeat(role: StudioRole, meeting: boolean): void {
   const load = meeting ? loadMeeting : role === 'host' ? loadHost : role === 'producer' ? loadProducer : loadGuest;
   load().catch(() => undefined);
 }
->>>>>>> perf/studio-audit
 
 interface SessionData {
   _id: string;

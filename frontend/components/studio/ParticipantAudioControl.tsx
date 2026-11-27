@@ -12,6 +12,39 @@ interface ParticipantAudioControlProps {
   isMicOn?: boolean;
 }
 
+/**
+ * Autoplay unlock shared by every person's audio element: one document click
+ * listener for the whole page (it used to be one per person), armed while any
+ * element is mounted, and it starts every element still paused.
+ */
+const waiting = new Set<HTMLAudioElement>();
+let unlockArmed = false;
+
+function onFirstClick(): void {
+  unlockArmed = false;
+  waiting.forEach((el) => {
+    if (!el.paused) return;
+    el.play().catch((err) => {
+      if (!isPlayInterrupted(err)) logger.error('[ParticipantAudioControl] Failed to play after click:', err);
+    });
+  });
+}
+
+function registerForUnlock(el: HTMLAudioElement): () => void {
+  waiting.add(el);
+  if (!unlockArmed) {
+    unlockArmed = true;
+    document.addEventListener('click', onFirstClick, { once: true });
+  }
+  return () => {
+    waiting.delete(el);
+    if (waiting.size === 0 && unlockArmed) {
+      document.removeEventListener('click', onFirstClick);
+      unlockArmed = false;
+    }
+  };
+}
+
 export default function ParticipantAudioControl({ sourceId, userId, stream, isMicOn = true }: ParticipantAudioControlProps) {
   const { globalAudioSettings } = useResilientStudio();
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -39,61 +72,45 @@ export default function ParticipantAudioControl({ sourceId, userId, stream, isMi
 
     return () => {
       try {
-        if (audioElement) {
-          audioElement.pause();
-          audioElement.srcObject = null;
-        }
+        audioElement.pause();
+        audioElement.srcObject = null;
       } catch (error) {
         logger.error(`[ParticipantAudioControl] Cleanup error for ${identifier}:`, error);
       }
     };
   }, [stream, identifier]);
 
+  // Volume is applied when something it depends on changes, never on a timer: the settings, the
+  // mic flag, and the track itself (mute/unmute, or a track added or removed on the stream).
   useEffect(() => {
     const audioElement = audioRef.current;
     if (!audioElement) return;
 
-    const audioTrack = stream?.getAudioTracks()[0];
-    const trackDisabled = audioTrack && !audioTrack.enabled;
-    const freshSettings = globalAudioSettings.get(identifier) || { volume: 100, muted: false };
-    const shouldMute = freshSettings.muted || trackDisabled || !isMicOn;
+    const apply = () => {
+      const audioTrack = stream?.getAudioTracks()[0];
+      const trackDisabled = Boolean(audioTrack && !audioTrack.enabled);
+      const shouldMute = settings.muted || trackDisabled || !isMicOn;
+      const target = shouldMute ? 0 : settings.volume / 100;
+      if (Math.abs(audioElement.volume - target) > 0.01) audioElement.volume = target;
+    };
+    apply();
+    if (!stream) return;
 
-    audioElement.volume = shouldMute ? 0 : freshSettings.volume / 100;
-  }, [settings.volume, settings.muted, identifier, globalAudioSettings, stream, isMicOn]);
+    const tracks = stream.getAudioTracks();
+    tracks.forEach((t) => { t.addEventListener('mute', apply); t.addEventListener('unmute', apply); });
+    stream.addEventListener('addtrack', apply);
+    stream.addEventListener('removetrack', apply);
+    return () => {
+      tracks.forEach((t) => { t.removeEventListener('mute', apply); t.removeEventListener('unmute', apply); });
+      stream.removeEventListener('addtrack', apply);
+      stream.removeEventListener('removetrack', apply);
+    };
+  }, [settings.volume, settings.muted, stream, isMicOn]);
 
   useEffect(() => {
     const audioElement = audioRef.current;
-    if (!audioElement || !stream) return;
-
-    const audioTracks = stream.getAudioTracks();
-    if (audioTracks.length === 0) return;
-
-    const audioTrack = audioTracks[0];
-    const checkInterval = setInterval(() => {
-      const freshSettings = globalAudioSettings.get(identifier) || { volume: 100, muted: false };
-      const shouldMute = freshSettings.muted || !audioTrack.enabled || !isMicOn;
-      const targetVolume = shouldMute ? 0 : freshSettings.volume / 100;
-
-      if (Math.abs(audioElement.volume - targetVolume) > 0.01) {
-        audioElement.volume = targetVolume;
-      }
-    }, 500);
-
-    return () => clearInterval(checkInterval);
-  }, [stream, identifier, globalAudioSettings, isMicOn]);
-
-  useEffect(() => {
-    const handleClick = () => {
-      const audioElement = audioRef.current;
-      if (audioElement && audioElement.paused) {
-        audioElement.play().catch((err) => {
-          logger.error('[ParticipantAudioControl] Failed to play after click:', err);
-        });
-      }
-    };
-
-    document.addEventListener('click', handleClick, { once: true });
-    return () => document.removeEventListener('click', handleClick);
+    if (!audioElement) return;
+    return registerForUnlock(audioElement);
   }, []);
 
   return (

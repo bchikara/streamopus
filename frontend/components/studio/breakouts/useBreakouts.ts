@@ -6,7 +6,8 @@ import { useResilientStudio } from '@/contexts/ResilientStudioContext';
 import { useToast } from '@/contexts/ToastContext';
 import { logger } from '@/lib/logger';
 import { setRoomTarget } from '@/lib/streaming/roomSwitch';
-import { movingLine, parseView, targetRoom, type BreakoutView } from '@/lib/studio/breakouts';
+import { awayFromMain, movingLine, parseView, targetRoom, type BreakoutView } from '@/lib/studio/breakouts';
+import { setBreakoutAway } from '@/lib/studio/breakoutAway';
 
 /**
  * Breakout rooms in the studio (server: backend/src/socket/handlers/breakoutHandlers.ts).
@@ -102,5 +103,8 @@ export function useBreakouts(sessionId: string): Breakouts {
   const { view, send } = useView(sessionId);
   const now = useClock(view, send);
   const moving = useRoomFollow(sessionId, view);
+  // The host's People list and stage read who is away (lib/studio/breakoutAway.ts).
+  useEffect(() => { if (sessionId) setBreakoutAway(sessionId, awayFromMain(view)); }, [sessionId, view]);
+  useEffect(() => () => { if (sessionId) setBreakoutAway(sessionId, new Map()); }, [sessionId]);
   return { view, moving, now, send };
 }

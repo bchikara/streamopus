@@ -22,6 +22,7 @@ import { participantMetadata } from '../utils/tilePhoto';
 import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
 import { tokenRoom } from '../services/breakouts';
 import { parseBreakoutRoomName } from '../utils/breakouts';
+import { canvasEncoding, isStreamQuality, type StreamCanvas, type StreamQuality } from '../utils/egressEncoding';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -73,36 +74,32 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
   }
 };
 
-type Canvas = 'landscape' | 'portrait' | 'square';
-/** 'portrait' = the 9:16 version at 1080x1920 (TikTok, Reels, Shorts); 'square' = 1:1 at 1080x1080. */
-const CANVAS: Record<Exclude<Canvas, 'landscape'>, { layout: string; width: number; height: number }> = {
-  portrait: { layout: 'portrait', width: 1080, height: 1920 },
-  square: { layout: 'square', width: 1080, height: 1080 },
-};
+type Canvas = StreamCanvas;
 
-/** One egress for one canvas. Cue's own renderer (stage only, branded) when configured; LiveKit's grid otherwise. */
-export async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string): Promise<{ egressId: string; status: unknown }> {
+/** One egress for one canvas. Cue's own renderer (stage only, branded) when configured; LiveKit's grid otherwise.
+ * Every canvas, landscape included, gets explicit encoding: the setup's 720p/1080p for landscape, 1080 lines for the others. */
+export async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string, quality?: StreamQuality): Promise<{ egressId: string; status: unknown }> {
   const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
-  const canvas = format === 'landscape' ? null : CANVAS[format];
+  const enc = canvasEncoding(format, quality);
   const { apiKey, apiSecret, host } = livekitConfig();
   const info = await new EgressClient(host, apiKey, apiSecret).startRoomCompositeEgress(room, new StreamOutput({ urls: streamUrls }), {
-    layout: canvas?.layout ?? 'stage',
+    layout: enc.layout,
     ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
-    ...(canvas ? { encodingOptions: new EncodingOptions({ width: canvas.width, height: canvas.height, framerate: 30, videoBitrate: 4500, audioBitrate: 128 }) } : {}),
+    encodingOptions: new EncodingOptions({ width: enc.width, height: enc.height, framerate: enc.framerate, videoBitrate: enc.videoBitrate, audioBitrate: enc.audioBitrate }),
   });
-  logger.info('LiveKit egress started', { roomName: room, egressId: info.egressId, format });
+  logger.info('LiveKit egress started', { roomName: room, egressId: info.egressId, format, width: enc.width, height: enc.height });
   await openStreamRun(info.egressId, room, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
   return { egressId: info.egressId, status: info.status };
 }
 
 /** Typed destinations (host) or one of the host's saved setups (host or producer), as push targets per canvas. */
-async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown }, hostId: string): Promise<CanvasGroup[] | string> {
+async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown }, hostId: string): Promise<CanvasGroup[] | string> {
   if (typeof body.setupId === 'string' && body.setupId) {
     return (await hostSetupGroups(hostId, body.setupId)) ?? 'That setup has no destinations, or it is not the host’s.';
   }
   if (!Array.isArray(body.destinations) || body.destinations.length === 0) return 'roomName and destinations are required';
   const format: Canvas = body.format === 'portrait' || body.format === 'square' ? body.format : 'landscape';
-  return [{ format, destinations: body.destinations as CanvasGroup['destinations'] }];
+  return [{ format, destinations: body.destinations as CanvasGroup['destinations'], ...(isStreamQuality(body.quality) ? { quality: body.quality } : {}) }];
 }
 
 /** Going live and ending, in the activity log of the show's workspace (or the host's own when the session has no show). */
@@ -113,7 +110,7 @@ function logLive(userId: string | undefined, action: 'live.started' | 'live.ende
 
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown };
+    const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown };
     if (!body.roomName) { res.status(400).json({ error: 'roomName and destinations are required' }); return; }
     if (parseBreakoutRoomName(body.roomName)) { res.status(403).json({ error: 'Breakout rooms are never streamed.' }); return; }
     const access = await findSessionRole(String(body.roomName), req.user?.userId);
@@ -131,7 +128,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 
     const groups = await canvasGroups(body, hostId);
     if (typeof groups === 'string') { res.status(400).json({ error: groups }); return; }
-    const targets = groups.map((g) => ({ format: g.format, urls: streamTargets(g.destinations) }));
+    const targets = groups.map((g) => ({ format: g.format, quality: g.quality, urls: streamTargets(g.destinations) }));
     if (targets.some((t) => !t.urls)) {
       res.status(400).json({ error: 'Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).' });
       return;
@@ -139,11 +136,11 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 
     await syncStageToRoom(room);
     const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
-    for (const t of targets) started.push({ format: t.format, ...(await startCanvasEgress(room, t.format, t.urls as string[], hostId)) });
+    for (const t of targets) started.push({ format: t.format, ...(await startCanvasEgress(room, t.format, t.urls as string[], hostId, t.quality)) });
     // Go live from a rehearsal: the run-through ends and the real show starts in the same room (utils/rehearsal.ts).
     await endRehearsalFor(room);
     // Stream health watches each destination from here on (services/streamHealth/monitor.ts).
-    targets.forEach((t, i) => watchStream(room, started[i].egressId, t.format, t.urls as string[]));
+    targets.forEach((t, i) => watchStream(room, started[i].egressId, t.format, t.urls as string[], t.quality));
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
     if (io) {
