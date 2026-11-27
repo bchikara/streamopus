@@ -288,6 +288,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/upload-notice.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/security-review.check.ts']],
   ['frontend', 'node', ['lib/text/__checks__/html-sinks.check.mjs']],
+  ['scripts', 'node', ['load/__checks__/stats.check.mjs']],
+  ['scripts', 'node', ['load/__checks__/guard.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notifications.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-threads.check.ts'], 'db'],
