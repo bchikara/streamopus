@@ -41,6 +41,7 @@ export const WORKER_SPECS: Record<string, { label: string; everyMs: number }> = 
   'upload-watch': { label: 'Unfinished upload notice sweep', everyMs: 5 * 60_000 },
   'stream-health': { label: 'Live stream health monitor', everyMs: 3000 },
   'stream-usage': { label: 'Stream usage meter', everyMs: 2 * 60_000 },
+  'live-viewers': { label: 'Live viewer counter', everyMs: 30_000 },
   retention: { label: 'Retention sweeps', everyMs: 6 * 3_600_000 },
   'export-recovery': { label: 'Export recovery', everyMs: 30_000 },
   'meeting-transcription': { label: 'Meeting live transcription', everyMs: 0 },

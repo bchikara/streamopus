@@ -32,6 +32,7 @@ async function models() {
     Marker: (await import('../../models/Marker')).default,
     UserSessionScript: (await import('../../models/UserSessionScript')).default,
     StreamReport: (await import('../../models/StreamReport')).StreamReport,
+    ViewerStats: (await import('../../models/ViewerStats')).ViewerStats,
     Interaction: (await import('../../models/Interaction')).default,
     Whiteboard: (await import('../../models/Whiteboard')).default,
     Meeting: (await import('../../models/Meeting')).default,
@@ -67,6 +68,7 @@ async function seedSessionRows(seed: Seeder, m: M, s: Id, by: Id): Promise<void>
   await seed.put(m.Marker, { sessionId: s, takeId: `take-${String(s)}`, userId: by, atMs: 1 });
   await seed.put(m.UserSessionScript, { sessionId: s, userId: by, content: 'my notes' });
   await seed.put(m.StreamReport, { sessionId: String(s), startedAt: new Date(), endedAt: new Date(), destinations: [{ platform: 'youtube', host: 'a.example' }] });
+  await seed.put(m.ViewerStats, { sessionId: String(s), userId: by, startedAt: new Date(), readings: [{ d: 'cue-watch', at: 0, n: 2 }] });
   await seed.put(m.Interaction, { sessionId: s, polls: [] });
   await seed.put(m.Whiteboard, { sessionId: s, pages: [] });
   await seed.put(m.Meeting, { sessionId: s, userId: by, lines: [] });
@@ -77,7 +79,8 @@ async function sessionRowsLeft(m: M, s: Id): Promise<Record<string, number>> {
   return {
     chat: await m.ChatMessage.countDocuments(q), participants: await m.Participant.countDocuments(q),
     markers: await m.Marker.countDocuments(q), scripts: await m.UserSessionScript.countDocuments(q),
-    streamReports: await m.StreamReport.countDocuments({ sessionId: String(s) }), polls: await m.Interaction.countDocuments(q),
+    streamReports: await m.StreamReport.countDocuments({ sessionId: String(s) }),
+    viewerStats: await m.ViewerStats.countDocuments({ sessionId: String(s) }), polls: await m.Interaction.countDocuments(q),
     boards: await m.Whiteboard.countDocuments(q), meetings: await m.Meeting.countDocuments(q),
   };
 }
@@ -125,7 +128,7 @@ function byOwner(m: M): Array<[string, Coll & { countDocuments: (q: object) => P
     ['assets', m.Asset], ['looks', m.LookFile], ['caption styles', m.CaptionStyle], ['clip presets', m.ClipPreset],
     ['edit templates', m.EditTemplate], ['media bins', m.MediaFolder], ['podcasts', m.Podcast], ['chat', m.ChatMessage],
     ['participants', m.Participant], ['markers', m.Marker], ['scripts', m.UserSessionScript], ['sessions', m.Session],
-    ['setups', m.Setup], ['shows', m.Project], ['meetings', m.Meeting],
+    ['setups', m.Setup], ['shows', m.Project], ['meetings', m.Meeting], ['viewer stats', m.ViewerStats],
   ] as unknown as Array<[string, Coll & { countDocuments: (q: object) => Promise<number> }]>;
 }
 

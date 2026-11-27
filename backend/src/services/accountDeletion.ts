@@ -35,6 +35,7 @@ import { MetadataDraft } from '../models/MetadataDraft';
 import { RepurposeDraft } from '../models/RepurposeDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
+import { ViewerStats } from '../models/ViewerStats';
 import { BillingEvent } from '../models/BillingEvent';
 import { cancelForDeletion } from './billing/billingAccount';
 import { forgetConsentsOf } from './recordingConsent';
@@ -124,7 +125,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine),
-    Usage.deleteMany(mine), StreamRun.deleteMany(mine), BillingEvent.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
+    Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
     UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),

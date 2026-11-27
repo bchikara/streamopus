@@ -5,6 +5,7 @@ import UserSessionScript from '../models/UserSessionScript';
 import Marker from '../models/Marker';
 import Meeting from '../models/Meeting';
 import { StreamReport } from '../models/StreamReport';
+import { ViewerStats } from '../models/ViewerStats';
 import { deleteInteract } from './interactStore';
 import { deleteBoards } from './whiteboardStore';
 import { deleteWebinarsOf } from './webinarService';
@@ -14,7 +15,7 @@ import { deleteWebinarsOf } from './webinarService';
  * the participant rows (names, emails, devices), markers pressed during its
  * takes, everyone's personal scripts for it, polls and Q&A, whiteboards,
  * meeting transcripts, the registration page with its registrants and
- * certificates, and stream health reports. Used when the host deletes one
+ * certificates, stream health reports and viewer numbers. Used when the host deletes one
  * session (controllers/sessionController.ts) and with the account
  * (services/accountDeletion.ts). Recordings made in the session live in the
  * show and are not touched here.
@@ -30,6 +31,7 @@ export async function purgeSessionData(sessionIds: Array<string | mongoose.Types
     Marker.deleteMany({ sessionId: { $in: oids } }),
     Meeting.deleteMany({ sessionId: { $in: oids } }),
     StreamReport.deleteMany({ sessionId: { $in: ids } }),
+    ViewerStats.deleteMany({ sessionId: { $in: ids } }),
     deleteInteract(ids),
     deleteBoards(ids),
     deleteWebinarsOf({ sessionId: { $in: oids } }),

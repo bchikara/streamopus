@@ -27,6 +27,7 @@ import { sessionTabOf, type SessionTab } from '@/lib/nav/oldRoutes';
 import { PrepStatus } from './PrepNote';
 import { MultitrackSync } from './MultitrackSync';
 import { StreamReports } from './StreamReport';
+import { ViewerRecap } from './ViewerRecap';
 import { SessionMake, type MakeTarget } from './SessionMake';
 import { LoadFailed } from '../states/LoadFailed';
 import { SessionSkeleton } from '../states/Skeleton';
@@ -164,7 +165,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
-              {mode === 'files' && <div className="mt-10"><StreamReports sessionKey={item.key} /></div>}
+              {mode === 'files' && <div className="mt-10 space-y-10"><ViewerRecap sessionKey={item.key} /><StreamReports sessionKey={item.key} /></div>}
               {mode === 'history' && <ShowHistory showId={item.showId} showName={item.showName} />}
               {/* The key is the session id unless the take has no session (rec-<id>). */}
               {mode === 'files' && !item.key.startsWith('rec-') && <SessionWhiteboard sessionId={item.key} name={item.name} />}

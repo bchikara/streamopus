@@ -34,11 +34,23 @@ export function TestStream({ roomName, disabled }: { roomName: string; disabled:
   const [, tick] = useState(0);
 
   useEffect(() => { void call<{ available: boolean }>('/api/livekit/egress/test').then((r) => setAvailable(r.available)).catch(() => setAvailable(false)); }, []);
+  const [watching, setWatching] = useState<number | null>(null);
   useEffect(() => {
     if (!test) return;
-    const id = window.setInterval(() => { if (Date.now() >= test.stopsAt) setTest(null); else tick((n) => n + 1); }, 1000);
+    // The player is open: count it as a viewer (backend viewerController pingTestViewer), on the same 1 s clock, every 30 s.
+    let lastPing = 0;
+    const ping = () => {
+      lastPing = Date.now();
+      void call<{ watching: number }>('/api/livekit/viewers/test', 'POST', { roomName }).then((r) => setWatching(r.watching)).catch(() => undefined);
+    };
+    ping();
+    const id = window.setInterval(() => {
+      if (Date.now() >= test.stopsAt) { setTest(null); return; }
+      tick((n) => n + 1);
+      if (Date.now() - lastPing >= 30_000) ping();
+    }, 1000);
     return () => window.clearInterval(id);
-  }, [test]);
+  }, [test, roomName]);
   // Closing the dialog or leaving ends the test.
   useEffect(() => () => { void call('/api/livekit/egress/test/stop', 'POST', { roomName }).catch(() => undefined); }, [roomName]);
 
@@ -65,6 +77,7 @@ export function TestStream({ roomName, disabled }: { roomName: string; disabled:
             <iframe src={test.playerUrl} title="Your test stream" allow="autoplay" className="aspect-video w-full" />
           </div>
           <p className="text-[12px] text-[#6B6F76]">This is what viewers would get, a few seconds behind. Nobody else can see it. It stops by itself.</p>
+          {watching !== null && <p role="status" data-testid="test-watching" className="text-[12px] tabular-nums text-[#4A4E55]">{watching === 1 ? '1 watching (you): the live count works.' : `${watching} watching`}</p>}
         </>
       ) : (
         <button type="button" onClick={() => void start()} disabled={disabled || busy}

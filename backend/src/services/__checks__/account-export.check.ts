@@ -19,7 +19,7 @@ type Id = mongoose.Types.ObjectId;
 /** Collections the retention schedule said were missing from the export (M5), with the seeded count. */
 const MUST_HOLD = [
   'podcasts', 'podcastEpisodes', 'quoteCards', 'assetLibrary', 'assetFolders', 'backgrounds', 'looks', 'workspaceMemberships',
-  'pollsAndQa', 'whiteboards', 'supportThreads', 'markers', 'participants', 'sessionScripts', 'streamReports', 'usage', 'streamRuns',
+  'pollsAndQa', 'whiteboards', 'supportThreads', 'markers', 'participants', 'sessionScripts', 'streamReports', 'viewerStats', 'usage', 'streamRuns',
   'slideNotes', 'captionStyles', 'clipPresets', 'editTemplates', 'mediaBins', 'setups', 'sessions', 'chatMessages',
 ];
 
@@ -46,6 +46,7 @@ async function seedAll(seed: Seeder, u: Id): Promise<void> {
   await seed.put((await import('../../models/Participant')).default, { sessionId: s, userId: id(), email: 'guest@example.invalid' });
   await seed.put((await import('../../models/UserSessionScript')).default, { sessionId: s, userId: u, content: 'notes' });
   await seed.put((await import('../../models/StreamReport')).StreamReport, { sessionId: String(s), startedAt: new Date(), endedAt: new Date() });
+  await seed.put((await import('../../models/ViewerStats')).ViewerStats, { sessionId: String(s), userId: u, startedAt: new Date(), endedAt: new Date(), dests: [{ key: 'cue-watch', label: 'Cue watch page', status: 'counting', points: [{ at: 0, n: 3 }] }] });
   const U = await import('../../models/Usage');
   await seed.put(U.Usage, { userId: u, period: '2026-11' });
   await seed.put(U.StreamRun, { userId: u, egressId: `eg-${String(id())}` });

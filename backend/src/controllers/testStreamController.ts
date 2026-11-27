@@ -20,6 +20,8 @@ const TEST_MS = 2 * 60_000;
 const running = new Map<string, { egressId: string; timer: NodeJS.Timeout }>();
 
 export const testStreamOn = () => Boolean(env.TEST_STREAM_RTMP_URL && env.TEST_STREAM_PLAYER_URL);
+/** Is a private test stream running for this room on this server? */
+export const testRunning = (roomName: string): boolean => running.has(roomName);
 /** A stream address that belongs to a test, so the live status can leave it out. */
 export const isTestStreamUrl = (url: string) => Boolean(env.TEST_STREAM_RTMP_URL) && url.startsWith(env.TEST_STREAM_RTMP_URL);
 

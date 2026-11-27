@@ -36,6 +36,7 @@ import { SupportThread } from '../models/SupportThread';
 import Marker from '../models/Marker';
 import Participant from '../models/Participant';
 import { StreamReport } from '../models/StreamReport';
+import { ViewerStats } from '../models/ViewerStats';
 import { StreamRun, Usage } from '../models/Usage';
 import SlideNote from '../models/SlideNote';
 import CaptionStyle from '../models/CaptionStyle';
@@ -184,6 +185,8 @@ const MORE: ExportSection[] = [
   { name: 'participants', rows: (c) => cursor(Participant.find(mineOrIn(c))) },
   { name: 'sessionScripts', rows: (c) => cursor(UserSessionScript.find({ userId: c.uid })) },
   { name: 'streamReports', rows: (c) => cursor(StreamReport.find({ sessionId: { $in: c.sessionIds.map(String) } })) },
+  // Viewer counts of their streams (numbers only; nothing about any viewer).
+  { name: 'viewerStats', rows: (c) => cursor(ViewerStats.find({ $or: [{ userId: c.uid }, { sessionId: { $in: c.sessionIds.map(String) } }] })) },
   { name: 'usage', rows: (c) => cursor(Usage.find({ userId: c.uid })) },
   { name: 'streamRuns', rows: (c) => cursor(StreamRun.find({ userId: c.uid })) },
   { name: 'slideNotes', rows: slideNotes },

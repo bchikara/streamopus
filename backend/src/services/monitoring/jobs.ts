@@ -88,6 +88,7 @@ export function noteWorkerIdle(name: string, idle: boolean): void {
 // Every known loop shows in /health from boot: not-started until its first pass; the stream monitor idles until a stream starts.
 for (const [name, s] of Object.entries(WORKER_SPECS)) registerWorker(name, s);
 workerIdle('stream-health', true);
+workerIdle('live-viewers', true);
 
 export function noteWorkerLoad(name: string, load: Record<string, number>): void {
   const spec = WORKER_SPECS[name];

@@ -21,6 +21,7 @@ import { listLiveStreams, pushLiveState } from '../services/liveStreams';
 import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
 import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
+import { ensureViewerRun } from '../services/viewers/collector';
 import { tokenRoom } from '../services/breakouts';
 import { parseBreakoutRoomName } from '../utils/breakouts';
 import { canvasEncoding, isStreamQuality, type StreamCanvas, type StreamQuality } from '../utils/egressEncoding';
@@ -145,6 +146,8 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     await endRehearsalFor(room);
     // Stream health watches each destination from here on (services/streamHealth/monitor.ts).
     targets.forEach((t, i) => watchStream(room, started[i].egressId, t.format, t.urls as string[], t.quality));
+    // Viewer numbers per destination from here on (services/viewers/collector.ts).
+    void ensureViewerRun(room, hostId).catch((e: Error) => logger.warn('Viewer count not started', { error: e.message }));
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
     const io = getIOSafe();
     if (io) {
@@ -257,6 +260,8 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
       return;
     }
     const streams = await listLiveStreams(roomName);
+    // After a server restart the studio's poll picks the viewer count up again (no-op while it runs).
+    if (streams.some((s) => s.active)) void ensureViewerRun(String(access.session._id), String(access.session.userId)).catch(() => undefined);
     // Guests learn only whether the show is live (services/liveView.ts); stream details stay with the crew.
     if (access.role !== 'host' && access.role !== 'producer') { res.json(guestLiveView(streams)); return; }
     res.json({ streams });
