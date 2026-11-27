@@ -289,6 +289,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/notifications/__checks__/settings-kinds.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/upload-notice.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/security-review.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/data-retention-doc.check.ts']],
   ['frontend', 'node', ['lib/text/__checks__/html-sinks.check.mjs']],
   ['scripts', 'node', ['load/__checks__/stats.check.mjs']],
   ['scripts', 'node', ['load/__checks__/guard.check.mjs']],
