@@ -178,8 +178,11 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
   // A saved setup replaces the list: its destinations arrive ready, keys included.
   const OTHER_NAMES: Record<string, string> = { linkedin: 'LinkedIn', kick: 'Kick', custom: 'Custom RTMP' };
   const [setupName, setSetupName] = useState<string | null>(null);
-  const applySetup = (name: string, list: SetupDestinationFull[]) => {
+  // The setup's 720p/1080p choice: the landscape stream is encoded at it (backend utils/egressEncoding.ts).
+  const [quality, setQuality] = useState<'720p' | '1080p' | undefined>(undefined);
+  const applySetup = (name: string, list: SetupDestinationFull[], setupQuality?: '720p' | '1080p') => {
     setSetupName(name);
+    setQuality(setupQuality);
     setDestinations(list.map((d, i) => {
       const platform: Platform = d.platform in PLATFORMS ? (d.platform as Platform) : 'custom';
       return {
@@ -237,7 +240,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       try {
         const data = await apiFetch('/api/livekit/egress/start', {
           method: 'POST',
-          body: JSON.stringify({ roomName: effectiveRoom, format, destinations: group.map(d => ({ url: d.rtmpUrl, streamKey: d.streamKey })) }),
+          body: JSON.stringify({ roomName: effectiveRoom, format, quality, destinations: group.map(d => ({ url: d.rtmpUrl, streamKey: d.streamKey })) }),
         });
         egressIdRef.current[format] = data.egressId;
         group.forEach(d => setDestStatus(d.id, 'live'));
@@ -295,7 +298,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       try {
         const data = await apiFetch('/api/livekit/egress/start', {
           method: 'POST',
-          body: JSON.stringify({ roomName: effectiveRoom, format: dest.format, destinations: [{ url: dest.rtmpUrl, streamKey: dest.streamKey }] }),
+          body: JSON.stringify({ roomName: effectiveRoom, format: dest.format, quality, destinations: [{ url: dest.rtmpUrl, streamKey: dest.streamKey }] }),
         });
         egressIdRef.current[dest.format] = data.egressId;
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));

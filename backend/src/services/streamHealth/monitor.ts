@@ -37,10 +37,10 @@ function readingOf(e: Info): EgressReading {
 }
 
 /** Start watching an egress this process just started (or changed). `urls` are its push addresses, kept for retries only. */
-export function watchStream(room: string, egressId: string, format: StreamFormat, urls: string[] | null): void {
+export function watchStream(room: string, egressId: string, format: StreamFormat, urls: string[] | null, quality?: '720p' | '1080p'): void {
   const now = Date.now();
   const r = roomFor(room, now);
-  r.egresses.set(egressId, { egressId, format, urls, done: false, reachable: true, checkedAt: now });
+  r.egresses.set(egressId, { egressId, format, urls, done: false, reachable: true, checkedAt: now, ...(quality ? { quality } : {}) });
   urls?.forEach((u, i) => r.dests.set(`${egressId}:${i}`, newDest(egressId, i, u, format, platformOf(u), targetHost(u), now)));
   if (!r.timer) r.timer = setInterval(() => void tick(room), TICK_MS);
 }
@@ -197,7 +197,7 @@ export function healthSnapshot(room: string): StreamHealthSnapshot {
   return snapshotOf(getRoom(room), room, Date.now());
 }
 
-export type RetryOutcome = { ok: true } | { ok: false; status: number; message: string } | { ok: 'restart'; url: string; format: StreamFormat };
+export type RetryOutcome = { ok: true } | { ok: false; status: number; message: string } | { ok: 'restart'; url: string; format: StreamFormat; quality?: '720p' | '1080p' };
 
 /** The host pressed "Retry this destination". A stopped egress needs a new one, which the caller starts. */
 export async function retryDestination(room: string, destId: string): Promise<RetryOutcome> {
@@ -207,9 +207,10 @@ export async function retryDestination(room: string, destId: string): Promise<Re
   if (!d.url) return { ok: false, status: 409, message: 'Stop and start the stream again to retry this one.' };
   const now = Date.now();
   d.retry = onManualRetry();
-  if (r.egresses.get(d.egressId)?.done) {
+  const eg = r.egresses.get(d.egressId);
+  if (eg?.done) {
     setDestState(d, 'ended', now);
-    return { ok: 'restart', url: d.url, format: d.format };
+    return { ok: 'restart', url: d.url, format: d.format, ...(eg.quality ? { quality: eg.quality } : {}) };
   }
   setDestState(d, 'reconnecting', now, undefined, 'Trying again now.');
   const ok = await retryOnEgress(d.egressId, d.url);

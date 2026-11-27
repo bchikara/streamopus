@@ -22,7 +22,7 @@ const headers = (): HeadersInit => {
   return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 };
 
-export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (name: string, d: SetupDestinationFull[]) => void; preferId?: string; active?: string | null }) {
+export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (name: string, d: SetupDestinationFull[], quality?: '720p' | '1080p') => void; preferId?: string; active?: string | null }) {
   // A failed load is not "no setups": it says so with Try again (components/tape/states).
   const q = useApiData<SetupSummary[]>('studio-setups', async () => {
     const r = await fetch(`${API_BASE_URL}/api/setups`, { credentials: 'include', headers: headers() });
@@ -36,8 +36,8 @@ export function SetupPicker({ disabled, onApply, preferId, active }: { disabled:
     setLoading(s.id);
     try {
       const r = await fetch(`${API_BASE_URL}/api/setups/${s.id}/use`, { method: 'POST', credentials: 'include', headers: headers() });
-      const d = (await r.json()) as { destinations?: SetupDestinationFull[] };
-      if (d.destinations) onApply(s.name, d.destinations);
+      const d = (await r.json()) as { destinations?: SetupDestinationFull[]; quality?: '720p' | '1080p' };
+      if (d.destinations) onApply(s.name, d.destinations, d.quality);
     } catch (e) {
       logger.error('Loading setup failed', e);
     } finally {

@@ -2,9 +2,10 @@
 // Breakout views on the client: which LiveKit room to be in, the moving and countdown lines,
 // who is where for the crew, choosing caps, broadcasts seen once; and the room switch store.
 import {
-  canChoose, clockText, closingLine, defaultRoomNames, freshBroadcast, movingLine, parseView, roomFull, targetRoom, timerLeft, whoIsWhere,
+  awayFromMain, canChoose, clockText, closingLine, defaultRoomNames, freshBroadcast, movingLine, parseView, roomFull, targetRoom, timerLeft, whoIsWhere, withoutAway,
 } from '../breakouts.ts';
 import { inBreakout, liveKitRoomFor, setRoomTarget, subscribeRoomTarget } from '../../streaming/roomSwitch.ts';
+import { breakoutAwayOf, setBreakoutAway, subscribeBreakoutAway } from '../breakoutAway.ts';
 
 let fail = 0;
 const t = (name, got, want) => { if (got !== want) { fail++; console.log('FAIL', name, 'got', got); } else console.log('ok  ', name); };
@@ -62,6 +63,34 @@ t('back to main', setRoomTarget(SID, null), true);
 t('main again', liveKitRoomFor(SID), SID);
 t('listeners told twice', calls, 2);
 off();
+
+// The host's main room: people away in breakouts read "In <Room>" and lose their stage tile.
+const away = awayFromMain({ ...crew, visiting: { p1: 'r2' } });
+t('an assigned guest is away in Design', away.get('g1'), 'Design');
+t('a visiting producer is away in Ops', away.get('p1'), 'Ops');
+t('an unassigned guest is in the main room', away.has('g3'), false);
+t('a draft moves nobody', awayFromMain({ ...crew, phase: 'draft' }).size, 0);
+t('a guest view lists nobody', awayFromMain({ ...base, assign: { g1: 'r1' } }).size, 0);
+t('a room that is gone is not a place', awayFromMain({ ...crew, assign: { g1: 'gone' } }).size, 0);
+t('no rooms: nobody away', awayFromMain(null).size, 0);
+const stage = new Map([['g1', { name: 'Ana' }], ['g3', { name: 'Lee' }]]);
+const here = withoutAway(stage, away);
+t('away guests leave the main stage', [...here.keys()].join(), 'g3');
+t('nobody away keeps the same map', withoutAway(stage, new Map()), stage);
+t('nobody on stage away keeps the same map', withoutAway(new Map([['g3', {}]]), away).size, 1);
+
+let awayCalls = 0;
+const offAway = subscribeBreakoutAway(() => { awayCalls++; });
+t('nobody away at first', breakoutAwayOf(SID).size, 0);
+setBreakoutAway(SID, away);
+t('published away reads back', breakoutAwayOf(SID).get('g1'), 'Design');
+t('another session sees nobody away', breakoutAwayOf('b'.repeat(24)).size, 0);
+setBreakoutAway(SID, new Map(away));
+t('the same people again is no change', awayCalls, 1);
+setBreakoutAway(SID, new Map());
+t('rooms closed: nobody away', breakoutAwayOf(SID).size, 0);
+t('listeners told on each change', awayCalls, 2);
+offAway();
 
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);

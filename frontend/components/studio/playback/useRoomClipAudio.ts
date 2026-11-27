@@ -6,7 +6,8 @@ import { logger } from '@/lib/logger';
 import { assetUrl } from '@/lib/stage/assets';
 import { MEDIA_TRACK_NAME, isMediaTrackName, type MediaPlayback } from '@/lib/stage/playback';
 import { useClipSync } from '@/components/stage/SyncedMedia';
-import { VoiceSidechain, followGain } from '@/lib/audio/voiceSidechain';
+import { followGain } from '@/lib/audio/voiceSidechain';
+import { listenToVoices } from '@/lib/audio/sharedVoiceDuck';
 import { roomVoices } from '@/lib/audio/roomVoices';
 import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 
@@ -94,9 +95,8 @@ export function useClipPublisher({ sessionId, getRoom, media, offset, enabled }:
   useEffect(() => {
     if (!graph) return;
     if (!duck) { followGain(graph.duck, 1); return; }
-    const chain = new VoiceSidechain(graph.ctx, () => roomVoices(getRoom()), (g) => followGain(graph.duck, g));
-    chain.start();
-    return () => chain.stop();
+    // One shared voice listener for the soundboard and clips (lib/audio/sharedVoiceDuck.ts).
+    return listenToVoices(graph.ctx, () => roomVoices(getRoom()), (g) => followGain(graph.duck, g));
   }, [graph, duck, getRoom]);
 }
 

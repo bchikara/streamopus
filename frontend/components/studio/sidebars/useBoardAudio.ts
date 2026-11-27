@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { AudioPresets, Track, type LocalTrackPublication, type Room } from 'livekit-client';
 import { logger } from '@/lib/logger';
 import { FADE_MS, fadeCurve } from '@/lib/audio/fades';
-import { VoiceSidechain, followGain } from '@/lib/audio/voiceSidechain';
+import { followGain } from '@/lib/audio/voiceSidechain';
+import { listenToVoices } from '@/lib/audio/sharedVoiceDuck';
 import { roomVoices } from '@/lib/audio/roomVoices';
 import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 import { BOARD_TRACK_NAME } from '@/lib/stage/playback';
@@ -97,9 +98,8 @@ function useDucking(graph: Graph | null, duck: boolean, getRoom: () => Room | nu
   useEffect(() => {
     if (!graph) return;
     if (!duck) { followGain(graph.duck, 1); return; }
-    const chain = new VoiceSidechain(graph.ctx, () => roomVoices(getRoom()), (g) => followGain(graph.duck, g));
-    chain.start();
-    return () => chain.stop();
+    // One shared voice listener for the soundboard and clips (lib/audio/sharedVoiceDuck.ts).
+    return listenToVoices(graph.ctx, () => roomVoices(getRoom()), (g) => followGain(graph.duck, g));
   }, [graph, duck, getRoom]);
 }
 
