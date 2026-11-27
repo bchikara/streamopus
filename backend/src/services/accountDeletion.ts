@@ -48,6 +48,8 @@ import { SupportThread } from '../models/SupportThread';
 import RefreshToken from '../models/RefreshToken';
 import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
+import { revokeAllOf } from './social/accounts';
+import { deletePostsOf } from './social/posts';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -121,7 +123,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine),
-    Usage.deleteMany(mine), StreamRun.deleteMany(mine), BillingEvent.deleteMany(mine), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
+    Usage.deleteMany(mine), StreamRun.deleteMany(mine), BillingEvent.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
     UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
@@ -129,6 +131,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetReviewOf(uid),
     // Activity lines they wrote stay with their teams as "Deleted account".
     forgetActivityOf(uid),
+    deletePostsOf(uid),
   ]);
 }
 
@@ -140,6 +143,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
   await cancelForDeletion(userId, user.billing);
+  // Connected YouTube and TikTok accounts: tokens revoked at the platform first, then removed (and their posts).
+  await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
 
   // Work made in other people's teams stays with them; teams this account owns pass on.
   await releaseWorkspaces(userId);

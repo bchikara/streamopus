@@ -1,0 +1,99 @@
+import mongoose, { Document, Schema } from 'mongoose';
+import type { TiktokFields, YoutubeFields } from '../services/social/postRules';
+
+/**
+ * One video going to one connected account (services/social/posts.ts,
+ * queues/socialPublishQueue.ts). Status in plain steps:
+ * scheduled -> uploading -> processing (YouTube or TikTok working on it) ->
+ * published (with link) | inbox (a TikTok draft waiting in the app) | failed
+ * (with the reason in plain words) | cancelled. `waiting` = held until
+ * YouTube's daily quota resets. Kept for 400 days after it finishes
+ * (`purgeAt`, TTL), or until deleted, the account is deleted or the
+ * workspace removed.
+ */
+
+export type SocialPostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
+
+export interface ISocialPost extends Document {
+  workspaceId: mongoose.Types.ObjectId;
+  userId: mongoose.Types.ObjectId;
+  accountId: mongoose.Types.ObjectId;
+  platform: 'youtube' | 'tiktok';
+  /** Kept so the calendar still names the account after it is disconnected. */
+  accountName: string;
+  projectId: mongoose.Types.ObjectId;
+  source: { kind: 'export' | 'clip'; id: mongoose.Types.ObjectId; aspect?: string; name: string };
+  youtube?: YoutubeFields & { publishAt?: string };
+  tiktok?: TiktokFields;
+  /** When it should go out; null: as soon as possible. */
+  scheduledAt?: Date | null;
+  status: SocialPostStatus;
+  /** 0..1 of the file sent. */
+  progress: number;
+  /** Plain words: why it failed, or why it is waiting. */
+  error?: string;
+  /** Things worth knowing that did not stop it ("uploaded as private", "thumbnail not set"). */
+  notes: string[];
+  /** YouTube video id or TikTok publish id. */
+  remoteId?: string;
+  url?: string;
+  /** A YouTube resumable session address, sealed, so a retry continues instead of starting over. */
+  sessionSealed?: string;
+  attempts: number;
+  /** Bumped each time a job is queued for it, to name the job. */
+  jobSeq: number;
+  quotaUnits: number;
+  /** When the platform got the whole file (status checks stop after a few hours). */
+  processingAt?: Date;
+  publishedAt?: Date;
+  purgeAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const SocialPostSchema = new Schema<ISocialPost>(
+  {
+    workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    accountId: { type: Schema.Types.ObjectId, ref: 'SocialAccount', required: true, index: true },
+    platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+    accountName: { type: String, required: true },
+    projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
+    source: { type: new Schema({ kind: { type: String, enum: ['export', 'clip'], required: true }, id: { type: Schema.Types.ObjectId, required: true }, aspect: String, name: String }, { _id: false }), required: true },
+    youtube: { type: Schema.Types.Mixed },
+    tiktok: { type: Schema.Types.Mixed },
+    scheduledAt: { type: Date, default: null },
+    status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },
+    progress: { type: Number, default: 0 },
+    error: { type: String },
+    notes: { type: [String], default: [] },
+    remoteId: { type: String },
+    url: { type: String },
+    sessionSealed: { type: String, select: false },
+    attempts: { type: Number, default: 0 },
+    jobSeq: { type: Number, default: 0 },
+    quotaUnits: { type: Number, default: 0 },
+    processingAt: { type: Date },
+    publishedAt: { type: Date },
+    purgeAt: { type: Date },
+  },
+  { timestamps: true },
+);
+
+SocialPostSchema.index({ workspaceId: 1, scheduledAt: -1, createdAt: -1 });
+SocialPostSchema.index({ status: 1 });
+SocialPostSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+
+export const SocialPost = mongoose.model<ISocialPost>('SocialPost', SocialPostSchema);
+
+/** Units of YouTube quota spent per Pacific day (services/social/quota.ts). `_id` = "youtube:YYYY-MM-DD". */
+export interface IApiQuota { _id: string; units: number; expiresAt: Date }
+
+const ApiQuotaSchema = new Schema<IApiQuota>({
+  _id: { type: String, required: true },
+  units: { type: Number, default: 0 },
+  expiresAt: { type: Date, required: true },
+});
+ApiQuotaSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const ApiQuota = mongoose.model<IApiQuota>('ApiQuota', ApiQuotaSchema);

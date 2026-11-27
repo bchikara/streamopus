@@ -82,6 +82,7 @@ import approvalRoutes from './routes/approvalRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
+import socialRoutes from './routes/socialRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -104,6 +105,7 @@ import './queues/editExportQueue';
 import './queues/footageQueue';
 import './queues/cleanSoundQueue';
 import './queues/backupQueue';
+import { recoverSocialPosts } from './queues/socialPublishQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 
@@ -252,6 +254,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   // Public: podcast feeds and episode files (no sign-in; podcast apps keep these addresses).
   app.use('/api/pod', podcastFeedRouter);
   app.use('/api/meetings', meetingRoutes);
+  app.use('/api/social', socialRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.
@@ -274,6 +277,7 @@ startServer()
     for (const w of secretWarnings(env)) logger[w.level](w.message);
     // Before reminders: an email with a new-secret watch link must find its registrant.
     await migrateWatchTokens();
+    await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
     startInviteReminders();
     // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
     startUploadWatch();

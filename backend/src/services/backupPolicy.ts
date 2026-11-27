@@ -14,13 +14,13 @@
  */
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
-  accounts: ['users', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads'],
+  accounts: ['users', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'emailsuppressions'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
   shows: ['projects', 'sessions', 'participants', 'chatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'streamreports'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'footagejobs'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
-  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates'],
+  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'socialaccounts', 'socialposts'],
   setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders'],
 };
 
@@ -31,6 +31,8 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   refreshtokens: 'sign-ins: restoring them could revive sessions signed out since the backup; everyone signs in again after a restore',
   phoneuploads: 'short-lived: 30-minute phone upload links, worthless after a restore',
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',
+  socialoauthstates: 'short-lived: 10-minute YouTube/TikTok connect handshakes, worthless after a restore',
+  apiquotas: 'cache: per-day YouTube quota counter, no personal data; starts again at zero',
 };
 
 export const keptCollections = (): string[] => Object.values(KEPT_COLLECTIONS).flat();
