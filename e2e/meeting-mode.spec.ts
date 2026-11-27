@@ -26,6 +26,7 @@ const SPEECH = 'Good morning team. The launch plan is ready and the budget revie
 function speechWav(dir: string): string {
   const file = path.join(dir, 'meeting-speech.wav');
   if (!fs.existsSync(file)) {
+    fs.mkdirSync(dir, { recursive: true });
     // Repeated so the fake mic (which loops the file) keeps talking through several windows.
     execFileSync('say', ['-o', file, '--data-format=LEI16@48000', `${SPEECH} ${SPEECH} ${SPEECH}`]);
   }
