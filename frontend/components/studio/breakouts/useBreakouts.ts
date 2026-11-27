@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { useToast } from '@/contexts/ToastContext';
 import { logger } from '@/lib/logger';
 import { setRoomTarget } from '@/lib/streaming/roomSwitch';
@@ -73,7 +73,8 @@ function useClock(view: BreakoutView | null, send: Breakouts['send']): number {
 
 /** Keeps this tab's video in the room the view names. */
 function useRoomFollow(sessionId: string, view: BreakoutView | null): string | null {
-  const { switchRoom, getRoom, connectionState } = useResilientStudio();
+  const { switchRoom, getRoom } = useStudioActions();
+  const { connectionState } = useStudioState();
   const [moving, setMoving] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const busy = useRef(false);

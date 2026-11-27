@@ -17,7 +17,7 @@ import { StudioSettings } from '@/components/studio/modals/StudioSettings';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
 import { PlaybackAudio } from '@/components/studio/playback/PlaybackAudio';
 import ChatSidebar from '@/components/studio/ChatSidebar';
-import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
+import { ParticipantAudioControls } from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
@@ -33,7 +33,7 @@ import { RecordCountdown } from '@/components/studio/RecordCountdown';
 import { GuestDock, GuestPanelTabs, type GuestPanel } from './GuestDock';
 import { useChatUnread, useReactions, useSpeakers } from './useGuestRoom';
 import { ProducersLine, TalkbackChip } from '@/components/studio/producer/ProducerPresence';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions } from '@/contexts/studioStores';
 import { useViewerFeed, useViewerToggle } from './useViewerFeed';
 import { ViewerProgram, ViewerToggle } from './WhatViewersSee';
 import { useCueCards } from '@/components/studio/cue/useCueCards';
@@ -118,7 +118,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
   useHandSync({ socket: s.socket, sessionId, me: r.myId, up: s.hasRaisedHand, toggle: s.toggleRaiseHand, notify: (m) => s.showToast('info', m, 5000) });
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
-      <RoomAudio session={s} />
+      <RoomAudio />
       <PlaybackAudio sessionId={sessionId} role="guest" />
       {/* Same 3-2-1 as the host's, at the same moment; guests cannot cancel it. */}
       <RecordCountdown />
@@ -146,13 +146,11 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
 }
 
 /** Everyone's voice and shared-screen sound, which the tiles do not play themselves. */
-function RoomAudio({ session: s }: { session: Session }) {
-  const people = Array.from(s.participants.values());
+function RoomAudio() {
   return (
     <>
       <MediaAudioReceiver />
-      {people.map((p) => <ParticipantAudioControl key={`audio-camera-${p.userId}`} sourceId={`${p.userId}-camera`} stream={p.stream} isMicOn={p.isMicOn} />)}
-      {people.filter((p) => p.isScreenSharing && p.screenStream).map((p) => <ParticipantAudioControl key={`audio-screen-${p.userId}`} sourceId={`${p.userId}-screen`} stream={p.screenStream} />)}
+      <ParticipantAudioControls />
     </>
   );
 }
@@ -163,7 +161,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const emptyStage = backstage.onStage.size === 0 && !showSelf;
   // Alone on stage: say who they are waiting for instead of a lone tile with no context (Riverside's "waiting for the host").
   const alone = backstage.place === 'stage' && s.participants.size === 0;
-  const { getRoom, watchSceneSources } = useResilientStudio();
+  const { getRoom, watchSceneSources } = useStudioActions();
   const feed = useViewerFeed({ sessionId, room: getRoom(), recording: s.isRecording });
   const viewer = useViewerToggle(feed);
   // Recording consent: asked onto the stage (still backstage), or on stage without a record (backend utils/recordingConsent.ts).
@@ -215,7 +213,7 @@ function GuestPanels({ session: s, room: r, sessionId }: { session: Session; roo
     <>
       <ParticipantsSidebar
         isOpen={r.panel === 'people'} onClose={close} isHost={false} role="guest" user={me}
-        participants={s.participants} isMicOn={s.isMicOn} isCameraOn={s.isCameraOn}
+        isMicOn={s.isMicOn} isCameraOn={s.isCameraOn}
         onInvite={() => undefined}
       />
       <ChatSidebar

@@ -5,7 +5,7 @@ import { logger } from '@/lib/logger';
 import { useState, useRef, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { PRESET_AUDIO_TRACKS } from '@/lib/presetAudio';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { useSocket } from '@/contexts/SocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { Sheet } from '@/components/cue/Sheet';
@@ -33,7 +33,8 @@ interface MediaSidebarProps {
 const NO_KEYS: string[] = [];
 
 export default function MediaSidebar({ isOpen, onClose, isHost, sceneKeys = NO_KEYS }: MediaSidebarProps) {
-  const { startMediaAudioStream, stopMediaAudioStream, getRoom, sessionId } = useResilientStudio();
+  const { startMediaAudioStream, stopMediaAudioStream, getRoom } = useStudioActions();
+  const { sessionId } = useStudioState();
   const { user } = useAuth();
   const [board, updateBoard] = useBoardPrefs(String(user?.id ?? ''));
   const { media } = useClip(sessionId);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions } from '@/contexts/studioStores';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { logger } from '@/lib/logger';
 
@@ -19,7 +19,7 @@ export function Radio({ on }: { on: boolean }) {
 }
 
 export function DockDeviceList({ kind, locked, onPicked }: { kind: 'camera' | 'microphone'; locked: boolean; onPicked: () => void }) {
-  const { switchDevice } = useResilientStudio();
+  const { switchDevice } = useStudioActions();
   const { settings } = useMediaSettings();
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {

@@ -3,15 +3,7 @@
 // Studio session context backed by LiveKitManager. Owns participant state,
 // local/remote streams, and triggers per-participant recording on host signal.
 
-import React, {
-  createContext,
-  useContext,
-  useState,
-  useCallback,
-  useRef,
-  useEffect,
-  ReactNode,
-} from 'react';
+import React, { useState, useCallback, useRef, useEffect, useMemo, ReactNode } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
@@ -22,46 +14,39 @@ import { useRecordingModeSync } from '@/hooks/useRecordingModeSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
 import { useTakeControlSync } from '@/hooks/useTakeControlSync';
 import { useStudioSocketRejoin } from '@/hooks/useStudioSocketRejoin';
-import { LiveKitManager, type ParticipantStream, type BackgroundEffect, type CaptureQuality } from '@/lib/streaming/LiveKitManager';
+import { LiveKitManager } from '@/lib/streaming/LiveKitManager';
 import { useRecording } from '@/contexts/RecordingContext';
 import { toBackgroundEffect } from '@/lib/video/cameraEffects';
 import { useRecordOriginalCamera } from '@/hooks/useRecordOriginalCamera';
 import { liveKitRoomFor } from '@/lib/streaming/roomSwitch';
-
-const CAPTURE: readonly CaptureQuality[] = ['480p', '720p', '1080p', '4k'];
-const asCaptureQuality = (q: string): CaptureQuality => (CAPTURE as readonly string[]).includes(q) ? (q as CaptureQuality) : '1080p';
-import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { logger } from '@/lib/logger';
 import { stageStore } from '@/lib/studio/stageStore';
+import { createKeyedStore } from '@/lib/studio/keyedStore';
 import { useLocalDevices } from '@/hooks/useLocalDevices';
 import { useAutoRejoin } from '@/hooks/useAutoRejoin';
 import { useStageRouting } from '@/hooks/useStageRouting';
 import { identityDecision, IdentityChangedError, userIdOfToken, type StudioRemoval } from '@/lib/studio/identityGuard';
+import { asCaptureQuality, defaultMetrics, deriveConnectionState, managerCallbacks, useManagerControls, useStudioAudio } from './studioProviderParts';
+import {
+  StudioActionsContext, StudioStateContext, StudioStoresContext, useStableActions, useStudioActions, useStudioState,
+  useParticipants, useAudioSettings, type StudioStores,
+} from './studioStores';
 
-import type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting, ResilientStudioContextValue } from './studioTypes';
-export type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting } from './studioTypes';
+import type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting, ResilientStudioContextValue, StudioState } from './studioTypes';
+export type { ConnectionState, ConnectionQuality, ConnectionMetrics, StudioParticipant, GlobalAudioSetting, StudioActions, StudioState } from './studioTypes';
+export { useStudioActions, useStudioState, useParticipant, useParticipantIds, useParticipants, useParticipantsSelector, useAudioSetting, sameList } from './studioStores';
 
-const defaultMetrics: ConnectionMetrics = { rtt: 0, packetLoss: 0, jitter: 0, bandwidth: 0, bitrate: 0 };
-
-// Socket.io and LiveKit reconnect independently. The studio is only truly "connected"
-// when both transports are up; "reconnecting" if either is recovering; "disconnected"
-// if either is down. Deriving from both avoids one source clobbering the other's state.
-function deriveConnectionState(
-  livekit: ConnectionState,
-  socket: ConnectionState,
-): ConnectionState {
-  if (livekit === 'disconnected' || socket === 'disconnected') return 'disconnected';
-  if (livekit === 'reconnecting' || socket === 'reconnecting') return 'reconnecting';
-  if (livekit === 'connecting' || socket === 'connecting') return 'connecting';
-  return 'connected';
-}
-
-const ResilientStudioContext = createContext<ResilientStudioContextValue | null>(null);
-
+/**
+ * Everything at once (state, actions, participants, volume settings), for older callers.
+ * Re-renders on any change to any of them: new code reads useStudioActions,
+ * useStudioState, useParticipant or useAudioSetting instead (contexts/studioStores.ts).
+ */
 export function useResilientStudio(): ResilientStudioContextValue {
-  const ctx = useContext(ResilientStudioContext);
-  if (!ctx) throw new Error('useResilientStudio must be used within ResilientStudioProvider');
-  return ctx;
+  const actions = useStudioActions();
+  const state = useStudioState();
+  const participants = useParticipants();
+  const globalAudioSettings = useAudioSettings();
+  return useMemo(() => ({ ...state, ...actions, participants, globalAudioSettings }), [state, actions, participants, globalAudioSettings]);
 }
 
 interface ProviderProps {
@@ -94,9 +79,14 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const recordOriginalRef = useRef(recordOriginal);
   recordOriginalRef.current = recordOriginal;
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
-  const [audioStream, setAudioStream] = useState<MediaStream | null>(null);
 
-  const [participants, setParticipants] = useState<Map<string, StudioParticipant>>(new Map());
+  // Participants and per-source volume live in keyed stores, read per person (contexts/studioStores.ts).
+  const [stores] = useState<StudioStores>(() => ({ participants: createKeyedStore<StudioParticipant>(), audio: createKeyedStore<GlobalAudioSetting>() }));
+  const participantsStore = stores.participants;
+  // setState-shaped writer for useStudioParticipantSync; the store skips unchanged entries.
+  const setParticipants = useCallback((change: React.SetStateAction<Map<string, StudioParticipant>>) => {
+    participantsStore.update((cur) => (typeof change === 'function' ? change(cur as Map<string, StudioParticipant>) : change));
+  }, [participantsStore]);
   const [isCameraOn, setIsCameraOn] = useState(true);
   const [isMicOn, setIsMicOn] = useState(true);
   const [hasRaisedHand, setHasRaisedHand] = useState(false);
@@ -113,8 +103,6 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [connectionMetrics] = useState<ConnectionMetrics>(defaultMetrics);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const maxRetries = 10;
-
-  const [globalAudioSettings, setGlobalAudioSettings] = useState<Map<string, GlobalAudioSetting>>(new Map());
 
   const studioManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -166,114 +154,18 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     wantedDevices.current = { camera: camOn, microphone: micOn };
 
     try {
-      // Participants map is keyed by userId (= LiveKit identity, passed in by us).
-      // Socket events also key by userId so the two sources merge cleanly.
-      const upsertParticipant = (p: ParticipantStream) => {
-        setParticipants((prev) => {
-          const next = new Map(prev);
-          const key = p.identity;
-          const existing = next.get(key);
-          next.set(key, {
-            socketId: existing?.socketId ?? '',
-            userId: p.identity,
-            userName: p.name || existing?.userName || p.identity,
-            role: p.role || existing?.role || 'guest',
-            photo: p.photo,
-            stream: p.cameraStream,
-            screenStream: p.screenStream,
-            mediaStream: p.audioStream,
-            isCameraOn: p.isCameraEnabled,
-            isMicOn: p.isMicEnabled,
-            hasRaisedHand: existing?.hasRaisedHand ?? false,
-            isScreenSharing: !!p.screenStream,
-            connectionState: 'connected',
-          });
-          return next;
-        });
-      };
-
-      const manager = new LiveKitManager({
-        onParticipantJoined: upsertParticipant,
-        onParticipantUpdated: upsertParticipant,
-        onParticipantLeft: (participantId) => {
-          setParticipants((prev) => {
-            const next = new Map(prev);
-            next.delete(participantId);
-            return next;
-          });
+      const manager = new LiveKitManager(managerCallbacks({
+        participants: participantsStore, userInfoRef, sessionIdRef, socket, showToast, setLivekitState, setConnectionQuality,
+        setLocal: (l) => {
+          setLocalStream(l.camera);
+          setLocalRecordStream(l.record);
+          setLocalMicStream(l.mic);
+          if (l.screen) setLocalScreenStream(l.screen);
         },
-        onLocalStreamsReady: (streams) => {
-          // camera stream now includes the mic track (LiveKitManager publishes mic first
-          // then builds the camera stream with both). Audio is always exposed separately.
-          setLocalStream(streams.camera || streams.audio || null);
-          setLocalRecordStream(streams.cameraRecord || null);
-          setLocalMicStream(streams.audio || null);
-          if (streams.screen) setLocalScreenStream(streams.screen);
-          // A recording in progress resumes on republished tracks (reconnect,
-          // device switch, camera toggled) in a new segment instead of being
-          // cut short. No-op when idle or when the tracks did not change. (S-1)
-          recordingOrchestrator.updateStreams({
-            camera: streams.cameraRecord || streams.camera || undefined,
-            audio: streams.audio || undefined,
-            screen: streams.screen || undefined,
-          });
-          // Derive flags from actual published tracks so they survive reconnect, toggle,
-          // and join-with-tracks-off correctly.
-          setIsCameraOn(!!streams.camera);
-          // A muted mic keeps its (disabled) track, so the stream existing does not mean the mic is on.
-          setIsMicOn(!!streams.audio && streams.audio.getAudioTracks().some((t) => t.enabled && t.readyState === 'live'));
-        },
-        onConnectionStateChanged: (state) => {
-          if (state === 'connected') setLivekitState('connected');
-          else if (state === 'connecting') setLivekitState('connecting');
-          else if (state === 'reconnecting') setLivekitState('reconnecting');
-          else setLivekitState('disconnected');
-        },
-        onConnectionQualityChanged: (pid, quality) => {
-          const normalized: ConnectionQuality =
-            quality === 'excellent' || quality === 'good' ? quality
-            : quality === 'poor' ? 'poor'
-            : 'fair';
-
-          // Only OUR quality is the room-level indicator. Attributing every
-          // participant's quality to the room (the previous behaviour, which
-          // dropped the id) made one guest's poor link read as the host's own.
-          if (pid === userInfoRef.current?.userId) {
-            setConnectionQuality(normalized);
-            return;
-          }
-
-          setParticipants((prev) => {
-            const existing = prev.get(pid);
-            if (!existing || existing.connectionQuality === normalized) return prev;
-            const next = new Map(prev);
-            next.set(pid, { ...existing, connectionQuality: normalized });
-            return next;
-          });
-        },
-        onError: (err) => {
-          logger.error('[ResilientStudio] LiveKit error', err);
-          // Surface common media-permission errors to the user. Anything else stays
-          // a log entry — too noisy to toast every transient LiveKit hiccup.
-          const name = (err as Error & { name?: string }).name;
-          if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-            showToast('error', 'Camera/microphone access was blocked. Check your browser site permissions and refresh.');
-          } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-            showToast('error', 'No camera or microphone found. Connect a device and refresh.');
-          } else if (name === 'NotReadableError' || name === 'TrackStartError') {
-            showToast('error', 'Camera or microphone is in use by another app. Close it and try again.');
-          }
-        },
-        onLocalScreenShareEnded: () => {
-          setLocalScreenStream(null);
-          setIsScreenSharing(false);
-          socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
-        },
-        onLocalTrackEnded: (source) => onDeviceLost(source),
-        onEffectFallback: (message) => showToast('info', message),
-        onReplaced: () => stopStudio('replaced'),
-        onIdentityChanged: () => stopStudio('identity-changed'),
-      });
+        setFlags: (camOn, micOn) => { setIsCameraOn(camOn); setIsMicOn(micOn); },
+        onScreenShareEnded: () => { setLocalScreenStream(null); setIsScreenSharing(false); },
+        onDeviceLost, stopStudio,
+      }));
 
       // The saved effect goes on before join, so the camera is processed before it is first published (no raw flash).
       await manager.setBackgroundEffect(toBackgroundEffect(mediaSettings.videoEffect));
@@ -308,7 +200,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       logger.error('[ResilientStudio] Failed to initialise LiveKit:', err);
       setLivekitState('disconnected');
     }
-  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, wantedDevices, stopStudio]);
+  }, [socket, isConnected, showToast, mediaSettings.videoEffect, onDeviceLost, wantedDevices, stopStudio, participantsStore]);
 
   const { attempt: rejoinAttempt } = useAutoRejoin({
     livekitState, sessionIdRef, managerRef: studioManagerRef,
@@ -340,11 +232,11 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     setLocalRecordStream(null);
     setLocalMicStream(null);
     setLocalScreenStream(null);
-    setParticipants(new Map());
+    participantsStore.set(new Map());
     setSessionId(null);
     setLivekitState('disconnected');
     setIsScreenSharing(false);
-  }, [socket]);
+  }, [socket, participantsStore]);
 
   useStudioParticipantSync({ socket, setParticipants });
 
@@ -426,67 +318,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     socket?.emit('screen-share-stopped', { sessionId: sessionIdRef.current });
   }, [socket]);
 
-  const updateParticipantVolume = useCallback((sourceId: string, volume: number) => {
-    setGlobalAudioSettings(prev => {
-      const next = new Map(prev);
-      const existing = next.get(sourceId) || { volume: 100, muted: false };
-      next.set(sourceId, { ...existing, volume });
-      return next;
-    });
-  }, []);
+  const { audioStream, updateParticipantVolume, toggleParticipantMute, startMediaAudioStream, stopMediaAudioStream } = useStudioAudio(stores.audio);
 
-  const toggleParticipantMute = useCallback((sourceId: string) => {
-    setGlobalAudioSettings(prev => {
-      const next = new Map(prev);
-      const existing = next.get(sourceId) || { volume: 100, muted: false };
-      next.set(sourceId, { ...existing, muted: !existing.muted });
-      return next;
-    });
-  }, []);
-
-  const startMediaAudioStream = useCallback(async (audioElement: HTMLAudioElement) => {
-    try {
-      const captureable = audioElement as unknown as HTMLMediaElementWithCapture;
-      if (!captureable.captureStream) return;
-      const captured = captureable.captureStream();
-      setAudioStream(captured);
-    } catch (err) {
-      logger.error('[ResilientStudio] Media audio stream failed:', err);
-    }
-  }, []);
-
-  const stopMediaAudioStream = useCallback(() => {
-    if (audioStream) {
-      audioStream.getTracks().forEach(t => t.stop());
-      setAudioStream(null);
-    }
-  }, [audioStream]);
-
-  const setBackgroundEffect = useCallback(async (effect: BackgroundEffect) => {
-    const manager = studioManagerRef.current;
-    if (!manager) {
-      logger.warn('[ResilientStudio] setBackgroundEffect called before LiveKit connected');
-      return;
-    }
-    try {
-      await manager.setBackgroundEffect(effect);
-    } catch (err) {
-      logger.error('[ResilientStudio] setBackgroundEffect failed', err as Error);
-      throw err;
-    }
-  }, []);
-
-  // Keep the live LiveKit track in sync with the user's saved background effect.
-  // Picks up mid-call changes from any UI that writes to MediaSettings.videoEffect.
-  useEffect(() => {
-    const manager = studioManagerRef.current;
-    if (!manager) return;
-    manager.setBackgroundEffect(toBackgroundEffect(mediaSettings.videoEffect)).catch((err) =>
-      logger.error('[ResilientStudio] mid-call effect sync failed', err as Error),
-    );
-  }, [mediaSettings.videoEffect]);
-
-  useEffect(() => { studioManagerRef.current?.setRecordOriginal(recordOriginal); }, [recordOriginal]);
+  const { setBackgroundEffect, getRoom, watchSceneSources, setCaptureQuality } = useManagerControls(studioManagerRef, mediaSettings.videoEffect, recordOriginal);
 
   useEffect(() => {
     return () => {
@@ -495,68 +329,38 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const getRoom = useCallback(() => studioManagerRef.current?.getRoom() ?? null, []);
-  const watchSceneSources = useCallback((identity: string | null) => studioManagerRef.current?.setSceneSourceFeed(identity), []);
-  const setCaptureQuality = useCallback(async (quality: string, fps?: number) => {
-    await studioManagerRef.current?.setCaptureQuality(asCaptureQuality(quality), fps === undefined ? undefined : fps === 60 ? 60 : 30);
-  }, []);
   const switchDevice = useCallback(async (kind: 'camera' | 'microphone', deviceId: string) => {
     await studioManagerRef.current?.switchDevice(kind, deviceId);
     updateMediaSettings(kind === 'camera' ? { selectedCamera: deviceId } : { selectedMicrophone: deviceId });
   }, [updateMediaSettings]);
-  const value: ResilientStudioContextValue = {
-    sessionId,
-    getRoom,
-    watchSceneSources,
-    role,
-    localStream,
-    localRecordStream,
-    localMicStream,
-    localScreenStream,
-    screenStream: localScreenStream,
-    audioStream,
-    participants,
-    isCameraOn,
-    isMicOn,
-    deviceNotice,
-    retryDevice,
-    dismissDeviceNotice,
-    hasRaisedHand,
-    isScreenSharing,
-    isRecording,
-    isLocalRecording,
-    connectionState,
-    connectionQuality,
-    connectionMetrics,
-    isReconnecting: isReconnectingDerived,
-    isAutoRejoining,
-    removed,
-    stopStudio,
+  const reconnectShown = Math.max(reconnectAttempt, rejoinAttempt);
+  const state = useMemo<StudioState>(() => ({
+    sessionId, role,
+    localStream, localRecordStream, localMicStream, localScreenStream, screenStream: localScreenStream, audioStream,
+    isCameraOn, isMicOn, hasRaisedHand, isScreenSharing, isRecording, isLocalRecording,
+    connectionState, connectionQuality, connectionMetrics,
+    isReconnecting: isReconnectingDerived, isAutoRejoining, removed,
     // One ladder for both transports: the socket's reconnects and the video room's rejoins.
-    reconnectAttempt: Math.max(reconnectAttempt, rejoinAttempt),
-    maxRetries,
-    globalAudioSettings,
-    joinSession,
-    leaveSession,
-    switchRoom,
-    toggleCamera,
-    toggleMic,
-    toggleRaiseHand,
-    sendReaction,
-    startScreenShare,
-    stopScreenShare,
-    updateParticipantVolume,
-    toggleParticipantMute,
-    startMediaAudioStream,
-    stopMediaAudioStream,
-    setBackgroundEffect,
-    setCaptureQuality,
-    switchDevice,
-  };
+    reconnectAttempt: reconnectShown, maxRetries, deviceNotice,
+  }), [sessionId, role, localStream, localRecordStream, localMicStream, localScreenStream, audioStream, isCameraOn, isMicOn, hasRaisedHand,
+    isScreenSharing, isRecording, isLocalRecording, connectionState, connectionQuality, connectionMetrics, isReconnectingDerived, isAutoRejoining,
+    removed, reconnectShown, deviceNotice]);
+
+  // One object for the provider's lifetime: each function calls the latest version (studioStores.ts useStableActions).
+  const actions = useStableActions({
+    getRoom, watchSceneSources, stopStudio, joinSession, leaveSession, switchRoom, toggleCamera, toggleMic,
+    setCaptureQuality, switchDevice, retryDevice, dismissDeviceNotice, toggleRaiseHand, sendReaction,
+    startScreenShare, stopScreenShare, updateParticipantVolume, toggleParticipantMute,
+    startMediaAudioStream, stopMediaAudioStream, setBackgroundEffect,
+  });
 
   return (
-    <ResilientStudioContext.Provider value={value}>
-      {children}
-    </ResilientStudioContext.Provider>
+    <StudioStoresContext.Provider value={stores}>
+      <StudioActionsContext.Provider value={actions}>
+        <StudioStateContext.Provider value={state}>
+          {children}
+        </StudioStateContext.Provider>
+      </StudioActionsContext.Provider>
+    </StudioStoresContext.Provider>
   );
 }

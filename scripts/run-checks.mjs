@@ -282,6 +282,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/breakouts.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/egress-encoding.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/live-status-store.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/participants-store.check.mjs']],
   ['frontend', 'node', [...STRIP, 'components/tape/setups/__checks__/platform-limits.check.mjs']],
   ['frontend', 'node', ['lib/notifications/__checks__/settings-kinds.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/upload-notice.check.ts']],

@@ -1,10 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Hand, MessageSquareText, Mic, MicOff, Users, Video, VideoOff, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { HandQueue } from '@/components/studio/HandQueue';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
+import { useParticipant, useParticipants, useParticipantsSelector } from '@/contexts/studioStores';
 import { GuestRulesCard } from '@/components/studio/GuestRules';
 import type { GuestCan } from '@/lib/studio/routing';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, LIST_CARD } from '@/components/tape/ui';
@@ -25,7 +26,6 @@ interface ParticipantsSidebarProps {
   isHost: boolean;
   role: string;
   user: SidebarUser | null | undefined;
-  participants: Map<string, StudioParticipant>;
   isMicOn: boolean;
   isCameraOn: boolean;
   onInvite: () => void;
@@ -74,13 +74,56 @@ function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage, uplo
   );
 }
 
+type RosterEntry = { id: string; producer: boolean };
+const selectRoster = (all: ReadonlyMap<string, StudioParticipant>): RosterEntry[] => [...all.values()].map((p) => ({ id: p.userId, producer: p.role === 'producer' }));
+const sameRoster = (a: RosterEntry[], b: RosterEntry[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.producer === b[i].producer);
+
+interface RowProps {
+  userId: string;
+  producer: boolean;
+  awayLine?: string;
+  upload?: UploadReport;
+  onCue?: (userId: string) => void;
+  personControls?: (p: StudioParticipant) => ReactNode;
+  roleMenu?: { sessionId: string; isRecording: boolean };
+  /** Guests may not unmute themselves: offer "Ask to unmute". */
+  askRule?: { asked: boolean; onAskUnmute: (userId: string) => void };
+}
+
+/** One person's row. Reads that person from the store, so another guest's mute does not re-render it. */
+const RemotePerson = memo(function RemotePerson({ userId, producer, awayLine, upload, onCue, personControls, roleMenu, askRule }: RowProps) {
+  const p = useParticipant(userId);
+  if (!p) return null;
+  const menu = roleMenu && (p.role === 'guest' || p.role === 'producer')
+    ? <RoleMenu sessionId={roleMenu.sessionId} userId={p.userId} name={p.userName || 'Guest'} role={p.role} recording={roleMenu.isRecording} />
+    : undefined;
+  const cue = onCue ? () => onCue(p.userId) : undefined;
+  if (producer) {
+    return <Person offStage name={p.userName || 'Producer'} sub={awayLine ?? 'Producer · not recorded'} badge="producer" micOn={p.isMicOn} camOn={false} cue={cue} menu={menu} />;
+  }
+  return (
+    <Person name={p.userName || 'Guest'} sub={awayLine} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} upload={upload} cue={cue} menu={<>{personControls?.(p)}{menu}</>}
+      ask={askRule && (p.role ?? 'guest') === 'guest' ? { asked: askRule.asked, onAsk: () => askRule.onAskUnmute(p.userId) } : undefined} />
+  );
+});
+
+/** The hand queue needs everyone (names, who is a guest): it reads the store itself. */
+function LiveHandQueue(props: Omit<React.ComponentProps<typeof HandQueue>, 'participants'>) {
+  return <HandQueue {...props} participants={useParticipants()} />;
+}
+
+/** "Waiting for uploads from ..." needs everyone's names. */
+function WaitingUploads() {
+  const waiting = waitingLine(useUploadingNames(useParticipants()));
+  return waiting ? <p role="status" data-testid="people-waiting-upload" className="px-1 text-[13px] text-[#4A4E55]">{waiting}</p> : null;
+}
+
 export function ParticipantsSidebar({
   isOpen,
   onClose,
   isHost,
   role,
   user,
-  participants,
   isMicOn,
   isCameraOn,
   onInvite,
@@ -95,21 +138,19 @@ export function ParticipantsSidebar({
 }: ParticipantsSidebarProps) {
   // Non-modal: you check who is here while running the show, so the room stays
   // usable. Invite lives in the top bar; it is repeated only in the empty state.
-  const everyone = Array.from(participants.values());
+  // Who is here and who is a producer; each row reads its own person (RemotePerson).
+  const everyone = useParticipantsSelector(selectRoster, sameRoster);
   // Descript's People tab: producers sit under "Not recorded", so everyone can see who is listening.
-  const people = everyone.filter((p) => p.role !== 'producer');
-  const producers = everyone.filter((p) => p.role === 'producer');
+  const people = everyone.filter((p) => !p.producer);
+  const producers = everyone.filter((p) => p.producer);
   const meProducer = role === 'producer';
-  const awayLine = (p: StudioParticipant): string | undefined => (away?.has(p.userId) ? `In ${away.get(p.userId)}` : undefined);
+  const awayLine = (id: string): string | undefined => (away?.has(id) ? `In ${away.get(id)}` : undefined);
   const myName = user?.name || (isHost ? 'Host' : 'You');
   // Host and producers both invite (server: controllers/inviteController.ts).
   const runs = isHost || role === 'producer';
   const myUpload = useMyUpload();
   const uploads = useFreshUploads();
-  const waiting = waitingLine(useUploadingNames(participants));
-  const menuFor = (p: StudioParticipant) => roleMenu && (p.role === 'guest' || p.role === 'producer')
-    ? <RoleMenu sessionId={roleMenu.sessionId} userId={p.userId} name={p.userName || 'Guest'} role={p.role} recording={roleMenu.isRecording} />
-    : undefined;
+  const mustAsk = guestRules && !guestRules.rules.unmute ? guestRules : undefined;
   return (
     <Sheet
       open={isOpen}
@@ -119,7 +160,7 @@ export function ParticipantsSidebar({
       header={
         <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
           <h2 id="cue-sheet-title" className="flex items-center gap-2 font-tape-display text-[18px] font-medium text-black">
-            People <span className="text-[14px] font-normal text-[#4A4E55]">{participants.size + 1}</span>
+            People <span className="text-[14px] font-normal text-[#4A4E55]">{everyone.length + 1}</span>
           </h2>
           <button type="button" onClick={onClose} aria-label="Close people" className={`grid h-8 w-8 max-sm:h-11 max-sm:w-11 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}>
             <X size={16} />
@@ -128,15 +169,15 @@ export function ParticipantsSidebar({
       }
     >
       <div className="space-y-4 p-4">
-        <HandQueue participants={participants} canRun={runs} onMuteAll={onMuteAll} onAction={onPersonAction}
+        <LiveHandQueue canRun={runs} onMuteAll={onMuteAll} onAction={onPersonAction}
           unmuteRule={guestRules ? { mustAllow: !guestRules.rules.unmute, onChange: (must) => guestRules.onChange('unmute', !must) } : undefined} />
 
-        {runs && waiting && <p role="status" data-testid="people-waiting-upload" className="px-1 text-[13px] text-[#4A4E55]">{waiting}</p>}
+        {runs && <WaitingUploads />}
         <ul aria-label="In the room" className={LIST_CARD}>
           {!meProducer && <Person you name={myName} sub={user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} upload={toReport(myUpload)} />}
-          {people.map((p) => (
-            <Person key={p.userId} name={p.userName || 'Guest'} sub={awayLine(p)} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} upload={runs ? uploads[p.userId] : undefined} cue={onCue ? () => onCue(p.userId) : undefined} menu={<>{personControls?.(p)}{menuFor(p)}</>}
-              ask={guestRules && !guestRules.rules.unmute && (p.role ?? 'guest') === 'guest' ? { asked: guestRules.mayUnmute.includes(p.userId), onAsk: () => guestRules.onAskUnmute(p.userId) } : undefined} />
+          {people.map(({ id }) => (
+            <RemotePerson key={id} userId={id} producer={false} awayLine={awayLine(id)} upload={runs ? uploads[id] : undefined} onCue={onCue} personControls={personControls} roleMenu={roleMenu}
+              askRule={mustAsk ? { asked: mustAsk.mayUnmute.includes(id), onAskUnmute: mustAsk.onAskUnmute } : undefined} />
           ))}
         </ul>
 
@@ -145,7 +186,7 @@ export function ParticipantsSidebar({
             <p className="px-1 text-[13px] font-semibold">Not recorded</p>
             <ul className={LIST_CARD}>
               {meProducer && <Person you offStage name={myName} sub="Producer · not recorded" badge="producer" micOn={false} camOn={false} />}
-              {producers.map((p) => <Person key={p.userId} offStage name={p.userName || 'Producer'} sub={awayLine(p) ?? 'Producer · not recorded'} badge="producer" micOn={p.isMicOn} camOn={false} cue={onCue ? () => onCue(p.userId) : undefined} menu={menuFor(p)} />)}
+              {producers.map(({ id }) => <RemotePerson key={id} userId={id} producer awayLine={awayLine(id)} onCue={onCue} roleMenu={roleMenu} />)}
             </ul>
           </section>
         )}

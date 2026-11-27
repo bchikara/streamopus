@@ -1,7 +1,7 @@
 'use client';
 
 import { Mic, Video, X } from 'lucide-react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { BTN_PRIMARY_SM, FOCUS, TAP } from '@/components/tape/ui';
 import { wasHiddenWithin } from '@/hooks/useCameraResume';
 
@@ -26,7 +26,8 @@ const COPY = {
 } as const;
 
 export function DeviceNotice() {
-  const { deviceNotice, retryDevice, dismissDeviceNotice } = useResilientStudio();
+  const { retryDevice, dismissDeviceNotice } = useStudioActions();
+  const { deviceNotice } = useStudioState();
   if (!deviceNotice) return null;
   const copy = COPY[deviceNotice.device];
   const Icon = deviceNotice.device === 'camera' ? Video : Mic;

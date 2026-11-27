@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioState } from '@/contexts/studioStores';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import type { VideoEffect } from '@/types/media';
 
@@ -15,7 +15,7 @@ const VisualEffectsModal = dynamic(() => import('@/components/studio/VisualEffec
  * Rendered outside the menu so closing the menu does not close it.
  */
 export function CameraEffectsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { localStream, isRecording } = useResilientStudio();
+  const { localStream, isRecording } = useStudioState();
   const { settings, updateSettings } = useMediaSettings();
   if (!open) return null;
   const camera = localStream && localStream.getVideoTracks().length > 0 ? localStream : null;

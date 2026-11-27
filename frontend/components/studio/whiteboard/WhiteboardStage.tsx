@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PenLine } from 'lucide-react';
-import { BoardView } from '@/components/stage/BoardView';
+import { BoardContext, BoardView } from '@/components/stage/BoardView';
 import { BTN_SECONDARY } from '@/components/tape/ui';
 import { pageOf, PAGE_H, PAGE_W, type BoardDoc, type BoardOp, type Item } from '@/lib/stage/whiteboardDoc';
 import { downloadPdf, downloadPng } from '@/lib/stage/whiteboardRender';
 import { logger } from '@/lib/logger';
 import { TEXT_SIZE, useBoardPointer, type BoardTool, type TextEdit } from './useBoardPointer';
 import { TOOL_KEYS, WhiteboardToolbar } from './WhiteboardToolbar';
-import { newCid, type Whiteboard } from './useWhiteboard';
+import { newCid, useBoardSnap, useWhiteboard, type BoardHandle, type BoardStore, type Whiteboard } from './useWhiteboard';
 
 /**
  * The shared whiteboard over the stage while the host has it open (Zoom
@@ -79,9 +79,21 @@ function exportBoard(doc: BoardDoc, what: 'png' | 'pdf', title: string): void {
   void job.catch((error: unknown) => logger.warn('Whiteboard download failed', error));
 }
 
-interface Props { board: Whiteboard; colors: string[]; title: string }
+interface Props { handle: BoardHandle; colors: string[]; title: string }
 
-export function WhiteboardStage({ board, colors, title }: Props) {
+/** The board's doc for BoardView inside the program's scenes. Only this provider and its readers re-render per stroke. */
+export function BoardDocProvider({ store, children }: { store: BoardStore; children: ReactNode }) {
+  const { doc } = useBoardSnap(store);
+  return <BoardContext.Provider value={doc}>{children}</BoardContext.Provider>;
+}
+
+/** Reads the board store itself (useWhiteboard), so a stroke re-renders this and not the studio around it. */
+export const WhiteboardStage = memo(function WhiteboardStage({ handle, colors, title }: Props) {
+  const board = useWhiteboard(handle);
+  return <BoardOnStage board={board} colors={colors} title={title} />;
+});
+
+function BoardOnStage({ board, colors, title }: { board: Whiteboard; colors: string[]; title: string }) {
   const { doc } = board;
   const [hidden, setHidden] = useState(false);
   const [tool, setTool] = useState<BoardTool>('pen');

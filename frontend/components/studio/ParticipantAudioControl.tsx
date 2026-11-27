@@ -1,8 +1,8 @@
 'use client';
 
 import { logger } from '@/lib/logger';
-import { useEffect, useRef } from 'react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { memo, useEffect, useRef } from 'react';
+import { useAudioSetting, useParticipant, useParticipantIds } from '@/contexts/studioStores';
 import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
 
 interface ParticipantAudioControlProps {
@@ -45,12 +45,12 @@ function registerForUnlock(el: HTMLAudioElement): () => void {
   };
 }
 
-export default function ParticipantAudioControl({ sourceId, userId, stream, isMicOn = true }: ParticipantAudioControlProps) {
-  const { globalAudioSettings } = useResilientStudio();
+/** One source's audio element. Reads only its own volume setting (useAudioSetting), so another person's change skips it. */
+function ParticipantAudioControl({ sourceId, userId, stream, isMicOn = true }: ParticipantAudioControlProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const identifier = sourceId || (userId ? `${userId}-camera` : '');
-  const settings = globalAudioSettings.get(identifier) || { volume: 100, muted: false };
+  const settings = useAudioSetting(identifier);
 
   useEffect(() => {
     const audioElement = audioRef.current;
@@ -123,3 +123,28 @@ export default function ParticipantAudioControl({ sourceId, userId, stream, isMi
     />
   );
 }
+
+const MemoAudio = memo(ParticipantAudioControl);
+export default MemoAudio;
+
+/** One person's voice, and their shared screen's sound while they share. Re-renders only when this person changes. */
+const PersonAudio = memo(function PersonAudio({ userId }: { userId: string }) {
+  const p = useParticipant(userId);
+  if (!p) return null;
+  return (
+    <>
+      <MemoAudio sourceId={`${p.userId}-camera`} stream={p.stream} isMicOn={p.isMicOn} />
+      {p.isScreenSharing && p.screenStream && <MemoAudio sourceId={`${p.userId}-screen`} stream={p.screenStream} />}
+    </>
+  );
+});
+
+/**
+ * Everyone's voice and shared-screen sound, which the tiles do not play
+ * themselves. Reads the participant list only (a join or leave); each person's
+ * element reads that person, so one guest's mute touches one audio element.
+ */
+export const ParticipantAudioControls = memo(function ParticipantAudioControls() {
+  const ids = useParticipantIds();
+  return <>{ids.map((id) => <PersonAudio key={id} userId={id} />)}</>;
+});

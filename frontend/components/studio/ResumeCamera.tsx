@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Video } from 'lucide-react';
 import { useCameraResume, useHiddenClock } from '@/hooks/useCameraResume';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions } from '@/contexts/studioStores';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { FOCUS } from '@/components/tape/ui';
 import { logger } from '@/lib/logger';
@@ -41,7 +41,7 @@ export function StudioPhoneCare({ stream, cameraOn }: { stream: MediaStream | nu
   useScreenWakeLock(true);
   useHiddenClock();
   const { stalled, clear } = useCameraResume(stream, cameraOn);
-  const { switchDevice, retryDevice } = useResilientStudio();
+  const { switchDevice, retryDevice } = useStudioActions();
   const { settings } = useMediaSettings();
   const resume = async () => {
     const id = stream?.getVideoTracks()[0]?.getSettings().deviceId || settings.selectedCamera;
