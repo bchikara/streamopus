@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Users, X } from 'lucide-react';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useSession, type Session } from '@/contexts/SessionContext';
 import { useLibrary } from '../library/data';
@@ -22,6 +24,27 @@ const LENGTHS = [30, 45, 60, 90, 120, 180];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Audience registration in the booking itself (Zoom Webinar and Livestorm ask
+ * "Registration required" on the schedule form): a new booking can go straight
+ * to its registration page once saved; a saved one links to it.
+ */
+function RegistrationOption({ editingId, on, setOn }: { editingId?: string; on: boolean; setOn: (v: boolean) => void }) {
+  if (editingId) {
+    return (
+      <Link href={`/dashboard/schedule/${editingId}/registration`} className={`inline-flex items-center gap-1.5 rounded text-[14px] font-medium underline underline-offset-2 hover:text-black ${FOCUS}`}>
+        <Users size={15} aria-hidden /> Audience registration
+      </Link>
+    );
+  }
+  return (
+    <label className="flex items-start gap-2.5 text-[14px]">
+      <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} className={`mt-0.5 h-5 w-5 shrink-0 accent-black ${FOCUS}`} />
+      <span><span className="font-medium">Audience registration</span><span className="block text-[#4A4E55]">After booking, open its sign-up page for viewers: questions, reminders, who came.</span></span>
+    </label>
+  );
+}
 
 async function emailInvites(sessionId: string, emails: string[]) {
   const token = localStorage.getItem('token');
@@ -68,6 +91,8 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
   const [note, setNote] = useState(editing?.description ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [register, setRegister] = useState(false);
+  const router = useRouter();
   const nameRef = useRef<HTMLInputElement>(null);
 
   const panel = useFocusScope<HTMLFormElement>(true, onClose);
@@ -109,6 +134,7 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
       const fresh = all.map((e) => e.toLowerCase()).filter((e) => !editing?.invitees?.some((i) => i.email.toLowerCase() === e && i.invitedAt));
       if (fresh.length) await emailInvites(id, fresh).catch(() => undefined);
       await refetchSessions();
+      if (register && !editing && kind === 'show') { router.push(`/dashboard/schedule/${id}/registration`); return; }
       onBooked(id);
     } catch (err) {
       setError(err instanceof Error && err.message !== 'Request failed' ? err.message : 'Could not save the booking. Check your connection and try again.');
@@ -195,6 +221,8 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
             <input id="b-guests" type="email" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ',') && draft.trim()) { e.preventDefault(); addGuest(draft); } }} onBlur={() => { if (draft.trim()) addGuest(draft); }} placeholder="sam@example.com" aria-describedby={errAt === 'guests' ? 'b-error b-guests-help' : 'b-guests-help'} aria-invalid={errAt === 'guests' || undefined} className={FIELD} />
             <p id="b-guests-help" className="mt-1.5 text-[14px] text-[#4A4E55]">We email each guest the link and a calendar invite when you book, then remind them a day and an hour before.</p>
           </div>
+
+          {kind === 'show' && <RegistrationOption editingId={editing?.id} on={register} setOn={setRegister} />}
 
           <div>
             <label htmlFor="b-note" className={label}>Note for guests <span className="font-normal text-[#6B6F76]">(optional)</span></label>

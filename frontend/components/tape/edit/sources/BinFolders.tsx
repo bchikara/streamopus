@@ -72,7 +72,7 @@ export function FolderRow({ folder, count, onOpen, onRename, onDelete, onDropIte
           <p>Delete the folder {folder.name}? {count > 0 ? `Its ${countText(count).toLowerCase()} move back to the top level; nothing is deleted.` : 'It is empty.'}</p>
           <div className="flex gap-1.5">
             <button type="button" data-testid="bin-folder-delete-yes" onClick={() => { setAsking(false); onDelete(); }} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>Delete folder</button>
-            <button type="button" onClick={() => setAsking(false)} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>Keep it</button>
+            <button type="button" onClick={() => setAsking(false)} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>Keep</button>
           </div>
         </div>
       )}

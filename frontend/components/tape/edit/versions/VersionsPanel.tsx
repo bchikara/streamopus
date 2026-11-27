@@ -96,7 +96,7 @@ function Opened({ editor, v, onChanged, onCompare }: { editor: Editor; v: Versio
           <p className="text-[13px]">Delete this version? It cannot be brought back.</p>
           <div className="flex gap-1.5">
             <button type="button" data-testid="edit-version-delete-yes" onClick={() => void remove()} className={`${SMALL} !border-[#C42A14] !text-[#C42A14]`}>Delete</button>
-            <button type="button" onClick={() => setMode('')} className={SMALL} autoFocus>Keep it</button>
+            <button type="button" onClick={() => setMode('')} className={SMALL} autoFocus>Keep</button>
           </div>
         </div>
       ) : (

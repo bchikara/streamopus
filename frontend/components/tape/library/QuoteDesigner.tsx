@@ -78,10 +78,10 @@ export function QuoteDesigner({ start, defaults, photos, cardId, onSaved, onCanc
           {preview.image && preview.drawing && <span className="absolute right-3 top-3 rounded-full bg-white px-2.5 py-0.5 text-[12px] text-[#4A4E55] ring-1 ring-[#E3E5E8]">Updating</span>}
         </div>
         <p className="text-[13px] text-[#6B6F76]" role="status">{preview.failed && preview.image ? preview.failed : `${size.width} x ${size.height} PNG. You can also make a short video of the line once it is saved.`}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => { void save(); }} disabled={saving.busy || !draft.text.trim()} className={BTN_PRIMARY_SM} data-testid="quote-save">{saving.busy ? 'Saving…' : cardId ? 'Save changes' : 'Save card'}</button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {saving.note && <span className="mr-auto text-[13px] text-[#C42A14]" role="alert">{saving.note}</span>}
           <button type="button" onClick={onCancel} className={BTN_SECONDARY}>Cancel</button>
-          {saving.note && <span className="text-[13px] text-[#C42A14]" role="alert">{saving.note}</span>}
+          <button type="button" onClick={() => { void save(); }} disabled={saving.busy || !draft.text.trim()} className={BTN_PRIMARY_SM} data-testid="quote-save">{saving.busy ? 'Saving…' : cardId ? 'Save changes' : 'Save card'}</button>
         </div>
       </div>
     </div>

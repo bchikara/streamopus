@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { ASPECTS, ASPECT_LABEL, LAYOUTS, LAYOUT_LABEL, type Design, type ThumbInfo } from '@/lib/thumbnails/design';
 import { CARD_PICK, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { NotSetUp } from '../states/NotSetUp';
 
 /**
  * The cover's controls, in the order people make one (Canva's thumbnail flow:
@@ -63,7 +64,7 @@ function TitleSection({ info, design, onChange }: Props) {
         </div>
       )}
       {!info.ai.available && info.ai.ideas.length === 0 && (
-        <p data-testid="thumb-ai-unavailable" className="mt-2 text-[13px] text-[#4A4E55]">AI title ideas are not set up on this server yet. Type your own, or start from the name.</p>
+        <NotSetUp testId="thumb-ai-unavailable" className="mt-2 text-[13px] text-[#4A4E55]" what="AI title ideas" plural fallback="Type your own, or start from the name." />
       )}
       <div className="mt-2"><Toggle label="Capitals" on={design.caps} onFlip={() => onChange({ caps: !design.caps })} /></div>
     </Section>

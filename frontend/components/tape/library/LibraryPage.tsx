@@ -21,6 +21,7 @@ import { EditsView } from './EditsView';
 import { AssetsView } from './assets/AssetsView';
 import { PodcastsView } from '../podcasts/PodcastsView';
 import { MeetingsView } from './meetings/MeetingsView';
+import { useMeetings } from './meetings/data';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 
@@ -109,8 +110,9 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
   return index;
 }
 
-// One Library, five views of the work: sessions, every edit (tab=edits), the asset library (tab=assets),
-// hosted podcasts (tab=podcasts) and meeting transcripts (tab=meetings, no audio or video kept).
+// One Library: your material first (sessions, every edit with tab=edits, the asset library with tab=assets,
+// meeting transcripts with tab=meetings, shown only once the account has a meeting), then, past a divider,
+// where it gets published (hosted podcasts, tab=podcasts). docs/UX_IMPROVEMENT_BACKLOG.md U3.
 type LibraryTab = 'sessions' | 'edits' | 'assets' | 'podcasts' | 'meetings';
 const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', podcasts: 'Podcasts', meetings: 'Meetings' };
 
@@ -140,6 +142,11 @@ export function LibraryPage() {
   const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'podcasts' || asked === 'meetings' ? asked : 'sessions';
   const pickTab = (t: LibraryTab) => router.replace(t === 'sessions' ? pathname : `${pathname}?tab=${t}`, { scroll: false });
   const selected = useListKeys(items, searchRef, tab === 'sessions');
+  const meetings = useMeetings();
+  const material: LibraryTab[] = (meetings.data?.length ?? 0) > 0 || tab === 'meetings' ? ['sessions', 'edits', 'assets', 'meetings'] : ['sessions', 'edits', 'assets'];
+  const tabButton = (t: LibraryTab) => (
+    <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={`shrink-0 ${SEGMENT}`}>{TAB_LABEL[t]}</button>
+  );
 
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
@@ -155,13 +162,14 @@ export function LibraryPage() {
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Pictures, logos, videos and sounds to reuse anywhere.</p>
               : tab === 'edits'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
-              : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Your podcast feeds and their episodes.</p>
+              : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Publishing: your podcast feeds and their episodes.</p>
               : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
           <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`max-w-full shrink-0 overflow-x-auto ${SEGMENTED}`}>
-            {(['sessions', 'edits', 'assets', 'podcasts', 'meetings'] as const).map((t) => (
-              <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={`shrink-0 ${SEGMENT}`}>{TAB_LABEL[t]}</button>
-            ))}
+            {material.map(tabButton)}
+            {/* Podcasts is where work is published, not more material: last, past a divider. */}
+            <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-[#C9CDD2]" />
+            {tabButton('podcasts')}
           </div>
           {tab === 'sessions' && <div className="flex w-full items-center gap-2 sm:w-auto">
             <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">

@@ -1,15 +1,20 @@
 import { test, expect } from './support/test';
 import { E2E, hostEntersStudio, mongo, resetSession, signIn } from './support/helpers';
+import { openMorePanel } from './support/studioPanels';
 
 test.beforeEach(() => resetSession());
 
 test('studio panels open beside the stage', async ({ page }) => {
   await hostEntersStudio(page);
-  for (const [tab, marker] of [['People', /People/], ['Chat', /Can you hear me\?/], ['Sounds', /Add your own sound/]] as const) {
+  for (const [tab, marker] of [['People', /People/], ['Chat', /Can you hear me\?/]] as const) {
     await page.getByRole('tab', { name: tab }).click();
     await expect(page.getByText(marker).first()).toBeVisible();
     await page.getByRole('tab', { name: tab }).click();
   }
+  // Sounds sits behind the rail's More tab.
+  await openMorePanel(page, 'Sounds');
+  await expect(page.getByText(/Add your own sound/).first()).toBeVisible();
+  await openMorePanel(page, 'Sounds');
   // No stream planned: Scenes waits in More (lib/studio/sceneVisibility.ts), then joins the tabs.
   await page.getByRole('button', { name: 'More', exact: true }).first().click();
   await page.getByRole('menuitem', { name: 'Plan the stream' }).click();

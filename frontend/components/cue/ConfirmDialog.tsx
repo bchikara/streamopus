@@ -33,6 +33,9 @@ interface ConfirmOptions {
   tone?: 'danger' | 'neutral';
 }
 
+/** The safe answer: "Keep" when the choice is a delete or remove (the word every inline delete confirm uses), else "Cancel". */
+const cancelWord = (confirmLabel?: string) => (/^(Delete|Remove)\b/.test(confirmLabel ?? '') ? 'Keep' : 'Cancel');
+
 export function useConfirm() {
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolveRef = useRef<((ok: boolean) => void) | null>(null);
@@ -65,7 +68,7 @@ export function useConfirm() {
             onClick={() => settle(false)}
             className={BTN_SECONDARY}
           >
-            {options?.cancelLabel ?? 'Cancel'}
+            {options?.cancelLabel ?? cancelWord(options?.confirmLabel)}
           </button>
           <button
             onClick={() => settle(true)}

@@ -108,7 +108,7 @@ export function StreamHealthPanel({ isOpen, onClose, state, guests }: {
   const several = new Set(dests.map((d) => d.format)).size > 1;
   const { line, rows } = guestSummary(guests);
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" width="w-[380px]" docked title="Health">
+    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Stream health">
       <div className="space-y-4 bg-[#F6F7F8] p-3 pb-6">
         <p role="status" className={`flex items-start gap-2 px-1 text-[15px] font-medium ${TONE_TEXT[status.tone]}`}><Dot tone={status.tone} /> {status.text}</p>
         {dests.length > 0 && (

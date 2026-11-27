@@ -58,7 +58,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
   const screen = programScreen(onStage);
   const hint = 'text-[12px] leading-relaxed text-[#4A4E55]';
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" width="sm:w-[380px]" docked title="Scenes">
+    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Scenes">
       <div className="space-y-4 p-4">
         <div className="space-y-2">
           <div className="flex items-center justify-between">

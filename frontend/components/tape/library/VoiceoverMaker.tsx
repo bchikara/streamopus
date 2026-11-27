@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, Plus, Sparkles } from 'lucide-react';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { MAX_SPEECH_CHARS as MAX, speak, useVoices } from './voicesData';
+import { NotSetUp } from '../states/NotSetUp';
 
 /**
  * A voiceover from typed text (ElevenLabs' and Descript's "type, pick a voice,
@@ -24,7 +25,7 @@ export function VoiceoverMaker({ onReady, disabled }: { onReady: (file: File) =>
   useEffect(() => () => { if (made) URL.revokeObjectURL(made.url); }, [made]);
 
   if (!available || state.off) {
-    return <p data-testid="voiceover-unavailable" className="rounded-[16px] bg-[#F6F7F8] p-4 text-[14px] text-[#4A4E55]">AI voices are not set up on this server, so Cue can’t make voiceovers here yet.</p>;
+    return <NotSetUp testId="voiceover-unavailable" className="rounded-[16px] bg-[#F6F7F8] p-4 text-[14px] text-[#4A4E55]" what="AI voices" plural fallback="Record the voiceover yourself in the editor." />;
   }
 
   const make = async () => {

@@ -65,7 +65,7 @@ function DeleteControl({ asset, usages, state, onGone }: { asset: Asset; usages:
           className={BTN_DANGER_SM}>
           {inUse > 0 ? 'Remove anyway' : 'Delete'}
         </button>
-        <button type="button" onClick={() => { setStep('idle'); setError(null); }} className={`underline ${FOCUS}`}>Keep it</button>
+        <button type="button" onClick={() => { setStep('idle'); setError(null); }} className={`underline ${FOCUS}`}>Keep</button>
       </div>
     </div>
   );

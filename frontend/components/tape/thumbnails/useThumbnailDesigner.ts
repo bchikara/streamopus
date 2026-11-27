@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadCandidates, loadInfo, renderPreview, type Preview } from '@/lib/thumbnails/api';
 import { startDesign, type Design, type ThumbInfo, type ThumbKind } from '@/lib/thumbnails/design';
 import type { PicksState } from './FramePicker';
+import { failureOfStatus, type LoadError } from '@/lib/net/loadError';
 
 /**
  * The designer's state: what it is for, the six picks, the design and its
@@ -12,7 +13,7 @@ import type { PicksState } from './FramePicker';
  * request so the picture never jumps back.
  */
 
-export type InfoState = { status: 'loading' } | { status: 'ready'; info: ThumbInfo } | { status: 'missing' } | { status: 'failed'; message: string };
+export type InfoState = { status: 'loading' } | { status: 'ready'; info: ThumbInfo } | { status: 'missing' } | { status: 'failed'; error: LoadError };
 export type PreviewState = { status: 'idle' | 'drawing' } | { status: 'ready'; preview: Preview } | { status: 'failed'; message: string };
 
 const PREVIEW_DELAY_MS = 350;
@@ -66,7 +67,7 @@ export function useThumbnailDesigner(kind: ThumbKind, id: string) {
     void loadInfo(kind, id).then((r) => {
       if (!live) return;
       if (r.ok) setInfoState({ status: 'ready', info: r.value });
-      else setInfoState(r.status === 404 || r.status === 400 ? { status: 'missing' } : { status: 'failed', message: r.message });
+      else setInfoState(r.status === 404 || r.status === 400 ? { status: 'missing' } : { status: 'failed', error: failureOfStatus(r.status, r.message) });
     });
     return () => { live = false; };
   }, [kind, id, attempt]);

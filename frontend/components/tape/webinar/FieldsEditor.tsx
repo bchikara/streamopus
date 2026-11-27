@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { BTN_SECONDARY, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_SECONDARY, INPUT, LIST_CARD, SEGMENT, SEGMENTED, ICON_BTN } from '../ui';
 import type { FieldType, WebinarField } from './api';
 
 /**
@@ -32,7 +32,7 @@ function FieldRow({ f, onChange, onRemove }: { f: WebinarField; onChange: (f: We
           <span className="sr-only">Question</span>
           <input value={f.label} maxLength={120} placeholder="Question, for example Company" onChange={(e) => onChange({ ...f, label: e.target.value })} className={INPUT} />
         </label>
-        <button type="button" onClick={onRemove} aria-label={`Remove ${f.label || 'question'}`} className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Trash2 size={15} /></button>
+        <button type="button" onClick={onRemove} aria-label={`Remove ${f.label || 'question'}`} className={ICON_BTN}><Trash2 size={15} /></button>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <div role="radiogroup" aria-label="Answer type" className={SEGMENTED}>

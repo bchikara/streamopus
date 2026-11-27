@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, Link2, RefreshCw } from 'lucide-react';
-import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED, ICON_BTN } from '../ui';
 import { getOverlayLink, makeOverlayLink, maskedUrl, overlayUrl, turnOffOverlayLink, type OverlayLink, type OverlayResult } from './overlayApi';
 
 /**
@@ -45,7 +45,7 @@ function CopyField({ url }: { url: string }) {
   return (
     <div className="flex items-center gap-2">
       <code data-testid="overlay-url" data-url={url} className="min-w-0 flex-1 truncate rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[13px] text-black">{shown ? url : maskedUrl(url)}</code>
-      <button type="button" onClick={() => setShown((s) => !s)} aria-label={shown ? 'Hide link' : 'Show link'} title={shown ? 'Hide link' : 'Show link'} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}>{shown ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+      <button type="button" onClick={() => setShown((s) => !s)} aria-label={shown ? 'Hide link' : 'Show link'} title={shown ? 'Hide link' : 'Show link'} className={ICON_BTN}>{shown ? <EyeOff size={16} /> : <Eye size={16} />}</button>
       <button type="button" onClick={() => void copy()} className={BTN_PRIMARY_SM} aria-live="polite">{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy link'}</button>
     </div>
   );
