@@ -93,7 +93,7 @@ async function seed(page: Page): Promise<string> {
 }
 
 const fetchBytes = (url: string): Buffer => execFileSync('curl', ['-sS', '-L', url], { maxBuffer: 64 * 1024 * 1024 });
-const crop = (file: string, box: string, sec?: number): Buffer => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(sec !== undefined ? ['-ss', String(sec)] : []), '-i', file, '-frames:v', '1', '-vf', `crop=${box}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 32 * 1024 * 1024 });
+const crop = (file: string, box: string, sec?: number): Buffer => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(sec !== undefined ? ['-ss', String(sec)] : []), '-i', file, '-frames:v', '1', '-vf', `crop=${box.replace(/^(\d+)x(\d+)/, '$1:$2')}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 32 * 1024 * 1024 });
 const bright = (raw: Buffer) => { let n = 0; for (let i = 0; i < raw.length; i += 3) if (raw[i] > 200 && raw[i + 1] > 200 && raw[i + 2] > 200) n++; return n; };
 
 test('quote card from a suggested line, designed, saved, downloaded, with a video', async ({ page }) => {
