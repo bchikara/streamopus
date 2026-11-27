@@ -16,6 +16,8 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   'clip-render': { feature: 'clip-render', label: 'Clip render (clips and audiograms)', maxWaitMin: 15, maxFailed15m: 3 },
   'quote-video': { feature: 'quote-video', label: 'Quote card videos', maxWaitMin: 15, maxFailed15m: 3 },
   podcast: { feature: 'podcast-publish', label: 'Podcast episode publish', maxWaitMin: 15, maxFailed15m: 2 },
+  // Scheduled posts wait on purpose; jobs are delayed until publishAt, so only ready ones count as waiting.
+  'social-publish': { feature: 'social-publish', label: 'Publishing to YouTube and TikTok', maxWaitMin: 15, maxFailed15m: 3 },
   'backup-copy': { feature: 'backup-copy', label: 'Server backup copy of each person', maxWaitMin: 15, maxFailed15m: 2 },
   'media-prepare': { feature: 'media-prepare', label: 'Media prepare (added files)', maxWaitMin: 10, maxFailed15m: 3 },
   'clip-detection': { feature: 'clip-detection', label: 'Clip detection', maxWaitMin: 30, maxFailed15m: 3 },

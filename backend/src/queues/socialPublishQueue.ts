@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import { SocialPost } from '../models/SocialPost';
 import { runPost } from '../services/social/runPost';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * Publishing to YouTube and TikTok (services/social/runPost.ts). Each job is
@@ -33,10 +34,12 @@ export async function dropPostJob(postId: string, jobSeq: number): Promise<void>
   if (job && !(await job.isActive().catch(() => false))) await job.remove().catch(() => undefined);
 }
 
-socialPublishQueue.process(2, async (job) => {
+const watch = monitorQueue(socialPublishQueue);
+
+socialPublishQueue.process(2, watch(async (job) => {
   const next = await runPost(job.data.postId);
   if (next !== null) await enqueuePost(job.data.postId, next);
-});
+}));
 
 socialPublishQueue.on('failed', (job, err) => {
   logger.error('Social publish job failed', { postId: job?.data?.postId, error: err.message });

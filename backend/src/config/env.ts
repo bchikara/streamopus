@@ -292,7 +292,8 @@ export const env: Env = {
   EMAIL_FROM: optional('EMAIL_FROM', ''),
   EMAIL_MODE: emailMode(),
   // backend/.outbox, wherever the server is started from.
-  EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || path.join(__dirname, '..', '..', '.outbox')),
+  // backend/.outbox; __dirname is missing when a check bundles this file as an ES module, which runs from backend/.
+  EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || (typeof __dirname === 'string' ? path.join(__dirname, '..', '..', '.outbox') : '.outbox')),
   EMAIL_SMTP_HOST: optional('EMAIL_SMTP_HOST', ''),
   EMAIL_SMTP_PORT: num('EMAIL_SMTP_PORT', 587),
   EMAIL_MESSAGE_ID_DOMAIN: optional('EMAIL_MESSAGE_ID_DOMAIN', ''),
