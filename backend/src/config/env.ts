@@ -127,6 +127,13 @@ interface Env {
   TIKTOK_CLIENT_SECRET: string;
   /** The TikTok app passed the Content Posting audit: direct posts may be public. Off: drafts to the inbox or only-me posts. */
   TIKTOK_AUDITED: boolean;
+  /** Publishing to Instagram and Facebook Pages: the Meta app (Facebook Login for Business). Empty keeps both "not set up". */
+  META_APP_ID: string;
+  META_APP_SECRET: string;
+  /** Facebook Login for Business configuration id (permissions picked in the app dashboard). Empty: scopes are sent instead. */
+  META_CONFIG_ID: string;
+  /** The Meta app passed App Review for the publishing permissions: anyone may connect. Off: only people with a role on the app. */
+  META_APP_REVIEWED: boolean;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -313,6 +320,10 @@ export const env: Env = {
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
+  META_APP_ID: optional('META_APP_ID', ''),
+  META_APP_SECRET: optional('META_APP_SECRET', ''),
+  META_CONFIG_ID: optional('META_CONFIG_ID', ''),
+  META_APP_REVIEWED: bool('META_APP_REVIEWED', false),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

@@ -1,14 +1,19 @@
 /**
- * Shared shapes for publishing to YouTube and TikTok (services/social/).
+ * Shared shapes for publishing to YouTube, TikTok, Instagram and Facebook
+ * Pages (services/social/). Instagram and Facebook share one Meta app.
  * Every call to a platform goes through an injected `Http` (fetch in the
  * server, a stub in the checks), so nothing here needs the network to test.
  */
 
-export type SocialPlatform = 'youtube' | 'tiktok';
-export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok'];
-export const isSocialPlatform = (v: unknown): v is SocialPlatform => v === 'youtube' || v === 'tiktok';
+export type SocialPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook';
+export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'instagram', 'facebook'];
+export const isSocialPlatform = (v: unknown): v is SocialPlatform => (SOCIAL_PLATFORMS as readonly unknown[]).includes(v);
 
-export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
+/** Instagram and Facebook Pages: one Meta app, one Facebook Login, Graph API calls. */
+export type MetaPlatform = 'instagram' | 'facebook';
+export const isMetaPlatform = (p: SocialPlatform): p is MetaPlatform => p === 'instagram' || p === 'facebook';
+
+export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' };
 
 export type Http = (url: string, init?: RequestInit) => Promise<Response>;
 

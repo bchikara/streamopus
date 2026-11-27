@@ -8,8 +8,9 @@ import { can } from '../../utils/workspaceRoles';
 import { accountForPublish } from './accounts';
 import { isSetUp, notSetUpMessage, socialConfig } from './config';
 import { checkSchedule, checkTiktok, checkYoutube, youtubePublishAt } from './postRules';
+import { checkFacebook, checkInstagram } from './metaRules';
 import { resolveSource, type PublishSource } from './sources';
-import { PLATFORM_NAME } from './types';
+import { PLATFORM_NAME, type SocialPlatform } from './types';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -25,7 +26,7 @@ export class PostError extends Error {
 
 export interface PostView {
   id: string;
-  platform: 'youtube' | 'tiktok';
+  platform: SocialPlatform;
   accountId: string;
   accountName: string;
   source: { kind: 'export' | 'clip'; id: string; name: string };
@@ -42,18 +43,38 @@ export interface PostView {
   mine: boolean;
 }
 
+function privacyOf(p: ISocialPost): string {
+  if (p.platform === 'youtube') return p.youtube?.privacy ?? 'private';
+  if (p.platform === 'tiktok') return p.tiktok?.mode === 'inbox' ? 'draft' : p.tiktok?.privacy ?? '';
+  return 'public';
+}
+
+function titleOf(p: ISocialPost): string {
+  if (p.platform === 'youtube') return p.youtube?.title ?? p.source.name;
+  const text = p.platform === 'tiktok' ? p.tiktok?.caption : p.platform === 'instagram' ? p.instagram?.caption : p.facebook?.title || p.facebook?.description;
+  return (text || p.source.name).slice(0, 120);
+}
+
 export function postView(p: ISocialPost, userId: string): PostView {
-  const privacy = p.platform === 'youtube' ? p.youtube?.privacy ?? 'private' : p.tiktok?.mode === 'inbox' ? 'draft' : p.tiktok?.privacy ?? '';
+  const privacy = privacyOf(p);
   return {
     id: String(p._id), platform: p.platform, accountId: String(p.accountId), accountName: p.accountName,
     source: { kind: p.source.kind, id: String(p.source.id), name: p.source.name },
-    title: p.platform === 'youtube' ? p.youtube?.title ?? p.source.name : (p.tiktok?.caption || p.source.name).slice(0, 120),
+    title: titleOf(p),
     scheduledAt: p.scheduledAt ? p.scheduledAt.toISOString() : null, status: p.status, progress: p.progress, error: p.error, notes: p.notes ?? [],
     url: p.url, privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
   };
 }
 
-interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown }
+interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown; instagram?: unknown; facebook?: unknown }
+
+/** Instagram and Facebook fields, checked against the file (shape, length, size). */
+function metaFields(platform: 'instagram' | 'facebook', t: Target, src: PublishSource): { fields: Record<string, unknown>; notes: string[] } {
+  const media = { aspect: src.aspect, durationSec: src.durationSec, size: src.size };
+  const c = platform === 'instagram' ? checkInstagram(t.instagram, media) : checkFacebook(t.facebook, media);
+  if (!c.ok) throw new PostError(400, c.errors.join(' '));
+  return { fields: { [platform]: c.value }, notes: c.notes };
+}
 
 async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, at: Date | null): Promise<{ doc: Record<string, unknown>; notes: string[] }> {
   const acc = await accountForPublish(userId, t.accountId);
@@ -67,6 +88,10 @@ async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target
     const c = checkYoutube(t.youtube, cfg.youtube.audited);
     if (!c.ok) throw new PostError(400, c.errors.join(' '));
     return { doc: { ...base, youtube: { ...c.value, publishAt: youtubePublishAt(c.value, cfg.youtube.audited, at) }, notes: c.notes }, notes: c.notes };
+  }
+  if (acc.platform === 'instagram' || acc.platform === 'facebook') {
+    const m = metaFields(acc.platform, t, src);
+    return { doc: { ...base, ...m.fields, notes: m.notes }, notes: m.notes };
   }
   const c = checkTiktok(t.tiktok, cfg.tiktok.audited);
   if (!c.ok) throw new PostError(400, c.errors.join(' '));

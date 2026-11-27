@@ -5,16 +5,18 @@ import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
-import { createPosts, getCompose, PLATFORM_NAME, type Account, type ComposeDraft, type ComposeSource, type SourceRef, type Target, type TiktokInput, type YoutubeInput } from '@/lib/social/socialApi';
+import { createPosts, getCompose, PLATFORM_NAME, SOCIAL_PLATFORMS, type Account, type ComposeDraft, type ComposeSource, type FacebookInput, type InstagramInput, type MetaLimits, type SourceRef, type Target, type TiktokInput, type YoutubeInput } from '@/lib/social/socialApi';
 import { usePosts, usePublishing } from '@/lib/social/usePublishing';
 import { TiktokFields, tiktokStart, YoutubeFields, youtubeStart } from './ComposerFields';
+import { FacebookFields, facebookFileProblem, facebookStart, InstagramFields, instagramFileProblem, instagramStart, META_DEFAULTS } from './MetaFields';
 import { PlatformMark } from './PlatformMark';
 import { PostRow } from './PostRow';
 
 /**
  * Publish an export or clip: Buffer's and Later's composer (pick accounts at
  * the top, each platform's own fields below, one schedule for all) with
- * YouTube Studio's required details, and Descript's publish panel after
+ * YouTube Studio's required details (Instagram's and Meta Business Suite's
+ * own fields in MetaFields.tsx), and Descript's publish panel after
  * sending: the dialog turns into the live status of each post (uploading,
  * processing, published with a link, or the reason it failed), which also
  * stays in Library > Posts. Nothing is sent until Publish is pressed.
@@ -79,6 +81,13 @@ function useComposeData({ kind, id, aspect }: SourceRef, open: boolean) {
   return { data, error };
 }
 
+/** What must change before Publish: YouTube's made-for-kids answer, or a file Instagram/Facebook would refuse. */
+function firstProblem(targets: Target[], source: ComposeSource | null, limits: MetaLimits): string {
+  if (targets.some((t) => t.youtube && t.youtube.madeForKids === null)) return 'Say whether the video is made for kids. YouTube requires it.';
+  if (!source) return '';
+  return targets.map((t) => (t.instagram ? instagramFileProblem(source, limits) : t.facebook ? facebookFileProblem(t.facebook.format, source, limits) : '')).find(Boolean) ?? '';
+}
+
 export function PublishComposer({ source, open, onClose }: { source: SourceRef; open: boolean; onClose: () => void }) {
   const pub = usePublishing();
   const { data, error } = useComposeData(source, open);
@@ -86,6 +95,8 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
   const [picked, setPicked] = useState<string[]>([]);
   const [yt, setYt] = useState<Record<string, YoutubeInput>>({});
   const [tt, setTt] = useState<Record<string, TiktokInput>>({});
+  const [ig, setIg] = useState<Record<string, InstagramInput>>({});
+  const [fb, setFb] = useState<Record<string, FacebookInput>>({});
   const [when, setWhen] = useState<When>('now');
   const [at, setAt] = useState(inAnHour);
   const [busy, setBusy] = useState(false);
@@ -99,12 +110,16 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
     const d = data.draft;
     if (a.platform === 'youtube' && !yt[id]) setYt((m) => ({ ...m, [id]: youtubeStart(d.youtube.title, d.youtube.description, d.youtube.tags, data.source.hasThumbnail, data.source.chapters) }));
     if (a.platform === 'tiktok' && !tt[id]) setTt((m) => ({ ...m, [id]: tiktokStart(d.tiktok.caption, pub.platforms?.tiktok.audited ?? false) }));
+    if (a.platform === 'instagram' && !ig[id]) setIg((m) => ({ ...m, [id]: instagramStart(d) }));
+    if (a.platform === 'facebook' && !fb[id]) setFb((m) => ({ ...m, [id]: facebookStart(d) }));
   };
 
   const send = async () => {
-    const targets: Target[] = picked.map((id) => ({ accountId: id, ...(yt[id] ? { youtube: yt[id] } : {}), ...(tt[id] ? { tiktok: tt[id] } : {}) }));
-    const kids = targets.find((t) => t.youtube && t.youtube.madeForKids === null);
-    if (kids) { setProblem('Say whether the video is made for kids. YouTube requires it.'); return; }
+    const targets: Target[] = picked.map((id) => ({
+      accountId: id, ...(yt[id] ? { youtube: yt[id] } : {}), ...(tt[id] ? { tiktok: tt[id] } : {}), ...(ig[id] ? { instagram: ig[id] } : {}), ...(fb[id] ? { facebook: fb[id] } : {}),
+    }));
+    const blocked = firstProblem(targets, data?.source ?? null, pub.metaLimits ?? META_DEFAULTS);
+    if (blocked) { setProblem(blocked); return; }
     setBusy(true); setProblem('');
     const r = await createPosts(source, targets, when === 'later' ? new Date(at).toISOString() : null);
     setBusy(false);
@@ -127,7 +142,7 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
   return (
     <Modal open={open} onClose={onClose} title={sent ? 'On its way' : 'Publish'} maxWidth="max-w-4xl" footer={footer}>
       {sent ? <Sent sourceId={source.id} /> : (
-        <ComposerBody pub={pub} data={data} error={error} usable={usable} picked={picked} toggle={toggle} yt={yt} setYt={setYt} tt={tt} setTt={setTt}
+        <ComposerBody pub={pub} data={data} error={error} usable={usable} picked={picked} toggle={toggle} yt={yt} setYt={setYt} tt={tt} setTt={setTt} ig={ig} setIg={setIg} fb={fb} setFb={setFb}
           when={when} setWhen={setWhen} at={at} setAt={setAt} previewTitle={firstYt?.title ?? data?.draft.youtube.title ?? ''} />
       )}
     </Modal>
@@ -145,6 +160,10 @@ interface BodyProps {
   setYt: (f: (m: Record<string, YoutubeInput>) => Record<string, YoutubeInput>) => void;
   tt: Record<string, TiktokInput>;
   setTt: (f: (m: Record<string, TiktokInput>) => Record<string, TiktokInput>) => void;
+  ig: Record<string, InstagramInput>;
+  setIg: (f: (m: Record<string, InstagramInput>) => Record<string, InstagramInput>) => void;
+  fb: Record<string, FacebookInput>;
+  setFb: (f: (m: Record<string, FacebookInput>) => Record<string, FacebookInput>) => void;
   when: When;
   setWhen: (w: When) => void;
   at: string;
@@ -154,11 +173,16 @@ interface BodyProps {
 
 function NotReady({ pub }: { pub: BodyProps['pub'] }) {
   const p = pub.platforms;
-  const anySetUp = p?.youtube.setUp || p?.tiktok.setUp;
+  const anySetUp = SOCIAL_PLATFORMS.some((k) => p?.[k].setUp);
   if (!anySetUp) {
-    return <div data-testid="publish-not-set-up" className="space-y-1 rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]"><p>{p?.youtube.message || 'Publishing to YouTube is not set up on this server yet.'}</p><p>{p?.tiktok.message || 'Publishing to TikTok is not set up on this server yet.'}</p><p className="text-[#4A4E55]">You can still download the file and post it yourself.</p></div>;
+    return (
+      <div data-testid="publish-not-set-up" className="space-y-1 rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">
+        {SOCIAL_PLATFORMS.map((k) => <p key={k}>{p?.[k].message || `Publishing to ${PLATFORM_NAME[k]} is not set up on this server yet.`}</p>)}
+        <p className="text-[#4A4E55]">You can still download the file and post it yourself.</p>
+      </div>
+    );
   }
-  return <p className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">Connect a YouTube channel or TikTok account first in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>.</p>;
+  return <p className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">Connect a YouTube channel, TikTok, Instagram or Facebook Page first in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>.</p>;
 }
 
 function ComposerBody(b: BodyProps) {
@@ -178,6 +202,8 @@ function ComposerBody(b: BodyProps) {
             <section key={id} aria-label={`${PLATFORM_NAME[a.platform]}: ${a.name}`} className="rounded-[16px] border-[1.5px] border-black p-4">
               <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><PlatformMark platform={a.platform} size={24} />{a.name}</h3>
               {a.platform === 'youtube' && b.yt[id] && <YoutubeFields value={b.yt[id]} onChange={(v) => b.setYt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.youtube.audited ?? false} categories={b.pub.categories} source={source} chapterText={draft.chapterText} />}
+              {a.platform === 'instagram' && b.ig[id] && <InstagramFields value={b.ig[id]} onChange={(v) => b.setIg((m) => ({ ...m, [id]: v }))} source={source} limits={b.pub.metaLimits ?? META_DEFAULTS} />}
+              {a.platform === 'facebook' && b.fb[id] && <FacebookFields value={b.fb[id]} onChange={(v) => b.setFb((m) => ({ ...m, [id]: v }))} source={source} limits={b.pub.metaLimits ?? META_DEFAULTS} />}
               {a.platform === 'tiktok' && b.tt[id] && <TiktokFields value={b.tt[id]} onChange={(v) => b.setTt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.tiktok.audited ?? false} account={a} />}
             </section>
           );

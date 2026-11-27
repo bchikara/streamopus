@@ -4,7 +4,8 @@ import { isSocialError, SocialError } from './types';
  * What the publish queue does after a failed turn (pure, pinned by the
  * checks): a dropped connection or a 5xx tries again with growing waits
  * (1, 2, 4, 8 min), an upload session that ended starts over, YouTube's
- * quota holds the post until the Pacific-time reset, anything else stops
+ * quota holds the post until the Pacific-time reset (Meta's rate and
+ * posting limits until the time Meta gives), anything else stops
  * with the reason in plain words.
  */
 

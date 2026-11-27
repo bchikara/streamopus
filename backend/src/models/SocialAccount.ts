@@ -1,7 +1,8 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 /**
- * A YouTube channel or TikTok account connected to a workspace for
+ * A YouTube channel, TikTok account, Instagram professional account or
+ * Facebook Page connected to a workspace for
  * publishing (services/social/accounts.ts). Tokens are sealed with
  * utils/secretBox ('platform-tokens') and never leave the server; the API
  * only ever shows name, handle, picture and status. Editors of the
@@ -15,9 +16,13 @@ export interface ISocialAccount extends Document {
   workspaceId: mongoose.Types.ObjectId;
   /** Who connected it (their own channel). */
   userId: mongoose.Types.ObjectId;
-  platform: 'youtube' | 'tiktok';
-  /** Channel id (YouTube) or open_id (TikTok). */
+  platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook';
+  /** Channel id (YouTube), open_id (TikTok), Instagram user id, or Page id (Facebook). */
   externalId: string;
+  /** Instagram/Facebook: the Page whose token publishes (for Instagram, the Page it is linked to). */
+  metaPageId?: string;
+  /** Instagram/Facebook: the Meta user who connected it (revoke goes to this id). */
+  metaUserId?: string;
   name: string;
   handle?: string;
   avatarUrl?: string;
@@ -38,8 +43,10 @@ const SocialAccountSchema = new Schema<ISocialAccount>(
   {
     workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+    platform: { type: String, enum: ['youtube', 'tiktok', 'instagram', 'facebook'], required: true },
     externalId: { type: String, required: true },
+    metaPageId: { type: String },
+    metaUserId: { type: String, index: true, sparse: true },
     name: { type: String, required: true },
     handle: { type: String },
     avatarUrl: { type: String },
@@ -68,7 +75,7 @@ export const SocialAccount = mongoose.model<ISocialAccount>('SocialAccount', Soc
 export interface ISocialOAuthState extends Document {
   stateHash: string;
   bindHash: string;
-  platform: 'youtube' | 'tiktok';
+  platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook';
   userId: mongoose.Types.ObjectId;
   workspaceId: mongoose.Types.ObjectId;
   verifierSealed?: string;
@@ -79,7 +86,7 @@ export interface ISocialOAuthState extends Document {
 const SocialOAuthStateSchema = new Schema<ISocialOAuthState>({
   stateHash: { type: String, required: true, unique: true },
   bindHash: { type: String, required: true },
-  platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+  platform: { type: String, enum: ['youtube', 'tiktok', 'instagram', 'facebook'], required: true },
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
   verifierSealed: { type: String },

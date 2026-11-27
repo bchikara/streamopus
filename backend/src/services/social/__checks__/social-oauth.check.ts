@@ -21,7 +21,7 @@ import { SocialError } from '../types';
 import { check, done, stubHttp } from './stub';
 
 const creds = { clientId: 'cid', clientSecret: 'csecret', audited: false };
-const cfg: SocialConfig = { youtube: { ...creds, dailyQuota: 10000, uploadUnits: 1600 }, tiktok: { clientId: 'ckey', clientSecret: 'tsecret', audited: false }, publicApiUrl: '', frontendUrl: 'https://app.test' };
+const cfg: SocialConfig = { youtube: { ...creds, dailyQuota: 10000, uploadUnits: 1600 }, tiktok: { clientId: 'ckey', clientSecret: 'tsecret', audited: false }, instagram: { clientId: 'mid', clientSecret: 'msecret', audited: false }, facebook: { clientId: 'mid', clientSecret: 'msecret', audited: false }, metaConfigId: '', publicApiUrl: '', frontendUrl: 'https://app.test' };
 const NOW = Date.UTC(2026, 10, 27, 12);
 
 function holder(expiresInMs: number, refresh = true): TokenHolder {

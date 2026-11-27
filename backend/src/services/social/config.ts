@@ -13,6 +13,11 @@ export interface PlatformCreds { clientId: string; clientSecret: string; audited
 export interface SocialConfig {
   youtube: PlatformCreds & { dailyQuota: number; uploadUnits: number };
   tiktok: PlatformCreds;
+  /** Instagram and Facebook use the same Meta app (META_APP_ID/SECRET); `audited` is App Review. */
+  instagram: PlatformCreds;
+  facebook: PlatformCreds;
+  /** Facebook Login for Business configuration id; empty sends scopes. */
+  metaConfigId: string;
   /** The API's public address, for redirect URIs (empty: taken from the request). */
   publicApiUrl: string;
   /** Where the person lands after connecting. */
@@ -20,12 +25,16 @@ export interface SocialConfig {
 }
 
 export function socialConfig(): SocialConfig {
+  const meta: PlatformCreds = { clientId: env.META_APP_ID, clientSecret: env.META_APP_SECRET, audited: env.META_APP_REVIEWED };
   return {
     youtube: {
       clientId: env.YOUTUBE_CLIENT_ID, clientSecret: env.YOUTUBE_CLIENT_SECRET, audited: env.YOUTUBE_AUDITED,
       dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS,
     },
     tiktok: { clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, audited: env.TIKTOK_AUDITED },
+    instagram: meta,
+    facebook: meta,
+    metaConfigId: env.META_CONFIG_ID,
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
     frontendUrl: (env.FRONTEND_URL.split(',')[0] ?? '').trim().replace(/\/+$/, ''),
   };
@@ -40,6 +49,13 @@ export function redirectUri(cfg: SocialConfig, p: SocialPlatform, requestBase: s
   return `${base}/api/social/oauth/${p}/callback`;
 }
 
+const REVIEW_NOTE: Record<SocialPlatform, string> = {
+  youtube: 'Uploads stay private until YouTube approves Cue. You can make them public in YouTube Studio.',
+  tiktok: 'Videos go to your TikTok inbox as drafts until TikTok approves Cue. Finish and post them in the TikTok app.',
+  instagram: 'Until Meta approves Cue, only people added to Cue\'s Meta app can connect an Instagram account.',
+  facebook: 'Until Meta approves Cue, only people added to Cue\'s Meta app can connect a Facebook Page.',
+};
+
 /** What the composer and Settings show about each platform. */
 export interface PlatformStatus {
   setUp: boolean;
@@ -52,8 +68,6 @@ export interface PlatformStatus {
 export function platformStatus(cfg: SocialConfig, p: SocialPlatform): PlatformStatus {
   const setUp = isSetUp(cfg, p);
   const audited = cfg[p].audited;
-  const reviewNote = audited ? ''
-    : p === 'youtube' ? 'Uploads stay private until YouTube approves Cue. You can make them public in YouTube Studio.'
-      : 'Videos go to your TikTok inbox as drafts until TikTok approves Cue. Finish and post them in the TikTok app.';
+  const reviewNote = audited ? '' : REVIEW_NOTE[p];
   return { setUp, audited, message: setUp ? '' : notSetUpMessage(p), reviewNote };
 }

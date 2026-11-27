@@ -1,7 +1,8 @@
 import { open, seal } from '../../utils/secretBox';
 import type { SocialConfig } from './config';
 import { needsRefresh, refreshTokens } from './oauth';
-import { SocialError, type Http, type SocialPlatform, type TokenSet } from './types';
+import { refreshMeta } from './metaOAuth';
+import { isMetaPlatform, SocialError, type Http, type SocialPlatform, type TokenSet } from './types';
 
 /**
  * Stored tokens: sealed on the way in (AES-256-GCM, utils/secretBox
@@ -30,7 +31,21 @@ export function sealTokens(t: TokenSet): SealedTokens {
 
 export const openToken = (sealed: string): string => open(sealed, 'platform-tokens');
 
-export interface TokenHolder extends SealedTokens { platform: SocialPlatform }
+export interface TokenHolder extends SealedTokens {
+  platform: SocialPlatform;
+  /** Instagram/Facebook: the Page whose token is re-read on a refresh. */
+  metaPageId?: string;
+}
+
+/** A fresh token set: Google/TikTok refresh grant, or for Meta a new Page token from the stored user token. */
+function refreshed(acc: TokenHolder, deps: TokenDeps, refresh: string, now: number): Promise<TokenSet> {
+  const creds = deps.cfg[acc.platform];
+  if (isMetaPlatform(acc.platform)) {
+    if (!acc.metaPageId) throw new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.');
+    return refreshMeta(deps.http, creds, refresh, acc.metaPageId, now).then((t) => ({ ...t, scopes: acc.scopes }));
+  }
+  return refreshTokens(deps.http, acc.platform, creds, refresh, now);
+}
 
 export interface TokenDeps {
   http: Http;
@@ -53,7 +68,7 @@ export async function accessToken(acc: TokenHolder, deps: TokenDeps, force = fal
     throw new SocialError('reconnect', msg);
   }
   try {
-    const fresh = await refreshTokens(deps.http, acc.platform, deps.cfg[acc.platform], openToken(acc.refreshSealed), now);
+    const fresh = await refreshed(acc, deps, openToken(acc.refreshSealed), now);
     const sealed = sealTokens(fresh);
     Object.assign(acc, sealed);
     await deps.save(sealed);

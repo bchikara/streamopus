@@ -4,7 +4,7 @@ import { pacificDay } from './quota';
 import { mongoQuotaStore } from './quotaStore';
 import { resolveSource } from './sources';
 import { accountById, fetchHttp, tokenDepsFor } from './accounts';
-import { pollPost, uploadTiktok, uploadYoutube } from './platformSteps';
+import { pollPost, uploadPost } from './platformSteps';
 import type { Http } from './types';
 import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
@@ -15,12 +15,15 @@ import { logger } from '../../utils/logger';
  * Returns how long until the next turn (null: done). Failures are sorted by
  * what they mean (planFailure): a dropped connection or a 5xx tries again
  * with growing waits, an upload session that ended starts over, YouTube's
- * quota holds the post until the Pacific-time reset, anything else stops
+ * quota holds the post until the Pacific-time reset (Meta's rate and
+ * posting limits until the time Meta gives), anything else stops
  * with the reason in plain words.
  */
 
 const POLL_MS = 30_000;
 const POLL_FOR_MS = 6 * 3600_000;
+/** An Instagram container lasts 24 hours, and may wait for room under the posting limit. */
+const POLL_FOR_MS_INSTAGRAM = 23 * 3600_000;
 const KEEP_MS = 400 * 86_400_000;
 
 const finished = (status: string, extra: Record<string, unknown> = {}) => ({ $set: { status, purgeAt: new Date(Date.now() + KEEP_MS), ...extra } });
@@ -44,8 +47,7 @@ async function upload(post: ISocialPost, http: Http, userId: string): Promise<nu
   const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 } }, { new: true });
   if (!claimed) return null;
   const stepDeps = { http, tokens: tokenDepsFor(acc, http) };
-  if (post.platform === 'youtube') await uploadYoutube(claimed, acc, found.src, stepDeps);
-  else await uploadTiktok(claimed, acc, found.src, stepDeps);
+  await uploadPost(claimed, acc, found.src, stepDeps);
   return 15_000;
 }
 
@@ -62,10 +64,12 @@ async function poll(post: ISocialPost, http: Http): Promise<number | null> {
     return null;
   }
   if (r.state === 'failed') return fail(post, r.message);
-  if (Date.now() - (post.processingAt?.getTime() ?? Date.now()) > POLL_FOR_MS) {
-    return fail(post, `The platform is still working on it after ${POLL_FOR_MS / 3600_000} hours. Check the video there.`);
+  const limit = post.platform === 'instagram' ? POLL_FOR_MS_INSTAGRAM : POLL_FOR_MS;
+  if (Date.now() - (post.processingAt?.getTime() ?? Date.now()) > limit) {
+    return fail(post, `The platform is still working on it after ${limit / 3600_000} hours. Check the video there.`);
   }
-  return POLL_MS;
+  if (r.note !== undefined && r.note !== post.error) await SocialPost.updateOne({ _id: post._id }, { $set: { error: r.note } });
+  return r.retryInMs ?? POLL_MS;
 }
 
 async function onFailure(post: ISocialPost, error: unknown): Promise<number | null> {
