@@ -34,6 +34,8 @@ export interface SignupData {
   password: string;
   useCase?: string;
   teamSize?: string;
+  /** Same-site page to land on after the verification link (kept with the token). */
+  redirect?: string;
 }
 
 export interface SigninData {

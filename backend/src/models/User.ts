@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
+import type { LinkedIdentity } from '../utils/identityRules';
 
 export interface IUser extends Document {
   name: string;
@@ -7,8 +8,12 @@ export interface IUser extends Document {
   password?: string;
   picture?: string;
   bio?: string;
+  /** How the account was made ('guest' marks name-only identities). Ways in are `identities` plus the password. */
   provider: 'local' | 'google' | 'github' | 'guest';
+  /** Before 2026-11-27 the single linked identity; folded into `identities` lazily (utils/identityRules identitiesOf). */
   providerId?: string;
+  /** Google/GitHub identities that may sign in to this account (docs/AUTH_FLOWS.md). */
+  identities?: LinkedIdentity[];
   emailVerified: boolean;
   /** Billing plan (config/plans.ts); set by billing, free until then. */
   plan?: 'free' | 'creator' | 'pro' | 'business';
@@ -18,6 +23,8 @@ export interface IUser extends Document {
   tokenVersion?: number;
   emailVerificationToken?: string;
   emailVerificationExpires?: Date;
+  /** The same-site page to open after the verification link (utils/returnPath). */
+  emailVerificationRedirect?: string;
   passwordResetToken?: string;
   passwordResetExpires?: Date;
   /** Email change waiting for the new address to confirm (only the link's SHA-256 is kept). */
@@ -92,6 +99,16 @@ const userSchema = new Schema<IUser>(
       type: String,
       default: null,
     },
+    identities: {
+      type: [{
+        _id: false,
+        provider: { type: String, enum: ['google', 'github'], required: true },
+        providerId: { type: String, required: true },
+        email: { type: String, lowercase: true, trim: true },
+        linkedAt: { type: Date, default: Date.now },
+      }],
+      default: undefined,
+    },
     emailVerified: {
       type: Boolean,
       default: false,
@@ -114,6 +131,7 @@ const userSchema = new Schema<IUser>(
       type: Date,
       select: false,
     },
+    emailVerificationRedirect: { type: String, select: false, maxlength: 2048 },
     passwordResetToken: {
       type: String,
       select: false,
@@ -222,6 +240,8 @@ userSchema.methods.comparePassword = async function (
 // Index for better query performance
 userSchema.index({ email: 1 });
 userSchema.index({ emailVerificationToken: 1 });
+userSchema.index({ 'identities.provider': 1, 'identities.providerId': 1 }, { sparse: true });
+userSchema.index({ provider: 1, providerId: 1 }, { sparse: true });
 userSchema.index({ passwordResetToken: 1 });
 userSchema.index({ emailChangeToken: 1 }, { sparse: true });
 

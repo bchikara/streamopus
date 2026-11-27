@@ -47,12 +47,32 @@ export function accountExistsMail(o: { name: string; signInLink: string }): Rend
   });
 }
 
-export function signInMethodAddedMail(o: { name: string; provider: 'google' | 'github'; resetLink: string }): RenderedEmail {
+export function signInMethodAddedMail(o: { name: string; provider: 'google' | 'github'; resetLink: string; hasPassword?: boolean }): RenderedEmail {
   const label = o.provider === 'google' ? 'Google' : 'GitHub';
+  const hasPassword = o.hasPassword !== false;
   return mail(`${label} sign-in added to your Cue account`, {
     heading: `You can now sign in with ${label}`,
-    paragraphs: [`Hi ${o.name}, a ${label} account with this address was just used to sign in to Cue, so it is now linked to your account.`, 'Your password still works. If this was not you, reset your password now.'],
-    button: { label: 'Reset password', href: o.resetLink },
+    paragraphs: [
+      `Hi ${o.name}, a ${label} account with this address was just used to sign in to Cue, so it is now linked to your account.`,
+      hasPassword ? 'Your password still works. You can unlink it in Settings > Account. If this was not you, reset your password now.' : 'You can unlink it in Settings > Account.',
+    ],
+    ...(hasPassword ? { button: { label: 'Reset password', href: o.resetLink } } : {}),
+  });
+}
+
+export function signInMethodRemovedMail(o: { name: string; provider: 'google' | 'github' }): RenderedEmail {
+  const label = o.provider === 'google' ? 'Google' : 'GitHub';
+  return mail(`${label} sign-in removed from your Cue account`, {
+    heading: `${label} was unlinked`,
+    paragraphs: [`Hi ${o.name}, ${label} was just unlinked from your Cue account in Settings.`, `Signing in with a ${label} account that uses this address links it again, and we will tell you when that happens.`],
+  });
+}
+
+export function passwordAddedMail(o: { name: string; resetLink: string }): RenderedEmail {
+  return mail('A password was added to your Cue account', {
+    heading: 'Your account now has a password',
+    paragraphs: [`Hi ${o.name}, a password was just added to your Cue account, so you can also sign in with your email and password.`],
+    button: { label: 'Reset it', href: o.resetLink },
   });
 }
 

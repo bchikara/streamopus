@@ -108,8 +108,9 @@ export const authApi = {
   verifyEmail: (token: string) =>
     api.get(`/api/auth/verify-email/${encodeURIComponent(token)}`),
 
-  resendVerification: (email: string) =>
-    api.post('/api/auth/resend-verification', { email }),
+  /** `redirect`: the page to land on after verifying (kept with the new link, server utils/returnPath). */
+  resendVerification: (email: string, redirect?: string | null) =>
+    api.post('/api/auth/resend-verification', { email, ...(redirect ? { redirect } : {}) }),
 
   forgotPassword: (email: string) =>
     api.post('/api/auth/forgot-password', { email }),
@@ -128,16 +129,32 @@ export const authApi = {
   confirmEmailChange: (token: string) => api.post<{ email: string }>('/api/auth/email-change/confirm', { token }),
 
   getCurrentUser: () => api.get('/api/auth/me'),
+
+  /** The password and the linked Google/GitHub identities (Settings > Account). */
+  signInMethods: () => api.get<SignInMethods>('/api/auth/sign-in-methods'),
+
+  /** Unlinks one identity; needs the password, or a sign-in in the last 10 minutes. Never the last way in (409). */
+  unlinkIdentity: (provider: string, providerId: string, password?: string) =>
+    api.delete<SignInMethods>(`/api/auth/identities/${encodeURIComponent(provider)}/${encodeURIComponent(providerId)}`, password ? { password } : undefined),
+
+  /** Adds a password to a Google/GitHub-only account (needs a sign-in in the last 10 minutes). */
+  addPassword: (password: string) => api.post('/api/auth/password', { password }),
 };
+
+export interface SignInMethods {
+  password: boolean;
+  identities: Array<{ provider: 'google' | 'github'; providerId: string; email: string | null; linkedAt: string }>;
+}
 
 // OAuth API
 export const oauthApi = {
-  google: (credential: string) =>
-    api.post('/api/oauth/google', { credential }),
+  /** Which sign-in buttons the server can serve (keys configured). */
+  providers: () => api.get<{ google: boolean; github: boolean }>('/api/oauth/providers'),
 
-  github: (code: string) => api.post('/api/oauth/github', { code }),
+  /** A nonce for Google Identity Services; the server keeps it in an HTTP-only cookie and checks the ID token. */
+  googleNonce: () => api.get<{ nonce: string }>('/api/oauth/google/nonce'),
 
-  getGithubUrl: () => api.get('/api/oauth/github/url'),
+  getGithubUrl: () => api.get<{ url: string }>('/api/oauth/github/url'),
 };
 
 // User Profile API

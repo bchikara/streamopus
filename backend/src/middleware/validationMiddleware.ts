@@ -104,6 +104,9 @@ export const emailValidation = [
     .customSanitizer((v: string) => canonicalEmail(v)),
 ];
 
+/** Adding a password to a Google/GitHub-only account: same rules as sign-up. */
+export const addPasswordValidation = [strongPassword('password')];
+
 // Reset password validation
 export const resetPasswordValidation = [
   body('token')

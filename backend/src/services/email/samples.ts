@@ -3,7 +3,7 @@ import { notificationOf, type EmailKind } from './catalog';
 import type { RenderedEmail } from './layout';
 import {
   accountExistsMail, emailChangeConfirmMail, emailChangedMail, emailChangeRequestedMail, emailChangeTakenMail,
-  passwordChangedMail, passwordResetMail, signInMethodAddedMail, verifyEmailMail,
+  passwordChangedMail, passwordResetMail, signInMethodAddedMail, signInMethodRemovedMail, passwordAddedMail, verifyEmailMail,
 } from './templates/account';
 import { notificationMail } from './templates/notification';
 import { contactFormMail, supportReplyMail, supportTeamMail } from './templates/support';
@@ -63,6 +63,8 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   password_changed: (s) => passwordChangedMail({ name: s.who, resetLink: link('/forgot-password') }),
   account_exists: (s) => accountExistsMail({ name: s.who, signInLink: link('/signin') }),
   sign_in_method_added: (s) => signInMethodAddedMail({ name: s.who, provider: 'google', resetLink: link('/forgot-password') }),
+  sign_in_method_removed: (s) => signInMethodRemovedMail({ name: s.who, provider: 'github' }),
+  password_added: (s) => passwordAddedMail({ name: s.who, resetLink: link('/forgot-password') }),
   email_change_confirm: (s) => emailChangeConfirmMail({ name: s.who, link: link('/email-change/sample') }),
   email_change_requested: (s) => emailChangeRequestedMail({ name: s.who, newEmail: `${s.who}@new.example`, resetLink: link('/forgot-password') }),
   email_change_taken: () => emailChangeTakenMail(),

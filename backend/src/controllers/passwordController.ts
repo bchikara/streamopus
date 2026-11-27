@@ -11,8 +11,8 @@ import { FORGOT_SENT, RESET_TTL_MS } from '../utils/authRules';
 
 /**
  * Asks for a reset link. Always the same answer (also when sending fails), so
- * it never tells who has an account. Only accounts with a password (or made
- * with email) get a link; Google/GitHub-only and guest accounts get nothing.
+ * it never tells who has an account. Only accounts with a password get a
+ * link; Google/GitHub-only and guest accounts get nothing.
  */
 export const forgotPassword = async (req: Request, res: Response) => {
   const sent = { success: true, message: FORGOT_SENT };
@@ -23,7 +23,8 @@ export const forgotPassword = async (req: Request, res: Response) => {
     }
 
     const user = await findAccountByEmail(email, '+password');
-    if (!user || user.provider === 'guest' || (user.provider !== 'local' && !user.password)) {
+    // No password, no link: Google/GitHub-only accounts add one in Settings (POST /api/auth/password).
+    if (!user || user.provider === 'guest' || !user.password) {
       return res.status(200).json(sent);
     }
 

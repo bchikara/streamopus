@@ -1,33 +1,24 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 import { logger } from '../utils/logger';
-import { newOneTimeToken } from '../utils/oneTimeToken';
-import { sendVerificationEmail } from '../services/authEmails';
 import { bumpTokenVersion } from '../services/tokenVersion';
 import { findAccountByEmail } from '../services/accountLookup';
-import { RESEND_SENT, VERIFY_TTL_MS } from '../utils/authRules';
+import { RESEND_SENT } from '../utils/authRules';
+import { sendFreshVerification } from './authController';
 import { refreshSignIn, endSignIn, endAllSignIns, clearSignInCookies } from '../services/signInSession';
 
 /** A new verification link, at most 5 an hour per mailbox; the same answer whether or not the address has an account. */
 export const resendVerification = async (req: Request, res: Response) => {
   const sent = { success: true, message: RESEND_SENT };
   try {
-    const { email } = req.body as { email?: unknown };
+    const { email, redirect } = req.body as { email?: unknown; redirect?: unknown };
     if (typeof email !== 'string' || !email) return res.status(400).json({ success: false, message: 'Email is required' });
 
-    const user = await findAccountByEmail(email, '+emailVerificationToken +emailVerificationExpires');
+    const user = await findAccountByEmail(email, '+emailVerificationToken +emailVerificationExpires +emailVerificationRedirect');
     if (!user || user.emailVerified || user.provider !== 'local') return res.status(200).json(sent);
 
-    const { token: verificationToken, hash } = newOneTimeToken();
-    user.emailVerificationToken = hash;
-    user.emailVerificationExpires = new Date(Date.now() + VERIFY_TTL_MS);
-    await user.save();
-
-    try {
-      await sendVerificationEmail(user.email, user.name, verificationToken);
-    } catch (emailError) {
-      logger.error('Failed to resend verification email', emailError as Error);
-    }
+    // A new link keeps the page they were heading to: the one sent now, else the one kept with the old link.
+    await sendFreshVerification(user, redirect ?? user.emailVerificationRedirect);
     res.status(200).json(sent);
   } catch (error: unknown) {
     logger.error('Resend verification error', error as Error);

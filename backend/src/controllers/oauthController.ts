@@ -5,8 +5,10 @@ import axios from 'axios';
 import User, { IUser } from '../models/User';
 import { startSignIn } from '../services/signInSession';
 import { findAccountByEmail } from '../services/accountLookup';
+import { addIdentity, findAccountByIdentity, migrateIdentities } from '../services/linkedIdentities';
 import { sendSignInMethodAddedEmail } from '../services/authEmails';
-import { canonicalEmail, socialLinkDecision, stateMatches, type SocialProvider } from '../utils/authRules';
+import { canonicalEmail, stateMatches, type SocialProvider } from '../utils/authRules';
+import { googleTokenVerdict, socialDecision } from '../utils/identityRules';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 
@@ -19,47 +21,64 @@ interface GithubEmail {
 interface SocialProfile { provider: SocialProvider; providerId: string; email: string; emailVerified: boolean; name?: string; picture?: string }
 
 const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID || undefined);
+const OAUTH_COOKIE_PATH = '/api/oauth';
 const GH_COOKIE = 'ghOauth';
-const GH_COOKIE_PATH = '/api/oauth';
 const GH_STATE_MS = 10 * 60 * 1000;
+const GOOGLE_NONCE_COOKIE = 'gNonce';
+const GOOGLE_NONCE_MS = 30 * 60 * 1000;
+const cookieOptions = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: OAUTH_COOKIE_PATH };
+
+const githubConfigured = () => Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
+/** GitHub sends the person back here (register it as the OAuth app's callback URL). */
+const githubCallbackUrl = () => `${env.FRONTEND_URL}/oauth/github/callback`;
 
 class OAuthRefusal extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly code?: string) { super(message); }
+}
+
+/** A new account for a Google/GitHub identity: verified (the provider vouched), first-run questions on. */
+function createSocialAccount(p: SocialProfile, email: string): Promise<IUser> {
+  return User.create({
+    name: p.name || (p.provider === 'google' ? 'Google User' : 'GitHub User'), email, picture: p.picture,
+    provider: p.provider, emailVerified: true,
+    identities: [{ provider: p.provider, providerId: p.providerId, email, linkedAt: new Date() }],
+    onboarding: { startedAt: new Date() },
+  });
 }
 
 /**
- * Finds or makes the account for a Google/GitHub identity under the linking
- * rules in utils/authRules socialLinkDecision: the provider must have
- * verified the address; an unverified Cue account loses its password; a
- * verified one keeps it and is told by email. Guest identities never link.
+ * Finds or makes the account for a Google/GitHub identity
+ * (utils/identityRules socialDecision): an identity on an account's list signs
+ * in to it; otherwise the provider must have verified the address, and an
+ * account with that address gets the identity added to its list (an
+ * unverified one loses its password, a verified one is told by email).
  */
 async function accountForSocial(p: SocialProfile): Promise<IUser> {
-  const email = canonicalEmail(p.email);
-  const existing = await findAccountByEmail(email, '+password');
-  const decision = socialLinkDecision(
-    existing ? { provider: existing.provider, emailVerified: existing.emailVerified, hasPassword: Boolean(existing.password) } : null,
-    p.provider, p.emailVerified,
-  );
+  const email = p.email ? canonicalEmail(p.email) : '';
+  const byIdentity = await findAccountByIdentity(p.provider, p.providerId);
+  const byEmail = byIdentity || !email ? null : await findAccountByEmail(email, '+password');
+  const decision = socialDecision({
+    provider: p.provider, providerEmailVerified: p.emailVerified && Boolean(email), byIdentity,
+    byEmail: byEmail ? { provider: byEmail.provider, emailVerified: byEmail.emailVerified, hasPassword: Boolean(byEmail.password) } : null,
+  });
   if (decision.action === 'refuse') throw new OAuthRefusal(decision.status, decision.message);
-  if (decision.action === 'create' || !existing) {
-    return User.create({
-      name: p.name || (p.provider === 'google' ? 'Google User' : 'GitHub User'), email, picture: p.picture,
-      provider: p.provider, providerId: p.providerId, emailVerified: true,
-      onboarding: { startedAt: new Date() },
-    });
+  if (decision.action === 'signin' && byIdentity) {
+    await migrateIdentities(byIdentity);
+    return byIdentity;
   }
-  if (decision.action === 'signin') return existing;
-  if (decision.dropPassword) existing.password = undefined;
-  existing.provider = p.provider;
-  existing.providerId = p.providerId;
-  existing.picture = existing.picture || p.picture;
-  existing.emailVerified = true;
+  if (decision.action === 'create' || !byEmail) return createSocialAccount(p, email);
+  if (decision.action === 'link' && decision.dropPassword) byEmail.password = undefined;
+  byEmail.picture = byEmail.picture || p.picture;
+  byEmail.emailVerified = true;
   // Any pending verification link is moot now; a stale one must not linger.
-  existing.emailVerificationToken = undefined;
-  existing.emailVerificationExpires = undefined;
-  await existing.save();
-  if (decision.notify) void sendSignInMethodAddedEmail(existing.email, existing.name, p.provider);
-  return existing;
+  byEmail.emailVerificationToken = undefined;
+  byEmail.emailVerificationExpires = undefined;
+  await byEmail.save();
+  await addIdentity(byEmail, { provider: p.provider, providerId: p.providerId, email, linkedAt: new Date() });
+  if (decision.action === 'link' && decision.notify) {
+    void sendSignInMethodAddedEmail(byEmail.email, byEmail.name, p.provider, Boolean(byEmail.password));
+  }
+  return byEmail;
 }
 
 async function finishSocial(res: Response, p: SocialProfile, label: string): Promise<void> {
@@ -80,14 +99,51 @@ async function finishSocial(res: Response, p: SocialProfile, label: string): Pro
 
 function oauthFailed(res: Response, error: unknown, label: string): void {
   if (error instanceof OAuthRefusal) {
-    res.status(error.status).json({ success: false, message: error.message });
+    res.status(error.status).json({ success: false, message: error.message, ...(error.code ? { code: error.code } : {}) });
     return;
   }
   logger.error(`${label} auth error`, error as Error);
   res.status(500).json({ success: false, message: `${label} sign-in failed. Try again.` });
 }
 
+const b64url = (buf: Buffer) => buf.toString('base64url');
+
+/** Which sign-in buttons to show; a provider without its keys is simply not offered. */
+export const oauthProviders = (_req: Request, res: Response) => {
+  res.status(200).json({ success: true, data: { google: Boolean(env.GOOGLE_CLIENT_ID), github: githubConfigured() } });
+};
+
+/**
+ * A fresh nonce for Google Identity Services: kept in an HTTP-only cookie for
+ * 30 minutes and handed to the page, which passes it to google.accounts.id.initialize.
+ * The ID token must carry it back (googleAuth).
+ */
+export const googleNonce = (_req: Request, res: Response) => {
+  if (!env.GOOGLE_CLIENT_ID) return res.status(503).json({ success: false, message: 'Google sign-in is not set up' });
+  const nonce = b64url(crypto.randomBytes(24));
+  res.cookie(GOOGLE_NONCE_COOKIE, nonce, { ...cookieOptions, maxAge: GOOGLE_NONCE_MS });
+  res.status(200).json({ success: true, data: { nonce } });
+};
+
+async function verifiedGoogleProfile(req: Request, credential: string): Promise<SocialProfile> {
+  const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: env.GOOGLE_CLIENT_ID });
+  const payload = ticket.getPayload();
+  if (!payload?.sub) throw new OAuthRefusal(400, 'Invalid Google token');
+  const body = req.body as { g_csrf_token?: unknown };
+  const verdict = googleTokenVerdict({
+    tokenNonce: payload.nonce, keptNonce: req.cookies?.[GOOGLE_NONCE_COOKIE],
+    bodyCsrf: body.g_csrf_token, cookieCsrf: req.cookies?.g_csrf_token,
+  });
+  if (!verdict.ok) throw new OAuthRefusal(400, verdict.message, verdict.reason);
+  return {
+    provider: 'google', providerId: payload.sub, email: payload.email ?? '',
+    emailVerified: payload.email_verified === true, name: payload.name, picture: payload.picture,
+  };
+}
+
 export const googleAuth = async (req: Request, res: Response) => {
+  // One nonce per attempt: the page asks for a new one before trying again.
+  res.clearCookie(GOOGLE_NONCE_COOKIE, cookieOptions);
   try {
     const { credential } = req.body as { credential?: unknown };
     if (typeof credential !== 'string' || !credential) {
@@ -98,43 +154,37 @@ export const googleAuth = async (req: Request, res: Response) => {
     if (!env.GOOGLE_CLIENT_ID) {
       return res.status(503).json({ success: false, message: 'Google sign-in is not set up' });
     }
-    const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: env.GOOGLE_CLIENT_ID });
-    const payload = ticket.getPayload();
-    if (!payload?.email || !payload.sub) {
-      return res.status(400).json({ success: false, message: 'Invalid Google token' });
-    }
-    await finishSocial(res, {
-      provider: 'google', providerId: payload.sub, email: payload.email,
-      emailVerified: payload.email_verified === true, name: payload.name, picture: payload.picture,
-    }, 'Google');
+    await finishSocial(res, await verifiedGoogleProfile(req, credential), 'Google');
   } catch (error: unknown) {
     oauthFailed(res, error, 'Google');
   }
 };
 
-const b64url = (buf: Buffer) => buf.toString('base64url');
-
 /**
  * Starts GitHub sign-in: a random `state` (CSRF) and a PKCE verifier (S256)
  * kept in an HTTP-only cookie for 10 minutes; the URL carries the state and
- * the challenge. The callback page posts the code and state back to /github.
+ * the challenge. GitHub returns to <FRONTEND_URL>/oauth/github/callback, which
+ * posts the code and state back to /github.
  */
 export const getGithubAuthUrl = (_req: Request, res: Response) => {
-  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) {
+  if (!githubConfigured()) {
     return res.status(503).json({ success: false, message: 'GitHub sign-in is not set up' });
   }
   const state = b64url(crypto.randomBytes(24));
   const verifier = b64url(crypto.randomBytes(32));
   const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
-  res.cookie(GH_COOKIE, `${state}.${verifier}`, { httpOnly: true, secure: true, sameSite: 'lax', maxAge: GH_STATE_MS, path: GH_COOKIE_PATH });
-  const params = new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, scope: 'read:user user:email', state, code_challenge: challenge, code_challenge_method: 'S256' });
+  res.cookie(GH_COOKIE, `${state}.${verifier}`, { ...cookieOptions, maxAge: GH_STATE_MS });
+  const params = new URLSearchParams({
+    client_id: env.GITHUB_CLIENT_ID, redirect_uri: githubCallbackUrl(), scope: 'read:user user:email',
+    state, code_challenge: challenge, code_challenge_method: 'S256', allow_signup: 'true',
+  });
   res.status(200).json({ success: true, data: { url: `https://github.com/login/oauth/authorize?${params.toString()}` } });
 };
 
 async function githubProfile(code: string, verifier: string): Promise<SocialProfile> {
   const tokenResponse = await axios.post(
     'https://github.com/login/oauth/access_token',
-    { client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, code_verifier: verifier },
+    { client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, code_verifier: verifier, redirect_uri: githubCallbackUrl() },
     { headers: { Accept: 'application/json' }, timeout: 10_000 },
   );
   const ghToken: unknown = tokenResponse.data?.access_token;
@@ -154,7 +204,10 @@ export const githubAuth = async (req: Request, res: Response) => {
   try {
     const { code, state } = req.body as { code?: unknown; state?: unknown };
     const kept = typeof req.cookies?.[GH_COOKIE] === 'string' ? String(req.cookies[GH_COOKIE]).split('.') : [];
-    res.clearCookie(GH_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: GH_COOKIE_PATH });
+    res.clearCookie(GH_COOKIE, cookieOptions);
+    if (!githubConfigured()) {
+      return res.status(503).json({ success: false, message: 'GitHub sign-in is not set up' });
+    }
     if (typeof code !== 'string' || !code) {
       return res.status(400).json({ success: false, message: 'GitHub authorization code is required' });
     }

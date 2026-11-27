@@ -8,6 +8,8 @@ interface GoogleAccountsId {
   initialize(config: {
     client_id: string;
     callback: (response: { credential: string }) => void;
+    /** Echoed in the ID token; the backend checks it against its HTTP-only cookie. */
+    nonce?: string;
     auto_select?: boolean;
     cancel_on_tap_outside?: boolean;
   }): void;

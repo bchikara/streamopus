@@ -34,6 +34,8 @@ export interface AuthContextType extends AuthState {
   signup: (data: SignupData) => Promise<AuthResponse>;
   logout: () => Promise<void>;
   googleLogin: (credential: string) => Promise<AuthResponse>;
+  /** Finishes GitHub sign-in from the callback page (state checked by the server's cookie). */
+  githubLogin: (code: string, state: string) => Promise<AuthResponse>;
   forgotPassword: (email: string) => Promise<AuthResponse>;
   resetPassword: (token: string, password: string) => Promise<AuthResponse>;
   refreshUser: () => Promise<void>;
@@ -48,6 +50,8 @@ export interface SignupData {
   password: string;
   useCase?: string;
   teamSize?: string;
+  /** Same-site page to land on after the verification link (kept with the token). */
+  redirect?: string;
 }
 
 export interface AuthResponse {

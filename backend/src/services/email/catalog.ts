@@ -35,6 +35,8 @@ const BASE = {
   password_changed: account('Your password was changed'),
   account_exists: account('Sign-up with an address that already has an account'),
   sign_in_method_added: account('Google or GitHub sign-in linked'),
+  sign_in_method_removed: account('Google or GitHub sign-in unlinked in Settings'),
+  password_added: account('A password added to an account that signed in with Google or GitHub'),
   email_change_confirm: account('Confirm a new email address'),
   email_change_requested: account('Email change requested (to the old address)'),
   email_change_taken: account('Email change to an address that has an account'),

@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (35 kinds)
+## Inventory (37 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -17,6 +17,8 @@ Required = cannot be turned off (account security, something the person just ask
 | `password_changed` | password reset or change | `controllers/passwordController.ts` | the account |
 | `account_exists` | sign-up with an address that already has an account (same HTTP answer, no enumeration) | `controllers/authController.ts` | the existing account |
 | `sign_in_method_added` | Google/GitHub sign-in linked to an existing account | `controllers/oauthController.ts` | the account |
+| `sign_in_method_removed` | Google/GitHub unlinked in Settings > Account | `services/authEmails.ts` (identity unlink) | the account |
+| `password_added` | A password added to an account that only signed in with Google/GitHub | `services/authEmails.ts` (add password) | the account |
 | `email_change_confirm` | email change requested | `controllers/emailChangeController.ts` | the new address |
 | `email_change_requested` | email change requested | `controllers/emailChangeController.ts` | the old address |
 | `email_change_taken` | change to an address that already has an account | `controllers/emailChangeController.ts` | the new address |

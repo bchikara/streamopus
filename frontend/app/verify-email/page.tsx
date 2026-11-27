@@ -8,6 +8,7 @@ import { Check, Mail } from 'lucide-react';
 import { AuthShell, authPrimaryBtn, authLink, authInput, authLabel } from '@/components/tape/AuthShell';
 import { useToast } from '@/contexts/ToastContext';
 import { authApi } from '@/lib/api';
+import { safeRedirect } from '@/lib/auth/safeRedirect';
 
 export default function VerifyEmailPage() {
   const searchParams = useSearchParams();
@@ -41,7 +42,9 @@ export default function VerifyEmailPage() {
 
     setResending(true);
     try {
-      const response = await authApi.resendVerification(email);
+      // The page they were heading to rides along with the new link (checked here and on the server).
+      const redirect = searchParams.get('redirect');
+      const response = await authApi.resendVerification(email, redirect ? safeRedirect(redirect) : null);
 
       if (response?.success) {
         showToast('success', 'If that address is waiting to be verified, a new link is on its way.');

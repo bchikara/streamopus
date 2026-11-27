@@ -8,6 +8,7 @@
  * Admin (people and plan settings), Editor (makes and changes everything),
  * Viewer (watches and comments; reviewers get this role).
  */
+import { inviteMatchesAccount } from './authRules';
 
 export type WorkspaceRole = 'owner' | 'admin' | 'editor' | 'viewer';
 export const WORKSPACE_ROLES: readonly WorkspaceRole[] = ['owner', 'admin', 'editor', 'viewer'];
@@ -160,7 +161,8 @@ export function acceptVerdict(i: InviteLike, caller: { email: string; emailVerif
   if (state === 'accepted') return { ok: false, status: 410, reason: state, message: 'This invite was already used.' };
   if (state === 'revoked') return { ok: false, status: 410, reason: state, message: 'This invite was withdrawn. Ask for a new one.' };
   if (state === 'expired') return { ok: false, status: 410, reason: state, message: 'This invite has expired. Invites last 7 days; ask for a new one.' };
-  if (normEmail(caller.email) !== normEmail(i.email)) {
+  // The sign-in lookup: an account stored under the old Gmail-normalised form still matches.
+  if (!inviteMatchesAccount(i.email, caller.email)) {
     return { ok: false, status: 403, reason: 'wrong-email', message: `This invite is for ${i.email}. Sign in with that address to join.` };
   }
   if (!caller.emailVerified) return { ok: false, status: 403, reason: 'unverified', message: 'Verify your email address first, then open the invite again.' };
