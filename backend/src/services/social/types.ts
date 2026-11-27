@@ -4,11 +4,11 @@
  * server, a stub in the checks), so nothing here needs the network to test.
  */
 
-export type SocialPlatform = 'youtube' | 'tiktok';
-export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok'];
-export const isSocialPlatform = (v: unknown): v is SocialPlatform => v === 'youtube' || v === 'tiktok';
+export type SocialPlatform = 'youtube' | 'tiktok' | 'linkedin' | 'x';
+export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'linkedin', 'x'];
+export const isSocialPlatform = (v: unknown): v is SocialPlatform => (SOCIAL_PLATFORMS as readonly unknown[]).includes(v);
 
-export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
+export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', linkedin: 'LinkedIn', x: 'X' };
 
 export type Http = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -49,6 +49,10 @@ export interface PlatformProfile {
   name: string;
   handle?: string;
   avatarUrl?: string;
+  /** LinkedIn: Company Pages this member administers (only with organization posting on). */
+  organizations?: Array<{ urn: string; name: string }>;
+  /** X: the account's post length (280, or longer with a paid subscription). */
+  textLimit?: number;
 }
 
 /** Reads a JSON body without throwing (an empty or HTML answer gives null). */

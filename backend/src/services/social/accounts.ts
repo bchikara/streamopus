@@ -11,6 +11,9 @@ import { authUrl, exchangeCode, hashToken, makePkce, randomToken, revokeToken } 
 import { openToken, sealTokens, type TokenDeps } from './tokens';
 import { youtubeChannel } from './youtubeApi';
 import { tiktokProfile } from './tiktokApi';
+import { linkedinProfile } from './linkedinApi';
+import { xProfile } from './xApi';
+import { isLx, lxMissingScope, usesPkce } from './oauthLx';
 import { PLATFORM_NAME, SocialError, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
 
 /**
@@ -43,9 +46,13 @@ export interface AccountView {
   mine: boolean;
   canDisconnect: boolean;
   connectedAt: string;
+  /** LinkedIn: Company Pages this account may post as. */
+  organizations?: Array<{ urn: string; name: string }>;
+  /** X: the account's post length. */
+  textLimit?: number;
 }
 
-type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt'> & { _id: Id };
+type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt' | 'organizations' | 'textLimit'> & { _id: Id };
 
 export const canDisconnect = (role: WorkspaceRole | null, connectedBy: string, userId: string): boolean => connectedBy === userId || can(role, 'members');
 
@@ -54,6 +61,7 @@ function view(a: AccountLean, userId: string, role: WorkspaceRole | null, names:
   return {
     id: String(a._id), platform: a.platform, name: a.name, handle: a.handle, avatarUrl: a.avatarUrl, status: a.status, lastError: a.lastError,
     connectedBy: names.get(by) ?? 'A teammate', mine: by === userId, canDisconnect: canDisconnect(role, by, userId), connectedAt: a.connectedAt.toISOString(),
+    ...(a.organizations?.length ? { organizations: a.organizations.map((o) => ({ urn: o.urn, name: o.name })) } : {}), ...(a.textLimit ? { textLimit: a.textLimit } : {}),
   };
 }
 
@@ -73,7 +81,7 @@ export async function startConnect(userId: string, platform: SocialPlatform, req
   if (!can(role, 'edit')) throw new SocialError('fatal', 'Viewers cannot connect accounts. Ask an admin for Editor access.', 403);
   const state = randomToken();
   const bind = randomToken();
-  const pkce = platform === 'youtube' ? makePkce() : null;
+  const pkce = usesPkce(platform) ? makePkce() : null;
   const uri = redirectUri(cfg, platform, requestBase);
   await SocialOAuthState.create({
     stateHash: hashToken(state), bindHash: hashToken(bind), platform, userId: oid(userId), workspaceId: ws._id,
@@ -82,7 +90,11 @@ export async function startConnect(userId: string, platform: SocialPlatform, req
   return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge }), bind };
 }
 
-export const profileOf = (http: Http, platform: SocialPlatform, token: string): Promise<PlatformProfile> => (platform === 'youtube' ? youtubeChannel(http, token) : tiktokProfile(http, token));
+export function profileOf(http: Http, platform: SocialPlatform, token: string, cfg: SocialConfig = socialConfig()): Promise<PlatformProfile> {
+  if (platform === 'linkedin') return linkedinProfile(http, token, { version: cfg.linkedin.apiVersion, orgPosting: cfg.linkedin.orgPosting });
+  if (platform === 'x') return xProfile(http, token);
+  return platform === 'youtube' ? youtubeChannel(http, token) : tiktokProfile(http, token);
+}
 
 export interface CallbackQuery { code?: string; state?: string; error?: string }
 export type CallbackResult = { ok: true; name: string } | { ok: false; message: string };
@@ -95,6 +107,7 @@ async function saveAccount(st: { userId: Id; workspaceId: Id; platform: SocialPl
     {
       $set: {
         userId: st.userId, name: profile.name, handle: profile.handle, avatarUrl: profile.avatarUrl, status: 'connected', connectedAt: new Date(),
+        ...(profile.organizations ? { organizations: profile.organizations } : {}), ...(profile.textLimit ? { textLimit: profile.textLimit } : {}),
         accessSealed: sealed.accessSealed, expiresAt: sealed.expiresAt, refreshExpiresAt: sealed.refreshExpiresAt, scopes: sealed.scopes,
         ...(sealed.refreshSealed ? { refreshSealed: sealed.refreshSealed } : keepRefresh),
       },
@@ -117,7 +130,9 @@ export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, 
     const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code: q.code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined });
     const missing = platform === 'youtube' && !tokens.scopes.some((s) => s.endsWith('youtube.upload'));
     if (missing) return { ok: false, message: 'Allow Cue to upload videos when Google asks, then connect again.' };
-    const profile = await profileOf(http, platform, tokens.accessToken);
+    const lxMissing = isLx(platform) ? lxMissingScope(platform, tokens.scopes) : null;
+    if (lxMissing) return { ok: false, message: lxMissing };
+    const profile = await profileOf(http, platform, tokens.accessToken, cfg);
     await saveAccount({ userId: st.userId, workspaceId: st.workspaceId, platform }, tokens, profile);
     return { ok: true, name: profile.name };
   } catch (error) {

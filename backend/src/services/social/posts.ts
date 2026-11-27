@@ -9,7 +9,9 @@ import { accountForPublish } from './accounts';
 import { isSetUp, notSetUpMessage, socialConfig } from './config';
 import { checkSchedule, checkTiktok, checkYoutube, youtubePublishAt } from './postRules';
 import { resolveSource, type PublishSource } from './sources';
-import { PLATFORM_NAME } from './types';
+import { PLATFORM_NAME, type SocialPlatform } from './types';
+import { isLx } from './oauthLx';
+import { buildLxFields, lxPostTitle } from './lxPosts';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -25,7 +27,7 @@ export class PostError extends Error {
 
 export interface PostView {
   id: string;
-  platform: 'youtube' | 'tiktok';
+  platform: SocialPlatform;
   accountId: string;
   accountName: string;
   source: { kind: 'export' | 'clip'; id: string; name: string };
@@ -43,17 +45,17 @@ export interface PostView {
 }
 
 export function postView(p: ISocialPost, userId: string): PostView {
-  const privacy = p.platform === 'youtube' ? p.youtube?.privacy ?? 'private' : p.tiktok?.mode === 'inbox' ? 'draft' : p.tiktok?.privacy ?? '';
+  const privacy = isLx(p.platform) ? 'public' : p.platform === 'youtube' ? p.youtube?.privacy ?? 'private' : p.tiktok?.mode === 'inbox' ? 'draft' : p.tiktok?.privacy ?? '';
   return {
     id: String(p._id), platform: p.platform, accountId: String(p.accountId), accountName: p.accountName,
     source: { kind: p.source.kind, id: String(p.source.id), name: p.source.name },
-    title: p.platform === 'youtube' ? p.youtube?.title ?? p.source.name : (p.tiktok?.caption || p.source.name).slice(0, 120),
+    title: isLx(p.platform) ? lxPostTitle(p) : p.platform === 'youtube' ? p.youtube?.title ?? p.source.name : (p.tiktok?.caption || p.source.name).slice(0, 120),
     scheduledAt: p.scheduledAt ? p.scheduledAt.toISOString() : null, status: p.status, progress: p.progress, error: p.error, notes: p.notes ?? [],
     url: p.url, privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
   };
 }
 
-interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown }
+interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown; linkedin?: unknown; x?: unknown }
 
 async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, at: Date | null): Promise<{ doc: Record<string, unknown>; notes: string[] }> {
   const acc = await accountForPublish(userId, t.accountId);
@@ -63,6 +65,11 @@ async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target
   if (!isSetUp(cfg, acc.platform)) throw new PostError(503, notSetUpMessage(acc.platform), 'not-set-up');
   if (acc.status === 'reconnect') throw new PostError(409, `Reconnect ${acc.name} in Settings > Connected accounts first.`);
   const base = { workspaceId: wsId, userId: new mongoose.Types.ObjectId(userId), accountId: acc._id, platform: acc.platform, accountName: acc.name, projectId: src.projectId, source: { kind: src.kind, id: new mongoose.Types.ObjectId(src.id), aspect: src.aspect, name: src.name }, scheduledAt: at };
+  if (isLx(acc.platform)) {
+    const lx = buildLxFields(acc, t, src, cfg);
+    if (!lx.ok) throw new PostError(400, lx.errors.join(' '));
+    return { doc: { ...base, ...lx.value, notes: lx.notes }, notes: lx.notes };
+  }
   if (acc.platform === 'youtube') {
     const c = checkYoutube(t.youtube, cfg.youtube.audited);
     if (!c.ok) throw new PostError(400, c.errors.join(' '));

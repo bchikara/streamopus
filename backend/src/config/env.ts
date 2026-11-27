@@ -127,6 +127,16 @@ interface Env {
   TIKTOK_CLIENT_SECRET: string;
   /** The TikTok app passed the Content Posting audit: direct posts may be public. Off: drafts to the inbox or only-me posts. */
   TIKTOK_AUDITED: boolean;
+  /** Publishing to LinkedIn: the LinkedIn developer app (Share on LinkedIn + Sign In with OpenID Connect). Empty keeps it "not set up". */
+  LINKEDIN_CLIENT_ID: string;
+  LINKEDIN_CLIENT_SECRET: string;
+  /** The app was approved for the Community Management API: posting to Company Pages the member administers. */
+  LINKEDIN_ORG_POSTING: boolean;
+  /** LinkedIn-Version header for the versioned /rest API (YYYYMM). */
+  LINKEDIN_API_VERSION: string;
+  /** Publishing to X: the X developer app's OAuth 2.0 client (confidential). Empty keeps it "not set up". */
+  X_CLIENT_ID: string;
+  X_CLIENT_SECRET: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -313,6 +323,12 @@ export const env: Env = {
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
+  LINKEDIN_CLIENT_ID: optional('LINKEDIN_CLIENT_ID', ''),
+  LINKEDIN_CLIENT_SECRET: optional('LINKEDIN_CLIENT_SECRET', ''),
+  LINKEDIN_ORG_POSTING: bool('LINKEDIN_ORG_POSTING', false),
+  LINKEDIN_API_VERSION: optional('LINKEDIN_API_VERSION', '202510'),
+  X_CLIENT_ID: optional('X_CLIENT_ID', ''),
+  X_CLIENT_SECRET: optional('X_CLIENT_SECRET', ''),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

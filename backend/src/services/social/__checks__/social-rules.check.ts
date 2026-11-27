@@ -16,6 +16,8 @@ function cfg(over: Partial<{ yt: string; tt: string; ytAudited: boolean }> = {})
   return {
     youtube: { clientId: over.yt ?? '', clientSecret: over.yt ? 's' : '', audited: over.ytAudited ?? false, dailyQuota: 10000, uploadUnits: 1600 },
     tiktok: { clientId: over.tt ?? '', clientSecret: over.tt ? 's' : '', audited: false },
+    linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' },
+    x: { clientId: '', clientSecret: '', audited: true },
     publicApiUrl: '', frontendUrl: 'https://app.test',
   };
 }

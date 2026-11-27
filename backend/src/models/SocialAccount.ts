@@ -15,8 +15,8 @@ export interface ISocialAccount extends Document {
   workspaceId: mongoose.Types.ObjectId;
   /** Who connected it (their own channel). */
   userId: mongoose.Types.ObjectId;
-  platform: 'youtube' | 'tiktok';
-  /** Channel id (YouTube) or open_id (TikTok). */
+  platform: 'youtube' | 'tiktok' | 'linkedin' | 'x';
+  /** Channel id (YouTube), open_id (TikTok), member id (LinkedIn sub) or user id (X). */
   externalId: string;
   name: string;
   handle?: string;
@@ -30,6 +30,10 @@ export interface ISocialAccount extends Document {
   /** Plain words on why it needs reconnecting. */
   lastError?: string;
   connectedAt: Date;
+  /** LinkedIn: Company Pages the member administers (organization posting only). */
+  organizations?: Array<{ urn: string; name: string }>;
+  /** X: how long a post may be for this account (280, more with a paid subscription). */
+  textLimit?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -38,7 +42,7 @@ const SocialAccountSchema = new Schema<ISocialAccount>(
   {
     workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+    platform: { type: String, enum: ['youtube', 'tiktok', 'linkedin', 'x'], required: true },
     externalId: { type: String, required: true },
     name: { type: String, required: true },
     handle: { type: String },
@@ -51,6 +55,8 @@ const SocialAccountSchema = new Schema<ISocialAccount>(
     status: { type: String, enum: ['connected', 'reconnect'], default: 'connected' },
     lastError: { type: String },
     connectedAt: { type: Date, default: () => new Date() },
+    organizations: { type: [new Schema({ urn: String, name: String }, { _id: false })], default: undefined },
+    textLimit: { type: Number },
   },
   { timestamps: true },
 );
@@ -68,7 +74,7 @@ export const SocialAccount = mongoose.model<ISocialAccount>('SocialAccount', Soc
 export interface ISocialOAuthState extends Document {
   stateHash: string;
   bindHash: string;
-  platform: 'youtube' | 'tiktok';
+  platform: 'youtube' | 'tiktok' | 'linkedin' | 'x';
   userId: mongoose.Types.ObjectId;
   workspaceId: mongoose.Types.ObjectId;
   verifierSealed?: string;
@@ -79,7 +85,7 @@ export interface ISocialOAuthState extends Document {
 const SocialOAuthStateSchema = new Schema<ISocialOAuthState>({
   stateHash: { type: String, required: true, unique: true },
   bindHash: { type: String, required: true },
-  platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+  platform: { type: String, enum: ['youtube', 'tiktok', 'linkedin', 'x'], required: true },
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
   verifierSealed: { type: String },

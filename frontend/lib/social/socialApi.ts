@@ -1,18 +1,21 @@
 import { api } from '@/lib/api';
 
-/** Publishing to YouTube and TikTok (backend services/social/, REST /api/social). */
+/** Publishing to YouTube, TikTok, LinkedIn and X (backend services/social/, REST /api/social). */
 
-export type SocialPlatform = 'youtube' | 'tiktok';
-export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
+export type SocialPlatform = 'youtube' | 'tiktok' | 'linkedin' | 'x';
+export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', linkedin: 'LinkedIn', x: 'X' };
+export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'linkedin', 'x'];
+export const isSocialPlatform = (v: unknown): v is SocialPlatform => (SOCIAL_PLATFORMS as readonly unknown[]).includes(v);
 
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
 export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null }
-export interface Platforms { youtube: PlatformStatus; tiktok: PlatformStatus }
+export interface Platforms { youtube: PlatformStatus; tiktok: PlatformStatus; linkedin?: PlatformStatus & { orgPosting?: boolean }; x?: PlatformStatus }
 export interface Category { id: string; name: string }
 
 export interface Account {
   id: string; platform: SocialPlatform; name: string; handle?: string; avatarUrl?: string;
   status: 'connected' | 'reconnect'; lastError?: string; connectedBy: string; mine: boolean; canDisconnect: boolean; connectedAt: string;
+  organizations?: Array<{ urn: string; name: string }>; textLimit?: number;
 }
 
 export type PostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
@@ -25,7 +28,10 @@ export interface Post {
 
 export interface SourceRef { kind: 'export' | 'clip'; id: string; aspect?: string }
 export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean }
-export interface ComposeDraft { youtube: { title: string; description: string; tags: string[] }; tiktok: { caption: string }; chapterText: string }
+export interface ComposeDraft {
+  youtube: { title: string; description: string; tags: string[] }; tiktok: { caption: string }; chapterText: string;
+  linkedin?: { commentary: string }; x?: { text: string };
+}
 
 export interface CreatorInfo {
   nickname: string; username: string; avatarUrl: string; privacyOptions: string[];
@@ -34,7 +40,9 @@ export interface CreatorInfo {
 
 export interface YoutubeInput { title: string; description: string; tags: string[]; categoryId: string; privacy: 'private' | 'unlisted' | 'public'; madeForKids: boolean | null; thumbnail: boolean; chapters: boolean }
 export interface TiktokInput { caption: string; mode: 'direct' | 'inbox'; privacy: string; disableComment: boolean; disableDuet: boolean; disableStitch: boolean }
-export interface Target { accountId: string; youtube?: YoutubeInput; tiktok?: TiktokInput }
+export interface LinkedinInput { commentary: string; title: string; author: string }
+export interface XInput { text: string; thread: string[] }
+export interface Target { accountId: string; youtube?: YoutubeInput; tiktok?: TiktokInput; linkedin?: LinkedinInput; x?: XInput }
 
 type Reply<T> = { success?: boolean; message?: string; code?: string; status?: number } & Partial<T>;
 export type Result<T> = { ok: true; value: T } | { ok: false; message: string; code?: string };

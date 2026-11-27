@@ -5,9 +5,10 @@ import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
-import { createPosts, getCompose, PLATFORM_NAME, type Account, type ComposeDraft, type ComposeSource, type SourceRef, type Target, type TiktokInput, type YoutubeInput } from '@/lib/social/socialApi';
+import { createPosts, getCompose, PLATFORM_NAME, type Account, type ComposeDraft, type ComposeSource, type SourceRef, type Target, type TiktokInput, type YoutubeInput, type LinkedinInput, type XInput } from '@/lib/social/socialApi';
 import { usePosts, usePublishing } from '@/lib/social/usePublishing';
 import { TiktokFields, tiktokStart, YoutubeFields, youtubeStart } from './ComposerFields';
+import { LinkedinFields, linkedinStart, XFields, xStart } from './LxFields';
 import { PlatformMark } from './PlatformMark';
 import { PostRow } from './PostRow';
 
@@ -82,10 +83,12 @@ function useComposeData({ kind, id, aspect }: SourceRef, open: boolean) {
 export function PublishComposer({ source, open, onClose }: { source: SourceRef; open: boolean; onClose: () => void }) {
   const pub = usePublishing();
   const { data, error } = useComposeData(source, open);
-  const usable = useMemo(() => pub.accounts.filter((a) => pub.platforms?.[a.platform].setUp), [pub.accounts, pub.platforms]);
+  const usable = useMemo(() => pub.accounts.filter((a) => pub.platforms?.[a.platform]?.setUp), [pub.accounts, pub.platforms]);
   const [picked, setPicked] = useState<string[]>([]);
   const [yt, setYt] = useState<Record<string, YoutubeInput>>({});
   const [tt, setTt] = useState<Record<string, TiktokInput>>({});
+  const [li, setLi] = useState<Record<string, LinkedinInput>>({});
+  const [xx, setXx] = useState<Record<string, XInput>>({});
   const [when, setWhen] = useState<When>('now');
   const [at, setAt] = useState(inAnHour);
   const [busy, setBusy] = useState(false);
@@ -99,10 +102,12 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
     const d = data.draft;
     if (a.platform === 'youtube' && !yt[id]) setYt((m) => ({ ...m, [id]: youtubeStart(d.youtube.title, d.youtube.description, d.youtube.tags, data.source.hasThumbnail, data.source.chapters) }));
     if (a.platform === 'tiktok' && !tt[id]) setTt((m) => ({ ...m, [id]: tiktokStart(d.tiktok.caption, pub.platforms?.tiktok.audited ?? false) }));
+    if (a.platform === 'linkedin' && !li[id]) setLi((m) => ({ ...m, [id]: linkedinStart(d.linkedin?.commentary ?? '', data.source.name) }));
+    if (a.platform === 'x' && !xx[id]) setXx((m) => ({ ...m, [id]: xStart(d.x?.text ?? '') }));
   };
 
   const send = async () => {
-    const targets: Target[] = picked.map((id) => ({ accountId: id, ...(yt[id] ? { youtube: yt[id] } : {}), ...(tt[id] ? { tiktok: tt[id] } : {}) }));
+    const targets: Target[] = picked.map((id) => ({ accountId: id, ...(yt[id] ? { youtube: yt[id] } : {}), ...(tt[id] ? { tiktok: tt[id] } : {}), ...(li[id] ? { linkedin: li[id] } : {}), ...(xx[id] ? { x: xx[id] } : {}) }));
     const kids = targets.find((t) => t.youtube && t.youtube.madeForKids === null);
     if (kids) { setProblem('Say whether the video is made for kids. YouTube requires it.'); return; }
     setBusy(true); setProblem('');
@@ -127,7 +132,7 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
   return (
     <Modal open={open} onClose={onClose} title={sent ? 'On its way' : 'Publish'} maxWidth="max-w-4xl" footer={footer}>
       {sent ? <Sent sourceId={source.id} /> : (
-        <ComposerBody pub={pub} data={data} error={error} usable={usable} picked={picked} toggle={toggle} yt={yt} setYt={setYt} tt={tt} setTt={setTt}
+        <ComposerBody pub={pub} data={data} error={error} usable={usable} picked={picked} toggle={toggle} yt={yt} setYt={setYt} tt={tt} setTt={setTt} li={li} setLi={setLi} xx={xx} setXx={setXx}
           when={when} setWhen={setWhen} at={at} setAt={setAt} previewTitle={firstYt?.title ?? data?.draft.youtube.title ?? ''} />
       )}
     </Modal>
@@ -145,6 +150,10 @@ interface BodyProps {
   setYt: (f: (m: Record<string, YoutubeInput>) => Record<string, YoutubeInput>) => void;
   tt: Record<string, TiktokInput>;
   setTt: (f: (m: Record<string, TiktokInput>) => Record<string, TiktokInput>) => void;
+  li: Record<string, LinkedinInput>;
+  setLi: (f: (m: Record<string, LinkedinInput>) => Record<string, LinkedinInput>) => void;
+  xx: Record<string, XInput>;
+  setXx: (f: (m: Record<string, XInput>) => Record<string, XInput>) => void;
   when: When;
   setWhen: (w: When) => void;
   at: string;
@@ -154,11 +163,11 @@ interface BodyProps {
 
 function NotReady({ pub }: { pub: BodyProps['pub'] }) {
   const p = pub.platforms;
-  const anySetUp = p?.youtube.setUp || p?.tiktok.setUp;
+  const anySetUp = p?.youtube.setUp || p?.tiktok.setUp || p?.linkedin?.setUp || p?.x?.setUp;
   if (!anySetUp) {
-    return <div data-testid="publish-not-set-up" className="space-y-1 rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]"><p>{p?.youtube.message || 'Publishing to YouTube is not set up on this server yet.'}</p><p>{p?.tiktok.message || 'Publishing to TikTok is not set up on this server yet.'}</p><p className="text-[#4A4E55]">You can still download the file and post it yourself.</p></div>;
+    return <div data-testid="publish-not-set-up" className="space-y-1 rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]"><p>{p?.youtube.message || 'Publishing to YouTube is not set up on this server yet.'}</p><p>{p?.tiktok.message || 'Publishing to TikTok is not set up on this server yet.'}</p><p>{p?.linkedin?.message || 'Publishing to LinkedIn is not set up on this server yet.'}</p><p>{p?.x?.message || 'Publishing to X is not set up on this server yet.'}</p><p className="text-[#4A4E55]">You can still download the file and post it yourself.</p></div>;
   }
-  return <p className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">Connect a YouTube channel or TikTok account first in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>.</p>;
+  return <p className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">Connect a YouTube channel, TikTok, LinkedIn or X account first in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>.</p>;
 }
 
 function ComposerBody(b: BodyProps) {
@@ -178,6 +187,8 @@ function ComposerBody(b: BodyProps) {
             <section key={id} aria-label={`${PLATFORM_NAME[a.platform]}: ${a.name}`} className="rounded-[16px] border-[1.5px] border-black p-4">
               <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><PlatformMark platform={a.platform} size={24} />{a.name}</h3>
               {a.platform === 'youtube' && b.yt[id] && <YoutubeFields value={b.yt[id]} onChange={(v) => b.setYt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.youtube.audited ?? false} categories={b.pub.categories} source={source} chapterText={draft.chapterText} />}
+              {a.platform === 'linkedin' && b.li[id] && <LinkedinFields value={b.li[id]} onChange={(v) => b.setLi((m) => ({ ...m, [id]: v }))} account={a} orgPosting={b.pub.platforms?.linkedin?.orgPosting ?? false} />}
+              {a.platform === 'x' && b.xx[id] && <XFields value={b.xx[id]} onChange={(v) => b.setXx((m) => ({ ...m, [id]: v }))} account={a} source={source} />}
               {a.platform === 'tiktok' && b.tt[id] && <TiktokFields value={b.tt[id]} onChange={(v) => b.setTt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.tiktok.audited ?? false} account={a} />}
             </section>
           );

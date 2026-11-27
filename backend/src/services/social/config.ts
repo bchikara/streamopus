@@ -13,6 +13,8 @@ export interface PlatformCreds { clientId: string; clientSecret: string; audited
 export interface SocialConfig {
   youtube: PlatformCreds & { dailyQuota: number; uploadUnits: number };
   tiktok: PlatformCreds;
+  linkedin: PlatformCreds & { orgPosting: boolean; apiVersion: string };
+  x: PlatformCreds;
   /** The API's public address, for redirect URIs (empty: taken from the request). */
   publicApiUrl: string;
   /** Where the person lands after connecting. */
@@ -26,6 +28,9 @@ export function socialConfig(): SocialConfig {
       dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS,
     },
     tiktok: { clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, audited: env.TIKTOK_AUDITED },
+    // No posting review for either: LinkedIn's "Share on LinkedIn" and X's OAuth 2.0 are self-serve (OWNER-CONFIRM in the app dashboards).
+    linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET, audited: true, orgPosting: env.LINKEDIN_ORG_POSTING, apiVersion: env.LINKEDIN_API_VERSION },
+    x: { clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET, audited: true },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
     frontendUrl: (env.FRONTEND_URL.split(',')[0] ?? '').trim().replace(/\/+$/, ''),
   };

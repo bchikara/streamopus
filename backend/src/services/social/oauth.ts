@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PlatformCreds } from './config';
+import { isLx, LINKEDIN_SCOPES, lxAuthUrl, lxExchangeCode, lxRefresh, lxRevoke, X_SCOPES } from './oauthLx';
 import { asNumber, asRecord, asString, jsonOf, SocialError, type Http, type SocialPlatform, type TokenSet } from './types';
 
 /**
@@ -29,6 +30,8 @@ export const TIKTOK_REVOKE_URL = 'https://open.tiktokapis.com/v2/oauth/revoke/';
 export const SCOPES: Record<SocialPlatform, string[]> = {
   youtube: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'],
   tiktok: ['user.info.basic', 'video.upload', 'video.publish'],
+  linkedin: LINKEDIN_SCOPES,
+  x: X_SCOPES,
 };
 
 const b64url = (b: Buffer): string => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -48,6 +51,7 @@ export const hashToken = (t: string): string => createHash('sha256').update(t).d
 export interface AuthUrlInput { creds: PlatformCreds; redirectUri: string; state: string; challenge?: string }
 
 export function authUrl(platform: SocialPlatform, x: AuthUrlInput): string {
+  if (isLx(platform)) return lxAuthUrl(platform, x);
   if (platform === 'youtube') {
     const q = new URLSearchParams({
       client_id: x.creds.clientId, redirect_uri: x.redirectUri, response_type: 'code', scope: SCOPES.youtube.join(' '),
@@ -101,6 +105,7 @@ export interface ExchangeInput { creds: PlatformCreds; code: string; redirectUri
 
 /** The code from the redirect, exchanged for tokens. */
 export async function exchangeCode(http: Http, platform: SocialPlatform, x: ExchangeInput): Promise<TokenSet> {
+  if (isLx(platform)) return lxExchangeCode(http, platform, x);
   const form: Record<string, string> = platform === 'youtube'
     ? { code: x.code, client_id: x.creds.clientId, client_secret: x.creds.clientSecret, redirect_uri: x.redirectUri, grant_type: 'authorization_code', code_verifier: x.verifier ?? '' }
     : { code: x.code, client_key: x.creds.clientId, client_secret: x.creds.clientSecret, redirect_uri: x.redirectUri, grant_type: 'authorization_code' };
@@ -111,6 +116,7 @@ export async function exchangeCode(http: Http, platform: SocialPlatform, x: Exch
 
 /** A new access token from the refresh token. Google keeps the old refresh token; TikTok may hand a new one. */
 export async function refreshTokens(http: Http, platform: SocialPlatform, creds: PlatformCreds, refreshToken: string, now = Date.now()): Promise<TokenSet> {
+  if (isLx(platform)) return lxRefresh(http, platform, creds, refreshToken, now);
   const form: Record<string, string> = platform === 'youtube'
     ? { client_id: creds.clientId, client_secret: creds.clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' }
     : { client_key: creds.clientId, client_secret: creds.clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' };
@@ -122,6 +128,7 @@ export async function refreshTokens(http: Http, platform: SocialPlatform, creds:
 
 /** Tells the platform to forget Cue's access. Best effort: false when it did not confirm. */
 export async function revokeToken(http: Http, platform: SocialPlatform, creds: PlatformCreds, token: string): Promise<boolean> {
+  if (isLx(platform)) return lxRevoke(http, platform, creds, token);
   try {
     const r = platform === 'youtube'
       ? await postForm(http, GOOGLE_REVOKE_URL, { token })

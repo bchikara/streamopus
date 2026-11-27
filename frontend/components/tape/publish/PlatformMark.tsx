@@ -1,11 +1,13 @@
 import type { SocialPlatform } from '@/lib/social/socialApi';
 
+const MARK: Record<SocialPlatform, string> = { youtube: 'YT', tiktok: 'TT', linkedin: 'in', x: 'X' };
+
 /** A plain mark for a platform (no brand logos): its first letters on grey, outlined. */
 export function PlatformMark({ platform, size = 36 }: { platform: SocialPlatform; size?: number }) {
   return (
     <span aria-hidden style={{ width: size, height: size }}
       className="grid shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#F6F7F8] text-[12px] font-semibold">
-      {platform === 'youtube' ? 'YT' : 'TT'}
+      {MARK[platform]}
     </span>
   );
 }
