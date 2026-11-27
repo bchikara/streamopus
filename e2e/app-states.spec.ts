@@ -32,7 +32,7 @@ const SCREENS: Screen[] = [
   { name: 'Library', url: () => '/dashboard/library', endpoint: (p) => p === '/api/library', loading: 'Loading your library', what: 'your library', empty: { body: { success: true, items: [], shows: [] }, shows: /Nothing recorded yet/ } },
   { name: 'Setups', url: () => '/dashboard/setups', endpoint: (p) => p === '/api/setups', loading: 'Loading your setups', what: 'your setups', empty: { body: { success: true, setups: [] }, shows: /Everything a show needs/ } },
   { name: 'Bookings', url: () => '/dashboard/schedule', endpoint: (p) => p === '/api/sessions', loading: 'Loading your bookings', what: 'your bookings', empty: { body: { success: true, sessions: [] }, shows: /Plan your next recording/ } },
-  { name: 'Settings', url: () => '/dashboard/settings?s=plan', endpoint: (p) => p === '/api/usage', loading: 'Loading your usage', what: 'your usage' },
+  { name: 'Settings', url: () => '/dashboard/settings?s=plan', endpoint: (p) => p === '/api/billing', loading: 'Loading your plan', what: 'your plan' },
   { name: 'Editor', url: () => `/dashboard/edit/${latestEditId()}`, endpoint: (p) => /^\/api\/edits\/[a-f0-9]{24}$/.test(p), loading: 'Opening the editor', what: 'this edit' },
 ];
 
