@@ -1,0 +1,45 @@
+/**
+ * Every queue and timed worker the backend runs, with the alert thresholds
+ * docs/OPS_MONITORING.md lists (starting assumptions, tune after a few weeks
+ * of real traffic). A queue file that is not listed here fails the check
+ * __checks__/health-aggregate.check.ts, so a new queue cannot ship unwatched.
+ *
+ * maxWaitMin: the oldest job ready to run has waited longer than this ->
+ *   the queue is reported as `backlog` (and alerted on).
+ * maxFailed15m: this many failed jobs in 15 minutes -> `failing`.
+ */
+
+export interface QueueSpec { feature: string; label: string; maxWaitMin: number; maxFailed15m: number }
+
+export const QUEUE_SPECS: Record<string, QueueSpec> = {
+  'take-assembly': { feature: 'take-assembly', label: 'Take assembly (studio recordings)', maxWaitMin: 10, maxFailed15m: 2 },
+  'clip-render': { feature: 'clip-render', label: 'Clip render (clips and audiograms)', maxWaitMin: 15, maxFailed15m: 3 },
+  'quote-video': { feature: 'quote-video', label: 'Quote card videos', maxWaitMin: 15, maxFailed15m: 3 },
+  podcast: { feature: 'podcast-publish', label: 'Podcast episode publish', maxWaitMin: 15, maxFailed15m: 2 },
+  'backup-copy': { feature: 'backup-copy', label: 'Server backup copy of each person', maxWaitMin: 15, maxFailed15m: 2 },
+  'media-prepare': { feature: 'media-prepare', label: 'Media prepare (added files)', maxWaitMin: 10, maxFailed15m: 3 },
+  'clip-detection': { feature: 'clip-detection', label: 'Clip detection', maxWaitMin: 30, maxFailed15m: 3 },
+  transcription: { feature: 'transcription', label: 'Transcription', maxWaitMin: 30, maxFailed15m: 3 },
+  'audio-extraction': { feature: 'audio-extraction', label: 'Audio extraction', maxWaitMin: 10, maxFailed15m: 3 },
+  'waveform-generation': { feature: 'waveform', label: 'Waveforms', maxWaitMin: 10, maxFailed15m: 5 },
+  'audio-translation': { feature: 'audio-translation', label: 'Audio translation', maxWaitMin: 30, maxFailed15m: 3 },
+  'edit-export': { feature: 'edit-export', label: 'Editor exports', maxWaitMin: 30, maxFailed15m: 3 },
+  footage: { feature: 'footage', label: 'Footage (steady / keep in frame)', maxWaitMin: 30, maxFailed15m: 3 },
+  'clean-sound': { feature: 'clean-sound', label: 'Clean sound', maxWaitMin: 20, maxFailed15m: 3 },
+  'multitrack-sync': { feature: 'multitrack-sync', label: 'Multitrack sync', maxWaitMin: 20, maxFailed15m: 2 },
+  'program-recording': { feature: 'program-recording', label: 'Program recording', maxWaitMin: 10, maxFailed15m: 2 },
+  'recording-processing': { feature: 'recording-processing', label: 'Recording processing', maxWaitMin: 10, maxFailed15m: 3 },
+  'url-import': { feature: 'url-import', label: 'Import from a link', maxWaitMin: 15, maxFailed15m: 5 },
+  'db-backup': { feature: 'db-backup', label: 'Database backup and restore drill', maxWaitMin: 60, maxFailed15m: 1 },
+};
+
+/** Timed loops that are not queues. everyMs 0 = on demand (meeting chunks arrive with requests). */
+export const WORKER_SPECS: Record<string, { label: string; everyMs: number }> = {
+  'invite-reminders': { label: 'Invite and webinar reminders tick (also certificates)', everyMs: 60_000 },
+  'upload-watch': { label: 'Unfinished upload notice sweep', everyMs: 5 * 60_000 },
+  'stream-health': { label: 'Live stream health monitor', everyMs: 3000 },
+  'stream-usage': { label: 'Stream usage meter', everyMs: 2 * 60_000 },
+  retention: { label: 'Retention sweeps', everyMs: 6 * 3_600_000 },
+  'export-recovery': { label: 'Export recovery', everyMs: 30_000 },
+  'meeting-transcription': { label: 'Meeting live transcription', everyMs: 0 },
+};

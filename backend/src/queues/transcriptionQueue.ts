@@ -11,6 +11,7 @@ import { notifyTranscriptReady } from '../services/notifyEvents';
 import { transcribeParts } from '../services/transcriptMerge';
 import { transcribeFile } from '../services/transcribeLong';
 import { addAiSeconds } from '../services/usage';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 export type { TranscriptionJob } from '../types/jobs';
 
@@ -35,6 +36,7 @@ const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 export const transcriptionQueue = new Queue('transcription', {
   redis: { host: REDIS_HOST, port: REDIS_PORT },
 });
+const watch = monitorQueue(transcriptionQueue);
 
 function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefined, event: string, data: unknown): void {
   if (!io) return;
@@ -49,7 +51,7 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
   }
 }
 
-transcriptionQueue.process(async (job) => {
+transcriptionQueue.process(watch(async (job) => {
   const { recordingId, audioPath, language, userId, parts }: TranscriptionJob = job.data;
 
   logger.info('Transcription job started', { jobId: job.id, recordingId });
@@ -198,7 +200,7 @@ transcriptionQueue.process(async (job) => {
 
     throw error;
   }
-});
+}));
 
 transcriptionQueue.on('completed', async (job) => {
   logger.debug('Transcription job completed', { jobId: job.id });

@@ -4,6 +4,7 @@ import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { prepareEpisode } from '../services/podcast/episodeMedia';
 import { dueAction, publishJobId } from '../services/podcast/schedule';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * Podcast work: `prepare` stores an episode's files (services/podcast/episodeMedia.ts),
@@ -20,6 +21,7 @@ export const podcastQueue = new Queue<PodcastJob>('podcast', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
   settings: { lockDuration: 120_000, stalledInterval: 60_000, maxStalledCount: 2 },
 });
+const watch = monitorQueue(podcastQueue);
 
 export function enqueuePrepare(episodeId: string): Promise<unknown> {
   return podcastQueue.add({ kind: 'prepare', episodeId }, { jobId: `podcast-prepare-${episodeId}-${Date.now()}`, attempts: 1, removeOnComplete: 100, removeOnFail: 100 });
@@ -40,10 +42,10 @@ async function publishDue(episodeId: string, at: number): Promise<void> {
   await Podcast.updateOne({ _id: ep.podcastId }, { $set: { updatedAt: new Date() } });
 }
 
-podcastQueue.process(2, async (job) => {
+podcastQueue.process(2, watch(async (job) => {
   if (job.data.kind === 'prepare') await prepareEpisode(job.data.episodeId);
   else await publishDue(job.data.episodeId, job.data.at);
-});
+}));
 
 podcastQueue.on('failed', (job, err) => {
   logger.error('Podcast job failed', { kind: job?.data?.kind, episodeId: job?.data?.episodeId, attempt: job?.attemptsMade, error: err.message });

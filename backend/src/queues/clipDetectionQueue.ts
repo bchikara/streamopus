@@ -12,6 +12,7 @@ import { logger } from '../utils/logger';
 import { notifyClipsReady } from '../services/notifyEvents';
 
 import type { ClipDetectionJob } from '../types/jobs';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 export type { ClipDetectionJob } from '../types/jobs';
 
@@ -39,6 +40,7 @@ const JOB_TIMEOUT_MS = 50 * 60 * 1000;
 export const clipDetectionQueue = new Queue<ClipDetectionJob>('clip-detection', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
 });
+const watch = monitorQueue(clipDetectionQueue);
 
 /** Best-effort UI emit — a socket failure must never fail detection. */
 function emitToUser(userId: string | undefined, event: string, data: unknown): void {
@@ -50,7 +52,7 @@ function emitToUser(userId: string | undefined, event: string, data: unknown): v
   }
 }
 
-clipDetectionQueue.process(async (job) => {
+clipDetectionQueue.process(watch(async (job) => {
   const { recordingId, userId } = job.data;
 
   const transcript = await Transcript.findOne({ recordingId });
@@ -164,7 +166,7 @@ clipDetectionQueue.process(async (job) => {
 
   await notifyClipsReady(String(recording._id), candidates.length, DETECTOR_VERSION);
   return { success: true, clipsCreated: created, candidates: candidates.length };
-});
+}));
 
 clipDetectionQueue.on('failed', (job, err) => {
   logger.error('Clip detection job failed', {

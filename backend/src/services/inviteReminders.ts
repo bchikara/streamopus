@@ -2,7 +2,7 @@ import Session, { ISession } from '../models/Session';
 import { bookingSlot } from './inviteEmail';
 import { sendSessionInvites } from './sessionInvites';
 import { sendDueWebinarEmails } from './webinarReminders';
-import { logger } from '../utils/logger';
+import { runTick } from './monitoring/jobs';
 
 /**
  * Reminder emails to invited guests and producers: the day before and an
@@ -40,10 +40,12 @@ export async function sendDueReminders(now = Date.now()): Promise<number> {
 }
 
 export function startInviteReminders(): void {
-  const tick = () => {
-    void sendDueReminders().catch((e: Error) => logger.warn('Invite reminders failed', { error: e.message }));
-    void sendDueWebinarEmails().catch((e: Error) => logger.warn('Webinar emails failed', { error: e.message }));
-  };
+  // Heartbeat and error tags for /health/ready (services/monitoring): a failing pass is reported, the loop keeps going.
+  const tick = () => void runTick('invite-reminders', async () => {
+    const results = await Promise.allSettled([sendDueReminders(), sendDueWebinarEmails()]);
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) throw failed.reason;
+  });
   setInterval(tick, EVERY).unref();
   setTimeout(tick, 30000).unref();
 }

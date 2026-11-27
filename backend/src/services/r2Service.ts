@@ -22,6 +22,7 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import type { DirectUploadParams, InitiateUploadParams } from '../types/services';
 import { staleUploadQuery } from './multipartResume/resumable';
 import { logger } from '../utils/logger';
+import { bump } from './monitoring/signals';
 
 export type { DirectUploadParams, InitiateUploadParams } from '../types/services';
 
@@ -34,6 +35,18 @@ const s3 = new S3Client({
   },
   forcePathStyle: true,
 });
+
+// Storage errors for /health/ready and the R2 alert (docs/OPS_MONITORING.md): server-side (5xx) and network
+// failures only; a 404 on a lookup is an answer, not an outage.
+s3.middlewareStack.add((next) => async (args) => {
+  try {
+    return await next(args);
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (status === undefined || status >= 500) bump('r2-error');
+    throw error;
+  }
+}, { step: 'initialize', name: 'cueStorageErrors' });
 
 const BUCKET = process.env.R2_BUCKET_NAME || 'opus';
 

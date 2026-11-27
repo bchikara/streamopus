@@ -7,6 +7,7 @@ import { createVideoTracks } from '../services/uploadRecordingService';
 import { egressClient } from '../services/livekitServer';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * Attaches the finished-show file (services/programRecording.ts) to its take's
@@ -35,6 +36,7 @@ const PROGRAM_SOURCE = 'program';
 export const programRecordingQueue = new Queue<ProgramRecordingJob>('program-recording', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
 });
+const watch = monitorQueue(programRecordingQueue);
 
 export async function addProgramRecordingJob(data: ProgramRecordingJob) {
   return programRecordingQueue.add(data, {
@@ -68,7 +70,7 @@ async function attachTrack(data: ProgramRecordingJob, durationSec: number, size:
   await setTakePart(data.recordingId, PROGRAM_PART, 'ready');
 }
 
-programRecordingQueue.process(async (job) => {
+programRecordingQueue.process(watch(async (job) => {
   const data = job.data;
   const { EgressStatus } = await import('livekit-server-sdk');
   const [info] = await (await egressClient()).listEgress({ egressId: data.egressId });
@@ -87,7 +89,7 @@ programRecordingQueue.process(async (job) => {
   const durationSec = Number(file.duration) / 1e9;
   await attachTrack(data, durationSec, Number(file.size));
   logger.info('Program recording saved', { egressId: data.egressId, recordingId: data.recordingId, durationSec });
-});
+}));
 
 programRecordingQueue.on('failed', (job, error) => {
   if (job.attemptsMade < (job.opts.attempts ?? 1)) return;

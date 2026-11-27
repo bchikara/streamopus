@@ -19,6 +19,10 @@ import { env } from '../src/config/env';
     await redis.connect().catch(() => undefined);
     const r = await verifyLatestBackup(redis);
     redis.disconnect();
+    // Per collection: records at backup, after the restore, and anything to know (services/backupPolicy.ts compareCounts).
+    for (const row of r.table ?? []) {
+      process.stdout.write(`  ${row.ok ? 'ok  ' : 'FAIL'} ${row.name.padEnd(22)} ${String(row.backup ?? '-').padStart(8)} -> ${String(row.restored ?? '-').padStart(8)}${row.note ? `  (${row.note})` : ''}\n`);
+    }
     process.stdout.write(`${r.ok ? 'PASS' : 'FAIL'} ${r.key ?? ''}: ${r.collections ?? 0} collections, ${r.records ?? 0} records restored, backup ${r.ageHours ?? '?'} h old${r.problems.length ? `\n  ${r.problems.join('\n  ')}` : ''}\n`);
     await mongoose.disconnect();
     process.exit(r.ok ? 0 : 1);

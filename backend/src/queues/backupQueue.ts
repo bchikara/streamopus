@@ -2,6 +2,7 @@ import Queue from 'bull';
 import { env } from '../config/env';
 import { backupDatabase, verifyLatestBackup } from '../services/backup';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * The daily database backup, at 03:00 UTC, and the weekly restore check
@@ -13,8 +14,9 @@ import { logger } from '../utils/logger';
  */
 
 export const backupQueue = new Queue('db-backup', { redis: { host: env.REDIS_HOST, port: env.REDIS_PORT } });
+const watch = monitorQueue(backupQueue);
 
-backupQueue.process(async (job) => (job.data?.kind === 'verify' ? verifyLatestBackup(backupQueue.client) : backupDatabase()));
+backupQueue.process(watch(async (job) => (job.data?.kind === 'verify' ? verifyLatestBackup(backupQueue.client) : backupDatabase())));
 backupQueue.on('failed', (_job, err) => logger.error('Database backup failed', err));
 
 export async function startDailyBackup(): Promise<void> {

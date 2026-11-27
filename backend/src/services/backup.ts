@@ -6,13 +6,16 @@ import path from 'path';
 import { env } from '../config/env';
 import { deleteObject, getFile, listKeys, putFile } from './r2Service';
 import { logger } from '../utils/logger';
+import { compareCounts, leftOutCollections, type CollectionCount } from './backupPolicy';
 
 /**
  * Database backups to the storage bucket: a compressed mongodump archive per
  * run under backups/mongo/, kept for BACKUP_KEEP_DAYS (default 30). Managed
  * MongoDB (Atlas) also keeps its own continuous backups; this is the copy we
  * control and can restore anywhere. Needs the MongoDB database tools
- * (mongodump, mongorestore) on the machine that runs it.
+ * (mongodump, mongorestore) on the machine that runs it. Which collections
+ * are kept and which are left out (rebuildable caches, sign-ins, short-lived
+ * links) is decided in ./backupPolicy.ts; media lives in R2, not here.
  */
 
 const PREFIX = 'backups/mongo/';
@@ -22,13 +25,14 @@ const COUNTS = '.counts.json';
 /** Backup archives (not their count files), oldest first. */
 const archives = async () => (await listKeys(PREFIX)).filter((o) => o.key.endsWith(ARCHIVE));
 
-/** Records per collection in a database on this server, for the restore check. */
+/** Records per collection in a database on this server, for the restore check (left-out collections skipped). */
 async function collectionCounts(database?: string): Promise<Record<string, number>> {
+  const skip = new Set(leftOutCollections());
   const db = database ? mongoose.connection.useDb(database, { useCache: false }).db : mongoose.connection.db;
   if (!db) throw new Error('Not connected to the database');
   const out: Record<string, number> = {};
   for (const c of await db.listCollections({}, { nameOnly: true }).toArray()) {
-    if (c.name.startsWith('system.')) continue;
+    if (c.name.startsWith('system.') || skip.has(c.name)) continue;
     out[c.name] = await db.collection(c.name).countDocuments();
   }
   return out;
@@ -53,11 +57,16 @@ export function withDatabase(uri: string, database: string): string {
 
 const dbName = (uri: string) => new URL(uri.replace(/^mongodb(\+srv)?:/, 'http:')).pathname.replace(/^\//, '').split('?')[0] || 'test';
 
+/** mongodump's arguments: the database named (needed with --excludeCollection) and every left-out collection excluded. */
+export function dumpArgs(uri: string, file: string): string[] {
+  return [`--uri=${uri}`, `--db=${dbName(uri)}`, ...leftOutCollections().map((c) => `--excludeCollection=${c}`), `--archive=${file}`, '--gzip', '--quiet'];
+}
+
 export async function backupDatabase(): Promise<{ key: string; bytes: number; pruned: number }> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'cue-backup-'));
   const file = path.join(dir, 'db.archive.gz');
   try {
-    await run('mongodump', [`--uri=${env.MONGODB_URI}`, `--archive=${file}`, '--gzip', '--quiet']);
+    await run('mongodump', dumpArgs(env.MONGODB_URI, file));
     const bytes = (await stat(file)).size;
     // Counted right after the dump, so the weekly restore check has something to compare with.
     const counts = await collectionCounts().catch((e: Error) => { logger.warn('Backup saved without record counts; the restore check will only see that it restores', { error: e.message }); return null; });
@@ -113,14 +122,14 @@ export interface BackupCheck {
   ageHours?: number;
   collections?: number;
   records?: number;
+  /** Records per collection at backup and after the restore. */
+  table?: CollectionCount[];
   problems: string[];
 }
 
 const CHECK_KEY = 'backup:last-check';
 /** A backup older than this means the daily job has stopped. */
 const MAX_AGE_HOURS = 26;
-/** Writes during the dump can move a count a little (mongodump is not a point-in-time copy without an oplog). */
-const allowed = (n: number) => Math.max(5, Math.ceil(n * 0.01));
 
 /**
  * The restore drill, run weekly: a backup only counts once it has been
@@ -151,11 +160,9 @@ export async function verifyLatestBackup(redis?: { set: (k: string, v: string) =
       const countsFile = path.join(dir, 'counts.json');
       await getFile(`${latest.key}${COUNTS}`, countsFile);
       const { counts } = JSON.parse(await readFile(countsFile, 'utf8')) as { counts: Record<string, number> };
-      for (const [name, n] of Object.entries(counts)) {
-        const got = restored[name];
-        if (got === undefined) problems.push(`${name} missing from the restore`);
-        else if (Math.abs(got - n) > allowed(n)) problems.push(`${name}: ${got} restored, ${n} at backup`);
-      }
+      const compared = compareCounts(counts, restored);
+      result.table = compared.rows;
+      problems.push(...compared.problems);
     } catch {
       // No count file (a backup from before they existed, or counting failed): the restore working and having data is the check.
       logger.warn('Backup has no record counts to compare with', { key: latest.key });

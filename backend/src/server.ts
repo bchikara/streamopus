@@ -7,7 +7,9 @@ import { startUploadWatch } from './services/uploadNotice';
 import { startRetentionSweeps } from './services/retention';
 import { startStreamUsage } from './services/usage';
 import { pushLiveState } from './services/liveStreams';
-import { healthReport } from './services/healthChecks';
+import { livenessReport, readinessReport } from './services/healthChecks';
+import type { ReadyReport } from './services/health/aggregate';
+import { countResponses } from './middleware/responseCounter';
 import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
 import multipartRoutes from './routes/multipartRoutes';
@@ -91,6 +93,12 @@ import './queues/backupCopyQueue';
 import './queues/mediaPrepareQueue';
 import './queues/urlImportQueue';
 import './queues/multitrackSyncQueue';
+// Also loaded by their controllers; listed so every queue is registered for /health/ready from boot.
+import './queues/podcastQueue';
+import './queues/editExportQueue';
+import './queues/footageQueue';
+import './queues/cleanSoundQueue';
+import './queues/backupQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 
@@ -130,6 +138,8 @@ connectDatabase();
 
 app.use(securityHeaders);
 app.use(requestId);
+// 5xx rate for /health/ready signals and the alert in docs/OPS_MONITORING.md.
+app.use(countResponses);
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -162,14 +172,19 @@ if (env.NODE_ENV !== 'production') {
 
 // Liveness: the process answers. Readiness: core dependencies work (load balancers use this).
 // emailOutbox: browser tests check it before anything that sends mail (e2e/invites.spec.ts).
-app.get('/health/live', (_req: Request, res: Response) => { res.json({ ok: true, ...(env.EMAIL_MODE === 'outbox' ? { emailOutbox: true } : {}) }); });
-// Cached briefly: each report touches Redis, LiveKit, storage and three services, and the route is public.
-let lastHealth: { at: number; report: Awaited<ReturnType<typeof healthReport>> } | null = null;
-app.get('/health', async (_req: Request, res: Response) => {
-  if (!lastHealth || Date.now() - lastHealth.at > 10_000) lastHealth = { at: Date.now(), report: await healthReport() };
+app.get('/health/live', (_req: Request, res: Response) => { res.json({ ...livenessReport(), ...(env.EMAIL_MODE === 'outbox' ? { emailOutbox: true } : {}) }); });
+// Readiness: 503 only when a hard dependency (database, Redis, storage) is down; queues, workers and
+// soft services are reported for alerting (services/health/aggregate.ts, docs/OPS_MONITORING.md).
+// Cached briefly: each report touches Redis, LiveKit, storage, three services and every queue, and the route is public.
+let lastHealth: { at: number; report: ReadyReport } | null = null;
+const ready = async (_req: Request, res: Response) => {
+  if (!lastHealth || Date.now() - lastHealth.at > 10_000) lastHealth = { at: Date.now(), report: await readinessReport() };
   const { report } = lastHealth;
-  res.status(report.ok ? 200 : 503).json({ success: report.ok, ...report, timestamp: new Date().toISOString() });
-});
+  // core/services: the older field names, kept for anything already reading /health.
+  res.status(report.ok ? 200 : 503).json({ success: report.ok, ...report, core: report.hard, services: report.soft, timestamp: new Date().toISOString() });
+};
+app.get('/health/ready', ready);
+app.get('/health', ready);
 
 // ── Route mounting ────────────────────────────────────────────────────────────
 

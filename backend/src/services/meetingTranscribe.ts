@@ -3,6 +3,8 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { env } from '../config/env';
+import { noteWorker, noteWorkerLoad } from './monitoring/jobs';
+import { bump } from './monitoring/signals';
 
 /**
  * One short chunk of a person's mic through the local Whisper service
@@ -30,7 +32,8 @@ async function slot(): Promise<() => void> {
     await new Promise<void>((resolve) => waiting.push(resolve));
   }
   running++;
-  return () => { running--; waiting.shift()?.(); };
+  noteWorkerLoad('meeting-transcription', { running, waiting: waiting.length });
+  return () => { running--; waiting.shift()?.(); noteWorkerLoad('meeting-transcription', { running, waiting: waiting.length }); };
 }
 
 const EXT: Record<string, string> = { 'audio/webm': '.webm', 'audio/ogg': '.ogg', 'audio/mp4': '.m4a', 'audio/wav': '.wav' };
@@ -58,8 +61,12 @@ export async function transcribeChunk(audio: Buffer, mime: string, language?: st
     const res = await axios.post(`${env.TRANSCRIPTION_API_URL}/transcribe`, { audio_path: file, language: language ?? null }, { timeout: 30_000 });
     const body = res.data as { success?: boolean };
     if (!body?.success) throw new TranscriberDown('transcription failed');
+    noteWorker('meeting-transcription', true);
     return asWords(res.data);
   } catch (error) {
+    // Transcription down: /health/ready shows the worker in error and counts `transcription-down` for the alert.
+    bump('transcription-down');
+    noteWorker('meeting-transcription', false, error);
     if (error instanceof TranscriberBusy || error instanceof TranscriberDown) throw error;
     throw new TranscriberDown((error as Error).message);
   } finally {

@@ -11,6 +11,7 @@ import { logger } from '../utils/logger';
 import type { AudioExtractionJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { maybeAutoTranscribe } from '../services/autoTranscript';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 export type { AudioExtractionJob } from '../types/jobs';
 
@@ -20,6 +21,7 @@ const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 export const audioExtractionQueue = new Queue<AudioExtractionJob>('audio-extraction', {
   redis: { host: REDIS_HOST, port: REDIS_PORT },
 });
+const watch = monitorQueue(audioExtractionQueue);
 
 // Progress emits are best-effort UI updates — they must NEVER fail the job.
 // getIO() throws "Socket.io not initialized" in some worker contexts, which was
@@ -57,7 +59,7 @@ async function generateAndStoreThumbnail(recordingId: string, localVideoPath: st
   }
 }
 
-audioExtractionQueue.process(async (job) => {
+audioExtractionQueue.process(watch(async (job) => {
   const { recordingId, videoFilePath, recordingName, trackId, userId } = job.data;
 
   logger.info('Audio extraction started [safeIO-build-v2]', { jobId: job.id, recordingId, trackId });
@@ -211,7 +213,7 @@ audioExtractionQueue.process(async (job) => {
       if (localAudioPath) await R2FileManager.deleteTempFile(localAudioPath);
     }
   }
-});
+}));
 
 audioExtractionQueue.on('completed', (job) => {
   logger.debug('Audio extraction job completed', { jobId: job.id });

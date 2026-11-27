@@ -10,6 +10,7 @@ import { logger } from '../utils/logger';
 import type { WaveformJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { ffArgs } from '../utils/ffmpegInput';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 export type { WaveformJob } from '../types/jobs';
 
@@ -23,8 +24,9 @@ const R2_KEY_PREFIXES = ['uploads/', 'processed/'];
 export const waveformQueue = new Queue<WaveformJob>('waveform-generation', {
   redis: { host: REDIS_HOST, port: REDIS_PORT },
 });
+const watch = monitorQueue(waveformQueue);
 
-waveformQueue.process(async (job) => {
+waveformQueue.process(watch(async (job) => {
   const { recordingId, trackId, audioFilePath } = job.data;
   // Best-effort io — getIO() can throw "Socket.io not initialized"; a UI emit
   // must never fail waveform generation.
@@ -137,7 +139,7 @@ waveformQueue.process(async (job) => {
       try { await R2FileManager.deleteTempFile(downloadedFromR2Path); } catch { /* best-effort cleanup */ }
     }
   }
-});
+}));
 
 waveformQueue.on('completed', async (job) => {
   logger.debug('Waveform job completed', { jobId: job.id });

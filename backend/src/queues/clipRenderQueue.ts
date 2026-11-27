@@ -21,6 +21,8 @@ import { env } from '../config/env';
 import { logger } from '../utils/logger';
 
 import type { ClipRenderJob } from '../types/jobs';
+import { monitorQueue } from '../services/monitoring/jobs';
+import { step } from '../services/monitoring/context';
 
 export type { ClipRenderJob } from '../types/jobs';
 
@@ -38,6 +40,7 @@ export type { ClipRenderJob } from '../types/jobs';
 export const clipRenderQueue = new Queue<ClipRenderJob>('clip-render', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
 });
+const watch = monitorQueue(clipRenderQueue);
 
 /** Best-effort UI emit — a socket failure must never fail a render. */
 function emitToUser(userId: string | undefined, event: string, data: unknown): void {
@@ -217,7 +220,7 @@ async function handleRenderFailure(
   emitToUser(userId, 'clip-render-failed', { clipId, error: message });
 }
 
-clipRenderQueue.process(async (job) => {
+clipRenderQueue.process(watch(async (job) => {
   const { clipId, userId } = job.data;
 
   const clip = await Clip.findById(clipId);
@@ -228,6 +231,7 @@ clipRenderQueue.process(async (job) => {
 
   // An audiogram is drawn from the take's sound, so it needs no picture to cut.
   const isAudiogram = clip.kind === 'audiogram';
+  step(isAudiogram ? 'render audiogram' : 'render clip');
   const track = isAudiogram ? null : await findClipSourceTrack(String(clip.recordingId));
   if (!isAudiogram && !track?.s3Key) {
     // A clip we can't cut must not sit in 'rendering' forever.
@@ -276,7 +280,7 @@ clipRenderQueue.process(async (job) => {
   } finally {
     for (const temp of made.paths) await R2FileManager.deleteTempFile(temp);
   }
-});
+}));
 
 clipRenderQueue.on('failed', (job, err) => {
   logger.error('Clip render job failed', { jobId: job?.id, clipId: job?.data?.clipId, error: err.message });

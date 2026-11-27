@@ -8,6 +8,7 @@ import { readTakePart } from '../services/takeParts';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import type { RecordingBackupCopy, StoredBackupPiece } from '../types/backupCopy';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * The server's backup copy of each person after a take (services/backupCopy/):
@@ -30,6 +31,7 @@ const SETTLE_ROUNDS = 6;
 export const backupCopyQueue = new Queue<BackupCopyJob>('backup-copy', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
 });
+const watch = monitorQueue(backupCopyQueue);
 
 export async function addBackupCopyJob(data: BackupCopyJob, delayMs = 0): Promise<void> {
   await backupCopyQueue.add(data, {
@@ -98,10 +100,10 @@ async function settle(data: BackupCopyJob): Promise<void> {
   if (waiting && round < SETTLE_ROUNDS) await addBackupCopyJob({ kind: 'settle', recordingId: data.recordingId, round: round + 1 }, Math.max(1, env.REC_BACKUP_WAIT_MIN) * 60_000);
 }
 
-backupCopyQueue.process(async (job) => {
+backupCopyQueue.process(watch(async (job) => {
   if (job.data.kind === 'finalize') await finalize(job.data);
   else await settle(job.data);
-});
+}));
 
 backupCopyQueue.on('failed', (job, error) => {
   if (error instanceof StillWriting && job.attemptsMade < (job.opts.attempts ?? 1)) return;

@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import type { FootageKind } from '../models/FootageJob';
 import { isFootageKind, makeStored } from '../services/footage/store';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * Makes steadied copies and Keep-in-frame subject tracks in the background
@@ -18,6 +19,7 @@ export const footageQueue = new Queue<FootageJobData>('footage', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 3 },
 });
+const watch = monitorQueue(footageQueue);
 
 export function enqueueFootage(trackId: string, kind: FootageKind): Promise<unknown> {
   return footageQueue.add({ trackId, kind }, {
@@ -30,10 +32,10 @@ export function enqueueFootage(trackId: string, kind: FootageKind): Promise<unkn
   });
 }
 
-footageQueue.process(1, async (job) => {
+footageQueue.process(1, watch(async (job) => {
   if (!isFootageKind(job.data.kind)) return;
   await makeStored(job.data.trackId, job.data.kind);
-});
+}));
 
 footageQueue.on('failed', (job, err) => {
   logger.error('Footage job failed', { trackId: job?.data?.trackId, kind: job?.data?.kind, error: err.message });

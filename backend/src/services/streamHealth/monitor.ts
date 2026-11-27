@@ -9,6 +9,10 @@ import { onFailed, onLive, onManualRetry, onTried, retryDue } from '../../utils/
 import { buildReport } from '../../utils/streamHealth/report';
 import type { EgressReading, HealthSample, StreamFormat } from '../../utils/streamHealth/types';
 import { StreamReport } from '../../models/StreamReport';
+import { noteWorker, noteWorkerIdle } from '../monitoring/jobs';
+import { bump } from '../monitoring/signals';
+import { runInContext } from '../monitoring/context';
+import { hashed } from '../monitoring/tags';
 import {
   addReading, allRooms, dropRoom, getRoom, newDest, roomAlerts, roomFor, setDestState, snapshotOf, trackEpisodes,
   type DestRuntime, type EgressRuntime, type RoomRuntime, type StreamHealthSnapshot,
@@ -43,6 +47,7 @@ export function watchStream(room: string, egressId: string, format: StreamFormat
   r.egresses.set(egressId, { egressId, format, urls, done: false, reachable: true, checkedAt: now, ...(quality ? { quality } : {}) });
   urls?.forEach((u, i) => r.dests.set(`${egressId}:${i}`, newDest(egressId, i, u, format, platformOf(u), targetHost(u), now)));
   if (!r.timer) r.timer = setInterval(() => void tick(room), TICK_MS);
+  noteWorkerIdle('stream-health', false);
 }
 
 /** The host added or removed addresses on a running egress (Go live panel). */
@@ -95,6 +100,8 @@ async function applyDest(d: DestRuntime, e: EgressReading, eg: EgressRuntime, re
   // Just added and not reported yet: keep what it shows (connecting).
   if (!result && e.status === 1) return;
   const read = result ? readResult(e, result, now, eg.reachable) : { state: 'ended' as const };
+  // A destination newly failed: the egress-failure rate in /health/ready and docs/OPS_MONITORING.md.
+  if (read.state === 'failed' && d.state !== 'failed' && d.state !== 'reconnecting') bump('egress-failure');
   if (d.retry.nextAt !== null && read.state === 'failed') {
     setDestState(d, 'reconnecting', now, undefined, `Trying again in ${Math.max(1, Math.ceil((d.retry.nextAt - now) / 1000))} s.`);
   } else {
@@ -146,6 +153,7 @@ function push(room: string, snap: StreamHealthSnapshot): void {
 async function finish(r: RoomRuntime, now: number): Promise<void> {
   trackEpisodes(r, [], now);
   dropRoom(r.room);
+  if (!allRooms().length) noteWorkerIdle('stream-health', true);
   const dests = [...r.dests.values()];
   if (!dests.some((d) => d.events.some((ev) => ev.state === 'live' || ev.state === 'failed'))) return;
   const report = buildReport({ startedAt: r.startedAt, endedAt: now, dests: dests.map((d) => ({ platform: d.platform, host: d.host, format: d.format, events: d.events })), episodes: r.episodes, stats: r.stats });
@@ -172,6 +180,10 @@ async function tick(room: string): Promise<void> {
   const r = getRoom(room);
   if (!r || busy.has(room)) return;
   busy.add(room);
+  await runInContext({ feature: 'stream-health', session: hashed(room) }, () => tickRoom(r, room));
+}
+
+async function tickRoom(r: RoomRuntime, room: string): Promise<void> {
   try {
     const now = Date.now();
     await readRoom(r, now);
@@ -179,7 +191,9 @@ async function tick(room: string): Promise<void> {
     trackEpisodes(r, roomAlerts(r, snap.destinations, now), now);
     push(room, snap);
     if (canFinish(r, now)) await finish(r, now);
+    noteWorker('stream-health', true);
   } catch (error) {
+    noteWorker('stream-health', false, error);
     logger.warn('Stream health check failed', { sessionId: room, error: (error as Error).message });
   } finally {
     busy.delete(room);

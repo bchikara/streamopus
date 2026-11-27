@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { notifyWebinarLive } from '../services/webinarReminders';
 import { logger } from '../utils/logger';
+import { bump } from '../services/monitoring/signals';
 import { recordActivity } from '../services/activity';
 import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
@@ -71,6 +72,7 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
     // older with DUPLICATE_IDENTITY, which that client shows without retrying.
     res.json({ token, wsUrl, identity: resolvedIdentity });
   } catch (error) {
+    bump('livekit-join-failure');
     logger.error('LiveKit token generation failed', error as Error);
     res.status(500).json({ error: 'Failed to generate token' });
   }
@@ -155,6 +157,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     logLive(req.user?.userId, 'live.started', access.session, `${started.length} stream${started.length === 1 ? '' : 's'}`);
     res.json({ egressId: started[0].egressId, status: started[0].status, egresses: started.map(({ format, egressId }) => ({ format, egressId })) });
   } catch (error) {
+    bump('egress-failure');
     logger.error('LiveKit egress start failed', error as Error);
     res.status(500).json({ error: 'The stream could not start. Try again in a minute.' });
   }
