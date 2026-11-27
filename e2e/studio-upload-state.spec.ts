@@ -45,7 +45,7 @@ test('upload state: both see progress then Safe to close; host sees the guest Sa
   await host.screenshot({ path: test.info().outputPath('host-people-saved.png') });
 
   // Nothing left uploading: ending for everyone asks the plain question, with no upload warning.
-  await host.getByRole('button', { name: 'End' }).click();
+  await host.getByTitle('Leave or end the session').click();
   await host.getByRole('menuitem', { name: /End for everyone/ }).click();
   await expect(host.getByText(/is still uploading/)).toHaveCount(0);
   await host.keyboard.press('Escape');
