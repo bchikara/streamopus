@@ -395,3 +395,23 @@ export const egressHealthLimiter = rateLimit({
   keyGenerator: (req) => `egh:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many readings. Try again in a few minutes.' },
 });
+
+/** Sign-up emails per mailbox: signing up again re-sends a link or an "already have an account" note, never a flood. */
+export const signupMailboxLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: emailOrIpKey,
+  message: { success: false, error: 'Too many sign-up attempts for this address. Try again later.' },
+});
+
+/** Email change requests and account deletion attempts per person (each checks a password). */
+export const accountSecurityLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `acct:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, error: 'Too many attempts. Try again later.' },
+});

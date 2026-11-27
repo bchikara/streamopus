@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Check, Mail } from 'lucide-react';
-import { AuthShell, authPrimaryBtn, authLink } from '@/components/tape/AuthShell';
+import { AuthShell, authPrimaryBtn, authLink, authInput, authLabel } from '@/components/tape/AuthShell';
 import { useToast } from '@/contexts/ToastContext';
 import { authApi } from '@/lib/api';
 
@@ -13,6 +13,7 @@ export default function VerifyEmailPage() {
   const searchParams = useSearchParams();
   const { showToast } = useToast();
   const [email, setEmail] = useState('');
+  const emailFromLink = Boolean(searchParams.get('email'));
   const [resending, setResending] = useState(false);
   const [canResend, setCanResend] = useState(true);
   const [countdown, setCountdown] = useState(0);
@@ -33,13 +34,17 @@ export default function VerifyEmailPage() {
 
   const handleResendEmail = async () => {
     if (!canResend) return;
+    if (!/\S+@\S+\.\S+/.test(email)) {
+      showToast('error', 'Enter the email address you signed up with.');
+      return;
+    }
 
     setResending(true);
     try {
       const response = await authApi.resendVerification(email);
 
       if (response?.success) {
-        showToast('success', 'Verification email sent! Please check your inbox.');
+        showToast('success', 'If that address is waiting to be verified, a new link is on its way.');
         setCanResend(false);
         setCountdown(60);
       } else {
@@ -68,12 +73,18 @@ export default function VerifyEmailPage() {
 
         {/* Heading */}
         <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">
-          You&apos;re almost there
+          {email ? 'Check your email' : 'Get a new link'}
         </h1>
 
         <p className="mt-2 text-sm text-[#4A4E55]">
-          Your account has been created — just one quick step left.
+          {email ? 'One quick step left. If you already had an account, the email says how to sign in.' : 'Enter the address you signed up with and we will send a fresh verification link.'}
         </p>
+        {!emailFromLink && (
+          <div className="mt-6 text-left">
+            <label htmlFor="resend-email" className={authLabel}>Email address</label>
+            <input id="resend-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={authInput} placeholder="you@example.com" autoComplete="email" />
+          </div>
+        )}
 
         {/* Email verification instructions */}
         <div className="mt-8 rounded-2xl border border-[#E3E5E8] bg-white p-6 text-left">
@@ -84,8 +95,7 @@ export default function VerifyEmailPage() {
             <div className="flex-1">
               <h3 className="font-medium text-black">Check your email</h3>
               <p className="mt-1 text-sm leading-relaxed text-[#4A4E55]">
-                We&apos;ve sent a verification link to{' '}
-                <span className="font-semibold text-black">{email}</span>
+                {email ? <>We send the link to <span className="font-semibold text-black">{email}</span>. It works once, for 24 hours.</> : 'The link works once, for 24 hours.'}
               </p>
             </div>
           </div>

@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import Link from 'next/link';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { safeRedirect } from '@/lib/auth/safeRedirect';
 import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLink } from '@/components/tape/AuthShell';
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
@@ -91,17 +92,18 @@ export default function SignupPage() {
       });
 
       if (result.success) {
-        showToast('success', 'Account created successfully! Redirecting...');
+        // Same answer whether or not the address already has an account (the email says which).
+        showToast('success', 'Check your email to finish signing up.');
         // Redirect to verification page
         setTimeout(() => {
           router.push(`/verify-email?email=${encodeURIComponent(formData.email)}`);
         }, 1000);
       } else {
-        showToast('error', result.message || 'Signup failed. Please try again.');
+        setErrors((prev) => ({ ...prev, form: result.message || 'Sign up failed. Please try again.' }));
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : '';
-      showToast('error', message || 'An error occurred. Please try again.');
+      setErrors((prev) => ({ ...prev, form: message || 'Something went wrong. Please try again.' }));
     } finally {
       setIsLoading(false);
     }
@@ -118,7 +120,7 @@ export default function SignupPage() {
         await refetchUser();
 
         setTimeout(() => {
-          router.push('/dashboard');
+          router.push(safeRedirect(new URLSearchParams(window.location.search).get('redirect')));
         }, 1000);
       } else {
         showToast('error', result.message || 'Google sign up failed');
@@ -307,6 +309,7 @@ export default function SignupPage() {
           </span>
         </label>
 
+        {errors.form && <p role="alert" className="mb-3 rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">{errors.form}</p>}
         <button type="submit" disabled={isLoading} className={authPrimaryBtn}>
           {isLoading ? (
             <span className="flex items-center justify-center gap-2">

@@ -8,7 +8,7 @@ declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace -- global augmentation of Express.Request has no ES-module equivalent
   namespace Express {
     interface Request {
-      user?: { userId: string; email: string };
+      user?: { userId: string; email: string; /** ms; when this sign-in last proved who the person is. */ authAt?: number };
     }
   }
 }
@@ -33,7 +33,7 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
     try {
       const decoded = verifyAccessToken(token);
       if (!(await tokenStillValid(decoded.userId, decoded.tv))) throw new Error('Signed out');
-      req.user = { userId: decoded.userId, email: decoded.email };
+      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}) };
     } catch {
       res.status(401).json({ success: false, message: 'Invalid or expired token. Please sign in again.' });
       return;

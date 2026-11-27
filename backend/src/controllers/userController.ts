@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import { deleteAccountWithContents } from '../services/accountDeletion';
 import { exportAccount } from '../services/accountExport';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
@@ -24,7 +23,7 @@ export const getProfile = async (
       return;
     }
 
-    const user = await User.findById(req.user.userId).select('-password');
+    const user = await User.findById(req.user.userId).select('+password +pendingEmail');
 
     if (!user) {
       res.status(404).json({
@@ -44,6 +43,9 @@ export const getProfile = async (
           picture: user.picture,
           bio: user.bio,
           provider: user.provider,
+          /** Deleting the account or changing its email asks for it (else a recent sign-in). */
+          hasPassword: Boolean(user.password),
+          pendingEmail: user.pendingEmail ?? null,
           emailVerified: user.emailVerified,
           website: user.website,
           twitter: user.twitter,
@@ -140,7 +142,7 @@ export const updateProfile = async (
       req.user.userId,
       { $set: updateData },
       { new: true, runValidators: true }
-    ).select('-password');
+    ).select('+password +pendingEmail');
 
     if (!user) {
       res.status(404).json({
@@ -161,6 +163,8 @@ export const updateProfile = async (
           picture: user.picture,
           bio: user.bio,
           provider: user.provider,
+          hasPassword: Boolean(user.password),
+          pendingEmail: user.pendingEmail ?? null,
           emailVerified: user.emailVerified,
           website: user.website,
           twitter: user.twitter,
@@ -182,53 +186,6 @@ export const updateProfile = async (
     res.status(500).json({
       success: false,
       message: 'Failed to update profile',
-      errors: [
-        {
-          field: 'general',
-          message: 'Something went wrong on our side',
-        },
-      ],
-    } as ApiResponse);
-  }
-};
-
-/**
- * @desc    Delete user account
- * @route   DELETE /api/user/profile
- * @access  Private
- */
-export const deleteAccount = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
-  try {
-    if (!req.user) {
-      res.status(401).json({
-        success: false,
-        message: 'Not authorized',
-      } as ApiResponse);
-      return;
-    }
-
-    const result = await deleteAccountWithContents(String(req.user.userId));
-
-    if (!result) {
-      res.status(404).json({
-        success: false,
-        message: 'User not found',
-      } as ApiResponse);
-      return;
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Account deleted successfully',
-    } as ApiResponse);
-  } catch (error: unknown) {
-    logger.error('Delete account error', error as Error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to delete account',
       errors: [
         {
           field: 'general',

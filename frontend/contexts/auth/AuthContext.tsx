@@ -28,10 +28,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   // Login
-  const login = useCallback(async (email: string, password: string): Promise<AuthResponse> => {
+  const login = useCallback(async (email: string, password: string, rememberMe = true): Promise<AuthResponse> => {
     try {
       dispatch(setLoading(true));
-      const response = await authApi.signin({ email, password });
+      const response = await authApi.signin({ email, password, rememberMe });
 
       if (response.success && response.data) {
         const { accessToken, user } = response.data;
@@ -44,7 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         const errorMsg = response.message || 'Login failed';
         dispatch(setError(errorMsg));
-        return { success: false, message: errorMsg };
+        return { success: false, message: errorMsg, unverified: response.emailVerified === false };
       }
     } catch (error) {
       const errorMsg = (error as Error).message || 'Login failed';
@@ -142,7 +142,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         const errorMsg = response.message || 'Failed to reset password';
         dispatch(setError(errorMsg));
-        return { success: false, message: errorMsg };
+        return { success: false, message: errorMsg, code: response.code };
       }
     } catch (error) {
       const errorMsg = (error as Error).message || 'Failed to reset password';

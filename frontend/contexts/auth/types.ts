@@ -30,7 +30,7 @@ export interface AuthState {
 
 // Auth Context Type
 export interface AuthContextType extends AuthState {
-  login: (email: string, password: string) => Promise<AuthResponse>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthResponse>;
   signup: (data: SignupData) => Promise<AuthResponse>;
   logout: () => Promise<void>;
   googleLogin: (credential: string) => Promise<AuthResponse>;
@@ -53,6 +53,10 @@ export interface SignupData {
 export interface AuthResponse {
   success: boolean;
   message?: string;
+  /** Right password, address not verified yet: offer a new link. */
+  unverified?: boolean;
+  /** Why a link failed ('expired', 'invalid'). */
+  code?: string;
 }
 
 // Action Types
