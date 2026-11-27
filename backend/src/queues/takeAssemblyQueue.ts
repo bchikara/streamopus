@@ -19,6 +19,9 @@ import { env } from '../config/env';
 import { logger } from '../utils/logger';
 
 import type { TakeAssemblyJob } from '../types/jobs';
+import { monitorQueue } from '../services/monitoring/jobs';
+import { step, tag } from '../services/monitoring/context';
+import { hashed } from '../services/monitoring/tags';
 
 export type { TakeAssemblyJob } from '../types/jobs';
 
@@ -39,6 +42,7 @@ type TakeStream = 'camera' | 'screen' | 'audio' | 'wav';
 export const takeAssemblyQueue = new Queue<TakeAssemblyJob>('take-assembly', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
 });
+const watch = monitorQueue(takeAssemblyQueue);
 
 function emitToUser(userId: string, event: string, data: unknown): void {
   const io = getIOSafe();
@@ -167,19 +171,22 @@ async function announce(data: TakeAssemblyJob, recordingId: string, upload: 'com
   if (take?.status === 'ready') await notifyTakeReady(recordingId);
 }
 
-takeAssemblyQueue.process(async (job) => {
+takeAssemblyQueue.process(watch(async (job) => {
   const data = job.data;
   const recording = await ensureRecording(data);
   const recordingId = String(recording._id);
+  tag('recording', hashed(recordingId));
 
   try {
     let longest = 0;
     const entries = Object.entries(data.streams) as [TakeStream, number][];
     for (const [streamType, declared] of entries) {
       if (!declared) continue;
+      step('assemble stream', { stream: streamType, segments: declared });
       longest = Math.max(longest, await assembleStream(data, recording, streamType, declared));
     }
     const gaps = entries.flatMap(([streamType]) => gapsOf(streamType, data.lost?.[streamType]));
+    step('streams assembled', { gaps: gaps.length });
     await setTakeGaps(recordingId, data.userId, gaps);
     if (gaps.length) logger.warn('Take assembled around lost segments', { recordingId, userId: data.userId, gaps });
 
@@ -208,7 +215,7 @@ takeAssemblyQueue.process(async (job) => {
     logger.error('Take assembly failed', { jobId: job.id, recordingId, attempt: job.attemptsMade + 1, final: isFinalAttempt, error: message });
     throw error;
   }
-});
+}));
 
 takeAssemblyQueue.on('stalled', (job) => {
   logger.warn('Take assembly job stalled', { jobId: job.id });

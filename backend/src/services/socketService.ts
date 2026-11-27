@@ -8,6 +8,7 @@ import { logger } from '../utils/logger';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
 import { setSocketRef } from './socketRef';
 import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/overlaySocket';
+import { instrumentSocket } from './monitoring/sockets';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -35,6 +36,9 @@ export function initializeSocket(httpServer: HTTPServer): Server {
       credentials: true,
     },
   });
+
+  // First: every listener registered after this reports its errors with tags (services/monitoring/sockets.ts).
+  io.use((socket: Socket, next) => { instrumentSocket(socket); next(); });
 
   io.use(async (socket: Socket, next) => {
     try {

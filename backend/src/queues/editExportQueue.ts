@@ -10,6 +10,8 @@ import {
 import { killAllChildren } from '../services/export/ffmpegRun';
 import { noteShutdown, runExport } from '../services/export/runExport';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
+import { runTick } from '../services/monitoring/jobs';
 
 /**
  * Renders the editor's exports (services/export). One job per export; the
@@ -34,6 +36,7 @@ export const editExportQueue = new Queue<EditExportJob>('edit-export', {
   // Rendering happens in ffmpeg, outside this process, so the lock is always renewed in time; a lost lock means a dead worker.
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 10 },
 });
+const watch = monitorQueue(editExportQueue);
 
 export async function enqueueExport(exportId: string, userId: string, delay = 0): Promise<string> {
   const jobId = `${exportId}-${randomUUID().slice(0, 8)}`;
@@ -44,7 +47,7 @@ export async function enqueueExport(exportId: string, userId: string, delay = 0)
 
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
-editExportQueue.process(env.EXPORT_WORKER_CONCURRENCY, async (job) => {
+editExportQueue.process(env.EXPORT_WORKER_CONCURRENCY, watch(async (job) => {
   const { exportId, userId } = job.data;
   const others = await Export.countDocuments({ userId, status: 'rendering', _id: { $ne: exportId }, heartbeatAt: { $gt: new Date(Date.now() - STALE_MS) } });
   if (others >= MAX_RENDERING_PER_USER) {
@@ -59,7 +62,7 @@ editExportQueue.process(env.EXPORT_WORKER_CONCURRENCY, async (job) => {
   }
   logger.info('Export job finished', { jobId: job.id, exportId, outcome });
   return { outcome };
-});
+}));
 
 editExportQueue.on('failed', (job, err) => {
   logger.error('Export job failed', { jobId: job?.id, exportId: job?.data?.exportId, error: err.message });
@@ -116,9 +119,7 @@ let recovery: NodeJS.Timeout | null = null;
 /** Starts the recovery pass. Call once the database is connected. */
 export function startExportRecovery(): void {
   if (recovery) return;
-  const pass = () => {
-    recoverStaleExports().then(sweepWorkDirs).catch((error: Error) => logger.error('Export recovery failed', { error: error.message }));
-  };
+  const pass = () => void runTick('export-recovery', () => recoverStaleExports().then(sweepWorkDirs));
   pass();
   recovery = setInterval(pass, RECOVERY_EVERY_MS);
   recovery.unref();

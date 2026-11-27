@@ -10,6 +10,7 @@ import { Recording } from '../models/Project';
 import { quoteLook, videoRange } from '../utils/quoteCardRules';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * Makes the short video of a quote card: the line's sound (the studio's
@@ -23,6 +24,7 @@ export interface QuoteVideoJob { cardId: string; userId: string }
 export const quoteVideoQueue = new Queue<QuoteVideoJob>('quote-video', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
 });
+const watch = monitorQueue(quoteVideoQueue);
 
 function emit(userId: string, event: string, data: unknown): void {
   const io = getIOSafe();
@@ -60,7 +62,7 @@ async function makeVideo(card: IQuoteCard, temp: string[], onProgress: (f: numbe
   return { key, size: out.size, width: out.width, height: out.height };
 }
 
-quoteVideoQueue.process(async (job) => {
+quoteVideoQueue.process(watch(async (job) => {
   const { cardId, userId } = job.data;
   const card = await QuoteCard.findById(cardId);
   if (!card) return { success: false, reason: 'no-card' };
@@ -90,7 +92,7 @@ quoteVideoQueue.process(async (job) => {
   } finally {
     for (const f of temp) await R2FileManager.deleteTempFile(f);
   }
-});
+}));
 
 quoteVideoQueue.on('failed', (job, err) => logger.error('Quote video job failed', { jobId: job?.id, error: err.message }));
 

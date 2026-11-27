@@ -11,6 +11,7 @@ import { deleteObject } from './r2Service';
 import { sweepBackupCopies } from './backupCopy/retention';
 import { purgeOldRegistrants } from './webinarRetention';
 import { logger } from '../utils/logger';
+import { runTick } from './monitoring/jobs';
 
 /**
  * The retention sweep (docs/legal/DATA_RETENTION.md): deletes what the
@@ -80,12 +81,11 @@ export async function clearOldGuestPhotos(now = Date.now()): Promise<number> {
 }
 
 export function startRetentionSweeps(): void {
-  const tick = () => {
-    void sweepInactiveGuests().catch((e: Error) => logger.warn('Retention sweep failed', { error: e.message }));
-    void clearOldGuestPhotos().catch((e: Error) => logger.warn('Guest photo sweep failed', { error: e.message }));
-    void sweepBackupCopies().catch((e: Error) => logger.warn('Backup copy sweep failed', { error: e.message }));
-    void purgeOldRegistrants().catch((e: Error) => logger.warn('Webinar registrant sweep failed', { error: e.message }));
-  };
+  const tick = () => void runTick('retention', async () => {
+    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants()]);
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (failed) throw failed.reason;
+  });
   setInterval(tick, SWEEP_EVERY_MS).unref();
   setTimeout(tick, 60_000).unref();
 }

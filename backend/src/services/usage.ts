@@ -8,6 +8,7 @@ import { StreamRun, Usage } from '../models/Usage';
 import { logger } from '../utils/logger';
 import { noteActivation } from './onboarding/activation';
 import { livekitConfig } from './livekitServer';
+import { runTick } from './monitoring/jobs';
 
 /**
  * Metered use per account and month: AI processing (recorded seconds that
@@ -139,9 +140,10 @@ export async function settleStreams(): Promise<string[]> {
 
 /** `onEnded` hears the sessions whose stream ended on its own (failed, dropped), so the room can be told. */
 export function startStreamUsage(onEnded?: (sessionIds: string[]) => void): void {
-  const tick = () => void settleStreams()
-    .then((ids) => { if (ids.length) onEnded?.(ids); })
-    .catch((e: Error) => logger.warn('Stream usage tick failed', { error: e.message }));
+  const tick = () => void runTick('stream-usage', async () => {
+    const ids = await settleStreams();
+    if (ids.length) onEnded?.(ids);
+  });
   setInterval(tick, 2 * 60_000);
   tick();
 }

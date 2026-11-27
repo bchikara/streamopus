@@ -2,6 +2,7 @@ import Queue from 'bull';
 import { env } from '../config/env';
 import { importGaveUp, runUrlImport } from '../services/urlImport/runImport';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * Imports from a link (services/urlImport/runImport.ts): the server downloads
@@ -15,14 +16,15 @@ export const urlImportQueue = new Queue<UrlImportJob>('url-import', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 1 },
 });
+const watch = monitorQueue(urlImportQueue);
 
 export function enqueueUrlImport(importId: string): Promise<unknown> {
   return urlImportQueue.add({ importId }, { jobId: `url-import-${importId}`, attempts: 1, removeOnComplete: 200, removeOnFail: 200 });
 }
 
-urlImportQueue.process(2, async (job) => {
+urlImportQueue.process(2, watch(async (job) => {
   await runUrlImport(job.data.importId);
-});
+}));
 
 urlImportQueue.on('failed', (job, err) => {
   logger.error('Url import job failed', { importId: job?.data?.importId, error: err.message });

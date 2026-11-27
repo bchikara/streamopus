@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ComponentType } from 'react';
 import dynamic from 'next/dynamic';
+import { PanelBoundary } from '@/components/studio/PanelBoundary';
 
 /**
  * The control room's dialogs and side panels that do nothing until opened
@@ -16,12 +17,13 @@ import dynamic from 'next/dynamic';
 
 type Loader<P> = () => Promise<ComponentType<P>>;
 
-function lazyPanel<P extends { isOpen: boolean }>(load: Loader<P>): ComponentType<P> {
+function lazyPanel<P extends { isOpen: boolean; onClose?: () => void }>(load: Loader<P>, panel: string): ComponentType<P> {
   const Inner = dynamic<P>(load, { ssr: false });
   function LazyPanel(props: P) {
     const [opened, setOpened] = useState(props.isOpen);
     if (props.isOpen && !opened) setOpened(true);
-    return opened ? <Inner {...props} /> : null;
+    // Its own error boundary: a crash shows a calm line in its place and is reported (PanelBoundary.tsx).
+    return opened ? <PanelBoundary panel={panel} open={props.isOpen} onClose={props.onClose}><Inner {...props} /></PanelBoundary> : null;
   }
   return LazyPanel;
 }
@@ -36,13 +38,13 @@ const loaders = {
   producerLive: () => import('@/components/studio/producer/ProducerLivePanel').then((m) => m.ProducerLivePanel),
 };
 
-export const WhiteboardPanel = lazyPanel(loaders.board);
-export const ShowPanel = lazyPanel(loaders.show);
-export const InteractPanel = lazyPanel(loaders.interact);
-export const StudioSettings = lazyPanel(loaders.settings);
-export const InvitePeopleModal = lazyPanel(loaders.invite);
-export const LiveStreamPanel = lazyPanel(loaders.goLive);
-export const ProducerLivePanel = lazyPanel(loaders.producerLive);
+export const WhiteboardPanel = lazyPanel(loaders.board, 'board');
+export const ShowPanel = lazyPanel(loaders.show, 'show');
+export const InteractPanel = lazyPanel(loaders.interact, 'interact');
+export const StudioSettings = lazyPanel(loaders.settings, 'settings');
+export const InvitePeopleModal = lazyPanel(loaders.invite, 'invite');
+export const LiveStreamPanel = lazyPanel(loaders.goLive, 'go-live');
+export const ProducerLivePanel = lazyPanel(loaders.producerLive, 'producer-live');
 
 const PRELOAD_AFTER_MS = 4000;
 

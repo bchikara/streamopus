@@ -4,6 +4,7 @@ import { Recording } from '../models/Project';
 import { logger } from '../utils/logger';
 import type { RecordingProcessingJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 export type { RecordingProcessingJob } from '../types/jobs';
 
@@ -21,8 +22,9 @@ export const recordingProcessingQueue = new Queue<RecordingProcessingJob>('recor
     removeOnFail: false,
   },
 });
+const watch = monitorQueue(recordingProcessingQueue);
 
-recordingProcessingQueue.process(async (job) => {
+recordingProcessingQueue.process(watch(async (job) => {
   const { recordingId, projectId } = job.data;
 
   logger.info('Recording processing started', {
@@ -90,7 +92,7 @@ recordingProcessingQueue.process(async (job) => {
 
     throw error;
   }
-});
+}));
 
 recordingProcessingQueue.on('completed', (job, result) => {
   logger.debug('Recording processing job completed', { jobId: job.id, recordingId: job.data.recordingId, result });

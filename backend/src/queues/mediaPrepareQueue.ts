@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import { prepareGaveUp, prepareRecording } from '../services/media/prepare';
 import { prepareTakePreview } from '../services/media/takePreview';
 import { logger } from '../utils/logger';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 /**
  * Gets each added file ready for the editor (services/media/prepare.ts): read
@@ -23,6 +24,7 @@ export const mediaPrepareQueue = new Queue<MediaPrepareJob>('media-prepare', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 5 },
 });
+const watch = monitorQueue(mediaPrepareQueue);
 
 export function enqueuePrepare(data: MediaPrepareJob): Promise<unknown> {
   return mediaPrepareQueue.add(data, {
@@ -45,10 +47,10 @@ export function enqueueTakePreview(data: Required<MediaPrepareJob>): Promise<unk
   });
 }
 
-mediaPrepareQueue.process(2, async (job) => {
+mediaPrepareQueue.process(2, watch(async (job) => {
   if (job.data.trackId) await prepareTakePreview(job.data.trackId);
   else await prepareRecording(job.data.recordingId);
-});
+}));
 
 mediaPrepareQueue.on('failed', (job, err) => {
   logger.error('Media prepare job failed', { recordingId: job?.data?.recordingId, attempt: job?.attemptsMade, error: err.message });

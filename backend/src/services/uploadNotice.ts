@@ -11,6 +11,7 @@ import {
   UPLOAD_STALL_MS, UPLOAD_WATCH_WINDOW_MS, type UploadNoticeEvent,
 } from '../utils/uploadNotice';
 import { logger } from '../utils/logger';
+import { runTick } from './monitoring/jobs';
 
 /**
  * Tells the host when a take upload from someone in their studio (or their
@@ -113,7 +114,7 @@ export async function sweepUnfinishedUploads(now = Date.now()): Promise<number> 
 const EVERY_MS = 5 * 60 * 1000;
 
 export function startUploadWatch(): void {
-  const tick = () => { void sweepUnfinishedUploads().catch((e: Error) => logger.warn('Upload watch failed', { error: e.message })); };
+  const tick = () => void runTick('upload-watch', () => sweepUnfinishedUploads());
   setInterval(tick, EVERY_MS).unref();
   setTimeout(tick, 60_000).unref();
 }

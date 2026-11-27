@@ -10,6 +10,7 @@ import { logger } from '../utils/logger';
 
 import type { AudioTranslationJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
+import { monitorQueue } from '../services/monitoring/jobs';
 
 export type { AudioTranslationJob } from '../types/jobs';
 
@@ -26,8 +27,9 @@ const LANGUAGE_NAMES: Record<string, string> = {
 export const audioTranslationQueue = new Queue<AudioTranslationJob>('audio-translation', {
   redis: { host: REDIS_HOST, port: REDIS_PORT },
 });
+const watch = monitorQueue(audioTranslationQueue);
 
-audioTranslationQueue.process(async (job) => {
+audioTranslationQueue.process(watch(async (job) => {
   const { recordingId, targetLanguage, voiceId, trackId } = job.data;
 
   const emitProgress = (progress: number, status: string) =>
@@ -232,7 +234,7 @@ audioTranslationQueue.process(async (job) => {
 
     throw error;
   }
-});
+}));
 
 audioTranslationQueue.on('completed', async (job) => {
   logger.debug('Translation job completed', { jobId: job.id });

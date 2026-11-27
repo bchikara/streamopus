@@ -7,20 +7,26 @@ import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { shouldTranscribe } from '@/lib/meeting/capture';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
-import ChatSidebar from '@/components/studio/ChatSidebar';
 import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
-import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import { useChatUnread, useReactions, useSpeakers } from '@/components/studio/guest/useGuestRoom';
 import { useMeeting } from './useMeeting';
 import { useMeetingCapture } from './useMeetingCapture';
 import { JoinNotice, PauseTranscript, TranscribingChip } from './MeetingNotice';
-import { TranscriptPanel } from './TranscriptPanel';
 import { MeetingDock, type MeetingPanel } from './MeetingDock';
+// Each side panel in its own error boundary (components/studio/PanelBoundary.tsx).
+import RawChatSidebar from '@/components/studio/ChatSidebar';
+import { ParticipantsSidebar as RawParticipants } from '@/components/studio/ParticipantsSidebar';
+import { withPanelBoundary } from '@/components/studio/PanelBoundary';
+import { TranscriptPanel as RawTranscript } from './TranscriptPanel';
+
+const ChatSidebar = withPanelBoundary(RawChatSidebar, 'chat');
+const ParticipantsSidebar = withPanelBoundary(RawParticipants, 'people');
+const TranscriptPanel = withPanelBoundary(RawTranscript, 'transcript');
 
 /**
  * A meeting (session kind 'meeting', tracker mtg-conversation-mode): the
