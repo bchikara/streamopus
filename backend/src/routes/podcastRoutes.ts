@@ -1,7 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import { protect } from '../middleware/authMiddleware';
-import { editorLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
+import { editorLimiter, heavyWorkLimiter, publicFileLimiter } from '../middleware/rateLimit';
 import { createPodcast, getPodcast, listPodcasts, listSources, podcastMeta, removePodcast, updatePodcast, uploadCover } from '../controllers/podcastController';
 import { createEpisode, removeEpisode, retryEpisode, updateEpisode } from '../controllers/podcastEpisodeController';
 import { getChapters, getCover, getEnclosure, getFeed, getTranscript } from '../controllers/podcastFeedController';
@@ -35,6 +35,7 @@ podcastRouter.delete('/:id/episodes/:episodeId', removeEpisode);
 
 /** The public feed and files (/api/pod, no sign-in): the addresses podcast apps keep. */
 export const podcastFeedRouter = express.Router();
+podcastFeedRouter.use(publicFileLimiter);
 
 podcastFeedRouter.get('/:slug/feed.xml', getFeed);
 podcastFeedRouter.get('/:slug/cover.:ext', getCover);

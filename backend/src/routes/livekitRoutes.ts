@@ -3,7 +3,7 @@ import { protect } from '../middleware/authMiddleware';
 import { generateToken, startEgress, stopEgress, updateEgress, listEgress } from '../controllers/livekitController';
 
 import { startTestStream, stopTestStream, testStreamAvailable } from '../controllers/testStreamController';
-import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { egressHealthLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
 import { getStreamHealth, listStreamReports, reportRendererHealth, retryStreamDestination } from '../controllers/streamHealthController';
 const router = Router();
 
@@ -16,7 +16,7 @@ router.get('/egress/test', protect, testStreamAvailable);
 router.post('/egress/test', protect, heavyWorkLimiter, startTestStream);
 router.post('/egress/test/stop', protect, stopTestStream);
 // Stream health: the stream page signs its readings with its own egress token, not a user session.
-router.post('/egress/health', reportRendererHealth);
+router.post('/egress/health', egressHealthLimiter, reportRendererHealth);
 router.get('/egress/health', protect, getStreamHealth);
 router.post('/egress/retry', protect, heavyWorkLimiter, retryStreamDestination);
 router.get('/stream-reports', protect, listStreamReports);

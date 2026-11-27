@@ -8,6 +8,7 @@ import { logger } from '../utils/logger';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
 import { setSocketRef } from './socketRef';
 import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/overlaySocket';
+import { isAllowedOrigin } from '../middleware/origin';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -18,21 +19,17 @@ let io: Server;
 
 export function initializeSocket(httpServer: HTTPServer): Server {
   io = new Server(httpServer, {
+    // Same allowlist as HTTP CORS (middleware/origin.ts: FRONTEND_URL, plus
+    // localhost and private LAN addresses in development only).
     cors: {
-      // Reflect the requesting origin in dev so LAN IPs (10.x / 192.168.x) and
-      // localhost all connect — a single fixed FRONTEND_URL blocked the ws
-      // upgrade from any other dev origin. Production should pin FRONTEND_URL.
-      origin: (origin, callback) => {
-        const allowed = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',').map((s) => s.trim());
-        if (!origin) return callback(null, true); // non-browser / same-origin
-        if (allowed.includes(origin)) return callback(null, true);
-        // Dev convenience: allow any localhost or private-LAN origin on :3000.
-        if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)[^/]*$/.test(origin)) {
-          return callback(null, true);
-        }
-        return callback(null, false);
-      },
+      origin: (origin, callback) => callback(null, !origin || isAllowedOrigin(origin)),
       credentials: true,
+    },
+    // CORS covers polling only; a WebSocket upgrade from another site would
+    // otherwise connect with the sign-in cookie (security review 2026-11-25).
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      callback(null, !origin || isAllowedOrigin(origin));
     },
   });
 

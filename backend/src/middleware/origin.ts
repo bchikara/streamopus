@@ -18,6 +18,16 @@ export function isAllowedOrigin(origin: string): boolean {
     || /^https?:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/.test(origin);
 }
 
+/**
+ * Where a request says it came from: Origin, else the Referer's origin. A
+ * Referer that is not a URL counts as a foreign site ('invalid'), not a 500.
+ */
+export function requestOrigin(origin: string | undefined, referer: string | undefined): string | undefined {
+  if (origin) return origin;
+  if (!referer) return undefined;
+  try { return new URL(referer).origin; } catch { return 'invalid'; }
+}
+
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
@@ -28,7 +38,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 export function rejectCrossSite(req: Request, res: Response, next: NextFunction): void {
   if (SAFE.has(req.method) || !req.cookies?.accessToken) return next();
-  const origin = req.headers.origin ?? (req.headers.referer ? new URL(req.headers.referer).origin : undefined);
+  const origin = requestOrigin(req.headers.origin, req.headers.referer);
   if (!origin || isAllowedOrigin(origin)) return next();
   logger.warn('Cross-site request refused', { origin, path: req.path, method: req.method });
   res.status(403).json({ success: false, message: 'This request came from another site and was refused.' });

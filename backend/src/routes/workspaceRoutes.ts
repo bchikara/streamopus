@@ -12,7 +12,7 @@ const router = Router();
 
 // The invite link's page reads the invite before sign-in (the token is the secret); joining needs the account.
 router.get('/invites/:token', sessionEntryIpLimiter, getInvite);
-router.post('/invites/:token/accept', protect, fullAccountOnly, postAccept);
+router.post('/invites/:token/accept', sessionEntryIpLimiter, protect, fullAccountOnly, postAccept);
 
 router.get('/', protect, listWorkspaces);
 router.post('/', protect, fullAccountOnly, createWorkspace);

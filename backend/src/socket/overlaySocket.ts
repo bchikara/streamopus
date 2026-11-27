@@ -1,5 +1,7 @@
 import type { Socket } from 'socket.io';
+import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { clientAddress } from '../utils/clientIp';
 import { isOverlayTokenShape, overlayRoom } from '../utils/overlayToken';
 import { setupByOverlayToken } from '../services/overlayLink';
 
@@ -35,7 +37,7 @@ export function overlayTokenOf(socket: Pick<Socket, 'handshake'>): string | null
 
 /** Accept an overlay socket (sets socket.data.overlayRoom) or refuse it with an error for the client. */
 export async function authOverlaySocket(socket: Socket, token: string): Promise<Error | null> {
-  const ip = socket.handshake.address || 'unknown';
+  const ip = clientAddress(socket.handshake.address, socket.handshake.headers['x-forwarded-for'], env.TRUST_PROXY);
   const now = Date.now();
   if (tooMany(ip, now)) return new Error('Too many overlay attempts');
   const setup = isOverlayTokenShape(token) ? await setupByOverlayToken(token) : null;

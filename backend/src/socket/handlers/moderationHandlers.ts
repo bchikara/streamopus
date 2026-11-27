@@ -102,7 +102,12 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
       await Participant.updateMany({ sessionId, userId, status: { $ne: 'left' } }, { $set: { status: 'left', leftAt: new Date() } });
       io.to(`studio:${sessionId}`).emit('participant-left', { userId, socketId: '', participantId: '', isPermanent: true });
       await broadcastStage(io, sessionId);
-      setTimeout(() => { void removeFromRoom(sessionId, userId); }, 15000);
+      // Backstop for a modified client that stays: its sockets stop receiving the studio's broadcasts
+      // (chat, stage, crew reports). Uploads go over REST, so the 15 s grace is only for its own leave.
+      setTimeout(() => {
+        void removeFromRoom(sessionId, userId);
+        io.in(`user:${userId}`).socketsLeave([`studio:${sessionId}`, `studio:${sessionId}:control`]);
+      }, 15000);
       logger.info('Participant removed', { sessionId, userId, by: (socket.data as { userId?: string }).userId });
     } catch (error) {
       logger.error('Remove failed', { sessionId: data?.sessionId, error: (error as Error).message });

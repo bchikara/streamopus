@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
+import { isPathInside } from '../utils/pathInside';
 
 export type { UploadResult } from '../types/services';
 
@@ -37,7 +38,7 @@ export const upload = multer({ storage, limits: { fileSize: DIRECT_UPLOAD_MAX_BY
 export async function deleteUploadedFile(filePath: string): Promise<boolean> {
   try {
     const fullPath = path.isAbsolute(filePath) ? filePath : path.join(UPLOADS_DIR, filePath);
-    if (!path.resolve(fullPath).startsWith(UPLOADS_DIR)) return false;
+    if (!isPathInside(UPLOADS_DIR, fullPath)) return false;
     if (fs.existsSync(fullPath)) {
       fs.unlinkSync(fullPath);
       return true;
@@ -53,7 +54,7 @@ export async function deleteUploadedFile(filePath: string): Promise<boolean> {
 export async function getUploadedFileInfo(filePath: string): Promise<{ exists: boolean; size?: number }> {
   try {
     const fullPath = path.join(UPLOADS_DIR, filePath);
-    if (!path.resolve(fullPath).startsWith(UPLOADS_DIR) || !fs.existsSync(fullPath)) return { exists: false };
+    if (!isPathInside(UPLOADS_DIR, fullPath) || !fs.existsSync(fullPath)) return { exists: false };
     return { exists: true, size: fs.statSync(fullPath).size };
   } catch {
     return { exists: false };
