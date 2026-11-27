@@ -3,6 +3,7 @@ import { Workspace, WorkspaceInvite } from '../models/Workspace';
 import { Edit, Export, Project } from '../models/Project';
 import Setup from '../models/Setup';
 import Brand from '../models/Brand';
+import { QuoteCard } from '../models/QuoteCard';
 import type { WorkspaceRole } from '../utils/workspaceRoles';
 import { logger } from '../utils/logger';
 import { purgeActivityOf } from './activity';
@@ -51,6 +52,7 @@ async function keepTeamWork(uid: Id): Promise<void> {
       Brand.updateMany(mine, { $set: { userId: t.ownerId } }),
       Edit.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
       Export.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
+      QuoteCard.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
     ]);
   }
 }

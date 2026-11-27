@@ -140,7 +140,7 @@ function registerNotes(io: Server, socket: Socket): void {
       const srcs = await deckOf(String(sessionId), layerId);
       const src = srcs && typeof index === 'number' && Number.isInteger(index) ? srcs[index] : undefined;
       if (!src) return ack({ ok: false, message: 'That slide is not on air any more.' });
-      const saved = await setNote(src, text);
+      const saved = await setNote(src, text, me(socket));
       if (saved === null) return ack({ ok: false });
       io.to(presenterRoom(String(sessionId))).except(socket.id).emit('slides:notes', { sessionId, layerId, index, text: saved });
       ack({ ok: true });

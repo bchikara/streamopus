@@ -96,7 +96,7 @@ export const KEEP = (
       <li><strong>Review comments and approvals:</strong> as long as the recording, edit or export they are on. A review link is deleted 30 days after it is turned off or expires.</li>
       <li><strong>Workspace activity log:</strong> 1 year. Invitations: deleted about a month after they expire (they work for 7 days).</li>
       <li><strong>Phone upload links</strong> work for 30 minutes and are deleted a day later; <strong>imports from a web link</strong> are forgotten after 7 days (the recording stays).</li>
-      <li><strong>Support chats:</strong> 180 days after the last message.</li>
+      <li><strong>Support chats:</strong> 180 days after the last message, or sooner when you delete your account.</li>
       <li><strong>Notifications:</strong> 90 days. <strong>Download links in a data export:</strong> 7 days.</li>
       <li><strong>Unfinished uploads:</strong> 7 days after the last activity (1 day for parts of a live take).</li>
       <li><strong>Sign-ins:</strong> end after 30 days without use. Password reset links last 1 hour, email verification links 24 hours.</li>

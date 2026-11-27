@@ -305,6 +305,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notifications.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-threads.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/consent-records.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/data-deletion.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/account-export.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-folders.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/workspace-access.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/approvals/__checks__/approvals-db.check.ts'], 'db'],

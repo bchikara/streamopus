@@ -21,6 +21,8 @@ import { MediaFolder } from '../models/MediaFolder';
 import { purgeExports } from './export/exportStore';
 import { deleteVersions } from './editVersions';
 import { purgeReviewOf } from './review/reviewCleanup';
+import { purgeQuoteCards } from './quoteCardPurge';
+import ProcessingJob from '../models/ProcessingJob';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -102,6 +104,8 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
 
   // Exports of this take's edits: stopped when still rendering, and their stored files removed.
   await purgeExports({ recordingId });
+  // Quote cards of its lines, with their PNG and video (the PNG can carry a speaker's photo).
+  await purgeQuoteCards({ recordingId });
 
   await Promise.all([
     Track.deleteMany({ recordingId }),
@@ -118,6 +122,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     FootageJob.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
+    ProcessingJob.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),
     MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),
     // Review comments and links on this take and its edits.
