@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Loader2, X } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -10,6 +10,8 @@ import { Bone } from '../states/Skeleton';
 import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
 import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { arrange, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
+import { MomentBar, MomentChip, MomentReason, useMoments } from '../clips/MomentScoring';
 
 /**
  * (Closes instantly on purpose: an exit animation here left an invisible
@@ -22,6 +24,10 @@ import { useFocusScope } from '@/lib/a11y/useFocusScope';
  *
  * The open moment plays in place and can be fixed before it is made (start,
  * end, crop): see clips/ClipReview. Keep saves any change first, then renders.
+ *
+ * Each moment carries a label chip, score and reason (clips/MomentScoring):
+ * the AI read when scored, else the transcript's label with Cue's own score.
+ * The list filters by label and sorts by score or time.
  */
 
 interface Moment {
@@ -78,6 +84,12 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
   const timer = useRef<number>(0);
   const review = useRef<ClipReviewHandle>(null);
   const openId = useRef<string | null>(null);
+  const [filter, setFilter] = useState<MomentFilter>('all');
+  const [sort, setSort] = useState<MomentSort>('score');
+  const scoring = useMoments(takeId ? [takeId] : []);
+  const shown = useMemo(() => (list ? arrange(list, (m) => ({ id: m._id, startSec: span(m).startSec, score: m.score }), scoring.moments, filter, sort) : null), [list, scoring.moments, filter, sort]);
+  const pick = (f: MomentFilter) => { setFilter(f); setI(0); };
+  const order = (s: MomentSort) => { setSort(s); setI(0); };
 
   useEffect(() => {
     if (!takeId) return;
@@ -91,7 +103,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
     if (round === 0) setTimeout(() => panel.current?.focus(), 30);
   }, [takeId, round, panel]);
 
-  openId.current = list?.[i]?._id ?? null;
+  openId.current = shown?.[i]?._id ?? null;
   const pending = (list ?? []).filter((m) => m.status === 'suggested');
   useEffect(() => { if (list) onDone(pending.length); }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -129,11 +141,11 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
   };
 
   const onKey = (e: KeyboardEvent | React.KeyboardEvent) => {
-    const cur = (list ?? [])[i];
+    const cur = (shown ?? [])[i];
     const onButton = (e.target as HTMLElement | null)?.tagName === 'BUTTON';
     if (e.key === 'Escape') return;
     if (!(e.key === ' ' && onButton) && review.current?.key(e)) e.preventDefault();
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); setI((x) => Math.min((list?.length ?? 1) - 1, x + 1)); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); setI((x) => Math.min((shown?.length ?? 1) - 1, x + 1)); }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
     else if (e.key.toLowerCase() === 'k') void keep(cur);
     else if (e.key.toLowerCase() === 's') skip(cur);
@@ -174,11 +186,19 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {!list && failed && <LoadFailed error={failed} what="these moments" onRetry={() => setRound((n) => n + 1)} compact />}
               {!list && !failed && <div role="status" aria-busy="true" aria-label="Loading moments" className="space-y-3">{[0, 1, 2].map((k) => <Bone key={k} className="h-[136px] rounded-[16px]" />)}</div>}
+              {list && list.length > 0 && (
+                <MomentBar
+                  ids={list.map((m) => m._id)} moments={scoring.moments} filter={filter} onFilter={pick} sort={sort} onSort={order}
+                  ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }}
+                />
+              )}
+              {list && list.length > 0 && shown?.length === 0 && <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">No moments with this label. Choose All to see the rest.</p>}
               {list && !list.length && <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">All done. Every moment in this take has been reviewed.</p>}
-              {list?.map((m, k) => {
+              {shown?.map((m, k) => {
                 const kept = m.status === 'rendering' || m.status === 'ready';
                 const open = k === i;
                 const at = span(m);
+                const mv = scoring.moments[m._id];
                 return (
                   <motion.article
                     key={m._id}
@@ -191,14 +211,18 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                   >
                     <div className="flex items-center justify-between text-[13px] tabular-nums text-[#4A4E55]">
                       <span>{clock(at.startSec)} to {clock(at.endSec)} · {Math.round(at.endSec - at.startSec)}s{at.startSec !== m.startSec || at.endSec !== m.endSec ? ' · changed by you' : ''}</span>
-                      <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-black">{m.score}</span>
+                      <span className="flex items-center gap-1.5">
+                        <MomentChip view={mv} />
+                        <span data-testid="moment-score" aria-label={`Score ${mv?.score ?? m.score}${mv?.source === 'ai' ? ' from AI' : ''}`} className="rounded-full bg-white px-2 py-0.5 font-semibold text-black">{mv?.score ?? m.score}</span>
+                      </span>
                     </div>
                     <p className="mt-2 text-[16px] font-medium leading-snug">&ldquo;{m.title}&rdquo;</p>
-                    <p className="mt-1 text-[14px] text-[#4A4E55]" data-testid="moment-why">{why(m)}</p>
+                    {mv?.source !== 'ai' && <p className="mt-1 text-[14px] text-[#4A4E55]" data-testid="moment-why">{why(m)}</p>}
+                    <MomentReason view={mv} />
                     {open && (
                       <div className="mt-3 rounded-[14px] bg-white p-3">
                         <ClipReview
-                          ref={review} clipId={m._id} others={list.length - 1} folded
+                          ref={review} clipId={m._id} others={(list ?? []).length - 1} folded
                           onClip={(c) => patch(c.id, { adjustedStartSec: c.adjusted ? c.startSec : undefined, adjustedEndSec: c.adjusted ? c.endSec : undefined, cropBias: c.cropBias, upToDate: c.renderUpToDate })}
                         />
                       </div>

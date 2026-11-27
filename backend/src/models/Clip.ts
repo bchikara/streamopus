@@ -84,6 +84,21 @@ export interface IAutoFrameCache {
   samples: StoredSample[];
 }
 
+/**
+ * The AI pass's read of a candidate (services/momentScore): label, score,
+ * reason and hook. `key` says which words and prompt it was made from; a
+ * different key means the transcript or the cut changed and it is not shown.
+ */
+export interface IClipMoment {
+  label: string;
+  score: number;
+  reason: string;
+  hook: string;
+  key: string;
+  model: string;
+  scoredAt: Date;
+}
+
 /** A clip cut from the take's picture, or an audiogram (waveform over a background) made from its sound. */
 export type ClipKind = 'video' | 'audiogram';
 
@@ -145,6 +160,8 @@ export interface IClip extends Document {
   markSec?: number;
   /** Why the detector picked it, strongest first, as shown on the card ("laughter", "loud moment"). */
   reasons?: string[];
+  /** The AI moment score, when it has been run (absent: the transcript-only label is shown). */
+  moment?: IClipMoment;
 
   status: ClipStatus;
 
@@ -230,6 +247,17 @@ const ClipSchema = new Schema<IClip>(
     hostMarked: { type: Boolean, default: false },
     markSec: { type: Number },
     reasons: { type: [String], default: undefined },
+    moment: {
+      type: new Schema({
+        label: { type: String, required: true },
+        score: { type: Number, required: true, min: 0, max: 100 },
+        reason: { type: String, default: '' },
+        hook: { type: String, default: '' },
+        key: { type: String, required: true },
+        model: { type: String, required: true },
+        scoredAt: { type: Date, required: true },
+      }, { _id: false }),
+    },
 
     status: {
       type: String,
