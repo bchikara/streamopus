@@ -93,9 +93,9 @@ test('sign up, verify from the outbox, sign in; signing up again reveals nothing
 
   // Unverified: the right password says "verify first" and offers a new link; a wrong one is the generic failure.
   await signInAs(page, email, 'Wrong-Pass-11');
-  await expect(page.getByRole('alert')).toContainText(/wrong email or password/i);
+  await expect(page.getByRole('alert').filter({ hasText: /wrong email or password/i })).toBeVisible();
   await signInAs(page, email, PASSWORD);
-  await expect(page.getByRole('alert')).toContainText(/verify your email/i);
+  await expect(page.getByRole('alert').filter({ hasText: /verify your email/i })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Send a new link' })).toBeVisible();
 
   await page.goto(verifyPath);
