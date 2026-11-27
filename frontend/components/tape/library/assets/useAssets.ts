@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import * as A from '@/lib/assets/api';
 import type { Asset, AssetFolder, AssetStorage } from '@/lib/assets/library';
 import { logger } from '@/lib/logger';
+import { LoadError } from '@/lib/net/loadError';
 
 /**
  * The asset library's data for the Assets view and the pickers: loaded once per mount, then kept in step
@@ -15,7 +16,8 @@ export interface AssetsState {
   assets: Asset[] | null;
   folders: AssetFolder[];
   storage: AssetStorage | null;
-  failed: boolean;
+  /** Why the last load failed, or null. */
+  failed: LoadError | null;
   uploading: number;
   reload: () => Promise<void>;
   upload: (files: File[], folderId: string | null) => Promise<{ added: Asset[]; message: string | null }>;
@@ -30,13 +32,13 @@ export function useAssets(): AssetsState {
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [folders, setFolders] = useState<AssetFolder[]>([]);
   const [storage, setStorage] = useState<AssetStorage | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<LoadError | null>(null);
   const [uploading, setUploading] = useState(0);
 
   const reload = useCallback(async () => {
     const d = await A.loadLibrary();
-    if (!d) { setFailed(true); return; }
-    setFailed(false);
+    if (d instanceof LoadError) { setFailed(d); return; }
+    setFailed(null);
     setAssets(d.assets);
     setFolders(d.folders);
     setStorage(d.storage);
@@ -54,7 +56,7 @@ export function useAssets(): AssetsState {
       setUploading((n) => n - 1);
       if (r.ok) { added.push(r.value); setAssets((cur) => [r.value, ...(cur ?? [])]); } else { message = `${f.name}: ${r.message}`; logger.warn('asset upload refused', { message: r.message }); }
     }
-    if (added.length) void A.loadLibrary().then((d) => { if (d) setStorage(d.storage); });
+    if (added.length) void A.loadLibrary().then((d) => { if (!(d instanceof LoadError)) setStorage(d.storage); });
     return { added, message };
   };
 

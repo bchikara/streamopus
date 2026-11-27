@@ -8,6 +8,7 @@ import type { Range, Word } from '@/lib/clips/adjust';
 import { Switch } from '../settings/parts';
 import { CHIP, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { ClipPresets } from './ClipPresets';
+import { notSetUpLine } from '../states/NotSetUp';
 
 /**
  * Make a short clip hold attention, every part optional: a hook title over
@@ -69,7 +70,7 @@ function HookRow({ value, info, suggestions, locked, onChange }: { value: ClipEx
       )}
       <span className={NOTE} role="status" data-testid="clip-hook-note">
         {!hook ? 'Bold words over the first seconds, in your brand colour.'
-          : info && !info.ai.available ? 'AI hook writing is not set up on this server yet. The suggestions come from what is said in the clip.'
+          : info && !info.ai.available ? notSetUpLine('AI hook writing', 'The suggestions come from what is said in the clip.')
             : !hook.text ? 'Type the hook, or pick a line from the clip.' : `Shows for the first ${hook.seconds} s.`}
       </span>
     </div>

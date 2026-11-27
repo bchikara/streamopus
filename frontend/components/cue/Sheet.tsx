@@ -4,6 +4,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useOverlayBehavior, CUE_EASE } from './overlay';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { STUDIO_SHEET_WIDTH } from '@/components/tape/ui';
 
 /**
  * Cue Sheet — edge-anchored panel for the studio's side surfaces (chat,
@@ -20,7 +21,7 @@ export function Sheet({
   onClose,
   title,
   side = 'right',
-  width = 'w-[360px]',
+  width,
   modal = false,
   header,
   footer,
@@ -33,6 +34,7 @@ export function Sheet({
   onClose: () => void;
   title?: string;
   side?: 'right' | 'left';
+  /** Defaults to STUDIO_SHEET_WIDTH when docked (every studio panel the same width), 360 px otherwise. */
   width?: string;
   /** Dim + focus-trap + scroll-lock. Default false: the room stays usable. */
   modal?: boolean;
@@ -58,6 +60,7 @@ export function Sheet({
   docked?: boolean;
   children: React.ReactNode;
 }) {
+  const w = width ?? (docked ? STUDIO_SHEET_WIDTH : 'w-[360px]');
   const panelRef = useOverlayBehavior({ open: open && modal, onClose });
   const reduced = useReducedMotion();
   // Phones: the docked panel is a fixed bottom sheet, so it rides above the on-screen keyboard (chat composer).
@@ -102,7 +105,7 @@ export function Sheet({
         // FaceTime's people sheet), never a sliver beside the video. It clears the home indicator, and the
         // keyboard when one is open (inline bottom only takes effect while the sheet is fixed).
         style={keyboard ? { bottom: keyboard } : undefined}
-        className={`flex h-full ${width} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-16 max-sm:z-40 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:rounded-b-none ${keyboard ? '' : 'max-sm:pb-[env(safe-area-inset-bottom)]'}`}
+        className={`flex h-full ${w} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-16 max-sm:z-40 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:rounded-b-none ${keyboard ? '' : 'max-sm:pb-[env(safe-area-inset-bottom)]'}`}
       >
         {titleRow}
         <div className={bodyClassName}>{children}</div>
@@ -137,7 +140,7 @@ export function Sheet({
             tabIndex={-1}
             className={`pointer-events-auto absolute inset-y-0 ${
               edge ?? (side === 'right' ? 'right-0' : 'left-0')
-            } ${side === 'right' ? 'border-l-2' : 'border-r-2'} ${width} flex max-w-[92vw] flex-col border-black bg-white text-black focus:outline-none`}
+            } ${side === 'right' ? 'border-l-2' : 'border-r-2'} ${w} flex max-w-[92vw] flex-col border-black bg-white text-black focus:outline-none`}
             {...panelMotion}
           >
             {header ?? (

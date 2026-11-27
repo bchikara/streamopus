@@ -120,7 +120,7 @@ export function BinRow({ editor, item, used, foreign, folders, inFolder, where, 
           <p>Remove {item.name} from the show? Its file is deleted and cannot be brought back.</p>
           <div className="flex gap-1.5">
             <button type="button" disabled={busy} data-testid="bin-remove-yes" onClick={remove} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px] !border-[#FF3B1F] !text-[#C42A14]`}>{busy && <Loader2 size={12} className="animate-spin" aria-hidden />} Remove</button>
-            <button type="button" onClick={() => setConfirm(false)} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>Keep it</button>
+            <button type="button" onClick={() => setConfirm(false)} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[12px]`}>Keep</button>
           </div>
         </div>
       )}

@@ -8,6 +8,7 @@ import type { TextOptions, TextWord, WordMap } from '@/lib/edit/text';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, LIST_CARD } from '@/components/tape/ui';
 import { DullCard, RetakeCard, SMALL } from './RetakeItems';
 import type { RetakesState } from './useRetakes';
+import { NotSetUp } from '../../states/NotSetUp';
 
 /**
  * Find retakes and Tighten. Retakes follow Descript's Remove retakes (the
@@ -45,7 +46,7 @@ function AiLine({ retakes, any }: { retakes: RetakesState; any: boolean }) {
   const s = retakes.ai;
   if (!ai) return null;
   if (!ai.available || s.state === 'off') {
-    return <p data-testid="retakes-ai-off" className="px-1 text-[12px] text-[#6B6F76]">{s.state === 'off' ? s.message : ai.message ?? 'AI review is not set up on this server'}, so these come from the words and the sound only.</p>;
+    return <NotSetUp testId="retakes-ai-off" className="px-1 text-[12px] text-[#4A4E55]" what="AI review" fallback="These come from the words and the sound only." />;
   }
   if (!any) return null;
   return (

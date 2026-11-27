@@ -5,6 +5,7 @@ import { Check, Copy, Loader2, PenLine, RotateCcw } from 'lucide-react';
 import { BTN_PRIMARY_SM, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { LIMITS, useTakeMetadata, type Metadata, type MetadataEdit, type Platform } from './metadataData';
 import { rovingKeyDown } from '@/lib/a11y/roving';
+import { NotSetUp } from '../states/NotSetUp';
 
 /**
  * "Titles & description" under the take's chapters: Cue writes title
@@ -128,9 +129,7 @@ export function TakeMetadata({ takeId, transcriptStatus }: { takeId: string; tra
         )}
       </div>
       {!s.available && (
-        <p data-testid="metadata-unavailable" className="mt-2 text-[14px] text-[#4A4E55]">
-          AI writing is not set up on this server, so Cue can’t draft titles here yet.{m ? ' The last draft is below.' : ''}
-        </p>
+        <NotSetUp testId="metadata-unavailable" className="mt-2 text-[14px] text-[#4A4E55]" what="AI writing" fallback={m ? 'The last draft is below.' : 'Write the title and description yourself.'} />
       )}
       {s.available && !m && !transcriptReady && <p className="mt-2 text-[14px] text-[#4A4E55]">Once the transcript is ready, Cue can write titles, a description and tags from it.</p>}
       {s.available && !m && transcriptReady && (

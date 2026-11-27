@@ -459,7 +459,6 @@ export default function ChatSidebar({
       open={isOpen}
       onClose={onClose}
       side="right"
-      width="sm:w-[380px] sm:max-w-[380px]"
       docked
       header={
         <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">

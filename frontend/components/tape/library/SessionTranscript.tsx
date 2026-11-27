@@ -19,6 +19,7 @@ import { TakeDub } from './TakeDub';
 import { UNAVAILABLE } from './voicesData';
 import type { WordChange } from '@/lib/edit/captionFixes';
 import { showSpeakers, type SpeakerEntry } from '@/lib/edit/speakers';
+import { NotSetUp } from '../states/NotSetUp';
 
 /**
  * A take's transcript beside its video (Loom and Riverside put it on the
@@ -92,7 +93,7 @@ function TranslateTo({ takeId, have, ready, onDone }: { takeId: string; have: st
     const r = (await api.post(`/api/recordings/${takeId}/transcript/translations`, { language })) as { success?: boolean; code?: string; message?: string; translation?: Translation };
     if (r.translation) { setState({ busy: false }); onDone(r.translation); } else if (r.code === UNAVAILABLE) setState({ busy: false, off: true }); else setState({ busy: false, error: r.message || 'Could not translate it.' });
   };
-  if (!ready || state.off) return <span data-testid="translate-unavailable" className="text-[13px] text-[#4A4E55]">Translation is not set up on this server yet.</span>;
+  if (!ready || state.off) return <NotSetUp inline testId="translate-unavailable" what="Translation" />;
   return (
     <span className="inline-flex items-center gap-2">
       <select aria-label="Translate to" value="" disabled={state.busy} onChange={(e) => void go(e.target.value)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[14px] ${FOCUS}`}>

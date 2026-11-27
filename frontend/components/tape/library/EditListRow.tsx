@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useMenu } from '@/lib/a11y/useMenu';
 import Image from 'next/image';
 import Link from 'next/link';
 import { AlertTriangle, AudioLines, Check, Copy, Download, ExternalLink, Image as ImageIcon, Loader2, MoreHorizontal, Pencil, RotateCw, Scissors, Trash2 } from 'lucide-react';
@@ -53,30 +54,6 @@ export function StatusChip({ row }: { row: EditListRow }) {
   if (s.tone === 'ready') return <span className={`${base} bg-[#C7F000] text-black`} title={s.detail}><Check size={12} aria-hidden />{s.label}</span>;
   if (s.tone === 'outdated') return <span className={`${base} bg-white text-black ring-[1.5px] ring-black`} title={s.detail}><AlertTriangle size={12} aria-hidden />{s.label}</span>;
   return <span className={`${base} text-[#6B6F76]`}>{s.label}</span>;
-}
-
-/** The row menu: arrow keys move, Escape closes and gives focus back to the button. */
-function useMenu() {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('pointerdown', away);
-    return () => window.removeEventListener('pointerdown', away);
-  }, [open]);
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const items = Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'Escape') { e.preventDefault(); setOpen(false); button.current?.focus(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); items[(at + 1) % items.length]?.focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
-    else if (e.key === 'Tab') setOpen(false);
-    e.stopPropagation();
-  };
-  return { open, setOpen, box, button, onKeyDown };
 }
 
 function RenameField({ name, onDone }: { name: string; onDone: (next: string | null) => void }) {

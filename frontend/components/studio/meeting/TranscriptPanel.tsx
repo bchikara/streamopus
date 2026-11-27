@@ -5,7 +5,7 @@ import { ArrowDown, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { clock, groupTurns, type MeetingLine } from '@/lib/meeting/files';
 import type { CaptureTrouble } from '@/lib/meeting/recorder';
-import { FOCUS } from '@/components/tape/ui';
+import { FOCUS, BTN_SECONDARY } from '@/components/tape/ui';
 
 /**
  * The live transcript beside the call. Otter and Google Meet pattern: one
@@ -54,7 +54,7 @@ export function TranscriptPanel({ isOpen, onClose, lines, paused, people, troubl
   const out = people.filter((p) => p.optedOut);
   return (
     <Sheet
-      open={isOpen} onClose={onClose} side="right" width="w-full sm:w-[380px] sm:max-w-[380px]" docked
+      open={isOpen} onClose={onClose} side="right" docked
       header={
         <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
           <h2 id="cue-sheet-title" className="font-tape-display text-[18px] font-medium text-black">Transcript</h2>
@@ -82,7 +82,7 @@ export function TranscriptPanel({ isOpen, onClose, lines, paused, people, troubl
         </ol>
       </div>
       {!follow.following && (
-        <button type="button" onClick={follow.jump} className={`absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000] ${FOCUS}`}>
+        <button type="button" onClick={follow.jump} className={`absolute bottom-3 left-1/2 -translate-x-1/2 ${BTN_SECONDARY}`}>
           <ArrowDown size={14} aria-hidden /> Jump to latest
         </button>
       )}

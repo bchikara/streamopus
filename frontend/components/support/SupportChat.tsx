@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
-import { FOCUS } from '@/components/tape/ui';
+import { FOCUS, ICON_BTN_SM } from '@/components/tape/ui';
 import { buildSupportContext, type SupportChecks, type SupportPage, type SupportRole } from '@/lib/support/supportContext';
 import { SupportPanel } from './SupportPanel';
 import { useSupportChat } from './useSupportChat';
@@ -38,7 +38,7 @@ function Trigger({ kind, unread, onOpen }: { kind: 'link' | 'icon'; unread: numb
   if (kind === 'icon') {
     return (
       <button type="button" onClick={onOpen} aria-label={label} title="Chat with support"
-        className={`relative grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] ${FOCUS}`}>
+        className={`relative ${ICON_BTN_SM}`}>
         <MessageCircle size={17} aria-hidden="true" />{dot}
       </button>
     );

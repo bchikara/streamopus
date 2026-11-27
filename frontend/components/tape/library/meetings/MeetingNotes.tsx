@@ -1,6 +1,7 @@
 'use client';
 
 import { CheckSquare, ListChecks, Sparkles } from 'lucide-react';
+import { NotSetUp } from '../../states/NotSetUp';
 
 /**
  * Where the meeting's notes go: Summary, Decisions, Action items (Granola
@@ -22,11 +23,9 @@ export function MeetingNotes({ aiAvailable }: { aiAvailable: boolean }) {
       {CARDS.map(({ id, title, Icon, what }) => (
         <div key={id} data-testid={`meeting-notes-${id}`} className="rounded-[20px] border-[1.5px] border-[#E3E5E8] bg-white p-4">
           <h2 className="flex items-center gap-2 text-[16px] font-semibold"><Icon size={16} aria-hidden /> {title}</h2>
-          <p className="mt-2 text-[14px] text-[#4A4E55]">
-            {aiAvailable
-              ? `Cue will write ${what} from the transcript. Coming soon.`
-              : `AI writing is not set up on this server, so Cue can’t write ${what} here yet. The full transcript is below.`}
-          </p>
+          {aiAvailable
+            ? <p className="mt-2 text-[14px] text-[#4A4E55]">Cue will write {what} from the transcript. Coming soon.</p>
+            : <NotSetUp className="mt-2 text-[14px] text-[#4A4E55]" what="AI writing" fallback="The full transcript is below." />}
         </div>
       ))}
     </section>

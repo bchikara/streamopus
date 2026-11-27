@@ -12,7 +12,7 @@ import {
 } from '@/lib/notifications/api';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
-import { FOCUS, FOCUS_INSET, MENU } from '../ui';
+import { FOCUS, FOCUS_INSET, MENU, ICON_BTN_SM } from '../ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
@@ -158,7 +158,7 @@ export function NotificationBell() {
     <div ref={ref} className="relative">
       <button type="button" data-testid="notifications-bell" onClick={() => { setOpen((o) => !o); if (!open) retry(); }} aria-haspopup="dialog" aria-expanded={open}
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-        className={`relative flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}>
+        className={`relative ${ICON_BTN_SM}`}>
         <Bell size={16} aria-hidden />
         {unread > 0 && (
           <span data-testid="notifications-count" className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-black px-1 text-center text-[11px] font-semibold leading-[18px] text-white tabular-nums">{unread > 9 ? '9+' : unread}</span>

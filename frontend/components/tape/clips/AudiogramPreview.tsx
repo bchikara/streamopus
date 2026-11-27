@@ -7,7 +7,7 @@ import { trackUrl } from '../library/data';
 import { audiogramLayout, luminance, textColorFor, type AudiogramAspect, type AudiogramStyle } from '@/lib/clips/audiogram';
 import type { Range } from '@/lib/clips/adjust';
 import { CaptionOverlay, type ClipCaptionView } from './ClipCaptions';
-import { FOCUS } from '../ui';
+import { ICON_BTN_SM } from '../ui';
 
 /**
  * The audiogram as it will be made, drawn from the same layout numbers as the
@@ -126,7 +126,7 @@ export const AudiogramPreview = forwardRef<AudiogramPreviewHandle, Props>(functi
     <div className="space-y-2" data-testid="audiogram-preview" data-aspect={aspect}>
       <Stage style={style} aspect={aspect} level={playing ? level : Math.max(level, 0.25)} captions={captions} clock={clock} />
       <div className="flex items-center gap-3">
-        <button type="button" onClick={toggle} disabled={!trackId} aria-label={playing ? 'Pause' : 'Play'} className={`inline-flex h-9 w-9 items-center justify-center rounded-full border-[1.5px] border-black bg-white disabled:opacity-50 ${FOCUS}`}>
+        <button type="button" onClick={toggle} disabled={!trackId} aria-label={playing ? 'Pause' : 'Play'} className={ICON_BTN_SM}>
           {playing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
         </button>
         <span className="text-[13px] tabular-nums text-[#4A4E55]">{clock.toFixed(1)} s of {(range.endSec - range.startSec).toFixed(1)} s</span>

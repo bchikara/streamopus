@@ -55,7 +55,7 @@ export function DeleteSession({ item }: { item: SessionDetail }) {
         <button type="button" onClick={() => void remove()} disabled={busy} className={BTN_DANGER_SM}>
           {busy && <Loader2 size={15} className="animate-spin" aria-hidden />} Delete for good
         </button>
-        <button type="button" data-autofocus onClick={() => setAsking(false)} disabled={busy} className={BTN_SECONDARY}>Keep it</button>
+        <button type="button" data-autofocus onClick={() => setAsking(false)} disabled={busy} className={BTN_SECONDARY}>Keep</button>
       </div>
       {error && <p role="alert" className="mt-2 text-[13px] text-[#C42A14]">{error}</p>}
     </div>

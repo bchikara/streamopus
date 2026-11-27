@@ -80,7 +80,7 @@ test('Asset library: upload, tag, search, use in a scene, usage shown, delete as
     const confirm = page.getByTestId('asset-delete-confirm');
     await expect(confirm).toContainText('Used in 1 place');
     await expect(confirm).toContainText('Remove anyway?');
-    await confirm.getByRole('button', { name: 'Keep it' }).click();
+    await confirm.getByRole('button', { name: 'Keep' }).click();
     expect(assetRow(name)).not.toBeNull();
     await page.getByTestId('asset-detail').getByTestId('asset-delete').click();
     await page.getByTestId('asset-delete-yes').click();

@@ -81,7 +81,7 @@ export function InteractPanel({ isOpen, onClose, interact, crew, sessionId }: { 
     { id: 'qa', label: waiting ? `Q&A · ${waiting}` : 'Q&A', dot: false },
   ];
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" width="sm:w-[380px]" docked title="Polls and Q&A">
+    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Polls and Q&A">
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6">
         <div role="tablist" aria-label="Polls or questions" className={SEGMENTED}>
           {tabs.map((t) => (

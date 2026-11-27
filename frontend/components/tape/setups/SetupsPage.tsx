@@ -105,7 +105,7 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
               <div role="alertdialog" aria-label={`Delete ${setup.name}?`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setConfirmDel(false); } }} className="mb-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
                 <p className="text-[15px]">Delete <b>{setup.name}</b>? Its scenes and saved stream keys go with it.</p>
                 <button type="button" onClick={() => void deleteSetup(setup.id).then(() => { go(null); onChanged(); })} className={`ml-auto rounded-full bg-[#C42A14] px-4 py-2 text-[14px] font-medium text-white ${FOCUS}`}>Delete</button>
-                <button type="button" autoFocus onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium ${FOCUS}`}>Keep it</button>
+                <button type="button" autoFocus onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium ${FOCUS}`}>Keep</button>
               </div>
             )}
             {setup.destinations.length === 0 && <p className="mb-5 rounded-[14px] bg-[#FFF6E5] p-3 text-[14px] text-[#5C4100]">This setup doesn’t stream anywhere yet. Add a platform and its stream key, then pick this setup when you go live.</p>}

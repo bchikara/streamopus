@@ -50,7 +50,7 @@ function FolderActions({ folder, folders, state, onGone, say }: { folder: AssetF
           <p>Delete &ldquo;{folder.name}&rdquo;? Its files move up a level; nothing is deleted.</p>
           <div className="flex gap-2">
             <button type="button" className={`${BTN_SECONDARY} !py-1.5 !text-[13px]`} onClick={() => void state.removeFolder(folder.id).then((m) => { say(m); if (!m) onGone(); })}>Delete folder</button>
-            <button type="button" className={`text-[13px] underline ${FOCUS}`} onClick={() => setConfirm(false)}>Keep it</button>
+            <button type="button" className={`text-[13px] underline ${FOCUS}`} onClick={() => setConfirm(false)}>Keep</button>
           </div>
         </div>
       ) : <button type="button" className={`text-[13px] underline ${FOCUS}`} onClick={() => setConfirm(true)}>Delete folder</button>}

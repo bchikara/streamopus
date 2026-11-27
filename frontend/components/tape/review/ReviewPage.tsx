@@ -6,11 +6,12 @@ import { placeFromServer, threadsOf } from '@/lib/review/anchors';
 import { reviewerKey, saveName, savedName } from '@/lib/review/reviewer';
 import type { CommentSet, Moment } from '@/lib/review/types';
 import { tapeFontVars } from '../fonts';
-import { BTN_SECONDARY } from '../ui';
 import { CommentComposer } from './CommentComposer';
 import { CommentThreads, type ThreadActions } from './CommentThreads';
 import { ReviewPlayer, type ReviewPlayerHandle } from './ReviewPlayer';
 import { ReviewApproval } from './ReviewApproval';
+import { LoadFailed } from '../states/LoadFailed';
+import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
 
 /**
@@ -59,11 +60,11 @@ function useReview(token: string) {
     return true;
   }, []);
   const setApproval = useCallback((approval: LinkApproval) => setInfo((cur) => (cur ? { ...cur, approval } : cur)), []);
-  return { key, info, failure, problem, apply, setApproval };
+  return { key, info, failure, problem, apply, setApproval, load };
 }
 
 export function ReviewPage({ token }: { token: string }) {
-  const { key, info, failure, problem, apply, setApproval } = useReview(token);
+  const { key, info, failure, problem, apply, setApproval, load } = useReview(token);
   const player = useRef<ReviewPlayerHandle>(null);
   const [name, setName] = useState('');
   const [focus, setFocus] = useState<string | null>(null);
@@ -94,9 +95,8 @@ export function ReviewPage({ token }: { token: string }) {
       </header>
       {!info && !failure && <p className="px-5 py-16 text-center text-[15px] text-[#6B6F76]">Opening the review…</p>}
       {!info && failure && (
-        <div className="px-5 py-16 text-center">
-          <p className="text-[15px]">{failure.error}</p>
-          <button type="button" onClick={() => window.location.reload()} className={`mt-4 ${BTN_SECONDARY}`}>Try again</button>
+        <div className="mx-auto max-w-[560px] px-5 py-16">
+          <LoadFailed error={failureOfStatus(failure.status, failure.error)} what="this review" onRetry={() => void load()} />
         </div>
       )}
       {info && (
