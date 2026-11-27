@@ -3,7 +3,7 @@
 import { logger } from '@/lib/logger';
 
 import { useEffect, useRef } from 'react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useParticipants } from '@/contexts/studioStores';
 import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
 
 /**
@@ -18,7 +18,7 @@ import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
  * - Automatically plays/stops as streams are added/removed
  */
 export default function MediaAudioReceiver() {
-  const { participants } = useResilientStudio();
+  const participants = useParticipants();
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
 
   useEffect(() => {

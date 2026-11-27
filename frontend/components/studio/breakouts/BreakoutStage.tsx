@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { ArrowLeft, LayoutGrid, Mic, MicOff, Video, VideoOff } from 'lucide-react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useParticipants, useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { BTN_SECONDARY, CHIP, FOCUS } from '@/components/tape/ui';
 import { clockText, roomName, timerLeft, type BreakoutView } from '@/lib/studio/breakouts';
 
@@ -49,7 +49,8 @@ function Header({ view, now, onBack, onPanel }: { view: BreakoutView; now: numbe
 }
 
 function Controls() {
-  const { isMicOn, isCameraOn, toggleMic, toggleCamera } = useResilientStudio();
+  const { toggleMic, toggleCamera } = useStudioActions();
+  const { isMicOn, isCameraOn } = useStudioState();
   const btn = `grid h-12 w-12 place-items-center rounded-full border-2 border-black ${FOCUS}`;
   return (
     <div className="flex justify-center gap-3 border-t border-[#E3E5E8] py-3">
@@ -64,7 +65,8 @@ function Controls() {
 }
 
 export function BreakoutStage({ view, now, myId, onBack, onPanel }: { view: BreakoutView; now: number; myId: string; onBack?: () => void; onPanel?: () => void }) {
-  const { participants, localStream, isCameraOn } = useResilientStudio();
+  const participants = useParticipants();
+  const { localStream, isCameraOn } = useStudioState();
   const others = view.myRoomPeople.filter((id) => id !== myId).map((id) => participants.get(id)).filter((p) => p !== undefined);
   const cols = others.length + 1 <= 1 ? 'grid-cols-1' : others.length + 1 <= 4 ? 'sm:grid-cols-2' : 'sm:grid-cols-3';
   return (

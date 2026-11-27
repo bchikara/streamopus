@@ -15,7 +15,7 @@ import { tapeFontVars } from '@/components/tape/fonts';
 import { LoadFailed } from '@/components/tape/states/LoadFailed';
 import { asLoadError, failureOfResponse, type LoadError } from '@/lib/net/loadError';
 import { onReachability } from '@/lib/net/reachability';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { useStudioIdentityGuard } from '@/hooks/useStudioIdentityGuard';
 import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 import { RoleChangeWatcher } from '@/components/studio/roles/RoleChangeWatcher';
@@ -83,7 +83,8 @@ export default function StudioPage({ params }: StudioPageProps) {
   const [meeting, setMeeting] = useState<{ name: string } | null>(null);
   const { startSession } = useRecording();
   const { setProjectIdForSession } = useSession();
-  const { removed, stopStudio } = useResilientStudio();
+  const { stopStudio } = useStudioActions();
+  const { removed } = useStudioState();
   // Who this tab took its seat as. The profile is shared by every tab of the browser, so
   // a guest link opened elsewhere can change it; this tab then stops instead of switching.
   const [joinedUserId, setJoinedUserId] = useState<string | null>(null);

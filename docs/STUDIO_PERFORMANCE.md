@@ -22,12 +22,12 @@ end says how to confirm each one and what numbers to expect.
 | 6 | Whiteboard send timer ran at 20 Hz in every studio tab whether or not anyone drew. | `whiteboard/useWhiteboard.ts` | Fixed |
 | 7 | The live-status poll (every 8 s; 1.5 s after a start or stop) set a new object each time even when nothing changed, re-rendering the studio. | `hooks/useLiveStatus.ts` | Fixed |
 | 8 | Studio route chunk: the page imported the host, producer, guest and meeting studios statically, so a guest downloaded the whole control room, and the green room waited on all of it. Host-only dialogs and panels (whiteboard, show, polls and Q&A, settings, invite, Go live, producer Go live) were in the first load; the whiteboard PDF writer too. | `app/studio/[sessionId]/page.tsx`, `views/HostView.tsx`, `lib/stage/whiteboardRender.ts` | Fixed |
-| 9 | HostView is one ~580-line component with about 25 hooks; any state change in any hook re-renders the stage, the grid, every panel and every dialog (none are memoized). While someone draws, the whiteboard doc and the annotation state change at 20 Hz and both live in HostView. | `views/HostView.tsx`, `whiteboard/useWhiteboard.ts`, `presenter/ProgramAnnotate.tsx` | Open (plan below) |
-| 10 | `ResilientStudioContext` is one context with about 45 fields, including the participants Map; a mute toggle or quality change re-renders every consumer, including one `ParticipantAudioControl` per person. | `contexts/ResilientStudioContext.tsx` | Open |
+| 9 | HostView is one ~580-line component with about 25 hooks; any state change in any hook re-renders the stage, the grid, every panel and every dialog (none are memoized). While someone draws, the whiteboard doc and the annotation state change at 20 Hz and both live in HostView. | `views/HostView.tsx`, `whiteboard/useWhiteboard.ts`, `presenter/ProgramAnnotate.tsx` | Fixed (phase 2) |
+| 10 | `ResilientStudioContext` is one context with about 45 fields, including the participants Map; a mute toggle or quality change re-renders every consumer, including one `ParticipantAudioControl` per person. | `contexts/ResilientStudioContext.tsx` | Fixed (phase 2) |
 | 11 | `useLiveStatus` runs its own poller per caller: a guest runs two (GuestTopBar and useViewerFeed), a host talking privately runs two. Doubles the egress-list requests. | `hooks/useLiveStatus.ts` | Open |
 | 12 | `ParticipantAudioControl` polls each participant's volume every 500 ms (the effect above it already applies changes) and adds a document click listener per participant. | `components/studio/ParticipantAudioControl.tsx` | Open (low) |
 | 13 | Soundboard ducking and clip ducking each run their own `VoiceSidechain` (separate analysers on the same voices, two 20 ms timers) when both duck at once. | `lib/audio/voiceSidechain.ts` | Open (low) |
-| 14 | The backstage strip re-renders once a second per guest (it is the one reader of device reports); its rows are not memoized. | `backstage/BackstageStrip.tsx` | Open (low) |
+| 14 | The backstage strip re-renders once a second per guest (it is the one reader of device reports); its rows are not memoized. | `backstage/BackstageStrip.tsx` | Partly (phase 2: memoized, reads the store; rows not memoized) |
 
 Socket and LiveKit listeners: every `socket.on` / `room.on` in the studio has
 a matching `off` in its effect cleanup (checked file by file; the files whose
@@ -93,28 +93,110 @@ helper without an `audio-context-ok: <why>` mark, and on a `setInterval` or
 app/studio, hooks, lib/stage) inside a `useEffect` that returns no cleanup,
 or outside any effect without a `timer-ok: <why>` mark.
 
+## Phase 2 (2026-11-27): what moved
+
+Branch from `merge-prep` plus the stream-health and breakout follow-up
+branches. Static work again: tsc, eslint and the checks below, no browser.
+
+**Studio context (finding 10).** `ResilientStudioContext.tsx` (562 lines, one
+context of about 45 fields) is now three contexts and two stores
+(`contexts/studioStores.ts`):
+
+| Read | Hook | Re-renders when |
+|---|---|---|
+| Actions (join, leave, toggles, getRoom, switchDevice, volume, effects) | `useStudioActions()` | never: one object for the provider's life (`useStableActions` calls the latest function) |
+| Local state (streams, my mic/camera/hand, recording, connection, device notice) | `useStudioState()` | any of those changes (memoized value) |
+| One person | `useParticipant(id)` | that person's entry changes |
+| Who is here | `useParticipantIds()` | a join or a leave |
+| A derived value | `useParticipantsSelector(select, isEqual)` | the selected value changes |
+| Everyone (old shape) | `useParticipants()` | anyone changes |
+| One source's volume and mute | `useAudioSetting(sourceId)` | that source's setting changes |
+
+The participants Map and the per-source volume map are `lib/studio/keyedStore.ts`
+stores (listener per key, entries compared by reference; every writer copies
+the map and replaces only the entry it changes, so the others keep their
+objects). `useResilientStudio()` still returns the old shape for older callers
+(it re-renders on anything, as before). The provider's LiveKit callbacks,
+the volume and media-audio callbacks and the manager calls moved to
+`contexts/studioProviderParts.ts`; the provider is 367 lines.
+
+Moved to the narrow reads: `ParticipantAudioControl` (reads its own setting;
+`ParticipantAudioControls` renders one memoized element per person from
+`useParticipantIds` + `useParticipant`, used by the host, guest and meeting
+rooms), `VideoTile` (memo with a field-by-field comparison; the grid passes
+stable callbacks, a stable empty reactions list and a render function for the
+backstage hover actions instead of a new element per tile), the backstage tile
+actions (`GuestTileActions` reads its guest), `ParticipantsSidebar` (roster by
+selector, each row `RemotePerson` reads its person; the `participants` prop is
+gone), `BackstageStrip` (memoized, reads the store; no `participants` prop),
+`MediaAudioReceiver`, `WhiteboardPanel`, the stream-health guest list, and the
+callers that only needed actions or local state (device notice, flip camera,
+settings, breakouts, playback, clip panel, media sidebar, role watcher, page).
+
+**HostView (finding 9).** 598 lines with about 25 hooks became:
+
+| File | What |
+|---|---|
+| `views/HostView.tsx` (192) | wiring: calls the hooks, picks loading / failed / the screen, memoizes the derived props |
+| `views/useHostView.ts` | the hooks in three groups (core, controls, layout) |
+| `views/HostStage.tsx` | memo: state line, notices, whiteboard, program (with marks) or grid, teleprompter; owns the annotation hook, reactions and the host's "talk is off the stream" poll |
+| `views/HostPanels.tsx` | memo: the docked panels and the rail; owns `useInteract` and the panel toggle |
+| `views/HostDialogs.tsx` | memo: modals, notices, shortcuts, talkback chip, cue cards, reconnect and error |
+| `views/HostDock.tsx` | the control bar's wiring |
+| `views/hostViewParts.tsx` | JoinFailed, EmptyStage, MODAL_EXIT_MS |
+
+Fast-changing state no longer lives in HostView:
+- whiteboard: `createBoardStore()` in `whiteboard/useWhiteboard.ts`; the socket
+  sync runs in `<WhiteboardSync>` (renders nothing), `WhiteboardStage` and
+  `WhiteboardPanel` call `useWhiteboard(handle)` themselves, and
+  `BoardDocProvider` feeds `BoardContext` (the program's whiteboard layers).
+  A stroke re-renders those, not the studio.
+- program marks: `useAnnotationSource()` (`presenter/useAnnotations.ts`) keeps
+  them in a store; only `ProgramAnnotateOverlay` and the tool bar's Keep switch
+  read it.
+- levels were already leaf (`watchLevel`); the prompter's position was already
+  in refs (`viewRef`; `view` changes only on play/pause/speed/driver).
+
+Also memoized: `ParticipantGrid`, `VideoTile`, `SceneRenderer`, `ProgramStage`
+(tiles and screen built with `useMemo`), `useBackstage`'s result (and its
+`swapSeats`, `setLook`, `endTalk`, `talk`), `useGuestRules`' `setRule` and
+`askUnmute`, `ProgramAnnotateBar` and `ProgramAnnotateOverlay`.
+
+What still re-renders HostView: anything in `useHostSession` (it reads
+`useResilientStudio()`, so a participant change still renders HostView and
+the hooks that take the participants Map: backstage, cue cards, producer seat,
+prompter, uploads). The memoized parts then skip what did not change: on a
+guest's mute only that guest's tile, audio element and People row render
+again, plus the small containers (grid, strip). `HostPanels` and
+`HostDialogs` receive some hook results that are new objects each render
+(cue cards, scene sources, show, studio mode), so they skip less often than
+`HostStage`; making those hooks return memoized objects is the next step.
+
+Guard: `frontend/lib/studio/__checks__/participants-store.check.mjs` (in
+`scripts/run-checks.mjs`): the store tells only the changed id's subscribers
+(and the key list only on join/leave), and HostView.tsx and
+ResilientStudioContext.tsx stay under 400 lines.
+
+Things to watch in the browser: actions are now stable wrappers, so an effect
+that re-ran because `joinSession`/`switchRoom` changed identity no longer does
+(the ones checked also depend on the state that changed); the whiteboard and
+annotation sockets start when the studio screen mounts (after join), not
+before; `ParticipantAudioControls` groups each person's camera and screen
+audio elements together (order in the DOM only).
+
 ## What remains (plan, biggest first)
 
-1. **Break up HostView renders (finding 9).** Move the whiteboard doc and the
-   annotation state into small external stores (the `stageStore` pattern,
-   `useSyncExternalStore`), read by `WhiteboardStage`, `BoardView`,
-   `AnnotationLayer` and the panels, not by HostView. Then split HostView
-   into `StageColumn`, `PanelColumn` and `StudioDialogs`, wrap
-   `ParticipantGrid`, `VideoTile`, `SceneRenderer` and `ProgramStage` in
-   `memo`, and make the callbacks they get stable (`useCallback` or refs).
-   Target: a stroke on the board re-renders the board, not the studio.
-2. **Split `ResilientStudioContext` (finding 10)** into an actions context
-   (stable callbacks: join, leave, toggles, getRoom) and a state context, and
-   expose participants through a store with per-person selectors so a guest's
-   mute re-renders their tile only. `ParticipantAudioControl` then reads its
-   own volume setting by id.
-3. **One live-status poller per page (finding 11)**: a module store started by
+1. Take `participants` out of `useHostSession`'s return and let the hooks that
+   need everyone (backstage, cue cards, producer seat, prompter) read
+   selectors, so a mute does not render HostView at all; return memoized
+   objects from `useCueCards`, `useSceneSources`, `useStudioShow`.
+2. **One live-status poller per page (finding 11)**: a module store started by
    the first subscriber, shared by every `useLiveStatus` caller.
-4. **Small ones**: drop the 500 ms volume poll in `ParticipantAudioControl`
+3. **Small ones**: drop the 500 ms volume poll in `ParticipantAudioControl`
    (verify first that no browser resets element volume on its own) and use
    one document click listener for all of them; share one `VoiceSidechain`
    per page between the soundboard and clip ducking; memo backstage rows.
-5. **Measure in a production build** with the recipe below, before and after
+4. **Measure in a production build** with the recipe below, before and after
    1 and 2, and write the numbers here. The 2026-11-14 build measured studio
    first load at 425 kB (LiveKit 121 kB).
 

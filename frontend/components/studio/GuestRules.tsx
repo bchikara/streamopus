@@ -31,6 +31,8 @@ interface Options {
   notify: (message: string) => void;
 }
 
+const NO_IDS: string[] = [];
+
 export function useGuestRules(o: Options) {
   const state = useStageState();
   const rules = state?.guestCan ?? ALL;
@@ -69,6 +71,10 @@ export function useGuestRules(o: Options) {
     return () => { socket.off('host-unmute-invite', invited); };
   }, [o.socket, guest]);
 
+  // Stable, so the People panel's rows (memoized) keep their props.
+  const { socket, sessionId } = o;
+  const setRule = useCallback((key: keyof GuestCan, on: boolean) => { socket?.emit('guests:set', { sessionId, [key]: on }); }, [socket, sessionId]);
+  const askUnmute = useCallback((userId: string) => { socket?.emit('participant:ask-unmute', { sessionId, userId }); }, [socket, sessionId]);
   return {
     /** What I may do (always everything for the host and producers). */
     can,
@@ -76,10 +82,10 @@ export function useGuestRules(o: Options) {
     rules,
     toggleMic,
     startScreenShare,
-    setRule: (key: keyof GuestCan, on: boolean) => { o.socket?.emit('guests:set', { sessionId: o.sessionId, [key]: on }); },
+    setRule,
     /** Guests the host already asked to unmute. */
-    mayUnmute: state?.mayUnmute ?? [],
-    askUnmute: (userId: string) => { o.socket?.emit('participant:ask-unmute', { sessionId: o.sessionId, userId }); },
+    mayUnmute: state?.mayUnmute ?? NO_IDS,
+    askUnmute,
   };
 }
 

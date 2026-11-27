@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { MonitorPlay, PenLine } from 'lucide-react';
 import type { AnnotColor, PointerTool } from '@/lib/stage/annotation';
@@ -8,7 +8,7 @@ import { decksOf } from '@/lib/stage/presenter';
 import type { Scene } from '@/lib/stage/scene';
 import { AnnotationLayer } from '@/components/stage/AnnotationLayer';
 import { BTN_SECONDARY } from '@/components/tape/ui';
-import { useAnnotations, type Annotations } from './useAnnotations';
+import { useAnnotationSource, useAnnotState, type Annotations } from './useAnnotations';
 import { AnnotateSurface } from './AnnotateSurface';
 import { AnnotateToolbar } from './AnnotateToolbar';
 
@@ -37,9 +37,16 @@ export function useAnnotateTools(annot: Annotations) {
   };
 }
 
+/**
+ * Drawing on the program. Holds the marks' source (a store), the tool, the
+ * colour and whether this person is drawing; the marks themselves are read
+ * only by the overlay and the tool bar, so a stroke does not re-render the
+ * studio that calls this.
+ */
 export function useProgramAnnotate({ socket, sessionId, enabled, canDraw }: { socket: Socket | null; sessionId: string; enabled: boolean; canDraw: boolean }) {
-  const annot = useAnnotations(socket, sessionId, enabled);
-  const tools = useAnnotateTools(annot);
+  const source = useAnnotationSource(socket, sessionId, enabled);
+  const [tool, setTool] = useState<PointerTool>('pen');
+  const [color, setColor] = useState<AnnotColor>('lime');
   const [drawing, setDrawing] = useState(false);
   const on = drawing && enabled && canDraw;
   useEffect(() => {
@@ -48,29 +55,41 @@ export function useProgramAnnotate({ socket, sessionId, enabled, canDraw }: { so
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [on]);
-  return { annot, tools, drawing: on, setDrawing, canDraw: canDraw && enabled, sessionId };
+  const may = canDraw && enabled;
+  return useMemo(() => ({ source, tool, color, setTool, setColor, drawing: on, setDrawing, canDraw: may, sessionId }), [source, tool, color, on, may, sessionId]);
 }
 
 type ProgramAnnotateState = ReturnType<typeof useProgramAnnotate>;
 
 /** Inside the program's 16:9 box: the marks, and the input sheet while drawing. */
-export function ProgramAnnotateOverlay({ a }: { a: ProgramAnnotateState }) {
+export const ProgramAnnotateOverlay = memo(function ProgramAnnotateOverlay({ a }: { a: ProgramAnnotateState }) {
+  const state = useAnnotState(a.source.store);
   return (
     <>
-      <AnnotationLayer state={a.annot.state} />
-      {a.drawing && <AnnotateSurface tool={a.tools.tools.tool} color={a.tools.tools.color} send={a.annot.send} label="Draw on the program" />}
+      <AnnotationLayer state={state} />
+      {a.drawing && <AnnotateSurface tool={a.tool} color={a.color} send={a.source.send} label="Draw on the program" />}
     </>
+  );
+});
+
+/** The tool bar while drawing; reads the marks only for the Keep switch. */
+function LiveToolbar({ a }: { a: ProgramAnnotateState }) {
+  const keep = useAnnotState(a.source.store).keep;
+  const { send } = a.source;
+  return (
+    <AnnotateToolbar tools={{ tool: a.tool, color: a.color, keep }} onTool={a.setTool} onColor={a.setColor}
+      onKeep={(on) => send([{ t: 'keep', on }])} onClear={() => send([{ t: 'clear' }])} onClose={() => a.setDrawing(false)} />
   );
 }
 
 /** Top of the stage: Draw and Presenter view, or the tool bar while drawing. */
-export function ProgramAnnotateBar({ a, scene }: { a: ProgramAnnotateState; scene: Scene | null | undefined }) {
+export const ProgramAnnotateBar = memo(function ProgramAnnotateBar({ a, scene }: { a: ProgramAnnotateState; scene: Scene | null | undefined }) {
   if (!a.canDraw) return null;
   const hasDeck = decksOf(scene).length > 0;
   if (a.drawing) {
     return (
       <div className="absolute left-1/2 top-3 z-30 -translate-x-1/2">
-        <AnnotateToolbar tools={a.tools.tools} onTool={a.tools.setTool} onColor={a.tools.setColor} onKeep={a.tools.setKeep} onClear={a.tools.clear} onClose={() => a.setDrawing(false)} />
+        <LiveToolbar a={a} />
       </div>
     );
   }
@@ -80,4 +99,4 @@ export function ProgramAnnotateBar({ a, scene }: { a: ProgramAnnotateState; scen
       {hasDeck && <button type="button" onClick={() => openPresenterWindow(a.sessionId)} data-testid="presenter-open" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px]`}><MonitorPlay size={14} /> Presenter view</button>}
     </div>
   );
-}
+});

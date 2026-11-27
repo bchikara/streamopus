@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions } from '@/contexts/studioStores';
 import { flipTarget, facingOf, type CameraInfo } from '@/lib/mobile/camera';
 import { logger } from '@/lib/logger';
 
@@ -12,7 +12,7 @@ import { logger } from '@/lib/logger';
  * is read from the live track, which is the truth after any switch.
  */
 export function useFlipCamera(stream: MediaStream | null): { label: string; flip: () => void } | null {
-  const { switchDevice } = useResilientStudio();
+  const { switchDevice } = useStudioActions();
   const [cameras, setCameras] = useState<CameraInfo[]>([]);
   useEffect(() => {
     const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;

@@ -39,12 +39,13 @@ export interface GlobalAudioSetting {
   muted: boolean;
 }
 
-export interface ResilientStudioContextValue {
+/**
+ * The studio's state (contexts/ResilientStudioContext.tsx), read with useStudioState().
+ * Participants and per-source volume are not here: they live in keyed stores
+ * (contexts/studioStores.ts) so one person's change re-renders only their readers.
+ */
+export interface StudioState {
   sessionId: string | null;
-  /** The live LiveKit room, for publishing scene sources (webcams, screens, extra mics). */
-  getRoom: () => Room | null;
-  /** Receive this person's scene-source pictures (`src:` tracks), or none with null: a producer's Stream view, a guest's What viewers see. */
-  watchSceneSources: (identity: string | null) => void;
   role: 'host' | 'producer' | 'guest';
 
   localStream: MediaStream | null;
@@ -55,7 +56,6 @@ export interface ResilientStudioContextValue {
   screenStream: MediaStream | null;
   audioStream: MediaStream | null;
 
-  participants: Map<string, StudioParticipant>;
   isCameraOn: boolean;
   isMicOn: boolean;
   hasRaisedHand: boolean;
@@ -71,14 +71,20 @@ export interface ResilientStudioContextValue {
   isAutoRejoining: boolean;
   /** Set once this tab left the room for good: another account signed in here, or the studio opened elsewhere. */
   removed: StudioRemoval | null;
-  stopStudio: (why: StudioRemoval) => void;
   reconnectAttempt: number;
   maxRetries: number;
+  /** A camera or mic that stopped or could not start, with a one-click retry (hooks/useLocalDevices.ts). */
+  deviceNotice: DeviceNotice | null;
+}
 
-  // Audio settings (per-source volume/mute map)
-  globalAudioSettings: Map<string, GlobalAudioSetting>;
+/** The studio's actions, read with useStudioActions(): one object for the provider's lifetime, never a new one. */
+export interface StudioActions {
+  /** The live LiveKit room, for publishing scene sources (webcams, screens, extra mics). */
+  getRoom: () => Room | null;
+  /** Receive this person's scene-source pictures (`src:` tracks), or none with null: a producer's Stream view, a guest's What viewers see. */
+  watchSceneSources: (identity: string | null) => void;
+  stopStudio: (why: StudioRemoval) => void;
 
-  // Session lifecycle
   joinSession: (
     sessionId: string,
     userId: string,
@@ -96,8 +102,6 @@ export interface ResilientStudioContextValue {
   setCaptureQuality: (quality: string, fps?: number) => Promise<void>;
   /** Use another camera or mic. Not during a take. */
   switchDevice: (kind: 'camera' | 'microphone', deviceId: string) => Promise<void>;
-  /** A camera or mic that stopped or could not start, with a one-click retry (hooks/useLocalDevices.ts). */
-  deviceNotice: DeviceNotice | null;
   retryDevice: (device: LocalDevice) => void;
   dismissDeviceNotice: () => void;
   toggleRaiseHand: () => void;
@@ -114,4 +118,11 @@ export interface ResilientStudioContextValue {
 
   // Background processor (blur or virtual background applied to camera track at the source)
   setBackgroundEffect: (effect: BackgroundEffect) => Promise<void>;
+}
+
+/** Everything at once, as useResilientStudio() returns it (re-renders on any change; prefer the narrow hooks). */
+export interface ResilientStudioContextValue extends StudioState, StudioActions {
+  participants: Map<string, StudioParticipant>;
+  // Audio settings (per-source volume/mute map)
+  globalAudioSettings: Map<string, GlobalAudioSetting>;
 }

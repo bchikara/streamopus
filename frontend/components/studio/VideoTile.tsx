@@ -1,5 +1,6 @@
 'use client';
 
+import { memo, type ReactNode } from 'react';
 import VideoPlayer from '@/components/studio/VideoPlayer';
 import { InviteCard } from '@/components/studio/InviteCard';
 import { FloatingEmojiContainer } from '@/components/studio/FloatingEmoji';
@@ -25,6 +26,10 @@ interface VideoTileParticipant {
   originalParticipantId?: string;
   /** Their photo for the camera-off tile; initials without one. */
   photo?: string | null;
+  /** Remote people only: their user id, for the backstage hover actions. */
+  userId?: string;
+  reconnectingSince?: number;
+  screenStream?: MediaStream | null;
 }
 
 interface VideoTileProps {
@@ -34,8 +39,8 @@ interface VideoTileProps {
   reactions: Array<{ id: string; emoji: string; timestamp: number }>;
   onTogglePin: (participantId: string) => void;
   onReactionComplete: (participantId: string, reactionId: string) => void;
-  /** Extra hover actions (backstage controls), shown left of the pin. */
-  actions?: React.ReactNode;
+  /** Extra hover actions (backstage controls) for a remote person's camera tile, shown left of the pin. Keep it stable (useCallback). */
+  renderActions?: (userId: string) => ReactNode;
   // For invite-card special case
   inviteCardProps?: {
     sessionId: string;
@@ -56,7 +61,21 @@ function resolveTileConnection(participant: VideoTileParticipant): TileConnectio
   return 'connected';
 }
 
-export function VideoTile({
+/** Shallow: the grid rebuilds each tile's object every render, so compare its fields, not the object. */
+function sameTile(a: VideoTileParticipant, b: VideoTileParticipant): boolean {
+  if (a === b) return true;
+  const ka = Object.keys(a) as (keyof VideoTileParticipant)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+
+function sameProps(a: VideoTileProps, b: VideoTileProps): boolean {
+  return sameTile(a.participant, b.participant) && a.index === b.index && a.pinnedParticipantId === b.pinnedParticipantId
+    && a.reactions === b.reactions && a.onTogglePin === b.onTogglePin && a.onReactionComplete === b.onReactionComplete
+    && a.renderActions === b.renderActions && a.inviteCardProps === b.inviteCardProps;
+}
+
+/** One tile, re-rendered only when its own person, reactions or pin change (ParticipantGrid keeps the rest stable). */
+export const VideoTile = memo(function VideoTile({
   participant,
   index: _index,
   pinnedParticipantId,
@@ -64,7 +83,7 @@ export function VideoTile({
   onTogglePin,
   onReactionComplete,
   inviteCardProps,
-  actions,
+  renderActions,
 }: VideoTileProps) {
   const [selfMirror] = useSelfMirror();
   const audioOnly = useAudioOnly();
@@ -84,6 +103,7 @@ export function VideoTile({
   // Only your own view is mirrored (your choice, More > Mirror my view); others
   // show the true picture unless the host flipped that person (seat look).
   const shouldMirror = !isScreenShareTile && (isLocal ? selfMirror : Boolean(participant.flip));
+  const actions = participant.userId && !isScreenShareTile && renderActions ? renderActions(participant.userId) : undefined;
 
   return (
     <div className="group relative w-full h-full bg-[#14161A] overflow-hidden rounded-[20px] flex items-center justify-center">
@@ -161,7 +181,7 @@ export function VideoTile({
       )}
     </div>
   );
-}
+}, sameProps);
 
 /**
  * The person as a voice: their photo (Zoom and Meet show the profile picture

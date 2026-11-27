@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { VolumeX, X } from 'lucide-react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioState } from '@/contexts/studioStores';
 import { useAudioClock } from '@/hooks/useAudioClock';
 import { recordingOrchestrator, type PerStreamProgress } from '@/lib/recording/RecordingOrchestrator';
 import { LOSSLESS_LOST_MESSAGE, SOUND_PAUSED_MESSAGE, soundNotice } from '@/lib/media/audioClock';
@@ -37,7 +37,7 @@ function useLosslessTake(onStart: () => void): boolean {
 }
 
 export function SoundPausedNotice() {
-  const { deviceNotice } = useResilientStudio();
+  const { deviceNotice } = useStudioState();
   const clock = useAudioClock(true);
   const lossless = useLosslessTake(clock.recheck);
   const notice = soundNotice(clock.state, lossless);

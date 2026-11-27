@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { FOCUS } from '@/components/tape/ui';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { BOARD_TRACK_NAME, canControlPlayback, hasEnded } from '@/lib/stage/playback';
 import { ClipProgress } from './ClipTransport';
 import { sendClip, useClip, useServerNow } from './clipApi';
@@ -17,7 +17,8 @@ import { useClipPublisher, useClipReceiver } from './useRoomClipAudio';
  * (Spotify's mini player, StreamYard's clip bar). Guests get the sound only.
  */
 export function PlaybackAudio({ sessionId, role }: { sessionId: string; role: 'host' | 'producer' | 'guest' }) {
-  const { getRoom, connectionState } = useResilientStudio();
+  const { getRoom } = useStudioActions();
+  const { connectionState } = useStudioState();
   const { media, offset } = useClip(sessionId);
   // Latched on the first connection: LiveKit carries published tracks over its own reconnects.
   const [joined, setJoined] = useState(false);

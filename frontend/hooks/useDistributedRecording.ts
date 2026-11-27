@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import { useRecording } from '@/contexts/RecordingContext';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioState } from '@/contexts/studioStores';
 import { loadRecordingSettings, saveRecordingSettings } from '@/lib/recording/recordingSettings';
 
 import { QUALITY_PRESETS } from '@/types/recording';
@@ -36,7 +36,7 @@ function estimateSize(quality: RecordingSettings['quality'], durationMinutes: nu
  * the wire) is owned by ResilientStudioContext + RecordingContext, not here.
  */
 export function useDistributedRecording() {
-  const { isRecording: hostIsRecording } = useResilientStudio();
+  const { isRecording: hostIsRecording } = useStudioState();
   const { updateQualitySettings, setUploadTiming } = useRecording();
 
   const [settings, setSettings] = useState<RecordingSettings>(loadRecordingSettings);

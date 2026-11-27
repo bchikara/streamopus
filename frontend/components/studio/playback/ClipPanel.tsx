@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Film, Music, Upload } from 'lucide-react';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioState } from '@/contexts/studioStores';
 import { BTN_SECONDARY, LIST_CARD } from '@/components/tape/ui';
 import { canControlPlayback, clock, hasEnded } from '@/lib/stage/playback';
 import { ClipTransport } from './ClipTransport';
@@ -75,7 +75,7 @@ function UploadButton({ onUploaded, onError }: { onUploaded: (f: SceneFile) => v
 }
 
 export function ClipPanel() {
-  const { sessionId, role } = useResilientStudio();
+  const { sessionId, role } = useStudioState();
   const { media, offset } = useClip(sessionId);
   const now = useServerNow(offset, Boolean(media?.playing));
   const { busy, note, setNote, send } = useClipActions(sessionId);

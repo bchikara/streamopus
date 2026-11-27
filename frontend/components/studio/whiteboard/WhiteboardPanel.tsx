@@ -4,11 +4,11 @@ import { Download, PenLine } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { Switch } from '@/components/tape/settings/parts';
 import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '@/components/tape/ui';
-import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
+import { useParticipants } from '@/contexts/studioStores';
 import type { AirMode } from '@/lib/stage/whiteboardDoc';
 import { downloadPdf } from '@/lib/stage/whiteboardRender';
 import { logger } from '@/lib/logger';
-import type { Whiteboard } from './useWhiteboard';
+import { useWhiteboard, type BoardHandle, type Whiteboard } from './useWhiteboard';
 
 /**
  * The whiteboard's controls for the host and producers, in the studio's one
@@ -24,7 +24,8 @@ const AIR: ReadonlyArray<{ id: AirMode; label: string }> = [
   { id: 'side', label: 'Beside people' },
 ];
 
-function Drawers({ board, participants }: { board: Whiteboard; participants: Map<string, StudioParticipant> }) {
+function Drawers({ board }: { board: Whiteboard }) {
+  const participants = useParticipants();
   const guests = Array.from(participants.values()).filter((p) => (p.role ?? 'guest') === 'guest');
   return (
     <section aria-label="Can draw on whiteboard" data-testid="board-drawers" className="rounded-[16px] border-[1.5px] border-black bg-white">
@@ -48,7 +49,9 @@ function Drawers({ board, participants }: { board: Whiteboard; participants: Map
   );
 }
 
-export function WhiteboardPanel({ isOpen, onClose, board, participants, title }: { isOpen: boolean; onClose: () => void; board: Whiteboard; participants: Map<string, StudioParticipant>; title: string }) {
+/** Reads the board store and the participants itself, so the studio passes only stable props. */
+export function WhiteboardPanel({ isOpen, onClose, handle, title }: { isOpen: boolean; onClose: () => void; handle: BoardHandle; title: string }) {
+  const board = useWhiteboard(handle);
   const { doc } = board;
   const drawn = doc.pages.some((p) => p.items.length > 0);
   return (
@@ -70,7 +73,7 @@ export function WhiteboardPanel({ isOpen, onClose, board, participants, title }:
           </div>
           <p className="text-[12px] text-[#4A4E55]">{doc.open ? 'Viewers and the recording of the program see the page you are on.' : 'Open the whiteboard first.'} You can also add it to a scene as a source.</p>
         </section>
-        <Drawers board={board} participants={participants} />
+        <Drawers board={board} />
         <button type="button" disabled={!drawn} onClick={() => void downloadPdf(doc.pages, `${title || 'Whiteboard'} whiteboard.pdf`).catch((e: unknown) => logger.warn('Whiteboard PDF failed', e))} className={`${BTN_SECONDARY} w-full`}>
           <Download size={15} aria-hidden /> Download all pages (PDF)
         </button>

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { Copy, Check, UserPlus } from 'lucide-react';
 import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
+import { useParticipants } from '@/contexts/studioStores';
 import { API_BASE_URL } from '@/lib/api-config';
 import { placeOf } from '@/lib/studio/routing';
 import { useStage } from '@/lib/studio/stageStore';
@@ -25,7 +26,6 @@ interface Props {
   me: string;
   isHost: boolean;
   roomRecording: boolean;
-  participants: Map<string, StudioParticipant>;
   crew: CrewEntry[];
   /** Email invites (host only). Shown until someone with that email opens the link. */
   invitees: Invitee[];
@@ -48,8 +48,14 @@ function useCopyGuestLink(sessionId: string) {
   return { copied, copy };
 }
 
-export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, participants, crew, invitees, onInvite }: Props) {
+/**
+ * Memoized, and reads the participants store itself: HostView's re-renders
+ * (a panel opening, a dialog) skip it; it re-renders for people and for the
+ * guests' device reports it shows.
+ */
+export const BackstageStrip = memo(function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, crew, invitees, onInvite }: Props) {
   const { state, statuses, uploads } = useStage();
+  const participants = useParticipants();
   const { copied, copy } = useCopyGuestLink(sessionId);
   if (!state) return null;
 
@@ -134,4 +140,4 @@ export function BackstageStrip({ sessionId, socket, me, isHost, roomRecording, p
       </ul>
     </section>
   );
-}
+});

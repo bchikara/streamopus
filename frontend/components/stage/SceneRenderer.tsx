@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { autoLayout, type Rect } from '@/lib/stage/layout';
 import type { Scene, StagePerson as StageTile } from '@/lib/stage/scene';
 import { SeatDrag, type SeatControls } from './SeatDrag';
@@ -94,7 +94,10 @@ const fallback = (safe: { top: number; bottom: number; side: number }): Scene =>
 const FALLBACK = { portrait: fallback(PORTRAIT_SAFE), square: fallback(SQUARE_SAFE) };
 const ASPECT_CLASS: Record<CanvasFormat, string> = { landscape: 'aspect-video', portrait: 'aspect-[9/16]', square: 'aspect-square' };
 
-export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = (s) => s, sources, scenes, seats, format = 'landscape', placed = false, brand, transparent = false, output = false }: RendererProps) {
+const identity = (s: string) => s;
+
+/** Memoized: the studio passes memoized tiles and sources (ProgramStage, StreamPreviewPanel), so a re-render above with the same picture skips the scene. */
+export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = identity, sources, scenes, seats, format = 'landscape', placed = false, brand, transparent = false, output = false }: RendererProps) {
   const other = format === 'landscape' ? null : format;
   const shown = scene ?? (other ? FALLBACK[other] : null);
   if (shown) {
@@ -117,4 +120,4 @@ export function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode 
       {tiles.map((t, i) => <Tile key={t.key} tile={t} rect={layout.people[i]} look={look} seats={seats} />)}
     </div>
   );
-}
+});

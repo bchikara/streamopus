@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import VideoGrid from '@/components/studio/VideoGrid';
 import { VideoTile } from '@/components/studio/VideoTile';
 import { HiddenAudioPlayer } from '@/components/studio/HiddenAudioPlayer';
@@ -51,11 +51,20 @@ interface ParticipantGridProps {
   looks?: Record<string, { flip?: boolean }>;
 }
 
-export function ParticipantGrid({
+type Reaction = { id: string; emoji: string; timestamp: number };
+const NO_REACTIONS: Reaction[] = [];
+const NO_LOOKS: Record<string, { flip?: boolean }> = {};
+
+/**
+ * Memoized, and every prop it hands a tile is stable (callbacks, invite card,
+ * empty reactions), so VideoTile's own memo skips everyone whose fields did
+ * not change: one guest's mute re-renders that guest's tile.
+ */
+export const ParticipantGrid = memo(function ParticipantGrid({
   participants, localStream, localScreenStream, user, isHost,
   isScreenSharing, isCameraOn, isMicOn, hasRaisedHand, showInviteCard,
   participantReactions, onReactionComplete, onHideInviteCard,
-  sessionId, showSelf = true, renderTileActions, looks = {},
+  sessionId, showSelf = true, renderTileActions, looks = NO_LOOKS,
 }: ParticipantGridProps) {
   const [pinnedParticipantId, setPinnedParticipantId] = useState<string | null>(null);
   const [carouselPage, setCarouselPage] = useState(0);
@@ -66,10 +75,10 @@ export function ParticipantGrid({
     return tracks.length > 0 && tracks[0]?.enabled !== false;
   };
 
-  const togglePin = (id: string) => {
+  const togglePin = useCallback((id: string) => {
     setPinnedParticipantId(prev => prev === id ? null : id);
     setCarouselPage(0);
-  };
+  }, []);
 
   const allParticipants: ParticipantTile[] = [
     ...(showSelf ? [{
@@ -133,21 +142,18 @@ export function ParticipantGrid({
     }] : []),
   ];
 
-  const inviteCardProps = {
-    sessionId,
-    onClose: onHideInviteCard,
-  };
+  const inviteCardProps = useMemo(() => ({ sessionId, onClose: onHideInviteCard }), [sessionId, onHideInviteCard]);
 
   const renderTile = (participant: (typeof allParticipants)[number], index: number) => (
     <VideoTile
       participant={participant}
       index={index}
       pinnedParticipantId={pinnedParticipantId}
-      reactions={participantReactions.get(participant.id) || []}
+      reactions={participantReactions.get(participant.id) || NO_REACTIONS}
       onTogglePin={togglePin}
       onReactionComplete={onReactionComplete}
       inviteCardProps={participant.id === 'invite-card' ? inviteCardProps : undefined}
-      actions={participant.userId && !participant.isScreenShareTile && renderTileActions ? renderTileActions(participant.userId) : undefined}
+      renderActions={renderTileActions}
     />
   );
 
@@ -216,4 +222,4 @@ export function ParticipantGrid({
       ))}
     </>
   );
-}
+});

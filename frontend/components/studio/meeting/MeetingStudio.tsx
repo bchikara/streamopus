@@ -7,7 +7,7 @@ import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { shouldTranscribe } from '@/lib/meeting/capture';
 import MediaAudioReceiver from '@/components/studio/MediaAudioReceiver';
-import ParticipantAudioControl from '@/components/studio/ParticipantAudioControl';
+import { ParticipantAudioControls } from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
@@ -48,13 +48,11 @@ export function MeetingStudio({ sessionId, role, title }: { sessionId: string; r
   return <MeetingRoom sessionId={sessionId} role={role} title={title} session={session} />;
 }
 
-function RoomAudio({ session: s }: { session: Session }) {
-  const people = Array.from(s.participants.values());
+function RoomAudio() {
   return (
     <>
       <MediaAudioReceiver />
-      {people.map((p) => <ParticipantAudioControl key={`audio-camera-${p.userId}`} sourceId={`${p.userId}-camera`} stream={p.stream} isMicOn={p.isMicOn} />)}
-      {people.filter((p) => p.isScreenSharing && p.screenStream).map((p) => <ParticipantAudioControl key={`audio-screen-${p.userId}`} sourceId={`${p.userId}-screen`} stream={p.screenStream} />)}
+      <ParticipantAudioControls />
     </>
   );
 }
@@ -64,7 +62,7 @@ function SidePanels({ sessionId, role, session: s, panel, onClose, myId }: { ses
     <>
       <ParticipantsSidebar isOpen={panel === 'people'} onClose={onClose} isHost={role === 'host'} role={role}
         user={s.user ? { name: s.user.name, email: s.user.provider === 'guest' ? undefined : s.user.email } : null}
-        participants={s.participants} isMicOn={s.isMicOn} isCameraOn={s.isCameraOn} onInvite={() => undefined} />
+        isMicOn={s.isMicOn} isCameraOn={s.isCameraOn} onInvite={() => undefined} />
       <ChatSidebar isOpen={panel === 'chat'} onClose={onClose} sessionId={sessionId} currentUserId={myId} currentUserName={resolveUserName(s.user, 'Guest')} socket={s.socket} />
     </>
   );
@@ -106,7 +104,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
-      <RoomAudio session={s} />
+      <RoomAudio />
       <header className="relative z-20 flex flex-wrap items-center gap-3 px-3 pb-2 pt-3 sm:px-5">
         <h1 className="min-w-0 truncate font-tape-display text-[20px] font-medium">{title || 'Meeting'}</h1>
         <TranscribingChip paused={meeting.paused} optedOut={optedOut} />

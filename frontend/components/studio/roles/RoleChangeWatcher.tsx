@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
 import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions } from '@/contexts/studioStores';
 import { useMyUpload } from '@/lib/recording/uploadProgressStore';
 import { uploadInFlight } from '@/lib/recording/uploadProgress';
 import { roleNotice, type CrewRole } from '@/lib/studio/roleMenu';
@@ -41,7 +42,7 @@ function stopPublishingVideo(room: ReturnType<ReturnType<typeof useResilientStud
 
 export function RoleChangeWatcher({ sessionId, role }: { sessionId: string; role: StudioRole }) {
   const { socket } = useSocket();
-  const { getRoom } = useResilientStudio();
+  const { getRoom } = useStudioActions();
   const upload = useMyUpload();
   const [pending, setPending] = useState<CrewRole | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

@@ -1,0 +1,81 @@
+'use client';
+
+import { StudioControlBar } from '@/components/studio/StudioControlBar';
+import type { StudioRole } from './hostViewParts';
+import type { useHostControls, useHostCore, useHostLayout } from './useHostView';
+
+interface Props {
+  sessionId: string;
+  role: StudioRole;
+  core: ReturnType<typeof useHostCore>;
+  controls: ReturnType<typeof useHostControls>;
+  layout: ReturnType<typeof useHostLayout>;
+  beingRecorded: boolean;
+}
+
+/** The control bar under the stage, wired from HostView's hooks (kept apart so HostView stays a short list of parts). */
+export function HostDock({ sessionId, role, core, controls, layout, beingRecorded }: Props) {
+  const { session: s, producer } = core;
+  const { takeControls } = s;
+  const { marks, script, share, guestRules, openTeleprompter } = controls;
+  const canRun = role !== 'guest';
+  const isProducer = role === 'producer';
+  const { speaker, setSelfViewHidden } = layout;
+  return (
+    <StudioControlBar
+      isHost={role === 'host'}
+      canRecord={canRun}
+      offStage={isProducer}
+      talkback={producer.dock}
+      sessionId={sessionId}
+      isRecording={beingRecorded}
+      isRecordingTransitioning={s.isRecordingTransitioning}
+      readRecordingMs={s.readRecordingMs}
+      micStream={s.localMicStream}
+      selfViewHidden={layout.selfViewHidden}
+      onToggleSelfView={isProducer ? undefined : () => setSelfViewHidden((v) => !v)}
+      onStartRecording={s.handleStartRecording}
+      onStopRecording={s.handleStopRecording}
+      counting={takeControls.counting}
+      onCancelCountdown={takeControls.cancel}
+      paused={takeControls.paused}
+      onPause={canRun ? takeControls.pause : undefined}
+      onResume={canRun ? takeControls.resume : undefined}
+      onMark={canRun ? marks.mark : undefined}
+      markCount={marks.count}
+      isMicOn={s.isMicOn}
+      isCameraOn={s.isCameraOn}
+      hasRaisedHand={s.hasRaisedHand}
+      onToggleMic={guestRules.toggleMic}
+      onToggleCamera={s.toggleCamera}
+      onToggleRaiseHand={s.toggleRaiseHand}
+      showSpeakerMenu={speaker.open}
+      setShowSpeakerMenu={speaker.setOpen}
+      audioOutputDevices={speaker.devices}
+      selectedSpeaker={speaker.selected}
+      onSelectSpeaker={speaker.select}
+      showReactionPicker={layout.showReactionPicker}
+      setShowReactionPicker={layout.setShowReactionPicker}
+      onSendReaction={s.sendReaction}
+      showScriptMenu={script.showScriptMenu}
+      setShowScriptMenu={script.setShowScriptMenu}
+      showScriptEditor={script.showScriptEditor}
+      setShowScriptEditor={script.setShowScriptEditor}
+      showTeleprompter={script.showTeleprompter}
+      setShowTeleprompter={script.setShowTeleprompter}
+      onOpenTeleprompter={openTeleprompter}
+      isScreenSharing={s.contextIsScreenSharing}
+      showShareMenu={share.showShareMenu}
+      setShowShareMenu={share.setShowShareMenu}
+      onStartScreenShare={guestRules.startScreenShare}
+      onStopScreenShare={share.stopScreenShare}
+      onShowToast={s.showToast}
+      connectionQuality={s.connectionQuality}
+      connectionState={s.connectionState}
+      connectionMetrics={s.connectionMetrics}
+      socket={s.socket}
+      stillUploading={core.stillUploading}
+      leaveSession={s.leaveSession}
+    />
+  );
+}

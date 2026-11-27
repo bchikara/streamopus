@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/cue/Modal';
 import { useRecording } from '@/contexts/RecordingContext';
-import { useResilientStudio } from '@/contexts/ResilientStudioContext';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { logger } from '@/lib/logger';
@@ -109,7 +109,8 @@ function DeviceSelect({ label, kind, devices, value, disabled, onPick }: { label
 /** `offStage`: a producer, who is never recorded, gets only the camera and mic (Riverside hides recording quality from producers). */
 export function StudioSettings({ isOpen, onClose, offStage = false }: { isOpen: boolean; onClose: () => void; offStage?: boolean }) {
   const { isRecording } = useRecording();
-  const { localStream, localMicStream, switchDevice } = useResilientStudio();
+  const { switchDevice } = useStudioActions();
+  const { localStream, localMicStream } = useStudioState();
   const { settings } = useMediaSettings();
   const devices = useDevices(isOpen);
   const audioOnly = useAudioOnly();
@@ -141,7 +142,7 @@ function RecordingChoices({ lock, busy, limits, actual, mic, audioOnly, run }: {
   lock: boolean; busy: boolean; limits: ReturnType<typeof cameraLimits>; actual: MediaTrackSettings | undefined; mic: string | null; audioOnly: boolean; run: (job: () => Promise<void>) => Promise<void>;
 }) {
   const { qualitySettings, updateQualitySettings } = useRecording();
-  const { setCaptureQuality } = useResilientStudio();
+  const { setCaptureQuality } = useStudioActions();
   const fps = asFrameRate(qualitySettings.frameRate);
   const { caps, offQuality, offFps, budget } = useRecordingBudget({ quality: qualitySettings.videoQuality as VideoQuality, fps, audioQuality: qualitySettings.audioQuality, limits });
   const pickFps = (v: FrameRate) => { updateQualitySettings({ frameRate: v }); void run(() => setCaptureQuality(qualitySettings.videoQuality, v)); };
