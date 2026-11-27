@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY, MENU_ITEM } from '../ui';
+import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY, MENU_ITEM, ICON_BTN_SM } from '../ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
@@ -77,7 +77,7 @@ function Menu({ s, onEdit, onCancel }: { s: Session; onEdit: () => void; onCance
   const item = MENU_ITEM;
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${s.name}`} className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><MoreHorizontal size={16} /></button>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label={`More for ${s.name}`} className={ICON_BTN_SM}><MoreHorizontal size={16} /></button>
       {open && (
         <div ref={menu} role="menu" aria-label={`Booking: ${s.name}`} onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className="absolute right-0 top-full z-20 mt-2 w-60 rounded-[14px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
           <a role="menuitem" href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}><CalendarPlus size={15} /> Add to Google Calendar</a>

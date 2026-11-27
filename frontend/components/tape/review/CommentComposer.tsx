@@ -5,7 +5,7 @@ import { Clock, X } from 'lucide-react';
 import { timecode } from '@/lib/edit/timeline';
 import { suggest, typingMention, type Mentionable } from '@/lib/review/mentions';
 import type { Moment } from '@/lib/review/types';
-import { BTN_PRIMARY_SM, FOCUS, INPUT, MENU, MENU_ITEM } from '../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, MENU, MENU_ITEM } from '../ui';
 
 /**
  * Writing a review comment. Frame.io's pattern: the comment takes the
@@ -129,7 +129,7 @@ export function CommentComposer({ people, now, askName, placeholder, onSend, onC
       {now && moment && <TimeChip moment={moment} onRetake={takeTime} onEnd={addEnd} onClearEnd={() => setMoment({ at: moment.at })} />}
       {hint && <p role="status" className="text-[12px] text-[#4A4E55]">{hint}</p>}
       <div className="flex items-center justify-end gap-2">
-        {onCancel && <button type="button" onClick={onCancel} className={`rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}>Cancel</button>}
+        {onCancel && <button type="button" onClick={onCancel} className={BTN_SECONDARY}>Cancel</button>}
         <button type="button" data-testid={`${testId}-send`} onClick={() => void send()} disabled={!body.trim() || sending} className={BTN_PRIMARY_SM}>{sending ? 'Sending…' : now ? 'Comment' : 'Reply'}</button>
       </div>
     </div>

@@ -122,7 +122,7 @@ export function useFocusScope<T extends HTMLElement = HTMLDivElement>(
 
 /**
  * Focus an element when `cond` turns true again, e.g. the "Delete" button after
- * an inline "Delete for good? / Keep it" confirm is cancelled, since the
+ * an inline "Delete for good? / Keep" confirm is cancelled, since the
  * original button was unmounted while the confirm showed.
  */
 export function useFocusWhen<T extends HTMLElement = HTMLButtonElement>(cond: boolean) {

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './support/test';
 import { E2E, hostEntersStudio, mongo, resetSession } from './support/helpers';
 import { API } from './support/editor';
+import { openMorePanel } from './support/studioPanels';
 
 /**
  * Stream health (tracker stream-health): a real stream through the local
@@ -53,7 +54,7 @@ test('the Health panel follows a real stream and the report lands in the Library
   const { egressId } = (await start.json()) as { egressId: string };
 
   try {
-    await host.getByRole('tab', { name: 'Health' }).click();
+    await openMorePanel(host, 'Stream health');
     const dests = host.getByRole('region', { name: 'Destinations' });
     await expect(dests).toContainText('cue-rtmp', { timeout: 90_000 });
     await expect(dests).toContainText('Live', { timeout: 90_000 });

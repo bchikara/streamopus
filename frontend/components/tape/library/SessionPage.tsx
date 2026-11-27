@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
@@ -27,6 +27,7 @@ import { sessionTabOf, type SessionTab } from '@/lib/nav/oldRoutes';
 import { PrepStatus } from './PrepNote';
 import { MultitrackSync } from './MultitrackSync';
 import { StreamReports } from './StreamReport';
+import { SessionMake, type MakeTarget } from './SessionMake';
 import { LoadFailed } from '../states/LoadFailed';
 import { SessionSkeleton } from '../states/Skeleton';
 
@@ -54,7 +55,7 @@ function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: str
   );
 }
 
-function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDetail; takeId: string; onTake: (id: string) => void; onMode: (m: Mode) => void; onSynced: () => void }) {
+function Overview({ item, takeId, onTake, onMode, onMake, onSynced }: { item: SessionDetail; takeId: string; onTake: (id: string) => void; onMode: (m: Mode) => void; onMake: (to: MakeTarget) => void; onSynced: () => void }) {
   const take = item.takes.find((t) => t.id === takeId) ?? item.takes[0];
   // Studio takes keep their picture as a track; play the camera (or screen) track that's ready.
   const playable = take.tracks.find((t) => t.type === 'video' && t.status === 'ready' && t.source !== 'screen') ?? take.tracks.find((t) => t.type === 'video' && t.status === 'ready');
@@ -76,13 +77,13 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
           <div><dt className="text-[13px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'Added' : 'Recorded'}</dt><dd>{when(item.at)}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
-          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><p className="mt-0.5 text-[12px] text-[#6B6F76]">{take.prep?.multitrack ? 'The files you added together, lined up by their sound.' : item.takes.every((t) => t.prep) ? 'The file you added, kept as it is.' : item.takes.every((t) => t.audioOnly) ? 'An audio file for each person, every take. No video was recorded.' : 'A camera and a mic file for each person, every take.'}</p><BackupNote used={take.backupUsed} /><TakeTags tags={take.tags} /></dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><BackupNote used={take.backupUsed} /><TakeTags tags={take.tags} /></dd></div>
         </dl>
+        {/* One main action (Review moments when some wait, else Edit); the share graphics sit behind Make. The files have their own tab. */}
         <div className="space-y-2">
           {waiting > 0 && <button type="button" onClick={() => onMode('moments')} className={`w-full ${BTN_PRIMARY}`}>Review {waiting} moment{waiting === 1 ? '' : 's'}</button>}
           {canEdit(take) ? <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} /> : take.prep && <PrepStatus prep={take.prep} />}
-          <button type="button" onClick={() => onMode('files')} className={`w-full ${BTN_SECONDARY}`}>Get the files</button>
-          {!take.audioOnly && <Link href={`/dashboard/thumbnail/take/${take.id}`} data-testid="take-thumbnail" className={`w-full ${BTN_SECONDARY}`}>Make a thumbnail</Link>}
+          <SessionMake takeId={take.id} video={!take.audioOnly} onJump={onMake} />
         </div>
         {take.prep?.multitrack && take.prep.multitrack !== 'error' && (
           <div>
@@ -90,7 +91,6 @@ function Overview({ item, takeId, onTake, onMode, onSynced }: { item: SessionDet
             <MultitrackSync key={take.id} recordingId={take.id} onReady={onSynced} />
           </div>
         )}
-        <StreamReports sessionKey={item.key} />
       </aside>
     </div>
   );
@@ -107,6 +107,16 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
   // A review link or comment notification opens the Review tab (?review=1, ?comment=<id>).
   const askedComment = params.get('comment');
   const [mode, setMode] = useState<Mode>(params.get('review') || askedComment ? 'review' : sessionTabOf(params.get('tab')) ?? 'overview');
+  // "Make" > Quote card / Audiogram: open Moments, then bring that section into view.
+  const [jump, setJump] = useState<MakeTarget | null>(null);
+  const onMake = (to: MakeTarget) => { setMode('moments'); setJump(to); };
+  useEffect(() => {
+    if (!jump || mode !== 'moments') return;
+    const el = document.querySelector<HTMLElement>(`[data-testid="${jump}"]`);
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    el?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    setJump(null);
+  }, [jump, mode]);
   const take = item?.takes.find((t) => t.id === takeId) ?? item?.takes[0];
   const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
   const onAddClip = (m: Moment) => setItem((cur) => cur && { ...cur, clips: [m, ...cur.clips.filter((c) => c.id !== m.id)] });
@@ -146,7 +156,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               ))}
             </div>
             <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${mode}`} className="mt-8">
-              {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onSynced={q.retry} />}
+              {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onMake={onMake} onSynced={q.retry} />}
               {mode === 'transcript' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
@@ -154,6 +164,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}
+              {mode === 'files' && <div className="mt-10"><StreamReports sessionKey={item.key} /></div>}
               {mode === 'history' && <ShowHistory showId={item.showId} showName={item.showName} />}
               {/* The key is the session id unless the take has no session (rec-<id>). */}
               {mode === 'files' && !item.key.startsWith('rec-') && <SessionWhiteboard sessionId={item.key} name={item.name} />}

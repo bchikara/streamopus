@@ -7,6 +7,8 @@ import { Plus, Podcast as PodcastIcon } from 'lucide-react';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD_NEW, FOCUS, INPUT } from '../ui';
 import { EmptyState } from '../states/EmptyState';
 import { RowsSkeleton } from '../states/Skeleton';
+import { LoadFailed } from '../states/LoadFailed';
+import { failureOfStatus, type LoadError } from '@/lib/net/loadError';
 import { podcastApi, type PodcastListItem } from '@/lib/podcast/api';
 
 /**
@@ -43,9 +45,9 @@ function NewPodcast({ onCancel }: { onCancel: () => void }) {
       <label className="block text-[14px] font-medium" htmlFor="new-podcast-title">Podcast name</label>
       <input id="new-podcast-title" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} className={`mt-1.5 ${INPUT}`} placeholder="The name listeners will see" />
       {error && <p role="alert" className="mt-2 text-[14px] text-[#C42A14]">{error}</p>}
-      <div className="mt-3 flex gap-2">
-        <button type="submit" disabled={busy || !title.trim()} className={BTN_PRIMARY}>{busy ? 'Creating' : 'Create podcast'}</button>
+      <div className="mt-3 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className={BTN_SECONDARY}>Cancel</button>
+        <button type="submit" disabled={busy || !title.trim()} className={BTN_PRIMARY}>{busy ? 'Creating' : 'Create podcast'}</button>
       </div>
     </form>
   );
@@ -53,16 +55,16 @@ function NewPodcast({ onCancel }: { onCancel: () => void }) {
 
 export function PodcastsView() {
   const [items, setItems] = useState<PodcastListItem[] | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<LoadError | null>(null);
   const [adding, setAdding] = useState(false);
   const load = useCallback(async () => {
     const r = await podcastApi.list();
-    if (r.ok) { setItems(r.body.podcasts); setError(''); } else setError(r.message);
+    if (r.ok) { setItems(r.body.podcasts); setError(null); } else setError(failureOfStatus(r.status, r.message));
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   if (error && !items) {
-    return <div className="mt-10"><EmptyState title="Your podcasts could not be loaded." body={error} action={<button type="button" onClick={() => void load()} className={BTN_SECONDARY}>Try again</button>} /></div>;
+    return <LoadFailed className="mt-10" error={error} what="your podcasts" onRetry={() => void load()} />;
   }
   if (!items) return <div className="mt-10"><RowsSkeleton label="Loading your podcasts" rows={3} /></div>;
   return (

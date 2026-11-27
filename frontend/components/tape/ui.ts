@@ -43,6 +43,22 @@ export const BTN_PRIMARY_SM = `inline-flex items-center justify-center gap-1.5 r
 export const BTN_DANGER = `inline-flex items-center justify-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-5 py-2.5 text-[15px] font-semibold text-white shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
 /** The danger confirm at row and toolbar size (inline "Delete?" confirms). */
 export const BTN_DANGER_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-1.5 text-[14px] font-semibold text-white disabled:opacity-60 ${FOCUS}`;
+/**
+ * A round icon-only button: white, 1.5px black outline, 44 px (WCAG 2.5.5).
+ * Always give it an aria-label. ICON_BTN_SM is the 36 px toolbar size, 44 px on
+ * touch screens.
+ */
+export const ICON_BTN = `grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-40 ${FOCUS}`;
+export const ICON_BTN_SM = `grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] disabled:opacity-40 ${TAP} ${FOCUS}`;
+/**
+ * Button order (one rule for dialogs and inline forms, as macOS, Linear and
+ * Stripe do): the secondary action (Cancel) first, the main action last, on
+ * the right of the row (`justify-end`). New podcast, Quote card, comment and
+ * poll composers, ConfirmDialog and EpisodeDialog all follow it.
+ * Inline delete confirms ("Delete? [Delete] [Keep]") put the red Delete first
+ * and the safe answer "Keep" (focused) after it; modal confirms use the same
+ * word, "Keep", for the safe answer to a delete.
+ */
 /** Selected item in a side list or tab row. */
 export const SELECTED = 'bg-black font-medium text-white';
 /** Text field. 16 px on phones: iOS Safari zooms the page into any field set smaller. */
@@ -61,6 +77,12 @@ export const CARD_NEW = `rounded-[20px] border-2 border-dashed border-[#C9CDD2] 
 
 export const MENU = 'rounded-[16px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]';
 export const MENU_ITEM = `flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[14px] hover:bg-[#F6F7F8] focus-visible:bg-[#F6F7F8] ${FOCUS_INSET}`;
+/**
+ * Every docked studio panel (People, Chat, Scenes, Show, Sounds, Polls and Q&A,
+ * Whiteboard, Stream health, Notes, transcript) is this wide, so the stage does
+ * not jump when you switch tabs. `cue/Sheet` uses it by default when docked.
+ */
+export const STUDIO_SHEET_WIDTH = 'sm:w-[380px] sm:max-w-[380px]';
 export const DIALOG = 'rounded-[24px] border-2 border-black bg-white shadow-[0_6px_0_0_#000]';
 
 /** A neutral status chip (not a warning). */

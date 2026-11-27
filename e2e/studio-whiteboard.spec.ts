@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
 import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, signIn } from './support/helpers';
+import { openMorePanel } from './support/studioPanels';
 
 /**
  * The studio whiteboard (tracker web-whiteboard): the host opens it from the
@@ -33,7 +34,7 @@ async function drag(page: Page, from: [number, number], to: [number, number]): P
 }
 
 async function openBoard(host: Page): Promise<void> {
-  await host.getByRole('tab', { name: 'Board' }).click();
+  await openMorePanel(host, 'Whiteboard');
   await host.getByTestId('board-open').click();
   await expect(host.getByTestId('whiteboard-stage')).toBeVisible({ timeout: 15_000 });
   if (await host.getByTestId('board-clear').isVisible()) await host.getByTestId('board-clear').click();

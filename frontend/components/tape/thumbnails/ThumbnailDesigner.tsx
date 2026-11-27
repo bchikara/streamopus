@@ -10,6 +10,7 @@ import { applyThumbnail, coverSrc, downloadThumbnail } from '@/lib/thumbnails/ap
 import { KIND_LABEL, sizeText, warningText, type Design, type ThumbInfo, type ThumbKind } from '@/lib/thumbnails/design';
 import { FramePicker } from './FramePicker';
 import { DesignPanel } from './DesignPanel';
+import { LoadFailed } from '../states/LoadFailed';
 import { useThumbnailDesigner, type PreviewState } from './useThumbnailDesigner';
 
 /**
@@ -95,7 +96,7 @@ function Body({ kind, id }: { kind: ThumbKind; id: string }) {
   if (d.infoState.status === 'loading') return <div aria-busy="true" className="mt-8 h-[420px] animate-pulse rounded-[20px] bg-[#F6F7F8]" />;
   if (d.infoState.status === 'missing') return <p className="mt-8 text-[17px]">This {KIND_LABEL[kind]} isn’t in your library. It may have been deleted.</p>;
   if (d.infoState.status === 'failed') {
-    return <div className="mt-8 rounded-[16px] bg-[#F6F7F8] p-5 text-[15px]"><p>Couldn’t load this {KIND_LABEL[kind]}. {d.infoState.message}</p><button type="button" onClick={d.reload} className={`mt-3 ${BTN_SECONDARY}`}>Try again</button></div>;
+    return <LoadFailed className="mt-8" error={d.infoState.error} what={`this ${KIND_LABEL[kind]}`} onRetry={d.reload} />;
   }
   const info = d.infoState.info;
   const notes = warningText(d.preview.status === 'ready' ? d.preview.preview.info : null);

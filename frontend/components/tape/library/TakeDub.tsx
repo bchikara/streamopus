@@ -6,6 +6,7 @@ import { addFileToShow } from '@/lib/upload/addFiles';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
 import { languageName } from './transcriptText';
 import { MAX_SPEECH_CHARS, speak, useVoices } from './voicesData';
+import { NotSetUp } from '../states/NotSetUp';
 
 /**
  * AI voice for a translation: the translated text read out in a chosen voice
@@ -49,7 +50,7 @@ export function TakeDub({ takeName, language, text, showId }: { takeName: string
   return (
     <section aria-label="AI voice" data-testid="take-dub" className="mt-4 rounded-[20px] bg-[#F6F7F8] p-4">
       <h3 className="flex items-center gap-1.5 text-[14px] font-semibold"><AudioLines size={14} aria-hidden /> AI voice in {lang}</h3>
-      {off && <p data-testid="dub-unavailable" className="mt-2 text-[14px] text-[#4A4E55]">AI voices are not set up on this server, so Cue can’t read the translation out here yet.</p>}
+      {off && <NotSetUp testId="dub-unavailable" className="mt-2 text-[14px] text-[#4A4E55]" what="AI voices" plural fallback="The translation stays as text." />}
       {!off && tooLong && <p className="mt-2 text-[14px] text-[#4A4E55]">This translation is longer than {MAX_SPEECH_CHARS.toLocaleString()} characters, more than one voice can read at a time. Copy a part into a voiceover instead.</p>}
       {!off && !tooLong && (
         <>

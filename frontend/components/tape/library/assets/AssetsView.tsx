@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { ACCEPT_ANY } from '@/lib/assets/api';
 import { DEFAULT_QUERY, filterAssets, storageText, type AssetQuery } from '@/lib/assets/library';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../../ui';
+import { BTN_PRIMARY } from '../../ui';
 import { EmptyState } from '../../states/EmptyState';
 import { CardsSkeleton } from '../../states/Skeleton';
 import { AssetDetail } from './AssetDetail';
@@ -12,6 +12,7 @@ import { AssetFolders } from './AssetFolders';
 import { AssetGrid } from './AssetGrid';
 import { AssetToolbar } from './AssetToolbar';
 import { useAssets } from './useAssets';
+import { LoadFailed } from '../../states/LoadFailed';
 
 /**
  * The Library's Assets view: every reusable file uploaded anywhere in Cue (scene pictures and videos, brand
@@ -64,7 +65,7 @@ export function AssetsView() {
         <div className={`grid gap-6 ${current ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
           <div className="min-w-0">
             {state.failed && state.assets === null ? (
-              <EmptyState title="Could not load your library." body="Check the connection and try again." action={<button type="button" className={BTN_SECONDARY} onClick={() => void state.reload()}>Try again</button>} />
+              <LoadFailed error={state.failed} what="your assets" onRetry={() => void state.reload()} />
             ) : state.assets === null ? <CardsSkeleton label="Loading your assets" count={6} />
               : state.assets.length === 0 ? (
                 <EmptyState title="No files yet." body="Pictures, logos, videos and sounds you upload anywhere in Cue land here, ready to reuse." action={<button type="button" className={BTN_PRIMARY} onClick={() => input.current?.click()}>Upload a file</button>} />

@@ -40,7 +40,6 @@ export function ScriptEditorPanel({ open, onClose, scriptEditorRef, currentFontS
       open={open}
       onClose={onClose}
       side="right"
-      width="w-[360px]"
       docked
       bodyClassName="flex min-h-0 flex-1 flex-col"
       header={

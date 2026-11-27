@@ -1,6 +1,7 @@
 import { test, expect, type Page } from './support/test';
 import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT, signIn } from './support/helpers';
 import { dropSetups, makeSetup, rendererToken } from './support/scenes';
+import { openMorePanel } from './support/studioPanels';
 
 /**
  * Polls and Q&A (components/studio/interact, backend socket/handlers/interactHandlers.ts).
@@ -26,8 +27,10 @@ function producerLink(): string {
   return `/join/${token}`;
 }
 
-async function openInteract(page: Page): Promise<void> {
-  await page.getByRole('tab', { name: 'Q&A' }).first().click({ timeout: 60_000 });
+/** Host and producer open it from the rail's More tab; a guest's dock has its own Q&A tab. */
+async function openInteract(page: Page, guest = false): Promise<void> {
+  if (guest) await page.getByRole('tab', { name: 'Q&A' }).first().click({ timeout: 60_000 });
+  else await openMorePanel(page, 'Polls and Q&A', { timeout: 60_000 });
   await expect(page.getByRole('tablist', { name: 'Polls or questions' })).toBeVisible({ timeout: 15_000 });
 }
 
@@ -77,7 +80,7 @@ test('poll votes move live, Q&A is asked, upvoted, answered, and both go on the 
     await expect(hostPoll).toContainText('Live');
 
     // A guest never sees the crew's controls; the open poll lights their Q&A tab.
-    await openInteract(g.page);
+    await openInteract(g.page, true);
     const guestPoll = g.page.getByRole('region', { name: `Poll: ${pollQ}` });
     await expect(guestPoll).toBeVisible({ timeout: 15_000 });
     await expect(guestPoll.getByRole('button', { name: 'Launch' })).toHaveCount(0);

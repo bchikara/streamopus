@@ -7,6 +7,7 @@ import { KIND_LABELS, loadNotificationSettings, saveEmailKinds, type Notificatio
 import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
 import { Group, Toggle } from './parts';
+import { NotSetUp } from '../states/NotSetUp';
 
 /**
  * Which notifications also come by email. Riverside and Descript: every event
@@ -37,7 +38,7 @@ export function NotificationSection() {
     <div className="space-y-4">
       <p className="text-[15px] text-[#4A4E55]">Everything shows under the bell at the top. Choose what also arrives by email.</p>
       {!data.emailAvailable && (
-        <p className="text-[14px] text-[#4A4E55]" data-testid="notifications-email-off">Email is not set up on this server yet. Your choices are saved and start working once it is.</p>
+        <NotSetUp testId="notifications-email-off" className="text-[14px] text-[#4A4E55]" what="Email" fallback="Your choices are saved and start working once it is." />
       )}
       <Group title="Also email me when">
         {KIND_LABELS.map((k) => (

@@ -2,6 +2,7 @@ import { api } from '@/lib/api';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { LibrarySound } from '@/lib/edit/soundsApi';
 import type { Asset, AssetFolder, AssetStorage, Usage } from './library';
+import { LoadError, failureOfStatus } from '@/lib/net/loadError';
 
 /** The asset library over REST (/api/assets). Shapes mirror backend controllers/assetController.ts. */
 
@@ -12,9 +13,11 @@ const fail = <T>(r: Reply<unknown>, fallback: string): Result<T> => ({ ok: false
 
 export interface LibraryData { assets: Asset[]; folders: AssetFolder[]; storage: AssetStorage }
 
-export async function loadLibrary(): Promise<LibraryData | null> {
+/** The library, or why it could not be loaded (shown with the shared LoadFailed). */
+export async function loadLibrary(): Promise<LibraryData | LoadError> {
   const r = (await api.get('/api/assets')) as Reply<LibraryData>;
-  return r.success && Array.isArray(r.assets) && Array.isArray(r.folders) && r.storage ? { assets: r.assets, folders: r.folders, storage: r.storage } : null;
+  if (r.success && Array.isArray(r.assets) && Array.isArray(r.folders) && r.storage) return { assets: r.assets, folders: r.folders, storage: r.storage };
+  return r.success === false ? failureOfStatus(r.status ?? 0, r.message) : new LoadError('server', 200, 'Unexpected reply');
 }
 
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;

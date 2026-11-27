@@ -2,7 +2,7 @@
 
 import { HelpCircle } from 'lucide-react';
 import { Wordmark } from '@/components/tape/SiteChrome';
-import { CHIP, FOCUS, TAP } from '@/components/tape/ui';
+import { CHIP, ICON_BTN_SM } from '@/components/tape/ui';
 import { SupportChat } from '@/components/support';
 import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
 import { useMyUpload } from '@/lib/recording/uploadProgressStore';
@@ -110,7 +110,7 @@ export function GuestTopBar({ sessionId, title, recording, readDurationMs, place
       <div className="flex items-center justify-end gap-2">
         <SupportChat page="studio" sessionId={sessionId} role="guest" trigger="icon" />
         <a href="/contact" target="_blank" rel="noreferrer" aria-label="Get help" title="Get help"
-          className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white text-black hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}>
+          className={ICON_BTN_SM}>
           <HelpCircle size={17} aria-hidden="true" />
         </a>
       </div>

@@ -7,8 +7,9 @@ import {
   decide, loadApproval, reopen, requestApproval, withdraw,
   type ApprovalKind, type ApprovalPage, type ApprovalStatus, type ApprovalView, type Sent,
 } from '@/lib/approvals/api';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, INPUT } from '../ui';
 import { ApprovalBadge } from './ApprovalBadge';
+import { LoadFailed } from '../states/LoadFailed';
 
 /**
  * Approval of one export or take, where the work is (Frame.io's "Request
@@ -127,7 +128,7 @@ export function ApprovalPanel({ kind, id, onStatus, className = '' }: PanelProps
   const page = q.data;
   if (!page) {
     return q.error
-      ? <p className={`text-[13px] text-[#4A4E55] ${className}`}>The approval did not load. <button type="button" onClick={q.retry} className={`underline ${FOCUS}`}>Try again</button></p>
+      ? <LoadFailed compact className={className} error={q.error} what="the approval" onRetry={q.retry} />
       : <div className={`h-10 animate-pulse rounded-[12px] bg-[#F6F7F8] ${className}`} aria-busy="true" aria-label="Loading the approval" />;
   }
   const a = page.approval;

@@ -34,6 +34,11 @@ export function failureOf(r: ApiResponse<unknown>): LoadError {
   return new LoadError(kindOfStatus(r.status), r.status ?? 0, r.message);
 }
 
+/** A failed reply known only by its HTTP status (0 = no answer), for API helpers that return { ok, status }. */
+export function failureOfStatus(status: number, message?: string): LoadError {
+  return new LoadError(kindOfStatus(status), status, message);
+}
+
 /** Any thrown value as a LoadError; a TypeError from fetch means no answer. */
 export function asLoadError(e: unknown): LoadError {
   if (e instanceof LoadError) return e;

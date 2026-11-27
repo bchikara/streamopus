@@ -9,6 +9,7 @@ import { CardsSkeleton } from '../../states/Skeleton';
 import { AssetGrid } from './AssetGrid';
 import { AssetToolbar } from './AssetToolbar';
 import { useAssets } from './useAssets';
+import { LoadFailed } from '../../states/LoadFailed';
 
 /**
  * "From your library" inside a picker (scene image, video and sound layers, brand logo, edit background,
@@ -66,7 +67,7 @@ function PickerBody({ want, onClose, onPick, title }: { want: AssetKind | 'any';
       <div className="max-h-[64vh] space-y-3 overflow-y-auto p-5">
         <AssetToolbar query={query} set={(p) => setQuery((q) => ({ ...q, ...p }))} view={view} setView={setView} lockKind={want !== 'any'} />
         {note && <p role="status" className="text-[13px] text-[#4A4E55]">{note}</p>}
-        {state.assets === null ? (state.failed ? <p className="text-[14px] text-[#4A4E55]">Could not load your library. <button type="button" className={`underline ${FOCUS}`} onClick={() => void state.reload()}>Try again</button></p> : <CardsSkeleton label="Loading your library" count={4} />)
+        {state.assets === null ? (state.failed ? <LoadFailed compact error={state.failed} what="your assets" onRetry={() => void state.reload()} /> : <CardsSkeleton label="Loading your library" count={4} />)
           : shown.length === 0 ? <p className="py-6 text-center text-[14px] text-[#4A4E55]">{query.text ? 'Nothing matches that.' : 'Nothing of this kind yet. Upload one and it is kept here for next time.'}</p>
             : <AssetGrid assets={shown} view={view} selectedId={chosen?.id ?? null} onSelect={setChosen} label="Library files" />}
       </div>

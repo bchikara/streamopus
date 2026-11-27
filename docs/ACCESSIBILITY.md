@@ -26,7 +26,7 @@ Rules:
 
 **Shared pieces (`frontend/lib/a11y/`)**
 - `useFocusScope(open, onClose, { trap, autoFocus, restore, closeOnBlur })`. It moves focus into a dialog or menu when it opens, closes on Escape (only the top-most one; a field that handles Escape itself wins), traps Tab for dialogs, and gives focus back to the opener. Menus and popovers close when Tab leaves them. `onClose` is read through a ref, so an inline callback does not steal focus on every render.
-- `useFocusWhen(cond)` puts focus back on a button that was swapped for an inline confirm ("Delete" / "Keep it").
+- `useFocusWhen(cond)` puts focus back on a button that was swapped for an inline confirm ("Delete" / "Keep").
 - `rovingKeyDown(e, selector, { activate, orientation })` gives arrow keys, Home and End for tab lists, menus and radio groups.
 - `SkipLink` ("Skip to content") is the first Tab stop on every page. It jumps to the page's `<main>`.
 

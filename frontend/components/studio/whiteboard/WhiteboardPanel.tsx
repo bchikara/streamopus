@@ -52,7 +52,7 @@ export function WhiteboardPanel({ isOpen, onClose, board, participants, title }:
   const { doc } = board;
   const drawn = doc.pages.some((p) => p.items.length > 0);
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" width="w-[360px]" docked title="Whiteboard">
+    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Whiteboard">
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6" data-testid="board-panel">
         {doc.open ? (
           <button type="button" onClick={() => board.queue({ t: 'open', on: false })} data-testid="board-close" className={`${BTN_SECONDARY} w-full`}>Close whiteboard for everyone</button>

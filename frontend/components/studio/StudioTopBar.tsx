@@ -14,7 +14,7 @@ import type { LiveStatus } from '@/hooks/useLiveStatus';
 import { crewStatus, PRODUCER_NOTE, type StatusTone } from '@/lib/studio/statusLine';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { useTakeControl, useTickingValue } from '@/lib/studio/takeControlStore';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM, ICON_BTN_SM } from '@/components/tape/ui';
 
 /**
  * The studio's top line (docs/redesign/STUDIO_RESEARCH.md). Users' top
@@ -166,7 +166,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
             <button type="button" onClick={p.onLiveStream} aria-label="Go live" title={p.isHost ? 'Go live' : 'Go live with the host’s setup (while the host is in the studio)'} className={`${BTN_SECONDARY} max-sm:min-h-11`}><Radio size={15} /><span className="max-sm:hidden">Go live</span></button>
           )}
           <div ref={menuRef} className="relative">
-            <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] max-sm:h-11 max-sm:w-11 ${FOCUS}`}>
+            <button type="button" aria-label="More" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${ICON_BTN_SM} max-sm:h-11 max-sm:w-11`}>
               <MoreHorizontal size={17} />
             </button>
             {menu && (

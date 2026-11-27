@@ -1,6 +1,8 @@
 'use client';
 
-import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity } from 'lucide-react';
+import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal } from 'lucide-react';
+import { useMenu } from '@/lib/a11y/useMenu';
+import { MENU, MENU_ITEM } from '@/components/tape/ui';
 
 /**
  * The studio's one side-panel switcher (Meet / Zoom pattern: a single panel
@@ -9,8 +11,13 @@ import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, 
  * On phones it is a row of 44 px tabs above the stage (Meet's mobile call
  * screen keeps chat and people at the top). It sits in the flow, not over the
  * stage, so it never covers the producer's Program/People switch or the
- * notices pinned to the stage's top edge. A host can have eight tabs; on a
- * phone the row scrolls sideways instead of pushing the page wider.
+ * notices pinned to the stage's top edge.
+ *
+ * Meet and Zoom keep three to five panels in view and put the rest behind
+ * "More" (docs/UX_IMPROVEMENT_BACKLOG.md U1): People, Chat, Scenes and Show
+ * stay on the rail; Sounds, Polls and Q&A, Whiteboard and Stream health open
+ * from the More tab's menu, named as their panel titles. The More tab is lit
+ * while one of them is open.
  */
 
 export type StudioPanel = 'people' | 'chat' | 'media' | 'stream' | 'show' | 'interact' | 'board' | 'health';
@@ -24,45 +31,84 @@ interface SidebarIconRailProps {
   showScenes?: boolean;
 }
 
-const TABS: ReadonlyArray<{ id: StudioPanel; label: string; Icon: typeof Users; runOnly?: boolean }> = [
+interface Tab { id: StudioPanel; label: string; Icon: typeof Users; runOnly?: boolean }
+
+const TABS: ReadonlyArray<Tab> = [
   { id: 'people', label: 'People', Icon: Users },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
-  { id: 'media', label: 'Sounds', Icon: Music, runOnly: true },
   { id: 'stream', label: 'Scenes', Icon: MonitorPlay, runOnly: true },
   { id: 'show', label: 'Show', Icon: Clapperboard, runOnly: true },
-  // Polls and Q&A (components/studio/interact).
-  { id: 'interact', label: 'Q&A', Icon: Vote },
-  // The shared whiteboard's controls (components/studio/whiteboard); the board itself opens on the stage.
-  { id: 'board', label: 'Board', Icon: PenLine, runOnly: true },
-  // Stream health: destinations, output and guests' connections (components/studio/health).
-  { id: 'health', label: 'Health', Icon: Activity, runOnly: true },
 ];
 
-export function SidebarIconRail({ canRun, active, onToggle, showScenes = true }: SidebarIconRailProps) {
+const MORE: ReadonlyArray<Tab> = [
+  { id: 'media', label: 'Sounds', Icon: Music, runOnly: true },
+  // Polls and Q&A (components/studio/interact).
+  { id: 'interact', label: 'Polls and Q&A', Icon: Vote },
+  // The shared whiteboard's controls (components/studio/whiteboard); the board itself opens on the stage.
+  { id: 'board', label: 'Whiteboard', Icon: PenLine, runOnly: true },
+  // Destinations, output and guests' connections (components/studio/health).
+  { id: 'health', label: 'Stream health', Icon: Activity, runOnly: true },
+];
+
+const TAB_CLASS = 'relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors max-sm:h-11 max-sm:w-11 max-sm:shrink-0 max-sm:justify-center max-sm:rounded-full max-sm:py-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black';
+const tabTone = (on: boolean) => (on ? 'bg-black text-white' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black');
+
+function RailTab({ tab, on, onClick }: { tab: Tab; on: boolean; onClick: () => void }) {
+  const { Icon, label } = tab;
   return (
-    <div
-      role="tablist"
-      aria-label="Studio panels"
-      aria-orientation="vertical"
-      className="flex w-16 shrink-0 flex-col items-center gap-1 self-start rounded-[22px] border-2 border-black bg-white py-2 max-sm:order-first max-sm:w-auto max-sm:max-w-full max-sm:flex-row max-sm:self-end max-sm:overflow-x-auto max-sm:rounded-full max-sm:px-1 max-sm:py-1"
-    >
-      {TABS.filter((t) => (canRun || !t.runOnly) && (showScenes || t.id !== 'stream')).map(({ id, label, Icon }) => {
-        const on = active === id;
-        return (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => onToggle(id)}
-            aria-label={label}
-            className={`relative flex w-14 flex-col items-center gap-1 rounded-[14px] py-2 transition-colors max-sm:h-11 max-sm:w-11 max-sm:shrink-0 max-sm:justify-center max-sm:rounded-full max-sm:py-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black ${on ? 'bg-black text-white' : 'text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black'}`}
-          >
-            <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-            <span className="text-[11px] font-medium leading-none max-sm:hidden">{label}</span>
-          </button>
-        );
-      })}
+    <button type="button" role="tab" aria-selected={on} onClick={onClick} aria-label={label} className={`${TAB_CLASS} ${tabTone(on)}`}>
+      <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+      <span className="text-[11px] font-medium leading-none max-sm:hidden">{label}</span>
+    </button>
+  );
+}
+
+type Menu = ReturnType<typeof useMenu<HTMLButtonElement>>;
+
+function MoreTab({ m, on }: { m: Menu; on: boolean }) {
+  return (
+    <button ref={m.button} type="button" role="tab" aria-selected={on} aria-haspopup="menu" aria-expanded={m.open}
+      aria-label="More panels" onClick={() => m.setOpen((o) => !o)} className={`${TAB_CLASS} ${tabTone(on)}`}>
+      <MoreHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
+      <span className="text-[11px] font-medium leading-none max-sm:hidden">More</span>
+    </button>
+  );
+}
+
+/** Rendered beside the tab list, not inside it: a tab list holds only tabs, and the phone row scrolls (it would clip the menu). */
+function MoreMenu({ m, items, active, onToggle }: { m: Menu; items: ReadonlyArray<Tab>; active: StudioPanel | null; onToggle: (panel: StudioPanel) => void }) {
+  if (!m.open) return null;
+  const pick = (id: StudioPanel) => { m.setOpen(false); onToggle(id); };
+  return (
+    <div ref={m.box} role="menu" aria-label="More panels" onKeyDown={m.onKeyDown}
+      className={`absolute bottom-0 right-full z-30 mr-2 w-[200px] max-sm:bottom-auto max-sm:right-0 max-sm:top-full max-sm:mr-0 max-sm:mt-2 ${MENU}`}>
+      {items.map(({ id, label, Icon }) => (
+        <button key={id} type="button" role="menuitem" aria-current={active === id ? 'true' : undefined} onClick={() => pick(id)}
+          className={`${MENU_ITEM} ${active === id ? 'font-semibold' : ''}`}>
+          <Icon size={16} aria-hidden="true" /> {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SidebarIconRail({ canRun, active, onToggle, showScenes = true }: SidebarIconRailProps) {
+  const allowed = (t: Tab) => canRun || !t.runOnly;
+  const tabs = TABS.filter((t) => allowed(t) && (showScenes || t.id !== 'stream'));
+  const more = MORE.filter(allowed);
+  const m = useMenu();
+  return (
+    <div className="relative shrink-0 self-start max-sm:order-first max-sm:max-w-full max-sm:self-end">
+      <div
+        role="tablist"
+        aria-label="Studio panels"
+        aria-orientation="vertical"
+        className="flex w-16 flex-col items-center gap-1 rounded-[22px] border-2 border-black bg-white py-2 max-sm:w-auto max-sm:max-w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:rounded-full max-sm:px-1 max-sm:py-1"
+      >
+        {tabs.map((t) => <RailTab key={t.id} tab={t} on={active === t.id} onClick={() => onToggle(t.id)} />)}
+        {more.length > 0 && <MoreTab m={m} on={more.some((t) => t.id === active)} />}
+      </div>
+      <MoreMenu m={m} items={more} active={active} onToggle={onToggle} />
     </div>
   );
 }

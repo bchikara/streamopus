@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test, expect, type Page } from './support/test';
 import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, signIn } from './support/helpers';
 import { rendererToken } from './support/scenes';
+import { openMorePanel } from './support/studioPanels';
 
 /**
  * A clip played into the live show (tracker live-media-playback): the host
@@ -51,7 +52,7 @@ test('host plays a clip; the stream draws it in step, a guest hears it, pause sy
   await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
 
   // Host: Sounds > Clips > Upload a clip. It goes on air at once.
-  await host.getByRole('tab', { name: 'Sounds' }).first().click();
+  await openMorePanel(host, 'Sounds');
   const panel = host.getByTestId('clip-panel');
   await expect(panel).toBeVisible({ timeout: 30_000 });
   await panel.locator('input[type="file"]').setInputFiles(FIXTURE);
