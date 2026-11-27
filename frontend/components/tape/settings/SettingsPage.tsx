@@ -16,6 +16,7 @@ import { TeamSection } from './TeamSection';
 import { ActivitySection } from './ActivitySection';
 import { NotificationSection } from './NotificationSection';
 import { StartSection } from './StartSection';
+import { AiServicesSection } from './AiServicesSection';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { asLoadError } from '@/lib/net/loadError';
 import { LoadFailed } from '../states/LoadFailed';
@@ -43,6 +44,7 @@ const SECTIONS = [
   { id: 'shortcuts', label: 'Keyboard shortcuts', intro: 'Every key Cue understands.' },
   { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.' },
   { id: 'privacy', label: 'Privacy & data', intro: 'Your data, to take with you or delete.' },
+  { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you on this server.' },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
 
@@ -87,6 +89,7 @@ function Section({ id }: { id: SectionId }) {
       </Group>
     );
     case 'making': return <StartSection />;
+    case 'ai': return <AiServicesSection />;
     case 'notifications': return <NotificationSection />;
     case 'audio': return <AudioSection />;
     case 'video': return <VideoSection />;

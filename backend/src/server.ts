@@ -12,6 +12,8 @@ import type { ReadyReport } from './services/health/aggregate';
 import { countResponses } from './middleware/responseCounter';
 import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
+import aiProviderRoutes from './routes/aiProviderRoutes';
+import { logAiProviders } from './services/aiProviders';
 import multipartRoutes from './routes/multipartRoutes';
 import phoneUploadRoutes from './routes/phoneUploadRoutes';
 import urlImportRoutes from './routes/urlImportRoutes';
@@ -191,6 +193,8 @@ app.get('/health', ready);
 
 async function startServer(): Promise<http.Server | https.Server> {
   initializeSocket(httpServer);
+  // Which AI provider runs each feature, and a warning for each that cannot (no key, or refused in production).
+  logAiProviders();
 
   app.use('/api/auth', authRoutes);
   app.use('/api/oauth', oauthRoutes);
@@ -214,6 +218,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/quotes', quoteRoutes);
   app.use('/api/library', libraryRoutes);
   app.use('/api/usage', usageRoutes);
+  app.use('/api/ai-providers', aiProviderRoutes);
   app.use('/api/uploads/multipart', multipartRoutes);
   app.use('/api/phone-uploads', phoneUploadRoutes);
   app.use('/api/imports', urlImportRoutes);

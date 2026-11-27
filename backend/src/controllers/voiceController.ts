@@ -53,6 +53,10 @@ export const generateVoice = async (req: Request, res: Response): Promise<void> 
 export const previewVoice = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id: voiceId } = req.params;
+    if (!(await ttsAvailable())) {
+      res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'AI voices are not set up on this server.' });
+      return;
+    }
     const result = await generateVoicePreview(voiceId);
     res.status(result.success ? 200 : 500).json(result);
   } catch (error: unknown) {

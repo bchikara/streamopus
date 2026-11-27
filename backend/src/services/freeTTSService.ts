@@ -4,44 +4,49 @@ import path from 'path';
 import { pipeline } from 'stream/promises';
 import { createWriteStream } from 'fs';
 import { v4 as uuidv4 } from 'uuid';
+import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { speechFileName } from '../utils/uploadsAccess';
+import { NotSetUpError, ttsProvider } from './aiProviders';
+import type { TtsResult, VoiceGender } from './aiProviders/types';
 import type { FreeVoiceOption, GenerateFreeVoiceInput, GenerateFreeVoiceResult } from '../types/services';
 
 export type { FreeVoiceOption, GenerateFreeVoiceInput, GenerateFreeVoiceResult } from '../types/services';
 
-const TTS_SERVICE_URL = process.env.TTS_SERVICE_URL || 'http://localhost:5001';
+/**
+ * Speech from text through the configured TTS provider (services/aiProviders/:
+ * ElevenLabs, Azure, Google, or the local XTTS service in development). The
+ * audio is saved under uploads/audio and its path returned, as before.
+ */
+
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
 const AUDIO_DIR = path.join(UPLOADS_DIR, 'audio');
 const TTS_TIMEOUT_MS = 30 * 60 * 1000;
 
 function ensureAudioDirectory(): void {
-  if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   if (!fs.existsSync(AUDIO_DIR)) fs.mkdirSync(AUDIO_DIR, { recursive: true });
 }
 
-async function downloadAndSaveAudio(ttsAudioUrl: string, voiceId: string, owner: string | 'preview' | null): Promise<string> {
-  try {
-    ensureAudioDirectory();
-
-    const uniqueId = uuidv4();
-    const extension = path.extname(ttsAudioUrl) || '.wav';
-    const filename = speechFileName(voiceId, uniqueId, extension, owner);
-    const localFilePath = path.join(AUDIO_DIR, filename);
-
-    const response = await axios({ method: 'GET', url: ttsAudioUrl, responseType: 'stream', timeout: TTS_TIMEOUT_MS });
+/** Writes the provider's audio (bytes, or a link from the local service) to uploads/audio; returns the relative path and size. */
+async function saveAudio(result: TtsResult, voiceId: string, owner: string | 'preview' | null): Promise<{ file: string; size: number }> {
+  ensureAudioDirectory();
+  const ext = /^\.[a-z0-9]{2,4}$/i.test(result.ext) ? result.ext.toLowerCase() : '.wav';
+  // Named for who asked, so only they can play it back (utils/uploadsAccess.ts).
+  const filename = speechFileName(voiceId, uuidv4(), ext, owner);
+  const localFilePath = path.join(AUDIO_DIR, filename);
+  if (result.kind === 'bytes') {
+    await fs.promises.writeFile(localFilePath, result.audio);
+  } else {
+    const response = await axios({ method: 'GET', url: result.url, responseType: 'stream', timeout: TTS_TIMEOUT_MS });
     await pipeline(response.data, createWriteStream(localFilePath));
-
-    return path.join('uploads', 'audio', filename);
-  } catch (error) {
-    logger.error('Error downloading audio file:', error as Error);
-    throw new Error(`Failed to download audio: ${(error as Error).message}`);
   }
+  return { file: path.join('uploads', 'audio', filename), size: (await fs.promises.stat(localFilePath)).size };
 }
 
+/** The local service's own voice list (development only). Hosted providers use Cue's list in aiVoiceService. */
 export async function getFreeTTSVoices(): Promise<FreeVoiceOption[]> {
   try {
-    const response = await axios.get(`${TTS_SERVICE_URL}/voices`);
+    const response = await axios.get(`${env.TTS_SERVICE_URL}/voices`);
     return response.data.success ? response.data.voices : [];
   } catch (error) {
     logger.error('Error fetching TTS voices:', error as Error);
@@ -49,40 +54,24 @@ export async function getFreeTTSVoices(): Promise<FreeVoiceOption[]> {
   }
 }
 
-export async function generateFreeTTSVoice(input: GenerateFreeVoiceInput): Promise<GenerateFreeVoiceResult> {
+export interface FreeVoiceRequest extends GenerateFreeVoiceInput {
+  gender?: VoiceGender;
+  /** Language of the text (ISO 639-1), when known. */
+  language?: string;
+}
+
+export async function generateFreeTTSVoice(input: FreeVoiceRequest): Promise<GenerateFreeVoiceResult> {
+  const { text, voiceId, speed = 1.0 } = input;
   try {
-    const { text, voiceId, speed = 1.0, projectId, ownerId } = input;
-
-    const response = await axios.post(
-      `${TTS_SERVICE_URL}/generate`,
-      { text, voiceId, speed },
-      { timeout: TTS_TIMEOUT_MS }
-    );
-
-    const data = response.data;
-    if (!data.success) throw new Error(data.message || 'TTS generation failed');
-
-    const ttsAudioUrl = data.audioUrl;
-    const duration = data.duration || 0;
-    const fileSize = data.fileSize || 0;
-
-    const localFilePath = await downloadAndSaveAudio(ttsAudioUrl, voiceId, projectId === 'previews' ? 'preview' : ownerId ?? null);
-
-    logger.info('TTS audio generated', { voiceId, duration, fileSize });
-
-    return {
-      success: true,
-      message: 'Voice generated successfully',
-      audioUrl: localFilePath,
-      duration,
-      voiceName: data.voiceName || voiceId,
-      fileSize,
-    };
+    const provider = ttsProvider();
+    const result = await provider.synthesize({ text, voiceId, gender: input.gender ?? 'female', speed, language: input.language });
+    const saved = await saveAudio(result, voiceId, input.projectId === 'previews' ? 'preview' : input.ownerId ?? null);
+    const duration = result.kind === 'url' ? result.duration ?? 0 : 0;
+    logger.info('TTS audio generated', { provider: provider.id, voiceId, fileSize: saved.size });
+    return { success: true, message: 'Voice generated successfully', audioUrl: saved.file, duration, voiceName: voiceId, fileSize: saved.size };
   } catch (error) {
+    if (error instanceof NotSetUpError) return { success: false, message: 'AI voices are not set up on this server yet.' };
     logger.error('TTS voice generation failed:', error as Error);
-    return {
-      success: false,
-      message: (error as { response?: { data?: { message?: string } } }).response?.data?.message || (error as Error).message || 'Voice generation failed',
-    };
+    return { success: false, message: 'Voice generation failed' };
   }
 }

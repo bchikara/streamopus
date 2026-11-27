@@ -41,6 +41,8 @@ export async function maybeAutoTranscribe(recordingId: string): Promise<void> {
     if (started.ok) { logger.info('Transcript started by itself', { recordingId }); return; }
     // Already running (someone pressed the button first) is not a failure.
     if (started.status === 409) return;
+    // Not set up on this server: nothing failed, the Transcript tab says so calmly.
+    if (started.code === 'ai-unavailable') { await settle(recordingId, 'skipped', started.message); return; }
     await settle(recordingId, started.limit ? 'refused' : 'failed', started.message);
     logger.info('Automatic transcript not started', { recordingId, reason: started.message });
   } catch (error) {

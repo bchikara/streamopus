@@ -86,10 +86,31 @@ async function ffmpeg(args: string[]): Promise<string> {
   return stderr;
 }
 
+/**
+ * Hosted providers that take a whole file (Deepgram, AssemblyAI) get one small
+ * 16 kHz mono FLAC of the whole take: one request, and speaker labels that
+ * stay the same from start to end (pieces would number speakers afresh).
+ */
+async function transcribeWhole(audioPath: string, language: string | undefined, onProgress?: (share: number) => void): Promise<Transcript> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-transcribe-'));
+  try {
+    const flac = path.join(dir, 'all.flac');
+    await ffmpeg(['-i', audioPath, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'flac', flac]);
+    const t = await TranscriptionService.transcribeAudio(flac, language);
+    onProgress?.(1);
+    return t;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** `onProgress`: share of the file done, 0 to 1, after each piece. */
 export async function transcribeFile(audioPath: string, language: string | undefined, recordingId: string, onProgress?: (share: number) => void): Promise<Transcript> {
+  if (TranscriptionService.mode() === 'whole') return transcribeWhole(audioPath, language, onProgress);
   const length = await seconds(audioPath);
-  if (length > 0 && length <= WHOLE_MAX_SEC) {
+  // A provider with an upload limit (OpenAI, 25 MB) gets the small WAV copy below instead of a large original.
+  const fits = fs.statSync(audioPath).size <= TranscriptionService.maxUploadBytes();
+  if (length > 0 && length <= WHOLE_MAX_SEC && fits) {
     const t = await TranscriptionService.transcribeAudio(audioPath, language, recordingId);
     onProgress?.(1);
     return t;

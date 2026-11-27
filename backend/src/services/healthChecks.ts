@@ -1,4 +1,3 @@
-import axios from 'axios';
 import mongoose from 'mongoose';
 import { Redis } from 'ioredis';
 import { env } from '../config/env';
@@ -9,6 +8,7 @@ import { aggregate, type DepState, type QueueReading, type ReadyReport } from '.
 import { registeredQueues } from './monitoring/jobs';
 import { counters, workerBeats } from './monitoring/signals';
 import { QUEUE_SPECS } from './monitoring/specs';
+import { providerStatus, type ProviderInfo } from './aiProviders';
 
 /**
  * What the app depends on, checked in parallel with short time limits, plus
@@ -37,7 +37,8 @@ async function livekitOk(): Promise<boolean> {
   return true;
 }
 
-const httpOk = async (url: string) => (await axios.get(url, { timeout: 2000 })).status < 500;
+/** One health line per AI feature: which provider, ready or why not (never a key). */
+export type ProviderLine = Pick<ProviderInfo, 'id' | 'label' | 'hosted' | 'ready' | 'reason' | 'note'>;
 
 const run = async (fn: () => Promise<boolean>): Promise<DepState> => {
   try { return (await within(fn(), 2500)) ? 'ok' : 'error'; } catch { return 'error'; }
@@ -57,27 +58,31 @@ async function readQueue(name: string): Promise<QueueReading> {
   }
 }
 
-async function dependencies(): Promise<{ hard: Record<string, DepState>; soft: Record<string, DepState> }> {
-  const [mongodb, redis, storage, livekit, transcription, translation, tts] = await Promise.all([
+async function dependencies(): Promise<{ hard: Record<string, DepState>; soft: Record<string, DepState>; providers: Record<string, ProviderLine> }> {
+  const [mongodb, redis, storage, livekit, ai] = await Promise.all([
     run(async () => mongoose.connection.readyState === 1),
     run(redisOk),
     run(storageReachable),
     run(livekitOk),
-    run(() => httpOk(`${env.TRANSCRIPTION_API_URL.replace(/\/$/, '')}/health`)),
-    run(() => httpOk(env.TRANSLATION_HEALTH_URL)),
-    run(() => httpOk(`${env.TTS_SERVICE_URL.replace(/\/$/, '')}/health`)),
+    within(providerStatus(), 2500).catch((): ProviderInfo[] => []),
   ]);
+  // A feature is 'ok' when its provider is set up (and, for a local service, answering).
+  const state = (kind: ProviderInfo['kind']): DepState => (ai.find((p) => p.kind === kind)?.ready ? 'ok' : 'error');
+  const [transcription, translation, tts] = [state('transcribe'), state('translate'), state('tts')];
+  const providers: Record<string, ProviderLine> = {};
+  for (const p of ai) providers[p.kind] = { id: p.id, label: p.label, hosted: p.hosted, ready: p.ready, reason: p.reason, note: p.note };
   const backups: Record<string, DepState> = env.BACKUP_ENABLED ? { backups: await run(backupsOk) } : {};
-  return { hard: { mongodb, redis, storage }, soft: { livekit, transcription, translation, tts, ...backups } };
+  return { hard: { mongodb, redis, storage }, soft: { livekit, transcription, translation, tts, ...backups }, providers };
 }
 
 /** GET /health/ready (and /health): 503 only when a hard dependency is down. */
-export async function readinessReport(): Promise<ReadyReport> {
+export async function readinessReport(): Promise<ReadyReport & { providers: Record<string, ProviderLine> }> {
   const [deps, queues] = await Promise.all([
     dependencies(),
     Promise.all([...registeredQueues().keys()].map(readQueue)),
   ]);
-  return aggregate({ ...deps, queueSpecs: QUEUE_SPECS, queues, workers: workerBeats(), signals: counters(), now: Date.now() });
+  const { providers, ...states } = deps;
+  return { ...aggregate({ ...states, queueSpecs: QUEUE_SPECS, queues, workers: workerBeats(), signals: counters(), now: Date.now() }), providers };
 }
 
 /** GET /health/live: the process answers; no outside calls. Workers are shown from memory. */

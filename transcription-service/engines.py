@@ -19,7 +19,8 @@ Engine is picked by TRANSCRIBE_ENGINE:
   whisper           openai-whisper / PyTorch, kept for rollback
 
 Other settings (all optional):
-  WHISPER_MODEL         model size, default 'small' (tiny, base, small, medium, large-v3, ...)
+  WHISPER_MODEL         model size, default 'small' (small / medium / large-v3; 'large' = large-v3).
+                        large-v3 is the launch quality on a GPU (docs/AI_PROVIDERS.md)
   WHISPER_DEVICE        'auto' (default), 'cpu' or 'cuda'
   WHISPER_COMPUTE_TYPE  faster only; default int8 on CPU, float16 on CUDA
   WHISPER_BEAM_SIZE     default 5 (same as both engines' own default)
@@ -47,13 +48,28 @@ def _env_int(name, default):
         return default
 
 
+MODEL_SIZES = ('tiny', 'base', 'small', 'medium', 'large-v3', 'large-v3-turbo', 'distil-large-v3')
+MODEL_ALIASES = {'large': 'large-v3', 'turbo': 'large-v3-turbo'}
+
+
+def model_from_env():
+    """WHISPER_MODEL: small (default, CPU), medium, or large-v3 (best; wants a GPU).
+    'large' means large-v3. Anything else (a local path or a Hugging Face id) is
+    passed through with a warning, so a custom CTranslate2 model still loads."""
+    raw = (os.environ.get('WHISPER_MODEL') or 'small').strip()
+    model = MODEL_ALIASES.get(raw.lower(), raw)
+    if model not in MODEL_SIZES:
+        print(f"WHISPER_MODEL '{raw}' is not one of {MODEL_SIZES}; loading it as given")
+    return model
+
+
 def config_from_env():
     engine = (os.environ.get('TRANSCRIBE_ENGINE') or 'faster').strip().lower()
     if engine not in ENGINES:
         raise ValueError(f"TRANSCRIBE_ENGINE must be one of {ENGINES}, got '{engine}'")
     return {
         'engine': engine,
-        'model': (os.environ.get('WHISPER_MODEL') or 'small').strip(),
+        'model': model_from_env(),
         'device': (os.environ.get('WHISPER_DEVICE') or 'auto').strip().lower(),
         'compute_type': (os.environ.get('WHISPER_COMPUTE_TYPE') or '').strip() or None,
         'beam_size': max(1, _env_int('WHISPER_BEAM_SIZE', 5)),

@@ -158,6 +158,8 @@ export interface GenerateVoiceInput {
   format?: 'mp3' | 'opus' | 'aac' | 'flac';
   /** Who asked: the file is named for them so only they can play it back (utils/uploadsAccess.ts). */
   ownerId?: string;
+  /** Language of the text (ISO 639-1); hosted voices pick their accent from it. */
+  language?: string;
 }
 
 export interface GenerateVoiceResult {
