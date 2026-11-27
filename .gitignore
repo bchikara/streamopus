@@ -106,3 +106,6 @@ test-results/
 
 # Development email outbox (EMAIL_MODE=outbox)
 backend/.outbox/
+
+# Load kit reports
+scripts/load/.results/

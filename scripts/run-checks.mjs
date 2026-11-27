@@ -274,6 +274,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/streamHealth/__checks__/stream-status.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/streamHealth/__checks__/stream-alerts.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/stream-health.check.mjs']],
+  ['scripts', 'node', ['load/__checks__/stats.check.mjs']],
+  ['scripts', 'node', ['load/__checks__/guard.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notifications.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-threads.check.ts'], 'db'],
