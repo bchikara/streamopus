@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import type { LinkedIdentity } from '../utils/identityRules';
+import type { BillingState } from '../utils/billing/billingRules';
 
 export interface IUser extends Document {
   name: string;
@@ -17,6 +18,8 @@ export interface IUser extends Document {
   emailVerified: boolean;
   /** Billing plan (config/plans.ts); set by billing, free until then. */
   plan?: 'free' | 'creator' | 'pro' | 'business';
+  /** Stripe subscription state (utils/billing/billingRules.ts); the effective plan is worked out from it in services/usage.ts planFor. */
+  billing?: BillingState;
   /** The workspace the app shows (services/workspaceAccess.ts); unset or left: the personal one. */
   currentWorkspaceId?: mongoose.Types.ObjectId;
   /** Raised to sign the account out everywhere (services/tokenVersion). */
@@ -117,6 +120,22 @@ const userSchema = new Schema<IUser>(
       type: String,
       enum: ['free', 'creator', 'pro', 'business'],
       default: 'free',
+    },
+    billing: {
+      customerId: String,
+      subscriptionId: String,
+      itemId: String,
+      plan: { type: String, enum: ['creator', 'pro', 'business'] },
+      interval: { type: String, enum: ['month', 'year'] },
+      status: { type: String, enum: ['active', 'trialing', 'past_due', 'canceled', 'incomplete', 'unpaid', 'paused'] },
+      currentPeriodEnd: Date,
+      cancelAtPeriodEnd: Boolean,
+      trialEnd: Date,
+      trialUsed: Boolean,
+      pastDueSince: Date,
+      failureNotifiedAt: Date,
+      graceEndedAt: Date,
+      eventAt: Date,
     },
     currentWorkspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace' },
     tokenVersion: {
@@ -244,6 +263,10 @@ userSchema.index({ 'identities.provider': 1, 'identities.providerId': 1 }, { spa
 userSchema.index({ provider: 1, providerId: 1 }, { sparse: true });
 userSchema.index({ passwordResetToken: 1 });
 userSchema.index({ emailChangeToken: 1 }, { sparse: true });
+// Stripe webhooks find the account by customer or subscription; the grace sweep by status.
+userSchema.index({ 'billing.customerId': 1 }, { sparse: true });
+userSchema.index({ 'billing.subscriptionId': 1 }, { sparse: true });
+userSchema.index({ 'billing.status': 1, 'billing.pastDueSince': 1 }, { sparse: true });
 
 const User = mongoose.model<IUser>('User', userSchema);
 

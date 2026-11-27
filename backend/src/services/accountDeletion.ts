@@ -34,6 +34,8 @@ import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
+import { BillingEvent } from '../models/BillingEvent';
+import { cancelForDeletion } from './billing/billingAccount';
 import { forgetConsentsOf } from './recordingConsent';
 import { forgetReviewOf } from './review/reviewCleanup';
 import { Asset, AssetFolder } from '../models/Asset';
@@ -119,7 +121,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine),
-    Usage.deleteMany(mine), StreamRun.deleteMany(mine), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
+    Usage.deleteMany(mine), StreamRun.deleteMany(mine), BillingEvent.deleteMany(mine), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
     UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
@@ -135,6 +137,9 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   const user = await User.findById(userId);
   if (!user) return null;
   const uid = new mongoose.Types.ObjectId(userId);
+
+  // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
+  await cancelForDeletion(userId, user.billing);
 
   // Work made in other people's teams stays with them; teams this account owns pass on.
   await releaseWorkspaces(userId);

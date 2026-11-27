@@ -166,6 +166,9 @@ function RecordingChoices({ lock, busy, limits, actual, mic, audioOnly, run }: {
           {budget.warnings.map((w) => <p key={w} role="note" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-black">{w}</p>)}
         </div>
       )}
+      {caps?.enforced && (caps.maxQuality !== '4k' || caps.maxFps < 60) && (
+        <p className="-mt-3 text-[13px] text-[#4A4E55]">Larger sizes and 60 fps come with higher plans. <a href="/dashboard/settings?s=plan" target="_blank" rel="noopener" className="font-medium text-black underline underline-offset-2">See plans</a></p>
+      )}
       <Choice name="Audio" options={AUDIO} value={qualitySettings.audioQuality} onChange={(v) => updateQualitySettings({ audioQuality: v })} disabled={lock} />
       {mic && <p className="-mt-3 text-[13px] text-[#4A4E55]">{mic} This browser records it as {audioCodec()}{qualitySettings.audioQuality === 'wav' ? ', plus an uncompressed 48 kHz WAV of every mic for editing' : ''}.</p>}
     </>

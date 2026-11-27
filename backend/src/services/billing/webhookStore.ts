@@ -1,0 +1,103 @@
+import mongoose from 'mongoose';
+import { billingConfig, type BillingSource } from '../../config/billing';
+import { env } from '../../config/env';
+import type { PlanId } from '../../config/plans';
+import { BILLING_EVENT_TTL_DAYS, BillingEvent } from '../../models/BillingEvent';
+import User from '../../models/User';
+import { applyGraceSweep, type BillingState, type Notice } from '../../utils/billing/billingRules';
+import type { StripeEvent } from '../../utils/billing/stripeObjects';
+import { logger } from '../../utils/logger';
+import { sendEmail } from '../emailService';
+import { billingKind, billingMail } from './billingEmails';
+import type { AccountQuery, BillingAccount, EventRecord, WebhookDeps } from './webhook';
+
+/** The database side of the webhook (services/billing/webhook.ts) and the grace-period sweep. */
+
+const RECLAIM_MS = 5 * 60_000;
+const DAY = 86_400_000;
+
+export const billingLink = (): string => `${env.FRONTEND_URL.split(',')[0].trim()}/dashboard/settings?s=plan`;
+
+async function claim(e: StripeEvent): Promise<boolean> {
+  const now = new Date();
+  try {
+    await BillingEvent.create({ eventId: e.id, type: e.type, state: 'processing', claimedAt: now, stripeCreated: new Date(e.created * 1000), purgeAt: new Date(now.getTime() + BILLING_EVENT_TTL_DAYS * DAY) });
+    return true;
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+    // A claim left by a crash mid-way may be taken again after a few minutes.
+    const r = await BillingEvent.updateOne({ eventId: e.id, state: 'processing', claimedAt: { $lt: new Date(now.getTime() - RECLAIM_MS) } }, { $set: { claimedAt: now } });
+    return r.modifiedCount === 1;
+  }
+}
+
+async function finish(e: StripeEvent, r: EventRecord): Promise<void> {
+  const userId = r.userId && mongoose.Types.ObjectId.isValid(r.userId) ? new mongoose.Types.ObjectId(r.userId) : undefined;
+  await BillingEvent.updateOne({ eventId: e.id }, { $set: { state: r.state, summary: r.summary.slice(0, 300), ...(userId ? { userId } : {}), ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.subscriptionId ? { subscriptionId: r.subscriptionId } : {}) } });
+}
+
+async function release(eventId: string): Promise<void> {
+  await BillingEvent.deleteOne({ eventId, state: 'processing' });
+}
+
+interface UserRow { _id: mongoose.Types.ObjectId; email?: string; name?: string; plan?: PlanId; provider?: string; billing?: BillingState }
+
+const toAccount = (u: UserRow): BillingAccount => ({ userId: String(u._id), email: u.provider === 'guest' ? undefined : u.email, name: u.name, plan: u.plan, billing: u.billing ?? {} });
+
+async function findAccount(q: AccountQuery): Promise<BillingAccount | null> {
+  const tries: Record<string, unknown>[] = [];
+  if (q.userId && mongoose.Types.ObjectId.isValid(q.userId)) tries.push({ _id: new mongoose.Types.ObjectId(q.userId) });
+  if (q.subscriptionId) tries.push({ 'billing.subscriptionId': q.subscriptionId });
+  if (q.customerId) tries.push({ 'billing.customerId': q.customerId });
+  for (const filter of tries) {
+    const u = await User.findOne(filter).select('email name plan provider billing').lean<UserRow>();
+    if (u) return toAccount(u);
+  }
+  return null;
+}
+
+/** Drops undefined fields so Mongo stores a clean subdocument (an unset field is removed, not saved as null). */
+function clean(b: BillingState): BillingState {
+  return Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined)) as BillingState;
+}
+
+async function saveAccount(userId: string, billing: BillingState, plan: PlanId): Promise<void> {
+  await User.updateOne({ _id: new mongoose.Types.ObjectId(userId) }, { $set: { billing: clean(billing), plan } });
+}
+
+export async function sendBillingNotices(account: BillingAccount, notices: Notice[]): Promise<void> {
+  if (!account.email) return;
+  for (const n of notices) {
+    const mail = billingMail(n, account.name, billingLink());
+    await sendEmail({ kind: billingKind(n), to: account.email, ...mail }).catch((e: Error) => logger.warn('Billing email not sent', { kind: n.kind, error: e.message }));
+  }
+}
+
+export async function webhookDeps(): Promise<WebhookDeps> {
+  const cfg: BillingSource = await billingConfig();
+  return { cfg, now: () => new Date(), claim, finish, release, findAccount, saveAccount, notify: sendBillingNotices };
+}
+
+/**
+ * Past-due accounts whose grace has run out: the plan stored on the account
+ * moves to Free and the person is told once. (planFor already reads Free as
+ * soon as the grace ends; this keeps the stored plan and the email in step.)
+ * Runs with the retention sweeps.
+ */
+export async function sweepBillingGrace(now = new Date()): Promise<number> {
+  const cfg = await billingConfig();
+  const cutoff = new Date(now.getTime() - cfg.graceDays * DAY);
+  const rows = await User.find({ 'billing.status': 'past_due', 'billing.pastDueSince': { $lte: cutoff }, 'billing.graceEndedAt': { $exists: false } })
+    .select('email name plan provider billing').limit(200).lean<UserRow[]>();
+  let moved = 0;
+  for (const u of rows) {
+    const account = toAccount(u);
+    const { next, notices, changed } = applyGraceSweep(account.billing, cfg.graceDays, now);
+    if (!changed) continue;
+    await saveAccount(account.userId, next, 'free');
+    await sendBillingNotices(account, notices);
+    moved++;
+  }
+  if (moved) logger.info('Billing: past-due accounts moved to Free after the grace period', { moved, days: cfg.graceDays });
+  return moved;
+}

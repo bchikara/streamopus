@@ -1,3 +1,4 @@
+import { billingMail } from '../billing/billingEmails';
 import type { NotificationKind } from '../../models/Notification';
 import { notificationOf, type EmailKind } from './catalog';
 import type { RenderedEmail } from './layout';
@@ -63,6 +64,12 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   password_changed: (s) => passwordChangedMail({ name: s.who, resetLink: link('/forgot-password') }),
   account_exists: (s) => accountExistsMail({ name: s.who, signInLink: link('/signin') }),
   sign_in_method_added: (s) => signInMethodAddedMail({ name: s.who, provider: 'google', resetLink: link('/forgot-password') }),
+  billing_started: (s) => billingMail({ kind: 'started', plan: 'creator' }, s.who, link('/dashboard/settings?s=plan')),
+  billing_changed: (s) => billingMail({ kind: 'changed', from: 'creator', to: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
+  billing_payment_failed: (s) => billingMail({ kind: 'payment_failed', graceEnds: new Date('2026-12-08T00:00:00Z') }, s.who, link('/dashboard/settings?s=plan')),
+  billing_recovered: (s) => billingMail({ kind: 'recovered' }, s.who, link('/dashboard/settings?s=plan')),
+  billing_canceled: (s) => billingMail({ kind: 'canceled', plan: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
+  billing_downgraded: (s) => billingMail({ kind: 'downgraded', plan: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
   sign_in_method_removed: (s) => signInMethodRemovedMail({ name: s.who, provider: 'github' }),
   password_added: (s) => passwordAddedMail({ name: s.who, resetLink: link('/forgot-password') }),
   email_change_confirm: (s) => emailChangeConfirmMail({ name: s.who, link: link('/email-change/sample') }),
