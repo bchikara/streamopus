@@ -4,4 +4,4 @@
  * it at a domain Cue does not own.
  */
 export const CONTACT_EMAIL = 'support@YOUR-DOMAIN';
-export const LEGAL_UPDATED = '10 November 2026';
+export const LEGAL_UPDATED = '27 November 2026 (draft)';
