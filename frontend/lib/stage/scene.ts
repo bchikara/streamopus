@@ -1,3 +1,5 @@
+import { ALERT_LAYER_DEFAULTS } from './alerts';
+
 /**
  * Scenes made of layers, OBS-style (docs/setups/06-customization-obs-streamlabs.md).
  * Mirrors backend/src/utils/sceneSchema.ts. Positions are percent of the 16:9
@@ -7,7 +9,7 @@
 export const LAYER_TYPES = [
   'person', 'grid', 'screen',
   'camera', 'display', 'audio', 'desktop',
-  'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', 'scene',
+  'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', 'scene', 'alerts',
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -125,6 +127,8 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     web: { name: 'Web page', w: 40, h: 40, props: { url: '', widget: '' } },
     scene: { name: 'Scene', x: 0, y: 0, w: 100, h: 100, props: { sceneId: '' } },
     widget: { name: 'Widget', x: 30, y: 40, w: 40, h: 20, props: { ...WIDGET_DEFAULTS } },
+    // Top centre, where stream alerts usually pop (Streamlabs' alert box default).
+    alerts: { name: 'Alerts', x: 25, y: 6, w: 50, h: 18, props: { ...ALERT_LAYER_DEFAULTS } },
   };
   return { ...base, ...byType[type], ...at };
 }

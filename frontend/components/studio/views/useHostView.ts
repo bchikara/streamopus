@@ -70,8 +70,8 @@ export function useHostCore(sessionId: string, role: StudioRole) {
   const cameraOffDevice = isCameraOn ? null : callCamDevice.current;
   const sceneSources = useSceneSources({ getRoom, scene: backstage.liveScene?.active ?? null, enabled: role === 'host' && isJoined && backstage.place === 'stage', cameraOffDevice });
   // The live show (Show panel): drawn over the on-air scene here and on the stream, never saved into it.
-  const showCtl = useStudioShow({ sessionId, room: isJoined ? getRoom() : null, notify: (m) => showToast('warning', m, 4000) });
-  const onAirScene = useShowScene(backstage.liveScene?.active ?? null, showCtl.show, showCtl.offset, showCtl.moment);
+  const showCtl = useStudioShow({ sessionId, room: isJoined ? getRoom() : null, socket, canRun, notify: (m) => showToast('warning', m, 4000) });
+  const onAirScene = useShowScene(backstage.liveScene?.active ?? null, showCtl.show, showCtl.offset, showCtl.moment, showCtl.alert);
   return { session, backstage, stillUploading, scenes, getRoom, watchSceneSources, cue, attendee, board, producer, studio, cameraOffDevice, sceneSources, showCtl, onAirScene };
 }
 

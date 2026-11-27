@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Room } from 'livekit-client';
+import type { Socket } from 'socket.io-client';
 import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import { useStageState } from '@/lib/studio/stageStore';
 import { clockOffset, readShow, type MomentCue, type ShowState } from '@/lib/stage/show';
-import { useMomentCue } from '@/lib/stage/useShow';
+import { useAlertCue, useMomentCue } from '@/lib/stage/useShow';
+import type { AlertCue } from '@/lib/stage/alerts';
+import { useStudioAlerts, type StudioAlerts } from './useStudioAlerts';
 import type { Layer } from '@/lib/stage/scene';
 
 /** One Show panel request (backend utils/showState.ts parseShowAction). */
@@ -29,6 +32,10 @@ export interface StudioShow {
   run: (action: ShowAction) => Promise<boolean>;
   /** The on-air scene's layers, for the Show panel's Graphics switches. */
   layers: Layer[];
+  /** The alert playing now (LiveKit `alerts` data), drawn in the program's Alerts layer. */
+  alert: AlertCue | null;
+  /** The alert line for the Show panel's Alerts card. */
+  alerts: StudioAlerts;
 }
 
 /**
@@ -37,7 +44,7 @@ export interface StudioShow {
  * Values go on air through the server, so every producer and the stream see
  * the same thing; nothing here touches the saved scene.
  */
-export function useStudioShow({ sessionId, room, notify }: { sessionId: string; room: Room | null; notify: (message: string) => void }): StudioShow {
+export function useStudioShow({ sessionId, room, socket = null, canRun = false, notify }: { sessionId: string; room: Room | null; socket?: Socket | null; canRun?: boolean; notify: (message: string) => void }): StudioShow {
   const state = useStageState();
   const current = state && state.sessionId === sessionId ? state : null;
   const show = useMemo(() => readShow(current?.show), [current?.show]);
@@ -45,6 +52,8 @@ export function useStudioShow({ sessionId, room, notify }: { sessionId: string; 
   // Read when the state arrives, so a phone with a wrong clock still counts down with the stream.
   const offset = useMemo(() => clockOffset(serverNow, Date.now()), [serverNow]);
   const moment = useMomentCue(room);
+  const alert = useAlertCue(room);
+  const alerts = useStudioAlerts({ sessionId, socket, enabled: canRun, notify });
   const [busy, setBusy] = useState(false);
   const notifyRef = useRef(notify);
   useEffect(() => { notifyRef.current = notify; }, [notify]);
@@ -63,5 +72,5 @@ export function useStudioShow({ sessionId, room, notify }: { sessionId: string; 
 
   const active = current?.scene?.active;
   const layers = useMemo(() => active?.layers ?? [], [active]);
-  return { show, offset, moment, busy, run, layers };
+  return { show, offset, moment, busy, run, layers, alert, alerts };
 }

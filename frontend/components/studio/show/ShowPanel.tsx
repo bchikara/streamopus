@@ -9,6 +9,7 @@ import type { StudioShow } from './useStudioShow';
 import { useStageState } from '@/lib/studio/stageStore';
 import { OverlayLinkPanel } from '@/components/tape/setups/OverlayLinkPanel';
 import { GraphicsCard } from './GraphicsCard';
+import { AlertsCard } from './AlertsCard';
 
 /**
  * The Show panel: run the show live, not just design it
@@ -77,6 +78,7 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
           <OnAirSwitch label="Clean feed" on={clean} disabled={busy} onChange={(on) => void run({ type: 'clean', on })} />
         </section>
         <MomentCard show={show} run={run} busy={busy} />
+        <AlertsCard alerts={studio.alerts} layers={studio.layers} />
         <LowerThirdCard show={show} offset={offset} run={run} busy={busy} />
         <CountdownCard show={show} offset={offset} run={run} busy={busy} />
         <GoalCard show={show} run={run} busy={busy} />

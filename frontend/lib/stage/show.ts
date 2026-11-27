@@ -84,7 +84,7 @@ const covers = (l: Layer) => l.x <= 0.5 && l.y <= 0.5 && l.x + l.w >= 99.5 && l.
  * cameras, screens, sound and full-frame backgrounds stay.
  */
 export function isOverlay(l: Layer): boolean {
-  if (l.type === 'widget' || l.type === 'text' || l.type === 'web') return true;
+  if (l.type === 'widget' || l.type === 'text' || l.type === 'web' || l.type === 'alerts') return true;
   if (l.type === 'image' || l.type === 'slideshow' || l.type === 'color') return !covers(l);
   if (l.type === 'video') return !heardOnly(l) && !covers(l);
   return false;

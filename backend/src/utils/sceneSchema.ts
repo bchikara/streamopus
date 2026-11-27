@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
-import { FONTS, isColorToken } from './brandSchema';
+import { FONTS } from './brandSchema';
+import { bool, colour, media, num, oneOf, str } from './sceneFields';
+import { alertLayerProps } from './alertLayer';
 
 /**
  * Scenes made of layers (OBS-style, docs/setups/06-customization-obs-streamlabs.md).
@@ -14,6 +16,7 @@ export const LAYER_TYPES = [
   'camera', 'display', 'audio', 'desktop', // the host's own devices: any webcam or capture card, screen/window/tab, extra mic, game or desktop sound
   'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', // media, graphics and widgets
   'scene', // another scene of the same setup drawn inside this one (OBS Scene source)
+  'alerts', // follows, subs, tips, raids and chat commands shown one at a time (utils/alertLayer.ts)
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -55,23 +58,9 @@ const MAX_SCENES = 30;
 const MAX_LAYERS = 40;
 export const MAX_SLIDES = 60;
 
-const num = (v: unknown, min: number, max: number, dflt: number) => {
-  const n = typeof v === 'number' && Number.isFinite(v) ? v : dflt;
-  return Math.min(max, Math.max(min, n));
-};
-const str = (v: unknown, max: number, dflt = '') => (typeof v === 'string' ? v.slice(0, max) : dflt);
-const bool = (v: unknown, dflt: boolean) => (typeof v === 'boolean' ? v : dflt);
 const id = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : randomUUID());
-/** A hex colour, or a brand token (`@accent`...) so the scene follows its brand kit (utils/brandSchema). */
-const colour = (v: unknown, dflt: string) => (typeof v === 'string' && (/^#[0-9a-f]{3,8}$/i.test(v) || isColorToken(v)) ? v : dflt);
 /** A brand font token or one of the loadable fonts; empty = the brand's body font. */
 const fontProp = (v: unknown) => (v === '@heading' || v === '@body' || (FONTS as readonly string[]).includes(String(v)) ? String(v) : '');
-const media = (v: unknown) => {
-  const s = str(v, 500);
-  // `@logo` is the brand kit's logo (utils/brandSchema).
-  return s === '@logo' || /^\/api\/setups\/assets\/[\w.-]+$/.test(s) || /^https:\/\/\S+$/.test(s) ? s : '';
-};
-const oneOf = <T extends string>(v: unknown, options: readonly T[], dflt: T): T => (options.includes(v as T) ? (v as T) : dflt);
 
 function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
   switch (type) {
@@ -107,6 +96,7 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       const url = str(p.url, 500);
       return { url: /^https:\/\/\S+$/.test(url) ? url : '', widget: str(p.widget, 40) };
     }
+    case 'alerts': return alertLayerProps(p);
     case 'scene': return { sceneId: /^[\w-]{1,40}$/.test(String(p.sceneId)) ? String(p.sceneId) : '' };
     case 'widget': return {
       kind: oneOf(p.kind, WIDGET_KINDS, 'countdown'), title: str(p.title, 120), subtitle: str(p.subtitle, 160), text: str(p.text, 500),
