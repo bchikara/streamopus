@@ -134,14 +134,17 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
 
       // An open pause closes here: ending while paused keeps everything before the pause.
       await endTakeOnSession(session);
-      await stopProgramRecording(sessionId);
-      await stopBackupCopies(sessionId);
 
+      // The room stops first: every recorder ends now, in line with the host's. Stopping the
+      // server-side copies waits on LiveKit egress (seconds when it is slow or has failed), and
+      // waiting for it here kept everyone else recording that much longer.
       io.to(`studio:${sessionId}`).emit('recording-stopped', {
         sessionId,
         recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(),
         recordingId,
       });
+      await stopProgramRecording(sessionId);
+      await stopBackupCopies(sessionId);
     } catch (error) {
       logger.error('Error stopping recording', { sessionId, error: (error as Error).message });
     }
