@@ -20,8 +20,11 @@ import { judgeStart } from './sniff';
  * address and port rules for local tests only.
  */
 
+export type ImportErrorCode = 'blocked' | 'http' | 'timeout' | 'too-large' | 'not-media' | 'network' | 'redirects' | 'cancelled';
+
 export class ImportError extends Error {
-  constructor(message: string, readonly code: 'blocked' | 'http' | 'timeout' | 'too-large' | 'not-media' | 'network' | 'redirects') { super(message); }
+  /** `status`: the HTTP status when code is 'http'. */
+  constructor(message: string, readonly code: ImportErrorCode, readonly status?: number) { super(message); }
 }
 
 export interface FetchPolicy {
@@ -38,6 +41,10 @@ export interface FetchPolicy {
   /** The whole download. */
   totalTimeoutMs: number;
   maxBytes: number;
+  /** Hosts a hop may go to (Google Drive or Dropbox imports stay on their own hosts); absent = any public host. */
+  allowHost?: (host: string) => boolean;
+  /** The Authorization header for a hop's host, or null; only the Drive API host ever gets the Google token. */
+  authFor?: (host: string) => string | null;
 }
 
 export const systemLookup: LookupAll = async (host) => {
@@ -52,11 +59,12 @@ export const defaultPolicy = (maxBytes: number, allowPrivate: boolean): FetchPol
 const gb = (n: number) => `${(n / 1024 ** 3).toFixed(n >= 1024 ** 3 ? 1 : 2)} GB`;
 
 /** The hop's URL is allowed (scheme, credentials, port); throws in plain words when not. */
-export function checkHop(u: URL, ports: FetchPolicy['ports']): void {
+export function checkHop(u: URL, ports: FetchPolicy['ports'], allowHost?: FetchPolicy['allowHost']): void {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new ImportError('The link sent Cue to an address that is not a web link.', 'blocked');
   if (u.username || u.password) throw new ImportError('Links with a user name or password in them cannot be imported.', 'blocked');
   const port = u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
   if (ports !== 'any' && !ports.includes(port)) throw new ImportError('Only links on the standard web ports (80 and 443) can be imported.', 'blocked');
+  if (allowHost && !allowHost(u.hostname)) throw new ImportError('The file moved to an address outside Google Drive or Dropbox, so Cue stopped.', 'blocked');
 }
 
 /** One request to a pinned address; resolves with the answer's head. */
@@ -66,10 +74,11 @@ function requestPinned(u: URL, at: Resolved, policy: FetchPolicy, signal: AbortS
     else cb(null, at.address, at.family);
   };
   const lib = u.protocol === 'https:' ? https : http;
+  const auth = policy.authFor?.(u.hostname);
   return new Promise((resolve, reject) => {
     const req = lib.request(u, {
       method: 'GET', lookup: pinned, signal, agent: false,
-      headers: { 'User-Agent': 'CueImporter/1.0 (+file import)', Accept: 'video/*,audio/*,application/octet-stream;q=0.9,*/*;q=0.5', 'Accept-Encoding': 'identity' },
+      headers: { 'User-Agent': 'CueImporter/1.0 (+file import)', Accept: 'video/*,audio/*,application/octet-stream;q=0.9,*/*;q=0.5', 'Accept-Encoding': 'identity', ...(auth ? { Authorization: auth } : {}) },
     });
     const timer = setTimeout(() => req.destroy(new ImportError('The link did not answer in time.', 'timeout')), policy.answerTimeoutMs);
     req.on('response', (res) => { clearTimeout(timer); resolve(res); });
@@ -82,7 +91,7 @@ function requestPinned(u: URL, at: Resolved, policy: FetchPolicy, signal: AbortS
 export async function openSafe(start: string, policy: FetchPolicy, signal: AbortSignal): Promise<{ res: IncomingMessage; url: URL }> {
   let u = new URL(start);
   for (let hop = 0; hop <= policy.maxRedirects; hop++) {
-    checkHop(u, policy.ports);
+    checkHop(u, policy.ports, policy.allowHost);
     let at: Resolved;
     try {
       at = await resolvePublic(u.hostname, policy.lookup, policy.blocked);
@@ -100,7 +109,7 @@ export async function openSafe(start: string, policy: FetchPolicy, signal: Abort
     if (status < 200 || status >= 300) {
       res.resume();
       const why = status === 401 || status === 403 ? 'The file is private. Share it with anyone who has the link, or download it and add it here.' : status === 404 || status === 410 ? 'Nothing was found at that link.' : `The link answered with an error (${status}).`;
-      throw new ImportError(why, 'http');
+      throw new ImportError(why, 'http', status);
     }
     return { res, url: u };
   }
@@ -108,7 +117,7 @@ export async function openSafe(start: string, policy: FetchPolicy, signal: Abort
 }
 
 /** Saves the answer's body to `file`, judging its first bytes and keeping to the size cap and timeouts; resolves with the byte count. */
-export function saveBody(res: IncomingMessage, file: string, policy: FetchPolicy, onBytes: (bytes: number, total: number | null) => void): Promise<number> {
+export function saveBody(res: IncomingMessage, file: string, policy: FetchPolicy, onBytes: (bytes: number, total: number | null) => void, signal?: AbortSignal): Promise<number> {
   const declared = Number(res.headers['content-length']);
   const total = Number.isFinite(declared) && declared > 0 ? declared : null;
   if (total !== null && total > policy.maxBytes) { res.destroy(); return Promise.reject(new ImportError(`That file is ${gb(total)}; imports from a link can be up to ${gb(policy.maxBytes)} on your plan.`, 'too-large')); }
@@ -121,8 +130,11 @@ export function saveBody(res: IncomingMessage, file: string, policy: FetchPolicy
       if (done) return;
       done = true;
       clearTimeout(whole); clearTimeout(idle);
+      signal?.removeEventListener('abort', cancel);
       if (e) { res.destroy(); out.destroy(); reject(e); } else resolve(bytes);
     };
+    const cancel = () => finish(new ImportError('The import was cancelled.', 'cancelled'));
+    if (signal?.aborted) { setImmediate(cancel); } else signal?.addEventListener('abort', cancel, { once: true });
     const whole = setTimeout(() => finish(new ImportError('The download took too long.', 'timeout')), policy.totalTimeoutMs);
     let idle = setTimeout(() => finish(new ImportError('The download stopped. Try again.', 'timeout')), policy.idleTimeoutMs);
     res.on('data', (chunk: Buffer) => {

@@ -152,7 +152,7 @@ export function AddRecordings({ shows, defaultShow, onClose, onDone }: { shows: 
           <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="What to add" className={`${SEGMENTED} w-fit flex-wrap`}>
             <button type="button" role="radio" aria-checked={mode === 'files'} onClick={() => setMode('files')} className={SEGMENT}>Files</button>
             <button type="button" role="radio" aria-checked={mode === 'phone'} onClick={() => setMode('phone')} className={SEGMENT}>From your phone</button>
-            <button type="button" role="radio" aria-checked={mode === 'link'} onClick={() => setMode('link')} className={SEGMENT}>From a link</button>
+            <button type="button" role="radio" aria-checked={mode === 'link'} onClick={() => setMode('link')} className={SEGMENT}>Cloud or link</button>
             <button type="button" role="radio" aria-checked={mode === 'voice'} onClick={() => setMode('voice')} className={SEGMENT}>Voiceover</button>
           </div>
 

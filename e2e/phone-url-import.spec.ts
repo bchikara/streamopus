@@ -40,7 +40,7 @@ async function dropShow(page: Page) {
   for (let id = showId(), guard = 0; id && guard < 5; id = showId(), guard++) await api(page, 'DELETE', `/api/projects/${id}`);
 }
 
-async function openDialog(page: Page, mode: 'From your phone' | 'From a link') {
+async function openDialog(page: Page, mode: 'From your phone' | 'Cloud or link') {
   await page.goto('/dashboard/library');
   await page.getByRole('button', { name: 'Add recordings' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add recordings' });
@@ -98,7 +98,7 @@ test('a direct file link is imported; a YouTube page link is refused', async ({ 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
   try {
-    const sheet = await openDialog(page, 'From a link');
+    const sheet = await openDialog(page, 'Cloud or link');
     const field = sheet.getByLabel('Link to a video or audio file');
 
     await field.fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
