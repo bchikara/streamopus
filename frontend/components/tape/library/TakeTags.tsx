@@ -10,7 +10,7 @@ import { CHIP } from '../ui';
  * Plain chips, like Frame.io's and Google Photos' file details.
  */
 
-const ORIGIN: Record<ImportTags['origin'], string | null> = { upload: null, phone: 'From your phone', link: 'From a link' };
+const ORIGIN: Record<ImportTags['origin'], string | null> = { upload: null, phone: 'From your phone', link: 'From a link', drive: 'From Google Drive', dropbox: 'From Dropbox' };
 
 function madeOn(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });

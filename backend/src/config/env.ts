@@ -28,6 +28,14 @@ interface Env {
    * honoured in production, whatever it is set to.
    */
   URL_IMPORT_ALLOW_PRIVATE: boolean;
+  /**
+   * Add recordings > From Google Drive: the browser API key the Google Picker
+   * needs (restrict it to the site's address and the Picker API). With
+   * GOOGLE_CLIENT_ID it turns the Drive option on; empty keeps it "not set up".
+   */
+  GOOGLE_PICKER_API_KEY: string;
+  /** Add recordings > From Dropbox: the Dropbox app key for the Chooser. Empty keeps it "not set up". */
+  DROPBOX_APP_KEY: string;
   /** Sentry project key; empty keeps error reporting off. */
   SENTRY_DSN: string;
   /** Back the database up to the bucket once a day (services/backup.ts). */
@@ -243,6 +251,8 @@ export const env: Env = {
   UPLOAD_MAX_GB: Math.max(1, num('UPLOAD_MAX_GB', 10)),
   UPLOAD_AUTO_TRANSCRIBE: bool('UPLOAD_AUTO_TRANSCRIBE', true),
   URL_IMPORT_ALLOW_PRIVATE: !IS_PROD && bool('URL_IMPORT_ALLOW_PRIVATE', false),
+  GOOGLE_PICKER_API_KEY: optional('GOOGLE_PICKER_API_KEY', ''),
+  DROPBOX_APP_KEY: optional('DROPBOX_APP_KEY', ''),
   SENTRY_DSN: optional('SENTRY_DSN', ''),
   BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
   BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),

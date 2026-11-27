@@ -102,6 +102,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/auth/__checks__/safe-redirect.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/urlImport/__checks__/ssrf-guard.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/urlImport/__checks__/url-classify.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/urlImport/__checks__/cloud-import.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/media/__checks__/import-tags.check.ts']],
   ['frontend', 'node', ['lib/stage/__checks__/brand.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/layout.check.mjs']],
