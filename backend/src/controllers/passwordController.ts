@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
 import { sendPasswordResetEmail } from '../services/emailService';
 import { deleteAccountWithContents } from '../services/accountDeletion';
+import { BillingRefusal } from '../services/billing/billingAccount';
 import { forgetTokenVersion } from '../services/tokenVersion';
 import { clearSignInCookies, endAllSignIns } from '../services/signInSession';
 
@@ -94,6 +95,7 @@ export const deleteAccount = async (req: Request, res: Response) => {
     clearSignInCookies(res);
     return res.status(200).json({ success: true, message: 'Account deleted successfully' });
   } catch (error: unknown) {
+    if (error instanceof BillingRefusal) return res.status(error.status).json({ success: false, message: error.message });
     logger.error('Delete account error', error as Error);
     return res.status(500).json({ success: false, message: 'Failed to delete account' });
   }

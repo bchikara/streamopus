@@ -51,6 +51,9 @@
 | Email verification link | **24 hours** | `controllers/authController.ts` |
 | Password reset link | **1 hour** | `controllers/passwordController.ts` |
 | AI writing usage (tokens, estimated cost per call) | Until the account is deleted (needed for the monthly plan cap) | `models/LlmUsage.ts`, `services/accountDeletion.ts` |
+| Billing state on the account (Stripe customer and subscription ids, plan, status, renewal and trial dates, past-due dates) | Until the account is deleted. Deleting the account cancels a live subscription first (if Stripe refuses, nothing is deleted and the person is asked to try again). No card or address details are stored by Cue. | `models/User.ts` (`billing`), `services/billing/billingAccount.ts cancelForDeletion`, `services/accountDeletion.ts` |
+| Billing events (each Stripe webhook received: event id, type, time, account, customer and subscription ids, a one-line summary; kept for idempotency and audit) | **400 days**, then removed by the database; deleted at once with the account | TTL index on `purgeAt`, `models/BillingEvent.ts` (`BILLING_EVENT_TTL_DAYS`); `services/accountDeletion.ts` |
+| Invoices, payments, card and tax details | Held by Stripe (our payment processor), not by Cue, for as long as Stripe and tax law require | Stripe (ops) |
 | Usage counters and stream runs | Until the account is deleted | `models/Usage.ts`, `services/accountDeletion.ts` |
 | Contact form messages | Not stored by Cue: emailed to the contact inbox; kept as long as that mailbox keeps them | `controllers/contactController.ts` (ops: set a mailbox retention, suggested 180 days) |
 | Test email outbox (development only, `EMAIL_MODE=outbox`) | Until the developer clears the folder; never used in production | `services/emailOutbox.ts` |

@@ -34,7 +34,7 @@ const SECTIONS = [
   { id: 'account', label: 'Account', intro: 'Who you are in Cue.' },
   { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
   { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.' },
-  { id: 'plan', label: 'Plan & usage', intro: 'What your plan includes and what you have used this month.' },
+  { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
   { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.' },
   { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.' },

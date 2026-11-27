@@ -113,6 +113,26 @@ interface Env {
   TTS_SERVICE_URL: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
+  /**
+   * Stripe billing (config/billing.ts). Without the secret key, the webhook
+   * secret and at least one price, payments are "not set up": everyone stays
+   * on their current plan and the Billing page says so.
+   */
+  STRIPE_SECRET_KEY: string;
+  STRIPE_WEBHOOK_SECRET: string;
+  /** Price ids (price_...) per paid plan and interval; an empty one is simply not offered. */
+  STRIPE_PRICE_CREATOR_MONTHLY: string;
+  STRIPE_PRICE_CREATOR_YEARLY: string;
+  STRIPE_PRICE_PRO_MONTHLY: string;
+  STRIPE_PRICE_PRO_YEARLY: string;
+  STRIPE_PRICE_BUSINESS_MONTHLY: string;
+  STRIPE_PRICE_BUSINESS_YEARLY: string;
+  /** Customer Portal configuration id (bpc_...); empty uses the account's default portal. */
+  STRIPE_PORTAL_CONFIG: string;
+  /** Free trial on a first subscription, in days; 0 = no trial. */
+  STRIPE_TRIAL_DAYS: number;
+  /** Days a past-due subscription keeps its plan before the account drops to Free. */
+  BILLING_GRACE_DAYS: number;
 
   ADMIN_USER_ID: string;
   CHUNK_RETENTION_DAYS: number;
@@ -239,6 +259,17 @@ export const env: Env = {
   TRANSLATION_HEALTH_URL: optional('TRANSLATION_HEALTH_URL', 'http://localhost:5003/health'),
   TTS_SERVICE_URL: optional('TTS_SERVICE_URL', 'http://localhost:5001'),
   ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
+  STRIPE_SECRET_KEY: optional('STRIPE_SECRET_KEY', ''),
+  STRIPE_WEBHOOK_SECRET: optional('STRIPE_WEBHOOK_SECRET', ''),
+  STRIPE_PRICE_CREATOR_MONTHLY: optional('STRIPE_PRICE_CREATOR_MONTHLY', ''),
+  STRIPE_PRICE_CREATOR_YEARLY: optional('STRIPE_PRICE_CREATOR_YEARLY', ''),
+  STRIPE_PRICE_PRO_MONTHLY: optional('STRIPE_PRICE_PRO_MONTHLY', ''),
+  STRIPE_PRICE_PRO_YEARLY: optional('STRIPE_PRICE_PRO_YEARLY', ''),
+  STRIPE_PRICE_BUSINESS_MONTHLY: optional('STRIPE_PRICE_BUSINESS_MONTHLY', ''),
+  STRIPE_PRICE_BUSINESS_YEARLY: optional('STRIPE_PRICE_BUSINESS_YEARLY', ''),
+  STRIPE_PORTAL_CONFIG: optional('STRIPE_PORTAL_CONFIG', ''),
+  STRIPE_TRIAL_DAYS: Math.max(0, Math.floor(num('STRIPE_TRIAL_DAYS', 0))),
+  BILLING_GRACE_DAYS: Math.max(0, num('BILLING_GRACE_DAYS', 7)),
 
   ADMIN_USER_ID: optional('ADMIN_USER_ID', ''),
   CHUNK_RETENTION_DAYS: num('CHUNK_RETENTION_DAYS', 30),

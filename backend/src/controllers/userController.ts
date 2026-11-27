@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { deleteAccountWithContents } from '../services/accountDeletion';
+import { BillingRefusal } from '../services/billing/billingAccount';
 import { exportAccount } from '../services/accountExport';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
@@ -225,6 +226,10 @@ export const deleteAccount = async (
       message: 'Account deleted successfully',
     } as ApiResponse);
   } catch (error: unknown) {
+    if (error instanceof BillingRefusal) {
+      res.status(error.status).json({ success: false, message: error.message } as ApiResponse);
+      return;
+    }
     logger.error('Delete account error', error as Error);
     res.status(500).json({
       success: false,

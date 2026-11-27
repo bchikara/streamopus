@@ -39,6 +39,8 @@ import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
+import { BillingEvent } from '../models/BillingEvent';
+import { cancelForDeletion } from './billing/billingAccount';
 import { forgetConsentsOf } from './recordingConsent';
 import { forgetReviewOf } from './review/reviewCleanup';
 import { Asset, AssetFolder } from '../models/Asset';
@@ -75,6 +77,9 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   const user = await User.findById(userId);
   if (!user) return null;
   const uid = new mongoose.Types.ObjectId(userId);
+
+  // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
+  await cancelForDeletion(userId, user.billing);
 
   // Work made in other people's teams stays with them; teams this account owns pass on.
   await releaseWorkspaces(userId);
@@ -146,6 +151,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
     LlmUsage.deleteMany({ userId: uid }),
     Usage.deleteMany({ userId: uid }),
     StreamRun.deleteMany({ userId: uid }),
+    BillingEvent.deleteMany({ userId: uid }),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
     // Review comments and links: on their work they go; written on others' work they stay as "Former member".

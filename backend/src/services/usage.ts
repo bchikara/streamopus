@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { env } from '../config/env';
-import { planOf, type Plan } from '../config/plans';
+import { planOf, type Plan, type PlanId } from '../config/plans';
+import { effectivePlanId, type BillingState } from '../utils/billing/billingRules';
 import { Project, Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import User from '../models/User';
@@ -22,9 +23,16 @@ export const period = (d = new Date()): string => d.toISOString().slice(0, 7);
 
 const asId = (userId: string) => new mongoose.Types.ObjectId(userId);
 
+/**
+ * The plan an account's limits follow (a workspace's seats follow its
+ * owner's): the stored plan, or with a Stripe subscription on record the
+ * effective plan from it (utils/billing/billingRules.ts: active or trialing
+ * keep the paid plan, past due keeps it through the grace period, ended is
+ * Free). USAGE_ENFORCE still decides whether limits refuse anything.
+ */
 export async function planFor(userId: string): Promise<Plan> {
-  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('plan').lean<{ plan?: string }>() : null;
-  return planOf(u?.plan);
+  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('plan billing').lean<{ plan?: PlanId; billing?: BillingState }>() : null;
+  return planOf(effectivePlanId(u?.plan, u?.billing, env.BILLING_GRACE_DAYS, new Date()));
 }
 
 async function add(userId: string, field: 'aiSeconds' | 'streamSeconds', seconds: number): Promise<void> {
