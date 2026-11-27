@@ -425,3 +425,13 @@ export const emailLinkLimiter = rateLimit({
   keyGenerator: (req) => `emaillink:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many requests. Try again in a few minutes.' },
 });
+
+/** Watch page "still here" pings (live viewer count): one every 30 s per open page, room for a few reloads. */
+export const viewerPingLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
+  message: { success: false, message: 'Too many requests. Try again later.' },
+});

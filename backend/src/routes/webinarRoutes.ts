@@ -1,6 +1,7 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { beatIpLimiter, beatLimiter, certificateLimiter, registerEmailLimiter, registerLimiter, watchLimiter } from '../middleware/rateLimit';
+import { beatIpLimiter, beatLimiter, certificateLimiter, registerEmailLimiter, registerLimiter, viewerPingLimiter, watchLimiter } from '../middleware/rateLimit';
+import { pingWatchViewer } from '../controllers/viewerController';
 import { deleteRegistrant, getRegistrants, getRegistrantsCsv, getWebinar, putWebinar } from '../controllers/webinarHostController';
 import {
   getAttendanceCsv, getCertificates, getHostPdf, postIssue, postIssueOne, postPreview, postResend, postRevoke, putDesign,
@@ -20,6 +21,8 @@ router.get('/watch/:token/event.ics', watchLimiter, getWatchIcs);
 router.get('/watch/:token/replay', watchLimiter, getReplay);
 router.post('/watch/:token/subscription', watchLimiter, postSubscription);
 router.post('/watch/:token/heartbeat', beatIpLimiter, beatLimiter, postHeartbeat);
+// Live viewer count (controllers/viewerController.ts): counts only, never credited as watch time.
+router.post('/watch/:token/here', beatIpLimiter, viewerPingLimiter, pingWatchViewer);
 router.get('/certificates/:code', certificateLimiter, getVerify);
 router.get('/certificates/:code/pdf', certificateLimiter, getPublicPdf);
 

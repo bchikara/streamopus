@@ -5,6 +5,7 @@ import { generateToken, startEgress, stopEgress, updateEgress, listEgress } from
 import { startTestStream, stopTestStream, testStreamAvailable } from '../controllers/testStreamController';
 import { egressHealthLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
 import { getStreamHealth, listStreamReports, reportRendererHealth, retryStreamDestination } from '../controllers/streamHealthController';
+import { getLiveViewers, listViewerStats, pingTestViewer } from '../controllers/viewerController';
 const router = Router();
 
 router.post('/token', protect, generateToken);
@@ -20,5 +21,9 @@ router.post('/egress/health', egressHealthLimiter, reportRendererHealth);
 router.get('/egress/health', protect, getStreamHealth);
 router.post('/egress/retry', protect, heavyWorkLimiter, retryStreamDestination);
 router.get('/stream-reports', protect, listStreamReports);
+// Viewer numbers: the studio's live count, the session page's recap, the test player's ping.
+router.get('/viewers', protect, getLiveViewers);
+router.post('/viewers/test', protect, pingTestViewer);
+router.get('/viewer-stats', protect, listViewerStats);
 
 export default router;

@@ -163,6 +163,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/youtube-upload.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/tiktok-publish.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/social-rules.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/viewers/__checks__/live-viewers.check.ts']],
+  ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/viewer-recap.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/show-state.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/overlay-link.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/presenter-annotate.check.ts']],

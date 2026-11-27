@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { sendBeat } from './certApi';
+import { apiUrl } from './api';
 
 /** One beat every 30 s, matching the server's BEAT_SEC (backend utils/certificateRules.ts). */
 const BEAT_MS = 30_000;
@@ -19,6 +20,22 @@ export function useWatchBeat(token: string, kind: 'live' | 'replay' | null, acti
     const t = window.setInterval(() => void sendBeat(token, kind), BEAT_MS);
     return () => window.clearInterval(t);
   }, [token, kind, active]);
+}
+
+/**
+ * "Still watching" while the live show is in front (backend
+ * controllers/viewerController.ts pingWatchViewer): only the host's live
+ * viewer count uses it, never certificate credit, and it runs whether or not
+ * certificates are on.
+ */
+export function useWatchPresence(token: string, active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    const ping = () => void fetch(apiUrl(`/api/webinars/watch/${encodeURIComponent(token)}/here`), { method: 'POST', keepalive: true }).catch(() => undefined);
+    ping();
+    const t = window.setInterval(ping, BEAT_MS);
+    return () => window.clearInterval(t);
+  }, [token, active]);
 }
 
 /** True while the tab is in front (watching live counts only then). */

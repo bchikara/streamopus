@@ -9,7 +9,7 @@ import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
 import { CalendarButtons, EventShell, Notice } from './EventShell';
 import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
 import { publicPdfUrl } from './certApi';
-import { usePageVisible, useWatchBeat } from './useWatchBeat';
+import { usePageVisible, useWatchBeat, useWatchPresence } from './useWatchBeat';
 
 /**
  * A registrant's own watch page (YouTube premieres and StreamYard On-Air:
@@ -47,6 +47,7 @@ function Live({ w, token }: { w: WatchView; token: string }) {
   const v = w.live;
   const visible = usePageVisible();
   useWatchBeat(token, w.certificates ? 'live' : null, visible);
+  useWatchPresence(token, visible);
   if (v?.embedUrl) {
     return (
       <section aria-label="Live now" className="space-y-3">

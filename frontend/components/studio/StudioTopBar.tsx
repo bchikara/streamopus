@@ -7,6 +7,7 @@ import { SupportChat, openSupportChat } from '@/components/support';
 
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
+import { LiveViewers } from '@/components/studio/LiveViewers';
 import { useMyUpload } from '@/lib/recording/uploadProgressStore';
 import { selfUploadLine } from '@/lib/recording/uploadProgress';
 import { useCaptureHealth } from '@/hooks/useCaptureHealth';
@@ -154,6 +155,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
         <div className="flex min-w-0 justify-center empty:hidden max-sm:order-last max-sm:basis-full max-sm:justify-start"><StatusLine roomRecording={p.roomRecording} readDurationMs={p.readRecordingMs} live={live} producer={p.canRun && !p.isHost} /></div>
 
         <div className="flex flex-1 items-center justify-end gap-2 max-sm:flex-none">
+          {live.live && p.canRun && <LiveViewers sessionId={p.sessionId} />}
           {live.live && p.holdingScene && <HoldingReminder key={p.holdingScene} scene={p.holdingScene} />}
           {/* Live state is in the status line; this is the way into the stream's controls, amber when a destination fails. */}
           {!live.live && p.rehearse}
