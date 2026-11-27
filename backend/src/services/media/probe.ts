@@ -60,8 +60,21 @@ export function createdAtOf(raw: RawProbe): string | undefined {
 }
 
 /** Containers that are pictures or text, not recordings, even when ffprobe finds a "video" stream in them. */
-const NOT_RECORDINGS = /(^|,)(image2|tty|[a-z0-9]+_pipe|gif|apng|webp|svg|srt|ass|webvtt|lrc|txt)(,|$)/;
+const NOT_RECORDINGS = /(^|,)(hls|applehttp|dash|concat|ffconcat|sdp|rtsp|data|image2|tty|[a-z0-9]+_pipe|gif|apng|webp|svg|srt|ass|webvtt|lrc|txt)(,|$)/;
 const STILL_CODECS = new Set(['png', 'bmp', 'gif', 'webp', 'tiff', 'ansi', 'svg', 'jpegls', 'jpeg2000']);
+
+/**
+ * The only readers ffprobe may use on a file we did not make (security review 2026-11-25).
+ * Playlist and list readers (hls, dash, concat, image2 sequences) open further
+ * URLs or files named inside the file itself, which would let an upload make the
+ * server fetch internal addresses. Audio and video containers only.
+ */
+export const SAFE_DEMUXERS = [
+  'mov', 'matroska', 'avi', 'mp3', 'wav', 'w64', 'ogg', 'flac', 'aac', 'mpegts', 'mpeg', 'mpegvideo',
+  'flv', 'live_flv', 'asf', 'aiff', 'caf', 'amr', 'ac3', 'eac3', 'dts', 'truehd', 'mxf', 'h264', 'hevc',
+  'm4v', 'ivf', 'wv', 'ape', 'mpc', 'mpc8', 'tta', 'dv', 'nut', 'rm', 'gxf', 'au', 'mlp', 'loas', 'latm',
+].join(',');
+const SAFE_INPUT = ['-format_whitelist', SAFE_DEMUXERS];
 
 export function run(cmd: string, args: string[], timeoutMs: number, errCap = 20_000): Promise<{ code: number | null; out: string; err: string }> {
   return new Promise((resolve) => {
@@ -158,7 +171,7 @@ export type ProbeResult = { ok: true; probe: MediaProbe } | { ok: false; reason:
  * 'unreadable': ffprobe could not get at it (network, timeout), so nothing is known.
  */
 export async function probeMedia(input: string, timeoutMs = 30_000): Promise<ProbeResult> {
-  const r = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', input], timeoutMs);
+  const r = await run('ffprobe', [...SAFE_INPUT, '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', input], timeoutMs);
   if (r.code === 0) {
     try {
       const probe = parseProbe(JSON.parse(r.out) as RawProbe);
@@ -177,7 +190,7 @@ export async function probeMedia(input: string, timeoutMs = 30_000): Promise<Pro
  * without an index): the end of the last packet, read without decoding.
  */
 export async function measuredDuration(file: string, kind: 'video' | 'audio'): Promise<number> {
-  const r = await run('ffprobe', ['-v', 'error', '-select_streams', kind === 'video' ? 'v:0' : 'a:0', '-show_entries', 'packet=pts_time,duration_time', '-of', 'csv=p=0', file], 10 * 60_000);
+  const r = await run('ffprobe', [...SAFE_INPUT, '-v', 'error', '-select_streams', kind === 'video' ? 'v:0' : 'a:0', '-show_entries', 'packet=pts_time,duration_time', '-of', 'csv=p=0', file], 10 * 60_000);
   let end = 0;
   for (const line of r.out.split('\n')) {
     const [pts, dur] = line.split(',').map(Number);
@@ -189,7 +202,7 @@ export async function measuredDuration(file: string, kind: 'video' | 'audio'): P
 /** The longest gap between keyframes in the first minute, seconds. Packets only, no decoding. */
 export async function keyframeGap(file: string, duration: number): Promise<number> {
   const window = Math.min(60, duration || 60);
-  const r = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-read_intervals', `%+${window}`, '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', file], 2 * 60_000);
+  const r = await run('ffprobe', [...SAFE_INPUT, '-v', 'error', '-select_streams', 'v:0', '-read_intervals', `%+${window}`, '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', file], 2 * 60_000);
   const keys = r.out.split('\n').filter((l) => /,K/.test(l)).map((l) => Number(l.split(',')[0])).filter(Number.isFinite).sort((a, b) => a - b);
   if (keys.length === 0) return window;
   let gap = 0;
@@ -205,7 +218,7 @@ export async function keyframeGap(file: string, duration: number): Promise<numbe
  * of the top-level boxes, so it works on a storage URL without downloading.
  */
 export async function indexFirst(input: string): Promise<boolean | undefined> {
-  const r = await run('ffprobe', ['-v', 'trace', '-show_entries', 'format=format_name', '-of', 'csv=p=0', input], 60_000, 400_000);
+  const r = await run('ffprobe', [...SAFE_INPUT, '-v', 'trace', '-show_entries', 'format=format_name', '-of', 'csv=p=0', input], 60_000, 400_000);
   const moov = r.err.search(/type:'moov' parent:'root'/);
   const mdat = r.err.search(/type:'mdat' parent:'root'/);
   if (moov < 0 && mdat < 0) return undefined;

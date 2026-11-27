@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { streamService } from '../services/streamService';
 import { logger } from '../utils/logger';
 
@@ -128,7 +129,8 @@ export class StreamController {
   async streamThumbnail(req: Request, res: Response): Promise<void> {
     try {
       const { recordingId } = req.params;
-      if (!recordingId) { res.status(400).json({ error: 'Recording ID is required' }); return; }
+      // A malformed id is a missing thumbnail, not a server error (CastError).
+      if (!recordingId || !mongoose.Types.ObjectId.isValid(recordingId)) { res.status(404).json({ error: 'No thumbnail' }); return; }
       const served = await streamService.streamThumbnail(recordingId, res);
       if (!served && !res.headersSent) res.status(404).json({ error: 'No thumbnail' });
     } catch (error) {

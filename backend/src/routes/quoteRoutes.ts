@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { editorLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
 import { aiRank, previewQuote, suggestQuotes } from '../controllers/quoteController';
 import {
   createQuoteCard, deleteQuoteCard, downloadQuoteCard, getQuoteCard, listQuoteCards, makeQuoteVideo, updateQuoteCard,
@@ -16,7 +16,7 @@ router.get('/suggest', protect, suggestQuotes);
 router.post('/ai-rank', protect, heavyWorkLimiter, aiRank);
 
 // POST /api/quotes/preview — the card drawn at half size, as a data URL
-router.post('/preview', protect, previewQuote);
+router.post('/preview', protect, editorLimiter, previewQuote);
 
 // GET /api/quotes?recordingIds=a,b — saved cards for these takes
 router.get('/', protect, listQuoteCards);

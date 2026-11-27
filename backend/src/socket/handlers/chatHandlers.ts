@@ -6,6 +6,7 @@ import ChatMessage from '../../models/ChatMessage';
 import { fetchLinkPreview, extractUrls } from '../../services/linkPreviewService';
 import { roleIn, socketUserId } from './access';
 import { guestCanIn } from '../../services/guestPermissions';
+import { chatTimestamp, safeHttpUrl } from '../../utils/chatPayload';
 
 const MAX_MESSAGE = 4000;
 
@@ -36,6 +37,10 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
       const type = (['text', 'emoji', 'sticker', 'link'] as const).includes(data.type) ? data.type : 'text';
 
       const urls = extractUrls(data.message);
+      // Previews come from the server only; pictures must be http(s) links (utils/chatPayload.ts).
+      const emojiUrl = safeHttpUrl(data.emojiUrl);
+      const stickerUrl = safeHttpUrl(data.stickerUrl);
+      const timestamp = chatTimestamp(data.timestamp);
 
       const chatMessage = new ChatMessage({
         sessionId: new mongoose.Types.ObjectId(data.sessionId),
@@ -43,10 +48,9 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
         userName,
         message: data.message,
         type: urls.length > 0 ? 'link' : type,
-        timestamp: new Date(data.timestamp),
-        linkPreview: data.linkPreview,
-        emojiUrl: data.emojiUrl,
-        stickerUrl: data.stickerUrl,
+        timestamp: new Date(timestamp),
+        emojiUrl,
+        stickerUrl,
         isEdited: false,
         isDeleted: false,
       });
@@ -60,14 +64,13 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
         userName,
         message: data.message,
         type: chatMessage.type,
-        timestamp: data.timestamp,
-        linkPreview: data.linkPreview,
-        emojiUrl: data.emojiUrl,
-        stickerUrl: data.stickerUrl,
+        timestamp,
+        emojiUrl,
+        stickerUrl,
       });
 
       // Best-effort async link preview — failure is non-fatal
-      if (urls.length > 0 && !data.linkPreview) {
+      if (urls.length > 0) {
         fetchLinkPreview(urls[0])
           .then(async (preview) => {
             if (!preview) return;

@@ -357,3 +357,31 @@ export const urlImportLimiter = rateLimit({
   keyGenerator: (req) => `urlimp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'That is a lot of imports in one hour. Try again a little later.' },
 });
+
+/**
+ * Public files with no sign-in (podcast feed, covers, enclosures, poster frames,
+ * designer covers): podcast apps and players poll these, so the ceiling is wide,
+ * per connection, against floods and download-count inflation (security review 2026-11-25).
+ */
+export const publicFileLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 600,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `pubfile:${ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many requests from this connection. Try again in a few minutes.' },
+});
+
+/**
+ * Stream-health readings from the egress renderer: one every 3 s per stream,
+ * and every stream posts from the egress host's address, so the ceiling allows
+ * about 20 streams per host. Bad tokens are still checked on each request.
+ */
+export const egressHealthLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 6000,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `egh:${ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many readings. Try again in a few minutes.' },
+});
