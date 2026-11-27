@@ -99,10 +99,12 @@ export const postChunk = async (req: Request, res: Response): Promise<void> => {
 
 export const listMeetings = async (req: Request, res: Response): Promise<void> => {
   try {
-    const rows = await Meeting.find({ userId: caller(req) }).sort({ startedAt: -1 }).limit(200)
-      .select('name status startedAt endedAt people lines.endMs').lean();
+    const me = String(caller(req));
+    // Hosted, and shared with the caller by link (meetingNotesController postOpenShared).
+    const rows = await Meeting.find({ $or: [{ userId: me }, { sharedWith: me }] }).sort({ startedAt: -1 }).limit(200)
+      .select('userId name status startedAt endedAt people lines.endMs').lean();
     const meetings = rows.map((m) => ({
-      id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt,
+      id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, shared: String(m.userId) !== me,
       people: m.people.map((p) => p.name), lines: m.lines.length,
       durationSec: m.endedAt ? Math.round((new Date(m.endedAt).getTime() - new Date(m.startedAt).getTime()) / 1000) : 0,
     }));
@@ -113,7 +115,7 @@ export const listMeetings = async (req: Request, res: Response): Promise<void> =
   }
 };
 
-async function readable(req: Request, res: Response) {
+export async function readable(req: Request, res: Response) {
   const id = String(req.params.id);
   const m = mongoose.Types.ObjectId.isValid(id) ? await Meeting.findById(id) : null;
   // The host, the people who were in it, and workspace owners/admins; not everyone on the session now (services/meetingReaders.ts).

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
@@ -13,14 +13,34 @@ import { SessionSkeleton } from '../../states/Skeleton';
 import { BTN_SECONDARY, FOCUS } from '../../ui';
 import { meetingLength, useMeetingDetail, type MeetingDetail } from './data';
 import { MeetingNotes } from './MeetingNotes';
-import { MeetingTranscript } from './MeetingTranscript';
+import { MeetingTranscript, type TranscriptFocus } from './MeetingTranscript';
 
 /**
  * One meeting in the Library (Granola and Claude Meetings layout): the notes
- * first (Summary, Decisions, Action items; AI, not set up yet), the full
+ * first (Summary, Decisions, Action items; MeetingNotes.tsx), the full
  * transcript below with search, copy and download. A meeting keeps no audio
  * or video, and the page says so rather than offering a player.
+ * `?share=<token>` (a teammate opening the host's link) first adds the
+ * signed-in person as a reader; `?t=&line=` opens the transcript at a moment.
  */
+
+type ShareOpen = 'none' | 'opening' | 'done' | 'failed';
+
+/** Opens a share link once, then lets the page load; drops the token from the address. */
+function useShareOpen(id: string, token: string | null): ShareOpen {
+  const [state, setState] = useState<ShareOpen>(token ? 'opening' : 'none');
+  useEffect(() => {
+    if (!token) return;
+    let alive = true;
+    void api.post(`/api/meetings/${id}/open-shared`, { token }).then((r) => {
+      if (!alive) return;
+      setState(r.success ? 'done' : 'failed');
+      if (r.success) window.history.replaceState(window.history.state, '', `/dashboard/library/meeting/${id}`);
+    });
+    return () => { alive = false; };
+  }, [id, token]);
+  return state;
+}
 
 function Header({ m, owner }: { m: MeetingDetail; owner: boolean }) {
   const router = useRouter();
@@ -53,8 +73,26 @@ function Header({ m, owner }: { m: MeetingDetail; owner: boolean }) {
   );
 }
 
-export function MeetingPage({ id }: { id: string }) {
+function Body({ id, focus }: { id: string; focus: TranscriptFocus }) {
   const q = useMeetingDetail(id);
+  if (q.error && !q.data) return <div className="mt-6"><LoadFailed error={q.error} what="this meeting" onRetry={q.retry} missing="This meeting isn’t in your library. It may have been deleted." /></div>;
+  if (!q.data) return <SessionSkeleton label="Loading this meeting" />;
+  const m = q.data.meeting;
+  return (
+    <>
+      <Header m={m} owner={q.data.owner} />
+      <div className="mt-8"><MeetingNotes meetingId={m.id} title={m.name} startedAt={m.startedAt} people={m.people} owner={q.data.owner} /></div>
+      <MeetingTranscript title={m.name} lines={m.lines} focus={focus} />
+    </>
+  );
+}
+
+export function MeetingPage({ id }: { id: string }) {
+  const params = useSearchParams();
+  const share = useShareOpen(id, params.get('share'));
+  const tRaw = params.get('t');
+  const lineParam = params.get('line');
+  const focus = useMemo<TranscriptFocus>(() => ({ t: tRaw !== null && tRaw !== '' ? Number(tRaw) : null, line: lineParam }), [tRaw, lineParam]);
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
       <AppBar current="library" />
@@ -62,15 +100,15 @@ export function MeetingPage({ id }: { id: string }) {
         <Link href="/dashboard/library?tab=meetings" className={`inline-flex items-center gap-1.5 rounded text-[15px] text-[#4A4E55] hover:text-black ${FOCUS}`}>
           <ArrowLeft size={16} aria-hidden /> Meetings
         </Link>
-        {q.error && !q.data ? <div className="mt-6"><LoadFailed error={q.error} what="this meeting" onRetry={q.retry} missing="This meeting isn’t in your library. It may have been deleted." /></div>
-          : !q.data ? <SessionSkeleton label="Loading this meeting" />
-            : (
+        {share === 'opening' ? <SessionSkeleton label="Opening the shared meeting" />
+          : share === 'failed'
+            ? (
               <>
-                <Header m={q.data.meeting} owner={q.data.owner} />
-                <div className="mt-8"><MeetingNotes aiAvailable={q.data.aiAvailable} /></div>
-                <MeetingTranscript title={q.data.meeting.name} lines={q.data.meeting.lines} />
+                <p role="status" className="mt-6 rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[15px] text-[#4A4E55]" data-testid="meeting-share-failed">This link no longer opens the meeting. If it was shared with you before, it is below; if not, ask the host for a new link.</p>
+                <Body id={id} focus={focus} />
               </>
-            )}
+            )
+            : <Body id={id} focus={focus} />}
       </main>
     </div>
   );

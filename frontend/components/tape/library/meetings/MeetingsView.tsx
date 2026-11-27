@@ -8,11 +8,14 @@ import { LoadFailed } from '../../states/LoadFailed';
 import { RowsSkeleton } from '../../states/Skeleton';
 import { FOCUS } from '../../ui';
 import { meetingLength, useMeetings, type MeetingRow } from './data';
+import { MeetingsAsk } from './MeetingsAsk';
 
 /**
  * The Library's Meetings tab: every meeting you hosted, newest first, as a
  * dense list like the Sessions tab (Otter's "My conversations", Granola's
  * notes list). A meeting has no picture, so each row leads with a text mark.
+ * Ask across meetings sits on top (MeetingsAsk.tsx); meetings a teammate
+ * shared by link are listed too, marked Shared.
  */
 
 function Row({ m }: { m: MeetingRow }) {
@@ -26,6 +29,7 @@ function Row({ m }: { m: MeetingRow }) {
           <span className="block truncate text-[14px] text-[#6B6F76]">{m.people.length ? `${m.people.join(', ')} · ` : ''}{when}</span>
         </span>
         <span className="flex items-center gap-3 text-[14px] text-[#4A4E55]">
+          {m.shared && <span className="rounded-full bg-[#F6F7F8] px-2.5 py-0.5 text-[13px] font-medium text-[#4A4E55]">Shared</span>}
           {m.status === 'live' && <span className="rounded-full border-[1.5px] border-black bg-white px-2.5 py-0.5 text-[13px] font-medium text-black">Still open</span>}
           <span className="tabular-nums">{meetingLength(m.durationSec)}</span>
           <span className="hidden tabular-nums sm:inline">{m.lines} line{m.lines === 1 ? '' : 's'}</span>
@@ -44,9 +48,10 @@ export function MeetingsView() {
   }, [q.data, needle]);
   return (
     <section aria-label="Meetings" className="mt-10">
+      <MeetingsAsk />
       <label className="mb-4 flex max-w-[360px] items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
         <Search size={16} className="text-[#6B6F76]" aria-hidden />
-        <input value={needle} onChange={(e) => setNeedle(e.target.value)} placeholder="Search meetings and people" aria-label="Search meetings" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#6B6F76]" />
+        <input value={needle} onChange={(e) => setNeedle(e.target.value)} placeholder="Filter by name or person" aria-label="Filter meetings" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#6B6F76]" />
       </label>
       {q.error && !q.data ? <LoadFailed error={q.error} what="your meetings" onRetry={q.retry} />
         : !q.data ? <RowsSkeleton label="Loading your meetings" rows={4} />

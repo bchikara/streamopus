@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, Search } from 'lucide-react';
 import { clock, fileName, groupTurns, searchLines, toSrt, toTxt, type MeetingLine } from '@/lib/meeting/files';
+import { lineAt } from '@/lib/meeting/notes';
 import { BTN_SECONDARY, FOCUS } from '../../ui';
 import { download } from '../transcriptText';
 
@@ -10,8 +11,12 @@ import { download } from '../transcriptText';
  * A finished meeting's transcript: turns by speaker with their time, a search
  * that narrows to matching lines and marks the words, Copy, and Download as
  * text or SRT (Otter and Zoom offer both). The same layout as the live panel
- * so it reads the same during and after.
+ * so it reads the same during and after. A link to a moment (`?t=<ms>&line=<id>`,
+ * from Ask and from the notes) scrolls to that line and marks it, like Otter's
+ * "jump to this moment".
  */
+
+export interface TranscriptFocus { t: number | null; line: string | null }
 
 function Mark({ text, q }: { text: string; q: string }) {
   const terms = q.trim().split(/\s+/).filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
@@ -40,8 +45,22 @@ function Actions({ title, lines }: { title: string; lines: MeetingLine[] }) {
   );
 }
 
-export function MeetingTranscript({ title, lines }: { title: string; lines: MeetingLine[] }) {
+function useFocusLine(lines: MeetingLine[], focus: TranscriptFocus | undefined, clearSearch: () => void): string | null {
+  const target = useMemo(() => (focus ? lineAt(lines, focus.t, focus.line) : null), [lines, focus]);
+  const id = target?.id ?? null;
+  useEffect(() => {
+    if (!id) return;
+    clearSearch();
+    const t = window.setTimeout(() => document.getElementById(`line-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+    return () => window.clearTimeout(t);
+  }, [id, clearSearch]);
+  return id;
+}
+
+export function MeetingTranscript({ title, lines, focus }: { title: string; lines: MeetingLine[]; focus?: TranscriptFocus }) {
   const [q, setQ] = useState('');
+  const clearSearch = useCallback(() => setQ(''), []);
+  const focusId = useFocusLine(lines, focus, clearSearch);
   const shown = useMemo(() => searchLines(lines, q), [lines, q]);
   const turns = useMemo(() => groupTurns(shown), [shown]);
   return (
@@ -62,7 +81,12 @@ export function MeetingTranscript({ title, lines }: { title: string; lines: Meet
             {turns.map((t) => (
               <li key={t.lines[0].id}>
                 <p className="flex items-baseline gap-2 text-[14px]"><span className="font-semibold">{t.name}</span><span className="tabular-nums text-[#6B6F76]">{clock(t.startMs)}</span></p>
-                <p className="mt-1 text-[16px] leading-relaxed">{t.lines.map((l) => <span key={l.id}><Mark text={l.text} q={q} />{' '}</span>)}</p>
+                <p className="mt-1 text-[16px] leading-relaxed">{t.lines.map((l) => (
+                  <span key={l.id} id={`line-${l.id}`} data-testid={l.id === focusId ? 'meeting-line-focus' : undefined}
+                    className={l.id === focusId ? 'scroll-mt-24 rounded bg-[#C7F000]/50 shadow-[0_0_0_2px_#C7F000]' : 'scroll-mt-24'}>
+                    <Mark text={l.text} q={q} />{' '}
+                  </span>
+                ))}</p>
               </li>
             ))}
           </ol>
