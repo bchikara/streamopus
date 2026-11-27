@@ -1,0 +1,97 @@
+import type { NotificationKind } from '../../models/Notification';
+import { notificationOf, type EmailKind } from './catalog';
+import type { RenderedEmail } from './layout';
+import {
+  accountExistsMail, emailChangeConfirmMail, emailChangedMail, emailChangeRequestedMail, emailChangeTakenMail,
+  passwordChangedMail, passwordResetMail, signInMethodAddedMail, verifyEmailMail,
+} from './templates/account';
+import { notificationMail } from './templates/notification';
+import { contactFormMail, supportReplyMail, supportTeamMail } from './templates/support';
+import { cancelEmail, inviteEmail } from '../inviteEmail';
+import { workspaceInviteEmail } from '../workspaceEmail';
+import { webinarMail } from '../webinarEmails';
+import { certificateMail } from '../certificateEmail';
+
+/**
+ * Every email kind rendered with sample data: the dev preview page
+ * (GET /api/dev/emails) shows these, and the checks render each one with a
+ * hostile string in every place a person can type, to prove it is escaped.
+ * `who` stands in for every person-provided value (names, titles, notes,
+ * comments); links stay fixed so only escaping is under test.
+ */
+
+export interface SampleText { who: string; title: string; note: string }
+
+export const DEFAULT_SAMPLE: SampleText = { who: 'Sam Rivera', title: 'Weekly show, episode 12', note: 'Can we tighten the intro by ten seconds?' };
+
+const APP = 'https://app.cue.example';
+const link = (path: string) => `${APP}${path}`;
+const PREFS = link('/dashboard/settings?s=notifications');
+const UNSUB = 'https://api.cue.example/api/email/unsubscribe/sample-token';
+
+const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string; body?: string; quoted?: boolean }> = {
+  export_ready: (s) => ({ title: `${s.title} is exported`, body: 'Your file is ready to download.' }),
+  export_failed: (s) => ({ title: `${s.title} could not be exported`, body: 'The export stopped while drawing the captions. Try again.' }),
+  take_ready: (s) => ({ title: `${s.title} is ready to edit` }),
+  upload_failed: (s) => ({ title: `${s.title} could not be prepared`, body: 'The file has no picture or sound Cue can read.' }),
+  transcript_ready: (s) => ({ title: `The transcript of ${s.title} is ready` }),
+  clips_ready: (s) => ({ title: `4 clip ideas found in ${s.title}` }),
+  guest_joined: (s) => ({ title: `${s.who} joined ${s.title}`, body: 'As a producer.' }),
+  comment_mention: (s) => ({ title: `${s.who} mentioned you on ${s.title}`, body: s.note, quoted: true }),
+  comment_reply: (s) => ({ title: `${s.who} replied on ${s.title}`, body: s.note, quoted: true }),
+  comment_new: (s) => ({ title: `${s.who} commented on ${s.title}`, body: s.note, quoted: true }),
+  approval_request: (s) => ({ title: `${s.who} asked you to approve ${s.title}`, body: s.note, quoted: true }),
+  approval_decision: (s) => ({ title: `${s.who} approved ${s.title}`, body: s.note, quoted: true }),
+  upload_unfinished: (s) => ({ title: `${s.who}'s recording of ${s.title} is still uploading`, body: 'It stopped 20 minutes ago. It picks up again when they reopen Cue.' }),
+};
+
+type Render = (s: SampleText) => RenderedEmail;
+
+const invite = (variant: 'invite' | 'update' | 'reminder-day'): Render => (s) => inviteEmail({
+  host: s.who, title: s.title, role: 'guest', link: link('/join/AbCdEf123'), when: 'Tuesday, December 2 at 3:00 PM EST', note: s.note,
+  variant, ...(variant === 'reminder-day' ? { stopRemindersLink: UNSUB } : {}),
+});
+
+const webinar = (kind: 'confirm' | 'reminder' | 'live' | 'replay'): Render => (s) => webinarMail({
+  kind, host: s.who, title: s.title, name: s.who, when: 'Tuesday, December 2 at 3:00 PM EST', watchLink: link('/watch/sample'),
+  unsubscribeLink: link('/watch/sample?unsubscribe=1'), lead: 'tomorrow', expires: 'January 2', accent: '#3B5BFF',
+});
+
+const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
+  verify_email: (s) => verifyEmailMail({ name: s.who, link: link('/verify/sample') }),
+  password_reset: (s) => passwordResetMail({ name: s.who, link: link('/reset-password?token=sample') }),
+  password_changed: (s) => passwordChangedMail({ name: s.who, resetLink: link('/forgot-password') }),
+  account_exists: (s) => accountExistsMail({ name: s.who, signInLink: link('/signin') }),
+  sign_in_method_added: (s) => signInMethodAddedMail({ name: s.who, provider: 'google', resetLink: link('/forgot-password') }),
+  email_change_confirm: (s) => emailChangeConfirmMail({ name: s.who, link: link('/email-change/sample') }),
+  email_change_requested: (s) => emailChangeRequestedMail({ name: s.who, newEmail: `${s.who}@new.example`, resetLink: link('/forgot-password') }),
+  email_change_taken: () => emailChangeTakenMail(),
+  email_changed: (s) => emailChangedMail({ name: s.who, newEmail: `${s.who}@new.example` }),
+  session_invite: invite('invite'),
+  session_update: invite('update'),
+  session_reminder: invite('reminder-day'),
+  session_cancelled: (s) => cancelEmail({ host: s.who, title: s.title, when: 'Tuesday, December 2 at 3:00 PM EST', removed: false }),
+  workspace_invite: (s) => workspaceInviteEmail({ inviter: s.who, workspace: s.title, role: 'editor', link: link('/team-invite/sample'), email: 'you@cue.example' }),
+  webinar_confirm: webinar('confirm'),
+  webinar_reminder: webinar('reminder'),
+  webinar_live: webinar('live'),
+  webinar_replay: webinar('replay'),
+  webinar_certificate: (s) => certificateMail({
+    host: s.who, title: s.title, name: s.who, code: 'CUE-7K2M-9QXA-4RTD', verifyLink: link('/certificates/CUE-7K2M-9QXA-4RTD'),
+    unsubscribeLink: link('/watch/sample?unsubscribe=1'), accent: '#C7F000',
+  }),
+  support_team: (s) => supportTeamMail({
+    who: s.who, role: 'guest', isNew: true, body: s.note, diagnostics: ['Page: green room', 'Browser: Chrome 131 on macOS', 'Camera: allowed'],
+    replyEmail: 'sam@cue.example', threadId: '6650f0c2a1b2c3d4e5f60718', threadLink: 'https://api.cue.example/api/support/internal/threads/6650f0c2a1b2c3d4e5f60718',
+    replyCommand: "curl -X POST https://api.cue.example/api/support/internal/threads/6650f0c2a1b2c3d4e5f60718/replies -H 'X-Support-Key: $SUPPORT_REPLY_KEY'",
+  }),
+  support_reply: (s) => supportReplyMail({ body: s.note }),
+  contact_form: (s) => contactFormMail({ name: s.who, email: 'sam@cue.example', topic: 'support', message: s.note }),
+};
+
+/** One kind rendered with sample text. */
+export function sampleEmail(kind: EmailKind, s: SampleText = DEFAULT_SAMPLE): RenderedEmail {
+  const n = notificationOf(kind);
+  if (n) return notificationMail({ ...NOTIFY_SAMPLE[n](s), url: link('/dashboard/library/sample'), preferencesUrl: PREFS });
+  return RENDER[kind as keyof typeof RENDER](s);
+}

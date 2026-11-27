@@ -9,6 +9,7 @@ import Certificate from '../models/Certificate';
 import { env } from '../config/env';
 import { bookingSlot } from './inviteEmail';
 import { sendEmail } from './emailService';
+import type { EmailKind } from './email/catalog';
 import { webinarMail, type WebinarMailKind } from './webinarEmails';
 import { webinarIcs } from './webinarIcs';
 import { hashWatchToken, newNonce, watchToken } from '../utils/watchToken';
@@ -137,6 +138,8 @@ export async function register(publicId: string, body: Record<string, unknown>):
   return { kind: 'new', watchLink: watchLinkOf(r) };
 }
 
+const WEBINAR_KIND: Record<WebinarMailKind, EmailKind> = { confirm: 'webinar_confirm', reminder: 'webinar_reminder', live: 'webinar_live', replay: 'webinar_replay' };
+
 /** One email to one registrant. The confirmation carries the calendar file. */
 export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegistrant, kind: WebinarMailKind, extra: { lead?: string; expires?: string } = {}): Promise<void> {
   const slot = slotOf(session);
@@ -149,7 +152,7 @@ export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegis
   const ics = kind === 'confirm'
     ? { icalEvent: { filename: 'event.ics', method: 'PUBLISH' as const, content: webinarIcs({ uid: `webinar-${String(r._id)}`, title: session.name, start: slot.start, end: slot.end, url: watchLink, description: session.description }) } }
     : {};
-  await sendEmail({ to: r.email, subject: mail.subject, html: mail.html, text: mail.text, ...ics });
+  await sendEmail({ kind: WEBINAR_KIND[kind], to: r.email, ...mail, unsubscribe: { t: 'registrant', registrantId: String(r._id) }, ...ics });
 }
 
 /** Removes a session's webinar and registrants (the session or account is being deleted). */

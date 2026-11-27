@@ -1,9 +1,12 @@
 import { randomBytes } from 'crypto';
 import Session, { ISession } from '../models/Session';
 import User from '../models/User';
-import { env } from '../config/env';
-import { senderAddress, sendEmail } from './emailService';
-import { bookingSlot, cancelEmail, inviteEmail, type InviteRole } from './inviteEmail';
+import { senderAddress, sendDeps, sendEmail } from './emailService';
+import { unsubscribeUrlOf } from './email/prepare';
+import type { UnsubscribeScope } from './email/unsubscribeToken';
+import { bookingSlot, cancelEmail, inviteEmail, type InviteRole, type InviteVariant } from './inviteEmail';
+import type { EmailKind } from './email/catalog';
+import { appUrl } from './email/links';
 import { inviteIcs, inviteUid, type IcsMethod } from './inviteIcs';
 import { logger } from '../utils/logger';
 
@@ -17,8 +20,10 @@ import { logger } from '../utils/logger';
  * from Session.inviteSequence.
  */
 
-export type InviteKind = 'invite' | 'update' | 'reminder-day' | 'reminder-hour';
+export type InviteKind = InviteVariant;
 type Person = { email: string; role: InviteRole };
+
+const unsubscribeUrlFor = (scope: UnsubscribeScope): string => unsubscribeUrlOf(sendDeps(), scope);
 
 async function linkFor(session: ISession, role: InviteRole): Promise<string> {
   if (role === 'producer' && !session.producerToken) {
@@ -26,7 +31,7 @@ async function linkFor(session: ISession, role: InviteRole): Promise<string> {
     await session.save();
   }
   const token = role === 'producer' ? session.producerToken : session.shareToken;
-  return `${env.FRONTEND_URL.replace(/\/$/, '')}/join/${token}`;
+  return appUrl(`/join/${token}`);
 }
 
 function whenText(session: ISession, start: number): string {
@@ -35,7 +40,8 @@ function whenText(session: ISession, start: number): string {
   return `${fmt({ weekday: 'long', month: 'long', day: 'numeric' })} at ${fmt({ hour: 'numeric', minute: '2-digit' })} ${fmt({ timeZoneName: 'short' }).split(' ').pop()}`;
 }
 
-const SUBJECT_PREFIX: Record<InviteKind, string> = { invite: '', update: 'New time: ', 'reminder-day': 'Tomorrow: ', 'reminder-hour': 'In an hour: ' };
+const MAIL_KIND: Record<InviteKind, EmailKind> = { invite: 'session_invite', update: 'session_update', 'reminder-day': 'session_reminder', 'reminder-hour': 'session_reminder' };
+const isReminder = (kind: InviteKind) => kind === 'reminder-day' || kind === 'reminder-hour';
 
 const hostName = async (session: ISession): Promise<string> =>
   (await User.findById(session.userId).select('name').lean<{ name?: string }>())?.name || 'Your host';
@@ -84,10 +90,14 @@ export async function sendSessionInvites(session: ISession, people: Person[], ki
   const sent: string[] = []; const failed: string[] = [];
   for (const p of people) {
     const link = await linkFor(session, p.role);
-    const mail = inviteEmail({ host, title: session.name, role: p.role, link, when: ahead ? whenText(session, ahead.start) : undefined, note: session.description || undefined });
+    const unsubscribe = { t: 'invitee' as const, sessionId: String(session._id), email: p.email };
+    const mail = inviteEmail({
+      host, title: session.name, role: p.role, link, when: ahead ? whenText(session, ahead.start) : undefined, note: session.description || undefined,
+      variant: kind, ...(isReminder(kind) ? { stopRemindersLink: unsubscribeUrlFor(unsubscribe) } : {}),
+    });
     try {
       await sendEmail({
-        to: p.email, subject: SUBJECT_PREFIX[kind] + mail.subject, html: mail.html, text: mail.text,
+        kind: MAIL_KIND[kind], to: p.email, ...mail, ...(isReminder(kind) ? { unsubscribe } : {}),
         ...(ahead && withCalendar(kind) ? { icalEvent: calendarFile(session, p, { method: 'REQUEST', host, slot: ahead, link }) } : {}),
       });
       sent.push(p.email);
@@ -113,10 +123,10 @@ export async function sendSessionCancellations(session: ISession, people: Person
   const host = await hostName(session);
   const sent: string[] = []; const failed: string[] = [];
   for (const p of people) {
-    const link = `${env.FRONTEND_URL.replace(/\/$/, '')}/join`;
+    const link = appUrl('/join');
     const mail = cancelEmail({ host, title: session.name, when: whenText(session, ahead.start), removed });
     try {
-      await sendEmail({ to: p.email, subject: mail.subject, html: mail.html, text: mail.text, icalEvent: calendarFile(session, p, { method: 'CANCEL', host, slot: ahead, link }) });
+      await sendEmail({ kind: 'session_cancelled', to: p.email, ...mail, icalEvent: calendarFile(session, p, { method: 'CANCEL', host, slot: ahead, link }) });
       sent.push(p.email);
     } catch (e) {
       failed.push(p.email);

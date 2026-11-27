@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 import { newOneTimeToken } from '../utils/oneTimeToken';
-import { sendVerificationEmail } from '../services/emailService';
+import { sendVerificationEmail } from '../services/authEmails';
 import { bumpTokenVersion } from '../services/tokenVersion';
 import { findAccountByEmail } from '../services/accountLookup';
 import { RESEND_SENT, VERIFY_TTL_MS } from '../utils/authRules';

@@ -1,0 +1,116 @@
+# Cue emails
+
+Every email Cue sends, how they look, which headers they carry, and what the owner has to set up before production. The machine-readable copy of the inventory is `backend/src/services/email/catalog.ts`; the check `services/email/__checks__/emails.check.ts` fails if a kind is missing from this page.
+
+**Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
+
+## Inventory (35 kinds)
+
+Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
+
+### Account (all required, Auto-Submitted)
+
+| Kind | Sent when | From the code | To |
+|---|---|---|---|
+| `verify_email` | sign-up, or "resend verification" | `controllers/authController.ts`, `userSessionController.ts` -> `services/authEmails.ts` | the new account |
+| `password_reset` | "forgot password" | `controllers/passwordController.ts` | the account |
+| `password_changed` | password reset or change | `controllers/passwordController.ts` | the account |
+| `account_exists` | sign-up with an address that already has an account (same HTTP answer, no enumeration) | `controllers/authController.ts` | the existing account |
+| `sign_in_method_added` | Google/GitHub sign-in linked to an existing account | `controllers/oauthController.ts` | the account |
+| `email_change_confirm` | email change requested | `controllers/emailChangeController.ts` | the new address |
+| `email_change_requested` | email change requested | `controllers/emailChangeController.ts` | the old address |
+| `email_change_taken` | change to an address that already has an account | `controllers/emailChangeController.ts` | the new address |
+| `email_changed` | change confirmed (Reply-To support) | `controllers/emailChangeController.ts` | the old address |
+
+### Sessions and team
+
+| Kind | Sent when | From the code | To | Unsubscribe |
+|---|---|---|---|---|
+| `session_invite` | host invites a guest/producer (calendar REQUEST attached when booked ahead) | `controllers/inviteController.ts` -> `services/sessionInvites.ts` | invitee | required |
+| `session_update` | a booked session moves (REQUEST, SEQUENCE+1) | `services/bookingChanges.ts` | invitees | required |
+| `session_reminder` | a day and an hour before | `services/inviteReminders.ts` | invitees | optional: that invitee's reminders for that booking (`Session.invitees[].remindersOffAt`) |
+| `session_cancelled` | booking cancelled/deleted, or a person removed (CANCEL attached) | `services/bookingChanges.ts` | invitees | required |
+| `workspace_invite` | someone invites a teammate (7-day link) | `services/workspaceMembers.ts` | invitee | required |
+
+### Notifications (all optional; unsubscribe = that notification kind in Settings > Notifications)
+
+Each is the email copy of an inbox line from `services/notify.ts`, sent only when the person wants that kind by email (`notificationPrefs`). Default on: mentions, replies, approval requests and decisions. Everything else is off until the person turns it on.
+
+| Kind | Sent when | From the code | Default |
+|---|---|---|---|
+| `notify_export_ready` | export finished | `services/export/exportStore.ts` -> `notifyEvents.ts` | off |
+| `notify_export_failed` | export failed | same | off |
+| `notify_take_ready` | an added file is ready to edit | `services/media/prepare.ts`, `queues/takeAssemblyQueue.ts`, `multitrack/multitrackJob.ts` | off |
+| `notify_upload_failed` | an added file could not be read | same | off |
+| `notify_transcript_ready` | transcript done | `queues/transcriptionQueue.ts` | off |
+| `notify_clips_ready` | clip ideas found | `queues/clipDetectionQueue.ts` | off |
+| `notify_guest_joined` | someone came in by the guest/producer link | `controllers/sessionEntryController.ts` | off |
+| `notify_comment_mention` | @mentioned in a review comment | `services/review/commentNotify.ts` | on |
+| `notify_comment_reply` | reply to your comment | same | on |
+| `notify_comment_new` | new comment on your work | same | off |
+| `notify_approval_request` | asked to approve | `services/approvals/notify.ts` | on |
+| `notify_approval_decision` | approved / changes requested | same | on |
+| `notify_upload_unfinished` | someone's take upload stalled, has gaps or failed | `services/uploadNotice.ts` | off |
+
+### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)
+
+| Kind | Sent when | From the code | Required? |
+|---|---|---|---|
+| `webinar_confirm` | registration (or registering again: the link goes to the mailbox, never the screen); calendar PUBLISH attached | `services/webinarService.ts register` | required (footer still has the stop link) |
+| `webinar_reminder` | host's offsets (default a week, a day, an hour) | `services/webinarReminders.ts` | optional |
+| `webinar_live` | the stream starts | `services/webinarReminders.ts`, `startEgress` | optional |
+| `webinar_replay` | replay is ready | `services/webinarReminders.ts` | optional |
+| `webinar_certificate` | certificate issued with auto-send, or host resends (PDF attached) | `services/certificateService.ts`, `controllers/certificateHostController.ts` | optional |
+
+### Support
+
+| Kind | Sent when | To | Reply-To | Auto-Submitted |
+|---|---|---|---|---|
+| `support_team` | new support thread, or a follow-up (max every 15 min) | `SUPPORT_EMAIL` | the person (when they left an address) | yes |
+| `support_reply` | the team answers through the internal route | the person's reply address | `SUPPORT_EMAIL` | no (a person wrote it) |
+| `contact_form` | public contact form | `CONTACT_INBOX` | the sender | yes |
+
+Not on this branch: meeting emails (the meeting mode branch `mtg-conversation-mode` sends none yet). When a new email is added: add its kind to `catalog.ts`, its sample to `samples.ts`, a row here, and send it with `sendEmail({ kind, ... })` (plus `unsubscribe` for optional kinds). The check fails until all four are done.
+
+## One system
+
+- **Layout** `services/email/layout.ts`: the light tape card (white on `#F6F7F8`, 2px black outline, hard shadow), the Cue wordmark drawn in text, one main button (lime `#C7F000` fill with black text; webinar mail uses the host's brand colour with black or white text chosen for contrast), the link repeated as text under it, and a footer that says why the person got it and, for optional mail, how to stop it. No images at all, so nothing loads on open and nothing can track an open. No link rewriting or click tracking.
+- **Plain text** is made from the same spec as the HTML, so every email has a matching text part.
+- **Escaping**: templates pass plain strings; the layout escapes every one, and links are limited to http(s) and mailto.
+- **Subjects**: sentence case, no emoji, no capitals for emphasis, one line, at most 150 characters (`cleanSubject` strips emoji and control characters as a last guard). A show's own title is kept as the host wrote it.
+- **Templates**: account `services/email/templates/account.ts`, notifications `templates/notification.ts`, support/contact `templates/support.ts`, invites `services/inviteEmail.ts`, workspace `services/workspaceEmail.ts`, webinar `services/webinarEmails.ts`, certificate `services/certificateEmail.ts`.
+
+## Headers (`services/email/headers.ts`, applied in `services/email/prepare.ts`)
+
+- `Message-ID: <time.random@EMAIL_MESSAGE_ID_DOMAIN>` (falls back to the From address's domain).
+- `Auto-Submitted: auto-generated` and `X-Auto-Response-Suppress: OOF, AutoReply` on automated mail (everything except the support team's hand-written replies).
+- `List-Unsubscribe: <https://API/api/email/unsubscribe/TOKEN>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058) on optional mail only. The token is HMAC-signed with `JWT_SECRET` and names exactly one thing (one notification kind of one account, one registrant, or one invitee of one booking). `GET` shows a confirm page (link scanners must not unsubscribe anyone), `POST` turns it off; mail apps POST `List-Unsubscribe=One-Click`.
+- `Reply-To`: the person on `support_team` and `contact_form`, `SUPPORT_EMAIL` on `support_reply` and `email_changed`.
+- `X-Cue-Kind`: the kind, for provider tagging and the outbox.
+- The outbox JSON (`EMAIL_MODE=outbox`) stores `kind`, `headers` and `messageId` too.
+
+## Suppression list (`models/EmailSuppression.ts`, `services/email/suppression.ts`)
+
+- Checked before every send in `sendEmail`. A hard bounce or a manual entry stops all mail to that address; a spam complaint stops optional mail but still lets account-security mail through. A blocked send throws `EmailSuppressedError` (callers already log failures; invites show it as not sent).
+- Webhook `POST /api/email/events` with header `X-Email-Webhook-Key: $EMAIL_WEBHOOK_SECRET` and body `{ "type": "bounce" | "complaint", "email": "...", "permanent": true, "detail": "550 5.1.1" }`. Soft bounces (`permanent: false`) are only logged. Without the secret the route is 404. Each provider's own webhook format needs a small adapter (or a provider rule) that posts this shape.
+- To lift a suppression by hand: delete the row for that address in the `emailsuppressions` collection (`unsuppress()` in the service).
+
+## Production setup (owner)
+
+1. **Pick a provider.** Gmail SMTP (`EMAIL_USER` + app password, the current default) caps at about 500 recipients a day, cannot sign with your own domain's DKIM, and gives no bounce or complaint feed: fine for trying invites, not for launch. Recommended, in order:
+   - **Postmark**: best inbox placement for transactional mail, separate "message streams" for transactional vs broadcast (use one for required, one for optional), bounce and spam-complaint webhooks, about $15/month for 10k emails.
+   - **Amazon SES**: cheapest at scale (about $0.10 per 1,000), needs production access requested and SNS for bounces/complaints.
+   - **Resend**: simple API and dashboard, webhooks for bounces/complaints, free tier 3k/month.
+   All speak SMTP, so switching is configuration: set `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT` (587, or 465 for TLS), `EMAIL_USER`, `EMAIL_APP_PASSWORD` (the provider's SMTP credentials) and `EMAIL_FROM` (for example `Cue <hello@mail.yourdomain.com>`).
+2. **Sending domain.** Use a subdomain such as `mail.yourdomain.com` so marketing tools never share its reputation. Set `EMAIL_MESSAGE_ID_DOMAIN=mail.yourdomain.com`.
+3. **DNS records** (values come from the provider's domain page):
+   - SPF: `TXT mail.yourdomain.com  "v=spf1 include:<provider's include> -all"` (Postmark: `spf.mtasv.net`; SES: `amazonses.com`; Resend uses its own return-path subdomain). Only one SPF record per name.
+   - DKIM: the provider's `TXT` (or `CNAME`) record(s), for example `<selector>._domainkey.mail.yourdomain.com`.
+   - Return-Path / bounce domain: the provider's `CNAME` (for example `pm-bounces.mail.yourdomain.com`) so SPF aligns with the From domain.
+   - DMARC: `TXT _dmarc.yourdomain.com  "v=DMARC1; p=none; rua=mailto:dmarc@yourdomain.com; adkim=r; aspf=r"`. Watch the reports for two to four weeks, then move to `p=quarantine`, then `p=reject`.
+   Gmail and Yahoo require SPF, DKIM, DMARC and one-click unsubscribe from anyone sending 5,000+ messages a day to them; the headers above already meet the unsubscribe part.
+4. **Public addresses.** `PUBLIC_API_URL` must be the API's public https address (the unsubscribe links point there). `FRONTEND_URL` is used for every button in the emails.
+5. **Bounces and complaints.** Set `EMAIL_WEBHOOK_SECRET`, then point the provider's bounce and spam-complaint webhooks (through a tiny adapter or the provider's custom-payload option) at `https://API/api/email/events` with the header above.
+6. **Inboxes.** `SUPPORT_EMAIL` (support chat, and Reply-To of support replies) and `CONTACT_INBOX` (contact form) must be real mailboxes someone reads.
+7. **Postal address.** If optional mail is ever used for anything promotional, CAN-SPAM needs a postal address in the footer; the transactional mail here does not.
+8. **Before launch:** send each kind to a mail-tester.com address and to Gmail and Outlook test inboxes from the production domain; check SPF, DKIM and DMARC pass and the Unsubscribe button appears on optional mail.

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { env } from '../config/env';
 import { sendEmail } from '../services/emailService';
+import { contactFormMail } from '../services/email/templates/support';
 import { logger } from '../utils/logger';
 
 /**
@@ -15,10 +16,6 @@ type Topic = (typeof TOPICS)[number];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface ContactInput { name: string; email: string; topic: Topic; message: string }
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
-}
 
 function parse(body: unknown): { input?: ContactInput; error?: string } {
   if (typeof body !== 'object' || body === null) return { error: 'Missing form data' };
@@ -53,14 +50,7 @@ export const submitContact = async (req: Request, res: Response): Promise<void> 
   }
 
   try {
-    await sendEmail({
-      to: env.CONTACT_INBOX,
-      replyTo: input.email,
-      subject: `[Cue ${input.topic}] ${input.name}`,
-      html: `<p><strong>From:</strong> ${escapeHtml(input.name)} &lt;${escapeHtml(input.email)}&gt;</p>
-<p><strong>Topic:</strong> ${input.topic}</p>
-<p style="white-space:pre-wrap">${escapeHtml(input.message)}</p>`,
-    });
+    await sendEmail({ kind: 'contact_form', to: env.CONTACT_INBOX, replyTo: input.email, ...contactFormMail(input) });
     res.status(202).json({ success: true });
   } catch (err) {
     logger.error('Contact form delivery failed', err as Error);

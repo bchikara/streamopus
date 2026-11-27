@@ -137,7 +137,7 @@ export async function inviteMember(workspaceId: string, actorId: string, rawEmai
   const link = inviteLink(token);
   const mail = workspaceInviteEmail({ inviter: actor?.name || 'A teammate', workspace: ws.name, role: nextRole, link, email });
   try {
-    await sendEmail({ to: email, ...mail });
+    await sendEmail({ kind: 'workspace_invite', to: email, ...mail });
   } catch (error) {
     // The invite stands; the person who sent it can copy the link instead.
     logger.warn('Workspace invite email failed', { workspaceId: String(ws._id), error: (error as Error).message });

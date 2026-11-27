@@ -38,6 +38,8 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 export function rejectCrossSite(req: Request, res: Response, next: NextFunction): void {
   if (SAFE.has(req.method) || !req.cookies?.accessToken) return next();
+  // One-click unsubscribe is authorised by the signed token in its address, never by the cookie (routes/emailRoutes.ts).
+  if (req.path.startsWith('/api/email/unsubscribe/')) return next();
   const origin = requestOrigin(req.headers.origin, req.headers.referer);
   if (!origin || isAllowedOrigin(origin)) return next();
   logger.warn('Cross-site request refused', { origin, path: req.path, method: req.method });
