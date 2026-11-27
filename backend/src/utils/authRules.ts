@@ -37,6 +37,16 @@ export function emailLookupKeys(raw: string): string[] {
   return legacy !== exact ? [exact, legacy] : [exact];
 }
 
+/**
+ * An invite (workspace or producer list) addressed to `invited` belongs to the
+ * account stored as `accountEmail`: the same lookup sign-in uses, so an
+ * account stored under the old Gmail-normalised form still matches an invite
+ * typed with dots or a +tag.
+ */
+export function inviteMatchesAccount(invited: string, accountEmail: string): boolean {
+  return emailLookupKeys(invited).includes(canonicalEmail(accountEmail));
+}
+
 const GMAIL = ['gmail.com', 'googlemail.com'];
 const OUTLOOK = ['hotmail.com', 'live.com', 'outlook.com', 'msn.com', 'passport.com'];
 const YAHOO = ['yahoo.com', 'ymail.com', 'rocketmail.com'];
@@ -89,32 +99,6 @@ export function signupAction(existing: { emailVerified: boolean; provider: strin
 }
 
 export type SocialProvider = 'google' | 'github';
-
-export type LinkDecision =
-  | { action: 'create' }
-  | { action: 'signin' }
-  | { action: 'link'; dropPassword: boolean; notify: boolean }
-  | { action: 'refuse'; status: 400 | 403; message: string };
-
-interface ExistingAccount { provider: string; emailVerified: boolean; hasPassword: boolean }
-
-/**
- * Google or GitHub sign-in for an email. The provider must vouch for the
- * address (verified), otherwise nothing links. An existing Cue account with
- * that address links only because the provider proved the mailbox; if the Cue
- * account never verified it, its password is dropped (whoever set it may not
- * own the mailbox: pre-account takeover). A real account is always told by
- * email that a new way in was added, so linking is never silent.
- */
-export function socialLinkDecision(existing: ExistingAccount | null, provider: SocialProvider, providerEmailVerified: boolean): LinkDecision {
-  if (!providerEmailVerified) return { action: 'refuse', status: 400, message: `Your ${label(provider)} account has no verified email. Verify one with ${label(provider)}, or sign up with email.` };
-  if (!existing) return { action: 'create' };
-  if (existing.provider === 'guest') return { action: 'refuse', status: 403, message: 'This address cannot be used to sign in.' };
-  if (existing.provider === provider) return { action: 'signin' };
-  return { action: 'link', dropPassword: existing.hasPassword && !existing.emailVerified, notify: existing.emailVerified };
-}
-
-const label = (p: SocialProvider) => (p === 'google' ? 'Google' : 'GitHub');
 
 export type ReauthVerdict = { ok: true } | { ok: false; reason: 'password' | 'recent-sign-in' };
 

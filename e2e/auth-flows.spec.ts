@@ -8,7 +8,12 @@ import { E2E_PRODUCER, mongo, newPerson } from './support/helpers';
  * link from the outbox, sign in; sign up again with the same address (same
  * answer, "already have an account" email); reset the password through the
  * outbox link (single use, signs out other devices); an expired link shows
- * its own state; a sign-in `redirect` to another site is refused.
+ * its own state; a sign-in `redirect` to another site is refused; the page
+ * asked for survives sign up -> verify -> sign in; linked identities are
+ * migrated, listed and unlinked (never the last way in); an OAuth-only account
+ * adds a password once; provider buttons follow the server keys and the Google
+ * nonce cookie. Real Google/GitHub sign-ins need real credentials and are not
+ * driven here.
  *
  * The backend MUST run with EMAIL_MODE=outbox (e2e/README.md); checked first.
  * Every account it makes ends in @auth-e2e.cue.dev and is deleted at the end.
@@ -182,5 +187,124 @@ test('a sign-in redirect to another site is refused', async ({ browser }) => {
   const { ctx, page } = await newPerson(browser);
   await signInAs(page, email, password, `?redirect=${encodeURIComponent('/dashboard/settings?s=security')}`);
   await page.waitForURL((u) => u.pathname === '/dashboard/settings' && u.searchParams.get('s') === 'security', { timeout: 60_000 });
+  await ctx.close();
+});
+
+/** An API call as the signed-in person on this page (bearer token from the page, cookies included). */
+async function callApi(page: Page, method: string, apiPath: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+  return page.evaluate(async ([api, m, p, b]) => {
+    const r = await fetch(`${api}${p}`, {
+      method: m, credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+      body: b === undefined ? undefined : JSON.stringify(b),
+    });
+    return { status: r.status, body: (await r.json().catch(() => ({}))) as Record<string, unknown> };
+  }, [API, method, apiPath, body] as const);
+}
+
+const SEEDED_HASH = '$2b$12$MkJrpgiOOKbevL2TPoesDuG3sAjR3Fjrz1zXIb.Kd6s04LsTbnWBG';
+
+/** A verified account whose password is the e2e producer's (same seeded hash as above). */
+function seedAccount(email: string, extra: string): void {
+  mongo(`db.users.insertOne({name:"Methods Tester",email:"${email}",password:"${SEEDED_HASH}",provider:"local",emailVerified:true,tokenVersion:0,plan:"free",createdAt:new Date(),updatedAt:new Date(),${extra}})`);
+}
+
+test('the page asked for survives sign up, the verification link and sign in', async ({ browser }) => {
+  const { ctx, page } = await newPerson(browser);
+  const email = freshEmail('keep-redirect');
+  const target = '/dashboard/settings?s=security';
+  const before = outbox(email).length;
+  await page.goto(`/signup?redirect=${encodeURIComponent(target)}`);
+  await page.locator('#fullName').fill('Auth Tester');
+  await page.locator('#email').fill(email);
+  await page.locator('#password').fill(PASSWORD);
+  await page.locator('#confirmPassword').fill(PASSWORD);
+  await page.locator('input[name="agreeToTerms"]').check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.waitForURL((u) => u.pathname === '/verify-email' && u.searchParams.get('redirect') === target, { timeout: 30_000 });
+  // The link itself carries only the token; the page is kept with it on the server.
+  const verifyPath = linkIn(await nextMail(email, before), '/verify/');
+  expect(verifyPath).not.toContain('redirect');
+
+  await ctx.clearCookies();
+  await page.goto(verifyPath);
+  await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible({ timeout: 30_000 });
+  await page.waitForURL((u) => u.pathname === '/signin' && u.searchParams.get('redirect') === target, { timeout: 30_000 });
+  await page.getByPlaceholder('you@example.com').fill(email);
+  await page.getByPlaceholder('Enter your password').fill(PASSWORD);
+  await page.getByPlaceholder('Enter your password').press('Enter');
+  await page.waitForURL((u) => u.pathname === '/dashboard/settings' && u.searchParams.get('s') === 'security', { timeout: 60_000 });
+  await ctx.close();
+});
+
+test('linked identities: an old single Google pair is migrated, listed and unlinked with the password', async ({ browser }) => {
+  const email = freshEmail('unlink');
+  seedAccount(email, 'provider:"google",providerId:"g-e2e-1"');
+  const { ctx, page } = await newPerson(browser);
+  await signInAs(page, email, E2E_PRODUCER.password);
+  await page.waitForURL((u) => u.pathname.startsWith('/dashboard'), { timeout: 60_000 });
+
+  const listed = await callApi(page, 'GET', '/api/auth/sign-in-methods');
+  const data = listed.body.data as { password: boolean; identities: Array<{ provider: string; providerId: string }> };
+  expect(data.password).toBe(true);
+  expect(data.identities.map((i) => `${i.provider}:${i.providerId}`)).toEqual(['google:g-e2e-1']);
+  expect(mongo(`db.users.findOne({email:"${email}"}).identities.length`)).toBe('1');
+
+  await page.goto('/dashboard/settings?s=account');
+  await expect(page.getByText('Email and password')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Unlink' })).toBeVisible();
+
+  const wrong = await callApi(page, 'DELETE', '/api/auth/identities/google/g-e2e-1', { password: 'Not-The-Pass-1' });
+  expect(wrong.status).toBe(403);
+  expect(wrong.body.reauth).toBe('password');
+  const before = outbox(email).length;
+  const done = await callApi(page, 'DELETE', '/api/auth/identities/google/g-e2e-1', { password: E2E_PRODUCER.password });
+  expect(done.status).toBe(200);
+  expect((await nextMail(email, before)).subject).toMatch(/Google sign-in removed/i);
+  const missing = await callApi(page, 'DELETE', '/api/auth/identities/google/g-e2e-1', { password: E2E_PRODUCER.password });
+  expect(missing.status).toBe(404);
+  await ctx.close();
+});
+
+test('the last way in cannot be unlinked; an OAuth-only account adds a password once', async ({ browser }) => {
+  const email = freshEmail('last-method');
+  seedAccount(email, 'identities:[{provider:"github",providerId:"gh-e2e-1",email:"x@example.test",linkedAt:new Date()}]');
+  const { ctx, page } = await newPerson(browser);
+  await signInAs(page, email, E2E_PRODUCER.password);
+  await page.waitForURL((u) => u.pathname.startsWith('/dashboard'), { timeout: 60_000 });
+  // Now the account has only GitHub (the fresh sign-in still counts as recent).
+  mongo(`db.users.updateOne({email:"${email}"},{$unset:{password:1}})`);
+
+  const last = await callApi(page, 'DELETE', '/api/auth/identities/github/gh-e2e-1');
+  expect(last.status).toBe(409);
+  expect(last.body.reason).toBe('last-method');
+
+  const weak = await callApi(page, 'POST', '/api/auth/password', { password: 'short' });
+  expect(weak.status).toBe(400);
+  const before = outbox(email).length;
+  const added = await callApi(page, 'POST', '/api/auth/password', { password: NEW_PASSWORD });
+  expect(added.status).toBe(200);
+  expect((await nextMail(email, before)).subject).toMatch(/password was added/i);
+  const again = await callApi(page, 'POST', '/api/auth/password', { password: NEW_PASSWORD });
+  expect(again.status).toBe(409);
+
+  // With a password, GitHub may go now.
+  const unlinked = await callApi(page, 'DELETE', '/api/auth/identities/github/gh-e2e-1', { password: NEW_PASSWORD });
+  expect(unlinked.status).toBe(200);
+  await ctx.close();
+});
+
+test('provider buttons follow the server keys; the Google nonce lives in an HTTP-only cookie', async ({ browser }) => {
+  const { ctx, page } = await newPerson(browser);
+  await page.goto('/signin');
+  const providers = (await callApi(page, 'GET', '/api/oauth/providers')).body.data as { google: boolean; github: boolean };
+  const github = page.getByRole('button', { name: 'Continue with GitHub' });
+  if (providers.github) await expect(github).toBeVisible({ timeout: 30_000 });
+  else await expect(github).toHaveCount(0);
+
+  const nonce = await callApi(page, 'GET', '/api/oauth/google/nonce');
+  expect(nonce.status).toBe(providers.google ? 200 : 503);
+  const cookies = await ctx.cookies(API);
+  expect(cookies.some((c) => c.name === 'gNonce' && c.httpOnly)).toBe(providers.google);
   await ctx.close();
 });

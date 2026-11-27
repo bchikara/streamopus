@@ -1,7 +1,5 @@
 'use client';
 
-import { logger } from '@/lib/logger';
-
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -11,11 +9,7 @@ import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
-
-const GOOGLE_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
-/** Google Identity must be initialised once per page load; React dev mode mounts effects twice. */
-let gsiInitialized = false;
-let gsiPrompted = false;
+import { SocialSignIn } from '@/components/tape/auth/SocialSignIn';
 
 /** Where to go once signed in: the page that sent them here (this site only, lib/auth/safeRedirect), else home. */
 function afterSignInPath(): string {
@@ -36,6 +30,10 @@ export default function SignInPage() {
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [loading, setLoading] = useState(false);
+  // Where to land after signing in; also carried to sign-up, GitHub and a new verification link.
+  const [returnTo, setReturnTo] = useState('/dashboard');
+  React.useEffect(() => { setReturnTo(afterSignInPath()); }, []);
+  const keepReturn = returnTo !== '/dashboard' ? `redirect=${encodeURIComponent(returnTo)}` : '';
 
   // Check for session expiration message
   React.useEffect(() => {
@@ -111,9 +109,9 @@ export default function SignInPage() {
     }
   };
 
-  const handleGoogleSuccess = React.useCallback(async (response: { credential: string }) => {
+  const handleGoogleSuccess = React.useCallback(async (credential: string) => {
     try {
-      const result = await googleLogin(response.credential);
+      const result = await googleLogin(credential);
 
       if (result.success) {
         showToast('success', 'Google sign in successful! Redirecting...');
@@ -132,79 +130,6 @@ export default function SignInPage() {
     }
   }, [googleLogin, showToast, router, refetchUser]);
 
-  // Load Google Sign-In
-  React.useEffect(() => {
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-    // Skip entirely when unconfigured — avoids GSI's "Missing client_id" console
-    // error in environments without an OAuth client set.
-    if (!clientId) return;
-
-    const initializeGoogle = () => {
-      if (window.google?.accounts?.id) {
-        try {
-          if (!gsiInitialized) window.google!.accounts!.id!.initialize({
-            client_id: clientId,
-            callback: handleGoogleSuccess,
-            auto_select: false,
-            cancel_on_tap_outside: true,
-          });
-          gsiInitialized = true;
-
-          // Render the Google Sign-In button
-          const buttonDiv = document.getElementById('googleSignInButton');
-          if (buttonDiv) {
-            // Clear any existing content
-            buttonDiv.innerHTML = '';
-
-            window.google!.accounts!.id!.renderButton(
-              buttonDiv,
-              {
-                theme: 'outline',
-                size: 'large',
-                width: buttonDiv.offsetWidth || 360,
-                text: 'continue_with',
-                shape: 'pill',
-                logo_alignment: 'center',
-              }
-            );
-          } else {
-            logger.error('Google Sign-In button div not found');
-          }
-
-          // Only show One Tap prompt if still on signin page
-          if (window.location.pathname === '/signin') {
-            if (!gsiPrompted) { gsiPrompted = true; window.google!.accounts!.id!.prompt(); }
-          }
-        } catch (error) {
-          logger.error('Error initializing Google Sign-In:', error);
-        }
-      } else {
-        // If Google library not loaded yet, try again
-        setTimeout(initializeGoogle, 100);
-      }
-    };
-
-    // Check if script already exists
-    const existingScript = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
-
-    if (existingScript) {
-      // Script exists, wait a bit to ensure it's loaded
-      setTimeout(initializeGoogle, 100);
-    } else {
-      // Load the script
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = () => {
-        initializeGoogle();
-      };
-      script.onerror = (error) => {
-        logger.error('Failed to load Google Sign-In script:', error);
-      };
-      document.body.appendChild(script);
-    }
-  }, [handleGoogleSuccess]);
 
 
   return (
@@ -215,21 +140,7 @@ export default function SignInPage() {
         <p className="mt-2 text-sm text-[#4A4E55]">Sign in to continue to your studio</p>
       </div>
 
-      {GOOGLE_ENABLED && (
-        <>
-      {/* Google Sign-In Button */}
-      <div className="mb-6 flex justify-center">
-        <div id="googleSignInButton" className="flex w-full justify-center"></div>
-      </div>
-
-      <div className="relative my-6">
-        <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-[#E3E5E8]" /></div>
-        <div className="relative flex justify-center text-xs">
-          <span className="bg-white px-4 text-[#6B6F76]">Or continue with email</span>
-        </div>
-      </div>
-        </>
-      )}
+      <SocialSignIn onGoogleCredential={handleGoogleSuccess} returnTo={returnTo} oneTap dividerLabel="Or continue with email" />
 
       {/* Sign In Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -278,7 +189,7 @@ export default function SignInPage() {
         {errors.form && (
           <p role="alert" className="mb-3 rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">
             {errors.form}
-            {errors.unverified && <> <Link href={`/verify-email?email=${encodeURIComponent(formData.email)}`} className={`font-medium ${authLink}`}>Send a new link</Link></>}
+            {errors.unverified && <> <Link href={`/verify-email?email=${encodeURIComponent(formData.email)}${keepReturn ? `&${keepReturn}` : ''}`} className={`font-medium ${authLink}`}>Send a new link</Link></>}
           </p>
         )}
         <motion.button
@@ -302,7 +213,7 @@ export default function SignInPage() {
       {/* Sign Up Link */}
       <p className="mt-6 text-center text-sm text-[#4A4E55]">
         Don&apos;t have an account?{' '}
-        <Link href="/signup" className={`font-medium ${authLink}`}>Sign up</Link>
+        <Link href={keepReturn ? `/signup?${keepReturn}` : '/signup'} className={`font-medium ${authLink}`}>Sign up</Link>
       </p>
     </AuthShell>
   );

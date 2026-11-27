@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useToast } from '@/contexts/ToastContext';
 import { authApi } from '@/lib/api';
+import { safeRedirect } from '@/lib/auth/safeRedirect';
 import { Check, X } from 'lucide-react';
 import { AuthShell, authLink, authPrimaryBtn } from '@/components/tape/AuthShell';
 
@@ -35,7 +36,10 @@ export default function VerifyTokenPage() {
             setStatus('success');
             setMessage('Email verified successfully!');
             showToast('success', 'Email verified successfully! Redirecting to sign in...');
-            setTimeout(() => router.push('/signin'), 3000);
+            // The page they were heading to when they signed up, kept with the link (server utils/returnPath).
+            const kept = (response.data as { redirect?: unknown } | undefined)?.redirect;
+            const back = typeof kept === 'string' ? safeRedirect(kept, '') : '';
+            setTimeout(() => router.push(back ? `/signin?redirect=${encodeURIComponent(back)}` : '/signin'), 3000);
           }
         } else if (!response?.status || response.status >= 500 || response.status === 429) {
           // Cue did not answer or had a fault: the link is not to blame.

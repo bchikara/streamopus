@@ -13,6 +13,7 @@ import { PHOTO_ACCEPT, removeAvatar, uploadAvatar } from '@/lib/profile/avatarUp
 import { Group, Row } from './parts';
 import { useFocusWhen } from '@/lib/a11y/useFocusScope';
 import { EmailChange, ReauthNote } from './EmailChange';
+import { AddPassword, SignInMethods } from './SignInMethods';
 
 /** Profile, sign-in and your data: the account half of Settings. */
 
@@ -53,9 +54,8 @@ export function Password() {
   const { user } = useUserProfile();
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   if (!user) return null;
-  if (user.provider !== 'local') {
-    return <p className="text-[15px] text-[#4A4E55]">You sign in with {user.provider === 'google' ? 'Google' : user.provider === 'github' ? 'GitHub' : 'a link'}, so there is no Cue password to change.</p>;
-  }
+  if (user.provider === 'guest') return null;
+  if (user.hasPassword === false) return <AddPassword />;
   const send = async () => {
     setState('sending');
     const r = await authApi.forgotPassword(user.email);
@@ -199,14 +199,12 @@ export function PhotoField() {
 }
 
 export function AccountRows() {
-  const { user } = useUserProfile();
-  const method = user?.provider === 'google' ? 'Google' : user?.provider === 'github' ? 'GitHub' : 'Email and password';
   return (
     <Group>
       <Row stack title="Photo" hint="Shows next to your name in Cue, and on your video tile and the stream while your camera is off."><PhotoField /></Row>
       <Row stack title="Name" hint="Guests and the stream see this name."><NameField /></Row>
       <Row stack title="Email" hint="Sign-in and notices go here. A new address must confirm before it counts."><EmailChange /></Row>
-      <Row title="Sign-in method"><p className="text-[15px] text-[#4A4E55]">{method}</p></Row>
+      <Row stack title="Sign-in methods" hint="Every way into your account. Keep at least one."><SignInMethods /></Row>
     </Group>
   );
 }

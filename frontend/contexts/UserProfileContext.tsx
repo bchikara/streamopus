@@ -73,7 +73,8 @@ interface UserProfileContextType {
 
   // Actions
   updateProfile: (input: UpdateProfileInput) => Promise<void>;
-  deleteAccount: () => Promise<void>;
+  // Account deletion lives in Settings (components/tape/settings/AccountSections DeleteAccount, authApi.deleteAccount):
+  // it needs re-authentication, which the old context helper here never sent.
   refetchUser: () => Promise<void>;
 
   // UI states
@@ -165,26 +166,6 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const deleteAccount = async () => {
-    try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-      const response = await fetch(`${API_BASE_URL}/api/auth/account`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ message: 'Failed to delete account' }));
-        throw new Error(err.message);
-      }
-      localStorage.removeItem('token');
-      window.location.href = '/signin';
-    } catch (err) {
-      logger.error('Failed to delete account:', err);
-      throw err;
-    }
-  };
-
   const refetchUser = async () => {
     try {
       await load();
@@ -198,7 +179,6 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     loading: hasToken === null || loading,
     error,
     updateProfile,
-    deleteAccount,
     refetchUser,
     profileModalOpen,
     setProfileModalOpen,

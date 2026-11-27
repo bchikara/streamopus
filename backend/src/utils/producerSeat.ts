@@ -9,6 +9,8 @@
  * An unverified address never counts as the invited one.
  */
 
+import { inviteMatchesAccount } from './authRules';
+
 export interface ProducerCaller {
   readonly signedIn: boolean;
   readonly provider?: string;
@@ -27,8 +29,9 @@ export const PRODUCER_SIGN_IN_MESSAGE = 'Sign in to join as producer. Producers 
 /** The account's verified email is on the invite list as a producer. */
 export function isInvitedProducer(caller: ProducerCaller, invitees: readonly InviteEntry[] | undefined): boolean {
   if (!caller.email || !caller.emailVerified || caller.provider === 'guest') return false;
-  const email = caller.email.toLowerCase();
-  return Boolean(invitees?.some((i) => i.role === 'producer' && i.email.toLowerCase() === email));
+  const email = caller.email;
+  // inviteMatchesAccount: accounts stored under the old Gmail-normalised form still match.
+  return Boolean(invitees?.some((i) => i.role === 'producer' && typeof i.email === 'string' && inviteMatchesAccount(i.email, email)));
 }
 
 export function producerSeat(caller: ProducerCaller, invitees: readonly InviteEntry[] | undefined): ProducerSeat {

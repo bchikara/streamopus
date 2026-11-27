@@ -9,9 +9,10 @@
 
 import {
   canonicalEmail, emailLookupKeys, isReservedEmail, legacyNormalizedEmail, oneTimeTokenState, reauthVerdict,
-  signupAction, socialLinkDecision, stateMatches, REAUTH_WINDOW_MS, RESET_TTL_MS, VERIFY_TTL_MS, EMAIL_CHANGE_TTL_MS,
+  signupAction, stateMatches, REAUTH_WINDOW_MS, RESET_TTL_MS, VERIFY_TTL_MS, EMAIL_CHANGE_TTL_MS,
   SIGNIN_FAILED,
 } from '../authRules';
+import { socialDecision } from '../identityRules';
 import { newOneTimeToken, hashOneTimeToken } from '../oneTimeToken';
 
 let failed = 0;
@@ -48,20 +49,21 @@ t('verified account gets a notice', signupAction({ provider: 'local', emailVerif
 t('google account gets a notice', signupAction({ provider: 'google', emailVerified: true }) === 'notify-existing');
 t('sign-in failure names no provider', !/github/i.test(SIGNIN_FAILED) && /wrong email or password/i.test(SIGNIN_FAILED));
 
-// OAuth linking rules
+// OAuth linking rules by email (identity-list rules: identity-rules.check.ts)
 const unverifiedLocal = { provider: 'local', emailVerified: false, hasPassword: true };
 const verifiedLocal = { provider: 'local', emailVerified: true, hasPassword: true };
-t('provider email unverified refused', socialLinkDecision(null, 'github', false).action === 'refuse');
-t('provider email unverified refused even with account', socialLinkDecision(verifiedLocal, 'google', false).action === 'refuse');
-t('no account creates', socialLinkDecision(null, 'google', true).action === 'create');
-t('same provider signs in', socialLinkDecision({ provider: 'google', emailVerified: true, hasPassword: false }, 'google', true).action === 'signin');
-const takeover = socialLinkDecision(unverifiedLocal, 'google', true);
+const social = (byEmail: typeof verifiedLocal | null, provider: 'google' | 'github', verified: boolean) =>
+  socialDecision({ provider, providerEmailVerified: verified, byIdentity: null, byEmail });
+t('provider email unverified refused', social(null, 'github', false).action === 'refuse');
+t('provider email unverified refused even with account', social(verifiedLocal, 'google', false).action === 'refuse');
+t('no account creates', social(null, 'google', true).action === 'create');
+const takeover = social(unverifiedLocal, 'google', true);
 t('unverified local: link drops password (pre-account takeover)', takeover.action === 'link' && takeover.dropPassword === true);
 t('unverified local: no notice to an unproven mailbox', takeover.action === 'link' && takeover.notify === false);
-const linked = socialLinkDecision(verifiedLocal, 'github', true);
+const linked = social(verifiedLocal, 'github', true);
 t('verified local: link keeps password', linked.action === 'link' && linked.dropPassword === false);
 t('verified local: owner is told (never silent)', linked.action === 'link' && linked.notify === true);
-t('guest identity never links', socialLinkDecision({ provider: 'guest', emailVerified: true, hasPassword: false }, 'google', true).action === 'refuse');
+t('guest identity never links', social({ provider: 'guest', emailVerified: true, hasPassword: false }, 'google', true).action === 'refuse');
 
 // Re-authentication
 t('password right passes', reauthVerdict({ hasPassword: true, passwordOk: true, now }).ok);

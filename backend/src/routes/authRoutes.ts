@@ -8,9 +8,11 @@ import {
   signinValidation,
   emailValidation,
   resetPasswordValidation,
+  addPasswordValidation,
   rejectInvalid,
 } from '../middleware/validationMiddleware';
 import { protect } from '../middleware/authMiddleware';
+import { getSignInMethods, unlinkSignInMethod, addAccountPassword } from '../controllers/signInMethodsController';
 import {
   signinLimiter,
   signupLimiter,
@@ -41,5 +43,8 @@ router.get('/me', protect, getCurrentUser);
 router.delete('/account', protect, accountSecurityLimiter, deleteAccount);
 router.post('/email-change', protect, accountSecurityLimiter, requestEmailChange);
 router.post('/email-change/confirm', passwordResetLimiter, confirmEmailChange);
+router.get('/sign-in-methods', protect, getSignInMethods);
+router.delete('/identities/:provider/:providerId', protect, accountSecurityLimiter, unlinkSignInMethod);
+router.post('/password', protect, accountSecurityLimiter, addPasswordValidation, rejectInvalid, addAccountPassword);
 
 export default router;

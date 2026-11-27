@@ -2,6 +2,7 @@ import { esc } from './inviteEmail';
 import { sendEmail } from './emailService';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { signinPathWith } from '../utils/returnPath';
 
 /**
  * Account-security emails (docs/AUTH_FLOWS.md): someone signing up with an
@@ -41,12 +42,12 @@ async function deliver(to: string, m: Mail, kind: string): Promise<void> {
 const app = (path: string) => `${env.FRONTEND_URL}${path}`;
 
 /** Sign-up with an address that already has an account: the HTTP answer is the same, this email says what to do. */
-export function sendAccountExistsEmail(to: string, name: string): Promise<void> {
+export function sendAccountExistsEmail(to: string, name: string, redirect?: string | null): Promise<void> {
   return deliver(to, {
     subject: 'You already have a Cue account',
     heading: 'You already have an account',
     lines: [`Hi ${name}, someone (probably you) tried to sign up to Cue with this address.`, 'You already have an account. Sign in, or reset your password if you forgot it.'],
-    button: { label: 'Sign in', href: app('/signin') },
+    button: { label: 'Sign in', href: app(signinPathWith(redirect)) },
   }, 'account-exists');
 }
 
@@ -59,13 +60,36 @@ export function sendPasswordChangedEmail(to: string, name: string): Promise<void
   }, 'password-changed');
 }
 
-export function sendSignInMethodAddedEmail(to: string, name: string, provider: 'google' | 'github'): Promise<void> {
-  const label = provider === 'google' ? 'Google' : 'GitHub';
+const providerLabel = (p: 'google' | 'github') => (p === 'google' ? 'Google' : 'GitHub');
+
+export function sendSignInMethodAddedEmail(to: string, name: string, provider: 'google' | 'github', hasPassword = true): Promise<void> {
+  const label = providerLabel(provider);
   return deliver(to, {
     subject: `${label} sign-in added to your Cue account`,
     heading: `You can now sign in with ${label}`,
-    lines: [`Hi ${name}, a ${label} account with this address was just used to sign in to Cue, so it is now linked to your account.`, 'Your password still works.'],
+    lines: [
+      `Hi ${name}, a ${label} account with this address was just used to sign in to Cue, so it is now linked to your account.`,
+      hasPassword ? 'Your password still works. You can unlink it in Settings > Account.' : 'You can unlink it in Settings > Account.',
+    ],
   }, 'method-added');
+}
+
+export function sendSignInMethodRemovedEmail(to: string, name: string, provider: 'google' | 'github'): Promise<void> {
+  const label = providerLabel(provider);
+  return deliver(to, {
+    subject: `${label} sign-in removed from your Cue account`,
+    heading: `${label} was unlinked`,
+    lines: [`Hi ${name}, ${label} was just unlinked from your Cue account in Settings.`, `Signing in with a ${label} account that uses this address links it again, and we will tell you when that happens.`],
+  }, 'method-removed');
+}
+
+export function sendPasswordAddedEmail(to: string, name: string): Promise<void> {
+  return deliver(to, {
+    subject: 'A password was added to your Cue account',
+    heading: 'Your account now has a password',
+    lines: [`Hi ${name}, a password was just added to your Cue account, so you can also sign in with your email and password.`],
+    button: { label: 'Reset it', href: app('/forgot-password') },
+  }, 'password-added');
 }
 
 export function sendEmailChangeConfirmEmail(to: string, name: string, token: string): Promise<void> {

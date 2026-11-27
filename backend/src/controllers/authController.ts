@@ -7,6 +7,7 @@ import { startSignIn } from '../services/signInSession';
 import { sendVerificationEmail } from '../services/emailService';
 import { sendAccountExistsEmail } from '../services/authEmails';
 import { findAccountByEmail, burnPasswordCompare } from '../services/accountLookup';
+import { safeReturnPath } from '../utils/returnPath';
 import { SIGNIN_FAILED, SIGNUP_SENT, VERIFY_TTL_MS, canonicalEmail, isReservedEmail, signupAction } from '../utils/authRules';
 
 const publicUser = (user: IUser) => ({
@@ -14,11 +15,16 @@ const publicUser = (user: IUser) => ({
   emailVerified: user.emailVerified, useCase: user.useCase, teamSize: user.teamSize,
 });
 
-/** A fresh 24-hour verification link for an unverified account; the old one stops working. */
-async function sendFreshVerification(user: IUser): Promise<void> {
+/**
+ * A fresh 24-hour verification link for an unverified account; the old one
+ * stops working. The page they were heading to (a validated same-site path)
+ * is kept with the token, so verifying lands there.
+ */
+export async function sendFreshVerification(user: IUser, redirect?: unknown): Promise<void> {
   const { token, hash } = newOneTimeToken();
   user.emailVerificationToken = hash;
   user.emailVerificationExpires = new Date(Date.now() + VERIFY_TTL_MS);
+  user.emailVerificationRedirect = safeReturnPath(redirect) ?? undefined;
   await user.save();
   try {
     await sendVerificationEmail(user.email, user.name, token);
@@ -40,20 +46,21 @@ export const signup = async (req: Request, res: Response) => {
     }
 
     const { name, email, password, useCase, teamSize } = req.body;
+    const redirect: unknown = (req.body as { redirect?: unknown }).redirect;
     const address = canonicalEmail(String(email));
     if (isReservedEmail(address)) {
       return res.status(400).json({ success: false, message: 'Use a real email address.' });
     }
     const sent = { success: true, message: SIGNUP_SENT, data: { email: address } };
 
-    const existing = await findAccountByEmail(address, '+emailVerificationToken +emailVerificationExpires');
+    const existing = await findAccountByEmail(address, '+emailVerificationToken +emailVerificationExpires +emailVerificationRedirect');
     const action = signupAction(existing);
     if (existing && action === 'resend-verification') {
-      await sendFreshVerification(existing);
+      await sendFreshVerification(existing, redirect);
       return res.status(201).json(sent);
     }
     if (existing) {
-      if (existing.provider !== 'guest') void sendAccountExistsEmail(existing.email, existing.name);
+      if (existing.provider !== 'guest') void sendAccountExistsEmail(existing.email, existing.name, safeReturnPath(redirect));
       return res.status(201).json(sent);
     }
 
@@ -62,7 +69,7 @@ export const signup = async (req: Request, res: Response) => {
       emailVerified: false, useCase, teamSize,
       onboarding: { startedAt: new Date() },
     });
-    await sendFreshVerification(user);
+    await sendFreshVerification(user, redirect);
     res.status(201).json(sent);
   } catch (error) {
     logger.error('Signup error', error as Error);
@@ -79,7 +86,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
     }
 
     const user = await User.findOne({ emailVerificationToken: hashOneTimeToken(token) })
-      .select('+emailVerificationToken +emailVerificationExpires');
+      .select('+emailVerificationToken +emailVerificationExpires +emailVerificationRedirect');
     if (!user) {
       return res.status(400).json({ success: false, code: 'invalid', message: 'This link was already used or is not valid.' });
     }
@@ -91,7 +98,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
     // Claim the link atomically, so two clicks cannot both use it.
     const claimed = await User.findOneAndUpdate(
       { _id: user._id, emailVerificationToken: user.emailVerificationToken },
-      { $set: { emailVerified: true }, $unset: { emailVerificationToken: 1, emailVerificationExpires: 1 } },
+      { $set: { emailVerified: true }, $unset: { emailVerificationToken: 1, emailVerificationExpires: 1, emailVerificationRedirect: 1 } },
       { new: true },
     );
     if (!claimed) {
@@ -99,7 +106,9 @@ export const verifyEmail = async (req: Request, res: Response) => {
     }
 
     const accessToken = await startSignIn(res, claimed);
-    res.status(200).json({ success: true, message: 'Email verified successfully!', data: { accessToken, user: publicUser(claimed) } });
+    // Where they were heading when they signed up (checked again by the page, lib/auth/safeRedirect).
+    const redirect = safeReturnPath(user.emailVerificationRedirect);
+    res.status(200).json({ success: true, message: 'Email verified successfully!', data: { accessToken, user: publicUser(claimed), redirect } });
   } catch (error) {
     logger.error('Email verification error', error as Error);
     res.status(500).json({ success: false, message: 'Email verification failed' });

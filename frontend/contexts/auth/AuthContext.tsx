@@ -77,31 +77,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Google Login
-  const googleLogin = useCallback(async (credential: string): Promise<AuthResponse> => {
+  // Google / GitHub: the server answers an access token like a password sign-in.
+  const socialLogin = useCallback(async (path: string, body: Record<string, string>, label: string): Promise<AuthResponse> => {
     try {
       dispatch(setLoading(true));
-      const response = await api.post<AuthTokenPayload>('/api/oauth/google', { credential });
-
+      const response = await api.post<AuthTokenPayload>(path, body);
       if (response.success && response.data) {
         const { accessToken, user: oauthUser } = response.data;
-        if (accessToken) {
-          rememberToken(accessToken);
-        }
+        if (accessToken) rememberToken(accessToken);
         dispatch(setUser(oauthUser));
         dispatch(setLoading(false));
         return { success: true };
-      } else {
-        const errorMsg = response.message || 'Google login failed';
-        dispatch(setError(errorMsg));
-        return { success: false, message: errorMsg };
       }
+      const errorMsg = response.message || `${label} sign-in failed`;
+      dispatch(setError(errorMsg));
+      return { success: false, message: errorMsg, code: response.code };
     } catch (error) {
-      const errorMsg = (error as Error).message || 'Google login failed';
+      const errorMsg = (error as Error).message || `${label} sign-in failed`;
       dispatch(setError(errorMsg));
       return { success: false, message: errorMsg };
     }
   }, []);
+
+  const googleLogin = useCallback((credential: string) => socialLogin('/api/oauth/google', { credential }, 'Google'), [socialLogin]);
+  const githubLogin = useCallback((code: string, state: string) => socialLogin('/api/oauth/github', { code, state }, 'GitHub'), [socialLogin]);
 
   // Forgot Password
   const forgotPassword = useCallback(async (email: string): Promise<AuthResponse> => {
@@ -215,6 +214,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     signup,
     logout,
     googleLogin,
+    githubLogin,
     forgotPassword,
     resetPassword,
     refreshUser,
