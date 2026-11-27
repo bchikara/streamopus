@@ -267,6 +267,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/sound-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/transcribe-long.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/llm/__checks__/llm-client.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/repurpose/__checks__/repurpose.check.ts']],
+  ['frontend', 'node', [...STRIP, 'components/tape/library/repurpose/__checks__/repurpose-text.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/aiProviders/__checks__/ai-provider-config.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/aiProviders/__checks__/ai-transcribers.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/aiProviders/__checks__/ai-translate-tts.check.ts']],

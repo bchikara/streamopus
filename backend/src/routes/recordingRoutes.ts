@@ -9,6 +9,7 @@ import {
 import { completeTake, getTakeStatus } from '../controllers/takeController';
 import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
 import { generateRecordingMetadata, getRecordingMetadata, patchRecordingMetadata } from '../controllers/metadataController';
+import { generateRepurpose, getRepurpose, patchRepurpose, pushRepurposeNotes, restoreRepurpose } from '../controllers/repurposeController';
 import { correctTranscriptWords, updateTranscriptSpeakers } from '../controllers/transcriptCorrectionController';
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
@@ -59,6 +60,21 @@ router.patch('/:id/metadata', protect, editorLimiter, patchRecordingMetadata);
 
 // POST /api/recordings/:id/metadata/generate — write the copy from the transcript (503 when no AI key is set)
 router.post('/:id/metadata/generate', protect, heavyWorkLimiter, generateRecordingMetadata);
+
+// GET /api/recordings/:id/repurpose — show notes, blog, newsletter, X thread and LinkedIn drafts, whether AI writing is on, and this take's podcast episodes
+router.get('/:id/repurpose', protect, getRepurpose);
+
+// POST /api/recordings/:id/repurpose/show-notes/episode — copy the show notes into a podcast episode made from this take
+router.post('/:id/repurpose/show-notes/episode', protect, editorLimiter, pushRepurposeNotes);
+
+// POST /api/recordings/:id/repurpose/:kind/generate — write a draft {mode: 'ai' (503 without a key) | 'starter' (no AI), replace?}
+router.post('/:id/repurpose/:kind/generate', protect, heavyWorkLimiter, generateRepurpose);
+
+// POST /api/recordings/:id/repurpose/:kind/restore — put an earlier version back {version}
+router.post('/:id/repurpose/:kind/restore', protect, editorLimiter, restoreRepurpose);
+
+// PATCH /api/recordings/:id/repurpose/:kind — the owner's text {body}
+router.patch('/:id/repurpose/:kind', protect, editorLimiter, patchRepurpose);
 
 // POST /api/recordings/:id/transcript/translations — translate the transcript on the server and keep it
 router.post('/:id/transcript/translations', protect, heavyWorkLimiter, translateRecordingTranscript);

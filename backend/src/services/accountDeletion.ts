@@ -32,6 +32,7 @@ import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
+import { RepurposeDraft } from '../models/RepurposeDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
 import { BillingEvent } from '../models/BillingEvent';
@@ -120,7 +121,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     Session.deleteMany(mine), Meeting.deleteMany(mine), deleteWebinarsOf(mine),
     Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
-    ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
+    ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine),
     Usage.deleteMany(mine), StreamRun.deleteMany(mine), BillingEvent.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),

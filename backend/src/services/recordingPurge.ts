@@ -12,6 +12,7 @@ import Session from '../models/Session';
 import Marker from '../models/Marker';
 import { ChapterSet } from '../models/Chapter';
 import { MetadataDraft } from '../models/MetadataDraft';
+import { RepurposeDraft } from '../models/RepurposeDraft';
 import { TrackPeaks } from '../models/TrackPeaks';
 import { TrackShots } from '../models/TrackShots';
 import { TakeAvSignals } from '../models/TakeAvSignals';
@@ -112,6 +113,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Clip.deleteMany({ recordingId }),
     ChapterSet.deleteMany({ recordingId }),
     MetadataDraft.deleteMany({ recordingId }),
+    RepurposeDraft.deleteMany({ recordingId }),
     // The video editor's edits of this take and its detailed waveforms.
     Edit.deleteMany({ recordingId }),
     deleteVersions({ recordingId }),
