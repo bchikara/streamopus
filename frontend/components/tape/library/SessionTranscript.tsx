@@ -35,14 +35,14 @@ import { NotSetUp } from '../states/NotSetUp';
 
 interface Translation { language: string; text: string }
 /** `automatic`/`note`: an added file's automatic transcript, and why it did not start (plan or AI minutes) when it did not. */
-interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null; automatic?: string; note?: string; progress?: number; /** False when translation is not set up on this server. */ canTranslate?: boolean }
+interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null; automatic?: string; note?: string; progress?: number; /** False when translation is not set up on this server. */ canTranslate?: boolean; /** False when transcription is not set up on this server. */ canTranscribe?: boolean }
 
 function useTranscript(takeId: string) {
   const q = useApiData<Data>(`transcript:${takeId}`, async () => {
     const r = await api.get(`/api/recordings/${takeId}/transcript`);
     if (!r.success) throw failureOf(r);
     const b = r as { success?: boolean } & Partial<Data>;
-    return { status: b.status ?? 'none', transcript: b.transcript ?? null, automatic: b.automatic, note: b.note, progress: b.progress, canTranslate: b.canTranslate };
+    return { status: b.status ?? 'none', transcript: b.transcript ?? null, automatic: b.automatic, note: b.note, progress: b.progress, canTranslate: b.canTranslate, canTranscribe: b.canTranscribe };
   });
   const data = q.data ?? null;
   const load = q.retry;
@@ -64,13 +64,22 @@ function mark(text: string, q: string) {
   return parts.map((p, i) => (i % 2 ? <mark key={i} className="rounded bg-[#C7F000] px-0.5 text-black">{p}</mark> : p));
 }
 
-function Start({ takeId, status, note, onStarted }: { takeId: string; status: string; note?: string; onStarted: () => void }) {
-  const [state, setState] = useState<{ busy: boolean; error?: string }>({ busy: false });
+/** `ready` false: no speech-to-text provider on this server, so one calm grey line instead of the button (as AI writing does without a key). */
+function Start({ takeId, status, note, ready, onStarted }: { takeId: string; status: string; note?: string; ready: boolean; onStarted: () => void }) {
+  const [state, setState] = useState<{ busy: boolean; error?: string; off?: boolean }>({ busy: false });
   const start = async () => {
     setState({ busy: true });
-    const r = (await api.post(`/api/recordings/${takeId}/transcript`)) as { success?: boolean; message?: string };
-    if (r.success) onStarted(); else setState({ busy: false, error: r.message || 'Could not start the transcript.' });
+    const r = (await api.post(`/api/recordings/${takeId}/transcript`)) as { success?: boolean; code?: string; message?: string };
+    if (r.success) onStarted(); else if (r.code === UNAVAILABLE) setState({ busy: false, off: true }); else setState({ busy: false, error: r.message || 'Could not start the transcript.' });
   };
+  if (!ready || state.off) {
+    return (
+      <div className="rounded-[20px] bg-[#F6F7F8] p-6">
+        <p className="text-[17px] font-medium">No transcript for this take yet.</p>
+        <NotSetUp testId="transcribe-unavailable" className="mt-1 text-[15px] text-[#4A4E55]" what="Transcription" fallback="Your recording is safe; the transcript can be made once it is." />
+      </div>
+    );
+  }
   return (
     <div className="rounded-[20px] bg-[#F6F7F8] p-6">
       <p className="text-[17px] font-medium">{status === 'error' ? 'The transcript didn’t finish.' : 'No transcript for this take yet.'}</p>
@@ -158,7 +167,7 @@ export function SessionTranscript({ take, people, showId }: { take: SessionTake;
             <p className="mt-1 text-[15px] text-[#4A4E55]">It takes about half as long as the recording. You can leave this page; it will be here when you come back.</p>
           </div>
         )}
-        {data && !t && ['none', 'pending', 'error'].includes(data.status) && <Start takeId={take.id} status={data.status} note={data.automatic === 'refused' || data.automatic === 'failed' ? data.note : undefined} onStarted={() => void load()} />}
+        {data && !t && ['none', 'pending', 'error'].includes(data.status) && <Start takeId={take.id} status={data.status} ready={data.canTranscribe !== false} note={data.automatic === 'refused' || data.automatic === 'failed' ? data.note : undefined} onStarted={() => void load()} />}
 
         {t && (
           <>

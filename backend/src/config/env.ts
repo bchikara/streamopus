@@ -111,6 +111,28 @@ interface Env {
   TRANSLATION_SERVICE_URL: string;
   TRANSLATION_HEALTH_URL: string;
   TTS_SERVICE_URL: string;
+  /**
+   * AI providers (services/aiProviders/, docs/AI_PROVIDERS.md). Which one runs
+   * each feature; a missing key keeps that feature in its "not set up" state.
+   * In production `local-dev` translation and TTS are refused (licences).
+   */
+  TRANSCRIBE_PROVIDER: string;
+  TRANSLATE_PROVIDER: string;
+  TTS_PROVIDER: string;
+  DEEPGRAM_API_KEY: string;
+  DEEPGRAM_MODEL: string;
+  ASSEMBLYAI_API_KEY: string;
+  ASSEMBLYAI_SPEECH_MODEL: string;
+  OPENAI_API_KEY: string;
+  OPENAI_TRANSCRIBE_MODEL: string;
+  DEEPL_API_KEY: string;
+  GOOGLE_CLOUD_API_KEY: string;
+  ELEVENLABS_API_KEY: string;
+  ELEVENLABS_MODEL: string;
+  AZURE_SPEECH_KEY: string;
+  AZURE_SPEECH_REGION: string;
+  TTS_VOICE_FEMALE: string;
+  TTS_VOICE_MALE: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
 
@@ -238,6 +260,23 @@ export const env: Env = {
   TRANSLATION_SERVICE_URL: optional('TRANSLATION_SERVICE_URL', 'http://localhost:5003'),
   TRANSLATION_HEALTH_URL: optional('TRANSLATION_HEALTH_URL', 'http://localhost:5003/health'),
   TTS_SERVICE_URL: optional('TTS_SERVICE_URL', 'http://localhost:5001'),
+  TRANSCRIBE_PROVIDER: optional('TRANSCRIBE_PROVIDER', 'local'),
+  TRANSLATE_PROVIDER: optional('TRANSLATE_PROVIDER', 'local-dev'),
+  TTS_PROVIDER: optional('TTS_PROVIDER', 'local-dev'),
+  DEEPGRAM_API_KEY: optional('DEEPGRAM_API_KEY', ''),
+  DEEPGRAM_MODEL: optional('DEEPGRAM_MODEL', 'nova-3'),
+  ASSEMBLYAI_API_KEY: optional('ASSEMBLYAI_API_KEY', ''),
+  ASSEMBLYAI_SPEECH_MODEL: optional('ASSEMBLYAI_SPEECH_MODEL', ''),
+  OPENAI_API_KEY: optional('OPENAI_API_KEY', ''),
+  OPENAI_TRANSCRIBE_MODEL: optional('OPENAI_TRANSCRIBE_MODEL', 'whisper-1'),
+  DEEPL_API_KEY: optional('DEEPL_API_KEY', ''),
+  GOOGLE_CLOUD_API_KEY: optional('GOOGLE_CLOUD_API_KEY', ''),
+  ELEVENLABS_API_KEY: optional('ELEVENLABS_API_KEY', ''),
+  ELEVENLABS_MODEL: optional('ELEVENLABS_MODEL', 'eleven_multilingual_v2'),
+  AZURE_SPEECH_KEY: optional('AZURE_SPEECH_KEY', ''),
+  AZURE_SPEECH_REGION: optional('AZURE_SPEECH_REGION', ''),
+  TTS_VOICE_FEMALE: optional('TTS_VOICE_FEMALE', ''),
+  TTS_VOICE_MALE: optional('TTS_VOICE_MALE', ''),
   ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
 
   ADMIN_USER_ID: optional('ADMIN_USER_ID', ''),

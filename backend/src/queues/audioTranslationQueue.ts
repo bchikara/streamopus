@@ -146,6 +146,7 @@ audioTranslationQueue.process(async (job) => {
       voiceId,
       projectId: String(recording!.projectId),
       speed: 1.0,
+      language: targetLanguage,
     });
 
     if (!audioResult.success || !audioResult.audioUrl) {

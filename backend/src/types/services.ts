@@ -156,6 +156,8 @@ export interface GenerateVoiceInput {
   projectId: string;
   speed?: number;
   format?: 'mp3' | 'opus' | 'aac' | 'flac';
+  /** Language of the text (ISO 639-1); hosted voices pick their accent from it. */
+  language?: string;
 }
 
 export interface GenerateVoiceResult {

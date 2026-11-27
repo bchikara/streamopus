@@ -32,7 +32,7 @@ export const generateTranscript = async (req: Request, res: Response): Promise<v
     // AI time is the take's real length, charged to the show's maker. Same path as the automatic start.
     const started = await startTranscription(recording, String(project.userId));
     if (!started.ok) {
-      res.status(started.status).json({ success: false, message: started.message, ...(started.limit ? { limit: started.limit } : {}) });
+      res.status(started.status).json({ success: false, message: started.message, ...(started.limit ? { limit: started.limit } : {}), ...(started.code ? { code: started.code } : {}) });
       return;
     }
 

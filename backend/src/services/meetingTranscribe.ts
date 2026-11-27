@@ -1,12 +1,11 @@
-import axios from 'axios';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { env } from '../config/env';
+import { transcriber } from './aiProviders';
 
 /**
- * One short chunk of a person's mic through the local Whisper service
- * (transcription-service/app.py POST /transcribe, which reads a file path).
+ * One short chunk of a person's mic through the configured speech-to-text
+ * provider (services/aiProviders/; locally the Whisper service, which reads a file path).
  * The audio exists only for the length of this call: written to a private
  * temp folder, transcribed, and deleted in `finally`, whatever happened.
  * Nothing about it is logged except its size.
@@ -55,10 +54,8 @@ export async function transcribeChunk(audio: Buffer, mime: string, language?: st
   try {
     const file = path.join(dir, `chunk${extensionFor(mime)}`);
     await fs.writeFile(file, audio, { mode: 0o600 });
-    const res = await axios.post(`${env.TRANSCRIPTION_API_URL}/transcribe`, { audio_path: file, language: language ?? null }, { timeout: 30_000 });
-    const body = res.data as { success?: boolean };
-    if (!body?.success) throw new TranscriberDown('transcription failed');
-    return asWords(res.data);
+    const t = await transcriber().transcribe({ file, language, timeoutMs: 30_000 });
+    return asWords({ transcript: t });
   } catch (error) {
     if (error instanceof TranscriberBusy || error instanceof TranscriberDown) throw error;
     throw new TranscriberDown((error as Error).message);

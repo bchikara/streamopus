@@ -6,6 +6,7 @@ import { addTranscriptionJob } from '../queues/transcriptionQueue';
 import { downloadFromR2 } from './r2Service';
 import { sourceDuration } from './editSource';
 import { refuseAi } from './usage';
+import { configured } from './aiProviders';
 
 /**
  * Starts a take's transcript: the Library's button (POST /api/recordings/:id/transcript)
@@ -13,7 +14,9 @@ import { refuseAi } from './usage';
  * so the same AI-minute rule and the same choice of sound apply to both.
  */
 
-export type StartResult = { ok: true } | { ok: false; status: number; message: string; limit?: 'ai' };
+export type StartResult = { ok: true } | { ok: false; status: number; message: string; limit?: 'ai'; code?: 'ai-unavailable' };
+
+export const TRANSCRIPTION_OFF = 'Transcription is not set up on this server yet.';
 
 type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string; format?: string };
 
@@ -49,6 +52,8 @@ async function partsFor(byPerson: Map<string, SoundTrack>, recording: IRecording
 
 /** `ownerId`: the show's owner, who is charged the AI time (the take's real length). */
 export async function startTranscription(recording: IRecording, ownerId: string): Promise<StartResult> {
+  // No provider (no key, or one refused in production): the calm "not set up" state, before any AI time is counted.
+  if (!configured('transcribe')) return { ok: false, status: 503, message: TRANSCRIPTION_OFF, code: 'ai-unavailable' };
   const seconds = await sourceDuration({ _id: recording._id as mongoose.Types.ObjectId, projectId: recording.projectId, name: recording.name, duration: recording.duration });
   const refused = await refuseAi(ownerId, seconds);
   if (refused) return { ok: false, status: 402, message: refused, limit: 'ai' };

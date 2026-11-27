@@ -197,6 +197,8 @@ export async function generateAIVoice(
       voiceId: voiceOption.voiceId,
       projectId,
       speed,
+      gender: voiceOption.gender,
+      language: input.language,
     });
 
     if (result.success) {

@@ -1,10 +1,10 @@
-import axios from 'axios';
 import mongoose from 'mongoose';
 import { Redis } from 'ioredis';
 import { env } from '../config/env';
 import { storageReachable } from './r2Service';
 import { livekitConfig } from './livekitServer';
 import { lastBackupCheckOk } from './backup';
+import { providerStatus, type ProviderInfo } from './aiProviders';
 
 /**
  * What the app depends on, checked in parallel with short time limits.
@@ -35,22 +35,26 @@ async function livekitOk(): Promise<boolean> {
   return true;
 }
 
-const httpOk = async (url: string) => (await axios.get(url, { timeout: 2000 })).status < 500;
+/** One health line per AI feature: which provider, ready or why not (never a key). */
+export type ProviderLine = Pick<ProviderInfo, 'id' | 'label' | 'hosted' | 'ready' | 'reason' | 'note'>;
 
-export async function healthReport(): Promise<{ ok: boolean; core: Record<string, State>; services: Record<string, State> }> {
+export async function healthReport(): Promise<{ ok: boolean; core: Record<string, State>; services: Record<string, State>; providers: Record<string, ProviderLine> }> {
   const run = async (fn: () => Promise<boolean>): Promise<State> => {
     try { return (await within(fn(), 2500)) ? 'ok' : 'error'; } catch { return 'error'; }
   };
-  const [mongodb, redis, storage, livekit, transcription, translation, tts] = await Promise.all([
+  const [mongodb, redis, storage, livekit, ai] = await Promise.all([
     run(async () => mongoose.connection.readyState === 1),
     run(redisOk),
     run(storageReachable),
     run(livekitOk),
-    run(() => httpOk(`${env.TRANSCRIPTION_API_URL.replace(/\/$/, '')}/health`)),
-    run(() => httpOk(env.TRANSLATION_HEALTH_URL)),
-    run(() => httpOk(`${env.TTS_SERVICE_URL.replace(/\/$/, '')}/health`)),
+    within(providerStatus(), 2500).catch((): ProviderInfo[] => []),
   ]);
+  // A feature is 'ok' when its provider is set up (and, for a local service, answering).
+  const state = (kind: ProviderInfo['kind']): State => (ai.find((p) => p.kind === kind)?.ready ? 'ok' : 'error');
+  const [transcription, translation, tts] = [state('transcribe'), state('translate'), state('tts')];
+  const providers: Record<string, ProviderLine> = {};
+  for (const p of ai) providers[p.kind] = { id: p.id, label: p.label, hosted: p.hosted, ready: p.ready, reason: p.reason, note: p.note };
   const core = { mongodb, redis, storage };
   const backups: Record<string, State> = env.BACKUP_ENABLED ? { backups: await run(backupsOk) } : {};
-  return { ok: Object.values(core).every((v) => v === 'ok'), core, services: { livekit, transcription, translation, tts, ...backups } };
+  return { ok: Object.values(core).every((v) => v === 'ok'), core, services: { livekit, transcription, translation, tts, ...backups }, providers };
 }
