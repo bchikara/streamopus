@@ -20,7 +20,7 @@ export function LegalPage({ title, summary, sections }: { title: string; summary
           <h1 className="font-tape-display text-[clamp(2.4rem,5vw,4.2rem)] font-medium leading-[1] tracking-[-0.03em]">{title}</h1>
           <p className="mt-4 text-[15px] text-[#6B6F76]">Last updated {LEGAL_UPDATED}</p>
           <p className="mt-6 rounded-[14px] border border-[#E3E5E8] bg-[#F6F7F8] px-4 py-3 text-[15px] leading-relaxed text-[#4A4E55]">
-            Draft, pending legal review. This page describes how Cue works today in plain language; the final version may change before launch.
+            <strong className="text-black">DRAFT, pending legal review.</strong> This page describes how Cue works today in plain language. It has not been checked by a lawyer and the final version may change before launch.
           </p>
           <div className="mt-8 rounded-[18px] bg-[#C7F000] p-6 text-[17px] leading-relaxed">
             <p className="font-semibold">The short version</p>
