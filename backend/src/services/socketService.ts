@@ -9,6 +9,7 @@ import { initializeStudioSignaling } from '../socket/studioSignaling';
 import { setSocketRef } from './socketRef';
 import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/overlaySocket';
 import { isAllowedOrigin } from '../middleware/origin';
+import { guardPayloads } from '../socket/payloadGuard';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -62,6 +63,8 @@ export function initializeSocket(httpServer: HTTPServer): Server {
 
   io.on('connection', (socket: Socket) => {
     if (joinOverlaySocket(socket)) return;
+    // Every event's payload is checked before any handler sees it (socket/eventRules.ts).
+    guardPayloads(socket);
     logger.debug('Socket connected', { socketId: socket.id, userId: (socket as AuthedSocket).userId });
 
     socket.on('disconnect', () => {

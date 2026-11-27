@@ -7,6 +7,7 @@ import { deleteProjectWithContents } from '../services/recordingPurge';
 import { logger } from '../utils/logger';
 import { recordActivity, workspaceIdOfDoc } from '../services/activity';
 import { projectAccess, workspaceScope } from '../services/workspaceAccess';
+import { posterPaths } from '../services/posterUrl';
 
 export const deleteProject = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -90,7 +91,7 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
     const projects = await Project.find(filter).sort({ lastViewedAt: -1, updatedAt: -1 })
       .select('name thumbnail lastViewedAt').lean<Array<{ _id: mongoose.Types.ObjectId; name: string; thumbnail?: string; lastViewedAt?: Date }>>();
     const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) }, still: { $exists: false } }).sort({ createdAt: -1 })
-      .select('projectId name duration status thumbnail createdAt tracks').lean<Array<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; duration?: number; status?: string; thumbnail?: string; createdAt: Date; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
+      .select('projectId name duration status thumbnail posterKey createdAt tracks').lean<Array<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; createdAt: Date; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
     const tracks = await Track.find({ recordingId: { $in: recs.map((r) => r._id) } }).select('recordingId type status')
       .lean<Array<{ _id: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; type: string; status: string }>>();
     const tracksOf = new Map<string, Array<{ id: string; type: string; status: string }>>();
@@ -99,12 +100,13 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
       if (!tracksOf.has(k)) tracksOf.set(k, []);
       tracksOf.get(k)!.push({ id: String(t._id), type: t.type, status: t.status });
     }
+    const posters = await posterPaths(recs);
     const shows = projects.map((p) => {
       const mine = recs.filter((r) => String(r.projectId) === String(p._id));
       return {
         id: String(p._id), name: p.name, thumbnail: p.thumbnail ?? null, lastViewedAt: p.lastViewedAt ?? null, recordingCount: mine.length,
         recordings: mine.map((r) => ({
-          id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: r.thumbnail ?? null, createdAt: r.createdAt,
+          id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: r.thumbnail ? true : null, poster: posters.get(String(r._id)) ?? null, createdAt: r.createdAt,
           // Older uploads keep their tracks on the recording itself.
           tracks: tracksOf.get(String(r._id)) ?? (r.tracks ?? []).map((t, i) => ({ id: t.id ?? String(i), type: t.type ?? 'video', status: t.status ?? 'ready' })),
         })),

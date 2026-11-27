@@ -40,7 +40,7 @@ export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSo
 
 /** One take or added file of the show, as the media bin lists it. `own`: the take this edit was made from. */
 export interface BinItem {
-  id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; audioOnly: boolean; own: boolean;
+  id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; poster?: string | null; audioOnly: boolean; own: boolean;
   /** A file someone added (not a studio take): it can be renamed and removed from the bin. */ upload?: boolean;
   state: 'preparing' | 'editable' | 'error'; progress?: number; error?: string;
   /** A picture: its size. */ still?: { width: number; height: number };

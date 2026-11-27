@@ -559,8 +559,8 @@ class StreamService {
    * public). Returns false if the recording has no thumbnail so the caller can
    * 404 and the frontend falls back to a generated cover.
    */
-  async streamThumbnail(recordingId: string, res: Response): Promise<boolean> {
-    const recording = await Recording.findById(recordingId).select('thumbnail').lean();
+  async streamThumbnail(where: { _id: string } | { posterKey: string }, res: Response, cache = 'public, max-age=86400'): Promise<boolean> {
+    const recording = await Recording.findOne(where).select('thumbnail').lean();
     const key = (recording as { thumbnail?: string } | null)?.thumbnail;
     if (!key) return false;
 
@@ -570,7 +570,7 @@ class StreamService {
       const stream = await this.createR2ReadStream(key);
       res.status(200);
       res.setHeader('Content-Type', 'image/jpeg');
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Cache-Control', cache);
       sendStream(stream, res);
       return true;
     }

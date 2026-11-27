@@ -4,6 +4,7 @@ import { CUSTOM_NAME, CUSTOM_PREFIX, fileUrl, isThumbKind, loadTarget, type Thum
 import { apply, brandLook, candidates, designFrom, finished, frameJpeg, frameTime, preview, titleIdeas } from '../services/thumbnails';
 import { THUMB_ASPECTS, THUMB_FONTS, THUMB_LAYOUTS, THUMB_SIZE } from '../utils/thumbDesign';
 import { YOUTUBE_MAX_BYTES } from '../services/thumbnails/render';
+import { posterOf } from '../services/posterUrl';
 import type { WorkspaceAction } from '../utils/workspaceRoles';
 import { logger } from '../utils/logger';
 
@@ -39,7 +40,7 @@ export const getThumbnailInfo = async (req: Request, res: Response): Promise<voi
     res.json({
       success: true, kind: t.kind, id: t.id, name: t.name, aspect: t.aspect,
       source: t.source ? { startSec: t.source.startSec, endSec: t.source.endSec } : null,
-      current: fileUrl(t.current) ?? (t.kind === 'take' && t.current ? `/api/stream/thumbnail/${t.id}` : null),
+      current: fileUrl(t.current) ?? (t.kind === 'take' ? await posterOf({ _id: t.id, thumbnail: t.current }) : null),
       brand, ai, episode: t.kind === 'episode' ? { embeds: t.audio ? t.audio.format !== 'other' : false } : null,
       options: { aspects: THUMB_ASPECTS, layouts: THUMB_LAYOUTS, fonts: THUMB_FONTS, sizes: THUMB_SIZE, maxBytes: YOUTUBE_MAX_BYTES },
     });

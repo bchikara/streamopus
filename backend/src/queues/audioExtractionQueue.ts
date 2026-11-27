@@ -1,4 +1,5 @@
 import Queue from 'bull';
+import { POSTER_RESET } from '../services/posterUrl';
 import path from 'path';
 
 import { AudioExtractionService } from '../services/audioExtractionService';
@@ -49,7 +50,7 @@ async function generateAndStoreThumbnail(recordingId: string, localVideoPath: st
     const jpgPath = await AudioExtractionService.generatePosterFrame(localVideoPath);
     if (!jpgPath) return;
     const { key } = await R2FileManager.uploadToR2(jpgPath, 'image');
-    await Recording.findByIdAndUpdate(recordingId, { thumbnail: key });
+    await Recording.findByIdAndUpdate(recordingId, { $set: { thumbnail: key }, $unset: POSTER_RESET });
     try { const fs = await import('fs'); fs.unlinkSync(jpgPath); } catch { /* temp cleanup */ }
     logger.info('Thumbnail generated', { recordingId, key });
   } catch (err) {

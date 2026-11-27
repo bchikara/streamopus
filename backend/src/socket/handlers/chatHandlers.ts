@@ -7,6 +7,7 @@ import { fetchLinkPreview, extractUrls } from '../../services/linkPreviewService
 import { roleIn, socketUserId } from './access';
 import { guestCanIn } from '../../services/guestPermissions';
 import { chatTimestamp, safeHttpUrl } from '../../utils/chatPayload';
+import { allowOrSlowDown } from '../../services/socketRateLimit';
 
 const MAX_MESSAGE = 4000;
 
@@ -31,8 +32,10 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
       // The host can turn chat off for guests; they still read it.
       if (role === 'guest' && !(await guestCanIn(data.sessionId)).chat) { socket.emit('chat-refused', { sessionId: data.sessionId }); return; }
       if (typeof data.message !== 'string' || !data.message.trim() || data.message.length > MAX_MESSAGE) return;
-      const participant = await SessionStateService.getParticipantBySocket(socket.id);
       const userId = socketUserId(socket) as string;
+      // Per person and session, shared by every tab and server (services/socketRateLimit.ts).
+      if (!(await allowOrSlowDown(socket, 'chat', data.sessionId, userId))) return;
+      const participant = await SessionStateService.getParticipantBySocket(socket.id);
       const userName = participant && String(participant.userId) === userId ? participant.name : (typeof data.userName === 'string' ? data.userName.slice(0, 80) : 'Guest');
       const type = (['text', 'emoji', 'sticker', 'link'] as const).includes(data.type) ? data.type : 'text';
 

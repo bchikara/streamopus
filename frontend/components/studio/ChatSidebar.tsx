@@ -61,7 +61,7 @@ export default function ChatSidebar({
   const messages = sessionMessages[sessionId] || [];
 
   const [inputValue, setInputValue] = useState('');
-  const { refused, noteSent } = useChatRefusal(socket, sessionId, setInputValue);
+  const { refused, slow, noteSent } = useChatRefusal(socket, sessionId, setInputValue);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
   const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
@@ -720,7 +720,8 @@ export default function ChatSidebar({
         >
           {!canSend && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-center text-[14px] text-black">{refused ? 'Your last message was not sent: the host' : 'The host'} has turned off chat for guests. You can still read it.</p>}
           {canSend && cueOffer?.(inputValue, () => setInputValue(''))}
-          {canSend && refused && <p role="status" className="mb-2 px-1 text-[13px] text-[#4A4E55]">Your last message was not sent. It is back in the box to try again.</p>}
+          {canSend && slow && <p role="status" className="mb-2 px-1 text-[13px] text-[#4A4E55]">{slow}</p>}
+          {canSend && !slow && refused && <p role="status" className="mb-2 px-1 text-[13px] text-[#4A4E55]">Your last message was not sent. It is back in the box to try again.</p>}
           {canSend && !inputValue && quick.length > 0 && (
             <div className="-mx-1 mb-2 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Quick messages">
               {quick.map((q) => (
@@ -741,6 +742,7 @@ export default function ChatSidebar({
                 onChange={handleInputChange}
                 onKeyPress={handleKeyPress}
                 placeholder="Message the studio"
+                maxLength={4000}
                 aria-label="Message the studio"
                 className="flex-1 bg-transparent text-black outline-none placeholder:text-[#4A4E55]"
                 style={{ fontSize: '16px' }}

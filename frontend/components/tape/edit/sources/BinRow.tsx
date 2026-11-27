@@ -35,9 +35,9 @@ function Thumb({ item }: { item: BinItem }) {
   const Icon = item.still ? ImageIcon : item.audioOnly ? AudioLines : Film;
   return (
     <span className="relative grid h-[40px] w-[64px] shrink-0 place-items-center overflow-hidden rounded-[8px] bg-[#2B2E33] text-white/80">
-      {item.thumbnail && !broken
+      {item.poster && !broken
         // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={`${API_BASE_URL}/api/stream/thumbnail/${item.id}`} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />
+        ? <img src={`${API_BASE_URL}${item.poster}`} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />
         : <Icon size={16} aria-hidden />}
     </span>
   );

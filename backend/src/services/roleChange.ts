@@ -15,6 +15,8 @@ import { guestSources } from './guestPermissions';
 import { broadcastStage, endTalksOf, guestCanOf } from './stageState';
 import { clearTalkbacksOf, emitTalkback } from './talkback';
 import { producerJoined, producerLeft } from './hostPresence';
+import { presenterRoom } from './presenterFeed';
+import { emitPrompter, prompterRoom, readPrompterState } from './prompterStore';
 
 /**
  * The host changing a person's seat (utils/roleChange.ts for the rules). The
@@ -70,15 +72,36 @@ async function applyToRoom(session: ISession, userId: string, role: CrewRole): P
   }
 }
 
-/** Their open studio sockets: role cache dropped, control room joined (producer) or left (guest). */
-async function moveSockets(io: Server, sessionId: string, userId: string, role: CrewRole): Promise<void> {
+/**
+ * Every open socket of that person in this session, found through the studio,
+ * presenter and personal rooms (a studio tab need not have joined its
+ * personal room). Works across the Redis adapter.
+ */
+async function socketsOf(io: Server, sessionId: string, userId: string) {
+  const rooms = [`studio:${sessionId}`, presenterRoom(sessionId), `user:${userId}`];
+  const sockets = await io.in(rooms).fetchSockets();
+  return sockets.filter((s) => String((s.data as { userId?: string } | undefined)?.userId ?? '') === userId);
+}
+
+/**
+ * Room membership follows the new seat at once, not at the next reconnect
+ * (security review M2): a producer joins the control room and leaves the
+ * guests' prompter room; a guest leaves the control room and any presenter
+ * tab drops to the guest's projection. The prompter then places the guest in
+ * its 'view' room if the script is shared with them.
+ */
+export async function moveSockets(io: Server, sessionId: string, userId: string, role: CrewRole): Promise<number> {
   const control = `studio:${sessionId}:control`;
-  const sockets = await io.in(`user:${userId}`).fetchSockets();
+  const sockets = await socketsOf(io, sessionId, userId);
   for (const s of sockets) {
-    (s.data as { roles?: Map<string, unknown> } | undefined)?.roles?.delete(sessionId);
+    const data = s.data as { roles?: Map<string, unknown>; presenterOf?: Record<string, string> } | undefined;
+    data?.roles?.delete(sessionId);
+    if (data?.presenterOf?.[sessionId]) data.presenterOf[sessionId] = role;
     if (!s.rooms.has(`studio:${sessionId}`)) continue;
-    if (role === 'producer') s.join(control); else s.leave(control);
+    if (role === 'producer') { s.join(control); s.leave(prompterRoom(sessionId)); } else s.leave(control);
   }
+  if (role === 'guest') await emitPrompter(io, sessionId, await readPrompterState(sessionId));
+  return sockets.length;
 }
 
 async function tellEveryone(io: Server, session: ISession, userId: string, role: CrewRole): Promise<void> {

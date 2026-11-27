@@ -1,7 +1,8 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
-import { hostsSession, roleIn } from './access';
+import { hostsSession, roleIn, socketUserId } from './access';
+import { allowOrSlowDown } from '../../services/socketRateLimit';
 import { setHand } from '../../services/attendeeState';
 import { broadcastStage } from '../../services/stageState';
 import { MAX_EXTRA_SOURCES, extraSource, isReaction } from '../../utils/mediaStatePayload';
@@ -71,6 +72,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
       if (!isReaction(emoji)) return;
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant || !(await roleIn(socket, sessionId))) return;
+      if (!(await allowOrSlowDown(socket, 'reaction', sessionId, socketUserId(socket)))) return;
       io.to(`studio:${sessionId}`).emit('participant-reaction', {
         socketId: socket.id,
         participantId: String(participant._id),

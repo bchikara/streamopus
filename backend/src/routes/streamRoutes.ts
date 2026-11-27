@@ -22,8 +22,11 @@ router.get('/track/:trackId/metadata', protect, streamController.getTrackMetadat
 // Stream recording's video file with range support (requires auth)
 router.get('/recording/:recordingId/video', protect, streamController.streamRecordingVideo.bind(streamController));
 
-// Recording poster-frame thumbnail (no auth: loaded via <img src> which can't
-// send an Authorization header; recordingId is an opaque ObjectId).
-router.get('/thumbnail/:recordingId', publicFileLimiter, streamController.streamThumbnail.bind(streamController));
+// Poster frame by its random public name (no auth: loaded via <img src>, which
+// sends no Authorization header). Listings that checked access hand out the
+// path (services/posterUrl.ts). The older address by recording id needs a
+// sign-in and view access to the show (security review L6).
+router.get('/poster/:key', publicFileLimiter, streamController.streamPoster.bind(streamController));
+router.get('/thumbnail/:recordingId', publicFileLimiter, protect, streamController.streamThumbnail.bind(streamController));
 
 export default router;

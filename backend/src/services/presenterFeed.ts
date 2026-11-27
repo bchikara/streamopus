@@ -25,7 +25,11 @@ export function markPresenterTab(socket: Pick<Socket, 'data' | 'join'>, sessionI
 export function presenterView(state: StageState, data: unknown): StageState {
   const d = (data ?? {}) as PresenterData;
   const role = d.presenterOf?.[state.sessionId];
-  return role === 'host' || role === 'producer' ? state : guestStageView(state, String(d.userId ?? ''));
+  const me = String(d.userId ?? '');
+  // A tab opened as producer gets the guest's projection once the seat changed to guest,
+  // even on a server instance that never saw the change (the stage lists the producers).
+  const crew = role === 'host' || (role === 'producer' && (state.producers ?? []).includes(me));
+  return crew ? state : guestStageView(state, me);
 }
 
 export async function emitPresenterStage(io: Server, state: StageState): Promise<void> {

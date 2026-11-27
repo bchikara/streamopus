@@ -2,6 +2,9 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { streamService } from '../services/streamService';
 import { logger } from '../utils/logger';
+import { Recording } from '../models/Project';
+import { canInProject } from '../services/workspaceAccess';
+import { POSTER_KEY } from '../services/posterUrl';
 
 /**
  * Streaming Controller - Handles HTTP requests for file streaming
@@ -123,16 +126,36 @@ export class StreamController {
   }
 
   /**
-   * Stream a recording's poster-frame thumbnail (JPG) from R2.
+   * A take's poster frame by its random public name (services/posterUrl.ts).
+   * GET /api/stream/poster/:key
+   */
+  async streamPoster(req: Request, res: Response): Promise<void> {
+    try {
+      const key = String(req.params.key ?? '');
+      if (!POSTER_KEY.test(key)) { res.status(404).json({ error: 'No thumbnail' }); return; }
+      const served = await streamService.streamThumbnail({ posterKey: key }, res);
+      if (!served && !res.headersSent) res.status(404).json({ error: 'No thumbnail' });
+    } catch (error) {
+      logger.error('Error in streamPoster', error as Error);
+      if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  /**
+   * The older address by recording id: now only for someone who may view the
+   * show (security review L6); anyone else gets 404, as for a missing frame.
    * GET /api/stream/thumbnail/:recordingId
    */
   async streamThumbnail(req: Request, res: Response): Promise<void> {
     try {
       const { recordingId } = req.params;
+      const userId = req.user?.userId;
+      const none = () => { if (!res.headersSent) res.status(404).json({ error: 'No thumbnail' }); };
       // A malformed id is a missing thumbnail, not a server error (CastError).
-      if (!recordingId || !mongoose.Types.ObjectId.isValid(recordingId)) { res.status(404).json({ error: 'No thumbnail' }); return; }
-      const served = await streamService.streamThumbnail(recordingId, res);
-      if (!served && !res.headersSent) res.status(404).json({ error: 'No thumbnail' });
+      if (!userId || !recordingId || !mongoose.Types.ObjectId.isValid(recordingId)) return none();
+      const rec = await Recording.findById(recordingId).select('projectId').lean<{ projectId?: mongoose.Types.ObjectId }>();
+      if (!rec || !(await canInProject(userId, rec.projectId, 'view'))) return none();
+      if (!(await streamService.streamThumbnail({ _id: recordingId }, res, 'private, max-age=300'))) none();
     } catch (error) {
       logger.error('Error in streamThumbnail', error as Error);
       if (!res.headersSent) res.status(500).json({ error: 'Internal server error' });
