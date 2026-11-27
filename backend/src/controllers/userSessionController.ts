@@ -4,28 +4,30 @@ import { logger } from '../utils/logger';
 import { newOneTimeToken } from '../utils/oneTimeToken';
 import { sendVerificationEmail } from '../services/emailService';
 import { bumpTokenVersion } from '../services/tokenVersion';
+import { findAccountByEmail } from '../services/accountLookup';
+import { RESEND_SENT, VERIFY_TTL_MS } from '../utils/authRules';
 import { refreshSignIn, endSignIn, endAllSignIns, clearSignInCookies } from '../services/signInSession';
 
+/** A new verification link, at most 5 an hour per mailbox; the same answer whether or not the address has an account. */
 export const resendVerification = async (req: Request, res: Response) => {
+  const sent = { success: true, message: RESEND_SENT };
   try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ success: false, message: 'Email is required' });
+    const { email } = req.body as { email?: unknown };
+    if (typeof email !== 'string' || !email) return res.status(400).json({ success: false, message: 'Email is required' });
 
-    const user = await User.findOne({ email: email.toLowerCase() })
-      .select('+emailVerificationToken +emailVerificationExpires');
-
-    // The same answer whether or not the address has an account, so this
-    // cannot be used to find out who is signed up.
-    const sent = { success: true, message: 'If that address has an account waiting to be verified, a new link is on its way.' };
-    if (!user || user.emailVerified) return res.status(200).json(sent);
+    const user = await findAccountByEmail(email, '+emailVerificationToken +emailVerificationExpires');
+    if (!user || user.emailVerified || user.provider !== 'local') return res.status(200).json(sent);
 
     const { token: verificationToken, hash } = newOneTimeToken();
     user.emailVerificationToken = hash;
-    user.emailVerificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    user.emailVerificationExpires = new Date(Date.now() + VERIFY_TTL_MS);
     await user.save();
 
-    await sendVerificationEmail(user.email, user.name, verificationToken);
-
+    try {
+      await sendVerificationEmail(user.email, user.name, verificationToken);
+    } catch (emailError) {
+      logger.error('Failed to resend verification email', emailError as Error);
+    }
     res.status(200).json(sent);
   } catch (error: unknown) {
     logger.error('Resend verification error', error as Error);
@@ -82,7 +84,7 @@ export const refresh = async (req: Request, res: Response) => {
 export const getCurrentUser = async (req: Request, res: Response) => {
   try {
     const userId = req.user!.userId;
-    const user = await User.findById(userId);
+    const user = await User.findById(userId).select('+password +pendingEmail');
 
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
@@ -96,6 +98,9 @@ export const getCurrentUser = async (req: Request, res: Response) => {
           picture: user.picture,
           emailVerified: user.emailVerified,
           provider: user.provider,
+          /** Deleting the account or changing its email asks for this password (else a recent sign-in). */
+          hasPassword: Boolean(user.password),
+          pendingEmail: user.pendingEmail ?? null,
           useCase: user.useCase,
           teamSize: user.teamSize,
           createdAt: user.createdAt,

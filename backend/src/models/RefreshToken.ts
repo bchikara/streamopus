@@ -15,6 +15,10 @@ export interface IRefreshToken extends Document {
   tv: number;
   usedAt?: Date;
   expiresAt: Date;
+  /** When the person last proved who they are (password, Google/GitHub, email link); carried through every rotation. */
+  authAt?: Date;
+  /** "Remember me": cookies outlive the browser and the sign-in lasts 30 idle days; otherwise one browser session and 1 idle day. */
+  persist?: boolean;
   createdAt: Date;
 }
 
@@ -26,6 +30,8 @@ const RefreshTokenSchema = new Schema<IRefreshToken>(
     tv: { type: Number, default: 0 },
     usedAt: { type: Date },
     expiresAt: { type: Date, required: true },
+    authAt: { type: Date },
+    persist: { type: Boolean, default: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

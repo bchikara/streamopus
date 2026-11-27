@@ -21,7 +21,7 @@ let inflight: Promise<boolean> | null = null;
 let ending = false;
 
 /** Pages where being signed out must not send anyone away (guests joining, signing in). */
-const STAY_ON = /^\/(signin|signup|join|forgot-password|reset-password|verify)(\/|$)/;
+const STAY_ON = /^\/(signin|signup|join|forgot-password|reset-password|verify|verify-email|email-change)(\/|$)/;
 
 /** The server said the sign-in is over: clear it here and go to sign in, once. */
 function endSession(): void {

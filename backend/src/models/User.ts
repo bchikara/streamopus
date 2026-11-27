@@ -20,6 +20,10 @@ export interface IUser extends Document {
   emailVerificationExpires?: Date;
   passwordResetToken?: string;
   passwordResetExpires?: Date;
+  /** Email change waiting for the new address to confirm (only the link's SHA-256 is kept). */
+  pendingEmail?: string;
+  emailChangeToken?: string;
+  emailChangeExpires?: Date;
   /** Which notification kinds also arrive by email (models/Notification.ts); in-app always shows them. */
   notificationPrefs?: { email: string[]; emailOff?: string[] };
   useCase?: string;
@@ -118,6 +122,9 @@ const userSchema = new Schema<IUser>(
       type: Date,
       select: false,
     },
+    pendingEmail: { type: String, select: false, lowercase: true, trim: true },
+    emailChangeToken: { type: String, select: false },
+    emailChangeExpires: { type: Date, select: false },
     notificationPrefs: {
       email: { type: [String], default: [] },
       emailOff: { type: [String], default: undefined },
@@ -216,6 +223,7 @@ userSchema.methods.comparePassword = async function (
 userSchema.index({ email: 1 });
 userSchema.index({ emailVerificationToken: 1 });
 userSchema.index({ passwordResetToken: 1 });
+userSchema.index({ emailChangeToken: 1 }, { sparse: true });
 
 const User = mongoose.model<IUser>('User', userSchema);
 

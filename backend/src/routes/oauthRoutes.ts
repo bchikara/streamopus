@@ -4,12 +4,13 @@ import {
   githubAuth,
   getGithubAuthUrl,
 } from '../controllers/oauthController';
+import { signinIpLimiter } from '../middleware/rateLimit';
 
 const router = express.Router();
 
 // OAuth routes
-router.post('/google', googleAuth);
-router.post('/github', githubAuth);
+router.post('/google', signinIpLimiter, googleAuth);
+router.post('/github', signinIpLimiter, githubAuth);
 router.get('/github/url', getGithubAuthUrl);
 
 export default router;

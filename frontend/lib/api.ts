@@ -92,8 +92,8 @@ class ApiClient {
     });
   }
 
-  async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { method: 'DELETE' });
+  async delete<T>(endpoint: string, data?: unknown): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { method: 'DELETE', body: data ? JSON.stringify(data) : undefined });
   }
 }
 
@@ -119,8 +119,13 @@ export const authApi = {
 
   logout: () => api.post('/api/auth/logout'),
 
-  /** Deletes the account and everything in it (server: services/accountDeletion). */
-  deleteAccount: () => api.delete('/api/auth/account'),
+  /** Deletes the account and everything in it (server: services/accountDeletion). Needs the password, or a sign-in in the last 10 minutes. */
+  deleteAccount: (password?: string) => api.delete('/api/auth/account', password ? { password } : undefined),
+
+  /** Starts an email change: a link to the new address, a notice to the old one. */
+  requestEmailChange: (email: string, password?: string) => api.post<{ pendingEmail: string }>('/api/auth/email-change', { email, ...(password ? { password } : {}) }),
+
+  confirmEmailChange: (token: string) => api.post<{ email: string }>('/api/auth/email-change/confirm', { token }),
 
   getCurrentUser: () => api.get('/api/auth/me'),
 };

@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { body, validationResult } from 'express-validator';
+import { canonicalEmail } from '../utils/authRules';
 
 /** Ends the chain with the first validation message; the validator arrays only collect errors. */
 export function rejectInvalid(req: Request, res: Response, next: NextFunction): void {
@@ -56,7 +57,7 @@ export const signupValidation = [
     .withMessage('Email is required')
     .isEmail()
     .withMessage('Please provide a valid email')
-    .normalizeEmail(),
+    .customSanitizer((v: string) => canonicalEmail(v)),
 
   strongPassword('password'),
 
@@ -81,7 +82,7 @@ export const signinValidation = [
     .withMessage('Email is required')
     .isEmail()
     .withMessage('Please provide a valid email')
-    .normalizeEmail(),
+    .customSanitizer((v: string) => canonicalEmail(v)),
 
   body('password')
     .isString()
@@ -100,7 +101,7 @@ export const emailValidation = [
     .withMessage('Email is required')
     .isEmail()
     .withMessage('Please provide a valid email')
-    .normalizeEmail(),
+    .customSanitizer((v: string) => canonicalEmail(v)),
 ];
 
 // Reset password validation

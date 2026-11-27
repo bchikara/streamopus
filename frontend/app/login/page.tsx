@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { safeRedirect } from '@/lib/auth/safeRedirect';
 
 // `/login` is a legacy alias. `/signin` is the canonical auth route; this
 // redirects there, preserving any `redirect` deep-link target.
@@ -10,7 +11,7 @@ export default function LoginRedirect() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    const redirect = searchParams.get('redirect');
+    const redirect = safeRedirect(searchParams.get('redirect'), '');
     const target = redirect ? `/signin?redirect=${encodeURIComponent(redirect)}` : '/signin';
     router.replace(target);
   }, [router, searchParams]);

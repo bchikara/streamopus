@@ -1,5 +1,7 @@
 import express from 'express';
-import { getProfile, updateProfile, deleteAccount, exportData } from '../controllers/userController';
+import { getProfile, updateProfile, exportData } from '../controllers/userController';
+import { deleteAccount } from '../controllers/passwordController';
+import { accountSecurityLimiter } from '../middleware/rateLimit';
 import { protect } from '../middleware/authMiddleware';
 import { avatarUpload, removeAvatar, serveAvatar, uploadAvatar } from '../controllers/avatarController';
 
@@ -31,10 +33,10 @@ router.put('/profile', updateProfile);
 
 /**
  * @route   DELETE /api/user/profile
- * @desc    Delete user account
+ * @desc    Delete user account (same handler as DELETE /api/auth/account: re-authentication, signs out everywhere)
  * @access  Private
  */
-router.delete('/profile', deleteAccount);
+router.delete('/profile', accountSecurityLimiter, deleteAccount);
 
 /** GET /api/user/export: everything this account owns, as a JSON download. */
 router.get('/export', exportData);

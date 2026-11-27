@@ -13,10 +13,14 @@ import { logger } from '../utils/logger';
  * sent only to /api/auth in an HTTP-only cookie. Each refresh replaces it
  * (rotation); if a used one comes back after the grace period it was copied,
  * so every token of that sign-in is cancelled (OWASP, RFC 9700 4.14.2).
- * A sign-in that is not used for 30 days ends.
+ * A sign-in that is not used for 30 days ends; without "Remember me" the
+ * cookies last one browser session and the sign-in ends after 1 idle day.
+ * Every token of a sign-in carries `authAt`, when the person last proved who
+ * they are, so account deletion can ask for a recent sign-in.
  */
 
 const REFRESH_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_ONLY_MS = 24 * 60 * 60 * 1000;
 /** Two tabs refreshing at once both send the same token; the second is not theft. */
 const REUSE_GRACE_MS = 30 * 1000;
 const REFRESH_COOKIE = 'refreshToken';
@@ -25,22 +29,30 @@ const REFRESH_PATH = '/api/auth';
 const sameSite = () => (process.env.NODE_ENV === 'production' ? 'strict' : 'none') as 'strict' | 'none';
 const hashOf = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
-function setAccessCookie(res: Response, accessToken: string): void {
+/** Persistent cookies outlive the browser; session cookies (no maxAge) end when it closes. */
+const lifetime = (persist: boolean) => (persist ? { maxAge: REFRESH_MS } : {});
+
+function setAccessCookie(res: Response, accessToken: string, persist: boolean): void {
   // Lives as long as the sign-in so uploads keep their credentials; the JWT inside expires in 15 minutes.
-  res.cookie('accessToken', accessToken, { httpOnly: true, secure: true, sameSite: sameSite(), maxAge: REFRESH_MS, path: '/' });
+  res.cookie('accessToken', accessToken, { httpOnly: true, secure: true, sameSite: sameSite(), ...lifetime(persist), path: '/' });
 }
 
-async function issueRefresh(res: Response, userId: string, tv: number, family: string): Promise<void> {
+interface Grant { userId: string; tv: number; family: string; authAt: Date; persist: boolean }
+
+async function issueRefresh(res: Response, g: Grant): Promise<void> {
   const token = crypto.randomBytes(32).toString('base64url');
-  await RefreshToken.create({ userId, family, hash: hashOf(token), tv, expiresAt: new Date(Date.now() + REFRESH_MS) });
-  res.cookie(REFRESH_COOKIE, token, { httpOnly: true, secure: true, sameSite: sameSite(), maxAge: REFRESH_MS, path: REFRESH_PATH });
+  const expiresAt = new Date(Date.now() + (g.persist ? REFRESH_MS : SESSION_ONLY_MS));
+  await RefreshToken.create({ userId: g.userId, family: g.family, hash: hashOf(token), tv: g.tv, authAt: g.authAt, persist: g.persist, expiresAt });
+  res.cookie(REFRESH_COOKIE, token, { httpOnly: true, secure: true, sameSite: sameSite(), ...lifetime(g.persist), path: REFRESH_PATH });
 }
 
 /** Signs the user in on this browser: sets both cookies and returns the access token for bearer calls. */
-export async function startSignIn(res: Response, user: IUser): Promise<string> {
-  const accessToken = generateAccessToken(user);
-  setAccessCookie(res, accessToken);
-  await issueRefresh(res, String(user._id), user.tokenVersion ?? 0, crypto.randomUUID());
+export async function startSignIn(res: Response, user: IUser, opts: { remember?: boolean } = {}): Promise<string> {
+  const authAt = new Date();
+  const persist = opts.remember !== false;
+  const accessToken = generateAccessToken(user, authAt);
+  setAccessCookie(res, accessToken, persist);
+  await issueRefresh(res, { userId: String(user._id), tv: user.tokenVersion ?? 0, family: crypto.randomUUID(), authAt, persist });
   return accessToken;
 }
 
@@ -64,9 +76,12 @@ export async function refreshSignIn(req: Request, res: Response): Promise<Refres
     await RefreshToken.deleteMany({ family: doc.family });
     return { ok: false };
   }
-  const accessToken = generateAccessToken(user);
-  setAccessCookie(res, accessToken);
-  await issueRefresh(res, String(user._id), doc.tv, doc.family);
+  // Tokens from before authAt existed count as an old sign-in (createdAt is the rotation, not the sign-in).
+  const authAt = doc.authAt ?? new Date(0);
+  const persist = doc.persist !== false;
+  const accessToken = generateAccessToken(user, authAt);
+  setAccessCookie(res, accessToken, persist);
+  await issueRefresh(res, { userId: String(user._id), tv: doc.tv, family: doc.family, authAt, persist });
   return { ok: true, accessToken };
 }
 
@@ -77,8 +92,8 @@ async function reuseOrMissing(token: string, res: Response): Promise<RefreshResu
     // Another tab just rotated it and the browser already holds the new cookie: hand out an access token only.
     const user = await User.findById(used.userId);
     if (!user || !(await tokenStillValid(String(user._id), used.tv))) return { ok: false };
-    const accessToken = generateAccessToken(user);
-    setAccessCookie(res, accessToken);
+    const accessToken = generateAccessToken(user, used.authAt ?? new Date(0));
+    setAccessCookie(res, accessToken, used.persist !== false);
     return { ok: true, accessToken };
   }
   logger.warn('Refresh token reused; ending that sign-in', { userId: String(used.userId) });

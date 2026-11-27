@@ -66,7 +66,7 @@ export default function VerifyTokenPage() {
     verifying: { title: 'Verifying your email', detail: 'This takes a second.' },
     success: { title: 'Email verified', detail: 'You are all set. Taking you to sign in now.' },
     'already-verified': { title: 'Already verified', detail: 'Your email was verified earlier. You can sign in.' },
-    error: { title: 'This link did not work', detail: 'Verification links expire. Sign up again, or contact us if it keeps happening.' },
+    error: { title: 'This link did not work', detail: 'Each link works once, for 24 hours. If you already used it, just sign in; otherwise send yourself a new one.' },
     unreachable: { title: 'Can’t verify right now', detail: 'Cue can’t be reached at the moment. Your link is probably fine, so try again in a moment.' },
   }[status];
 
@@ -83,8 +83,8 @@ export default function VerifyTokenPage() {
           {status === 'unreachable' && <button type="button" onClick={() => setAttempt((n) => n + 1)} className={authPrimaryBtn}>Try again</button>}
           {status === 'error' && (
             <>
-              <Link href="/signup" className={authPrimaryBtn}>Sign up again</Link>
-              <Link href="/contact" className={`text-[15px] ${authLink}`}>Contact us</Link>
+              <Link href="/verify-email" className={authPrimaryBtn}>Send a new link</Link>
+              <Link href="/signin" className={`text-[15px] ${authLink}`}>Sign in</Link>
             </>
           )}
         </div>
