@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useMenu } from '@/lib/a11y/useMenu';
 import Image from 'next/image';
 import Link from 'next/link';
-import { AlertTriangle, AudioLines, Check, Copy, Download, ExternalLink, Image as ImageIcon, Loader2, MoreHorizontal, Pencil, RotateCw, Scissors, Trash2 } from 'lucide-react';
+import { AlertTriangle, AudioLines, Check, Copy, Download, Send, ExternalLink, Image as ImageIcon, Loader2, MoreHorizontal, Pencil, RotateCw, Scissors, Trash2 } from 'lucide-react';
 import { downloadKind, editedAgo, exportStatus, percent, type EditListRow } from '@/lib/edit/library';
 import { BTN_DANGER_SM, FOCUS, MENU, MENU_ITEM } from '../ui';
 import { frameUrl, length } from './data';
 import { downloadHref } from './editsData';
+import { PublishComposer } from '../publish/PublishComposer';
 
 /**
  * One edit in "All my edits". The row opens the editor (Canva and Kapwing
@@ -80,9 +81,9 @@ function ConfirmDelete({ row, busy, onDelete, onKeep }: { row: EditListRow; busy
   );
 }
 
-interface MenuProps { row: EditListRow; busy: boolean; onRename: () => void; onAgain: () => void; onCopy: () => void; onDelete: () => void }
+interface MenuProps { row: EditListRow; busy: boolean; onRename: () => void; onAgain: () => void; onCopy: () => void; onDelete: () => void; onPublish: () => void }
 
-function RowMenu({ row, busy, onRename, onAgain, onCopy, onDelete }: MenuProps) {
+function RowMenu({ row, busy, onRename, onAgain, onCopy, onDelete, onPublish }: MenuProps) {
   const m = useMenu();
   const dl = downloadKind(row.exports);
   const pick = (fn: () => void) => () => { m.setOpen(false); fn(); };
@@ -100,6 +101,7 @@ function RowMenu({ row, busy, onRename, onAgain, onCopy, onDelete }: MenuProps) 
             ? <button role="menuitem" type="button" onClick={pick(onAgain)} className={MENU_ITEM}><RotateCw size={15} aria-hidden /> Export again</button>
             : <Link role="menuitem" href={`/dashboard/edit/${row.id}?export=1`} className={MENU_ITEM}><Download size={15} aria-hidden /> Export</Link>}
           {dl === 'file' && row.exports.last && <a role="menuitem" href={downloadHref(row.exports.last.id)} className={MENU_ITEM}><Download size={15} aria-hidden /> Download last export</a>}
+          {row.exports.last?.kind === 'video' && <button role="menuitem" type="button" data-testid="publish-open" onClick={pick(onPublish)} className={MENU_ITEM}><Send size={15} aria-hidden /> Publish last export</button>}
           {dl === 'editor' && <Link role="menuitem" href={`/dashboard/edit/${row.id}?export=1`} className={MENU_ITEM}><Download size={15} aria-hidden /> Download tracks</Link>}
           <button role="menuitem" type="button" onClick={pick(onCopy)} className={MENU_ITEM}><Copy size={15} aria-hidden /> Duplicate</button>
           <Link role="menuitem" href={`/dashboard/library/${row.take.key}`} className={MENU_ITEM}><ExternalLink size={15} aria-hidden /> Go to the take</Link>
@@ -113,6 +115,7 @@ function RowMenu({ row, busy, onRename, onAgain, onCopy, onDelete }: MenuProps) 
 
 export function EditRow({ row, selected, now, actions, onProblem }: { row: EditListRow; selected: boolean; now: number; actions: RowActions; onProblem: (text: string) => void }) {
   const [mode, setMode] = useState<'view' | 'rename' | 'delete'>('view');
+  const [publishing, setPublishing] = useState(false);
   const [busy, setBusy] = useState(false);
   const run = (fn: () => Promise<string>, after?: () => void) => {
     setBusy(true); onProblem('');
@@ -138,7 +141,8 @@ export function EditRow({ row, selected, now, actions, onProblem }: { row: EditL
         {last && last.kind !== 'tracks' && (
           <a href={downloadHref(last.id)} aria-label={`Download the last export of ${row.name}${last.outdated ? ' (made from an earlier version)' : ''}`} title="Download last export" className={ICON}><Download size={16} aria-hidden /></a>
         )}
-        <RowMenu row={row} busy={busy} onRename={() => setMode('rename')} onAgain={() => run(actions.exportAgain)} onCopy={() => run(actions.duplicate)} onDelete={() => setMode('delete')} />
+        <RowMenu row={row} busy={busy} onRename={() => setMode('rename')} onAgain={() => run(actions.exportAgain)} onCopy={() => run(actions.duplicate)} onDelete={() => setMode('delete')} onPublish={() => setPublishing(true)} />
+        {publishing && last && <PublishComposer source={{ kind: 'export', id: last.id }} open onClose={() => setPublishing(false)} />}
       </div>
     </li>
   );

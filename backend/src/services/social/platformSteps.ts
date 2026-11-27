@@ -1,0 +1,119 @@
+import { SocialAccount, type ISocialAccount } from '../../models/SocialAccount';
+import { SocialPost, type ISocialPost } from '../../models/SocialPost';
+import { getSmallObject } from '../r2Service';
+import { open, seal } from '../../utils/secretBox';
+import { socialConfig } from './config';
+import { checkTiktok, withChapters, type TiktokFields, type YoutubeFields } from './postRules';
+import { canAfford, pacificDay, uploadCost } from './quota';
+import { mongoQuotaStore } from './quotaStore';
+import { isShort, storageReader, type PublishSource } from './sources';
+import { accessToken, withToken, type TokenDeps } from './tokens';
+import { YT_UNITS, setThumbnail, youtubeLink, youtubeProcessing } from './youtubeApi';
+import { resumableUpload, type UploadDeps } from './youtubeUpload';
+import { creatorInfo, initUpload, publishStatus, uploadChunks } from './tiktokApi';
+import { SocialError, type Http } from './types';
+import { youtubeChapters } from '../metadata/metadataDraft';
+
+/**
+ * The platform half of one post: upload (YouTube resumable, TikTok chunked)
+ * and the status check after it. runPost.ts decides when each runs and what
+ * a failure means.
+ */
+
+type Post = ISocialPost;
+type Account = ISocialAccount;
+
+export interface StepDeps { http: Http; tokens: TokenDeps }
+
+const THUMB_MAX = 2 * 1024 * 1024;
+const thumbType = (key: string): string => (/\.png$/i.test(key) ? 'image/png' : 'image/jpeg');
+
+/** Saves progress while the post is still uploading; false means it was cancelled meanwhile. */
+async function progress(postId: unknown, sent: number, total: number): Promise<boolean> {
+  const r = await SocialPost.updateOne({ _id: postId, status: 'uploading' }, { $set: { progress: total ? Math.min(1, sent / total) : 0 } });
+  return r.matchedCount > 0;
+}
+
+function uploadDeps(post: Post, acc: Account, src: PublishSource, deps: StepDeps): UploadDeps {
+  let cancelled = false;
+  return {
+    http: deps.http,
+    token: () => accessToken(acc, deps.tokens),
+    read: storageReader(src.key),
+    onProgress: async (sent, total) => { if (!(await progress(post._id, sent, total))) cancelled = true; },
+    stopped: () => cancelled,
+  };
+}
+
+/** The thumbnail, when asked for and there is a cover: a note when YouTube would not take it. */
+async function youtubeThumbnail(post: Post, acc: Account, src: PublishSource, videoId: string, deps: StepDeps): Promise<string | null> {
+  if (!post.youtube?.thumbnail || !src.thumbnailKey) return null;
+  const image = await getSmallObject(src.thumbnailKey, THUMB_MAX);
+  if (!image) return 'The thumbnail was not set: the cover is missing or over 2 MB.';
+  const r = await withToken(acc, deps.tokens, (t) => setThumbnail(deps.http, t, videoId, image, thumbType(src.thumbnailKey ?? '')));
+  await mongoQuotaStore.add(pacificDay(Date.now()), YT_UNITS.thumbnail);
+  return r.ok ? null : r.note;
+}
+
+export async function uploadYoutube(post: Post, acc: Account, src: PublishSource, deps: StepDeps): Promise<void> {
+  const cfg = socialConfig().youtube;
+  const fields = post.youtube as YoutubeFields & { publishAt?: string };
+  const cost = uploadCost(cfg.uploadUnits, Boolean(fields.thumbnail && src.thumbnailKey));
+  const sealed = (await SocialPost.findById(post._id).select('+sessionSealed').lean<{ sessionSealed?: string }>())?.sessionSealed;
+  if (!sealed) {
+    const afford = await canAfford(mongoQuotaStore, cfg.dailyQuota, cost);
+    if (!afford.ok) throw Object.assign(new SocialError('quota', "YouTube's daily limit for Cue is used up. Cue will try again after midnight Pacific time."), { retryAt: afford.retryAt });
+  }
+  const description = fields.chapters ? withChapters(fields.description, chapterLines(src)) : fields.description;
+  const videoId = await resumableUpload(uploadDeps(post, acc, src, deps), {
+    meta: { title: fields.title, description, tags: fields.tags, categoryId: fields.categoryId, privacy: fields.privacy, madeForKids: fields.madeForKids, publishAt: fields.publishAt },
+    total: src.size, contentType: src.contentType, session: sealed ? open(sealed, 'platform-tokens') : undefined,
+    saveSession: async (uri) => {
+      if (uri) await mongoQuotaStore.add(pacificDay(Date.now()), cfg.uploadUnits);
+      await SocialPost.updateOne({ _id: post._id }, uri ? { $set: { sessionSealed: seal(uri, 'platform-tokens') }, $inc: { quotaUnits: cfg.uploadUnits } } : { $unset: { sessionSealed: 1 } });
+    },
+  });
+  const note = await youtubeThumbnail(post, acc, src, videoId, deps).catch((e: Error) => `The thumbnail was not set. ${e.message}`);
+  await SocialPost.updateOne({ _id: post._id }, {
+    $set: { status: 'processing', remoteId: videoId, url: youtubeLink(videoId, isShort(src)), progress: 1, processingAt: new Date() },
+    $unset: { sessionSealed: 1, error: 1 }, ...(note ? { $push: { notes: note } } : {}),
+  });
+}
+
+const chapterLines = (src: PublishSource): string => youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })));
+
+export async function uploadTiktok(post: Post, acc: Account, src: PublishSource, deps: StepDeps): Promise<void> {
+  const fields = post.tiktok as TiktokFields;
+  const audited = socialConfig().tiktok.audited;
+  let direct: Parameters<typeof initUpload>[3] = null;
+  if (fields.mode === 'direct') {
+    const info = await withToken(acc, deps.tokens, (t) => creatorInfo(deps.http, t));
+    if (info.username && info.username !== acc.handle) await SocialAccount.updateOne({ _id: acc._id }, { $set: { handle: info.username } });
+    const checked = checkTiktok(fields, audited, info.privacyOptions);
+    if (!checked.ok) throw new SocialError('fatal', checked.errors[0]);
+    if (info.maxDurationSec && (src.durationSec ?? 0) > info.maxDurationSec) throw new SocialError('fatal', `TikTok lets this account post videos up to ${Math.floor(info.maxDurationSec / 60)} minutes.`);
+    direct = { caption: fields.caption, privacy: checked.value.privacy, disableComment: fields.disableComment || info.commentDisabled, disableDuet: fields.disableDuet || info.duetDisabled, disableStitch: fields.disableStitch || info.stitchDisabled };
+  }
+  const started = await withToken(acc, deps.tokens, (t) => initUpload(deps.http, t, src.size, direct));
+  await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: started.publishId } });
+  let cancelled = false;
+  await uploadChunks(deps.http, started.uploadUrl, src.size, src.contentType, storageReader(src.key), async (sent) => {
+    if (cancelled || !(await progress(post._id, sent, src.size))) { cancelled = true; throw new SocialError('fatal', 'The post was cancelled.'); }
+  });
+  await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'processing', progress: 1, processingAt: new Date() }, $unset: { error: 1 } });
+}
+
+export type PollResult = { state: 'processing' } | { state: 'published'; url?: string } | { state: 'inbox' } | { state: 'failed'; message: string };
+
+export async function pollPost(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
+  const id = post.remoteId ?? '';
+  if (post.platform === 'youtube') {
+    const r = await withToken(acc, deps.tokens, (t) => youtubeProcessing(deps.http, t, id));
+    await mongoQuotaStore.add(pacificDay(Date.now()), YT_UNITS.videosList);
+    if (r.state === 'done') return { state: 'published', url: post.url };
+    return r.state === 'failed' ? { state: 'failed', message: r.message } : { state: 'processing' };
+  }
+  const r = await withToken(acc, deps.tokens, (t) => publishStatus(deps.http, t, id));
+  if (r.state === 'published') return { state: 'published', url: r.postId && acc.handle ? `https://www.tiktok.com/@${acc.handle}/video/${r.postId}` : undefined };
+  return r;
+}

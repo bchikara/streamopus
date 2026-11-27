@@ -1,0 +1,152 @@
+import type { Request, Response } from 'express';
+import { logger } from '../utils/logger';
+import { env } from '../config/env';
+import { isSetUp, platformStatus, socialConfig } from '../services/social/config';
+import {
+  accountForPublish, disconnectAccount, fetchHttp, finishConnect, listAccounts, NotSetUpError, startConnect, tokenDepsFor,
+} from '../services/social/accounts';
+import { createPosts, listPosts, postFor, postView, PostError, removePost, reschedulePost, retryPost } from '../services/social/posts';
+import { draftFor, isShort, resolveSource } from '../services/social/sources';
+import { youtubeQuota } from '../services/social/quotaStore';
+import { YT_CATEGORIES } from '../services/social/postRules';
+import { creatorInfo } from '../services/social/tiktokApi';
+import { withToken } from '../services/social/tokens';
+import { isSocialError, isSocialPlatform, type SocialPlatform } from '../services/social/types';
+
+/**
+ * Publishing to YouTube and TikTok over REST (services/social/). Everything
+ * but the OAuth return is behind sign-in. A platform without credentials on
+ * this server answers 503 code 'not-set-up' with a calm sentence.
+ */
+
+const userIdOf = (req: Request): string => String(req.user?.userId);
+const BIND_COOKIE = 'cue_social_bind';
+const BIND_PATH = '/api/social/oauth';
+
+function fail(res: Response, error: unknown, what: string): void {
+  if (error instanceof NotSetUpError) { res.status(503).json({ success: false, code: 'not-set-up', message: error.message }); return; }
+  if (error instanceof PostError) { res.status(error.status).json({ success: false, code: error.code || undefined, message: error.message }); return; }
+  if (isSocialError(error)) { res.status(error.status === 403 ? 403 : 502).json({ success: false, message: error.message }); return; }
+  logger.error(`${what} failed`, error as Error);
+  res.status(500).json({ success: false, message: `Could not ${what}. Try again.` });
+}
+
+function platformParam(req: Request, res: Response): SocialPlatform | null {
+  const p = req.params.platform;
+  if (isSocialPlatform(p)) return p;
+  res.status(404).json({ success: false, message: 'Unknown platform' });
+  return null;
+}
+
+/** GET /api/social/platforms: set up or not, review state, and YouTube's quota today. */
+export const getPlatforms = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const cfg = socialConfig();
+    const quota = isSetUp(cfg, 'youtube') ? await youtubeQuota() : null;
+    res.json({ success: true, platforms: { youtube: { ...platformStatus(cfg, 'youtube'), quota }, tiktok: platformStatus(cfg, 'tiktok') }, categories: YT_CATEGORIES });
+  } catch (error) { fail(res, error, 'load publishing'); }
+};
+
+export const getAccounts = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, ...(await listAccounts(userIdOf(req))) });
+  } catch (error) { fail(res, error, 'load connected accounts'); }
+};
+
+/** POST /api/social/accounts/:platform/connect -> {url}; the browser goes there. */
+export const connectAccount = async (req: Request, res: Response): Promise<void> => {
+  const platform = platformParam(req, res);
+  if (!platform) return;
+  try {
+    const { url, bind } = await startConnect(userIdOf(req), platform, `${req.protocol}://${req.get('host') ?? ''}`);
+    // Lax: the cookie must come back on the platform's top-level redirect to the API.
+    res.cookie(BIND_COOKIE, bind, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'lax' : 'none', maxAge: 10 * 60_000, path: BIND_PATH });
+    res.json({ success: true, url });
+  } catch (error) { fail(res, error, 'start connecting'); }
+};
+
+/** GET /api/social/oauth/:platform/callback (no sign-in: the state and the cookie say who it is). */
+export const oauthCallback = async (req: Request, res: Response): Promise<void> => {
+  const platform = platformParam(req, res);
+  if (!platform) return;
+  const back = `${socialConfig().frontendUrl}/dashboard/settings?s=connected`;
+  const q = { code: typeof req.query.code === 'string' ? req.query.code : undefined, state: typeof req.query.state === 'string' ? req.query.state : undefined, error: typeof req.query.error === 'string' ? req.query.error : undefined };
+  const bind = (req.cookies as Record<string, string> | undefined)?.[BIND_COOKIE];
+  res.clearCookie(BIND_COOKIE, { path: BIND_PATH });
+  try {
+    const r = await finishConnect(platform, q, bind);
+    res.redirect(302, r.ok ? `${back}&connected=${platform}&name=${encodeURIComponent(r.name)}` : `${back}&platform=${platform}&error=${encodeURIComponent(r.message)}`);
+  } catch (error) {
+    logger.error('Social OAuth return failed', error as Error);
+    res.redirect(302, `${back}&platform=${platform}&error=${encodeURIComponent('The account was not connected. Try again.')}`);
+  }
+};
+
+export const deleteAccount = async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!(await disconnectAccount(userIdOf(req), req.params.id))) { res.status(404).json({ success: false, message: 'That account is not connected.' }); return; }
+    res.json({ success: true });
+  } catch (error) { fail(res, error, 'disconnect the account'); }
+};
+
+/** GET /api/social/accounts/:id/creator-info: what this TikTok creator may post (privacy choices, switches, longest video). */
+export const getCreatorInfo = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const acc = await accountForPublish(userIdOf(req), req.params.id);
+    if (!acc || acc.platform !== 'tiktok') { res.status(404).json({ success: false, message: 'That TikTok account is not connected.' }); return; }
+    if (!isSetUp(socialConfig(), 'tiktok')) throw new NotSetUpError('tiktok');
+    const info = await withToken(acc, tokenDepsFor(acc), (t) => creatorInfo(fetchHttp, t));
+    res.json({ success: true, info, audited: socialConfig().tiktok.audited });
+  } catch (error) { fail(res, error, 'ask TikTok about this account'); }
+};
+
+/** GET /api/social/compose?kind=export|clip&id=&aspect=: what the composer starts from. */
+export const getCompose = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const found = await resolveSource(userIdOf(req), { kind: req.query.kind, id: req.query.id, aspect: req.query.aspect });
+    if (!found.ok) { res.status(found.status).json({ success: false, message: found.message }); return; }
+    const s = found.src;
+    const draft = await draftFor(s);
+    res.json({
+      success: true,
+      source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s) },
+      draft,
+    });
+  } catch (error) { fail(res, error, 'open the composer'); }
+};
+
+export const postPosts = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.status(201).json({ success: true, posts: await createPosts(userIdOf(req), req.body) });
+  } catch (error) { fail(res, error, 'publish'); }
+};
+
+export const getPosts = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, posts: await listPosts(userIdOf(req), req.query) });
+  } catch (error) { fail(res, error, 'load posts'); }
+};
+
+export const getPost = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, post: postView(await postFor(userIdOf(req), req.params.id, false), userIdOf(req)) });
+  } catch (error) { fail(res, error, 'load the post'); }
+};
+
+export const patchPost = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, post: await reschedulePost(userIdOf(req), req.params.id, (req.body as { scheduledAt?: unknown } | undefined)?.scheduledAt) });
+  } catch (error) { fail(res, error, 'move the post'); }
+};
+
+export const deletePost = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, result: await removePost(userIdOf(req), req.params.id) });
+  } catch (error) { fail(res, error, 'cancel the post'); }
+};
+
+export const postRetry = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, post: await retryPost(userIdOf(req), req.params.id) });
+  } catch (error) { fail(res, error, 'try again'); }
+};

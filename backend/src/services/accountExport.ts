@@ -23,6 +23,8 @@ import { LlmUsage } from '../models/LlmUsage';
 import { consentsForExport } from './recordingConsent';
 import Webinar from '../models/Webinar';
 import Meeting from '../models/Meeting';
+import { SocialAccount } from '../models/SocialAccount';
+import { SocialPost } from '../models/SocialPost';
 import Registrant from '../models/Registrant';
 import Certificate from '../models/Certificate';
 import { logger } from '../utils/logger';
@@ -87,6 +89,9 @@ export async function exportAccount(userId: string): Promise<Record<string, unkn
     clips: clipFiles,
     chapters: await ChapterSet.find({ userId: uid }).lean(),
     publishingCopy: await MetadataDraft.find({ userId: uid }).lean(),
+    // Connected YouTube/TikTok accounts without their tokens, and the posts made to them.
+    connectedAccounts: await SocialAccount.find({ userId: uid }).select('platform name handle scopes status connectedAt workspaceId').lean(),
+    socialPosts: await SocialPost.find({ userId: uid }).lean(),
     edits: await Edit.find({ $or: [{ userId: uid }, { projectId: { $in: projects.map((p) => p._id) } }] }).lean(),
     exports: await exportedFiles(uid, projects.map((p) => p._id)),
     editVersions: await EditVersion.find({ userId: uid }).lean(),

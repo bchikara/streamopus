@@ -12,6 +12,7 @@ import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEve
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
+import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { TeamSection } from './TeamSection';
 import { ActivitySection } from './ActivitySection';
 import { NotificationSection } from './NotificationSection';
@@ -34,6 +35,7 @@ const SECTIONS = [
   { id: 'account', label: 'Account', intro: 'Who you are in Cue.' },
   { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
   { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.' },
+  { id: 'connected', label: 'Connected accounts', intro: 'YouTube channels and TikTok accounts this workspace publishes to.' },
   { id: 'plan', label: 'Plan & usage', intro: 'What your plan includes and what you have used this month.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
   { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.' },
@@ -78,6 +80,7 @@ function Section({ id }: { id: SectionId }) {
     case 'account': return <ProfileGate><AccountRows /></ProfileGate>;
     case 'team': return <TeamSection />;
     case 'activity': return <ActivitySection />;
+    case 'connected': return <ConnectedAccounts />;
     case 'plan': return <PlanSection />;
     case 'security': return (
       <Group>

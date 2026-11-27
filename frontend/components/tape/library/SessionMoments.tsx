@@ -8,6 +8,7 @@ import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
 import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import type { Moment, SessionTake } from './data';
 import { AudiogramFromMoment, AudiogramStart } from './MomentAudiogram';
+import { PublishButton } from '../publish/PublishButton';
 
 /**
  * Moments Cue found in this session, as a queue you clear (Linear's inbox,
@@ -91,6 +92,7 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
                     <span className="rounded-full bg-[#C7F000] px-3 py-1 text-[13px] font-medium">{m.kind === 'audiogram' ? (stale ? 'Made before your last change' : 'Made') : stale ? 'Cut before your last change' : 'Kept and cut'}</span>
                     {stale && <button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>{m.kind === 'audiogram' ? 'Make it again' : 'Cut it again'}</button>}
                     <ClipDownload clipId={m.id} shapes={files[m.id] ?? m.files} />
+                    <PublishButton source={{ kind: 'clip', id: m.id }} />
                     <Link href={`/dashboard/thumbnail/clip/${m.id}`} data-testid="clip-thumbnail" className={BTN_SECONDARY}>Thumbnail</Link>
                   </>}
                   {m.status === 'error' && <><span className="text-[14px] font-medium text-[#C42A14]">{m.kind === 'audiogram' ? 'Couldn’t make this one' : 'Couldn’t cut this one'}</span><button type="button" onClick={() => { void keep(m); }} className={BTN_SECONDARY}>Try again</button></>}

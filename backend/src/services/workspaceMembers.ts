@@ -13,6 +13,7 @@ import { planFor } from './usage';
 import { sendEmail } from './emailService';
 import { workspaceInviteEmail } from './workspaceEmail';
 import { recordActivity } from './activity';
+import { disconnectMemberAccounts } from './social/accounts';
 
 /**
  * People in a workspace: invites by email (7-day link, withdrawable, taken
@@ -205,6 +206,8 @@ export async function changeRole(workspaceId: string, actorId: string, targetId:
 async function dropMember(ws: WorkspaceLean, userId: string): Promise<void> {
   await Workspace.updateOne({ _id: ws._id }, { $pull: { members: { userId: oid(userId) } } });
   await User.updateOne({ _id: oid(userId), currentWorkspaceId: ws._id }, { $unset: { currentWorkspaceId: 1 } });
+  // Their own YouTube and TikTok accounts stop being the team's (tokens revoked).
+  void disconnectMemberAccounts(ws._id, userId).catch(() => undefined);
 }
 
 export async function removeMember(workspaceId: string, actorId: string, targetId: string): Promise<void> {

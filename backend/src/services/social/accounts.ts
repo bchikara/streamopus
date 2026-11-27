@@ -1,0 +1,196 @@
+import mongoose from 'mongoose';
+import { SocialAccount, SocialOAuthState, type ISocialAccount } from '../../models/SocialAccount';
+import { SocialPost } from '../../models/SocialPost';
+import User from '../../models/User';
+import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
+import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
+import { logger } from '../../utils/logger';
+import { seal, open } from '../../utils/secretBox';
+import { isSetUp, notSetUpMessage, redirectUri, socialConfig, type SocialConfig } from './config';
+import { authUrl, exchangeCode, hashToken, makePkce, randomToken, revokeToken } from './oauth';
+import { openToken, sealTokens, type TokenDeps } from './tokens';
+import { youtubeChannel } from './youtubeApi';
+import { tiktokProfile } from './tiktokApi';
+import { PLATFORM_NAME, SocialError, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
+
+/**
+ * Connected accounts, per workspace: connecting (state + PKCE + a cookie
+ * that ties the return to the browser that started it), listing, publishing
+ * rights (editors and up in the account's workspace), disconnecting (the
+ * person who connected it, or an owner/admin; tokens revoked at the
+ * platform), and cleanup when a member leaves or an account is deleted.
+ */
+
+type Id = mongoose.Types.ObjectId;
+const oid = (v: unknown): Id | null => (typeof v === 'string' && mongoose.Types.ObjectId.isValid(v) ? new mongoose.Types.ObjectId(v) : null);
+const STATE_TTL_MS = 10 * 60_000;
+
+export const fetchHttp: Http = (url, init) => fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(60_000) });
+
+export class NotSetUpError extends Error {
+  constructor(public platform: SocialPlatform) { super(notSetUpMessage(platform)); }
+}
+
+export interface AccountView {
+  id: string;
+  platform: SocialPlatform;
+  name: string;
+  handle?: string;
+  avatarUrl?: string;
+  status: 'connected' | 'reconnect';
+  lastError?: string;
+  connectedBy: string;
+  mine: boolean;
+  canDisconnect: boolean;
+  connectedAt: string;
+}
+
+type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt'> & { _id: Id };
+
+export const canDisconnect = (role: WorkspaceRole | null, connectedBy: string, userId: string): boolean => connectedBy === userId || can(role, 'members');
+
+function view(a: AccountLean, userId: string, role: WorkspaceRole | null, names: Map<string, string>): AccountView {
+  const by = String(a.userId);
+  return {
+    id: String(a._id), platform: a.platform, name: a.name, handle: a.handle, avatarUrl: a.avatarUrl, status: a.status, lastError: a.lastError,
+    connectedBy: names.get(by) ?? 'A teammate', mine: by === userId, canDisconnect: canDisconnect(role, by, userId), connectedAt: a.connectedAt.toISOString(),
+  };
+}
+
+/** Accounts of the workspace the person is in now. */
+export async function listAccounts(userId: string): Promise<{ workspaceId: string; accounts: AccountView[] }> {
+  const { ws, role } = await currentWorkspace(userId);
+  const rows = await SocialAccount.find({ workspaceId: ws._id }).sort({ platform: 1, connectedAt: 1 }).lean<AccountLean[]>();
+  const people = await User.find({ _id: { $in: rows.map((r) => r.userId) } }).select('name').lean<Array<{ _id: Id; name?: string }>>();
+  const names = new Map(people.map((p) => [String(p._id), p.name || 'A teammate']));
+  return { workspaceId: String(ws._id), accounts: rows.map((r) => view(r, userId, role, names)) };
+}
+
+/** Starts a connect: the platform's sign-in address, and the value for the browser-binding cookie. */
+export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig()): Promise<{ url: string; bind: string }> {
+  if (!isSetUp(cfg, platform)) throw new NotSetUpError(platform);
+  const { ws, role } = await currentWorkspace(userId);
+  if (!can(role, 'edit')) throw new SocialError('fatal', 'Viewers cannot connect accounts. Ask an admin for Editor access.', 403);
+  const state = randomToken();
+  const bind = randomToken();
+  const pkce = platform === 'youtube' ? makePkce() : null;
+  const uri = redirectUri(cfg, platform, requestBase);
+  await SocialOAuthState.create({
+    stateHash: hashToken(state), bindHash: hashToken(bind), platform, userId: oid(userId), workspaceId: ws._id,
+    verifierSealed: pkce ? seal(pkce.verifier, 'platform-tokens') : undefined, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_TTL_MS),
+  });
+  return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge }), bind };
+}
+
+export const profileOf = (http: Http, platform: SocialPlatform, token: string): Promise<PlatformProfile> => (platform === 'youtube' ? youtubeChannel(http, token) : tiktokProfile(http, token));
+
+export interface CallbackQuery { code?: string; state?: string; error?: string }
+export type CallbackResult = { ok: true; name: string } | { ok: false; message: string };
+
+async function saveAccount(st: { userId: Id; workspaceId: Id; platform: SocialPlatform }, tokens: TokenSet, profile: PlatformProfile): Promise<void> {
+  const sealed = sealTokens(tokens);
+  const keepRefresh = sealed.refreshSealed ? {} : { refreshSealed: undefined };
+  await SocialAccount.findOneAndUpdate(
+    { workspaceId: st.workspaceId, platform: st.platform, externalId: profile.externalId },
+    {
+      $set: {
+        userId: st.userId, name: profile.name, handle: profile.handle, avatarUrl: profile.avatarUrl, status: 'connected', connectedAt: new Date(),
+        accessSealed: sealed.accessSealed, expiresAt: sealed.expiresAt, refreshExpiresAt: sealed.refreshExpiresAt, scopes: sealed.scopes,
+        ...(sealed.refreshSealed ? { refreshSealed: sealed.refreshSealed } : keepRefresh),
+      },
+      $unset: { lastError: 1 },
+    },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+}
+
+/** The platform sent the person back: check state and the browser, swap the code for tokens, save the account. */
+export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, bindCookie: string | undefined, http: Http = fetchHttp, cfg: SocialConfig = socialConfig()): Promise<CallbackResult> {
+  const name = PLATFORM_NAME[platform];
+  if (!q.state) return { ok: false, message: `${name} did not send Cue back the right way. Try connecting again.` };
+  const st = await SocialOAuthState.findOneAndDelete({ stateHash: hashToken(q.state), platform });
+  if (!st || st.expiresAt.getTime() < Date.now()) return { ok: false, message: 'That connect link ran out. Try connecting again.' };
+  if (!bindCookie || hashToken(bindCookie) !== st.bindHash) return { ok: false, message: 'Finish connecting in the same browser you started in.' };
+  if (q.error) return { ok: false, message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
+  if (!q.code) return { ok: false, message: `${name} did not send a sign-in code. Try connecting again.` };
+  try {
+    const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code: q.code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined });
+    const missing = platform === 'youtube' && !tokens.scopes.some((s) => s.endsWith('youtube.upload'));
+    if (missing) return { ok: false, message: 'Allow Cue to upload videos when Google asks, then connect again.' };
+    const profile = await profileOf(http, platform, tokens.accessToken);
+    await saveAccount({ userId: st.userId, workspaceId: st.workspaceId, platform }, tokens, profile);
+    return { ok: true, name: profile.name };
+  } catch (error) {
+    logger.warn('Social connect failed', { platform, error: (error as Error).message });
+    return { ok: false, message: error instanceof SocialError ? error.message : `${name} was not connected. Try again.` };
+  }
+}
+
+type SealedAccount = ISocialAccount & { _id: Id };
+const withSecrets = (filter: Record<string, unknown>) => SocialAccount.findOne(filter).select('+accessSealed +refreshSealed');
+
+/** An account the person may publish with (editor or up in its workspace), tokens included; null when not. */
+export async function accountForPublish(userId: string, accountId: unknown): Promise<SealedAccount | null> {
+  const id = typeof accountId === 'string' ? oid(accountId) : null;
+  if (!id) return null;
+  const acc = await withSecrets({ _id: id });
+  if (!acc) return null;
+  const ws = await loadWorkspace(acc.workspaceId);
+  return ws && can(roleIn(ws, userId), 'edit') ? (acc as SealedAccount) : null;
+}
+
+/** A stored account with its tokens, for the publish queue (rights were checked when the post was made). */
+export async function accountById(accountId: unknown): Promise<SealedAccount | null> {
+  return (await withSecrets({ _id: accountId })) as SealedAccount | null;
+}
+
+/** Token handling bound to one stored account. */
+export function tokenDepsFor(acc: SealedAccount, http: Http = fetchHttp, cfg: SocialConfig = socialConfig()): TokenDeps {
+  return {
+    http, cfg,
+    save: async (t) => { await SocialAccount.updateOne({ _id: acc._id }, { $set: { ...t, status: 'connected' }, $unset: { lastError: 1 } }); },
+    lost: async (message) => { await SocialAccount.updateOne({ _id: acc._id }, { $set: { status: 'reconnect', lastError: message } }); },
+  };
+}
+
+/** Revokes at the platform (refresh token first: Google drops the whole grant with it) and deletes the row. */
+async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig): Promise<void> {
+  const token = acc.refreshSealed ?? acc.accessSealed;
+  if (token && isSetUp(cfg, acc.platform)) {
+    let plain = '';
+    try { plain = openToken(token); } catch { plain = ''; }
+    if (plain && !(await revokeToken(http, acc.platform, cfg[acc.platform], plain))) logger.warn('Platform did not confirm the revoke', { platform: acc.platform, accountId: String(acc._id) });
+  }
+  await SocialAccount.deleteOne({ _id: acc._id });
+  await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) } });
+}
+
+export async function disconnectAccount(userId: string, accountId: string, http: Http = fetchHttp): Promise<boolean> {
+  const id = oid(accountId);
+  const acc = id ? await withSecrets({ _id: id }) : null;
+  if (!acc) return false;
+  const ws = await loadWorkspace(acc.workspaceId);
+  const role = ws ? roleIn(ws, userId) : null;
+  if (!role) return false;
+  if (!canDisconnect(role, String(acc.userId), userId)) throw new SocialError('fatal', 'Only the person who connected it, or an owner or admin, can disconnect it.', 403);
+  await revokeAndRemove(acc as SealedAccount, http, socialConfig());
+  return true;
+}
+
+/** Account deletion: every account this person connected, in every workspace, is revoked and removed. */
+export async function revokeAllOf(userId: string, http: Http = fetchHttp): Promise<number> {
+  const uid = oid(userId);
+  if (!uid) return 0;
+  const rows = await SocialAccount.find({ userId: uid }).select('+accessSealed +refreshSealed');
+  for (const acc of rows) await revokeAndRemove(acc as SealedAccount, http, socialConfig()).catch((e: Error) => logger.warn('Revoke on account deletion failed', { error: e.message }));
+  return rows.length;
+}
+
+/** A member left or was removed: their own channels stop being the team's. */
+export async function disconnectMemberAccounts(workspaceId: unknown, userId: string, http: Http = fetchHttp): Promise<void> {
+  const uid = oid(userId);
+  const wid = typeof workspaceId === 'string' ? oid(workspaceId) : workspaceId instanceof mongoose.Types.ObjectId ? workspaceId : null;
+  if (!uid || !wid) return;
+  const rows = await SocialAccount.find({ userId: uid, workspaceId: wid }).select('+accessSealed +refreshSealed');
+  for (const acc of rows) await revokeAndRemove(acc as SealedAccount, http, socialConfig()).catch((e: Error) => logger.warn('Revoke on leaving failed', { error: e.message }));
+}

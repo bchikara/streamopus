@@ -102,6 +102,23 @@ interface Env {
   /** Encrypts saved stream keys (Setups). Required in production; dev falls back to JWT_SECRET. */
   STREAM_KEY_SECRET: string;
 
+  /** Seals stored platform tokens (YouTube, TikTok). Empty: the stream key secret is used. */
+  SOCIAL_TOKEN_SECRET: string;
+  /** Publishing to YouTube (services/social/): the Google Cloud OAuth client. Empty keeps it "not set up". */
+  YOUTUBE_CLIENT_ID: string;
+  YOUTUBE_CLIENT_SECRET: string;
+  /** The Google Cloud project passed YouTube's API audit: uploads may be public or unlisted. Off: private only. */
+  YOUTUBE_AUDITED: boolean;
+  /** The project's YouTube Data API units per day (Google's default is 10,000). */
+  YOUTUBE_DAILY_QUOTA: number;
+  /** Units one videos.insert costs on Google's quota calculator. */
+  YOUTUBE_UPLOAD_UNITS: number;
+  /** Publishing to TikTok: the TikTok for Developers app (Login Kit + Content Posting API). Empty keeps it "not set up". */
+  TIKTOK_CLIENT_KEY: string;
+  TIKTOK_CLIENT_SECRET: string;
+  /** The TikTok app passed the Content Posting audit: direct posts may be public. Off: drafts to the inbox or only-me posts. */
+  TIKTOK_AUDITED: boolean;
+
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
@@ -228,6 +245,16 @@ export const env: Env = {
   SUPPORT_REPLY_KEY: optional('SUPPORT_REPLY_KEY', ''),
   SUPPORT_API_URL: optional('SUPPORT_API_URL', ''),
   STREAM_KEY_SECRET: IS_PROD ? required('STREAM_KEY_SECRET') : optional('STREAM_KEY_SECRET', ''),
+
+  SOCIAL_TOKEN_SECRET: optional('SOCIAL_TOKEN_SECRET', ''),
+  YOUTUBE_CLIENT_ID: optional('YOUTUBE_CLIENT_ID', ''),
+  YOUTUBE_CLIENT_SECRET: optional('YOUTUBE_CLIENT_SECRET', ''),
+  YOUTUBE_AUDITED: bool('YOUTUBE_AUDITED', false),
+  YOUTUBE_DAILY_QUOTA: num('YOUTUBE_DAILY_QUOTA', 10_000),
+  YOUTUBE_UPLOAD_UNITS: num('YOUTUBE_UPLOAD_UNITS', 1600),
+  TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
+  TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
+  TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

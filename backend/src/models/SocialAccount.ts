@@ -1,0 +1,91 @@
+import mongoose, { Document, Schema } from 'mongoose';
+
+/**
+ * A YouTube channel or TikTok account connected to a workspace for
+ * publishing (services/social/accounts.ts). Tokens are sealed with
+ * utils/secretBox ('platform-tokens') and never leave the server; the API
+ * only ever shows name, handle, picture and status. Editors of the
+ * workspace may publish with it; the person who connected it, or an
+ * owner/admin, may disconnect it, which revokes the tokens at the platform.
+ */
+
+export type SocialAccountStatus = 'connected' | 'reconnect';
+
+export interface ISocialAccount extends Document {
+  workspaceId: mongoose.Types.ObjectId;
+  /** Who connected it (their own channel). */
+  userId: mongoose.Types.ObjectId;
+  platform: 'youtube' | 'tiktok';
+  /** Channel id (YouTube) or open_id (TikTok). */
+  externalId: string;
+  name: string;
+  handle?: string;
+  avatarUrl?: string;
+  scopes: string[];
+  accessSealed: string;
+  refreshSealed?: string;
+  expiresAt: Date;
+  refreshExpiresAt?: Date;
+  status: SocialAccountStatus;
+  /** Plain words on why it needs reconnecting. */
+  lastError?: string;
+  connectedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const SocialAccountSchema = new Schema<ISocialAccount>(
+  {
+    workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+    externalId: { type: String, required: true },
+    name: { type: String, required: true },
+    handle: { type: String },
+    avatarUrl: { type: String },
+    scopes: { type: [String], default: [] },
+    accessSealed: { type: String, required: true, select: false },
+    refreshSealed: { type: String, select: false },
+    expiresAt: { type: Date, required: true },
+    refreshExpiresAt: { type: Date },
+    status: { type: String, enum: ['connected', 'reconnect'], default: 'connected' },
+    lastError: { type: String },
+    connectedAt: { type: Date, default: () => new Date() },
+  },
+  { timestamps: true },
+);
+
+SocialAccountSchema.index({ workspaceId: 1, platform: 1, externalId: 1 }, { unique: true });
+
+export const SocialAccount = mongoose.model<ISocialAccount>('SocialAccount', SocialAccountSchema);
+
+/**
+ * One connect in progress: the state sent to the platform (only its SHA-256
+ * kept), bound to the browser that started it by a cookie (its SHA-256 in
+ * `bindHash`), the PKCE verifier sealed, and who and where it is for. Used
+ * once (deleted when the platform sends the person back); gone after 10 min.
+ */
+export interface ISocialOAuthState extends Document {
+  stateHash: string;
+  bindHash: string;
+  platform: 'youtube' | 'tiktok';
+  userId: mongoose.Types.ObjectId;
+  workspaceId: mongoose.Types.ObjectId;
+  verifierSealed?: string;
+  redirectUri: string;
+  expiresAt: Date;
+}
+
+const SocialOAuthStateSchema = new Schema<ISocialOAuthState>({
+  stateHash: { type: String, required: true, unique: true },
+  bindHash: { type: String, required: true },
+  platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
+  verifierSealed: { type: String },
+  redirectUri: { type: String, required: true },
+  expiresAt: { type: Date, required: true },
+});
+SocialOAuthStateSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const SocialOAuthState = mongoose.model<ISocialOAuthState>('SocialOAuthState', SocialOAuthStateSchema);

@@ -72,6 +72,7 @@ import approvalRoutes from './routes/approvalRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
+import socialRoutes from './routes/socialRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -88,6 +89,7 @@ import './queues/backupCopyQueue';
 import './queues/mediaPrepareQueue';
 import './queues/urlImportQueue';
 import './queues/multitrackSyncQueue';
+import { recoverSocialPosts } from './queues/socialPublishQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 
@@ -225,6 +227,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   // Public: podcast feeds and episode files (no sign-in; podcast apps keep these addresses).
   app.use('/api/pod', podcastFeedRouter);
   app.use('/api/meetings', meetingRoutes);
+  app.use('/api/social', socialRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.
@@ -244,6 +247,7 @@ async function startServer(): Promise<http.Server | https.Server> {
 startServer()
   .then(async (server) => {
     await recoverTranscripts().catch((e: Error) => logger.error('Transcript recovery failed', { error: e.message }));
+    await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
     startInviteReminders();
     // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
     startUploadWatch();
