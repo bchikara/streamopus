@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PlatformCreds } from './config';
 import { META_SCOPES, metaAuthUrl, metaExchangeCode } from './metaOAuth';
+import { isLx, LINKEDIN_SCOPES, lxAuthUrl, lxExchangeCode, lxRefresh, lxRevoke, X_SCOPES } from './oauthLx';
 import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type Http, type SocialPlatform, type TokenSet } from './types';
 
 /**
@@ -36,6 +37,8 @@ export const SCOPES: Record<SocialPlatform, string[]> = {
   tiktok: ['user.info.basic', 'video.upload', 'video.publish'],
   instagram: META_SCOPES.instagram,
   facebook: META_SCOPES.facebook,
+  linkedin: LINKEDIN_SCOPES,
+  x: X_SCOPES,
 };
 
 const b64url = (b: Buffer): string => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -56,6 +59,7 @@ export interface AuthUrlInput { creds: PlatformCreds; redirectUri: string; state
 
 export function authUrl(platform: SocialPlatform, x: AuthUrlInput): string {
   if (isMetaPlatform(platform)) return metaAuthUrl(platform, x);
+  if (isLx(platform)) return lxAuthUrl(platform, x);
   if (platform === 'youtube') {
     const q = new URLSearchParams({
       client_id: x.creds.clientId, redirect_uri: x.redirectUri, response_type: 'code', scope: SCOPES.youtube.join(' '),
@@ -114,6 +118,7 @@ export async function exchangeCode(http: Http, platform: SocialPlatform, x: Exch
     const user = await metaExchangeCode(http, x);
     return { accessToken: user.token, refreshToken: user.token, expiresAt: user.expiresAt, scopes: SCOPES[platform] };
   }
+  if (isLx(platform)) return lxExchangeCode(http, platform, x);
   const form: Record<string, string> = platform === 'youtube'
     ? { code: x.code, client_id: x.creds.clientId, client_secret: x.creds.clientSecret, redirect_uri: x.redirectUri, grant_type: 'authorization_code', code_verifier: x.verifier ?? '' }
     : { code: x.code, client_key: x.creds.clientId, client_secret: x.creds.clientSecret, redirect_uri: x.redirectUri, grant_type: 'authorization_code' };
@@ -125,6 +130,7 @@ export async function exchangeCode(http: Http, platform: SocialPlatform, x: Exch
 /** A new access token from the refresh token. Google keeps the old refresh token; TikTok may hand a new one. */
 export async function refreshTokens(http: Http, platform: SocialPlatform, creds: PlatformCreds, refreshToken: string, now = Date.now()): Promise<TokenSet> {
   if (isMetaPlatform(platform)) throw new SocialError('fatal', 'A Meta token is refreshed with its Page id (metaOAuth refreshMeta).');
+  if (isLx(platform)) return lxRefresh(http, platform, creds, refreshToken, now);
   const form: Record<string, string> = platform === 'youtube'
     ? { client_id: creds.clientId, client_secret: creds.clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' }
     : { client_key: creds.clientId, client_secret: creds.clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' };
@@ -137,6 +143,7 @@ export async function refreshTokens(http: Http, platform: SocialPlatform, creds:
 /** Tells the platform to forget Cue's access. Best effort: false when it did not confirm. */
 export async function revokeToken(http: Http, platform: SocialPlatform, creds: PlatformCreds, token: string): Promise<boolean> {
   if (isMetaPlatform(platform)) return false;
+  if (isLx(platform)) return lxRevoke(http, platform, creds, token);
   try {
     const r = platform === 'youtube'
       ? await postForm(http, GOOGLE_REVOKE_URL, { token })

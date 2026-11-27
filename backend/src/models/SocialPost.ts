@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import type { TiktokFields, YoutubeFields } from '../services/social/postRules';
 import type { FacebookFields, InstagramFields } from '../services/social/metaRules';
+import type { LinkedinFields, XFields } from '../services/social/lxRules';
 
 /**
  * One video going to one connected account (services/social/posts.ts,
@@ -19,7 +20,7 @@ export interface ISocialPost extends Document {
   workspaceId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   accountId: mongoose.Types.ObjectId;
-  platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook';
+  platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin' | 'x';
   /** Kept so the calendar still names the account after it is disconnected. */
   accountName: string;
   projectId: mongoose.Types.ObjectId;
@@ -28,6 +29,8 @@ export interface ISocialPost extends Document {
   tiktok?: TiktokFields;
   instagram?: InstagramFields;
   facebook?: FacebookFields;
+  linkedin?: LinkedinFields;
+  x?: XFields;
   /** When it should go out; null: as soon as possible. */
   scheduledAt?: Date | null;
   status: SocialPostStatus;
@@ -37,7 +40,7 @@ export interface ISocialPost extends Document {
   error?: string;
   /** Things worth knowing that did not stop it ("uploaded as private", "thumbnail not set"). */
   notes: string[];
-  /** YouTube video id, TikTok publish id, Instagram container id (media id once posted) or Facebook video id. */
+  /** YouTube video id, TikTok publish id, Instagram container id (media id once posted) Facebook video id, LinkedIn video urn or X media id. */
   remoteId?: string;
   url?: string;
   /** A YouTube resumable session address, sealed, so a retry continues instead of starting over. */
@@ -59,7 +62,7 @@ const SocialPostSchema = new Schema<ISocialPost>(
     workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     accountId: { type: Schema.Types.ObjectId, ref: 'SocialAccount', required: true, index: true },
-    platform: { type: String, enum: ['youtube', 'tiktok', 'instagram', 'facebook'], required: true },
+    platform: { type: String, enum: ['youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x'], required: true },
     accountName: { type: String, required: true },
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
     source: { type: new Schema({ kind: { type: String, enum: ['export', 'clip'], required: true }, id: { type: Schema.Types.ObjectId, required: true }, aspect: String, name: String }, { _id: false }), required: true },
@@ -67,6 +70,8 @@ const SocialPostSchema = new Schema<ISocialPost>(
     tiktok: { type: Schema.Types.Mixed },
     instagram: { type: Schema.Types.Mixed },
     facebook: { type: Schema.Types.Mixed },
+    linkedin: { type: Schema.Types.Mixed },
+    x: { type: Schema.Types.Mixed },
     scheduledAt: { type: Date, default: null },
     status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },
     progress: { type: Number, default: 0 },

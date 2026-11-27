@@ -11,6 +11,8 @@ import { checkSchedule, checkTiktok, checkYoutube, youtubePublishAt } from './po
 import { checkFacebook, checkInstagram } from './metaRules';
 import { resolveSource, type PublishSource } from './sources';
 import { PLATFORM_NAME, type SocialPlatform } from './types';
+import { isLx } from './oauthLx';
+import { buildLxFields, lxPostTitle } from './lxPosts';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -50,6 +52,7 @@ function privacyOf(p: ISocialPost): string {
 }
 
 function titleOf(p: ISocialPost): string {
+  if (isLx(p.platform)) return lxPostTitle(p);
   if (p.platform === 'youtube') return p.youtube?.title ?? p.source.name;
   const text = p.platform === 'tiktok' ? p.tiktok?.caption : p.platform === 'instagram' ? p.instagram?.caption : p.facebook?.title || p.facebook?.description;
   return (text || p.source.name).slice(0, 120);
@@ -66,7 +69,7 @@ export function postView(p: ISocialPost, userId: string): PostView {
   };
 }
 
-interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown; instagram?: unknown; facebook?: unknown }
+interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown; instagram?: unknown; facebook?: unknown; linkedin?: unknown; x?: unknown }
 
 /** Instagram and Facebook fields, checked against the file (shape, length, size). */
 function metaFields(platform: 'instagram' | 'facebook', t: Target, src: PublishSource): { fields: Record<string, unknown>; notes: string[] } {
@@ -84,6 +87,11 @@ async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target
   if (!isSetUp(cfg, acc.platform)) throw new PostError(503, notSetUpMessage(acc.platform), 'not-set-up');
   if (acc.status === 'reconnect') throw new PostError(409, `Reconnect ${acc.name} in Settings > Connected accounts first.`);
   const base = { workspaceId: wsId, userId: new mongoose.Types.ObjectId(userId), accountId: acc._id, platform: acc.platform, accountName: acc.name, projectId: src.projectId, source: { kind: src.kind, id: new mongoose.Types.ObjectId(src.id), aspect: src.aspect, name: src.name }, scheduledAt: at };
+  if (isLx(acc.platform)) {
+    const lx = buildLxFields(acc, t, src, cfg);
+    if (!lx.ok) throw new PostError(400, lx.errors.join(' '));
+    return { doc: { ...base, ...lx.value, notes: lx.notes }, notes: lx.notes };
+  }
   if (acc.platform === 'youtube') {
     const c = checkYoutube(t.youtube, cfg.youtube.audited);
     if (!c.ok) throw new PostError(400, c.errors.join(' '));

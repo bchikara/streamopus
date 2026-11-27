@@ -2,6 +2,7 @@
 //   run (from frontend/):  node --experimental-strip-types --no-warnings lib/social/__checks__/post-status.check.mjs
 import assert from 'node:assert/strict';
 import { byDay, statusWords } from '../postStatus.ts';
+import { xLength } from '../xText.ts';
 
 const NOW = Date.UTC(2026, 10, 27, 18);
 const base = { platform: 'youtube', progress: 0, scheduledAt: null, privacy: 'private' };
@@ -28,5 +29,14 @@ t('grouped by day, newest first', () => {
     { id: 'b', scheduledAt: new Date(NOW + 86_400_000).toISOString(), createdAt: new Date(NOW).toISOString() },
   ], NOW);
   assert.deepEqual(g.map((d) => [d.label, d.posts.map((p) => p.id)]), [['Tomorrow', ['b']], ['Today', ['a']]]);
+});
+t('linkedin and x are named', () => {
+  assert.equal(statusWords({ ...base, platform: 'linkedin', status: 'processing' }, NOW).label, 'Processing on LinkedIn');
+  assert.equal(statusWords({ ...base, platform: 'x', status: 'published', privacy: 'public' }, NOW).line, 'Live on X.');
+});
+t('x weighted length matches the backend rule', () => {
+  assert.equal(xLength('hello'), 5);
+  assert.equal(xLength('日本'), 4);
+  assert.equal(xLength('see https://example.com/long/path ok'), 4 + 23 + 3);
 });
 console.log(`${passed} passed`);

@@ -17,11 +17,11 @@ import { getCreatorInfo, type Account, type Category, type ComposeSource, type C
 const LABEL = 'block text-[14px] font-medium';
 const HINT = 'mt-1 text-[13px] text-[#6B6F76]';
 
-function Count({ n, max }: { n: number; max: number }) {
+export function Count({ n, max }: { n: number; max: number }) {
   return <span className={`text-[13px] tabular-nums ${n > max ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{n}/{max}</span>;
 }
 
-function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: Array<{ v: T; text: string; disabled?: boolean }>; onChange: (v: T) => void }) {
+export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: Array<{ v: T; text: string; disabled?: boolean }>; onChange: (v: T) => void }) {
   return (
     <div role="radiogroup" aria-label={label} className={`inline-flex flex-wrap ${SEGMENTED}`}>
       {options.map((o) => (

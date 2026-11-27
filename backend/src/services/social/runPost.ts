@@ -5,6 +5,8 @@ import { mongoQuotaStore } from './quotaStore';
 import { resolveSource } from './sources';
 import { accountById, fetchHttp, tokenDepsFor } from './accounts';
 import { pollPost, uploadPost } from './platformSteps';
+import { pollLx, uploadLx } from './lxSteps';
+import { isLx } from './oauthLx';
 import type { Http } from './types';
 import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
@@ -47,14 +49,16 @@ async function upload(post: ISocialPost, http: Http, userId: string): Promise<nu
   const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 } }, { new: true });
   if (!claimed) return null;
   const stepDeps = { http, tokens: tokenDepsFor(acc, http) };
-  await uploadPost(claimed, acc, found.src, stepDeps);
+  if (isLx(post.platform)) await uploadLx(claimed, acc, found.src, stepDeps);
+  else await uploadPost(claimed, acc, found.src, stepDeps);
   return 15_000;
 }
 
 async function poll(post: ISocialPost, http: Http): Promise<number | null> {
   const acc = await accountById(post.accountId);
   if (!acc) return fail(post, 'The account was disconnected before the platform finished. Check the video on the platform.');
-  const r = await pollPost(post, acc, { http, tokens: tokenDepsFor(acc, http) });
+  const stepDeps = { http, tokens: tokenDepsFor(acc, http) };
+  const r = isLx(post.platform) ? await pollLx(post, acc, stepDeps) : await pollPost(post, acc, stepDeps);
   if (r.state === 'published') {
     await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}) }));
     return null;

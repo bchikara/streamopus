@@ -33,10 +33,10 @@ export function PostsView() {
     return (
       <div data-testid="posts-empty" className="mt-10 max-w-[620px] rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">
         {none
-          ? <p>Publishing to YouTube, TikTok, Instagram and Facebook is not set up on this server yet. Exports and clips can still be downloaded and posted by hand.</p>
+          ? <p>Publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X is not set up on this server yet. Exports and clips can still be downloaded and posted by hand.</p>
           : accounts.length
-            ? <p>Nothing posted yet. Press Publish on a finished export or clip to send it to YouTube, TikTok, Instagram or Facebook, now or later.</p>
-            : <p>Connect a YouTube channel, TikTok, Instagram or Facebook Page in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>, then press Publish on a finished export or clip.</p>}
+            ? <p>Nothing posted yet. Press Publish on a finished export or clip to send it to YouTube, TikTok, Instagram, Facebook, LinkedIn or X, now or later.</p>
+            : <p>Connect a YouTube channel, TikTok, Instagram, Facebook Page, LinkedIn or X account in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>, then press Publish on a finished export or clip.</p>}
       </div>
     );
   }

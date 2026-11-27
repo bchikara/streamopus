@@ -19,6 +19,8 @@ function cfg(over: Partial<{ yt: string; tt: string; ytAudited: boolean }> = {})
     instagram: { clientId: '', clientSecret: '', audited: false },
     facebook: { clientId: '', clientSecret: '', audited: false },
     metaConfigId: '',
+    linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' },
+    x: { clientId: '', clientSecret: '', audited: true },
     publicApiUrl: '', frontendUrl: 'https://app.test',
   };
 }

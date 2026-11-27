@@ -10,7 +10,7 @@ export type Tone = 'quiet' | 'busy' | 'done' | 'failed';
 export interface StatusWords { label: string; line: string; tone: Tone; moving: boolean }
 
 interface PostLike {
-  platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook';
+  platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin' | 'x';
   status: PostStatus;
   progress: number;
   scheduledAt: string | null;
@@ -18,7 +18,7 @@ interface PostLike {
   privacy: string;
 }
 
-const NAME = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' } as const;
+const NAME = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X' } as const;
 
 export function whenText(iso: string, now = Date.now()): string {
   const d = new Date(iso);

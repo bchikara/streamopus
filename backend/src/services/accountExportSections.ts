@@ -194,8 +194,8 @@ const MORE: ExportSection[] = [
   { name: 'clipPresets', rows: (c) => cursor(ClipPreset.find({ userId: c.uid })) },
   { name: 'editTemplates', rows: (c) => cursor(EditTemplate.find({ userId: c.uid })) },
   { name: 'mediaBins', rows: (c) => cursor(MediaFolder.find({ userId: c.uid })) },
-  // Connected YouTube/TikTok/Instagram/Facebook accounts without their tokens, and the posts made to them.
-  { name: 'connectedAccounts', rows: (c) => cursor(SocialAccount.find({ userId: c.uid }).select('platform externalId name handle scopes status connectedAt workspaceId metaPageId')) },
+  // Connected YouTube/TikTok/Instagram/Facebook/LinkedIn/X accounts without their tokens, and the posts made to them.
+  { name: 'connectedAccounts', rows: (c) => cursor(SocialAccount.find({ userId: c.uid }).select('platform externalId name handle scopes status connectedAt workspaceId metaPageId organizations')) },
   { name: 'socialPosts', rows: (c) => cursor(SocialPost.find({ userId: c.uid })) },
 ];
 

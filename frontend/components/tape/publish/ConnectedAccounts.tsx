@@ -17,7 +17,7 @@ import { PlatformMark } from './PlatformMark';
  * once, inline, Linear-style). A platform the server has no credentials for
  * says so in one calm line instead of a dead button; an account whose access
  * lapsed says "Reconnect" on its own row, never a global banner. Coming back
- * from Google, TikTok or Facebook shows one line on how it went. Instagram
+ * from Google, TikTok, Facebook, LinkedIn or X shows one line on how it went. Instagram
  * and Facebook follow Buffer's Meta flow: one Facebook sign-in adds every
  * Page (or linked Instagram professional account) the person picked.
  */
@@ -72,6 +72,8 @@ const HINT: Record<SocialPlatform, string> = {
   tiktok: 'Send clips to TikTok, as drafts in your TikTok inbox or as posts.',
   instagram: 'Post Reels to an Instagram professional account linked to a Facebook Page. You sign in with Facebook.',
   facebook: 'Post videos and Reels to Facebook Pages you manage.',
+  linkedin: 'Post exports and clips to your LinkedIn profile, or to a Company Page you manage, with your text.',
+  x: 'Post clips to X with your text: up to 140 seconds, 280 characters.',
 };
 
 /** What a Meta account must be before it can connect, said before the person leaves for Facebook. */

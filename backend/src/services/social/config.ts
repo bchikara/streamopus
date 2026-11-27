@@ -18,6 +18,8 @@ export interface SocialConfig {
   facebook: PlatformCreds;
   /** Facebook Login for Business configuration id; empty sends scopes. */
   metaConfigId: string;
+  linkedin: PlatformCreds & { orgPosting: boolean; apiVersion: string };
+  x: PlatformCreds;
   /** The API's public address, for redirect URIs (empty: taken from the request). */
   publicApiUrl: string;
   /** Where the person lands after connecting. */
@@ -35,6 +37,9 @@ export function socialConfig(): SocialConfig {
     instagram: meta,
     facebook: meta,
     metaConfigId: env.META_CONFIG_ID,
+    // No posting review for either: LinkedIn's "Share on LinkedIn" and X's OAuth 2.0 are self-serve (OWNER-CONFIRM in the app dashboards).
+    linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET, audited: true, orgPosting: env.LINKEDIN_ORG_POSTING, apiVersion: env.LINKEDIN_API_VERSION },
+    x: { clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET, audited: true },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
     frontendUrl: (env.FRONTEND_URL.split(',')[0] ?? '').trim().replace(/\/+$/, ''),
   };
@@ -54,6 +59,9 @@ const REVIEW_NOTE: Record<SocialPlatform, string> = {
   tiktok: 'Videos go to your TikTok inbox as drafts until TikTok approves Cue. Finish and post them in the TikTok app.',
   instagram: 'Until Meta approves Cue, only people added to Cue\'s Meta app can connect an Instagram account.',
   facebook: 'Until Meta approves Cue, only people added to Cue\'s Meta app can connect a Facebook Page.',
+  // Both are self-serve (audited: true), so no note is shown.
+  linkedin: '',
+  x: '',
 };
 
 /** What the composer and Settings show about each platform. */

@@ -13,6 +13,7 @@ import { META_LIMITS } from '../services/social/metaRules';
 import { FB_REELS_PER_DAY, IG_POSTS_PER_DAY } from '../services/social/metaQuota';
 import { creatorInfo } from '../services/social/tiktokApi';
 import { withToken } from '../services/social/tokens';
+import { lxDraft } from '../services/social/lxPosts';
 import { isSocialError, isSocialPlatform, type SocialPlatform } from '../services/social/types';
 
 /**
@@ -40,7 +41,7 @@ function platformParam(req: Request, res: Response): SocialPlatform | null {
   return null;
 }
 
-/** GET /api/social/platforms: set up or not, review state, and YouTube's quota today. */
+/** GET /api/social/platforms: set up or not, review state, YouTube's quota today, LinkedIn's Company Page posting. */
 export const getPlatforms = async (_req: Request, res: Response): Promise<void> => {
   try {
     const cfg = socialConfig();
@@ -52,6 +53,8 @@ export const getPlatforms = async (_req: Request, res: Response): Promise<void> 
         tiktok: platformStatus(cfg, 'tiktok'),
         instagram: { ...platformStatus(cfg, 'instagram'), postsPerDay: IG_POSTS_PER_DAY },
         facebook: { ...platformStatus(cfg, 'facebook'), reelsPerDay: FB_REELS_PER_DAY },
+        linkedin: { ...platformStatus(cfg, 'linkedin'), orgPosting: cfg.linkedin.orgPosting },
+        x: platformStatus(cfg, 'x'),
       },
       categories: YT_CATEGORIES,
       metaLimits: META_LIMITS,
@@ -118,7 +121,7 @@ export const getCompose = async (req: Request, res: Response): Promise<void> => 
     const found = await resolveSource(userIdOf(req), { kind: req.query.kind, id: req.query.id, aspect: req.query.aspect });
     if (!found.ok) { res.status(found.status).json({ success: false, message: found.message }); return; }
     const s = found.src;
-    const draft = await draftFor(s);
+    const draft = { ...(await draftFor(s)), ...(await lxDraft(s)) };
     res.json({
       success: true,
       source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s) },

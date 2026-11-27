@@ -1,14 +1,14 @@
 import { api } from '@/lib/api';
 
-/** Publishing to YouTube, TikTok, Instagram and Facebook Pages (backend services/social/, REST /api/social). */
+/** Publishing to YouTube, TikTok, Instagram, Facebook Pages, LinkedIn and X (backend services/social/, REST /api/social). */
 
-export type SocialPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook';
-export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'instagram', 'facebook'];
+export type SocialPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin' | 'x';
+export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x'];
 export const isSocialPlatform = (v: unknown): v is SocialPlatform => (SOCIAL_PLATFORMS as readonly unknown[]).includes(v);
-export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' };
+export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X' };
 
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
-export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number }
+export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number; orgPosting?: boolean }
 export type Platforms = Record<SocialPlatform, PlatformStatus>;
 /** Meta's caption and video limits (backend metaRules.ts META_LIMITS). */
 export interface MetaLimits {
@@ -20,6 +20,7 @@ export interface Category { id: string; name: string }
 export interface Account {
   id: string; platform: SocialPlatform; name: string; handle?: string; avatarUrl?: string;
   status: 'connected' | 'reconnect'; lastError?: string; connectedBy: string; mine: boolean; canDisconnect: boolean; connectedAt: string;
+  organizations?: Array<{ urn: string; name: string }>; textLimit?: number;
 }
 
 export type PostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
@@ -35,6 +36,7 @@ export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: stri
 export interface ComposeDraft {
   youtube: { title: string; description: string; tags: string[] }; tiktok: { caption: string };
   instagram: { caption: string }; facebook: { title: string; description: string; format: 'reel' | 'video' }; chapterText: string;
+  linkedin?: { commentary: string }; x?: { text: string };
 }
 
 export interface CreatorInfo {
@@ -46,7 +48,9 @@ export interface YoutubeInput { title: string; description: string; tags: string
 export interface TiktokInput { caption: string; mode: 'direct' | 'inbox'; privacy: string; disableComment: boolean; disableDuet: boolean; disableStitch: boolean }
 export interface InstagramInput { caption: string; placement: 'reels_and_feed' | 'reels_only'; coverAtSec: number | null }
 export interface FacebookInput { format: 'reel' | 'video'; title: string; description: string }
-export interface Target { accountId: string; youtube?: YoutubeInput; tiktok?: TiktokInput; instagram?: InstagramInput; facebook?: FacebookInput }
+export interface LinkedinInput { commentary: string; title: string; author: string }
+export interface XInput { text: string; thread: string[] }
+export interface Target { accountId: string; youtube?: YoutubeInput; tiktok?: TiktokInput; instagram?: InstagramInput; facebook?: FacebookInput; linkedin?: LinkedinInput; x?: XInput }
 
 type Reply<T> = { success?: boolean; message?: string; code?: string; status?: number } & Partial<T>;
 export type Result<T> = { ok: true; value: T } | { ok: false; message: string; code?: string };
@@ -62,7 +66,7 @@ const OFF: PlatformStatus = { setUp: false, audited: false, message: '', reviewN
 export async function getPlatforms(): Promise<Result<{ platforms: Platforms; categories: Category[]; metaLimits: MetaLimits | null }>> {
   const r = (await api.get('/api/social/platforms')) as Reply<{ platforms: Partial<Platforms>; categories: Category[]; metaLimits: MetaLimits }>;
   // An older server without Meta answers two platforms; the others read as not set up.
-  const all = (p: Partial<Platforms>): Platforms => ({ youtube: p.youtube ?? OFF, tiktok: p.tiktok ?? OFF, instagram: p.instagram ?? OFF, facebook: p.facebook ?? OFF });
+  const all = (p: Partial<Platforms>): Platforms => ({ youtube: p.youtube ?? OFF, tiktok: p.tiktok ?? OFF, instagram: p.instagram ?? OFF, facebook: p.facebook ?? OFF, linkedin: p.linkedin ?? OFF, x: p.x ?? OFF });
   return result(r, (x) => (x.platforms ? { platforms: all(x.platforms), categories: x.categories ?? [], metaLimits: x.metaLimits ?? null } : undefined), 'Could not load publishing.');
 }
 
