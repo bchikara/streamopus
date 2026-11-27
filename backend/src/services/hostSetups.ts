@@ -19,7 +19,8 @@ export interface HostSetupSummary {
   destinations: Array<{ platform: string; label: string | null; format: Canvas }>;
 }
 
-export interface CanvasGroup { format: Canvas; destinations: Array<{ url: string; streamKey: string }> }
+/** `quality` is the setup's 720p/1080p choice; it sets the landscape canvas size (utils/egressEncoding.ts). */
+export interface CanvasGroup { format: Canvas; destinations: Array<{ url: string; streamKey: string }>; quality?: '720p' | '1080p' }
 
 export async function listHostSetups(hostId: string): Promise<HostSetupSummary[]> {
   const setups = await Setup.find({ userId: hostId }).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
@@ -41,7 +42,7 @@ export async function hostSetupGroups(hostId: string, setupId: string): Promise<
   const groups = new Map<Canvas, CanvasGroup>();
   for (const d of setup.destinations) {
     const format = d.format ?? defaultFormat(d.platform);
-    const g = groups.get(format) ?? { format, destinations: [] };
+    const g = groups.get(format) ?? { format, destinations: [], quality: setup.quality };
     g.destinations.push({ url: d.rtmpUrl, streamKey: open(d.keyCipher) });
     groups.set(format, g);
   }

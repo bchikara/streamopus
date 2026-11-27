@@ -34,7 +34,8 @@ export interface DestRuntime {
   removed?: boolean;
 }
 
-export interface EgressRuntime { egressId: string; format: StreamFormat; urls: string[] | null; done: boolean; reachable: boolean; checkedAt: number }
+/** `quality` is the setup's 720p/1080p, kept so a restarted destination streams at the same size. */
+export interface EgressRuntime { egressId: string; format: StreamFormat; urls: string[] | null; done: boolean; reachable: boolean; checkedAt: number; quality?: '720p' | '1080p' }
 
 export interface OutputRuntime { samples: HealthSample[]; alerts: AlertState }
 

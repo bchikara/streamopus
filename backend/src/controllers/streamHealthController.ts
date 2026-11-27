@@ -74,8 +74,8 @@ export const retryStreamDestination = async (req: Request, res: Response): Promi
       const hostId = String(access.session.userId);
       const refused = await refuseStream(hostId);
       if (refused) { res.status(402).json({ error: refused, limit: 'stream' }); return; }
-      const started = await startCanvasEgress(room, out.format, [out.url], hostId);
-      watchStream(room, started.egressId, out.format, [out.url]);
+      const started = await startCanvasEgress(room, out.format, [out.url], hostId, out.quality);
+      watchStream(room, started.egressId, out.format, [out.url], out.quality);
       const io = getIOSafe();
       if (io) void pushLiveState(io, room);
     }

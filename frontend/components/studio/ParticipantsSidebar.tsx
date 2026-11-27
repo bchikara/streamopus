@@ -42,6 +42,8 @@ interface ParticipantsSidebarProps {
   onPersonAction?: (action: PersonAction, userId: string) => void;
   /** Host and producers: more cards under the guest rules (who can advance slides). */
   extra?: ReactNode;
+  /** Host and producers: people away in breakout rooms, userId -> room name ("In Design"). */
+  away?: ReadonlyMap<string, string>;
 }
 
 /** Row-sized ui.ts buttons; 44 px tall on phones. */
@@ -89,6 +91,7 @@ export function ParticipantsSidebar({
   personControls,
   onPersonAction,
   extra,
+  away,
 }: ParticipantsSidebarProps) {
   // Non-modal: you check who is here while running the show, so the room stays
   // usable. Invite lives in the top bar; it is repeated only in the empty state.
@@ -97,6 +100,7 @@ export function ParticipantsSidebar({
   const people = everyone.filter((p) => p.role !== 'producer');
   const producers = everyone.filter((p) => p.role === 'producer');
   const meProducer = role === 'producer';
+  const awayLine = (p: StudioParticipant): string | undefined => (away?.has(p.userId) ? `In ${away.get(p.userId)}` : undefined);
   const myName = user?.name || (isHost ? 'Host' : 'You');
   // Host and producers both invite (server: controllers/inviteController.ts).
   const runs = isHost || role === 'producer';
@@ -131,7 +135,7 @@ export function ParticipantsSidebar({
         <ul aria-label="In the room" className={LIST_CARD}>
           {!meProducer && <Person you name={myName} sub={user?.email} badge={role === 'guest' ? undefined : role} micOn={isMicOn} camOn={isCameraOn} upload={toReport(myUpload)} />}
           {people.map((p) => (
-            <Person key={p.userId} name={p.userName || 'Guest'} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} upload={runs ? uploads[p.userId] : undefined} cue={onCue ? () => onCue(p.userId) : undefined} menu={<>{personControls?.(p)}{menuFor(p)}</>}
+            <Person key={p.userId} name={p.userName || 'Guest'} sub={awayLine(p)} badge={p.role && p.role !== 'guest' ? p.role : undefined} micOn={p.isMicOn} camOn={p.isCameraOn} hand={p.hasRaisedHand} upload={runs ? uploads[p.userId] : undefined} cue={onCue ? () => onCue(p.userId) : undefined} menu={<>{personControls?.(p)}{menuFor(p)}</>}
               ask={guestRules && !guestRules.rules.unmute && (p.role ?? 'guest') === 'guest' ? { asked: guestRules.mayUnmute.includes(p.userId), onAsk: () => guestRules.onAskUnmute(p.userId) } : undefined} />
           ))}
         </ul>
@@ -141,7 +145,7 @@ export function ParticipantsSidebar({
             <p className="px-1 text-[13px] font-semibold">Not recorded</p>
             <ul className={LIST_CARD}>
               {meProducer && <Person you offStage name={myName} sub="Producer · not recorded" badge="producer" micOn={false} camOn={false} />}
-              {producers.map((p) => <Person key={p.userId} offStage name={p.userName || 'Producer'} sub="Producer · not recorded" badge="producer" micOn={p.isMicOn} camOn={false} cue={onCue ? () => onCue(p.userId) : undefined} menu={menuFor(p)} />)}
+              {producers.map((p) => <Person key={p.userId} offStage name={p.userName || 'Producer'} sub={awayLine(p) ?? 'Producer · not recorded'} badge="producer" micOn={p.isMicOn} camOn={false} cue={onCue ? () => onCue(p.userId) : undefined} menu={menuFor(p)} />)}
             </ul>
           </section>
         )}
