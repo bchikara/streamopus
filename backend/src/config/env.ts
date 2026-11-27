@@ -93,6 +93,13 @@ interface Env {
   /** 'send' mails through SMTP; 'outbox' writes each message as a JSON file to EMAIL_OUTBOX_DIR and sends nothing (dev, checks, e2e). */
   EMAIL_MODE: EmailMode;
   EMAIL_OUTBOX_DIR: string;
+  /** SMTP host of the sending provider (Postmark, SES, Resend...). Empty: Gmail with EMAIL_USER / EMAIL_APP_PASSWORD (dev only; docs/EMAILS.md). */
+  EMAIL_SMTP_HOST: string;
+  EMAIL_SMTP_PORT: number;
+  /** Domain after the @ in every Message-ID (your sending domain). Empty: the From address's domain. */
+  EMAIL_MESSAGE_ID_DOMAIN: string;
+  /** Shared secret the provider's bounce/complaint webhook sends as X-Email-Webhook-Key. Empty turns the webhook off. */
+  EMAIL_WEBHOOK_SECRET: string;
   /** Where the public contact form delivers. Empty disables the form (it answers 503). */
   CONTACT_INBOX: string;
   /** Where support chat messages are emailed (services/support/). Empty: logged only. */
@@ -222,10 +229,15 @@ export const env: Env = {
 
   EMAIL_USER: optional('EMAIL_USER', ''),
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),
-  EMAIL_FROM: optional('EMAIL_FROM', 'no-reply@streamopus.local'),
+  // Empty: EMAIL_USER, then a local placeholder (services/emailService.ts senderAddress).
+  EMAIL_FROM: optional('EMAIL_FROM', ''),
   EMAIL_MODE: emailMode(),
   // backend/.outbox, wherever the server is started from.
   EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || path.join(__dirname, '..', '..', '.outbox')),
+  EMAIL_SMTP_HOST: optional('EMAIL_SMTP_HOST', ''),
+  EMAIL_SMTP_PORT: num('EMAIL_SMTP_PORT', 587),
+  EMAIL_MESSAGE_ID_DOMAIN: optional('EMAIL_MESSAGE_ID_DOMAIN', ''),
+  EMAIL_WEBHOOK_SECRET: optional('EMAIL_WEBHOOK_SECRET', ''),
   CONTACT_INBOX: optional('CONTACT_INBOX', ''),
   SUPPORT_EMAIL: optional('SUPPORT_EMAIL', ''),
   SUPPORT_REPLY_KEY: optional('SUPPORT_REPLY_KEY', ''),

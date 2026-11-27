@@ -17,6 +17,8 @@ export interface ISession extends Document {
     role: 'guest' | 'audience' | 'producer';
     /** When Cue last emailed this person the invite. */
     invitedAt?: Date;
+    /** They used "Stop reminders for this session" (services/email/unsubscribe.ts); invites and changes still go. */
+    remindersOffAt?: Date;
   }>;
   /** Reminder emails already sent for the current time (cleared when the booking moves). */
   remindersSent?: { day?: Date; hour?: Date };
@@ -219,6 +221,7 @@ const SessionSchema = new Schema<ISession>(
           required: true,
         },
         invitedAt: { type: Date },
+        remindersOffAt: { type: Date },
       },
     ],
     remindersSent: { day: { type: Date }, hour: { type: Date } },

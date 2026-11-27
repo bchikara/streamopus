@@ -415,3 +415,13 @@ export const accountSecurityLimiter = rateLimit({
   keyGenerator: (req) => `acct:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, error: 'Too many attempts. Try again later.' },
 });
+
+/** Unsubscribe pages and one-click posts per connection (each link is a signed token; this only stops floods). */
+export const emailLinkLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `emaillink:${ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many requests. Try again in a few minutes.' },
+});

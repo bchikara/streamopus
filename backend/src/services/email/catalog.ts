@@ -1,0 +1,85 @@
+import { NOTIFICATION_KINDS, type NotificationKind } from '../../models/Notification';
+
+/**
+ * Every kind of email Cue sends, with the rules that set its headers
+ * (docs/EMAILS.md is the human-readable copy of this list).
+ *
+ * required: the person cannot turn it off (account security, something they
+ *   just asked for, a direct invite from a person). No List-Unsubscribe.
+ * optional: has a one-click unsubscribe (List-Unsubscribe + -Post) mapped to
+ *   `unsubscribe`: the person's notification settings, the registrant's
+ *   "stop emails about this event", or an invitee's reminders for a booking.
+ * automated: Auto-Submitted: auto-generated (no out-of-office loops). A
+ *   reply the support team wrote by hand is not automated.
+ * replyTo: who a reply reaches when it is not the From address.
+ */
+
+export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee';
+export type ReplyTarget = 'support' | 'sender';
+export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support';
+
+export interface EmailKindInfo {
+  group: EmailGroup;
+  label: string;
+  required: boolean;
+  unsubscribe: UnsubscribeTarget;
+  automated: boolean;
+  replyTo?: ReplyTarget;
+}
+
+const account = (label: string): EmailKindInfo => ({ group: 'account', label, required: true, unsubscribe: 'none', automated: true });
+
+const BASE = {
+  verify_email: account('Verify your email (sign-up, resend)'),
+  password_reset: account('Reset your password'),
+  password_changed: account('Your password was changed'),
+  account_exists: account('Sign-up with an address that already has an account'),
+  sign_in_method_added: account('Google or GitHub sign-in linked'),
+  email_change_confirm: account('Confirm a new email address'),
+  email_change_requested: account('Email change requested (to the old address)'),
+  email_change_taken: account('Email change to an address that has an account'),
+  email_changed: { ...account('Your email was changed (to the old address)'), replyTo: 'support' },
+  session_invite: { group: 'sessions', label: 'Invite to a session (guest or producer)', required: true, unsubscribe: 'none', automated: true },
+  session_update: { group: 'sessions', label: 'A booked session moved', required: true, unsubscribe: 'none', automated: true },
+  session_reminder: { group: 'sessions', label: 'Session reminder (a day and an hour before)', required: false, unsubscribe: 'invitee', automated: true },
+  session_cancelled: { group: 'sessions', label: 'Session cancelled or you were taken off it', required: true, unsubscribe: 'none', automated: true },
+  workspace_invite: { group: 'team', label: 'Invite to a workspace', required: true, unsubscribe: 'none', automated: true },
+  webinar_confirm: { group: 'webinar', label: 'Registration confirmed', required: true, unsubscribe: 'registrant', automated: true },
+  webinar_reminder: { group: 'webinar', label: 'Event reminder', required: false, unsubscribe: 'registrant', automated: true },
+  webinar_live: { group: 'webinar', label: "We're live", required: false, unsubscribe: 'registrant', automated: true },
+  webinar_replay: { group: 'webinar', label: 'Replay is ready', required: false, unsubscribe: 'registrant', automated: true },
+  webinar_certificate: { group: 'webinar', label: 'Attendance certificate (PDF attached)', required: false, unsubscribe: 'registrant', automated: true },
+  support_team: { group: 'support', label: 'Support message (to the Cue team)', required: true, unsubscribe: 'none', automated: true, replyTo: 'sender' },
+  support_reply: { group: 'support', label: 'Support replied (to the person)', required: true, unsubscribe: 'none', automated: false, replyTo: 'support' },
+  contact_form: { group: 'support', label: 'Contact form message (to the Cue team)', required: true, unsubscribe: 'none', automated: true, replyTo: 'sender' },
+} as const satisfies Record<string, EmailKindInfo>;
+
+export type NotifyEmailKind = `notify_${NotificationKind}`;
+export type EmailKind = keyof typeof BASE | NotifyEmailKind;
+
+const NOTIFY_LABEL: Record<NotificationKind, string> = {
+  export_ready: 'Export finished', export_failed: 'Export failed', take_ready: 'Added file ready to edit',
+  upload_failed: 'Added file could not be prepared', transcript_ready: 'Transcript ready', clips_ready: 'Clip ideas found',
+  guest_joined: 'Someone joined by your link', comment_mention: 'Mentioned in a review comment', comment_reply: 'Reply to your review comment',
+  comment_new: 'New review comment on your work', approval_request: 'Asked to approve', approval_decision: 'Decision on your approval request',
+  upload_unfinished: "Someone's take upload did not finish",
+};
+
+export const notifyKind = (k: NotificationKind): NotifyEmailKind => `notify_${k}`;
+
+const NOTIFY = Object.fromEntries(NOTIFICATION_KINDS.map((k) => [notifyKind(k), {
+  group: 'notifications', label: NOTIFY_LABEL[k], required: false, unsubscribe: 'notification', automated: true,
+} satisfies EmailKindInfo])) as Record<NotifyEmailKind, EmailKindInfo>;
+
+export const EMAIL_KINDS: Record<EmailKind, EmailKindInfo> = { ...BASE, ...NOTIFY };
+
+export const ALL_EMAIL_KINDS = Object.keys(EMAIL_KINDS) as EmailKind[];
+
+export const isEmailKind = (v: unknown): v is EmailKind => typeof v === 'string' && Object.prototype.hasOwnProperty.call(EMAIL_KINDS, v);
+
+/** The notification kind behind a notify_* email kind, or null. */
+export function notificationOf(kind: EmailKind): NotificationKind | null {
+  if (!kind.startsWith('notify_')) return null;
+  const k = kind.slice('notify_'.length);
+  return (NOTIFICATION_KINDS as readonly string[]).includes(k) ? (k as NotificationKind) : null;
+}

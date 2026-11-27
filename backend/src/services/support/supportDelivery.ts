@@ -1,7 +1,9 @@
 import { env } from '../../config/env';
 import type { ISupportThread } from '../../models/SupportThread';
 import { sendEmail } from '../emailService';
-import { esc } from '../inviteEmail';
+import { apiBase } from '../email/links';
+import type { RenderedEmail } from '../email/layout';
+import { supportReplyMail, supportTeamMail } from '../email/templates/support';
 import { socketRef } from '../socketRef';
 import { logger } from '../../utils/logger';
 import { contextLines } from './supportRules';
@@ -16,29 +18,15 @@ import { threadView } from './supportThreads';
  * not lose the message, which is already stored.
  */
 
-function apiBase(): string {
-  return (env.SUPPORT_API_URL || `${env.USE_HTTPS ? 'https' : 'http'}://localhost:${env.PORT}`).replace(/\/+$/, '');
-}
-
-function teamEmail(thread: ISupportThread, isNew: boolean, who: string): { subject: string; html: string; text: string } {
+function teamEmail(thread: ISupportThread, isNew: boolean, who: string): RenderedEmail {
   const id = String(thread._id);
   const last = thread.messages[thread.messages.length - 1];
   const link = `${apiBase()}/api/support/internal/threads/${id}`;
-  const curl = `curl -X POST ${link}/replies -H 'X-Support-Key: $SUPPORT_REPLY_KEY' -H 'Content-Type: application/json' -d '{"body":"..."}'`;
-  const lines = contextLines(thread.context);
-  const reply = thread.replyEmail ? `They also get replies at ${thread.replyEmail}.` : 'No email to reply to: they see the reply in Cue only.';
-  const subject = `[Cue support] ${isNew ? 'New' : 'Follow-up'} from ${who} (${thread.role})`;
-  const text = [
-    `${who} (${thread.role}) wrote:`, '', last?.body ?? '', '', 'Diagnostics:', ...lines.map((l) => `  ${l}`), '',
-    reply, `Thread ${id}: ${link}`, `Reply (shows live in their tab): ${curl}`,
-  ].join('\n');
-  const html = `<p><strong>${esc(who)}</strong> (${esc(thread.role)}) wrote:</p>
-<p style="white-space:pre-wrap;border-left:3px solid #C7F000;padding-left:10px">${esc(last?.body ?? '')}</p>
-<p><strong>Diagnostics</strong></p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
-<p>${esc(reply)}</p>
-<p>Thread <a href="${esc(link)}">${esc(id)}</a> (needs the X-Support-Key header).</p>
-<p>Reply so it shows live in their tab:<br><code>${esc(curl)}</code></p>`;
-  return { subject, html, text };
+  const command = `curl -X POST ${link}/replies -H 'X-Support-Key: $SUPPORT_REPLY_KEY' -H 'Content-Type: application/json' -d '{"body":"..."}'`;
+  return supportTeamMail({
+    who, role: thread.role, isNew, body: last?.body ?? '', diagnostics: contextLines(thread.context),
+    replyEmail: thread.replyEmail, threadId: id, threadLink: link, replyCommand: command,
+  });
 }
 
 /** Emails the team about a new thread or a follow-up. Returns true when an email was written or sent. */
@@ -49,7 +37,7 @@ export async function notifyTeam(thread: ISupportThread, isNew: boolean, who: st
   }
   try {
     const mail = teamEmail(thread, isNew, who);
-    await sendEmail({ to: env.SUPPORT_EMAIL, ...(thread.replyEmail ? { replyTo: thread.replyEmail } : {}), ...mail });
+    await sendEmail({ kind: 'support_team', to: env.SUPPORT_EMAIL, ...(thread.replyEmail ? { replyTo: thread.replyEmail } : {}), ...mail });
     return true;
   } catch (error) {
     logger.warn('Support email to the team not sent', { threadId: String(thread._id), error: (error as Error).message });
@@ -63,11 +51,8 @@ export async function deliverTeamReply(thread: ISupportThread): Promise<void> {
   const message = view.messages[view.messages.length - 1];
   socketRef()?.to(`user:${String(thread.userId)}`).emit('support:reply', { threadId: view.id, message, thread: view });
   if (!thread.replyEmail || !message) return;
-  const text = `The Cue team replied:\n\n${message.body}\n\nOpen Cue and choose "Chat with support" to see the conversation or answer.`;
-  const html = `<p>The Cue team replied:</p><p style="white-space:pre-wrap;border-left:3px solid #C7F000;padding-left:10px">${esc(message.body)}</p>
-<p style="color:#4A4E55">Open Cue and choose "Chat with support" to see the conversation or answer.</p>`;
   try {
-    await sendEmail({ to: thread.replyEmail, subject: 'Cue support replied', html, text, ...(env.SUPPORT_EMAIL ? { replyTo: env.SUPPORT_EMAIL } : {}) });
+    await sendEmail({ kind: 'support_reply', to: thread.replyEmail, ...supportReplyMail({ body: message.body }) });
   } catch (error) {
     logger.warn('Support reply email not sent', { threadId: view.id, error: (error as Error).message });
   }

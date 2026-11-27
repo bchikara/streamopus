@@ -4,7 +4,9 @@ import { env } from '../config/env';
 import { EMAIL_BY_DEFAULT, Notification, type INotification, type NotificationKind } from '../models/Notification';
 import User from '../models/User';
 import { sendEmail } from './emailService';
-import { esc } from './inviteEmail';
+import { notifyKind } from './email/catalog';
+import { appUrl, preferencesUrl } from './email/links';
+import { notificationMail } from './email/templates/notification';
 import { socketRef } from './socketRef';
 import { logger } from '../utils/logger';
 
@@ -70,19 +72,17 @@ export async function storeNotification(userId: string, kind: NotificationKind, 
   }
 }
 
+/** Kinds whose body is words someone wrote (quoted in the email). */
+const QUOTED: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision'];
+
 async function maybeEmail(userId: string, n: INotification): Promise<void> {
   if (!emailConfigured()) return;
   const user = await User.findById(userId).select('email provider notificationPrefs').lean<{ email?: string; provider?: string; notificationPrefs?: EmailPrefs }>();
   if (!user?.email || user.provider === 'guest' || !wantsEmail(user.notificationPrefs, n.kind)) return;
-  const url = n.link ? `${env.FRONTEND_URL.split(',')[0].trim()}${n.link}` : undefined;
-  const html = `<!doctype html><html><body style="margin:0;background:#F6F7F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#000;padding:24px 12px">
-<div style="max-width:520px;margin:0 auto;background:#fff;border:2px solid #000;border-radius:20px;box-shadow:0 4px 0 0 #000;padding:24px 28px">
-<p style="margin:0;font-size:20px;font-weight:600">${esc(n.title)}</p>
-${n.body ? `<p style="margin:8px 0 0;font-size:15px;color:#4A4E55">${esc(n.body)}</p>` : ''}
-${url ? `<p style="margin:20px 0 0"><a href="${esc(url)}" style="display:inline-block;background:#C7F000;color:#000;text-decoration:none;font-weight:700;font-size:15px;padding:12px 22px;border:2px solid #000;border-radius:999px">Open in Cue</a></p>` : ''}
-</div><p style="max-width:520px;margin:12px auto 0;font-size:12px;color:#6B6F76">You get this email because you turned it on in Cue's settings, under Notifications.</p></body></html>`;
-  const text = [n.title, n.body, url].filter(Boolean).join('\n\n');
-  await sendEmail({ to: user.email, subject: n.title, html, text });
+  const mail = notificationMail({
+    title: n.title, body: n.body, url: n.link ? appUrl(n.link) : undefined, quoted: QUOTED.includes(n.kind), preferencesUrl: preferencesUrl(),
+  });
+  await sendEmail({ kind: notifyKind(n.kind), to: user.email, ...mail, unsubscribe: { t: 'notification', userId, kind: n.kind } });
 }
 
 export async function notify(userId: string, kind: NotificationKind, payload: NotifyPayload): Promise<void> {

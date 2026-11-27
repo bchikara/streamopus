@@ -125,7 +125,7 @@ export async function emailCertificate(c: ICertificate, w: IWebinar, session: IS
   const brand = await brandOf(w, session);
   const mail = certificateMail({ host: c.issuer, title: c.event, name: c.name, code: c.code, verifyLink: verifyLinkOf(c.code), unsubscribeLink: unsubscribeLinkOf(r), accent: brand.accent });
   const pdf = await renderPdf(c, w, session);
-  await sendEmail({ to: r.email, subject: mail.subject, html: mail.html, text: mail.text, attachments: [{ filename: pdfFileName(c), contentType: 'application/pdf', content: pdf }] });
+  await sendEmail({ kind: 'webinar_certificate', to: r.email, ...mail, unsubscribe: { t: 'registrant', registrantId: String(r._id) }, attachments: [{ filename: pdfFileName(c), contentType: 'application/pdf', content: pdf }] });
   await Certificate.updateOne({ _id: c._id }, { $set: { emailedAt: new Date() } });
   return true;
 }

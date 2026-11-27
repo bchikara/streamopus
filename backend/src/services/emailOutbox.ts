@@ -20,6 +20,11 @@ export interface OutgoingEmail {
   icalEvent?: { filename: string; method: CalendarMethod; content: string };
   /** Files sent with the email (a certificate PDF). */
   attachments?: EmailAttachment[];
+  /** Which template (services/email/catalog.ts). */
+  kind?: string;
+  /** Extra headers (List-Unsubscribe, Auto-Submitted...; services/email/headers.ts). */
+  headers?: Record<string, string>;
+  messageId?: string;
 }
 
 export interface EmailAttachment { filename: string; contentType: string; content: Buffer }

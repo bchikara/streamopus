@@ -40,6 +40,7 @@ import authRoutes from './routes/authRoutes';
 import oauthRoutes from './routes/oauthRoutes';
 import userRoutes from './routes/userRoutes';
 import contactRoutes from './routes/contactRoutes';
+import emailRoutes, { emailPreviewRouter } from './routes/emailRoutes';
 import supportRoutes from './routes/supportRoutes';
 import sessionRoutes from './routes/sessionRoutes';
 import streamRoutes from './routes/streamRoutes';
@@ -195,6 +196,9 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/oauth', oauthRoutes);
   app.use('/api/user', userRoutes);
   app.use('/api/contact', contactRoutes);
+  app.use('/api/email', emailRoutes);
+  // Preview of every email with sample data (docs/EMAILS.md); never in production.
+  if (env.NODE_ENV !== 'production') app.use('/api/dev', emailPreviewRouter);
   app.use('/api/support', supportRoutes);
   app.use('/api/sessions', sessionRoutes);
   app.use('/api/stream', streamRoutes);

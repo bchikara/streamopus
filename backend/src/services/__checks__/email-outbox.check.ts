@@ -59,13 +59,13 @@ async function main(): Promise<void> {
   process.env.EMAIL_MODE = 'outbox';
   process.env.EMAIL_OUTBOX_DIR = outDir;
   const { sendEmail } = await import('../emailService');
-  const r = await sendEmail({ to: 'guest@example.test', subject: 'Invite', html: '<b>hi</b>', text: 'hi', icalEvent: { filename: 'invite.ics', method: 'CANCEL', content: ics } });
+  const r = await sendEmail({ kind: 'session_invite', to: 'guest@example.test', subject: 'Invite', html: '<b>hi</b>', text: 'hi', icalEvent: { filename: 'invite.ics', method: 'CANCEL', content: ics } });
   const saved = readOutbox(outDir);
   check(r.success && saved.length === 1 && saved[0].id === r.messageId, 'sendEmail in outbox mode writes one message and reports its id', r);
   check(saved[0]?.to === 'guest@example.test' && saved[0].subject === 'Invite' && saved[0].icalEvent?.method === 'CANCEL', 'what was written is what was asked');
 
   // Sending mode refuses reserved addresses before any transport (fresh process, so the mode is read anew).
-  const refuse = spawnSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/services/emailService.ts').then((m) => (m.sendEmail ?? m.default.sendEmail)({ to: 'nobody@example.test', subject: 's', html: 'h' })).then(() => process.stdout.write('SENT')).catch((e) => process.stdout.write('REFUSED:' + e.message))"], {
+  const refuse = spawnSync(process.execPath, ['--import', 'tsx', '-e', "import('./src/services/emailService.ts').then((m) => (m.sendEmail ?? m.default.sendEmail)({ kind: 'session_invite', to: 'nobody@example.test', subject: 's', html: 'h' })).then(() => process.stdout.write('SENT')).catch((e) => process.stdout.write('REFUSED:' + e.message))"], {
     cwd: path.resolve(__dirname, '../../..'), encoding: 'utf8', env: { ...process.env, DOTENV_CONFIG_QUIET: 'true', EMAIL_MODE: 'send', NODE_ENV: 'development', LOG_LEVEL: 'error' },
   });
   check(refuse.stdout.includes('REFUSED:') && !refuse.stdout.includes('SENT'), 'sending mode refuses a reserved test address', refuse.stdout.slice(-120));

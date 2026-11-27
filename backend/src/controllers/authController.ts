@@ -4,8 +4,7 @@ import User, { IUser } from '../models/User';
 import { logger } from '../utils/logger';
 import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
 import { startSignIn } from '../services/signInSession';
-import { sendVerificationEmail } from '../services/emailService';
-import { sendAccountExistsEmail } from '../services/authEmails';
+import { sendAccountExistsEmail, sendVerificationEmail } from '../services/authEmails';
 import { findAccountByEmail, burnPasswordCompare } from '../services/accountLookup';
 import { SIGNIN_FAILED, SIGNUP_SENT, VERIFY_TTL_MS, canonicalEmail, isReservedEmail, signupAction } from '../utils/authRules';
 

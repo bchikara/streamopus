@@ -32,7 +32,7 @@ export async function sendDueReminders(now = Date.now()): Promise<number> {
     const left = slot.start - now;
     const which = left <= 65 * 60000 ? 'hour' : left <= 24 * HOUR && left > 2 * HOUR ? 'day' : null;
     if (!which || s.remindersSent?.[which] || !(await claim(s, which))) continue;
-    const people = s.invitees.filter((i) => i.invitedAt && (i.role === 'guest' || i.role === 'producer')).map((i) => ({ email: i.email, role: i.role as 'guest' | 'producer' }));
+    const people = s.invitees.filter((i) => i.invitedAt && !i.remindersOffAt && (i.role === 'guest' || i.role === 'producer')).map((i) => ({ email: i.email, role: i.role as 'guest' | 'producer' }));
     const r = await sendSessionInvites(s, people, which === 'day' ? 'reminder-day' : 'reminder-hour');
     sent += r.sent.length;
   }
