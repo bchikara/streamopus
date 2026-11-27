@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { getVoiceOptions, getVoiceOptionsByGender, generateAIVoice, generateVoicePreview } from '../services/aiVoiceService';
 import { logger } from '../utils/logger';
+import type { GenerateVoiceInput } from '../types/services';
 import { SPEECH_UNAVAILABLE, ttsAvailable } from '../services/speechServices';
 
 export const listVoices = async (_req: Request, res: Response): Promise<void> => {
@@ -41,7 +42,7 @@ export const generateVoice = async (req: Request, res: Response): Promise<void> 
       res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'AI voices are not set up on this server.' });
       return;
     }
-    const result = await generateAIVoice(req.body);
+    const result = await generateAIVoice({ ...(req.body as GenerateVoiceInput), ownerId: req.user?.userId ? String(req.user.userId) : undefined });
     res.status(result.success ? 200 : 500).json(result);
   } catch (error: unknown) {
     logger.error('generateVoice error', error as Error);

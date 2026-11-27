@@ -156,6 +156,8 @@ export interface GenerateVoiceInput {
   projectId: string;
   speed?: number;
   format?: 'mp3' | 'opus' | 'aac' | 'flac';
+  /** Who asked: the file is named for them so only they can play it back (utils/uploadsAccess.ts). */
+  ownerId?: string;
 }
 
 export interface GenerateVoiceResult {

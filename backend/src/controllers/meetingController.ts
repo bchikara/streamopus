@@ -7,12 +7,14 @@ import { TranscriberBusy, TranscriberDown } from '../services/meetingTranscribe'
 import { llmAvailable } from '../services/llm';
 import { chunkWindow } from '../utils/meetingRules';
 import { logger } from '../utils/logger';
+import { meetingReader } from '../services/meetingReaders';
 
 /**
  * Meetings (sessions of kind 'meeting'): the live transcript while it runs
  * (/api/meetings/session/:sessionId/...) and the saved transcript afterwards
  * (/api/meetings/:id). Live routes are for anyone in the session; the saved
- * transcript is for the host and the people who were in it; only the host
+ * transcript is for the host, the people who were in it and workspace
+ * owners/admins; only the host
  * lists and deletes.
  */
 
@@ -114,10 +116,10 @@ export const listMeetings = async (req: Request, res: Response): Promise<void> =
 async function readable(req: Request, res: Response) {
   const id = String(req.params.id);
   const m = mongoose.Types.ObjectId.isValid(id) ? await Meeting.findById(id) : null;
-  const me = caller(req);
-  const owner = Boolean(m && String(m.userId) === me);
-  if (!m || (!owner && !(await findSessionRole(String(m.sessionId), me)))) { res.status(404).json({ success: false, message: 'Meeting not found' }); return null; }
-  return { m, owner };
+  // The host, the people who were in it, and workspace owners/admins; not everyone on the session now (services/meetingReaders.ts).
+  const reader = m ? await meetingReader(m, caller(req)) : null;
+  if (!m || !reader) { res.status(404).json({ success: false, message: 'Meeting not found' }); return null; }
+  return { m, owner: reader.owner };
 }
 
 export const getMeeting = async (req: Request, res: Response): Promise<void> => {

@@ -7,6 +7,7 @@ import { getPresignedDownloadUrl } from './r2Service';
 import { cancelStream, streamService } from './streamService';
 import { BASE_PER, PEAK_SAMPLE_RATE, PeakCollector, peaksAt, type CollectedPeaks, type Per } from '../utils/peaks';
 import { logger } from '../utils/logger';
+import { ffArgs } from '../utils/ffmpegInput';
 
 /**
  * The detailed waveform of a track for the editor's timeline, computed once
@@ -57,7 +58,7 @@ function release(): void {
 function decode(input: string, source?: Readable): Promise<CollectedPeaks> {
   return new Promise((resolve, reject) => {
     const collector = new PeakCollector();
-    const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', input, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', String(PEAK_SAMPLE_RATE), '-f', 's16le', 'pipe:1'],
+    const ff = spawn('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', input, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', String(PEAK_SAMPLE_RATE), '-f', 's16le', 'pipe:1']),
       { stdio: [source ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
     let said = '';
     const timer = setTimeout(() => ff.kill('SIGKILL'), DECODE_TIMEOUT_MS);

@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { MediaProbe } from './probe';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * The browser copy of an uploaded file: H.264/AAC MP4 at most 720p on its
@@ -43,7 +44,7 @@ export const proxyPath = (probe: MediaProbe): string => path.join(os.tmpdir(), `
 /** Runs ffmpeg; `onProgress` gets 0..100 from its progress output. Rejects with ffmpeg's last words on failure. */
 export function makeProxy(input: string, output: string, probe: MediaProbe, onProgress: (pct: number) => void, remux = false): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('ffmpeg', proxyArgs(input, output, probe, remux), { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('ffmpeg', ffArgs('ffmpeg', proxyArgs(input, output, probe, remux)), { stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '';
     const total = probe.duration > 0 ? probe.duration : 0;
     child.stdout.on('data', (d: Buffer) => {

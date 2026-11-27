@@ -1,6 +1,7 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { logger } from '../../utils/logger';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * The video codecs and quality levels an export can be made with, and what each means for ffmpeg: the encoder
@@ -100,7 +101,7 @@ let asked: Promise<Codec[]> | null = null;
 
 /** The codecs this server's ffmpeg can make, asked once. H.264 alone when ffmpeg cannot be asked. */
 export function availableCodecs(): Promise<Codec[]> {
-  asked = asked ?? execFileAsync('ffmpeg', ['-hide_banner', '-encoders'], { timeout: 20_000, maxBuffer: 4 * 1024 * 1024 })
+  asked = asked ?? execFileAsync('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-encoders']), { timeout: 20_000, maxBuffer: 4 * 1024 * 1024 })
     .then(({ stdout }) => codecsIn(stdout))
     .catch((error: unknown) => {
       logger.warn('Could not list ffmpeg encoders; offering H.264 only', { error: (error as Error).message });

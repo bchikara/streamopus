@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import { countedFps, outputFps, streamFps } from './media/frameRate';
+import { ffArgs } from '../utils/ffmpegInput';
 
 const execFileAsync = promisify(execFile);
 
@@ -94,7 +95,7 @@ interface FfprobeStream {
 async function measureDurationSec(filePath: string): Promise<number> {
   const { stderr } = await execFileAsync(
     'ffmpeg',
-    ['-hide_banner', '-nostats', '-progress', 'pipe:2', '-i', filePath, '-map', '0', '-c', 'copy', '-f', 'null', '-'],
+    ffArgs('ffmpeg', ['-hide_banner', '-nostats', '-progress', 'pipe:2', '-i', filePath, '-map', '0', '-c', 'copy', '-f', 'null', '-']),
     { maxBuffer: FFMPEG_MAX_BUFFER },
   );
   const matches = [...stderr.matchAll(/out_time_us=(\d+)/g)];
@@ -103,11 +104,11 @@ async function measureDurationSec(filePath: string): Promise<number> {
 }
 
 export async function probeSegment(filePath: string): Promise<SegmentProbe> {
-  const { stdout } = await execFileAsync('ffprobe', [
+  const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', [
     '-v', 'error',
     '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels,r_frame_rate,avg_frame_rate',
     '-of', 'json', filePath,
-  ]);
+  ]));
   const parsed = JSON.parse(stdout) as { format?: { duration?: string }; streams?: FfprobeStream[] };
   const streams = parsed.streams ?? [];
   const v = streams.find((s) => s.codec_type === 'video');
@@ -132,7 +133,7 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
 /** A header with no usable rate: count the picture's packets (demux only, no decode). */
 async function countFps(filePath: string, durationSec: number): Promise<number | undefined> {
   try {
-    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', filePath]);
+    const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', filePath]));
     return countedFps(Number(stdout.trim()), durationSec);
   } catch {
     return undefined;
@@ -172,7 +173,7 @@ async function inOneStreamOrder(probes: SegmentProbe[], workDir: string, ext: st
     const out = path.join(workDir, `ordered-${uuidv4()}.${ext}`);
     await execFileAsync(
       'ffmpeg',
-      ['-hide_banner', '-loglevel', 'error', '-y', '-i', p.path, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', out],
+      ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', p.path, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', out]),
       { maxBuffer: FFMPEG_MAX_BUFFER },
     );
     return out;
@@ -188,7 +189,7 @@ async function stitchByCopy(probes: SegmentProbe[], workDir: string, soundOnly =
   const outputPath = path.join(workDir, `take.${ext}`);
   await execFileAsync(
     'ffmpeg',
-    ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-map', soundOnly ? '0:a' : '0', '-c', 'copy', outputPath],
+    ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-map', soundOnly ? '0:a' : '0', '-c', 'copy', outputPath]),
     { maxBuffer: FFMPEG_MAX_BUFFER },
   );
   return { outputPath, mimeType };
@@ -265,7 +266,7 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
     const args = ['-hide_banner', '-loglevel', 'error', '-y'];
     probes.forEach((p) => args.push('-i', p.path));
     args.push('-filter_complex', filter, '-map', '[a]', '-c:a', 'pcm_s16le', outputPath);
-    await execFileAsync('ffmpeg', args, { maxBuffer: FFMPEG_MAX_BUFFER });
+    await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
     return { outputPath, mimeType: 'audio/wav' };
   }
   const ext = hasVideo ? 'mp4' : 'm4a';
@@ -276,7 +277,7 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p');
   if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
   args.push('-movflags', '+faststart', outputPath);
-  await execFileAsync('ffmpeg', args, { maxBuffer: FFMPEG_MAX_BUFFER });
+  await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
   return { outputPath, mimeType: hasVideo ? 'video/mp4' : 'audio/mp4' };
 }
 

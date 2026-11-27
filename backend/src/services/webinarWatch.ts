@@ -26,7 +26,9 @@ export interface Opened { w: IWebinar; session: ISession; r: IRegistrant }
 
 export async function openByToken(token: unknown): Promise<Opened | null> {
   if (!looksLikeToken(token)) return null;
-  const r = await Registrant.findOne({ tokenHash: hashWatchToken(token) });
+  const h = hashWatchToken(token);
+  // Either secret during a WATCH_TOKEN_SECRET transition (services/watchTokenMigration.ts).
+  const r = await Registrant.findOne({ $or: [{ tokenHash: h }, { tokenHashAlt: h }] });
   if (!r) return null;
   const [w, session] = await Promise.all([Webinar.findById(r.webinarId), Session.findById(r.sessionId)]);
   return w && session ? { w, session, r } : null;

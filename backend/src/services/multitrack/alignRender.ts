@@ -1,5 +1,6 @@
 import { spawn } from 'child_process';
 import { padSamples } from './syncPlan';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Writes one file of a multitrack import at its place on the take, the way a
@@ -88,7 +89,7 @@ export function renderArgs(input: string, outBase: string, spec: RenderSpec): Re
 /** Runs ffmpeg; rejects with what it said. */
 export function runFfmpeg(args: string[], timeoutMs = 6 * 60 * 60 * 1000): Promise<void> {
   return new Promise((resolve, reject) => {
-    const ff = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const ff = spawn('ffmpeg', ffArgs('ffmpeg', args), { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     const timer = setTimeout(() => ff.kill('SIGKILL'), timeoutMs);
     ff.stderr.on('data', (d: Buffer) => { if (err.length < 4000) err += d.toString(); });

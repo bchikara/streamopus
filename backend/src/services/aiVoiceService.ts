@@ -178,7 +178,7 @@ export async function generateAIVoice(
   input: GenerateVoiceInput
 ): Promise<GenerateVoiceResult> {
   try {
-    const { text, voiceId, projectId, speed = 1.0 } = input;
+    const { text, voiceId, projectId, speed = 1.0, ownerId } = input;
 
     // Validate voice option
     const voiceOption = VOICE_OPTIONS.find((v) => v.id === voiceId);
@@ -197,6 +197,7 @@ export async function generateAIVoice(
       voiceId: voiceOption.voiceId,
       projectId,
       speed,
+      ownerId,
     });
 
     if (result.success) {

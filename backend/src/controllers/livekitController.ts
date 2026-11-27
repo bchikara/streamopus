@@ -22,6 +22,7 @@ import { participantMetadata } from '../utils/tilePhoto';
 import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
 import { tokenRoom } from '../services/breakouts';
 import { parseBreakoutRoomName } from '../utils/breakouts';
+import { LIVEKIT_TOKEN_TTL_SECONDS, wasRemoved } from '../services/livekitKick';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -37,7 +38,7 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
     // The main room is the session's id; a breakout room (services/breakouts.ts) only for the people in it.
     const target = await tokenRoom(String(roomName), req.user?.userId);
     const access = target ? await findSessionRole(target.sessionId, req.user?.userId) : null;
-    if (!target || !access) {
+    if (!target || !access || wasRemoved(access.session, String(req.user?.userId))) {
       res.status(403).json({ error: 'You are not on this session' });
       return;
     }
@@ -54,7 +55,8 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       identity: resolvedIdentity,
       name: resolvedName,
       metadata: participantMetadata(access.role, me?.picture),
-      ttl: '6h',
+      // Short: LiveKit refreshes connected clients itself, a dropped one rejoins with a new token (services/livekitKick.ts).
+      ttl: LIVEKIT_TOKEN_TTL_SECONDS,
     });
     // A guest's grant leaves out the screen while the host has screen sharing off for guests, unless they were made a presenter.
     // Producers publish only the push-to-talk mic: never a camera or a screen (owner decision 2026-11-24).

@@ -11,6 +11,7 @@ import type { ZoomMoment } from '../utils/clipZoom';
 import { logoFilter, musicGraph, zoomFilter } from './clipExtrasGraph';
 import type { FrameKey } from '../utils/autoFrame';
 import { frameCropOffsets } from './clipAutoFrame/filter';
+import { ffArgs } from '../utils/ffmpegInput';
 
 // No shell: paths and file names are arguments, never parsed as commands.
 const execFileAsync = promisify(execFile);
@@ -185,7 +186,7 @@ export function followExpression(keys: ReadonlyArray<CropKey>): string | null {
  */
 export function runFfmpeg(args: string[], durationSec: number, timeoutMs: number, onProgress?: (f: number) => void, cwd?: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('ffmpeg', ['-progress', 'pipe:1', '-nostats', ...args], { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
+    const child = spawn('ffmpeg', ffArgs('ffmpeg', ['-progress', 'pipe:1', '-nostats', ...args]), { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
     let err = '';
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
@@ -213,7 +214,7 @@ export function runFfmpeg(args: string[], durationSec: number, timeoutMs: number
  */
 async function probeDuration(filePath: string): Promise<number | null> {
   try {
-    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath]);
+    const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath]));
     const parsed = parseFloat(stdout.trim());
     return Number.isFinite(parsed) ? parsed : 0;
   } catch (error) {

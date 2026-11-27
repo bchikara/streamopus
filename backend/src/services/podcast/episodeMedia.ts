@@ -15,6 +15,7 @@ import { srtOf, vttOf } from '../../utils/subtitleFile';
 import { wordsToCues } from './transcriptCues';
 import { storageKeys, type EpisodeRow } from './access';
 import { logger } from '../../utils/logger';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Stores an episode's files where the feed serves them from
@@ -44,7 +45,7 @@ export async function usableExport(exportId: unknown, userId: string): Promise<E
 }
 
 async function probeDuration(file: string): Promise<number> {
-  const r = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], 120_000);
+  const r = await run('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]), 120_000);
   const d = Number(r.out.trim());
   return Number.isFinite(d) && d > 0 ? Math.round(d * 1000) / 1000 : 0;
 }
@@ -97,7 +98,7 @@ async function fromTake(recordingId: string, userId: string, dir: string): Promi
   const input = path.join(dir, 'source');
   await getFile(String(track.s3Key), input);
   const file = path.join(dir, 'episode.mp3');
-  const r = await run('ffmpeg', ['-hide_banner', '-y', '-i', input, '-vn', '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', '-id3v2_version', '3', file], FFMPEG_MS);
+  const r = await run('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-y', '-i', input, '-vn', '-ac', '2', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', '128k', '-id3v2_version', '3', file]), FFMPEG_MS);
   if (r.code !== 0) { logger.warn('Podcast take encode failed', { recordingId, err: r.err.slice(-500) }); throw new EpisodeMediaError('The take’s sound could not be made into an MP3.'); }
   const set = await ChapterSet.findOne({ recordingId: rec._id }).select('chapters').lean<{ chapters?: Array<{ startSec: number; title: string }> }>();
   return {

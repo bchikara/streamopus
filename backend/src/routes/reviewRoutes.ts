@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { optionalAuth } from '../middleware/authMiddleware';
-import { reviewIpLimiter, reviewReadLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
+import { linkDecisionLimiter, reviewIpLimiter, reviewReadLimiter, reviewWriteLimiter } from '../middleware/rateLimit';
 import { deleteReviewComment, getReview, getReviewMedia, patchReviewComment, postReviewComment } from '../controllers/reviewController';
 import { postReviewApproval } from '../controllers/approvalController';
 
@@ -13,6 +13,6 @@ router.get('/:token/media/:part', reviewReadLimiter, optionalAuth, getReviewMedi
 router.post('/:token/comments', reviewWriteLimiter, optionalAuth, postReviewComment);
 router.patch('/:token/comments/:id', reviewWriteLimiter, optionalAuth, patchReviewComment);
 router.delete('/:token/comments/:id', reviewWriteLimiter, optionalAuth, deleteReviewComment);
-router.post('/:token/approval', reviewWriteLimiter, optionalAuth, postReviewApproval);
+router.post('/:token/approval', reviewWriteLimiter, linkDecisionLimiter, optionalAuth, postReviewApproval);
 
 export default router;

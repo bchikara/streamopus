@@ -118,7 +118,7 @@ export async function requestApproval(userId: string, kind: unknown, id: unknown
 
 export interface DecideBody { decision?: unknown; note?: unknown }
 
-interface Decider { actor: DecideActor; userId: string | null; name: string }
+interface Decider { actor: DecideActor; userId: string | null; name: string; src?: string }
 
 /** Applies one decision for an actor already checked against the target. */
 export async function applyFor(l: Pick<Loaded, 't' | 'row' | 'state'>, who: Decider, body: DecideBody): Promise<ApprovalStatus> {
@@ -136,7 +136,7 @@ export async function applyFor(l: Pick<Loaded, 't' | 'row' | 'state'>, who: Deci
     set.approvers = (row.approvers ?? []).map((a) => (String(a.userId) === uid ? { userId: a.userId, decision, note, at: now } : a));
   } else {
     const key = who.actor.key;
-    set.links = [...(row.links ?? []).filter((x) => x.key !== key), { key, name: who.name.slice(0, 80), decision, note, at: now }];
+    set.links = [...(row.links ?? []).filter((x) => x.key !== key), { key, name: who.name.slice(0, 80), decision, note, at: now, ...(who.src ? { src: who.src } : {}) }];
   }
   await saveIf(row, { $set: set, $push: pushEvent(event(decision, who.userId, who.name, note, row.round ?? 0)) });
   void notifyDecided(l.t, row.round ?? 0, l.state.requestedBy, { id: who.userId, name: who.name }, decision, note, next.status === 'approved');

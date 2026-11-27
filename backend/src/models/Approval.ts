@@ -13,7 +13,7 @@ export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 export interface IApprover { userId: mongoose.Types.ObjectId; decision: 'pending' | 'approved' | 'changes_requested'; note?: string; at?: Date }
 /** A decision through a review link; `key` is the hashed reviewer key or `u:<userId>` for a signed-in holder. */
-export interface ILinkDecision { key: string; name: string; decision: 'approved' | 'changes_requested'; note?: string; at: Date }
+export interface ILinkDecision { key: string; name: string; decision: 'approved' | 'changes_requested'; note?: string; at: Date; /** Hashed network address of an anonymous reviewer (utils/linkDecisionGuard.ts). */ src?: string }
 export interface IApprovalEvent {
   action: 'requested' | 'approved' | 'changes_requested' | 'withdrawn' | 'reopened';
   by?: mongoose.Types.ObjectId | null; name: string; note?: string; round: number; at: Date;
@@ -73,6 +73,7 @@ const ApprovalSchema = new Schema<IApproval>({
     decision: { type: String, enum: ['approved', 'changes_requested'], required: true },
     note: { type: String, maxlength: 1000 },
     at: { type: Date, default: Date.now },
+    src: { type: String, maxlength: 64 },
   }],
   history: [{
     _id: false,

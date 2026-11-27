@@ -1,0 +1,64 @@
+import mongoose from 'mongoose';
+import Participant from '../models/Participant';
+import Session from '../models/Session';
+import { Project } from '../models/Project';
+import { roleForDoc } from './workspaceAccess';
+import type { OwnedDoc } from '../utils/workspaceRoles';
+
+/**
+ * Who may read a saved meeting transcript (security review L15). Being on the
+ * session now is not enough: someone added to a recurring meeting's session
+ * later must not read what was said before they came.
+ *
+ * - the host who owns the meeting;
+ * - the people who were in it: they spoke (`people`), opted out of being
+ *   transcribed (`optedOut`), or had a seat in the room at some point between
+ *   its start and its end;
+ * - owners and admins of the workspace the meeting's show (or the host's
+ *   personal space) belongs to.
+ */
+
+export interface MeetingFacts {
+  userId: unknown;
+  sessionId: unknown;
+  startedAt: Date;
+  endedAt?: Date;
+  people: Array<{ userId: string }>;
+  optedOut?: string[];
+}
+
+export interface Stay { joinedAt: Date; leftAt?: Date | null }
+
+/** True when one stay in the room overlaps the meeting (a meeting still running ends now). */
+export function overlaps(m: Pick<MeetingFacts, 'startedAt' | 'endedAt'>, stays: Stay[], now = Date.now()): boolean {
+  const start = new Date(m.startedAt).getTime();
+  const end = m.endedAt ? new Date(m.endedAt).getTime() : now;
+  return stays.some((s) => new Date(s.joinedAt).getTime() <= end && (!s.leftAt || new Date(s.leftAt).getTime() >= start));
+}
+
+/** Whether the person was in the meeting by what the meeting itself recorded. */
+export function inMeetingRecord(m: Pick<MeetingFacts, 'people' | 'optedOut'>, userId: string): boolean {
+  return m.people.some((p) => String(p.userId) === userId) || (m.optedOut ?? []).includes(userId);
+}
+
+const isAdminRole = (role: string | null): boolean => role === 'owner' || role === 'admin';
+
+async function homeOf(sessionId: unknown): Promise<OwnedDoc | null> {
+  const s = await Session.findById(sessionId).select('userId projectId').lean<{ userId?: unknown; projectId?: unknown }>();
+  if (!s) return null;
+  if (s.projectId) {
+    const show = await Project.findById(s.projectId).select('userId workspaceId').lean<OwnedDoc>();
+    if (show) return show;
+  }
+  return { userId: s.userId };
+}
+
+/** Null when the person may not read it; otherwise whether they are its owner. */
+export async function meetingReader(m: MeetingFacts, userId: string | undefined): Promise<{ owner: boolean } | null> {
+  if (!userId || !mongoose.Types.ObjectId.isValid(userId)) return null;
+  if (String(m.userId) === userId) return { owner: true };
+  if (inMeetingRecord(m, userId)) return { owner: false };
+  const stays = await Participant.find({ sessionId: m.sessionId, userId }).select('joinedAt leftAt').lean<Stay[]>();
+  if (overlaps(m, stays)) return { owner: false };
+  return isAdminRole(await roleForDoc(userId, await homeOf(m.sessionId))) ? { owner: false } : null;
+}

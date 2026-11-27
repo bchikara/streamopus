@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
 import { logger } from '../utils/logger';
+import { whitelistOption } from '../utils/ffmpegInput';
 
 export class AudioExtractionService {
   /**
@@ -38,6 +39,7 @@ export class AudioExtractionService {
 
         // Extract audio with same quality as video
         ffmpeg(videoPath)
+          .inputOptions(whitelistOption(videoPath))
           .noVideo() // Remove video stream
           .audioCodec('libmp3lame') // Use MP3 codec
           .audioBitrate('320k') // High quality audio (320kbps)
@@ -105,6 +107,7 @@ export class AudioExtractionService {
         const outPath = path.join(thumbDir, `thumb_${path.basename(videoPath, path.extname(videoPath))}_${Date.now()}.jpg`);
 
         ffmpeg(videoPath)
+          .inputOptions(whitelistOption(videoPath))
           .on('end', () => {
             if (fs.existsSync(outPath) && fs.statSync(outPath).size > 0) resolve(outPath);
             else resolve(null);
@@ -125,7 +128,7 @@ export class AudioExtractionService {
    */
   static async hasAudioStream(mediaPath: string): Promise<boolean> {
     return new Promise((resolve) => {
-      ffmpeg.ffprobe(mediaPath, (err, metadata) => {
+      ffmpeg.ffprobe(mediaPath, whitelistOption(mediaPath), (err, metadata) => {
         if (err) {
           logger.warn('Failed to probe for audio stream', { mediaPath, error: (err as Error).message });
           resolve(false);
@@ -145,7 +148,7 @@ export class AudioExtractionService {
    */
   static async getMediaDuration(mediaPath: string): Promise<number> {
     return new Promise((resolve) => {
-      ffmpeg.ffprobe(mediaPath, (err, metadata) => {
+      ffmpeg.ffprobe(mediaPath, whitelistOption(mediaPath), (err, metadata) => {
         if (err) {
           logger.warn('Failed to probe media duration', { mediaPath, error: (err as Error).message });
           resolve(0);

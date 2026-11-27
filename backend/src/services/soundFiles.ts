@@ -6,6 +6,7 @@ import path from 'path';
 import { Readable } from 'stream';
 import { promisify } from 'util';
 import { deleteObject, uploadDirect } from './r2Service';
+import { ffArgs } from '../utils/ffmpegInput';
 
 /**
  * Checking and storing a sound uploaded for the editor. The type is decided
@@ -49,7 +50,7 @@ interface ProbeOut { format?: { format_name?: string; duration?: string }; strea
 /** Reads a file's container and streams. Null when ffprobe cannot read it. */
 async function probe(file: string): Promise<ProbeOut | null> {
   try {
-    const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_entries', 'format=format_name,duration:stream=codec_type:stream_disposition=attached_pic', '-of', 'json', file], { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
+    const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-show_entries', 'format=format_name,duration:stream=codec_type:stream_disposition=attached_pic', '-of', 'json', file]), { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 });
     return JSON.parse(stdout) as ProbeOut;
   } catch {
     return null;
@@ -60,7 +61,7 @@ async function probe(file: string): Promise<ProbeOut | null> {
 function readPeaks(file: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const per = 8000 / PEAKS_PER_SEC;
-    const child = spawn('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn('ffmpeg', ffArgs('ffmpeg', ['-v', 'error', '-i', file, '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-']), { stdio: ['ignore', 'pipe', 'ignore'] });
     const out: number[] = [];
     let carry: Buffer = Buffer.alloc(0);
     let max = 0;
@@ -112,7 +113,7 @@ async function convertRecorded(buffer: Buffer, kind: 'webm' | 'mp4'): Promise<Bu
     fs.writeFileSync(input, buffer);
     const streams = (await probe(input))?.streams ?? [];
     if (!streams.some((s) => s.codec_type === 'audio') || streams.some((s) => s.codec_type === 'video')) return null;
-    await execFileAsync('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', input, '-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { timeout: 300_000 });
+    await execFileAsync('ffmpeg', ffArgs('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', input, '-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output]), { timeout: 300_000 });
     return fs.readFileSync(output);
   } catch {
     return null;

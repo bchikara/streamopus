@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import { TranscriptionService } from './transcriptionService';
 import type { Transcript, TranscriptWord } from '../types/services';
 import { logger } from '../utils/logger';
+import { ffArgs } from '../utils/ffmpegInput';
 
 /**
  * Transcribes a file of any length. Whisper is asked about one piece of about
@@ -72,7 +73,7 @@ export function shiftWords(words: TranscriptWord[], by: number): TranscriptWord[
 
 async function seconds(file: string): Promise<number> {
   try {
-    const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], { timeout: 60_000 });
+    const { stdout } = await run('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]), { timeout: 60_000 });
     const d = Number(stdout.trim());
     return Number.isFinite(d) ? d : 0;
   } catch {
@@ -81,7 +82,7 @@ async function seconds(file: string): Promise<number> {
 }
 
 async function ffmpeg(args: string[]): Promise<string> {
-  const { stderr } = await run('ffmpeg', ['-hide_banner', '-nostdin', '-y', ...args], { timeout: FFMPEG_MS, maxBuffer: 64 * 1024 * 1024 });
+  const { stderr } = await run('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-nostdin', '-y', ...args]), { timeout: FFMPEG_MS, maxBuffer: 64 * 1024 * 1024 });
   return stderr;
 }
 

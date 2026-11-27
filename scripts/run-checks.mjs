@@ -281,6 +281,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/breakout-token.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/breakouts.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/security-review.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/security-followups.check.ts']],
   ['frontend', 'node', ['lib/text/__checks__/html-sinks.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notifications.check.ts'], 'db'],

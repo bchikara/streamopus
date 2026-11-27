@@ -2,6 +2,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import path from 'path';
 import fs from 'fs/promises';
 import { logger } from '../utils/logger';
+import { whitelistOption } from '../utils/ffmpegInput';
 
 export class WaveformService {
   /**
@@ -23,6 +24,7 @@ export class WaveformService {
       // Extract raw audio data using ffmpeg
       await new Promise<void>((resolve, reject) => {
         ffmpeg(audioFilePath)
+          .inputOptions(whitelistOption(audioFilePath))
           .outputOptions([
             '-f s16le',        // Signed 16-bit little-endian PCM
             '-ac 1',           // Mono channel

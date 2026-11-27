@@ -12,6 +12,7 @@ import { logger } from '../../utils/logger';
 import { backupCoverage, buildTimeline, decideFallback, timelineLength, wallToActive, type BackupPiece, type FallbackDecision, type LocalCopy, type Span } from './plan';
 import { buildPatchArgs } from './patchArgs';
 import type { RecordingBackupCopy } from '../../types/backupCopy';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Using a person's backup copy (plan.ts): deciding from what is stored, then
@@ -84,7 +85,7 @@ export async function renderWithBackup(
       has: { local: { video: Boolean(local?.frame), audio: Boolean(local?.hasAudio) }, backup: probes.map((p) => ({ video: Boolean(p.video), audio: Boolean(p.audio) })) },
       frame,
     }, outputPath);
-    await execFileAsync('ffmpeg', args, { maxBuffer: FFMPEG_MAX_BUFFER });
+    await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
     const out = await probeSegment(outputPath);
     const want = timelineLength(timeline);
     if (Math.abs(out.durationSec - want) > Math.max(1.5, want * 0.05)) throw new Error(`Backup render is ${out.durationSec.toFixed(1)}s, expected ${want.toFixed(1)}s`);

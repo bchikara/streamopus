@@ -5,6 +5,7 @@ import { pipeline } from 'stream/promises';
 import { createWriteStream } from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
+import { speechFileName } from '../utils/uploadsAccess';
 import type { FreeVoiceOption, GenerateFreeVoiceInput, GenerateFreeVoiceResult } from '../types/services';
 
 export type { FreeVoiceOption, GenerateFreeVoiceInput, GenerateFreeVoiceResult } from '../types/services';
@@ -19,13 +20,13 @@ function ensureAudioDirectory(): void {
   if (!fs.existsSync(AUDIO_DIR)) fs.mkdirSync(AUDIO_DIR, { recursive: true });
 }
 
-async function downloadAndSaveAudio(ttsAudioUrl: string, voiceId: string): Promise<string> {
+async function downloadAndSaveAudio(ttsAudioUrl: string, voiceId: string, owner: string | 'preview' | null): Promise<string> {
   try {
     ensureAudioDirectory();
 
     const uniqueId = uuidv4();
     const extension = path.extname(ttsAudioUrl) || '.wav';
-    const filename = `${voiceId}_${uniqueId}${extension}`;
+    const filename = speechFileName(voiceId, uniqueId, extension, owner);
     const localFilePath = path.join(AUDIO_DIR, filename);
 
     const response = await axios({ method: 'GET', url: ttsAudioUrl, responseType: 'stream', timeout: TTS_TIMEOUT_MS });
@@ -50,7 +51,7 @@ export async function getFreeTTSVoices(): Promise<FreeVoiceOption[]> {
 
 export async function generateFreeTTSVoice(input: GenerateFreeVoiceInput): Promise<GenerateFreeVoiceResult> {
   try {
-    const { text, voiceId, speed = 1.0 } = input;
+    const { text, voiceId, speed = 1.0, projectId, ownerId } = input;
 
     const response = await axios.post(
       `${TTS_SERVICE_URL}/generate`,
@@ -65,7 +66,7 @@ export async function generateFreeTTSVoice(input: GenerateFreeVoiceInput): Promi
     const duration = data.duration || 0;
     const fileSize = data.fileSize || 0;
 
-    const localFilePath = await downloadAndSaveAudio(ttsAudioUrl, voiceId);
+    const localFilePath = await downloadAndSaveAudio(ttsAudioUrl, voiceId, projectId === 'previews' ? 'preview' : ownerId ?? null);
 
     logger.info('TTS audio generated', { voiceId, duration, fileSize });
 

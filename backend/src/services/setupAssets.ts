@@ -8,6 +8,7 @@ import { promisify } from 'util';
 import { uploadDirect } from './r2Service';
 import { checkSound, SOUND_MIME, type SoundFormat } from './soundFiles';
 import { pdfPageTexts } from './slideNotes';
+import { ffArgs } from '../utils/ffmpegInput';
 
 /**
  * Files used as scene layers (controllers/setupAssetController.ts). The type
@@ -74,7 +75,7 @@ async function playableVideo(buffer: Buffer, ext: 'mp4' | 'webm' | 'mov'): Promi
     fs.writeFileSync(input, buffer);
     let codec = '';
     try {
-      const { stdout } = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', input], { timeout: 60_000 });
+      const { stdout } = await run('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', input]), { timeout: 60_000 });
       codec = stdout.trim().split('\n')[0] ?? '';
     } catch { return { ok: false, message: 'That video could not be read. Export it as MP4 and try again.' }; }
     if (!codec) return { ok: false, message: 'That file has no picture. For sound, add a Sound file source.' };
@@ -82,7 +83,7 @@ async function playableVideo(buffer: Buffer, ext: 'mp4' | 'webm' | 'mov'): Promi
     if (!PLAYABLE.has(codec)) return { ok: false, message: `This video uses ${codec.toUpperCase()}, which the stream cannot play. Export it as MP4 with H.264.` };
     if (ext !== 'mov') return { ok: true, bytes: buffer, ext };
     const out = path.join(dir, 'out.mp4');
-    try { await run('ffmpeg', ['-v', 'error', '-y', '-i', input, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', out], { timeout: 120_000 }); } catch { return { ok: false, message: 'That MOV file could not be converted. Export it as MP4 and try again.' }; }
+    try { await run('ffmpeg', ffArgs('ffmpeg', ['-v', 'error', '-y', '-i', input, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', out]), { timeout: 120_000 }); } catch { return { ok: false, message: 'That MOV file could not be converted. Export it as MP4 and try again.' }; }
     return { ok: true, bytes: fs.readFileSync(out), ext: 'mp4' };
   });
 }
@@ -137,7 +138,7 @@ async function renderPages(input: string, dir: string, pages: number): Promise<s
 async function fitLongSide(file: string): Promise<void> {
   const out = `${file}.fit.jpg`;
   const scale = "scale=w='if(gte(iw,ih),min(1920,iw),-2)':h='if(gte(iw,ih),-2,min(1920,ih))'";
-  try { await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vf', scale, '-q:v', '3', out], { timeout: 30_000 }); fs.renameSync(out, file); } catch { /* keep the full-size page */ }
+  try { await run('ffmpeg', ffArgs('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vf', scale, '-q:v', '3', out]), { timeout: 30_000 }); fs.renameSync(out, file); } catch { /* keep the full-size page */ }
 }
 
 export type Slides = { ok: true; urls: string[]; more: boolean; texts: string[] } | { ok: false; status: number; message: string };

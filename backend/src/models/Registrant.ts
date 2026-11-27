@@ -21,6 +21,8 @@ export interface IRegistrant extends Document {
   timezone?: string;
   nonce: string;
   tokenHash: string;
+  /** While WATCH_TOKEN_SECRET replaces JWT_SECRET: the hash of the link signed with the new secret (services/watchTokenMigration.ts). */
+  tokenHashAlt?: string;
   unsubscribedAt?: Date;
   lastWatchedAt?: Date;
   /**
@@ -45,6 +47,7 @@ const RegistrantSchema = new Schema<IRegistrant>({
   timezone: { type: String, maxlength: 64 },
   nonce: { type: String, required: true },
   tokenHash: { type: String, required: true, unique: true },
+  tokenHashAlt: { type: String, unique: true, sparse: true },
   unsubscribedAt: { type: Date },
   lastWatchedAt: { type: Date },
   watch: {
