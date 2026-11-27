@@ -24,6 +24,9 @@ import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor'
 import { tokenRoom } from '../services/breakouts';
 import { parseBreakoutRoomName } from '../utils/breakouts';
 import { canvasEncoding, isStreamQuality, type StreamCanvas, type StreamQuality } from '../utils/egressEncoding';
+import { audiencePushFor } from '../services/audience/feed';
+import { pushRefresh } from '../services/audience/push';
+import { withAudienceTarget } from '../utils/audienceRules';
 import { LIVEKIT_TOKEN_TTL_SECONDS, wasRemoved } from '../services/livekitKick';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
@@ -97,7 +100,9 @@ export async function startCanvasEgress(room: string, format: Canvas, streamUrls
 }
 
 /** Typed destinations (host) or one of the host's saved setups (host or producer), as push targets per canvas. */
-async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown }, hostId: string): Promise<CanvasGroup[] | string> {
+async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown; audienceOnly?: unknown }, hostId: string): Promise<CanvasGroup[] | string> {
+  // Only the webinar watch page (services/audience/feed.ts adds it below).
+  if (body.audienceOnly === true) return [];
   if (typeof body.setupId === 'string' && body.setupId) {
     return (await hostSetupGroups(hostId, body.setupId)) ?? 'That setup has no destinations, or it is not the host’s.';
   }
@@ -114,7 +119,7 @@ function logLive(userId: string | undefined, action: 'live.started' | 'live.ende
 
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown };
+    const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown; audienceOnly?: unknown };
     if (!body.roomName) { res.status(400).json({ error: 'roomName and destinations are required' }); return; }
     if (parseBreakoutRoomName(body.roomName)) { res.status(403).json({ error: 'Breakout rooms are never streamed.' }); return; }
     const access = await findSessionRole(String(body.roomName), req.user?.userId);
@@ -132,11 +137,14 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 
     const groups = await canvasGroups(body, hostId);
     if (typeof groups === 'string') { res.status(400).json({ error: groups }); return; }
-    const targets = groups.map((g) => ({ format: g.format, quality: g.quality, urls: streamTargets(g.destinations) }));
-    if (targets.some((t) => !t.urls)) {
+    const typed = groups.map((g) => ({ format: g.format, quality: g.quality, urls: streamTargets(g.destinations) }));
+    if (typed.some((t) => !t.urls)) {
       res.status(400).json({ error: 'Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).' });
       return;
     }
+    // A webinar's view-only audience watches the same program on its watch page (Cue's own media server).
+    const targets = withAudienceTarget(typed, await audiencePushFor(room), (url) => ({ format: 'landscape' as Canvas, quality: undefined, urls: [url] }));
+    if (!targets.length) { res.status(400).json({ error: 'The watch page feed is off for this session.' }); return; }
 
     await syncStageToRoom(room);
     const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
@@ -152,8 +160,9 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
       // Everyone's live chip and the Go live panel (also a producer's, or after a refresh) learn it now, not at the next poll.
       void pushLiveState(io, room);
     }
-    // Registrants hear "We're live" now, not at the next reminder tick.
+    // Registrants hear "We're live" now, not at the next reminder tick; open watch pages switch to the player.
     void notifyWebinarLive(room);
+    pushRefresh(io, room);
     logLive(req.user?.userId, 'live.started', access.session, `${started.length} stream${started.length === 1 ? '' : 's'}`);
     res.json({ egressId: started[0].egressId, status: started[0].status, egresses: started.map(({ format, egressId }) => ({ format, egressId })) });
   } catch (error) {
@@ -201,6 +210,7 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     void settleStreams().catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
     pushLive(room);
+    pushRefresh(getIOSafe(), room);
     const ended = await findSessionRole(room, req.user?.userId);
     if (ended) logLive(req.user?.userId, 'live.ended', ended.session);
     res.json({ egressId: info.egressId, status: info.status });

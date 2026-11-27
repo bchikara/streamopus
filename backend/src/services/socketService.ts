@@ -11,6 +11,7 @@ import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/
 import { isAllowedOrigin } from '../middleware/origin';
 import { instrumentSocket } from './monitoring/sockets';
 import { guardPayloads } from '../socket/payloadGuard';
+import { authAudienceSocket, joinAudienceSocket, watchTokenOf } from '../socket/audienceSocket';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -43,6 +44,9 @@ export function initializeSocket(httpServer: HTTPServer): Server {
       // An overlay link page (OBS browser source) carries the link's secret, not an account.
       const overlay = overlayTokenOf(socket);
       if (overlay !== null) { const refused = await authOverlaySocket(socket, overlay); return refused ? next(refused) : next(); }
+      // A webinar watch page (view-only audience) carries the registrant's watch link (socket/audienceSocket.ts).
+      const watch = watchTokenOf(socket);
+      if (watch !== null) { const refused = await authAudienceSocket(socket, watch); return refused ? next(refused) : next(); }
       // Prefer the explicit handshake token (unambiguous); fall back to the
       // cookie. Cookie order is unreliable when a client-set and a server-set
       // accessToken cookie share a name, so it must not be the primary source.
@@ -69,6 +73,7 @@ export function initializeSocket(httpServer: HTTPServer): Server {
     if (joinOverlaySocket(socket)) return;
     // Every event's payload is checked before any handler sees it (socket/eventRules.ts).
     guardPayloads(socket);
+    if (joinAudienceSocket(io, socket)) return;
     logger.debug('Socket connected', { socketId: socket.id, userId: (socket as AuthedSocket).userId });
 
     socket.on('disconnect', () => {

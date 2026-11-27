@@ -27,6 +27,8 @@ export interface WatchView {
   certificates: boolean;
   /** This registrant's certificate code once issued. */
   certificate: string | null;
+  /** View-only audience mode: the page plays Cue's own feed with chat, Q&A, polls and raise hand. */
+  audience?: { on: boolean; chat: boolean };
 }
 
 export interface WebinarSettings {
@@ -34,6 +36,7 @@ export interface WebinarSettings {
   fields: WebinarField[]; brandId: string | null; watchUrl: string; reminderOffsets: number[]; liveEmail: boolean;
   replay: { enabled: boolean; exportId: string | null; expiresDays: number | null }; retentionDays: number;
   exportedAt: string | null; purgedAt: string | null;
+  audience?: { enabled: boolean; capacity: number; chat: boolean };
 }
 export interface Choices { brands: Array<{ id: string; name: string }>; exports: Array<{ id: string; name: string; at: string | null }> }
 export interface RegistrantRow {

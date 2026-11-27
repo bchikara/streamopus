@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
 import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant from '../models/Registrant';
+import AudienceMessage from '../models/AudienceMessage';
+import { audiencePatch, audienceOf } from '../utils/audienceRules';
 import Brand from '../models/Brand';
 import { Export } from '../models/Project';
 import { registerLinkOf, stateOf } from '../services/webinarService';
@@ -38,6 +40,7 @@ function settingsOf(w: IWebinar, session: ISession) {
     fields: w.fields, brandId: w.brandId ? String(w.brandId) : null, watchUrl: w.watchUrl ?? '', reminderOffsets: w.reminderOffsets,
     liveEmail: w.liveEmail, replay: { enabled: w.replay.enabled, exportId: w.replay.exportId ? String(w.replay.exportId) : null, expiresDays: w.replay.expiresDays ?? null },
     retentionDays: w.retentionDays, exportedAt: w.exportedAt ?? null, purgedAt: w.purgedAt ?? null,
+    audience: audienceOf(w.audience),
   };
 }
 
@@ -71,6 +74,7 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
   if ('reminderOffsets' in body) set.reminderOffsets = sanitizeOffsets(body.reminderOffsets);
   if (typeof body.liveEmail === 'boolean') set.liveEmail = body.liveEmail;
   if ('retentionDays' in body) set.retentionDays = sanitizeRetentionDays(body.retentionDays);
+  Object.assign(set, audiencePatch(body.audience));
   if ('brandId' in body) {
     const id = typeof body.brandId === 'string' && mongoose.Types.ObjectId.isValid(body.brandId) ? body.brandId : null;
     if (id && !(await Brand.exists({ _id: id, userId: session.userId }))) return 'That brand kit is not yours.';
@@ -145,6 +149,7 @@ export const deleteRegistrant = async (req: Request, res: Response): Promise<voi
     const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
     if (!session || !w || !mongoose.Types.ObjectId.isValid(String(req.params.id))) { notFound(res); return; }
     const r = await Registrant.deleteOne({ _id: req.params.id, webinarId: w._id });
+    if (r.deletedCount) await AudienceMessage.deleteMany({ registrantId: req.params.id, webinarId: w._id });
     if (r.deletedCount) await Webinar.updateOne({ _id: w._id, registered: { $gt: 0 } }, { $inc: { registered: -1 } });
     res.json({ success: true, removed: r.deletedCount === 1 });
   } catch (e) { fail(res, 'Registrant removal failed')(e); }

@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { randomBytes } from 'crypto';
 import { DEFAULT_OFFSETS, DEFAULT_RETENTION_DAYS, type WebinarField } from '../utils/webinarRules';
+import { AUDIENCE_DEFAULTS } from '../utils/audienceRules';
 import { DEFAULT_DESIGN, type CertificateDesign } from '../utils/certificateRules';
 
 /**
@@ -37,6 +38,13 @@ export interface IWebinar extends Document {
   purgedAt?: Date;
   /** Attendance certificate design and rule (utils/certificateRules.ts). */
   certificate: CertificateDesign;
+  /**
+   * Large-audience view-only mode (utils/audienceRules.ts): registrants watch
+   * Cue's own HLS feed and talk back by chat, Q&A, polls and a raised hand.
+   * `streamKey` names the feed on the media server; never sent to the host's
+   * page, only to an admitted watcher as part of the player address.
+   */
+  audience: { enabled: boolean; capacity: number; chat: boolean; streamKey?: string };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -84,6 +92,13 @@ const WebinarSchema = new Schema<IWebinar>({
     layout: { type: String, enum: ['classic', 'modern'], default: DEFAULT_DESIGN.layout },
     paper: { type: String, enum: ['a4', 'letter'], default: DEFAULT_DESIGN.paper },
     autoSend: { type: Boolean, default: DEFAULT_DESIGN.autoSend },
+  },
+  audience: {
+    enabled: { type: Boolean, default: AUDIENCE_DEFAULTS.enabled },
+    capacity: { type: Number, default: AUDIENCE_DEFAULTS.capacity },
+    chat: { type: Boolean, default: AUDIENCE_DEFAULTS.chat },
+    // Set once by services/audience/feed.ts streamKeyOf (no default: a default on read would differ each time).
+    streamKey: { type: String },
   },
 }, { timestamps: true, minimize: false });
 

@@ -117,6 +117,13 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'board:undo': bySession({ cid: 'str?:64' }),
   'board:redo': bySession({ cid: 'str?:64' }),
   'board:get': session,
+  // audienceHandlers (watch pages of the view-only audience; the socket is bound to one registrant, so no session id)
+  'audience:hello': { optional: true, fields: {} },
+  'audience:watch': { optional: true, fields: {} },
+  'audience:unwatch': { optional: true, fields: {} },
+  'audience:chat': { fields: { text: 'str:2000' }, maxBytes: 4 * KB },
+  'audience:interact': { fields: { action: 'obj' }, maxBytes: 4 * KB },
+  'audience:hand': { fields: { up: 'bool' }, maxBytes: 256 },
   ...Object.fromEntries(BREAKOUT_ACTIONS.map((a) => [`breakout:${a}`, bySession({}, 32 * KB)])),
   ...Object.fromEntries(PROMPTER_EVENTS.map((e) => [e, bySession({}, 16 * KB)])),
 };

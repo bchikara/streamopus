@@ -73,7 +73,7 @@ import { WhiteboardStage } from '@/components/studio/whiteboard/WhiteboardStage'
 import { BoardContext } from '@/components/stage/BoardView';
 import { boardColors } from '@/lib/stage/whiteboardSync';
 // Panels and dialogs load as their own chunks on first open (lazyPanels.tsx).
-import { InteractPanel, InvitePeopleModal, LiveStreamPanel, ProducerLivePanel, ShowPanel, StudioSettings, WhiteboardPanel, usePreloadPanels } from './lazyPanels';
+import { AudiencePanel, InteractPanel, InvitePeopleModal, LiveStreamPanel, ProducerLivePanel, ShowPanel, StudioSettings, WhiteboardPanel, usePreloadPanels } from './lazyPanels';
 
 /** Matches cue/Modal's exit transition (see components/cue/overlay.ts). Used to
  *  defer state teardown that would otherwise unmount a modal mid-animation. */
@@ -507,6 +507,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
           guests={[...participants.values()].filter((p) => p.role === 'guest').map((p) => ({ id: p.userId, name: p.userName, quality: p.connectionQuality }))} />
       )}
       <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />
+      {canRun && <AudiencePanel isOpen={panel === 'audience'} onClose={closePanel} socket={socket} sessionId={sessionId} live={scenes.live.live} />}
       <ChatSidebar
         isOpen={panel === 'chat'}
         onClose={closePanel}

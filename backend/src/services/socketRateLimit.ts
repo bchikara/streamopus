@@ -18,6 +18,7 @@ export const SOCKET_LIMITS = {
   reaction: { max: 15, windowMs: 10_000, message: 'Slow down a little with the reactions.' },
   question: { max: 3, windowMs: 60_000, message: 'You asked a lot just now. Wait a minute, then ask again.' },
   vote: { max: 20, windowMs: 10_000, message: 'Slow down a little and try again.' },
+  hand: { max: 6, windowMs: 60_000, message: 'Wait a moment before raising your hand again.' },
   crew: { max: 40, windowMs: 10_000, message: 'Too many changes at once. Try again in a few seconds.' },
 } satisfies Record<string, SocketLimit>;
 

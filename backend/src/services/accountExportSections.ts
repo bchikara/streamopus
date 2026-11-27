@@ -23,6 +23,7 @@ import Webinar from '../models/Webinar';
 import Meeting from '../models/Meeting';
 import Registrant from '../models/Registrant';
 import Certificate from '../models/Certificate';
+import AudienceMessage from '../models/AudienceMessage';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { QuoteCard } from '../models/QuoteCard';
 import { Asset, AssetFolder } from '../models/Asset';
@@ -155,11 +156,13 @@ const CORE: ExportSection[] = [
   { name: 'activity', rows: (c) => activityForExport(c.uid) },
   // Agreements to be recorded this person gave, and the log of who agreed in the sessions they host.
   { name: 'recordingConsents', rows: (c) => consentsForExport(c.uid) },
-  { name: 'webinars', rows: (c) => cursor(Webinar.find({ userId: c.uid }).select('-sent')) },
+  { name: 'webinars', rows: (c) => cursor(Webinar.find({ userId: c.uid }).select('-sent -audience.streamKey')) },
   // Meeting transcripts this person hosted (text only; meetings keep no audio).
   { name: 'meetings', rows: (c) => cursor(Meeting.find({ userId: c.uid })) },
   { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash')) },
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
+  // Chat lines from the view-only audience of webinars they host (hidden ones included, marked).
+  { name: 'audienceChat', rows: (c) => cursor(AudienceMessage.find({ userId: c.uid }).sort({ createdAt: 1 })) },
   { name: 'aiWritingUsage', rows: (c) => cursor(LlmUsage.find({ userId: c.uid }).sort({ createdAt: -1 })) },
 ];
 

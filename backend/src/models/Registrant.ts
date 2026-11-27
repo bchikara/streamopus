@@ -31,6 +31,12 @@ export interface IRegistrant extends Document {
    * (services/certificateService.ts recordBeat). Deleted with the registrant.
    */
   watch?: { liveSec: number; replaySec: number; beatAt?: Date | null };
+  /**
+   * The view-only audience (utils/audienceRules.ts): muted from chat by the
+   * host, hand raised, invited to the stage and when that invite was used.
+   * Deleted with the registrant.
+   */
+  audience?: { mutedAt?: Date | null; handAt?: Date | null; invitedAt?: Date | null; joinedAt?: Date | null };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -54,6 +60,12 @@ const RegistrantSchema = new Schema<IRegistrant>({
     liveSec: { type: Number, default: 0 },
     replaySec: { type: Number, default: 0 },
     beatAt: { type: Date, default: null },
+  },
+  audience: {
+    mutedAt: { type: Date, default: null },
+    handAt: { type: Date, default: null },
+    invitedAt: { type: Date, default: null },
+    joinedAt: { type: Date, default: null },
   },
 }, { timestamps: true });
 
