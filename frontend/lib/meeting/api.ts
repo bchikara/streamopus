@@ -12,7 +12,7 @@ function auth(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T | null }> {
+export async function call<T>(path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T | null }> {
   try {
     const r = await fetch(`${API_BASE_URL}${path}`, { ...init, credentials: 'include', headers: { ...auth(), ...(init.headers as Record<string, string> | undefined) } });
     const body = (await r.json().catch(() => null)) as T | null;

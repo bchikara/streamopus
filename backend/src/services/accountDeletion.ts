@@ -2,6 +2,7 @@ import path from 'path';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
+import MeetingAsk from '../models/MeetingAsk';
 import User from '../models/User';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -117,7 +118,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
   await Promise.all([
     // Rows they made in other people's sessions.
     ChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
-    Session.deleteMany(mine), Meeting.deleteMany(mine), deleteWebinarsOf(mine),
+    Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), deleteWebinarsOf(mine),
     // Meetings others shared with them by link: their access goes.
     Meeting.updateMany({ sharedWith: String(uid) }, { $pull: { sharedWith: String(uid) } }),
     Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),

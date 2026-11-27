@@ -4,6 +4,7 @@ import Participant from '../models/Participant';
 import UserSessionScript from '../models/UserSessionScript';
 import Marker from '../models/Marker';
 import Meeting from '../models/Meeting';
+import MeetingAsk from '../models/MeetingAsk';
 import { StreamReport } from '../models/StreamReport';
 import { deleteInteract } from './interactStore';
 import { deleteBoards } from './whiteboardStore';
@@ -29,6 +30,7 @@ export async function purgeSessionData(sessionIds: Array<string | mongoose.Types
     UserSessionScript.deleteMany({ sessionId: { $in: oids } }),
     Marker.deleteMany({ sessionId: { $in: oids } }),
     Meeting.deleteMany({ sessionId: { $in: oids } }),
+    MeetingAsk.deleteMany({ sessionId: { $in: oids } }),
     StreamReport.deleteMany({ sessionId: { $in: ids } }),
     deleteInteract(ids),
     deleteBoards(ids),

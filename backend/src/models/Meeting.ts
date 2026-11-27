@@ -62,6 +62,8 @@ export interface IMeeting extends Document {
   sharedWith: string[];
   /** The share link's token while the link is on (plain, like a session's invite link). */
   shareToken?: string;
+  /** The live assistant (utils/meetingAssistant.ts): on or off, and who may ask. Unset = on, everyone signed in. */
+  assistant?: { enabled: boolean; who: 'host' | 'everyone' };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -100,6 +102,7 @@ const MeetingSchema = new Schema<IMeeting>(
     },
     sharedWith: { type: [String], default: [] },
     shareToken: { type: String },
+    assistant: { type: { _id: false, enabled: Boolean, who: { type: String, enum: ['host', 'everyone'] } }, default: undefined },
   },
   { timestamps: true },
 );

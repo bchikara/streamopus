@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, FileText, Hand, MessageCircle, Monitor, MonitorOff, PhoneOff, Users } from 'lucide-react';
+import { ArrowLeft, FileText, Hand, MessageCircle, Monitor, MonitorOff, PhoneOff, Sparkles, Users } from 'lucide-react';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { CameraControl, DockButton, ITEM, MicControl, Popover, Signal, useCanShareScreen } from '@/components/studio/StudioControlBar';
 import { FOCUS } from '@/components/tape/ui';
@@ -15,10 +15,11 @@ import { FOCUS } from '@/components/tape/ui';
  * is one click and never buried in a menu.
  */
 
-export type MeetingPanel = 'transcript' | 'people' | 'chat';
+export type MeetingPanel = 'transcript' | 'assistant' | 'people' | 'chat';
 
 const TABS: ReadonlyArray<{ id: MeetingPanel; label: string; Icon: typeof Users }> = [
   { id: 'transcript', label: 'Transcript', Icon: FileText },
+  { id: 'assistant', label: 'Assistant', Icon: Sparkles },
   { id: 'people', label: 'People', Icon: Users },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
 ];
