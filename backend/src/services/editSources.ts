@@ -4,6 +4,7 @@ import { isUpload } from './mediaBin/rules';
 import { buildEditSource, sourceDuration, type EditSource, type OwnedRecording } from './editSource';
 import { sanitizeEditDoc, type EditDoc, type EditSourceRef, type SanitizedEdit } from '../utils/editSchema';
 import { sameWorkspaceShows } from './workspaceAccess';
+import { posterOf } from './posterUrl';
 
 /**
  * The other takes and added files an edit plays from (EditDoc.sources), and
@@ -18,9 +19,9 @@ import { sameWorkspaceShows } from './workspaceAccess';
  * yet; once it can, it is used like any take.
  */
 
-interface RecordingLean extends OwnedRecording { createdAt?: Date; thumbnail?: string; status?: string; prep?: { state?: string; editable?: boolean; progress?: number; error?: string } }
+interface RecordingLean extends OwnedRecording { createdAt?: Date; thumbnail?: string; posterKey?: string; status?: string; prep?: { state?: string; editable?: boolean; progress?: number; error?: string } }
 
-const RECORDING_FIELDS = 'projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable prep.progress prep.error thumbnail status createdAt still';
+const RECORDING_FIELDS = 'projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable prep.progress prep.error thumbnail posterKey status createdAt still';
 const validIds = (ids: unknown[]): string[] => Array.from(new Set(ids.filter((x): x is string => typeof x === 'string' && mongoose.Types.ObjectId.isValid(x)))).slice(0, 60);
 const editable = (r: RecordingLean) => !r.prep || r.prep.editable === true;
 
@@ -83,6 +84,7 @@ export async function oneSource(main: OwnedRecording, recordingId: unknown): Pro
 
 export interface BinItem {
   id: string; name: string; duration: number; createdAt: string; thumbnail: boolean; audioOnly: boolean;
+  /** Public poster path (services/posterUrl.ts), null without a picture. */ poster: string | null;
   /** This edit's own take. */ own: boolean;
   /** A file someone added (not a studio take): it can be renamed and removed from the bin. */ upload: boolean;
   /** A picture (services/stillRecording.ts): its size. */ still?: { width: number; height: number };
@@ -105,7 +107,7 @@ export async function binOf(main: OwnedRecording, projectId: mongoose.Types.Obje
     const s = stateOf(r);
     return {
       id: String(r._id), name: r.name, duration: s.state === 'editable' ? await sourceDuration(r) : r.duration ?? 0,
-      createdAt: (r.createdAt ?? new Date(0)).toISOString(), thumbnail: Boolean(r.thumbnail), audioOnly: Boolean(r.audioOnly),
+      createdAt: (r.createdAt ?? new Date(0)).toISOString(), thumbnail: Boolean(r.thumbnail), poster: await posterOf(r), audioOnly: Boolean(r.audioOnly),
       own: String(r._id) === String(main._id), upload: isUpload(r), ...(r.still ? { still: { width: r.still.width, height: r.still.height } } : {}), ...s,
     };
   }));

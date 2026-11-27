@@ -27,6 +27,12 @@ if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
 return { n, redis.call('PTTL', KEYS[1]) }
 `;
 
+/** One hit on a fixed window in Redis: the count so far and the milliseconds left. Throws when Redis is down. */
+export async function redisWindowHit(key: string, windowMs: number): Promise<{ count: number; ttlMs: number }> {
+  const [count, ttl] = (await redis().eval(HIT, 1, key, String(windowMs))) as [number, number];
+  return { count, ttlMs: ttl > 0 ? ttl : windowMs };
+}
+
 export class RedisRateLimitStore implements Store {
   localKeys = false;
   prefix: string;

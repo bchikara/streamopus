@@ -34,7 +34,7 @@ export interface EditListRow {
   id: string; name: string; rev: number; duration: number; updatedAt: string; createdAt: string;
   show: { id: string; name: string };
   /** `key` opens the take's page in the Library. */
-  take: { id: string; name: string; key: string; thumbnail: boolean; audioOnly: boolean };
+  take: { id: string; name: string; key: string; thumbnail: boolean; poster?: string | null; audioOnly: boolean };
   exports: ExportSummary;
 }
 export interface EditListPage { edits: EditListRow[]; total: number; page: number; limit: number; hasMore: boolean; shows: Array<{ id: string; name: string; edits: number }> }

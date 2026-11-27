@@ -17,7 +17,7 @@ export interface TakePrep { state: 'preparing' | 'ready' | 'error'; editable: bo
 export interface BackupUsed { person: string; whole: boolean; stretches: Array<{ fromSec: number; toSec: number }> }
 /** Read from an added file by the server (backend services/media/importTags.ts). */
 export interface ImportTags { fileDate?: string; type: 'video' | 'audio'; duration: number; resolution?: string; quality?: string; orientation?: 'landscape' | 'portrait' | 'square'; origin: 'upload' | 'phone' | 'link' }
-export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[]; tags?: ImportTags }
+export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; poster?: string | null; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[]; tags?: ImportTags }
 /** Whether the editor can open this take: it has a length, and an added file has been read and can play. */
 export const canEdit = (t: LibraryTake): boolean => t.duration > 0 && (!t.prep || t.prep.editable);
 export interface LibraryItem {
@@ -33,7 +33,8 @@ export interface SessionTake extends LibraryTake { tracks: FileTrack[] }
 export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** Why Cue picked it, strongest first ("laughter", "loud moment"); absent on older ones. */ reasons?: string[]; /** A made clip cut before the last change to its start, end, crop or formats. */ outOfDate?: boolean; /** Shapes it can be downloaded in (clip formats). */ files?: string[]; /** A waveform audiogram rather than a cut of the picture. */ kind?: 'audiogram' }
 export interface SessionDetail { key: string; name: string; showId: string; showName: string; at: string; takes: SessionTake[]; clips: Moment[] }
 
-export const frameUrl = (takeId: string) => `${API_BASE_URL}/api/stream/thumbnail/${takeId}`;
+/** A poster frame by its random public path from the API (backend services/posterUrl.ts). */
+export const frameUrl = (poster: string) => `${API_BASE_URL}${poster}`;
 /** For playing: the browser copy of an added file when it has one (an HEVC phone video, an AVI, a FLAC), else the file itself. */
 export const trackUrl = (trackId: string) => `${API_BASE_URL}/api/stream/track/${trackId}?v=preview`;
 /** The original file as a download, saved under `name` (the server adds the extension). */

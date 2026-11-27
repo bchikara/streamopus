@@ -8,6 +8,7 @@ import {
 import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
 import { workspaceScope } from '../services/workspaceAccess';
+import { posterPaths } from '../services/posterUrl';
 
 /**
  * GET /api/edits/all: every edit the caller has made, across shows and takes,
@@ -24,7 +25,7 @@ import { workspaceScope } from '../services/workspaceAccess';
 
 type Id = mongoose.Types.ObjectId;
 interface EditRow { _id: Id; name: string; projectId: Id; recordingId: Id; duration?: number; rev?: number; docHash?: string; updatedAt: Date; createdAt: Date }
-interface TakeRow { _id: Id; name: string; sessionId?: Id; thumbnail?: string; audioOnly?: boolean }
+interface TakeRow { _id: Id; name: string; sessionId?: Id; thumbnail?: string; posterKey?: string; audioOnly?: boolean }
 
 const BACKFILL_BATCH = 200;
 const MAX_NAME_MATCHES = 500;
@@ -61,12 +62,12 @@ async function nameMatches(q: string, shows: Array<{ _id: Id; name: string }>, p
   return { matchingProjectIds: shows.filter((s) => s.name.toLowerCase().includes(needle)).map((s) => s._id), matchingRecordingIds: takes.map((t) => t._id) };
 }
 
-function rowOf(e: EditRow, take: TakeRow | undefined, showName: string, facets: ReturnType<typeof summariesBy>) {
+function rowOf(e: EditRow, take: TakeRow | undefined, showName: string, facets: ReturnType<typeof summariesBy>, poster: string | null) {
   const id = String(e._id);
   return {
     id, name: e.name, rev: e.rev ?? 1, duration: e.duration ?? 0, updatedAt: e.updatedAt.toISOString(), createdAt: e.createdAt.toISOString(),
     show: { id: String(e.projectId), name: showName },
-    take: { id: String(e.recordingId), name: take?.name ?? 'Take', key: take ? libraryKeyOf(take) : `rec-${e.recordingId}`, thumbnail: Boolean(take?.thumbnail), audioOnly: Boolean(take?.audioOnly) },
+    take: { id: String(e.recordingId), name: take?.name ?? 'Take', key: take ? libraryKeyOf(take) : `rec-${e.recordingId}`, thumbnail: Boolean(take?.thumbnail), poster, audioOnly: Boolean(take?.audioOnly) },
     exports: exportSummary(e, facets.ready.get(id), facets.active.get(id)),
   };
 }
@@ -92,14 +93,15 @@ async function pageOf(userId: Id, query: EditListQuery) {
   const [total, edits, perShow] = await Promise.all([Edit.countDocuments(filter), find.lean<EditRow[]>(), showCounts(userId, shows)]);
   const ids = edits.map((e) => e._id);
   const [takes, facetRows] = await Promise.all([
-    Recording.find({ _id: { $in: edits.map((e) => e.recordingId) } }).select('name sessionId thumbnail audioOnly').lean<TakeRow[]>(),
+    Recording.find({ _id: { $in: edits.map((e) => e.recordingId) } }).select('name sessionId thumbnail posterKey audioOnly').lean<TakeRow[]>(),
     ids.length ? Export.aggregate<SummaryFacets>(exportSummaryPipeline(ids, String(userId))) : Promise.resolve([] as SummaryFacets[]),
   ]);
   const takeBy = new Map(takes.map((t) => [String(t._id), t]));
   const showName = new Map(shows.map((s) => [String(s._id), s.name]));
   const facets = summariesBy(facetRows[0]);
+  const posters = await posterPaths(takes);
   return {
-    edits: edits.map((e) => rowOf(e, takeBy.get(String(e.recordingId)), showName.get(String(e.projectId)) ?? 'Show', facets)),
+    edits: edits.map((e) => rowOf(e, takeBy.get(String(e.recordingId)), showName.get(String(e.projectId)) ?? 'Show', facets, posters.get(String(e.recordingId)) ?? null)),
     total, page: query.page, limit: query.limit, hasMore: skip + edits.length < total, shows: perShow,
   };
 }

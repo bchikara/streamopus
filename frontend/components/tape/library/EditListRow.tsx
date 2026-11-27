@@ -32,7 +32,7 @@ export interface RowActions {
 function Thumb({ row }: { row: EditListRow }) {
   return (
     <span className="relative block aspect-video w-[112px] shrink-0 overflow-hidden rounded-[12px] bg-[#2B2E33]">
-      {row.take.thumbnail && <Image src={frameUrl(row.take.id)} alt="" fill sizes="112px" unoptimized className="object-cover" />}
+      {row.take.poster && <Image src={frameUrl(row.take.poster)} alt="" fill sizes="112px" unoptimized className="object-cover" />}
       {!row.take.thumbnail && <span className="absolute inset-0 grid place-items-center text-[#C7F000]" aria-hidden>{row.take.audioOnly ? <AudioLines size={24} /> : <Scissors size={22} />}</span>}
       <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-white">{length(row.duration)}</span>
     </span>

@@ -37,12 +37,12 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
 const VIEW_KEY = 'cue:library-view';
 
 function Frame({ item, className }: { item: LibraryItem; className: string }) {
-  const take = item.takes.find((t) => t.thumbnail);
+  const take = item.takes.find((t) => t.poster);
   // Sound and no picture: say so, instead of a blank frame that reads as a failed thumbnail.
   const audio = !take && item.takes.length > 0 && item.takes.every((t) => t.audioOnly);
   return (
     <span className={`relative block overflow-hidden rounded-[12px] bg-[#2B2E33] ${className}`}>
-      {take && <Image src={frameUrl(take.id)} alt="" fill sizes="240px" unoptimized className="object-cover" />}
+      {take?.poster && <Image src={frameUrl(take.poster)} alt="" fill sizes="240px" unoptimized className="object-cover" />}
       {audio && <span className="absolute inset-0 grid place-items-center text-[#C7F000]" role="img" aria-label="Audio only"><AudioLines size={28} aria-hidden /></span>}
       {item.takes.length > 1 && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white">{item.takes.length} takes</span>}
     </span>

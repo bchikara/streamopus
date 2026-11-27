@@ -15,7 +15,7 @@ import { useApiData } from '@/lib/net/useApiData';
  */
 
 export interface Track { id: string; type: string; status: 'processing' | 'ready' | 'error' }
-export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string }
+export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: boolean | null; poster?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string }
 export interface Show { id: string; name: string; thumbnail?: string | null; recordingCount: number; lastViewedAt?: string | null; recordings: Omit<Take, 'showId' | 'showName'>[] }
 export interface Booking { planned?: boolean; id: string; name: string; at: number; status: string; invitees: number; started?: boolean; showId?: string; shareToken?: string; people: Readiness[] }
 /**
@@ -37,7 +37,8 @@ function useShows() {
   return useApiData<Show[]>('shows', () => getData('/api/projects', (b) => (Array.isArray(b.shows) ? (b.shows as Show[]) : undefined)), { events: [SHOWS_CHANGED] });
 }
 
-export const takeFrame = (id: string, thumb?: string | null) => (thumb ? `${API_BASE_URL}/api/stream/thumbnail/${id}` : null);
+/** The take's poster frame by its random public path from the API (backend services/posterUrl.ts). */
+export const takeFrame = (poster?: string | null) => (poster ? `${API_BASE_URL}${poster}` : null);
 
 /** A session is stored as a calendar date plus a local "HH:MM" start; combine them in the viewer's time zone. */
 function startOf(date: string, time?: string): number {

@@ -107,7 +107,8 @@ test('make a thumbnail for a take: frames, title, download, set as cover', async
     const key = mongo(`print(db.recordings.findOne({_id:ObjectId("${takeId}")}).thumbnail)`);
     expect(key).toMatch(/^thumbnails\/custom\/[0-9a-f-]{36}\.jpg$/);
     const served = await page.evaluate(async (id) => {
-      const r = await fetch(`${location.protocol}//${location.hostname}:8000/api/stream/thumbnail/${id}`);
+      // The id route now needs a sign-in and view access (security review L6); the public poster path is random.
+      const r = await fetch(`${location.protocol}//${location.hostname}:8000/api/stream/thumbnail/${id}`, { credentials: 'include' });
       return { status: r.status, size: (await r.arrayBuffer()).byteLength };
     }, takeId);
     expect(served.status).toBe(200);

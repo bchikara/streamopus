@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { POSTER_RESET } from '../posterUrl';
 import { Edit, Export, Recording } from '../../models/Project';
 import { Clip } from '../../models/Clip';
 import { TrackShots } from '../../models/TrackShots';
@@ -169,7 +170,8 @@ export async function scoreContext(target: ThumbTarget): Promise<ScoreContext> {
 /** Points the target at its new cover; a previous cover made here is deleted. */
 export async function setCover(target: ThumbTarget, key: string): Promise<void> {
   const update = { $set: { thumbnail: key } };
-  if (target.kind === 'take') await Recording.updateOne({ _id: target.id }, update);
+  // A take's public poster name is renewed with the picture (services/posterUrl.ts).
+  if (target.kind === 'take') await Recording.updateOne({ _id: target.id }, { ...update, $unset: POSTER_RESET });
   else if (target.kind === 'edit') await Edit.updateOne({ _id: target.id }, update);
   else if (target.kind === 'clip') await Clip.updateOne({ _id: target.id }, update);
   else await Export.updateOne({ _id: target.id }, update);

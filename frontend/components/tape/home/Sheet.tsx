@@ -153,7 +153,7 @@ function Frames({ takes }: { takes: Take[] }) {
   return (
     <span className="relative block aspect-video w-full shrink-0 sm:w-[140px]">
       {shown.map((t, k) => {
-        const frame = takeFrame(t.id, t.thumbnail);
+        const frame = takeFrame(t.poster);
         const back = shown.length - 1 - k;
         return (
           <span key={t.id} className="absolute inset-0 overflow-hidden rounded-[12px] border-2 border-white bg-[#2B2E33] shadow-sm" style={{ transform: `translate(${back * 6}px, ${-back * 6}px)`, zIndex: k }}>

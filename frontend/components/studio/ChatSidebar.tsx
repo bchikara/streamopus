@@ -55,7 +55,7 @@ export default function ChatSidebar({
   const messages = sessionMessages[sessionId] || [];
 
   const [inputValue, setInputValue] = useState('');
-  const { refused, noteSent } = useChatRefusal(socket, sessionId, setInputValue);
+  const { refused, slow, noteSent } = useChatRefusal(socket, sessionId, setInputValue);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
   const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set());
@@ -429,6 +429,7 @@ export default function ChatSidebar({
         <ChatComposer
           canSend={canSend}
           refused={refused}
+          slow={slow}
           value={inputValue}
           setValue={setInputValue}
           quick={quick}

@@ -82,6 +82,8 @@ export interface IRecording extends Document {
   name: string;
   duration: number;
   thumbnail?: string;
+  /** Random name of the public poster URL /api/stream/poster/<key> (services/posterUrl.ts). */
+  posterKey?: string;
   videoUrl?: string; // Store video file path for playback
 
   // PHASE 3: Multi-participant support
@@ -314,6 +316,8 @@ const RecordingSchema = new Schema<IRecording>(
     thumbnail: {
       type: String,
     },
+    // Random name of the public poster URL (services/posterUrl.ts); made on first read, renewed when the picture changes.
+    posterKey: { type: String },
     videoUrl: {
       type: String,
     },
@@ -565,6 +569,7 @@ ProjectSchema.index({ userId: 1, name: 1 });
 ProjectSchema.index({ workspaceId: 1, lastViewedAt: -1 });
 
 RecordingSchema.index({ projectId: 1, createdAt: -1 });
+RecordingSchema.index({ posterKey: 1 }, { unique: true, partialFilterExpression: { posterKey: { $type: 'string' } } });
 // One Recording per studio take. Host and guests assemble their takes in
 // parallel and all upsert the same Recording; without uniqueness two racing
 // upserts can both insert. Partial so recordings without a take id are unaffected.

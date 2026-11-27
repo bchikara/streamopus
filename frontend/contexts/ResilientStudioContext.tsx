@@ -17,6 +17,7 @@ import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useSession } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useReactionSlowDown } from '@/hooks/useReactionSlowDown';
 import { useStudioParticipantSync } from '@/hooks/useStudioParticipantSync';
 import { useRecordingModeSync } from '@/hooks/useRecordingModeSync';
 import { useGuestRecordingTrigger } from '@/hooks/useGuestRecordingTrigger';
@@ -397,6 +398,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       return next;
     });
   }, [socket]);
+
+  useReactionSlowDown(socket, showToast);
 
   const sendReaction = useCallback((emoji: string) => {
     socket?.emit('send-reaction', { sessionId: sessionIdRef.current, emoji });
