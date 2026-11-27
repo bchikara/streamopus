@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { run } from './probe';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Pictures added to a show for the editor (image clips): read by their content, never their name, then
@@ -86,7 +87,7 @@ export interface Still { bytes: Buffer; ext: 'jpg' | 'png'; mime: string; thumb:
 export type StillResult = { ok: true; still: Still } | { ok: false; status: number; message: string };
 
 async function size(file: string): Promise<{ w: number; h: number } | null> {
-  const r = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], 30_000);
+  const r = await run('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file]), 30_000);
   const [w, h] = r.out.trim().split('\n')[0]?.split(',').map(Number) ?? [];
   return w > 0 && h > 0 ? { w, h } : null;
 }
@@ -94,7 +95,7 @@ async function size(file: string): Promise<{ w: number; h: number } | null> {
 /** HEIC through ffmpeg (7.1+ joins the tiles of a phone photo); else libheif's heif-convert when the server has it. */
 async function decodeHeic(input: string, dir: string): Promise<string | null> {
   const out = path.join(dir, 'heic.png');
-  const a = await run('ffmpeg', ['-v', 'error', '-y', '-i', input, '-frames:v', '1', out], 120_000);
+  const a = await run('ffmpeg', ffArgs('ffmpeg', ['-v', 'error', '-y', '-i', input, '-frames:v', '1', out]), 120_000);
   if (a.code === 0 && fs.existsSync(out) && (await size(out))) return out;
   const b = await run('heif-convert', [input, out], 120_000);
   return b.code === 0 && fs.existsSync(out) ? out : null;
@@ -123,9 +124,9 @@ export async function prepareStill(buffer: Buffer): Promise<StillResult> {
     const thumb = path.join(dir, 'thumb.jpg');
     const chain = [turn, fit].filter(Boolean).join(',');
     // ffmpeg 8 turns a JPEG by its EXIF itself and older ones do not: its own turn is switched off and ours applied, the same on every version.
-    const made = await run('ffmpeg', ['-v', 'error', '-y', '-noautorotate', '-i', input, '-frames:v', '1', '-vf', chain, ...(ext === 'jpg' ? ['-q:v', '2'] : []), out], 120_000);
+    const made = await run('ffmpeg', ffArgs('ffmpeg', ['-v', 'error', '-y', '-noautorotate', '-i', input, '-frames:v', '1', '-vf', chain, ...(ext === 'jpg' ? ['-q:v', '2'] : []), out]), 120_000);
     if (made.code !== 0 || !fs.existsSync(out)) return { ok: false, status: 415, message: NOT_STILL };
-    await run('ffmpeg', ['-v', 'error', '-y', '-i', out, '-frames:v', '1', '-vf', `scale=${THUMB_W}:-2`, '-q:v', '4', thumb], 60_000);
+    await run('ffmpeg', ffArgs('ffmpeg', ['-v', 'error', '-y', '-i', out, '-frames:v', '1', '-vf', `scale=${THUMB_W}:-2`, '-q:v', '4', thumb]), 60_000);
     const dims = await size(out);
     if (!dims || !fs.existsSync(thumb)) return { ok: false, status: 415, message: NOT_STILL };
     return { ok: true, still: { bytes: fs.readFileSync(out), ext, mime: ext === 'png' ? 'image/png' : 'image/jpeg', thumb: fs.readFileSync(thumb), width: dims.w, height: dims.h } };

@@ -5,6 +5,7 @@ import path from 'path';
 import { Export } from '../../models/Project';
 import { downloadFromR2, putFileStreamed } from '../r2Service';
 import { logger } from '../../utils/logger';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Writes a cover into a podcast episode's file, as the attached picture
@@ -25,7 +26,7 @@ export function embedArgs(audio: string, cover: string, out: string, format: 'mp
 
 function ffmpeg(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    execFile('ffmpeg', args, { timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (error, _out, stderr) => {
+    execFile('ffmpeg', ffArgs('ffmpeg', args), { timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 }, (error, _out, stderr) => {
       if (error) reject(new Error(String(stderr).trim().slice(-300) || error.message));
       else resolve();
     });

@@ -10,6 +10,7 @@ import { inputOptions, layerRead, type Chunk, type Piece } from './planChunks';
 import type { Tile } from './planTimeline';
 import { SEG_BATCH, Segmenter } from './segmenter';
 import { downloadTo } from './storage';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * The files a chunk's removed backgrounds need (backgroundFilter.ts), made just before the chunk is drawn:
@@ -34,10 +35,10 @@ type Layer = Parameters<typeof layerRead>[0];
 async function makeMask(seg: Segmenter, layer: Layer, input: string, out: string, signal: AbortSignal, fps = 30): Promise<number> {
   const r = layerRead(layer, fps);
   const scale = `scale=${SEG_SIZE}:${SEG_SIZE}:in_color_matrix=bt709:flags=bilinear+accurate_rnd+full_chroma_int,format=rgba`;
-  const read = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', ...inputOptions(input), '-ss', r.seek.toFixed(6), '-t', r.dur.toFixed(6), '-i', input,
-    '-filter_complex', `[0:v:0]${r.chain},${scale}[o]`, '-map', '[o]', '-f', 'rawvideo', 'pipe:1'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const write = spawn('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${SEG_SIZE}x${SEG_SIZE}`, '-framerate', String(fps), '-i', 'pipe:0',
-    '-c:v', 'ffv1', '-f', 'matroska', out], { stdio: ['pipe', 'ignore', 'pipe'] });
+  const read = spawn('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', ...inputOptions(input), '-ss', r.seek.toFixed(6), '-t', r.dur.toFixed(6), '-i', input,
+    '-filter_complex', `[0:v:0]${r.chain},${scale}[o]`, '-map', '[o]', '-f', 'rawvideo', 'pipe:1']), { stdio: ['ignore', 'pipe', 'pipe'] });
+  const write = spawn('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${SEG_SIZE}x${SEG_SIZE}`, '-framerate', String(fps), '-i', 'pipe:0',
+    '-c:v', 'ffv1', '-f', 'matroska', out]), { stdio: ['pipe', 'ignore', 'pipe'] });
   const stop = () => { read.kill('SIGKILL'); write.kill('SIGKILL'); };
   signal.addEventListener('abort', stop, { once: true });
   const wrote = new Promise<void>((resolve, reject) => { write.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`mask encode exited ${code}`)))); write.on('error', reject); });

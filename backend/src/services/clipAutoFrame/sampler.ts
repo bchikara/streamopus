@@ -7,6 +7,7 @@ import { logger } from '../../utils/logger';
 import { inputOptions } from '../export/planChunks';
 import { lookSize, sampleOf } from '../footage/subject';
 import { skinSample } from './skinBlobs';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Where the faces are in one stretch of a clip's source, AUTO_FRAME_FPS times a second, SOURCE
@@ -50,7 +51,7 @@ function decode(m: WindowInput, size: { w: number; h: number }, pixFmt: 'rgb24' 
     '-ss', Math.max(0, m.startSec).toFixed(3), '-i', m.input, '-t', Math.max(0.1, m.endSec - m.startSec).toFixed(3),
     '-map', '0:v:0', '-an', '-vf', `fps=${AUTO_FRAME_FPS},scale=${size.w}:${size.h}`, '-f', 'rawvideo', '-pix_fmt', pixFmt, 'pipe:1',
   ];
-  return spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  return spawn('ffmpeg', ffArgs('ffmpeg', args), { stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 /** Resolves when a process exits 0; rejects with its last words otherwise, or when it runs too long. */

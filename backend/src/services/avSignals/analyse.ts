@@ -3,6 +3,7 @@ import {
   AudioFeatureCollector, AV_SAMPLE_RATE, LoudnessParser, MotionCollector, VIDEO_FPS, VIDEO_H, VIDEO_W, type TrackAudio,
 } from '../../utils/avFeatures';
 import { inputOptions } from '../export/planChunks';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * ffmpeg reads of one file for clip detection's sound and picture signals.
@@ -27,7 +28,7 @@ interface Pipe {
 function runPipe(p: Pipe): Promise<void> {
   return new Promise((resolve, reject) => {
     if (p.signal.aborted) { reject(new Error('Sound and picture analysis was stopped')); return; }
-    const ff = spawn('ffmpeg', p.args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const ff = spawn('ffmpeg', ffArgs('ffmpeg', p.args), { stdio: ['ignore', 'pipe', 'pipe'] });
     let said = '';
     const kill = () => ff.kill('SIGKILL');
     p.signal.addEventListener('abort', kill, { once: true });

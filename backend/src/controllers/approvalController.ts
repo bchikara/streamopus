@@ -6,6 +6,10 @@ import {
 } from '../services/approvals/flow';
 import { decideViaLink, linkApproval, LinkApprovalError } from '../services/approvals/viaLink';
 import { openedReview, reviewAuthor } from './reviewController';
+import { DECIDED_COOKIE } from '../utils/linkDecisionGuard';
+import { env } from '../config/env';
+
+const DECIDED_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
 
 /**
  * Approvals over REST. Signed in (/api/approvals/:kind/:id, kind = export or
@@ -76,6 +80,11 @@ export const postReviewApproval = handle('save the decision', async (req, res) =
   if (!o) return;
   const author = reviewAuthor(o, req.body);
   if (!author) { res.status(400).json({ success: false, message: 'Add your name so the team knows who decided' }); return; }
-  await decideViaLink(o.share, o.actor, author.name, (req.body ?? {}) as Record<string, unknown>);
+  const cookies = (req as Request & { cookies?: Record<string, unknown> }).cookies;
+  const done = await decideViaLink(o.share, o.actor, author.name, (req.body ?? {}) as Record<string, unknown>, { ip: req.ip ?? '', cookie: cookies?.[DECIDED_COOKIE] });
+  if (done.cookie) {
+    // This browser decided here: a fresh reviewer key from it is refused for this round (utils/linkDecisionGuard.ts).
+    res.cookie(DECIDED_COOKIE, done.cookie, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'strict' : 'none', maxAge: DECIDED_MAX_AGE_MS, path: `/api/review/${encodeURIComponent(String(req.params.token))}` });
+  }
   res.json({ success: true, approval: await linkApproval(o.share, o.actor) });
 });

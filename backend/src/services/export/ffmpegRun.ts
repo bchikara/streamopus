@@ -2,6 +2,7 @@ import { spawn, execFile, type ChildProcess } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 const execFileAsync = promisify(execFile);
 
@@ -87,7 +88,7 @@ function readProgress(child: ChildProcess, opts: RunOptions, moved: () => void):
 /** Starts ffmpeg. `done` resolves when it exits 0, and rejects with the end of its error output otherwise (CancelledError when aborted). */
 export function startFfmpeg(args: string[], opts: RunOptions): Running {
   if (opts.signal.aborted) return { child: null as unknown as ChildProcess, done: Promise.reject(new CancelledError()) };
-  const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('ffmpeg', ffArgs('ffmpeg', args), { stdio: ['ignore', 'pipe', 'pipe'] });
   children.add(child);
   notePid(opts.workDir, child.pid, true);
   let stderr = '';
@@ -140,7 +141,7 @@ function streamSec(s: ProbeStream | undefined): number {
 
 /** Frames of the first picture stream counted packet by packet (WebM states no frame count; one VP9 packet is one frame). */
 async function countFrames(input: string): Promise<number> {
-  const { stdout } = await execFileAsync('ffprobe', ['-v', 'quiet', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', input], { timeout: 120_000 });
+  const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', ['-v', 'quiet', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', input]), { timeout: 120_000 });
   return Number(stdout.trim()) || 0;
 }
 
@@ -149,9 +150,9 @@ async function countFrames(input: string): Promise<number> {
  * itself (a chunk or the finished file): a WebM one has its frames counted and its sound's length read from its tags.
  */
 export async function probeMedia(input: string, made = false): Promise<MediaProbe> {
-  const { stdout } = await execFileAsync('ffprobe', [
+  const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', [
     '-v', 'error', '-show_entries', 'format=duration,start_time:stream=codec_type,codec_name,width,height,nb_frames,r_frame_rate,channels,sample_rate,duration,start_time:stream_tags=DURATION', '-of', 'json', input,
-  ], { maxBuffer: 8 * 1024 * 1024, timeout: 120_000 });
+  ]), { maxBuffer: 8 * 1024 * 1024, timeout: 120_000 });
   const parsed = JSON.parse(stdout) as { format?: { duration?: string; start_time?: string }; streams?: ProbeStream[] };
   const v = (parsed.streams ?? []).find((s) => s.codec_type === 'video');
   const a = (parsed.streams ?? []).find((s) => s.codec_type === 'audio');

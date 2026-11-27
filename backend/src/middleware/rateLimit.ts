@@ -297,6 +297,16 @@ export const reviewWriteLimiter = rateLimit({
   message: { success: false, message: 'That is a lot of comments in an hour. Try again a little later.' },
 });
 
+/** Review links: approval decisions, per connection and link (a person changes their mind a few times, not dozens). */
+export const linkDecisionLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: perLink,
+  message: { success: false, message: 'Too many decisions on this review from here. Try again later.' },
+});
+
 /** Review links: a wide ceiling per connection across every link, so a script cannot walk through tokens. */
 export const reviewIpLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,

@@ -13,6 +13,9 @@ import usageRoutes from './routes/usageRoutes';
 import multipartRoutes from './routes/multipartRoutes';
 import phoneUploadRoutes from './routes/phoneUploadRoutes';
 import urlImportRoutes from './routes/urlImportRoutes';
+import uploadsFiles from './routes/uploadsFiles';
+import { secretWarnings } from './config/secrets';
+import { migrateWatchTokens } from './services/watchTokenMigration';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -148,13 +151,8 @@ app.use(cookieParser());
 app.use(noOperators);
 // After cookies are read: a cookie-signed change from another site is refused.
 app.use(rejectCrossSite);
-// Stored files are only ever media: never let a browser run one as a page.
-app.use('/uploads', express.static('uploads', {
-  setHeaders: (res) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
-  },
-}));
+// Only camera backgrounds (public) and a person's own AI voice; the rest of the folder is never served (routes/uploadsFiles.ts).
+app.use('/uploads', uploadsFiles);
 
 if (env.NODE_ENV !== 'production') {
   app.use(requestLogger);
@@ -244,6 +242,9 @@ async function startServer(): Promise<http.Server | https.Server> {
 startServer()
   .then(async (server) => {
     await recoverTranscripts().catch((e: Error) => logger.error('Transcript recovery failed', { error: e.message }));
+    for (const w of secretWarnings(env)) logger[w.level](w.message);
+    // Before reminders: an email with a new-secret watch link must find its registrant.
+    await migrateWatchTokens();
     startInviteReminders();
     // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
     startUploadWatch();

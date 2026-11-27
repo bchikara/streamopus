@@ -2,7 +2,6 @@ import { Request, Response } from 'express';
 import { createHash } from 'crypto';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { streamService, sendStream } from '../services/streamService';
-import { env } from '../config/env';
 import { buildFeed, type FeedEpisode, type FeedShow } from '../services/podcast/feedXml';
 import { countDownload } from '../services/podcast/downloads';
 import { isLive, liveFilter } from '../services/podcast/schedule';
@@ -10,6 +9,7 @@ import { podcastChapters, PODCAST_CHAPTERS_TYPE } from '../services/export/podca
 import { podcastUrls, publicBase, type EpisodeRow, type PodcastRow } from '../services/podcast/access';
 import { mongoDownloadStore } from '../services/podcast/podcastStore';
 import { logger } from '../utils/logger';
+import { podcastStatsSalt } from '../config/secrets';
 
 /**
  * The public side of podcast hosting, no sign-in (/api/pod/:slug/...): the
@@ -137,7 +137,7 @@ export const getEnclosure = async (req: Request, res: Response): Promise<void> =
     const e = p ? await liveEpisode(p, guid) : null;
     if (!p || !e?.media.key) { notFound(res); return; }
     const count = () => {
-      const r = { episodeId: String(e._id), ip: req.ip ?? '', ua: req.get('user-agent'), range: req.get('range'), now: new Date(), salt: env.PODCAST_STATS_SALT || env.JWT_SECRET };
+      const r = { episodeId: String(e._id), ip: req.ip ?? '', ua: req.get('user-agent'), range: req.get('range'), now: new Date(), salt: podcastStatsSalt() };
       void countDownload(mongoDownloadStore(p._id), r).catch((error: Error) => logger.warn('podcast download count failed', { error: error.message }));
     };
     await sendStored(req, res, e.media.key, String(e.media.type), new Date(e.updatedAt), FILE_MAX_AGE, count);

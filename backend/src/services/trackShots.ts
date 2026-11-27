@@ -6,6 +6,7 @@ import { getPresignedDownloadUrl } from './r2Service';
 import { streamService } from './streamService';
 import { ACTIVITY_PER_SEC, analyse, analyseFps, FrameScorer, shotDecodeArgs, type ShotAnalysis } from '../utils/shotDetect';
 import { logger } from '../utils/logger';
+import { ffArgs } from '../utils/ffmpegInput';
 
 /**
  * Shots and picture activity of a video track (utils/shotDetect.ts), read
@@ -49,7 +50,7 @@ function release(): void {
 function decode(input: string, fps: number): Promise<ShotAnalysis> {
   return new Promise((resolve, reject) => {
     const scorer = new FrameScorer(fps);
-    const ff = spawn('ffmpeg', shotDecodeArgs(input, fps), { stdio: ['ignore', 'pipe', 'pipe'] });
+    const ff = spawn('ffmpeg', ffArgs('ffmpeg', shotDecodeArgs(input, fps)), { stdio: ['ignore', 'pipe', 'pipe'] });
     let said = '';
     const timer = setTimeout(() => ff.kill('SIGKILL'), DECODE_TIMEOUT_MS);
     ff.stdout?.on('data', (chunk: Buffer) => scorer.push(chunk));

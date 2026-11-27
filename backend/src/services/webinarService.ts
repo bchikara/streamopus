@@ -7,6 +7,7 @@ import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant, { IRegistrant } from '../models/Registrant';
 import Certificate from '../models/Certificate';
 import { env } from '../config/env';
+import { watchSecret } from '../config/secrets';
 import { bookingSlot } from './inviteEmail';
 import { sendEmail } from './emailService';
 import { webinarMail, type WebinarMailKind } from './webinarEmails';
@@ -27,7 +28,7 @@ export const CONSENT_TEXT = 'I agree to receive emails about this event (confirm
 const frontend = (): string => env.FRONTEND_URL.split(',')[0].trim().replace(/\/$/, '');
 
 /** The watch token for a registrant, rebuilt from their nonce (never stored). */
-export const tokenOf = (r: Pick<IRegistrant, 'nonce'>): string => watchToken(env.JWT_SECRET, r.nonce);
+export const tokenOf = (r: Pick<IRegistrant, 'nonce'>): string => watchToken(watchSecret(), r.nonce);
 export const watchLinkOf = (r: Pick<IRegistrant, 'nonce'>): string => `${frontend()}/watch/${tokenOf(r)}`;
 export const unsubscribeLinkOf = (r: Pick<IRegistrant, 'nonce'>): string => `${watchLinkOf(r)}?unsubscribe=1`;
 export const registerLinkOf = (w: Pick<IWebinar, 'publicId'>): string => `${frontend()}/register/${w.publicId}`;
@@ -126,7 +127,7 @@ export async function register(publicId: string, body: Record<string, unknown>):
   try {
     r = await Registrant.create({
       webinarId: w._id, sessionId: session._id, userId: w.userId, email, name, answers: checked.answers,
-      consentAt: new Date(), consentText: CONSENT_TEXT, timezone: validZone(body.timezone), nonce, tokenHash: hashWatchToken(watchToken(env.JWT_SECRET, nonce)),
+      consentAt: new Date(), consentText: CONSENT_TEXT, timezone: validZone(body.timezone), nonce, tokenHash: hashWatchToken(watchToken(watchSecret(), nonce)),
     });
   } catch (e) {
     await Webinar.updateOne({ _id: w._id }, { $inc: { registered: -1 } });

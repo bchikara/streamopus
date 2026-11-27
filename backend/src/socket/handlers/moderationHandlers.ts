@@ -1,12 +1,11 @@
 import { Server, Socket } from 'socket.io';
 import mongoose from 'mongoose';
-import { RoomServiceClient } from 'livekit-server-sdk';
 
 import Session from '../../models/Session';
 import Participant from '../../models/Participant';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf } from '../../services/stageState';
-import { livekitConfig } from '../../services/livekitServer';
+import { keepOutOfRooms } from '../../services/livekitKick';
 import { setGuestCan, setMayUnmute, type GuestKey } from '../../services/guestPermissions';
 import { runsSession } from './access';
 import { logger } from '../../utils/logger';
@@ -38,16 +37,6 @@ async function authorise(socket: Socket, t: Target): Promise<{ targetRole: 'prod
   if (!theirs) return null;
   if (theirs === 'producer' && mine.role !== 'host') return null;
   return { targetRole: theirs };
-}
-
-async function removeFromRoom(sessionId: string, userId: string): Promise<void> {
-  try {
-    const { apiKey, apiSecret, host } = livekitConfig();
-    await new RoomServiceClient(host, apiKey, apiSecret).removeParticipant(sessionId, userId);
-  } catch (error) {
-    // Not in the video room right now (backstage before connecting, or already gone).
-    logger.debug('Remove: not in the LiveKit room', { sessionId, userId, error: (error as Error).message });
-  }
 }
 
 export function registerModerationHandlers(io: Server, socket: Socket): void {
@@ -105,9 +94,10 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
       // Backstop for a modified client that stays: its sockets stop receiving the studio's broadcasts
       // (chat, stage, crew reports). Uploads go over REST, so the 15 s grace is only for its own leave.
       setTimeout(() => {
-        void removeFromRoom(sessionId, userId);
         io.in(`user:${userId}`).socketsLeave([`studio:${sessionId}`, `studio:${sessionId}:control`]);
       }, 15000);
+      // Out of the video room (main and breakouts) after the same grace, and again until any token they hold expires.
+      keepOutOfRooms(sessionId, userId, 15000);
       logger.info('Participant removed', { sessionId, userId, by: (socket.data as { userId?: string }).userId });
     } catch (error) {
       logger.error('Remove failed', { sessionId: data?.sessionId, error: (error as Error).message });

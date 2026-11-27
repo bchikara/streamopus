@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import type { Request } from 'express';
 import { Podcast, PodcastEpisode, type IPodcast, type IPodcastEpisode } from '../../models/Podcast';
 import { env } from '../../config/env';
+import { publicBaseOf } from '../../config/secrets';
 
 /**
  * Who may change a podcast, and the public addresses of its feed and files.
@@ -29,10 +30,9 @@ export async function ownedEpisode(podcastId: unknown, episodeId: unknown, userI
   return PodcastEpisode.findOne({ _id: episodeId, podcastId: podcast._id }).lean<EpisodeRow>();
 }
 
-/** Where the API is reached from outside: PUBLIC_API_URL, else the address this request came in on. */
+/** Where the API is reached from outside: PUBLIC_API_URL; outside production, else the address this request came in on (config/secrets.ts). */
 export function publicBase(req: Request): string {
-  if (env.PUBLIC_API_URL) return env.PUBLIC_API_URL;
-  return `${req.protocol}://${req.get('host') ?? 'localhost'}`;
+  return publicBaseOf(env.PUBLIC_API_URL, env.NODE_ENV === 'production', { protocol: req.protocol, host: req.get('host') });
 }
 
 const EXT: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/x-m4a': 'm4a', 'audio/mp4': 'm4a', 'image/jpeg': 'jpg', 'image/png': 'png' };

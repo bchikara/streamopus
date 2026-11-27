@@ -5,6 +5,7 @@ import { promisify } from 'util';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import type { MediaMetadata } from '../types/services';
+import { ffArgs } from '../utils/ffmpegInput';
 
 export type { MediaMetadata } from '../types/services';
 
@@ -50,7 +51,7 @@ export class FfmpegService {
     const ffmpegArgs = ['-i', `concat:${concatInput}`, '-c:v', 'libx264', '-crf', '23', '-preset', 'fast', '-c:a', 'aac', '-b:a', '128k', outputPath];
 
     try {
-      await execFileAsync('ffmpeg', ffmpegArgs, { maxBuffer: 50 * 1024 * 1024 });
+      await execFileAsync('ffmpeg', ffArgs('ffmpeg', ffmpegArgs), { maxBuffer: 50 * 1024 * 1024 });
       fs.unlinkSync(concatFilePath);
       if (onProgress) onProgress(100);
       return outputPath;
@@ -69,7 +70,7 @@ export class FfmpegService {
     const ffmpegArgs = ['-i', videoPath, '-vn', '-acodec', 'libmp3lame', '-q:a', '2', audioPath];
 
     try {
-      await execFileAsync('ffmpeg', ffmpegArgs);
+      await execFileAsync('ffmpeg', ffArgs('ffmpeg', ffmpegArgs));
       return audioPath;
     } catch (error) {
       logger.error('Audio extraction failed', error as Error);
@@ -79,7 +80,7 @@ export class FfmpegService {
 
   static async getVideoDuration(videoPath: string): Promise<number> {
     try {
-      const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', videoPath]);
+      const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', videoPath]));
       return Math.floor(parseFloat(stdout.trim()));
     } catch (error) {
       logger.error('Failed to get video duration', error as Error);
@@ -89,7 +90,7 @@ export class FfmpegService {
 
   static async extractMediaMetadata(filePath: string): Promise<MediaMetadata> {
     try {
-      const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', filePath], { maxBuffer: 10 * 1024 * 1024 });
+      const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', filePath]), { maxBuffer: 10 * 1024 * 1024 });
       const probe = JSON.parse(stdout) as FfprobeResult;
 
       const format = probe.format;
@@ -137,7 +138,7 @@ export class FfmpegService {
     const ffmpegArgs = ['-ss', String(timestamp), '-i', videoPath, '-frames:v', '1', '-q:v', '2', '-vf', 'scale=1280:-1', outputPath];
 
     try {
-      await execFileAsync('ffmpeg', ffmpegArgs);
+      await execFileAsync('ffmpeg', ffArgs('ffmpeg', ffmpegArgs));
       if (!fs.existsSync(outputPath)) throw new Error('Thumbnail file was not created');
       return outputPath;
     } catch (error) {

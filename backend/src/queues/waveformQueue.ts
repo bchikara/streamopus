@@ -9,6 +9,7 @@ import { R2FileManager } from '../services/r2Service';
 import { logger } from '../utils/logger';
 import type { WaveformJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
+import { ffArgs } from '../utils/ffmpegInput';
 
 export type { WaveformJob } from '../types/jobs';
 
@@ -61,11 +62,11 @@ waveformQueue.process(async (job) => {
       extractedAudioPath = pathModule.join(os.tmpdir(), `waveform-audio-${trackId}-${Date.now()}.wav`);
 
       await new Promise<void>((resolve, reject) => {
-        const ffmpeg = spawn('ffmpeg', [
+        const ffmpeg = spawn('ffmpeg', ffArgs('ffmpeg', [
           '-i', localAudioPath!,
           '-vn', '-acodec', 'pcm_s16le', '-ar', '44100', '-ac', '2', '-y',
           extractedAudioPath!,
-        ]);
+        ]));
 
         let stderr = '';
         ffmpeg.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });

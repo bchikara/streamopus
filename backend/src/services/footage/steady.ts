@@ -3,6 +3,7 @@ import path from 'path';
 import { runFfmpeg } from '../export/ffmpegRun';
 import { inputOptions } from '../export/planChunks';
 import type { SteadyStrength } from '../../utils/keepInFrame';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Steady picture: a steadied copy of one camera file, made with ffmpeg's libvidstab in two passes
@@ -43,7 +44,7 @@ export const transformFilter = (strength: SteadyStrength, trf: string, fps: numb
 let vidstab: boolean | null = null;
 /** True when this ffmpeg has libvidstab (asked once). */
 export function hasVidstab(): boolean {
-  if (vidstab === null) vidstab = /vidstabtransform/.test(spawnSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8' }).stdout ?? '');
+  if (vidstab === null) vidstab = /vidstabtransform/.test(spawnSync('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-filters']), { encoding: 'utf8' }).stdout ?? '');
   return vidstab;
 }
 

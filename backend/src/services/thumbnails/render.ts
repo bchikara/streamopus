@@ -5,6 +5,7 @@ import path from 'path';
 import { logger } from '../../utils/logger';
 import { fitCap, fitFor, geometry, probeRect, thumbGraph, titleAss, titleColor, type ThumbDesign } from '../../utils/thumbDesign';
 import { checkContrast, luminance, relLum, MIN_FONT_PX, type ContrastResult, type FitResult } from '../../utils/thumbText';
+import { ffArgs } from '../../utils/ffmpegInput';
 
 /**
  * Draws a thumbnail (utils/thumbDesign.ts) with ffmpeg and libass in one
@@ -44,7 +45,7 @@ export interface Encoded { bytes: Buffer; format: ThumbFormat; converted: boolea
 
 function run(args: string[], cwd?: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    execFile('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...args], { cwd, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: RENDER_TIMEOUT_MS }, (error, stdout, stderr) => {
+    execFile('ffmpeg', ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...args]), { cwd, encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: RENDER_TIMEOUT_MS }, (error, stdout, stderr) => {
       if (error) reject(new Error(String(stderr ?? '').trim().slice(-400) || error.message));
       else resolve(stdout);
     });

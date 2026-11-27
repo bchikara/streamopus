@@ -1,4 +1,5 @@
 import { execFile } from 'child_process';
+import { ffArgs } from '../../utils/ffmpegInput';
 import {
   PAIR_GAP_SEC, SAMPLE_H, SAMPLE_W, pickTop, rankSamples, sampleFrom, sampleTimes,
   type Candidate, type Sample, type ScoreContext,
@@ -18,7 +19,7 @@ const FRAME_TIMEOUT_MS = 25_000;
 
 function ffmpegBuffer(args: string[], timeout = FRAME_TIMEOUT_MS): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    execFile('ffmpeg', args, { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout }, (error, stdout, stderr) => {
+    execFile('ffmpeg', ffArgs('ffmpeg', args), { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout }, (error, stdout, stderr) => {
       if (error) reject(new Error(String(stderr ?? '').trim().slice(-400) || error.message));
       else resolve(stdout);
     });

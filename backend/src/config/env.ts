@@ -59,8 +59,10 @@ interface Env {
   PUBLIC_API_URL: string;
   /** Days a counted podcast download row (hashed address) is kept for dedupe and the stats chart. */
   PODCAST_STATS_DAYS: number;
-  /** Salt for hashing a listener's address and browser; empty: JWT_SECRET. */
+  /** Salt for hashing a listener's address and browser; empty: JWT_SECRET (warned in production, config/secrets.ts). */
   PODCAST_STATS_SALT: string;
+  /** Signs webinar watch and unsubscribe links; empty: JWT_SECRET (warned in production). Old links keep working (services/watchTokenMigration.ts). */
+  WATCH_TOKEN_SECRET: string;
 
   LIVEKIT_API_KEY: string;
   LIVEKIT_API_SECRET: string;
@@ -199,6 +201,7 @@ export const env: Env = {
   PUBLIC_API_URL: optional('PUBLIC_API_URL', '').replace(/\/+$/, ''),
   PODCAST_STATS_DAYS: Math.max(2, num('PODCAST_STATS_DAYS', 30)),
   PODCAST_STATS_SALT: optional('PODCAST_STATS_SALT', ''),
+  WATCH_TOKEN_SECRET: optional('WATCH_TOKEN_SECRET', ''),
 
   LIVEKIT_API_KEY: optional('LIVEKIT_API_KEY', 'devkey'),
   LIVEKIT_API_SECRET: optional('LIVEKIT_API_SECRET', 'secret'),
