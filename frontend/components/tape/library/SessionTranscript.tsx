@@ -12,6 +12,7 @@ import { trackUrl, type SessionTake } from './data';
 import { TakeChapters } from './TakeChapters';
 import { TakeMarks } from './TakeMarks';
 import { TakeMetadata } from './TakeMetadata';
+import { TakeRepurpose } from './repurpose/TakeRepurpose';
 import { clock, download, languageName, LANGUAGES, toLines, toText, type Line, type Word } from './transcriptText';
 import { TakeDownloads } from './TakeDownloads';
 import { TakeTranscriptText } from './TakeTranscriptText';
@@ -151,6 +152,7 @@ export function SessionTranscript({ take, people, showId }: { take: SessionTake;
     : <div className="grid aspect-video w-full place-items-center rounded-[20px] bg-[#2B2E33] text-[15px] text-white/70">This take has nothing to play yet.</div>;
 
   return (
+    <>
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
       <div className="lg:sticky lg:top-24 lg:self-start">
         {player}
@@ -224,5 +226,7 @@ export function SessionTranscript({ take, people, showId }: { take: SessionTake;
         )}
       </section>
     </div>
+    <TakeRepurpose takeId={take.id} takeName={take.name} transcriptStatus={data?.status ?? 'none'} />
+    </>
   );
 }

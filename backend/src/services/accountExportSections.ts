@@ -9,6 +9,7 @@ import ChatMessage from '../models/ChatMessage';
 import { Clip } from '../models/Clip';
 import { ChapterSet } from '../models/Chapter';
 import { MetadataDraft } from '../models/MetadataDraft';
+import { RepurposeDraft } from '../models/RepurposeDraft';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import { Edit, Export, Project, Recording } from '../models/Project';
@@ -141,6 +142,7 @@ const CORE: ExportSection[] = [
   { name: 'clips', rows: (c) => mapRows(cursor(Clip.find({ userId: c.uid })), withLinks(['s3Key'])) },
   { name: 'chapters', rows: (c) => cursor(ChapterSet.find({ userId: c.uid })) },
   { name: 'publishingCopy', rows: (c) => cursor(MetadataDraft.find({ userId: c.uid })) },
+  { name: 'writtenDrafts', rows: (c) => cursor(RepurposeDraft.find({ userId: c.uid })) },
   { name: 'edits', rows: (c) => cursor(Edit.find({ $or: [{ userId: c.uid }, { projectId: { $in: c.projectIds } }] })) },
   { name: 'exports', rows: exportedFiles },
   { name: 'editVersions', rows: (c) => cursor(EditVersion.find({ userId: c.uid })) },
