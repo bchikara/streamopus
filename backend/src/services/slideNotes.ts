@@ -2,6 +2,8 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import mongoose from 'mongoose';
 import SlideNote from '../models/SlideNote';
+import Setup from '../models/Setup';
+import Template from '../models/Template';
 import { logger } from '../utils/logger';
 import { cleanNote, splitPageText } from '../utils/presenter';
 
@@ -40,9 +42,43 @@ export async function notesFor(srcs: string[]): Promise<string[]> {
   return srcs.map((s) => by.get(s) ?? '');
 }
 
-export async function setNote(src: string, raw: unknown): Promise<string | null> {
+/** Saves a typed note; a new row records who typed it so it goes with their account. */
+export async function setNote(src: string, raw: unknown, userId?: string): Promise<string | null> {
   const text = cleanNote(raw);
   if (text === null) return null;
-  await SlideNote.updateOne({ src }, { $set: { text } }, { upsert: true });
+  const owner = userId && mongoose.Types.ObjectId.isValid(userId) ? { userId: new mongoose.Types.ObjectId(userId) } : {};
+  await SlideNote.updateOne({ src }, { $set: { text }, $setOnInsert: owner }, { upsert: true });
   return text;
+}
+
+const SLIDE_SRC = /\/api\/setups\/assets\/[A-Za-z0-9._-]+/g;
+
+/** Slide picture addresses a setup (or any scene data) refers to. */
+export function slideSrcsIn(docs: unknown[]): string[] {
+  const out = new Set<string>();
+  for (const d of docs) for (const m of JSON.stringify(d).matchAll(SLIDE_SRC)) out.add(m[0]);
+  return [...out];
+}
+
+/**
+ * After a setup is deleted: notes of its slides go, unless another of the
+ * owner's setups or templates still shows that slide.
+ */
+export async function deleteNotesOfSetup(setup: { _id: unknown; userId?: unknown }): Promise<number> {
+  const srcs = slideSrcsIn([setup]);
+  if (!srcs.length) return 0;
+  const [setups, templates] = await Promise.all([
+    Setup.find({ userId: setup.userId, _id: { $ne: setup._id } }).lean(),
+    Template.find({ userId: setup.userId }).lean(),
+  ]);
+  const used = new Set(slideSrcsIn([...setups, ...templates]));
+  const gone = srcs.filter((s) => !used.has(s));
+  if (!gone.length) return 0;
+  const r = await SlideNote.deleteMany({ src: { $in: gone } });
+  return r.deletedCount ?? 0;
+}
+
+/** With the account: notes it typed or imported, and notes on slides its setups, templates and library hold. */
+export async function deleteNotesOfUser(userId: mongoose.Types.ObjectId, srcs: string[]): Promise<void> {
+  await SlideNote.deleteMany({ $or: [{ userId }, { src: { $in: srcs } }] });
 }

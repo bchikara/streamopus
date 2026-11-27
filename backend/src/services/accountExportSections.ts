@@ -1,0 +1,192 @@
+import mongoose from 'mongoose';
+import Session from '../models/Session';
+import Setup from '../models/Setup';
+import Brand from '../models/Brand';
+import Template from '../models/Template';
+import ChatMessage from '../models/ChatMessage';
+import { Clip } from '../models/Clip';
+import { ChapterSet } from '../models/Chapter';
+import { MetadataDraft } from '../models/MetadataDraft';
+import { Track } from '../models/Track';
+import { Transcript } from '../models/Transcript';
+import { Edit, Export, Project, Recording } from '../models/Project';
+import { EditVersion } from '../models/EditVersion';
+import { SoundFile } from '../models/SoundFile';
+import { Notification } from '../models/Notification';
+import { Comment } from '../models/Comment';
+import { ShareLink } from '../models/ShareLink';
+import { Approval } from '../models/Approval';
+import { LlmUsage } from '../models/LlmUsage';
+import Webinar from '../models/Webinar';
+import Meeting from '../models/Meeting';
+import Registrant from '../models/Registrant';
+import Certificate from '../models/Certificate';
+import { Podcast, PodcastEpisode } from '../models/Podcast';
+import { QuoteCard } from '../models/QuoteCard';
+import { Asset, AssetFolder } from '../models/Asset';
+import Background from '../models/Background';
+import { LookFile } from '../models/LookFile';
+import Workspace from '../models/Workspace';
+import Interaction from '../models/Interaction';
+import Whiteboard from '../models/Whiteboard';
+import { SupportThread } from '../models/SupportThread';
+import Marker from '../models/Marker';
+import Participant from '../models/Participant';
+import { StreamReport } from '../models/StreamReport';
+import { StreamRun, Usage } from '../models/Usage';
+import SlideNote from '../models/SlideNote';
+import CaptionStyle from '../models/CaptionStyle';
+import { ClipPreset } from '../models/ClipPreset';
+import { EditTemplate } from '../models/EditTemplate';
+import UserSessionScript from '../models/UserSessionScript';
+import { MediaFolder } from '../models/MediaFolder';
+import { activityForExport } from './activity';
+import { consentsForExport } from './recordingConsent';
+import { getPresignedDownloadUrl } from './r2Service';
+import { slideSrcsIn } from './slideNotes';
+import { logger } from '../utils/logger';
+
+/**
+ * The collections in the account export (services/accountExport.ts), in file
+ * order. Each answers a database cursor (streamed row by row) or, for small
+ * derived lists, a promise. Stored files carry a signed `download` link.
+ */
+
+type Id = mongoose.Types.ObjectId;
+type Row = Record<string, unknown>;
+
+export interface ExportCtx { uid: Id; projectIds: Id[]; recordingIds: Id[]; transcriptIds: Id[]; sessionIds: Id[] }
+export interface ExportSection { name: string; rows: (ctx: ExportCtx) => AsyncIterable<unknown> | Promise<unknown> }
+
+export const LINK_SECONDS = 7 * 24 * 3600;
+const BATCH = 200;
+
+/** A signed, time-limited download link for a stored file of ours, or null. */
+export async function link(key?: string | null): Promise<string | null> {
+  if (!key || !key.startsWith('uploads/')) return null;
+  try { return await getPresignedDownloadUrl(key, LINK_SECONDS); } catch (e) {
+    logger.warn('Export link failed', { key, error: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+/** Library and scene files are stored as /api/setups/assets/<file> addresses. */
+export function assetKey(src?: string | null): string | null {
+  if (!src) return null;
+  const m = /\/api\/setups\/assets\/([A-Za-z0-9._-]+)/.exec(src);
+  if (m) return `uploads/setup-assets/${m[1]}`;
+  return src.startsWith('uploads/') ? src : null;
+}
+
+/** A lean cursor over a query, rows as plain objects. */
+function cursor(q: mongoose.Query<unknown, unknown>): AsyncIterable<Row> {
+  return q.lean<Row[]>().cursor({ batchSize: BATCH }) as unknown as AsyncIterable<Row>;
+}
+
+async function* mapRows(rows: AsyncIterable<Row>, fn: (r: Row) => Promise<Row> | Row): AsyncIterable<Row> {
+  for await (const r of rows) yield await fn(r);
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const at = (r: Row, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Row)[k] : undefined), r);
+/** Adds `download` links for the stored files at these paths (`<path>Download`, or `download` for one). */
+const withLinks = (paths: string[]) => async (r: Row): Promise<Row> => {
+  const links: Row = {};
+  for (const p of paths) links[paths.length === 1 ? 'download' : `${p.replace(/\./g, '_')}Download`] = await link(str(at(r, p)));
+  return { ...r, ...links };
+};
+
+const mineOrIn = (ctx: ExportCtx) => ({ $or: [{ userId: ctx.uid }, { sessionId: { $in: ctx.sessionIds } }] });
+
+async function exportedFiles(ctx: ExportCtx): Promise<AsyncIterable<Row>> {
+  const q = Export.find({ $or: [{ userId: ctx.uid }, { projectId: { $in: ctx.projectIds } }] }).select('-doc -claim -jobId -activeKey');
+  return mapRows(cursor(q), async (r) => {
+    const files = Array.isArray(r.files) ? (r.files as Row[]) : [];
+    return { ...r, files: await Promise.all(files.map(async (f) => ({ ...f, download: await link(str(f.key)) }))) };
+  });
+}
+
+async function workspaceMemberships(ctx: ExportCtx): Promise<Row[]> {
+  const rows = await Workspace.find({ 'members.userId': ctx.uid }).select('name ownerId personalOf members createdAt')
+    .lean<Array<{ _id: Id; name: string; ownerId: Id; personalOf?: Id; members: Array<{ userId: Id; role: string; joinedAt: Date }>; createdAt?: Date }>>();
+  return rows.map((w) => {
+    const me = w.members.find((m) => String(m.userId) === String(ctx.uid));
+    return { workspaceId: w._id, name: w.name, personal: Boolean(w.personalOf), owner: String(w.ownerId) === String(ctx.uid), role: me?.role, joinedAt: me?.joinedAt, members: w.members.length };
+  });
+}
+
+async function slideNotes(ctx: ExportCtx): Promise<AsyncIterable<Row>> {
+  const [setups, templates, library] = await Promise.all([
+    Setup.find({ userId: ctx.uid }).lean(), Template.find({ userId: ctx.uid }).lean(), Asset.find({ userId: ctx.uid }).select('src').lean(),
+  ]);
+  return cursor(SlideNote.find({ $or: [{ userId: ctx.uid }, { src: { $in: slideSrcsIn([...setups, ...templates, ...library]) } }] }));
+}
+
+const stripKeys = (r: Row): Row => ({
+  ...r,
+  destinations: (Array.isArray(r.destinations) ? (r.destinations as Row[]) : []).map(({ keyCipher: _k, ...d }) => d),
+});
+
+const CORE: ExportSection[] = [
+  { name: 'shows', rows: (c) => cursor(Project.find({ userId: c.uid })) },
+  { name: 'recordings', rows: (c) => cursor(Recording.find({ projectId: { $in: c.projectIds } })) },
+  { name: 'tracks', rows: (c) => mapRows(cursor(Track.find({ recordingId: { $in: c.recordingIds } })), withLinks(['s3Key'])) },
+  { name: 'transcripts', rows: (c) => cursor(Transcript.find({ _id: { $in: c.transcriptIds } })) },
+  { name: 'sessions', rows: (c) => cursor(Session.find({ userId: c.uid })) },
+  { name: 'setups', rows: (c) => mapRows(cursor(Setup.find({ userId: c.uid })), stripKeys) },
+  { name: 'brands', rows: (c) => cursor(Brand.find({ userId: c.uid })) },
+  { name: 'templates', rows: (c) => cursor(Template.find({ userId: c.uid })) },
+  { name: 'clips', rows: (c) => mapRows(cursor(Clip.find({ userId: c.uid })), withLinks(['s3Key'])) },
+  { name: 'chapters', rows: (c) => cursor(ChapterSet.find({ userId: c.uid })) },
+  { name: 'publishingCopy', rows: (c) => cursor(MetadataDraft.find({ userId: c.uid })) },
+  { name: 'edits', rows: (c) => cursor(Edit.find({ $or: [{ userId: c.uid }, { projectId: { $in: c.projectIds } }] })) },
+  { name: 'exports', rows: exportedFiles },
+  { name: 'editVersions', rows: (c) => cursor(EditVersion.find({ userId: c.uid })) },
+  { name: 'sounds', rows: (c) => mapRows(cursor(SoundFile.find({ userId: c.uid }).select('-peaks')), async (r) => ({ ...r, download: await link(`uploads/setup-assets/${str(r.file) ?? ''}`) })) },
+  { name: 'chatMessages', rows: (c) => cursor(ChatMessage.find({ userId: c.uid })) },
+  { name: 'notifications', rows: (c) => cursor(Notification.find({ userId: c.uid }).select('-dedupeKey').sort({ _id: -1 })) },
+  // Review comments they wrote anywhere, and their review links (without the token's hash or sealed copy).
+  { name: 'reviewComments', rows: (c) => cursor(Comment.find({ $or: [{ 'author.userId': c.uid }, { ownerId: c.uid }] }).select('-author.reviewerId').sort({ createdAt: 1 })) },
+  { name: 'reviewLinks', rows: (c) => cursor(ShareLink.find({ ownerId: c.uid }).select('-tokenHash -sealed')) },
+  // Approvals they asked for or were asked to give (link reviewers' keys left out), and their workspace activity (kept 1 year).
+  { name: 'approvals', rows: (c) => cursor(Approval.find({ $or: [{ requestedBy: c.uid }, { 'approvers.userId': c.uid }] }).select('-links.key')) },
+  { name: 'activity', rows: (c) => activityForExport(c.uid) },
+  // Agreements to be recorded this person gave, and the log of who agreed in the sessions they host.
+  { name: 'recordingConsents', rows: (c) => consentsForExport(c.uid) },
+  { name: 'webinars', rows: (c) => cursor(Webinar.find({ userId: c.uid }).select('-sent')) },
+  // Meeting transcripts this person hosted (text only; meetings keep no audio).
+  { name: 'meetings', rows: (c) => cursor(Meeting.find({ userId: c.uid })) },
+  { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash')) },
+  { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
+  { name: 'aiWritingUsage', rows: (c) => cursor(LlmUsage.find({ userId: c.uid }).sort({ createdAt: -1 })) },
+];
+
+const MORE: ExportSection[] = [
+  { name: 'podcasts', rows: (c) => mapRows(cursor(Podcast.find({ userId: c.uid })), withLinks(['coverKey'])) },
+  { name: 'podcastEpisodes', rows: (c) => mapRows(cursor(PodcastEpisode.find({ userId: c.uid })), withLinks(['transcript.srtKey', 'transcript.vttKey'])) },
+  { name: 'quoteCards', rows: (c) => mapRows(cursor(QuoteCard.find({ userId: c.uid })), withLinks(['png.s3Key', 'video.file.s3Key'])) },
+  { name: 'assetLibrary', rows: (c) => mapRows(cursor(Asset.find({ userId: c.uid })), async (r) => ({ ...r, download: await link(assetKey(str(r.src))) })) },
+  { name: 'assetFolders', rows: (c) => cursor(AssetFolder.find({ userId: c.uid })) },
+  { name: 'backgrounds', rows: (c) => cursor(Background.find({ userId: c.uid })) },
+  // Colour looks: the name and shape; the stored cube itself is binary and left out.
+  { name: 'looks', rows: (c) => cursor(LookFile.find({ userId: c.uid }).select('-levels')) },
+  { name: 'workspaceMemberships', rows: workspaceMemberships },
+  // Polls and Q&A, and whiteboards, of the sessions they host.
+  { name: 'pollsAndQa', rows: (c) => cursor(Interaction.find({ sessionId: { $in: c.sessionIds } })) },
+  { name: 'whiteboards', rows: (c) => cursor(Whiteboard.find({ sessionId: { $in: c.sessionIds } })) },
+  { name: 'supportThreads', rows: (c) => cursor(SupportThread.find({ userId: c.uid }).select('-teamNotifiedAt')) },
+  { name: 'markers', rows: (c) => cursor(Marker.find(mineOrIn(c))) },
+  // Their own seats in any session, and everyone's in the sessions they host.
+  { name: 'participants', rows: (c) => cursor(Participant.find(mineOrIn(c))) },
+  { name: 'sessionScripts', rows: (c) => cursor(UserSessionScript.find({ userId: c.uid })) },
+  { name: 'streamReports', rows: (c) => cursor(StreamReport.find({ sessionId: { $in: c.sessionIds.map(String) } })) },
+  { name: 'usage', rows: (c) => cursor(Usage.find({ userId: c.uid })) },
+  { name: 'streamRuns', rows: (c) => cursor(StreamRun.find({ userId: c.uid })) },
+  { name: 'slideNotes', rows: slideNotes },
+  { name: 'captionStyles', rows: (c) => cursor(CaptionStyle.find({ userId: c.uid })) },
+  { name: 'clipPresets', rows: (c) => cursor(ClipPreset.find({ userId: c.uid })) },
+  { name: 'editTemplates', rows: (c) => cursor(EditTemplate.find({ userId: c.uid })) },
+  { name: 'mediaBins', rows: (c) => cursor(MediaFolder.find({ userId: c.uid })) },
+];
+
+export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

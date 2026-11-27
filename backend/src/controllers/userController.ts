@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { deleteAccountWithContents } from '../services/accountDeletion';
-import { exportAccount } from '../services/accountExport';
+import { once } from 'events';
+import { writeAccountExport } from '../services/accountExport';
 import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
 import { logger } from '../utils/logger';
@@ -239,19 +240,34 @@ export const deleteAccount = async (
   }
 };
 
+/** Writes one chunk, waiting while the connection is full; throws when the browser has gone. */
+async function send(res: Response, chunk: string): Promise<void> {
+  if (res.destroyed) throw new Error('Export download closed by the browser');
+  if (!res.write(chunk)) await Promise.race([once(res, 'drain'), once(res, 'close')]);
+}
+
 /**
- * @desc    Download everything this account owns as JSON (files as 7-day links)
+ * @desc    Download everything this account holds as JSON, streamed one collection at a time (files as 7-day links)
  * @route   GET /api/user/export
  * @access  Private
  */
 export const exportData = async (req: Request, res: Response): Promise<void> => {
+  let started = false;
   try {
-    const data = req.user ? await exportAccount(String(req.user.userId)) : null;
-    if (!data) { res.status(404).json({ success: false, message: 'User not found' }); return; }
-    res.setHeader('Content-Disposition', `attachment; filename="cue-data-${new Date().toISOString().slice(0, 10)}.json"`);
-    res.json(data);
+    const found = req.user ? await writeAccountExport(String(req.user.userId), async (chunk) => {
+      if (!started) {
+        started = true;
+        res.status(200);
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="cue-data-${new Date().toISOString().slice(0, 10)}.json"`);
+      }
+      await send(res, chunk);
+    }) : false;
+    if (!found) { res.status(404).json({ success: false, message: 'User not found' }); return; }
+    res.end();
   } catch (error: unknown) {
     logger.error('Data export error', error as Error);
-    res.status(500).json({ success: false, message: 'Could not prepare your data. Try again.' });
+    // Once the file has started, a cut-off download is the only signal left; the browser sees a failed download.
+    if (started) res.destroy(); else res.status(500).json({ success: false, message: 'Could not prepare your data. Try again.' });
   }
 };

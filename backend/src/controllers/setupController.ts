@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Setup, { PLATFORMS, defaultFormat, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
 import { open, seal } from '../utils/secretBox';
 import { logger } from '../utils/logger';
+import { deleteNotesOfSetup } from '../services/slideNotes';
 import { recordActivity } from '../services/activity';
 import Session from '../models/Session';
 import Brand from '../models/Brand';
@@ -188,6 +189,7 @@ export const deleteSetup = async (req: Request, res: Response): Promise<void> =>
   const setup = await owned(req);
   if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
   await setup.deleteOne();
+  await deleteNotesOfSetup(setup).catch((e: Error) => logger.warn('Slide notes not removed with setup', { error: e.message }));
   logSetup(req, 'setup.deleted', setup);
   if (setup.isDefault) {
     const next = await Setup.findOne(await homeFilter(setup)).sort({ lastUsedAt: -1, createdAt: -1 });

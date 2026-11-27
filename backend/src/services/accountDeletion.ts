@@ -1,10 +1,7 @@
-import Meeting from '../models/Meeting';
 import path from 'path';
-import Webinar from '../models/Webinar';
-import Registrant from '../models/Registrant';
-import Certificate from '../models/Certificate';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
+import Meeting from '../models/Meeting';
 import User from '../models/User';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -32,8 +29,6 @@ import { logger } from '../utils/logger';
 import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
-import { deleteInteract } from './interactStore';
-import { deleteBoards } from './whiteboardStore';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
@@ -43,18 +38,29 @@ import { forgetConsentsOf } from './recordingConsent';
 import { forgetReviewOf } from './review/reviewCleanup';
 import { Asset, AssetFolder } from '../models/Asset';
 import { forgetActivityOf } from './activity';
+import { purgeSessionData } from './sessionPurge';
+import { purgeQuoteCards } from './quoteCardPurge';
+import { deleteWebinarsOf } from './webinarService';
+import { deleteNotesOfUser, slideSrcsIn } from './slideNotes';
+import { SupportThread } from '../models/SupportThread';
+import RefreshToken from '../models/RefreshToken';
+import { UrlImport } from '../models/UrlImport';
+import { PhoneUpload } from '../models/PhoneUpload';
 
 /**
  * Deleting an account removes everything the person made, not just their
  * user record (which is all the old endpoint did, leaving recordings, files,
  * sessions and stream keys behind with no owner): every show with its
- * recordings and stored files, sessions they host and their chat, setups
- * (stream keys included), brands, templates, uploaded images and
- * backgrounds, clips and unfinished uploads. Sessions hosted by someone else
- * keep the recordings made there; only this person's own rows go.
+ * recordings and stored files, sessions they host with everything in them
+ * (services/sessionPurge.ts), setups (stream keys included), brands,
+ * templates, uploaded images and backgrounds, clips, quote cards, slide
+ * notes, support chats, sign-ins and unfinished uploads. Sessions hosted by
+ * someone else keep the recordings made there; only this person's own rows go.
  */
 
 export interface DeletionResult { shows: number; sessions: number; files: number; failedFiles: number }
+
+type Id = mongoose.Types.ObjectId;
 
 /** Uploaded setup and brand images are referenced inside scene data as uploads/setup-assets/<file>. */
 function assetKeys(docs: unknown[]): string[] {
@@ -70,6 +76,60 @@ async function removeFiles(keys: string[]): Promise<number> {
   return failed;
 }
 
+interface OwnFiles { count: number; failed: number; slideSrcs: string[] }
+
+/** Stored files the account made outside its shows: scene and brand uploads, library files, the photo, clips, unfinished uploads, backgrounds. */
+async function removeOwnFiles(uid: Id, picture?: string): Promise<OwnFiles> {
+  const [setups, brands, templates, library] = await Promise.all([
+    Setup.find({ userId: uid }).lean(), Brand.find({ userId: uid }).lean(), Template.find({ userId: uid }).lean(),
+    Asset.find({ userId: uid }).select('src copies').lean(),
+  ]);
+  // The asset library holds files nothing refers to any more too (uploaded straight into it).
+  const assets = assetKeys([...setups, ...brands, ...templates, ...library]);
+  const slideSrcs = slideSrcsIn([...setups, ...templates, ...library]);
+  const photo = ownAvatarKey(picture);
+  if (photo) assets.push(photo);
+
+  const clips = await Clip.find({ userId: uid }).select('s3Key').lean<{ s3Key?: string }[]>();
+  const uploads = await MultipartUpload.find({ userId: uid }).select('key uploadId status').lean<{ key: string; uploadId: string; status: string }[]>();
+  for (const u of uploads.filter((x) => x.status !== 'completed')) {
+    await r2MultipartService.abortUpload(u.uploadId).catch((e: Error) => logger.warn('Abort of unfinished upload failed', { error: e.message }));
+  }
+  const ours = (k?: string) => (k && k.startsWith('uploads/') ? [k] : []);
+  const failed = await removeFiles([...assets, ...clips.flatMap((c) => ours(c.s3Key)), ...uploads.flatMap((u) => ours(u.key))]);
+
+  const backgrounds = await Background.find({ userId: uid }).select('url').lean<{ url: string }[]>();
+  for (const b of backgrounds) {
+    if (!b.url.startsWith('/uploads/backgrounds/')) continue;
+    await unlink(path.join(process.cwd(), b.url.replace(/^\//, ''))).catch(() => undefined);
+  }
+  return { count: assets.length + clips.length + uploads.length, failed, slideSrcs };
+}
+
+/** Rows the account owns (by maker), and the sessions it hosts with everything in them. */
+async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Promise<void> {
+  const mine = { userId: uid };
+  await purgeSessionData(sessionIds);
+  await Promise.all([
+    // Rows they made in other people's sessions.
+    ChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
+    Session.deleteMany(mine), Meeting.deleteMany(mine), deleteWebinarsOf(mine),
+    Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),
+    CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
+    ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
+    Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
+    LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine),
+    Usage.deleteMany(mine), StreamRun.deleteMany(mine), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
+    UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
+    // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
+    forgetConsentsOf(uid),
+    // Review comments and links: on their work they go; written on others' work they stay as "Former member".
+    forgetReviewOf(uid),
+    // Activity lines they wrote stay with their teams as "Deleted account".
+    forgetActivityOf(uid),
+  ]);
+}
+
 export async function deleteAccountWithContents(userId: string): Promise<DeletionResult | null> {
   if (!mongoose.Types.ObjectId.isValid(userId)) return null;
   const user = await User.findById(userId);
@@ -80,85 +140,24 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   await releaseWorkspaces(userId);
   const projects = await Project.find({ userId: uid }).select('_id');
   for (const p of projects) await deleteProjectWithContents(String(p._id), userId);
+  const sessionIds = (await Session.find({ userId: uid }).select('_id').lean<{ _id: Id }[]>()).map((s) => s._id);
 
-  const sessions = await Session.find({ userId: uid }).select('_id');
-  const sessionIds = sessions.map((s) => s._id);
-
-  const [setups, brands, templates, library] = await Promise.all([
-    Setup.find({ userId: uid }).lean(), Brand.find({ userId: uid }).lean(), Template.find({ userId: uid }).lean(),
-    Asset.find({ userId: uid }).select('src copies').lean(),
-  ]);
-  // The asset library holds files nothing refers to any more too (uploaded straight into it).
-  const assets = assetKeys([...setups, ...brands, ...templates, ...library]);
-  const photo = ownAvatarKey(user.picture);
-  if (photo) assets.push(photo);
-
-  const clips = await Clip.find({ userId: uid }).select('s3Key').lean<{ s3Key?: string }[]>();
-  const uploads = await MultipartUpload.find({ userId: uid }).select('key uploadId status').lean<{ key: string; uploadId: string; status: string }[]>();
-  for (const u of uploads.filter((x) => x.status !== 'completed')) {
-    await r2MultipartService.abortUpload(u.uploadId).catch((e: Error) => logger.warn('Abort of unfinished upload failed', { error: e.message }));
-  }
-  const ours = (k?: string) => (k && k.startsWith('uploads/') ? [k] : []);
-  const failedFiles = await removeFiles([...assets, ...clips.flatMap((c) => ours(c.s3Key)), ...uploads.flatMap((u) => ours(u.key))]);
-
-  const backgrounds = await Background.find({ userId: uid }).select('url').lean<{ url: string }[]>();
-  for (const b of backgrounds) {
-    if (!b.url.startsWith('/uploads/backgrounds/')) continue;
-    await unlink(path.join(process.cwd(), b.url.replace(/^\//, ''))).catch(() => undefined);
-  }
-
+  const own = await removeOwnFiles(uid, user.picture);
   // Exports are removed with their recordings above; this catches any left without one.
   await purgeExports({ userId: uid });
+  // Quote cards left on recordings outside their shows (cards on team work passed on above stay with the team).
+  const cards = await purgeQuoteCards({ userId: uid });
   // Podcasts: feeds stop answering, stored episode files, covers and download counts go too.
   await deleteUserPodcasts(uid);
+  await deleteOwnRows(uid, sessionIds, own.slideSrcs);
 
-  await Promise.all([
-    ChatMessage.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
-    Participant.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
-    UserSessionScript.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
-    Marker.deleteMany({ $or: [{ sessionId: { $in: sessionIds } }, { userId: uid }] }),
-    deleteInteract(sessionIds.map(String)),
-    deleteBoards(sessionIds.map(String)),
-    Session.deleteMany({ userId: uid }),
-    Meeting.deleteMany({ userId: uid }),
-    Webinar.deleteMany({ userId: uid }),
-    Registrant.deleteMany({ userId: uid }),
-    Certificate.deleteMany({ userId: uid }),
-    Setup.deleteMany({ userId: uid }),
-    Brand.deleteMany({ userId: uid }),
-    Template.deleteMany({ userId: uid }),
-    EditTemplate.deleteMany({ userId: uid }),
-    CaptionStyle.deleteMany({ userId: uid }),
-    ClipPreset.deleteMany({ userId: uid }),
-    Background.deleteMany({ userId: uid }),
-    Clip.deleteMany({ userId: uid }),
-    ChapterSet.deleteMany({ userId: uid }),
-    MetadataDraft.deleteMany({ userId: uid }),
-    Edit.deleteMany({ userId: uid }),
-    MediaFolder.deleteMany({ userId: uid }),
-    Asset.deleteMany({ userId: uid }),
-    AssetFolder.deleteMany({ userId: uid }),
-    deleteVersions({ userId: uid }),
-    deleteSoundFiles(uid),
-    LookFile.deleteMany({ userId: uid }),
-    MultipartUpload.deleteMany({ userId: uid }),
-    deleteNotifications(uid),
-    LlmUsage.deleteMany({ userId: uid }),
-    Usage.deleteMany({ userId: uid }),
-    StreamRun.deleteMany({ userId: uid }),
-    // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
-    forgetConsentsOf(uid),
-    // Review comments and links: on their work they go; written on others' work they stay as "Former member".
-    forgetReviewOf(uid),
-    // Activity lines they wrote stay with their teams as "Deleted account".
-    forgetActivityOf(uid),
-  ]);
   // Their place in other people's sessions (crew lists) goes too.
   await Session.updateMany({ 'crew.userId': uid }, { $pull: { crew: { userId: uid } } });
   await Session.updateMany({ $or: [{ stage: uid }, { stageAsk: uid }] }, { $pull: { stage: uid, stageAsk: uid } });
   await User.deleteOne({ _id: uid });
 
-  const files = assets.length + clips.length + uploads.length - failedFiles;
+  const failedFiles = own.failed + cards.failed;
+  const files = own.count - own.failed;
   logger.info('Account deleted with its contents', { userId, shows: projects.length, sessions: sessionIds.length, files, failedFiles });
   return { shows: projects.length, sessions: sessionIds.length, files, failedFiles };
 }

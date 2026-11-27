@@ -10,6 +10,7 @@ import { R2FileManager, deleteObject, getPresignedDownloadUrl } from '../service
 import { cleanCardInput, quoteLook, videoRange, type QuoteCardInput } from '../utils/quoteCardRules';
 import { tidyQuote } from '../utils/quoteText';
 import { logger } from '../utils/logger';
+import { purgeQuoteCards } from '../services/quoteCardPurge';
 
 /**
  * Saved quote cards (models/QuoteCard): made from a line of a take, drawn as
@@ -117,8 +118,7 @@ export const deleteQuoteCard = async (req: Request, res: Response): Promise<void
   try {
     const card = await ownedCard(req);
     if (!card) { res.status(404).json({ success: false, message: 'Quote card not found' }); return; }
-    await QuoteCard.deleteOne({ _id: card._id });
-    for (const key of [card.png?.s3Key, card.video.file?.s3Key]) if (key) await deleteObject(key);
+    await purgeQuoteCards({ _id: card._id });
     res.json({ success: true });
   } catch (error) {
     logger.error('DELETE /api/quotes/:id failed', { error: (error as Error).message });
