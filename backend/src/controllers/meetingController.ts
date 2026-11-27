@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
+import MeetingAsk from '../models/MeetingAsk';
 import { findSessionRole } from '../services/sessionAccess';
 import { addChunk, liveMeetingOf, meetingState, optOutOfMeeting, pauseMeeting } from '../services/meetingLive';
 import { TranscriberBusy, TranscriberDown } from '../services/meetingTranscribe';
@@ -20,7 +21,7 @@ import { meetingReader } from '../services/meetingReaders';
 
 const caller = (req: Request): string | undefined => (req.user?.userId ? String(req.user.userId) : undefined);
 
-async function meetingSession(req: Request, res: Response) {
+export async function meetingSession(req: Request, res: Response) {
   const access = await findSessionRole(String(req.params.sessionId), caller(req));
   if (!access) { res.status(404).json({ success: false, message: 'Session not found' }); return null; }
   if (access.session.kind !== 'meeting') { res.status(409).json({ success: false, message: 'This session is not a meeting' }); return null; }
@@ -144,7 +145,7 @@ export const deleteMeeting = async (req: Request, res: Response): Promise<void> 
     const found = await readable(req, res);
     if (!found) return;
     if (!found.owner) { res.status(403).json({ success: false, message: 'Only the host can delete this transcript' }); return; }
-    await Meeting.deleteOne({ _id: found.m._id });
+    await Promise.all([Meeting.deleteOne({ _id: found.m._id }), MeetingAsk.deleteMany({ meetingId: found.m._id })]);
     res.json({ success: true });
   } catch (error) {
     logger.error('Delete meeting failed', { error: (error as Error).message });

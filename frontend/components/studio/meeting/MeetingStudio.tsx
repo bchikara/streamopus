@@ -23,10 +23,13 @@ import RawChatSidebar from '@/components/studio/ChatSidebar';
 import { ParticipantsSidebar as RawParticipants } from '@/components/studio/ParticipantsSidebar';
 import { withPanelBoundary } from '@/components/studio/PanelBoundary';
 import { TranscriptPanel as RawTranscript } from './TranscriptPanel';
+import { AssistantPanel as RawAssistant } from './AssistantPanel';
+import { useAssistant } from './useAssistant';
 
 const ChatSidebar = withPanelBoundary(RawChatSidebar, 'chat');
 const ParticipantsSidebar = withPanelBoundary(RawParticipants, 'people');
 const TranscriptPanel = withPanelBoundary(RawTranscript, 'transcript');
+const AssistantPanel = withPanelBoundary(RawAssistant, 'assistant');
 
 /**
  * A meeting (session kind 'meeting', tracker mtg-conversation-mode): the
@@ -95,6 +98,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
   const share = useScreenShare({ socket: s.socket, contextStartScreenShare: s.contextStartScreenShare, contextStopScreenShare: s.contextStopScreenShare, showToast: s.showToast });
   const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId);
   const runs = role === 'host' || role === 'producer';
+  const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
   const people = useMemo(() => [
     { userId: myId, name: resolveUserName(s.user, 'You'), optedOut },
     ...Array.from(s.participants.values()).map((p) => ({ userId: p.userId, name: p.userName, optedOut: meeting.optedOut.includes(p.userId) })),
@@ -124,6 +128,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
           />
         </section>
         <TranscriptPanel isOpen={panel === 'transcript'} onClose={close} lines={meeting.lines} paused={meeting.paused} people={people} trouble={trouble} failed={meeting.failed} />
+        <AssistantPanel isOpen={panel === 'assistant'} onClose={close} runs={runs} assistant={assistant} meetingId={meeting.id} />
         <SidePanels sessionId={sessionId} role={role} session={s} panel={panel} onClose={close} myId={myId} />
       </div>
       <MeetingDock

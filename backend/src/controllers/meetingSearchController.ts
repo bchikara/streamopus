@@ -1,10 +1,8 @@
 import { Request, Response } from 'express';
-import mongoose from 'mongoose';
-import Meeting from '../models/Meeting';
 import { getLlm, LlmError, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
-import { askMeetingsAi, type AskMoment } from '../services/meetingNotesAi';
-import { searchableMeetingsFilter } from '../services/meetingReaders';
-import { MAX_QUERY, prefilterPattern, queryTerms, searchMeetings, type MeetingHits, type SearchMeeting } from '../utils/meetingSearch';
+import { askMeetingsAi } from '../services/meetingNotesAi';
+import { findHits, momentsOf } from '../services/meetingHits';
+import { MAX_QUERY } from '../utils/meetingSearch';
 import { logger } from '../utils/logger';
 
 /**
@@ -16,20 +14,6 @@ import { logger } from '../utils/logger';
  *      the same search, then a language-model answer over those moments;
  *      503 'ai-unavailable' (with the hits) until ANTHROPIC_API_KEY is set.
  */
-
-/** Meetings read per search (newest first), after Mongo's first pass on the words. */
-const SCAN_MEETINGS = 300;
-
-async function findHits(userId: string, q: string): Promise<MeetingHits[]> {
-  const terms = queryTerms(q);
-  if (!terms.length || !mongoose.Types.ObjectId.isValid(userId)) return [];
-  const rx = { $regex: prefilterPattern(terms), $options: 'i' };
-  const rows = await Meeting.find({ $and: [searchableMeetingsFilter(userId), { $or: [{ 'lines.text': rx }, { name: rx }, { 'lines.name': rx }] }] })
-    .sort({ startedAt: -1 }).limit(SCAN_MEETINGS)
-    .select('name startedAt lines.id lines.name lines.startMs lines.text')
-    .lean<Array<{ _id: unknown; name: string; startedAt: Date; lines: SearchMeeting['lines'] }>>();
-  return searchMeetings(rows.map((r) => ({ id: String(r._id), name: r.name, startedAt: r.startedAt, lines: r.lines })), q);
-}
 
 const readQuery = (v: unknown): string | null => (typeof v === 'string' && v.trim() && v.length <= MAX_QUERY ? v.trim() : null);
 
@@ -44,16 +28,6 @@ export const searchAcrossMeetings = async (req: Request, res: Response): Promise
     res.status(500).json({ success: false, message: 'Could not search your meetings' });
   }
 };
-
-export function momentsOf(results: ReadonlyArray<MeetingHits>): AskMoment[] {
-  const out: AskMoment[] = [];
-  for (const r of results) {
-    for (const h of r.hits) {
-      out.push({ ref: `m${out.length}`, meetingId: r.meetingId, meeting: r.name, when: new Date(r.startedAt), lineId: h.lineId, startMs: h.startMs, speaker: h.speaker, text: h.text });
-    }
-  }
-  return out;
-}
 
 export const askAcrossMeetings = async (req: Request, res: Response): Promise<void> => {
   try {

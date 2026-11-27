@@ -117,6 +117,8 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'board:undo': bySession({ cid: 'str?:64' }),
   'board:redo': bySession({ cid: 'str?:64' }),
   'board:get': session,
+  // assistantHandlers (share one's own assistant answer to chat; the text is read from the stored answer)
+  'assistant:share': bySession({ askId: 'id' }, 512),
   ...Object.fromEntries(BREAKOUT_ACTIONS.map((a) => [`breakout:${a}`, bySession({}, 32 * KB)])),
   ...Object.fromEntries(PROMPTER_EVENTS.map((e) => [e, bySession({}, 16 * KB)])),
 };

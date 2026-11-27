@@ -359,6 +359,19 @@ export const meetingSearchLimiter = rateLimit({
   message: { success: false, message: 'Too many searches. Try again in a few minutes.' },
 });
 
+/**
+ * Questions to the live meeting assistant (typed or spoken): each may run the
+ * language model and a voice one the transcription service, per signed-in person.
+ */
+export const meetingAssistantLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 40,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `mtgask:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'You asked the assistant a lot just now. Try again in a few minutes.' },
+});
+
 /** The phone page behind a "From your phone" link: a wide ceiling per connection, so a script cannot walk through tokens. */
 export const phoneLinkIpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,

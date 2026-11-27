@@ -1,6 +1,7 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { meetingChunkLimiter, meetingSearchLimiter } from '../middleware/rateLimit';
+import { meetingAssistantLimiter, meetingChunkLimiter, meetingSearchLimiter } from '../middleware/rateLimit';
+import { deleteAsk, getAssistant, postAsk, postVoice, putAssistant } from '../controllers/meetingAssistantController';
 import { deleteMeeting, getLiveMeeting, getMeeting, listMeetings, postChunk, postOptOut, postPause } from '../controllers/meetingController';
 import {
   deleteShare, deleteSharedPerson, getNotes, getShare, patchAction, postOpenShared, postShare, postWrite, putNotes,
@@ -20,6 +21,19 @@ router.post(
   express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '2mb' }),
   postChunk,
 );
+
+// The live assistant: answers from the transcript so far; a spoken question is raw audio, transcribed and dropped.
+router.get('/session/:sessionId/assistant', protect, getAssistant);
+router.put('/session/:sessionId/assistant', protect, putAssistant);
+router.post('/session/:sessionId/assistant/ask', protect, meetingAssistantLimiter, postAsk);
+router.post(
+  '/session/:sessionId/assistant/voice',
+  protect,
+  meetingAssistantLimiter,
+  express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '1mb' }),
+  postVoice,
+);
+router.delete('/session/:sessionId/assistant/asks/:askId', protect, deleteAsk);
 
 // Saved transcripts: the host's list; one meeting for the host and the people who were in it.
 router.get('/', protect, listMeetings);
