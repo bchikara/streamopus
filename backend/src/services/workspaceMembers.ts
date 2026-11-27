@@ -206,7 +206,7 @@ export async function changeRole(workspaceId: string, actorId: string, targetId:
 async function dropMember(ws: WorkspaceLean, userId: string): Promise<void> {
   await Workspace.updateOne({ _id: ws._id }, { $pull: { members: { userId: oid(userId) } } });
   await User.updateOne({ _id: oid(userId), currentWorkspaceId: ws._id }, { $unset: { currentWorkspaceId: 1 } });
-  // Their own YouTube and TikTok accounts stop being the team's (tokens revoked).
+  // Their own YouTube, TikTok, Instagram and Facebook accounts stop being the team's (tokens revoked).
   void disconnectMemberAccounts(ws._id, userId).catch(() => undefined);
 }
 

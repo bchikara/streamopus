@@ -10,6 +10,7 @@ import { storedSize } from '../export/storage';
 import { streamService } from '../streamService';
 import { youtubeChapters } from '../metadata/metadataDraft';
 import type { ReadRange } from './types';
+import { defaultFbFormat, type FbFormat } from './metaRules';
 
 /**
  * What can be published: a ready video export (the editor's) or a rendered
@@ -110,7 +111,17 @@ export async function resolveSource(userId: string, raw: unknown): Promise<Sourc
 export const isShort = (src: Pick<PublishSource, 'aspect' | 'durationSec'>): boolean => src.aspect === '9:16' && (src.durationSec ?? Infinity) <= 180;
 
 /** The composer's starting words: the take's AI-written copy when there is some, else the file's name. */
-export async function draftFor(src: PublishSource): Promise<{ youtube: { title: string; description: string; tags: string[] }; tiktok: { caption: string }; chapterText: string }> {
+export interface ComposeDraft {
+  youtube: { title: string; description: string; tags: string[] };
+  tiktok: { caption: string };
+  /** Short-form caption (the TikTok copy) for Instagram. */
+  instagram: { caption: string };
+  /** Facebook takes the YouTube title and description; the format starts from the file's shape (defaultFbFormat). */
+  facebook: { title: string; description: string; format: FbFormat };
+  chapterText: string;
+}
+
+export async function draftFor(src: PublishSource): Promise<ComposeDraft> {
   const draft = await MetadataDraft.findOne({ recordingId: src.recordingId }).select('platforms').lean<{ platforms?: { youtube?: { title: string; description: string; tags: string[] }; tiktok?: { caption: string } } }>();
   const yt = draft?.platforms?.youtube;
   const chapterText = youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })));
@@ -118,6 +129,8 @@ export async function draftFor(src: PublishSource): Promise<{ youtube: { title: 
   return {
     youtube: { title: (src.kind === 'clip' ? src.name : yt?.title || src.name).slice(0, 100), description: src.kind === 'clip' ? '' : (yt?.description ?? '').replace(/\n*Chapters\n[\s\S]*$/, ''), tags: short ? [] : yt?.tags ?? [] },
     tiktok: { caption: draft?.platforms?.tiktok?.caption ?? '' },
+    instagram: { caption: draft?.platforms?.tiktok?.caption ?? '' },
+    facebook: { title: src.kind === 'clip' ? src.name : yt?.title || src.name, description: src.kind === 'clip' ? '' : (yt?.description ?? '').replace(/\n*Chapters\n[\s\S]*$/, ''), format: defaultFbFormat(src) },
     chapterText,
   };
 }

@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { BTN_DANGER_SM, BTN_SECONDARY } from '../ui';
 import { Group } from '../settings/parts';
 import { LinesSkeleton } from '../states/Skeleton';
-import { connect, disconnect, PLATFORM_NAME, type Account, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
+import { connect, disconnect, isSocialPlatform, PLATFORM_NAME, SOCIAL_PLATFORMS, type Account, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
 import { usePublishing } from '@/lib/social/usePublishing';
 import { PlatformMark } from './PlatformMark';
 
@@ -17,14 +17,16 @@ import { PlatformMark } from './PlatformMark';
  * once, inline, Linear-style). A platform the server has no credentials for
  * says so in one calm line instead of a dead button; an account whose access
  * lapsed says "Reconnect" on its own row, never a global banner. Coming back
- * from Google or TikTok shows one line on how it went.
+ * from Google, TikTok or Facebook shows one line on how it went. Instagram
+ * and Facebook follow Buffer's Meta flow: one Facebook sign-in adds every
+ * Page (or linked Instagram professional account) the person picked.
  */
 
 function ReturnNote() {
   const params = useSearchParams();
   const connected = params.get('connected');
   const error = params.get('error');
-  if (connected === 'youtube' || connected === 'tiktok') {
+  if (isSocialPlatform(connected)) {
     return <p role="status" className="mb-5 rounded-[14px] bg-[#F6F7F8] px-4 py-3 text-[15px]">Connected {params.get('name') || PLATFORM_NAME[connected]} on {PLATFORM_NAME[connected]}.</p>;
   }
   if (error) return <p role="alert" className="mb-5 rounded-[14px] bg-[#F6F7F8] px-4 py-3 text-[15px]">{error}</p>;
@@ -68,6 +70,13 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
 const HINT: Record<SocialPlatform, string> = {
   youtube: 'Upload exports and clips to a YouTube channel, with title, description, chapters and thumbnail.',
   tiktok: 'Send clips to TikTok, as drafts in your TikTok inbox or as posts.',
+  instagram: 'Post Reels to an Instagram professional account linked to a Facebook Page. You sign in with Facebook.',
+  facebook: 'Post videos and Reels to Facebook Pages you manage.',
+};
+
+/** What a Meta account must be before it can connect, said before the person leaves for Facebook. */
+const NEEDS: Partial<Record<SocialPlatform, string>> = {
+  instagram: 'Needs a Business or Creator account linked to a Facebook Page.',
 };
 
 function PlatformCard({ platform, status, accounts, onChange }: { platform: SocialPlatform; status?: PlatformStatus; accounts: Account[]; onChange: () => void }) {
@@ -88,6 +97,7 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
           <PlatformMark platform={platform} />
           <div>
             <p className="text-[14px] leading-snug text-[#4A4E55]">{setUp ? HINT[platform] : status?.message || `Publishing to ${PLATFORM_NAME[platform]} is not set up on this server yet.`}</p>
+            {setUp && NEEDS[platform] && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{NEEDS[platform]}</p>}
             {setUp && status?.reviewNote && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{status.reviewNote}</p>}
             {problem && <p role="alert" className="mt-1 text-[14px] text-[#C42A14]">{problem}</p>}
           </div>
@@ -108,7 +118,7 @@ export function ConnectedAccounts() {
     <div className="space-y-8">
       <ReturnNote />
       {error && <p role="alert" className="text-[15px] text-[#C42A14]">{error}</p>}
-      {(['youtube', 'tiktok'] as const).map((p) => (
+      {SOCIAL_PLATFORMS.map((p) => (
         <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} onChange={() => { void reload(); }} />
       ))}
       <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them. Disconnecting tells the platform to forget Cue&apos;s access.</p>

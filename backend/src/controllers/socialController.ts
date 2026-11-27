@@ -9,12 +9,14 @@ import { createPosts, listPosts, postFor, postView, PostError, removePost, resch
 import { draftFor, isShort, resolveSource } from '../services/social/sources';
 import { youtubeQuota } from '../services/social/quotaStore';
 import { YT_CATEGORIES } from '../services/social/postRules';
+import { META_LIMITS } from '../services/social/metaRules';
+import { FB_REELS_PER_DAY, IG_POSTS_PER_DAY } from '../services/social/metaQuota';
 import { creatorInfo } from '../services/social/tiktokApi';
 import { withToken } from '../services/social/tokens';
 import { isSocialError, isSocialPlatform, type SocialPlatform } from '../services/social/types';
 
 /**
- * Publishing to YouTube and TikTok over REST (services/social/). Everything
+ * Publishing to YouTube, TikTok, Instagram and Facebook Pages over REST (services/social/). Everything
  * but the OAuth return is behind sign-in. A platform without credentials on
  * this server answers 503 code 'not-set-up' with a calm sentence.
  */
@@ -43,7 +45,17 @@ export const getPlatforms = async (_req: Request, res: Response): Promise<void> 
   try {
     const cfg = socialConfig();
     const quota = isSetUp(cfg, 'youtube') ? await youtubeQuota() : null;
-    res.json({ success: true, platforms: { youtube: { ...platformStatus(cfg, 'youtube'), quota }, tiktok: platformStatus(cfg, 'tiktok') }, categories: YT_CATEGORIES });
+    res.json({
+      success: true,
+      platforms: {
+        youtube: { ...platformStatus(cfg, 'youtube'), quota },
+        tiktok: platformStatus(cfg, 'tiktok'),
+        instagram: { ...platformStatus(cfg, 'instagram'), postsPerDay: IG_POSTS_PER_DAY },
+        facebook: { ...platformStatus(cfg, 'facebook'), reelsPerDay: FB_REELS_PER_DAY },
+      },
+      categories: YT_CATEGORIES,
+      metaLimits: META_LIMITS,
+    });
   } catch (error) { fail(res, error, 'load publishing'); }
 };
 

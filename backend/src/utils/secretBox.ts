@@ -3,7 +3,7 @@ import { env } from '../config/env';
 
 /**
  * Encrypts small secrets at rest with AES-256-GCM: saved stream keys, and
- * the access and refresh tokens of connected YouTube and TikTok accounts
+ * the access and refresh tokens of connected YouTube, TikTok, Instagram and Facebook accounts
  * (purpose 'platform-tokens'). The key comes from STREAM_KEY_SECRET
  * (required in production; platform tokens use SOCIAL_TOKEN_SECRET when it
  * is set); in development it is derived from JWT_SECRET so local setups

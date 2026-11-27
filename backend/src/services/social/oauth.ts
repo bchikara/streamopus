@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PlatformCreds } from './config';
-import { asNumber, asRecord, asString, jsonOf, SocialError, type Http, type SocialPlatform, type TokenSet } from './types';
+import { META_SCOPES, metaAuthUrl, metaExchangeCode } from './metaOAuth';
+import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type Http, type SocialPlatform, type TokenSet } from './types';
 
 /**
  * OAuth for connecting a channel: the authorize address (with state, and
@@ -17,6 +18,10 @@ import { asNumber, asRecord, asString, jsonOf, SocialError, type Http, type Soci
  * web flow relies on state, bound to the browser by a cookie (accounts.ts).
  * Scopes: user.info.basic (name, picture), video.upload (drafts to the
  * inbox), video.publish (direct posts).
+ *
+ * Instagram and Facebook (Facebook Login for Business) live in metaOAuth.ts;
+ * the functions here hand them over, except the refresh (tokens.ts calls
+ * refreshMeta with the Page id) and revoke (accounts.ts calls revokeMeta).
  */
 
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -29,6 +34,8 @@ export const TIKTOK_REVOKE_URL = 'https://open.tiktokapis.com/v2/oauth/revoke/';
 export const SCOPES: Record<SocialPlatform, string[]> = {
   youtube: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'],
   tiktok: ['user.info.basic', 'video.upload', 'video.publish'],
+  instagram: META_SCOPES.instagram,
+  facebook: META_SCOPES.facebook,
 };
 
 const b64url = (b: Buffer): string => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -45,9 +52,10 @@ export const pkceChallenge = (verifier: string): string => b64url(createHash('sh
 export const randomToken = (): string => b64url(randomBytes(32));
 export const hashToken = (t: string): string => createHash('sha256').update(t).digest('hex');
 
-export interface AuthUrlInput { creds: PlatformCreds; redirectUri: string; state: string; challenge?: string }
+export interface AuthUrlInput { creds: PlatformCreds; redirectUri: string; state: string; challenge?: string; configId?: string }
 
 export function authUrl(platform: SocialPlatform, x: AuthUrlInput): string {
+  if (isMetaPlatform(platform)) return metaAuthUrl(platform, x);
   if (platform === 'youtube') {
     const q = new URLSearchParams({
       client_id: x.creds.clientId, redirect_uri: x.redirectUri, response_type: 'code', scope: SCOPES.youtube.join(' '),
@@ -101,6 +109,11 @@ export interface ExchangeInput { creds: PlatformCreds; code: string; redirectUri
 
 /** The code from the redirect, exchanged for tokens. */
 export async function exchangeCode(http: Http, platform: SocialPlatform, x: ExchangeInput): Promise<TokenSet> {
+  if (isMetaPlatform(platform)) {
+    // The long-lived user token; the Page tokens that publish are read from it (metaConnect.ts).
+    const user = await metaExchangeCode(http, x);
+    return { accessToken: user.token, refreshToken: user.token, expiresAt: user.expiresAt, scopes: SCOPES[platform] };
+  }
   const form: Record<string, string> = platform === 'youtube'
     ? { code: x.code, client_id: x.creds.clientId, client_secret: x.creds.clientSecret, redirect_uri: x.redirectUri, grant_type: 'authorization_code', code_verifier: x.verifier ?? '' }
     : { code: x.code, client_key: x.creds.clientId, client_secret: x.creds.clientSecret, redirect_uri: x.redirectUri, grant_type: 'authorization_code' };
@@ -111,6 +124,7 @@ export async function exchangeCode(http: Http, platform: SocialPlatform, x: Exch
 
 /** A new access token from the refresh token. Google keeps the old refresh token; TikTok may hand a new one. */
 export async function refreshTokens(http: Http, platform: SocialPlatform, creds: PlatformCreds, refreshToken: string, now = Date.now()): Promise<TokenSet> {
+  if (isMetaPlatform(platform)) throw new SocialError('fatal', 'A Meta token is refreshed with its Page id (metaOAuth refreshMeta).');
   const form: Record<string, string> = platform === 'youtube'
     ? { client_id: creds.clientId, client_secret: creds.clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' }
     : { client_key: creds.clientId, client_secret: creds.clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' };
@@ -122,6 +136,7 @@ export async function refreshTokens(http: Http, platform: SocialPlatform, creds:
 
 /** Tells the platform to forget Cue's access. Best effort: false when it did not confirm. */
 export async function revokeToken(http: Http, platform: SocialPlatform, creds: PlatformCreds, token: string): Promise<boolean> {
+  if (isMetaPlatform(platform)) return false;
   try {
     const r = platform === 'youtube'
       ? await postForm(http, GOOGLE_REVOKE_URL, { token })

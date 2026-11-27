@@ -7,7 +7,7 @@ import {
   oauthCallback, patchPost, postPosts, postRetry,
 } from '../controllers/socialController';
 
-/** Publishing to YouTube and TikTok (controllers/socialController.ts, services/social/). */
+/** Publishing to YouTube, TikTok, Instagram and Facebook (controllers/socialController.ts, services/social/). */
 const router = Router();
 
 // The platform sends the browser back here; no sign-in header on that redirect (state + cookie say who it is).

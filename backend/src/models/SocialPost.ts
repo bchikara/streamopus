@@ -1,10 +1,11 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import type { TiktokFields, YoutubeFields } from '../services/social/postRules';
+import type { FacebookFields, InstagramFields } from '../services/social/metaRules';
 
 /**
  * One video going to one connected account (services/social/posts.ts,
  * queues/socialPublishQueue.ts). Status in plain steps:
- * scheduled -> uploading -> processing (YouTube or TikTok working on it) ->
+ * scheduled -> uploading -> processing (the platform working on it) ->
  * published (with link) | inbox (a TikTok draft waiting in the app) | failed
  * (with the reason in plain words) | cancelled. `waiting` = held until
  * YouTube's daily quota resets. Kept for 400 days after it finishes
@@ -18,13 +19,15 @@ export interface ISocialPost extends Document {
   workspaceId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   accountId: mongoose.Types.ObjectId;
-  platform: 'youtube' | 'tiktok';
+  platform: 'youtube' | 'tiktok' | 'instagram' | 'facebook';
   /** Kept so the calendar still names the account after it is disconnected. */
   accountName: string;
   projectId: mongoose.Types.ObjectId;
   source: { kind: 'export' | 'clip'; id: mongoose.Types.ObjectId; aspect?: string; name: string };
   youtube?: YoutubeFields & { publishAt?: string };
   tiktok?: TiktokFields;
+  instagram?: InstagramFields;
+  facebook?: FacebookFields;
   /** When it should go out; null: as soon as possible. */
   scheduledAt?: Date | null;
   status: SocialPostStatus;
@@ -34,7 +37,7 @@ export interface ISocialPost extends Document {
   error?: string;
   /** Things worth knowing that did not stop it ("uploaded as private", "thumbnail not set"). */
   notes: string[];
-  /** YouTube video id or TikTok publish id. */
+  /** YouTube video id, TikTok publish id, Instagram container id (media id once posted) or Facebook video id. */
   remoteId?: string;
   url?: string;
   /** A YouTube resumable session address, sealed, so a retry continues instead of starting over. */
@@ -56,12 +59,14 @@ const SocialPostSchema = new Schema<ISocialPost>(
     workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     accountId: { type: Schema.Types.ObjectId, ref: 'SocialAccount', required: true, index: true },
-    platform: { type: String, enum: ['youtube', 'tiktok'], required: true },
+    platform: { type: String, enum: ['youtube', 'tiktok', 'instagram', 'facebook'], required: true },
     accountName: { type: String, required: true },
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
     source: { type: new Schema({ kind: { type: String, enum: ['export', 'clip'], required: true }, id: { type: Schema.Types.ObjectId, required: true }, aspect: String, name: String }, { _id: false }), required: true },
     youtube: { type: Schema.Types.Mixed },
     tiktok: { type: Schema.Types.Mixed },
+    instagram: { type: Schema.Types.Mixed },
+    facebook: { type: Schema.Types.Mixed },
     scheduledAt: { type: Date, default: null },
     status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },
     progress: { type: Number, default: 0 },

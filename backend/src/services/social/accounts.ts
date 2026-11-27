@@ -11,7 +11,9 @@ import { authUrl, exchangeCode, hashToken, makePkce, randomToken, revokeToken } 
 import { openToken, sealTokens, type TokenDeps } from './tokens';
 import { youtubeChannel } from './youtubeApi';
 import { tiktokProfile } from './tiktokApi';
-import { PLATFORM_NAME, SocialError, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
+import { finishMeta } from './metaConnect';
+import { revokeMeta } from './metaOAuth';
+import { isMetaPlatform, PLATFORM_NAME, SocialError, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
 
 /**
  * Connected accounts, per workspace: connecting (state + PKCE + a cookie
@@ -79,10 +81,10 @@ export async function startConnect(userId: string, platform: SocialPlatform, req
     stateHash: hashToken(state), bindHash: hashToken(bind), platform, userId: oid(userId), workspaceId: ws._id,
     verifierSealed: pkce ? seal(pkce.verifier, 'platform-tokens') : undefined, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_TTL_MS),
   });
-  return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge }), bind };
+  return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge, configId: cfg.metaConfigId || undefined }), bind };
 }
 
-export const profileOf = (http: Http, platform: SocialPlatform, token: string): Promise<PlatformProfile> => (platform === 'youtube' ? youtubeChannel(http, token) : tiktokProfile(http, token));
+export const profileOf = (http: Http, platform: 'youtube' | 'tiktok', token: string): Promise<PlatformProfile> => (platform === 'youtube' ? youtubeChannel(http, token) : tiktokProfile(http, token));
 
 export interface CallbackQuery { code?: string; state?: string; error?: string }
 export type CallbackResult = { ok: true; name: string } | { ok: false; message: string };
@@ -114,6 +116,7 @@ export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, 
   if (q.error) return { ok: false, message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
   if (!q.code) return { ok: false, message: `${name} did not send a sign-in code. Try connecting again.` };
   try {
+    if (isMetaPlatform(platform)) return await finishMeta(http, platform, q.code, { userId: st.userId, workspaceId: st.workspaceId, redirectUri: st.redirectUri }, cfg);
     const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code: q.code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined });
     const missing = platform === 'youtube' && !tokens.scopes.some((s) => s.endsWith('youtube.upload'));
     if (missing) return { ok: false, message: 'Allow Cue to upload videos when Google asks, then connect again.' };
@@ -153,10 +156,23 @@ export function tokenDepsFor(acc: SealedAccount, http: Http = fetchHttp, cfg: So
   };
 }
 
+/**
+ * Meta's revoke drops the grant for every Page and Instagram account that
+ * person connected through the same login, so it is sent only when this is
+ * the last of their Meta accounts still connected anywhere in Cue.
+ */
+async function revokeMetaIfLast(acc: SealedAccount, http: Http, cfg: SocialConfig): Promise<void> {
+  if (!acc.metaUserId || !isSetUp(cfg, acc.platform)) return;
+  const others = await SocialAccount.countDocuments({ metaUserId: acc.metaUserId, _id: { $ne: acc._id } });
+  if (others > 0) return;
+  if (!(await revokeMeta(http, cfg[acc.platform], acc.metaUserId))) logger.warn('Meta did not confirm the revoke', { platform: acc.platform, accountId: String(acc._id) });
+}
+
 /** Revokes at the platform (refresh token first: Google drops the whole grant with it) and deletes the row. */
 async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig): Promise<void> {
   const token = acc.refreshSealed ?? acc.accessSealed;
-  if (token && isSetUp(cfg, acc.platform)) {
+  if (isMetaPlatform(acc.platform)) await revokeMetaIfLast(acc, http, cfg);
+  else if (token && isSetUp(cfg, acc.platform)) {
     let plain = '';
     try { plain = openToken(token); } catch { plain = ''; }
     if (plain && !(await revokeToken(http, acc.platform, cfg[acc.platform], plain))) logger.warn('Platform did not confirm the revoke', { platform: acc.platform, accountId: String(acc._id) });
