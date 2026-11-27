@@ -388,6 +388,8 @@ test('Live: the studio program and the stream renderer draw the sources, play th
     ] }]);
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${id}"),sceneId:"live1"}},$unset:{slides:1}})`);
     await hostEntersStudio(page);
+    // The studio opens on People; the on-air design is in Stream view.
+    await page.getByRole('radiogroup', { name: 'Stage shows' }).getByRole('radio', { name: 'Stream view' }).click({ timeout: 60_000 });
     // The program: the visible renderer around the on-air scene (the scene list's thumbnails draw it too, hidden).
     const program = page.locator('[data-layer="title"]').filter({ visible: true }).first().locator('xpath=ancestor::div[contains(@class,"aspect-video")][1]');
     await expect(program.locator('[data-layer="title"]')).toContainText('Live from E2E', { timeout: 60_000 });

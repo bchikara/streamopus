@@ -104,7 +104,10 @@ test('export options: preset, 25 fps, a selection, a still frame and a GIF', asy
     await pick(page, 'Part', /^Selection/);
     await pick(page, 'Resolution', '720p');
     await pick(page, 'Frame rate', '30');
+    const before = await rows(page).count();
     await start(page);
+    // The 25 fps row above is ready already; wait for the new row before reading it.
+    await expect(rows(page)).toHaveCount(before + 1);
     const part = rows(page).first();
     await ready(part);
     const [partRow] = await exportsOf(page, edit.id);

@@ -76,8 +76,9 @@ test('music bed settings, pad keys, stop all, and the board reaching room and st
   }
 
   // Saved per user: still there after a reload.
+  // A reload in the same tab goes straight back into the studio (no green room).
   await host.reload();
-  await hostEntersStudio(host);
+  await expect(host.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
   await openMorePanel(host, 'Sounds');
   await expect(host.getByRole('button', { name: /Background Beat/ }).locator('..').getByTestId('pad-key-hint')).toHaveText('Alt+1', { timeout: 30_000 });
 
