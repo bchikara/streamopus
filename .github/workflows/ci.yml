@@ -1,30 +1,39 @@
-# Runs on every push and pull request: types, lint, the project's checks
-# (scripts/run-checks.mjs) and a production build of the frontend. A red run
-# means something that used to work no longer does.
+# CI for Cue. docs/CI.md explains every job, how to run the same locally, and
+# which browser tests CI leaves out (and why).
 #
-# The R2 check (take-assembly) runs only when the repository has the secrets
-# R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME; every
-# object it writes is deleted at the end.
+# Every push and pull request: types, lint and the production build; every
+# check in scripts/run-checks.mjs (the R2 ones against MinIO and a running
+# API); the API smoke test; the Chrome browser tests in 4 shards.
+# Nightly (and by hand): the same, plus Safari (WebKit) and Firefox guests,
+# which do not block.
+#
+# No secrets are needed: storage is MinIO, LiveKit runs in dev mode, email goes
+# to the outbox folder, and AI features show their "not set up" state.
 name: CI
 
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to the same ref cancels the older run; the nightly run is never cancelled.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+
+permissions:
+  contents: read
 
 jobs:
   frontend:
     name: Frontend (types, lint, build)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci --no-audit --no-fund
+      - uses: ./.github/actions/node-deps
       - name: Types
         working-directory: frontend
         run: npx tsc --noEmit -p .
@@ -36,17 +45,24 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
           NODE_OPTIONS: --max-old-space-size=6144
+          # Baked into the build; the e2e jobs serve this build against their local API.
+          NEXT_PUBLIC_API_URL: https://localhost:8000
         run: npx next build
+      - name: Pack the build for the e2e jobs
+        run: tar -cf "$RUNNER_TEMP/next-build.tar" -C frontend --exclude=.next/cache .next
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          path: ${{ runner.temp }}/next-build.tar
+          retention-days: 3
 
   backend:
     name: Backend (types, lint)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci --no-audit --no-fund
+      - uses: ./.github/actions/node-deps
       - name: Types
         working-directory: backend
         run: npx tsc --noEmit -p .
@@ -55,12 +71,12 @@ jobs:
         run: npx eslint .
 
   checks:
-    name: Checks (recording, stage, studio, clips)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    name: Checks (no services, then Mongo + Redis)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     services:
       mongo:
-        image: mongo:6
+        image: mongo:7
         ports: ['27017:27017']
       redis:
         image: redis:7
@@ -74,33 +90,48 @@ jobs:
       JWT_REFRESH_SECRET: ci-only-not-a-secret-either
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - name: ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: npm ci --no-audit --no-fund
-      - name: Checks (with Mongo and Redis)
+      - uses: ./.github/actions/media-tools
+      - uses: ./.github/actions/node-deps
+      - name: Checks (the R2 ones run in "API checks")
         run: node scripts/run-checks.mjs --services
-      - name: R2 check (only when R2 secrets are set)
-        env:
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
-        run: |
-          if [ -z "$R2_ACCESS_KEY_ID" ]; then echo "No R2 secrets: skipping take-assembly"; exit 0; fi
-          node scripts/run-checks.mjs --r2
 
-  # The browser tests (Chrome with fake camera and mic) against the whole
-  # stack started here: Mongo, Redis, MinIO standing in for R2 (same S3 API),
-  # LiveKit in dev mode, the API and the web app over HTTPS with a certificate
-  # made by scripts/dev-cert.sh. e2e/support/seed-ci.cjs creates the test account,
-  # session and setup the tests expect. Safari and phone tests stay local
-  # (they need WebKit and a TLS tunnel to LiveKit).
+  api-checks:
+    name: API checks (R2 checks on MinIO, smoke test)
+    needs: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - uses: ./.github/actions/e2e-stack
+      - name: Checks that need storage and the running API (MinIO stands in for R2)
+        run: node scripts/run-checks.mjs --only=r2
+      - name: Smoke test (API end to end, then cleans up)
+        run: npm run smoke -- --no-ai --no-stream
+      - name: Keep server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-checks-logs
+          path: ${{ runner.temp }}/cue-e2e
+          retention-days: 7
+
   e2e:
-    name: Browser tests (Chrome)
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
+    name: Browser tests (Chrome, shard ${{ matrix.shard }}/4)
+    needs: frontend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       mongo:
         image: mongo:7
@@ -109,76 +140,96 @@ jobs:
         image: redis:7
         ports: ['6379:6379']
     env:
-      MONGODB_URI: mongodb://localhost:27017/opus
       E2E_MONGO_DB: opus
-      R2_ENDPOINT: http://localhost:9000
-      R2_ACCESS_KEY_ID: minioadmin
-      R2_SECRET_ACCESS_KEY: minioadmin
-      R2_BUCKET_NAME: cue-e2e
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+      URL_IMPORT_ALLOW_PRIVATE: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - name: ffmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - name: mongosh (the tests reset their session with it)
+      - uses: ./.github/actions/node-deps
+      - uses: ./.github/actions/e2e-stack
+      # Each shard has its own empty database, and many editor specs need a
+      # two-person video take and an audio-only take of the test account.
+      # Make them first; a failure here is reported by those specs' own shard.
+      - name: Takes the editor specs work on
         run: |
-          curl -fsSL https://downloads.mongodb.com/compass/mongosh-2.3.8-linux-x64.tgz | tar xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/mongosh-2.3.8-linux-x64/bin" >> "$GITHUB_PATH"
-      - run: npm ci --no-audit --no-fund
-      - name: Chrome for Playwright
-        run: npx playwright install --with-deps chrome
-      - name: MinIO and LiveKit
-        run: |
-          docker run -d --name minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
-          docker run -d --name livekit --network host livekit/livekit-server:v1.12.0 --dev --bind 0.0.0.0
-          for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/live && break; sleep 2; done
-          node e2e/support/minio-bucket.cjs
-      - name: Settings for the API and the web app
-        run: |
-          cat > backend/.env <<'ENV'
-          NODE_ENV=development
-          PORT=8000
-          USE_HTTPS=true
-          MONGODB_URI=mongodb://localhost:27017/opus
-          REDIS_HOST=127.0.0.1
-          REDIS_PORT=6379
-          JWT_SECRET=ci-only-not-a-secret
-          JWT_REFRESH_SECRET=ci-only-not-a-secret-either
-          FRONTEND_URL=https://localhost:3000
-          LIVEKIT_API_KEY=devkey
-          LIVEKIT_API_SECRET=secret
-          LIVEKIT_WS_URL=ws://localhost:7880
-          R2_ENDPOINT=http://localhost:9000
-          R2_ACCESS_KEY_ID=minioadmin
-          R2_SECRET_ACCESS_KEY=minioadmin
-          R2_BUCKET_NAME=cue-e2e
-          EMAIL_MODE=outbox
-          ENV
-          echo "NEXT_PUBLIC_API_URL=https://localhost:8000" > frontend/.env.local
-      - name: Local HTTPS certificate (made here, never committed)
-        run: ./scripts/dev-cert.sh
-      - name: Seed the test account
-        run: node e2e/support/seed-ci.cjs
-      - name: Start the API and the web app
-        run: |
-          (cd backend && nohup npx ts-node src/server.ts > "$RUNNER_TEMP/backend.log" 2>&1 &)
-          (cd frontend && NODE_OPTIONS=--max-old-space-size=6144 nohup npm run dev:https > "$RUNNER_TEMP/frontend.log" 2>&1 &)
-          for i in $(seq 1 90); do curl -skf https://localhost:8000/health/live >/dev/null && break; sleep 2; done
-          for i in $(seq 1 120); do curl -skf -o /dev/null https://localhost:3000/signin && break; sleep 2; done
-          # First compiles are slow on the dev server: warm the pages the tests open.
-          for p in / /signin /dashboard /dashboard/library /dashboard/settings /dashboard/schedule /dashboard/setups /join/lB1uvW_OJJRr; do curl -sk -o /dev/null -m 180 "https://localhost:3000$p" || true; done
-      - name: Smoke test (API end to end, then cleans up)
-        run: npm run smoke -- --no-ai --no-stream
+          npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --reporter=list \
+            e2e/recording.spec.ts e2e/audio-only.spec.ts \
+            || echo "::warning::Making the shared takes failed; specs that need them will skip or fail"
+          node scripts/ci/e2e-takes.mjs || echo "::warning::Could not look up the shared takes"
       - name: Browser tests
-        run: npx playwright test -c e2e/playwright.config.ts e2e/account.spec.ts e2e/join.spec.ts e2e/schedule.spec.ts e2e/setups.spec.ts e2e/library.spec.ts e2e/studio.spec.ts e2e/latejoin.spec.ts e2e/recording.spec.ts e2e/offair.spec.ts e2e/guest-rules.spec.ts e2e/audio-only.spec.ts e2e/editor.spec.ts e2e/editor-saving.spec.ts
-      - name: Keep results and server logs
+        run: npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --shard=${{ matrix.shard }}/4
+      - name: Keep the shard's report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: e2e/.blob-report
+          retention-days: 7
+      - name: Keep traces, screenshots and server logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.shard }}
           path: |
             e2e/.results
-            ${{ runner.temp }}/backend.log
-            ${{ runner.temp }}/frontend.log
+            ${{ runner.temp }}/cue-e2e
+          retention-days: 7
+
+  e2e-report:
+    name: Browser tests report
+    needs: e2e
+    if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: e2e/all-blob-reports
+          merge-multiple: true
+      - name: One HTML report from every shard
+        run: npx playwright merge-reports --reporter html ./e2e/all-blob-reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-html-report
+          path: playwright-report
+          retention-days: 14
+
+  other-browsers:
+    name: Browser tests (Safari + Firefox guests, non-blocking)
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    needs: frontend
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    env:
+      E2E_MONGO_DB: opus
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node-deps
+      - uses: ./.github/actions/e2e-stack
+        with:
+          browsers: webkit firefox
+      - name: Browser tests
+        run: npx playwright test -c e2e/playwright.ci.config.ts --project=other-browsers
+      - name: Keep traces, screenshots and server logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: other-browsers-results
+          path: |
+            e2e/.results
+            ${{ runner.temp }}/cue-e2e
           retention-days: 7

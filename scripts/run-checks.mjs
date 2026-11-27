@@ -9,6 +9,9 @@
 //                                          audio-only-take and edit-export call the
 //                                          dev API, so it must be running;
 //                                          take-assembly passes either way.
+//   node scripts/run-checks.mjs --only=db  only the Mongo + Redis ones
+//   node scripts/run-checks.mjs --only=r2  only the R2 ones (CI runs these
+//                                          against MinIO and the API it boots)
 //
 // A new check file must be listed here, or this script fails loudly so a check
 // can never silently stop running.
@@ -291,8 +294,14 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
 ];
 
-const withR2 = process.argv.includes('--r2');
-const withServices = withR2 || process.argv.includes('--services');
+const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+const only = onlyArg ? onlyArg.slice('--only='.length) : '';
+if (only && only !== 'db' && only !== 'r2') {
+  console.error(`--only takes db or r2, not "${only}"`);
+  process.exit(1);
+}
+const withR2 = only === 'r2' || process.argv.includes('--r2');
+const withServices = withR2 || only === 'db' || process.argv.includes('--services');
 const ok0 = (r) => r.status === 0;
 
 // Every check file on disk must be listed above: the folders are read directly, so a new check is
@@ -322,6 +331,7 @@ let failed = 0;
 let skipped = 0;
 for (const [dir, cmd, args, needs] of CHECKS) {
   const name = path.join(dir, args[args.length - 1]);
+  if (only && needs !== only) { skipped++; continue; }
   if (needs === 'db' && !withServices) { skipped++; console.log(`skip  ${name} (needs Mongo + Redis: --services)`); continue; }
   if (needs === 'r2' && !withR2) { skipped++; console.log(`skip  ${name} (needs Mongo, Redis and R2 keys: --r2)`); continue; }
   const started = Date.now();

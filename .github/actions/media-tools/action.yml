@@ -1,0 +1,32 @@
+name: Media tools
+description: >
+  What the checks and the backend's media work need on the machine: ffmpeg
+  built with libass (and ffprobe), the Inter and DejaVu fonts libass draws
+  captions and cards with, Poppler (pdftoppm/pdftotext for slides), and
+  python3 with OpenCV + numpy (auto-frame, Keep in frame, the QR decode check).
+  Ends with scripts/ci/check-tools.sh so a missing tool fails here instead of
+  turning a check into a silent skip.
+runs:
+  using: composite
+  steps:
+    - name: ffmpeg, fonts, Poppler
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-inter fonts-dejavu-core fontconfig poppler-utils python3-venv
+        fc-cache -f >/dev/null
+    - name: pip cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: pip-opencv-${{ runner.os }}-4.10.0.84-2.1.3
+    - name: python3 with OpenCV (first on PATH, also SUBJECT_PYTHON)
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/cv"
+        "$RUNNER_TEMP/cv/bin/pip" install -q opencv-python-headless==4.10.0.84 numpy==2.1.3
+        echo "$RUNNER_TEMP/cv/bin" >> "$GITHUB_PATH"
+        echo "SUBJECT_PYTHON=$RUNNER_TEMP/cv/bin/python3" >> "$GITHUB_ENV"
+    - name: Every tool is there
+      shell: bash
+      run: bash scripts/ci/check-tools.sh
