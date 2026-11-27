@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, autoTranscriptSettled, mongo, signIn } from './support/helpers';
 
 /**
  * Quote cards (backend utils/quoteScore, quoteCard, quoteGraph,
@@ -85,6 +85,8 @@ async function seed(page: Page): Promise<string> {
   await sheet.getByRole('button', { name: 'Done' }).click({ timeout: 60_000 });
   const recId = mongo(`print(db.recordings.findOne({projectId:ObjectId("${showId()}")})._id.toString())`);
   await expect.poll(() => mongo(`print(db.tracks.countDocuments({recordingId:ObjectId("${recId}"),type:"audio",status:"ready"}))`), { timeout: 120_000 }).not.toBe('0');
+  // The automatic transcript of the added file finishes first, or it would replace the words written below.
+  await autoTranscriptSettled(recId);
   mongo(`const r=ObjectId("${recId}"); db.transcripts.deleteMany({recordingId:r});
     db.transcripts.insertOne({recordingId:r,language:"en",duration:${LENGTH},translations:[],generatedAt:new Date(),fullText:"",words:[${transcriptWords()}]});`);
   return recId;

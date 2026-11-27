@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Locator, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, autoTranscriptSettled, mongo, signIn } from './support/helpers';
 
 /**
  * Reviewing a suggested clip before it is made: play it in place, move its
@@ -56,6 +56,8 @@ async function seed(page: Page): Promise<{ recId: string; first: string; second:
 
   const recId = mongo(`print(db.recordings.findOne({projectId:ObjectId("${showId()}")})._id.toString())`);
   await expect.poll(() => mongo(`print(db.tracks.countDocuments({recordingId:ObjectId("${recId}"),type:"video",status:"ready"}))`), { timeout: 90_000 }).toBe('1');
+  // The automatic transcript of the added file finishes first, or it would replace the words written below.
+  await autoTranscriptSettled(recId);
   const words = WORDS.map((t, k) => `{start:${startOf(k)},end:${endOf(k)},text:"${t}"}`).join(',');
   const ids = mongo(`
     const r=ObjectId("${recId}"); const p=ObjectId("${showId()}"); const u=${user()};
