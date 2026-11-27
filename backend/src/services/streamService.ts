@@ -11,6 +11,7 @@ import { Readable } from 'stream';
 import fs from 'fs';
 import path from 'path';
 import { logger } from '../utils/logger';
+import { isPathInside } from '../utils/pathInside';
 import type {
   FileInfo,
   RangeHeader,
@@ -344,7 +345,7 @@ class StreamService {
     for (const p of candidates) {
       // Guard against path traversal: must stay within uploads/
       const resolved = path.resolve(p);
-      if (resolved.startsWith(uploadsRoot) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+      if (isPathInside(uploadsRoot, resolved) && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
         return resolved;
       }
     }

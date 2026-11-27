@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { logger } from '@/lib/logger';
+import { cleanRich } from '@/lib/text/cleanRich';
 
 const getAuthHeaders = (): Record<string, string> => {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -51,7 +52,8 @@ export function useScriptTeleprompter(sessionId: string, onSaved?: () => void) {
       const { data } = await getScript(sessionId);
       if (data?.sessionScript) {
         if (scriptEditorRef.current) {
-          scriptEditorRef.current.innerHTML = data.sessionScript;
+          // Another member's saved script: only plain structure tags survive (lib/text/cleanRich.ts).
+          scriptEditorRef.current.innerHTML = cleanRich(data.sessionScript);
         }
       }
     } catch (error) {

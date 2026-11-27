@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { fetchPreviewHtml } from './linkPreviewFetch';
 import * as cheerio from 'cheerio';
 import Redis from 'ioredis';
 import { logger } from '../utils/logger';
@@ -113,18 +113,12 @@ export async function fetchLinkPreview(url: string): Promise<LinkPreviewData | n
       return null;
     }
 
-    // Fetch the page with a timeout
-    const response = await axios.get(url, {
-      timeout: 10000,
-      maxRedirects: 5,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (compatible; OpusBot/1.0; +https://opus.com)',
-        'Accept': 'text/html,application/xhtml+xml',
-      },
-      validateStatus: (status) => status < 400,
-    });
-
-    const html = response.data;
+    // Public pages only, size and time capped (linkPreviewFetch.ts: SSRF guard).
+    const html = await fetchPreviewHtml(url);
+    if (html === null) {
+      cachePreview(url, null);
+      return null;
+    }
     const $ = cheerio.load(html);
 
     // Extract metadata with priority: Open Graph > Twitter Card > Standard meta tags

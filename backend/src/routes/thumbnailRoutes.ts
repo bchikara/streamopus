@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { editorLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
+import { editorLimiter, heavyWorkLimiter, publicFileLimiter } from '../middleware/rateLimit';
 import {
   applyThumbnail, downloadThumbnail, getThumbnailCandidates, getThumbnailFrame, getThumbnailInfo, previewThumbnail, serveThumbnailFile,
 } from '../controllers/thumbnailController';
@@ -8,7 +8,7 @@ import {
 const router = Router();
 
 // GET /api/thumbnails/file/:name — a cover made in the designer (random name, no sign-in, like other covers)
-router.get('/file/:name', serveThumbnailFile);
+router.get('/file/:name', publicFileLimiter, serveThumbnailFile);
 
 // GET /api/thumbnails/:kind/:id — kind: take | edit | export | episode | clip; what the designer starts from
 router.get('/:kind/:id', protect, getThumbnailInfo);

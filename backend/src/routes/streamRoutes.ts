@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { streamController } from '../controllers/streamController';
 import { protect } from '../middleware/authMiddleware';
+import { publicFileLimiter } from '../middleware/rateLimit';
 
 const router = Router();
 
@@ -23,6 +24,6 @@ router.get('/recording/:recordingId/video', protect, streamController.streamReco
 
 // Recording poster-frame thumbnail (no auth: loaded via <img src> which can't
 // send an Authorization header; recordingId is an opaque ObjectId).
-router.get('/thumbnail/:recordingId', streamController.streamThumbnail.bind(streamController));
+router.get('/thumbnail/:recordingId', publicFileLimiter, streamController.streamThumbnail.bind(streamController));
 
 export default router;

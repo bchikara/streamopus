@@ -4,6 +4,7 @@ import SessionStateService from '../../services/SessionStateService';
 import { hostsSession, roleIn } from './access';
 import { setHand } from '../../services/attendeeState';
 import { broadcastStage } from '../../services/stageState';
+import { MAX_EXTRA_SOURCES, extraSource, isReaction } from '../../utils/mediaStatePayload';
 
 export function registerMediaStateHandlers(io: Server, socket: Socket): void {
   socket.on('update-layout', async ({ sessionId, layout }: { sessionId: string; layout: string }) => {
@@ -67,6 +68,7 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
 
   socket.on('send-reaction', async ({ sessionId, emoji }: { sessionId: string; emoji: string }) => {
     try {
+      if (!isReaction(emoji)) return;
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant || !(await roleIn(socket, sessionId))) return;
       io.to(`studio:${sessionId}`).emit('participant-reaction', {
@@ -113,14 +115,17 @@ export function registerMediaStateHandlers(io: Server, socket: Socket): void {
     sessionId: string; sourceId: string; sourceName: string; sourceType: 'video' | 'audio';
   }) => {
     try {
+      const source = extraSource({ sourceId, sourceName, sourceType });
+      if (!source) return;
       const participant = await SessionStateService.getParticipantBySocket(socket.id);
       if (!participant || !(await roleIn(socket, sessionId))) return;
       if (!participant.additionalSources) participant.additionalSources = [];
-      participant.additionalSources.push({ sourceId, sourceName, sourceType });
+      if (participant.additionalSources.length >= MAX_EXTRA_SOURCES) return;
+      participant.additionalSources.push(source);
       await participant.save();
       io.to(`studio:${sessionId}`).emit('additional-source-added', {
         socketId: socket.id, participantId: String(participant._id),
-        userId: participant.userId, sourceId, sourceName, sourceType,
+        userId: participant.userId, ...source,
       });
     } catch (error) {
       logger.error('Error handling additional-source-added', { sessionId, error: (error as Error).message });
