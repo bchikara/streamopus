@@ -120,6 +120,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     // Rows they made in other people's sessions.
     ChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
     Session.deleteMany(mine), Meeting.deleteMany(mine), deleteWebinarsOf(mine),
+    // Meetings others shared with them by link: their access goes.
+    Meeting.updateMany({ sharedWith: String(uid) }, { $pull: { sharedWith: String(uid) } }),
     Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),

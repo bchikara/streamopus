@@ -1,7 +1,11 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { meetingChunkLimiter } from '../middleware/rateLimit';
+import { meetingChunkLimiter, meetingSearchLimiter } from '../middleware/rateLimit';
 import { deleteMeeting, getLiveMeeting, getMeeting, listMeetings, postChunk, postOptOut, postPause } from '../controllers/meetingController';
+import {
+  deleteShare, deleteSharedPerson, getNotes, getShare, patchAction, postOpenShared, postShare, postWrite, putNotes,
+} from '../controllers/meetingNotesController';
+import { askAcrossMeetings, searchAcrossMeetings } from '../controllers/meetingSearchController';
 
 const router = express.Router();
 
@@ -19,7 +23,23 @@ router.post(
 
 // Saved transcripts: the host's list; one meeting for the host and the people who were in it.
 router.get('/', protect, listMeetings);
+// Across the caller's meetings (hosted, in, or shared on). Before /:id.
+router.get('/search', protect, meetingSearchLimiter, searchAcrossMeetings);
+router.post('/ask', protect, meetingSearchLimiter, askAcrossMeetings);
 router.get('/:id', protect, getMeeting);
 router.delete('/:id', protect, deleteMeeting);
+
+// Notes (summary, decisions, action items): readers read and tick; the host edits and rewrites.
+router.get('/:id/notes', protect, getNotes);
+router.put('/:id/notes', protect, putNotes);
+router.patch('/:id/notes/actions/:actionId', protect, patchAction);
+router.post('/:id/notes/write', protect, meetingSearchLimiter, postWrite);
+
+// Share by link (no email): the host turns it on or off; a signed-in teammate who opens it becomes a reader.
+router.get('/:id/share', protect, getShare);
+router.post('/:id/share', protect, postShare);
+router.delete('/:id/share', protect, deleteShare);
+router.delete('/:id/share/:userId', protect, deleteSharedPerson);
+router.post('/:id/open-shared', protect, meetingSearchLimiter, postOpenShared);
 
 export default router;

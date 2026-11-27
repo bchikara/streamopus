@@ -349,6 +349,16 @@ export const meetingChunkLimiter = rateLimit({
   message: { success: false, message: 'Too many transcript chunks. Try again in a few minutes.' },
 });
 
+/** Search and ask across meetings, and opening a meeting share link: per signed-in person (after protect). */
+export const meetingSearchLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'Too many searches. Try again in a few minutes.' },
+});
+
 /** The phone page behind a "From your phone" link: a wide ceiling per connection, so a script cannot walk through tokens. */
 export const phoneLinkIpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,

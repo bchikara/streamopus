@@ -6,7 +6,7 @@ import type { MeetingLine } from '@/lib/meeting/files';
 
 /** Meetings over REST (backend controllers/meetingController.ts). */
 
-export interface MeetingRow { id: string; name: string; status: 'live' | 'ended'; startedAt: string; endedAt?: string; people: string[]; lines: number; durationSec: number }
+export interface MeetingRow { id: string; name: string; status: 'live' | 'ended'; startedAt: string; endedAt?: string; people: string[]; lines: number; durationSec: number; shared?: boolean }
 export interface MeetingDetail {
   id: string; name: string; status: 'live' | 'ended'; startedAt: string; endedAt?: string; language?: string;
   people: Array<{ userId: string; name: string }>; lines: MeetingLine[];

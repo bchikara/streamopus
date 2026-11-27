@@ -18,6 +18,26 @@ export interface IMeetingLine {
   text: string;
 }
 
+export interface IMeetingNoteItem { id: string; text: string; lineId?: string; startMs?: number }
+export interface IMeetingAction extends IMeetingNoteItem {
+  owner?: string;
+  ownerUserId?: string;
+  /** yyyy-mm-dd when a date was said or set. */
+  due?: string;
+  /** The words that gave the date ("by Friday"). */
+  dueText?: string;
+  done: boolean;
+}
+export interface IMeetingNotes {
+  summary: string;
+  decisions: IMeetingNoteItem[];
+  actions: IMeetingAction[];
+  /** auto: read from the transcript by rules; ai: written by the language model; edited: changed by a person after. */
+  source: 'auto' | 'ai' | 'edited';
+  writtenAt: Date;
+  editedAt?: Date;
+}
+
 export interface IMeeting extends Document {
   sessionId: mongoose.Types.ObjectId;
   /** The session's host: the owner of the transcript. */
@@ -36,6 +56,12 @@ export interface IMeeting extends Document {
   /** Everyone whose words are in the transcript, with the name they had. */
   people: Array<{ userId: string; name: string }>;
   lines: IMeetingLine[];
+  /** Summary, decisions and action items (utils/meetingNotes.ts); unset until saved, read from the transcript meanwhile. */
+  notes?: IMeetingNotes;
+  /** Teammates who opened the host's share link; they may read the meeting (services/meetingReaders.ts). */
+  sharedWith: string[];
+  /** The share link's token while the link is on (plain, like a session's invite link). */
+  shareToken?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -60,11 +86,27 @@ const MeetingSchema = new Schema<IMeeting>(
       type: [{ _id: false, id: String, userId: String, name: String, startMs: Number, endMs: Number, text: String }],
       default: [],
     },
+    notes: {
+      type: {
+        _id: false,
+        summary: String,
+        decisions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number }],
+        actions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number, owner: String, ownerUserId: String, due: String, dueText: String, done: Boolean }],
+        source: { type: String, enum: ['auto', 'ai', 'edited'] },
+        writtenAt: Date,
+        editedAt: Date,
+      },
+      default: undefined,
+    },
+    sharedWith: { type: [String], default: [] },
+    shareToken: { type: String },
   },
   { timestamps: true },
 );
 
 MeetingSchema.index({ userId: 1, startedAt: -1 });
 MeetingSchema.index({ sessionId: 1, status: 1 });
+MeetingSchema.index({ sharedWith: 1 });
+MeetingSchema.index({ shareToken: 1 }, { sparse: true });
 
 export default mongoose.model<IMeeting>('Meeting', MeetingSchema);
