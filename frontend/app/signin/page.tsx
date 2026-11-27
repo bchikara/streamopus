@@ -10,16 +10,16 @@ import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLi
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { safeRedirect } from '@/lib/auth/safeRedirect';
 
 const GOOGLE_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
 /** Google Identity must be initialised once per page load; React dev mode mounts effects twice. */
 let gsiInitialized = false;
 let gsiPrompted = false;
 
-/** Where to go once signed in: the page that sent them here (this site only, e.g. a producer join link), else home. */
+/** Where to go once signed in: the page that sent them here (this site only, lib/auth/safeRedirect), else home. */
 function afterSignInPath(): string {
-  const to = new URLSearchParams(window.location.search).get('redirect');
-  return to && to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\') ? to : '/dashboard';
+  return safeRedirect(new URLSearchParams(window.location.search).get('redirect'));
 }
 
 export default function SignInPage() {
@@ -31,7 +31,7 @@ export default function SignInPage() {
   const [formData, setFormData] = useState({
     email: '',
     password: '',
-    rememberMe: false,
+    rememberMe: true,
   });
 
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
@@ -88,7 +88,7 @@ export default function SignInPage() {
     setLoading(true);
 
     try {
-      const result = await login(formData.email, formData.password);
+      const result = await login(formData.email, formData.password, formData.rememberMe);
 
       if (result.success) {
         showToast('success', 'Sign in successful! Redirecting...');
@@ -101,7 +101,7 @@ export default function SignInPage() {
         }, 1000);
       } else {
         // On the page, not only a toast: a failed sign-in must stay readable until they try again.
-        setErrors((prev) => ({ ...prev, form: result.message || 'Sign in failed. Please try again.' }));
+        setErrors((prev) => ({ ...prev, form: result.message || 'Sign in failed. Please try again.', unverified: result.unverified ? '1' : '' }));
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'An error occurred. Please try again.';
@@ -270,12 +270,17 @@ export default function SignInPage() {
               onChange={handleChange}
               className="h-4 w-4 rounded border-[#E3E5E8] bg-white accent-[#C7F000]"
             />
-            Remember me
+            Keep me signed in
           </label>
           <Link href="/forgot-password" className={`text-sm ${authLink}`}>Forgot password?</Link>
         </div>
 
-        {errors.form && <p role="alert" className="mb-3 rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">{errors.form}</p>}
+        {errors.form && (
+          <p role="alert" className="mb-3 rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">
+            {errors.form}
+            {errors.unverified && <> <Link href={`/verify-email?email=${encodeURIComponent(formData.email)}`} className={`font-medium ${authLink}`}>Send a new link</Link></>}
+          </p>
+        )}
         <motion.button
           type="submit"
           disabled={loading}

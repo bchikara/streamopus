@@ -1,13 +1,37 @@
 import { Request, Response } from 'express';
 import { validationResult } from 'express-validator';
-import User from '../models/User';
+import User, { IUser } from '../models/User';
 import { logger } from '../utils/logger';
 import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
 import { startSignIn } from '../services/signInSession';
 import { sendVerificationEmail } from '../services/emailService';
+import { sendAccountExistsEmail } from '../services/authEmails';
+import { findAccountByEmail, burnPasswordCompare } from '../services/accountLookup';
+import { SIGNIN_FAILED, SIGNUP_SENT, VERIFY_TTL_MS, canonicalEmail, isReservedEmail, signupAction } from '../utils/authRules';
 
-const EMAIL_VERIFICATION_TTL = 24 * 60 * 60 * 1000;
+const publicUser = (user: IUser) => ({
+  id: user._id, name: user.name, email: user.email, picture: user.picture,
+  emailVerified: user.emailVerified, useCase: user.useCase, teamSize: user.teamSize,
+});
 
+/** A fresh 24-hour verification link for an unverified account; the old one stops working. */
+async function sendFreshVerification(user: IUser): Promise<void> {
+  const { token, hash } = newOneTimeToken();
+  user.emailVerificationToken = hash;
+  user.emailVerificationExpires = new Date(Date.now() + VERIFY_TTL_MS);
+  await user.save();
+  try {
+    await sendVerificationEmail(user.email, user.name, token);
+  } catch (emailError) {
+    logger.error('Failed to send verification email', emailError as Error);
+  }
+}
+
+/**
+ * Sign up. The answer is the same whether or not the address already has an
+ * account (no enumeration): a new address gets an account and a link, an
+ * unverified one a fresh link, any other a note that it already has one.
+ */
 export const signup = async (req: Request, res: Response) => {
   try {
     const errors = validationResult(req);
@@ -16,90 +40,77 @@ export const signup = async (req: Request, res: Response) => {
     }
 
     const { name, email, password, useCase, teamSize } = req.body;
-
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
-    if (existingUser) {
-      return res.status(400).json({ success: false, message: 'User with this email already exists' });
+    const address = canonicalEmail(String(email));
+    if (isReservedEmail(address)) {
+      return res.status(400).json({ success: false, message: 'Use a real email address.' });
     }
+    const sent = { success: true, message: SIGNUP_SENT, data: { email: address } };
 
-    const { token: verificationToken, hash: verificationHash } = newOneTimeToken();
-    const verificationExpires = new Date(Date.now() + EMAIL_VERIFICATION_TTL);
+    const existing = await findAccountByEmail(address, '+emailVerificationToken +emailVerificationExpires');
+    const action = signupAction(existing);
+    if (existing && action === 'resend-verification') {
+      await sendFreshVerification(existing);
+      return res.status(201).json(sent);
+    }
+    if (existing) {
+      if (existing.provider !== 'guest') void sendAccountExistsEmail(existing.email, existing.name);
+      return res.status(201).json(sent);
+    }
 
     const user = await User.create({
-      name, email: email.toLowerCase(), password, provider: 'local',
-      emailVerified: false, emailVerificationToken: verificationHash,
-      emailVerificationExpires: verificationExpires, useCase, teamSize,
+      name, email: address, password, provider: 'local',
+      emailVerified: false, useCase, teamSize,
       onboarding: { startedAt: new Date() },
     });
-
-    try {
-      await sendVerificationEmail(user.email, user.name, verificationToken);
-    } catch (emailError) {
-      logger.error('Failed to send verification email', emailError as Error);
-    }
-
-    res.status(201).json({
-      success: true,
-      message: 'Registration successful! Please check your email to verify your account.',
-      data: { user: { id: user._id, name: user.name, email: user.email, emailVerified: user.emailVerified } },
-    });
+    await sendFreshVerification(user);
+    res.status(201).json(sent);
   } catch (error) {
     logger.error('Signup error', error as Error);
     res.status(500).json({ success: false, message: 'Registration failed. Please try again.' });
   }
 };
 
+/** Opens a verification link: single use (the hash is cleared), 24 hours, then signs the person in. */
 export const verifyEmail = async (req: Request, res: Response) => {
   try {
     const { token } = req.params;
-
     if (!token || typeof token !== 'string') {
       return res.status(400).json({ success: false, message: 'Verification token is required' });
     }
 
     const user = await User.findOne({ emailVerificationToken: hashOneTimeToken(token) })
       .select('+emailVerificationToken +emailVerificationExpires');
-
     if (!user) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired verification token' });
-    }
-
-    if (user.emailVerified) {
-      return res.status(200).json({
-        success: true, alreadyVerified: true, message: 'Email is already verified',
-        data: { user: { id: user._id, name: user.name, email: user.email, emailVerified: user.emailVerified } },
-      });
+      return res.status(400).json({ success: false, code: 'invalid', message: 'This link was already used or is not valid.' });
     }
 
     if (!user.emailVerificationExpires || user.emailVerificationExpires < new Date()) {
-      return res.status(400).json({
-        success: false, message: 'Verification token has expired. Please request a new verification email.',
-      });
+      return res.status(400).json({ success: false, code: 'expired', message: 'This link has expired. Send yourself a new one.' });
     }
 
-    user.emailVerified = true;
-    user.emailVerificationToken = undefined;
-    user.emailVerificationExpires = undefined;
-    await user.save();
+    // Claim the link atomically, so two clicks cannot both use it.
+    const claimed = await User.findOneAndUpdate(
+      { _id: user._id, emailVerificationToken: user.emailVerificationToken },
+      { $set: { emailVerified: true }, $unset: { emailVerificationToken: 1, emailVerificationExpires: 1 } },
+      { new: true },
+    );
+    if (!claimed) {
+      return res.status(400).json({ success: false, code: 'invalid', message: 'This link was already used or is not valid.' });
+    }
 
-    const accessToken = await startSignIn(res, user);
-
-    res.status(200).json({
-      success: true, message: 'Email verified successfully!',
-      data: {
-        accessToken,
-        user: {
-          id: user._id, name: user.name, email: user.email, picture: user.picture,
-          emailVerified: user.emailVerified, useCase: user.useCase, teamSize: user.teamSize,
-        },
-      },
-    });
+    const accessToken = await startSignIn(res, claimed);
+    res.status(200).json({ success: true, message: 'Email verified successfully!', data: { accessToken, user: publicUser(claimed) } });
   } catch (error) {
     logger.error('Email verification error', error as Error);
     res.status(500).json({ success: false, message: 'Email verification failed' });
   }
 };
 
+/**
+ * Password sign-in. Every failure before the password is proven gets the same
+ * message and costs the same bcrypt time. Attempts are capped per mailbox and
+ * per connection (middleware/rateLimit signinLimiter, signinIpLimiter).
+ */
 export const signin = async (req: Request, res: Response) => {
   try {
     const errors = validationResult(req);
@@ -107,45 +118,27 @@ export const signin = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, errors: errors.array() });
     }
 
-    const { email, password } = req.body;
-
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
-    if (!user) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    const { email, password, rememberMe } = req.body as { email: string; password: string; rememberMe?: unknown };
+    const user = await findAccountByEmail(email, '+password');
+    if (!user || !user.password || user.provider === 'guest') {
+      await burnPasswordCompare(password);
+      return res.status(401).json({ success: false, message: SIGNIN_FAILED });
     }
 
-    if (!user.password) {
-      return res.status(401).json({
-        success: false,
-        message: `This account was created using ${user.provider}. Please sign in with ${user.provider}.`,
-      });
+    if (!(await user.comparePassword(password))) {
+      return res.status(401).json({ success: false, message: SIGNIN_FAILED });
     }
 
-    const isPasswordValid = await user.comparePassword(password);
-    if (!isPasswordValid) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password' });
-    }
-
+    // Only after the password is right: saying "verify first" here reveals nothing to a stranger.
     if (!user.emailVerified) {
       return res.status(403).json({
-        success: false,
-        message: 'Please verify your email before signing in. Check your inbox for the verification link.',
-        emailVerified: false,
+        success: false, emailVerified: false,
+        message: 'Verify your email first. We can send you a new link.',
       });
     }
 
-    const accessToken = await startSignIn(res, user);
-
-    res.status(200).json({
-      success: true, message: 'Sign in successful!',
-      data: {
-        accessToken,
-        user: {
-          id: user._id, name: user.name, email: user.email, picture: user.picture,
-          emailVerified: user.emailVerified, useCase: user.useCase, teamSize: user.teamSize,
-        },
-      },
-    });
+    const accessToken = await startSignIn(res, user, { remember: rememberMe !== false });
+    res.status(200).json({ success: true, message: 'Sign in successful!', data: { accessToken, user: publicUser(user) } });
   } catch (error) {
     logger.error('Signin error', error as Error);
     res.status(500).json({ success: false, message: 'Sign in failed. Please try again.' });

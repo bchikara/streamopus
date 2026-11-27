@@ -12,6 +12,7 @@ import { BTN_SECONDARY, FOCUS } from '../ui';
 import { PHOTO_ACCEPT, removeAvatar, uploadAvatar } from '@/lib/profile/avatarUpload';
 import { Group, Row } from './parts';
 import { useFocusWhen } from '@/lib/a11y/useFocusScope';
+import { EmailChange, ReauthNote } from './EmailChange';
 
 /** Profile, sign-in and your data: the account half of Settings. */
 
@@ -72,32 +73,46 @@ export function Password() {
   );
 }
 
+/** Deleting asks for the password (or, for Google/GitHub-only accounts, a sign-in in the last 10 minutes). */
 export function DeleteAccount() {
   const router = useRouter();
   const { logout } = useAuth();
+  const { user } = useUserProfile();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
+  const [password, setPassword] = useState('');
   const [state, setState] = useState<'idle' | 'deleting' | 'error'>('idle');
+  const [reauth, setReauth] = useState<'password' | 'recent-sign-in' | null>(null);
   const back = useFocusWhen(!open);
+  const needsPassword = user?.hasPassword !== false;
+  const close = () => { setOpen(false); setTyped(''); setPassword(''); setReauth(null); };
   const remove = async () => {
-    setState('deleting');
-    const r = await authApi.deleteAccount();
+    setState('deleting'); setReauth(null);
+    const r = await authApi.deleteAccount(needsPassword ? password : undefined);
+    if (r.reauth) { setReauth(r.reauth); setState('idle'); return; }
     if (!r.success) { setState('error'); return; }
     await logout();
     router.replace('/');
   };
+  const ready = typed.trim().toLowerCase() === 'delete' && (!needsPassword || password.length > 0) && state !== 'deleting';
   if (!open) return <button ref={back} type="button" onClick={() => setOpen(true)} className={`${PILL} text-[#C42A14]`}><Trash2 size={15} /> Delete my account</button>;
   return (
-    <div role="group" aria-labelledby="delete-account-h" aria-describedby="delete-account-what" onKeyDown={(e) => { if (e.key === 'Escape' && state !== 'deleting') { e.preventDefault(); setOpen(false); setTyped(''); } }} className="rounded-[16px] border-2 border-[#C42A14] p-4">
+    <div role="group" aria-labelledby="delete-account-h" aria-describedby="delete-account-what" onKeyDown={(e) => { if (e.key === 'Escape' && state !== 'deleting') { e.preventDefault(); close(); } }} className="rounded-[16px] border-2 border-[#C42A14] p-4">
       <p id="delete-account-h" className="text-[15px] font-semibold">This deletes everything, for good.</p>
       <p id="delete-account-what" className="mt-1 text-[14px] text-[#4A4E55]">Every show and recording with its files, your sessions and their chat, setups and stream keys, brands, templates and uploads. Download anything you want to keep first.</p>
       <label className="mt-3 block text-[14px]">Type <b>delete</b> to confirm
         <input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus className={`mt-1.5 block w-full max-w-[240px] rounded-[12px] border-[1.5px] border-black px-3 py-2 text-[15px] ${FOCUS}`} />
       </label>
+      {needsPassword && (
+        <label className="mt-3 block text-[14px]">Your password
+          <input type="password" autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setReauth(null); }} className={`mt-1.5 block w-full max-w-[240px] rounded-[12px] border-[1.5px] border-black px-3 py-2 text-[15px] ${FOCUS}`} />
+        </label>
+      )}
+      {reauth && <ReauthNote reason={reauth} />}
       {state === 'error' && <p role="alert" className="mt-2 text-[14px] text-[#C42A14]">Could not delete the account. Try again.</p>}
       <div className="mt-4 flex gap-2">
-        <button type="button" onClick={() => { setOpen(false); setTyped(''); }} className={PILL}>Keep my account</button>
-        <button type="button" disabled={typed.trim().toLowerCase() !== 'delete' || state === 'deleting'} onClick={() => void remove()}
+        <button type="button" onClick={close} className={PILL}>Keep my account</button>
+        <button type="button" disabled={!ready} onClick={() => void remove()}
           className={`inline-flex items-center gap-2 rounded-full bg-[#C42A14] px-4 py-2 text-[14px] font-semibold text-white disabled:opacity-40 ${FOCUS}`}>
           {state === 'deleting' && <Loader2 size={15} className="animate-spin" />} Delete everything
         </button>
@@ -190,7 +205,7 @@ export function AccountRows() {
     <Group>
       <Row stack title="Photo" hint="Shows next to your name in Cue, and on your video tile and the stream while your camera is off."><PhotoField /></Row>
       <Row stack title="Name" hint="Guests and the stream see this name."><NameField /></Row>
-      <Row title="Email"><p className="text-[15px] text-[#4A4E55]">{user?.email}</p></Row>
+      <Row stack title="Email" hint="Sign-in and notices go here. A new address must confirm before it counts."><EmailChange /></Row>
       <Row title="Sign-in method"><p className="text-[15px] text-[#4A4E55]">{method}</p></Row>
     </Group>
   );

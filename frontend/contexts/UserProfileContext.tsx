@@ -31,6 +31,10 @@ interface User {
   socialLinks?: SocialLinks;
   /** Linked under the recording consent line guests see. */
   recordingTermsUrl?: string | null;
+  /** The account has a Cue password (deletion and email change ask for it). */
+  hasPassword?: boolean;
+  /** An email change waiting for the new address to confirm. */
+  pendingEmail?: string | null;
   createdAt: string;
   updatedAt: string;
 }

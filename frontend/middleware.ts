@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { safeRedirect } from '@/lib/auth/safeRedirect';
 
 export function middleware(request: NextRequest) {
   const token = request.cookies.get('accessToken')?.value;
@@ -19,32 +20,17 @@ export function middleware(request: NextRequest) {
   if (isProtectedRoute && !token) {
     const url = request.nextUrl.clone();
     url.pathname = '/signin';
-    url.searchParams.set('redirect', pathname);
+    url.search = '';
+    // The page they asked for, query included, so sign-in lands them back on it.
+    url.searchParams.set('redirect', `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
 
   // If trying to access auth routes with token, check for redirect parameter
   if (isAuthRoute && token) {
-    const redirectParam = request.nextUrl.searchParams.get('redirect');
-    const url = request.nextUrl.clone();
-
-    // If there's a redirect parameter, use it; otherwise go to dashboard
-    if (redirectParam) {
-      url.pathname = redirectParam.split('?')[0]; // Get path without query
-      // Preserve query params from redirect URL
-      const redirectQuery = redirectParam.split('?')[1];
-      if (redirectQuery) {
-        const params = new URLSearchParams(redirectQuery);
-        params.forEach((value, key) => {
-          url.searchParams.set(key, value);
-        });
-      }
-    } else {
-      url.pathname = '/dashboard';
-    }
-
-    url.searchParams.delete('redirect'); // Clean up redirect param
-    return NextResponse.redirect(url);
+    // Same-site paths only (lib/auth/safeRedirect); anything else goes to the dashboard.
+    const target = safeRedirect(request.nextUrl.searchParams.get('redirect'));
+    return NextResponse.redirect(new URL(target, request.nextUrl.origin));
   }
 
   return NextResponse.next();

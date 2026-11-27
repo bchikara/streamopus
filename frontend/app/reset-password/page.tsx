@@ -23,6 +23,8 @@ export default function ResetPasswordPage() {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   // local submit state — NOT the global auth-bootstrap `loading` (true on mount).
   const [submitting, setSubmitting] = useState(false);
+  /** The server said the link is used up or expired: show the "new link" state instead of the form. */
+  const [expired, setExpired] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -55,7 +57,7 @@ export default function ResetPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!token) {
+    if (!token || expired) {
       showToast('error', 'Invalid reset link');
       return;
     }
@@ -67,15 +69,19 @@ export default function ResetPasswordPage() {
       const response = await resetPassword(token, formData.password);
 
       if (response.success) {
-        showToast('success', response.message || 'Password reset successful! Redirecting to login...');
+        showToast('success', 'Password changed. Every device was signed out; sign in with the new one.');
         setTimeout(() => {
           router.push('/signin');
         }, 2000);
+      } else if (response.code === 'expired') {
+        setExpired(true);
+        setSubmitting(false);
       } else {
-        showToast('error', response.message || 'Password reset failed. Please try again.');
+        setErrors((prev) => ({ ...prev, form: response.message || 'Password reset failed. Please try again.' }));
         setSubmitting(false);
       }
     } catch {
+      setErrors((prev) => ({ ...prev, form: 'Cue could not be reached. Try again in a moment.' }));
       setSubmitting(false);
     }
   };
@@ -88,14 +94,14 @@ export default function ResetPasswordPage() {
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ duration: 0.5, type: 'spring' }}
-            className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full border border-[#FF6B60]/30 bg-[#FF6B60]/10"
+            className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full border-2 border-black bg-[#FF3B1F] text-white"
           >
-            <X size={36} strokeWidth={2.5} className="text-[#C42A14]" />
+            <X size={36} strokeWidth={2.5} />
           </motion.div>
 
-          <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">Invalid reset link</h1>
+          <h1 className="font-tape-display text-[36px] font-medium leading-tight tracking-[-0.02em]">{expired ? 'This link did not work' : 'Invalid reset link'}</h1>
           <p className="mt-3 text-sm text-[#4A4E55]">
-            This password reset link is invalid or has expired.
+            {expired ? 'This link was already used or has expired. Each link works once, for 1 hour.' : 'This password reset link is invalid or has expired.'}
           </p>
 
           <Link href="/forgot-password" className={`mt-7 inline-block ${authPrimaryBtn}`}>Request new link</Link>
@@ -150,6 +156,7 @@ export default function ResetPasswordPage() {
           )}
         </div>
 
+        {errors.form && <p role="alert" className="rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">{errors.form}</p>}
         <button type="submit" disabled={submitting} className={authPrimaryBtn}>
           {submitting ? (
             <span className="flex items-center justify-center gap-2">

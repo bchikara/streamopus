@@ -8,6 +8,8 @@ interface TokenPayload {
   email: string;
   /** Account token version at sign-in (services/tokenVersion). */
   tv?: number;
+  /** When the person last proved who they are, in seconds (re-authentication for account deletion). */
+  at?: number;
 }
 
 const getJWTSecret = (): string => {
@@ -20,8 +22,8 @@ function toUserId(user: IUser): string {
   return user._id instanceof mongoose.Types.ObjectId ? user._id.toString() : String(user._id);
 }
 
-export const generateAccessToken = (user: IUser): string => {
-  const payload: TokenPayload = { userId: toUserId(user), email: user.email, tv: user.tokenVersion ?? 0 };
+export const generateAccessToken = (user: IUser, authAt?: Date): string => {
+  const payload: TokenPayload = { userId: toUserId(user), email: user.email, tv: user.tokenVersion ?? 0, ...(authAt ? { at: Math.floor(authAt.getTime() / 1000) } : {}) };
   const options: SignOptions = { expiresIn: env.JWT_EXPIRE as SignOptions['expiresIn'] };
   return jwt.sign(payload, getJWTSecret(), options);
 };
