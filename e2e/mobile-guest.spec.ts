@@ -75,7 +75,9 @@ async function openPanel(page: Page, tab: string, tag: string, phone: boolean) {
     expect(box!.y + box!.height).toBeGreaterThan(vp.height - 2);
   }
   await fits(page, `${tag}-${tab.toLowerCase().replace(/\W+/g, '-')}`);
-  await page.getByRole('tab', { name: tab }).first().click();
+  // The sheet covers the rail on a phone, so it is closed by its own close button.
+  await panel.getByRole('button', { name: /close/i }).first().click();
+  await expect(panel).toBeHidden();
 }
 
 async function guestFlow(browser: Browser, host: Page, size: (typeof SIZES)[number]) {

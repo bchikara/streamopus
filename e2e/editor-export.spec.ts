@@ -154,7 +154,8 @@ test('export: cut, video 720p with real progress, reload mid-render, download, e
     await again.getByRole('button', { name: /^Delete the/ }).click();
     await sheet(page).getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await expect(rows(page)).toHaveCount(1);
-    expect(await exportsOf(page, edit.id)).toHaveLength(1);
+    // The confirm row is not an export-row, so the count above drops before the delete lands: wait for the server.
+    await expect.poll(async () => (await exportsOf(page, edit.id)).length).toBe(1);
   } finally {
     await cleanUp(page, VIDEO_TAKE, edit.id);
   }

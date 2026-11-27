@@ -68,7 +68,7 @@ test('host presents from the presenter window and draws on the program', async (
     await expect(pv.getByTestId('presenter-position')).toHaveText('1 / 3');
     await expect(pv.getByTestId('presenter-notes')).toHaveValue(NOTE_ONE);
     await expect(pv.getByTestId('presenter-elapsed')).toBeVisible();
-    await expect(pv.getByText('Next', { exact: true })).toBeVisible();
+    await expect(pv.locator('p').filter({ hasText: /^Next$/ })).toBeVisible();
 
     // Clicker: Page Down moves the slide everywhere.
     await pv.keyboard.press('PageDown');

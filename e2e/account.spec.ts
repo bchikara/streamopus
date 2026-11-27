@@ -49,6 +49,8 @@ test('delete account removes the account and what it owns', async ({ browser }) 
     const confirm = page.getByRole('button', { name: 'Delete everything' });
     await expect(confirm).toBeDisabled();
     await page.getByLabel(/Type delete/).fill('delete');
+    // Deleting the account asks for the password again (re-authentication).
+    await page.getByLabel('Your password').fill('TestPass123');
     await confirm.click();
     await page.waitForURL((u) => u.pathname === '/', { timeout: 60_000 });
     expect(mongo(`const u=ObjectId("${id}"); print([db.users.countDocuments({_id:u}), db.setups.countDocuments({userId:u}), db.sessions.countDocuments({userId:u})].join(","))`)).toBe('0,0,0');

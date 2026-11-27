@@ -83,7 +83,8 @@ test('editor version compare: summary, strip, change list, words, jump, restore 
     await page.getByTestId('edit-version-name').fill('Cut once');
     await page.getByRole('button', { name: 'Save version' }).click();
     await expect(rows(page).filter({ hasText: 'Cut once' })).toBeVisible();
-    await rows(page).filter({ hasText: 'Uncut' }).click();
+    // "Uncut" is still open from the first compare; clicking it again would close it.
+    if (!(await page.getByTestId('edit-version-compare-open').isVisible())) await rows(page).filter({ hasText: 'Uncut' }).click();
     await page.getByTestId('edit-version-compare-open').click();
     const cutOnce = (await page.getByTestId('compare-after').locator('option').filter({ hasText: 'Cut once' }).first().getAttribute('value'))!;
     await page.getByTestId('compare-after').selectOption(cutOnce);

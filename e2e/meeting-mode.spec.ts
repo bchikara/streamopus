@@ -26,6 +26,7 @@ const SPEECH = 'Good morning team. The launch plan is ready and the budget revie
 function speechWav(dir: string): string {
   const file = path.join(dir, 'meeting-speech.wav');
   if (!fs.existsSync(file)) {
+    fs.mkdirSync(dir, { recursive: true });
     // Repeated so the fake mic (which loops the file) keeps talking through several windows.
     execFileSync('say', ['-o', file, '--data-format=LEI16@48000', `${SPEECH} ${SPEECH} ${SPEECH}`]);
   }
@@ -105,7 +106,7 @@ test('meeting: notice for everyone, no Record, live transcript with speakers, pa
   await expect(host.getByText(/Not transcribed:/)).toHaveCount(0, { timeout: 20_000 });
 
   // End: the host lands on the meeting's page in the Library.
-  await host.getByRole('button', { name: 'End' }).click();
+  await host.getByTitle('Leave or end the meeting').click();
   await host.getByRole('menuitem', { name: /End meeting/ }).click();
   await host.getByRole('button', { name: 'End meeting' }).click();
   await host.waitForURL(/\/dashboard\/library\/meeting\/[0-9a-f]{24}/, { timeout: 60_000 });

@@ -24,6 +24,22 @@ export function mongo(expr: string): string {
   return execFileSync('mongosh', [E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
 }
 
+/**
+ * An added file's transcript starts by itself (backend services/autoTranscript.ts) and, when it
+ * finishes, replaces whatever transcript is there. Specs that write their own words wait for that
+ * automatic one to finish or be skipped first, or it can land mid-test and wipe them.
+ */
+export async function autoTranscriptSettled(recordingId: string, timeoutMs = 300_000): Promise<void> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const state = mongo(`const r=db.recordings.findOne({_id:ObjectId("${recordingId}")},{prep:1,transcriptStatus:1}); print(r ? [(r.prep&&r.prep.transcript)||"", r.transcriptStatus||""].join("|") : "gone|")`);
+    const [prep, status] = state.split('|');
+    if (prep !== 'waiting' && !['queued', 'processing'].includes(status)) return;
+    if (Date.now() > until) throw new Error(`The automatic transcript of ${recordingId} did not finish (${state})`);
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
 /** Empty stage, nobody on the crew, no take running, no live scene. */
 export function resetSession(): void {
   mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{crew:[],stage:[],stageAsk:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1,guestCan:1,mayUnmute:1,show:1,recordingCountdown:1,recordingPausedAt:1,recordingPauses:1}})`);

@@ -105,7 +105,7 @@ test('find retakes and tighten: accept, use another, keep both, accept all, slow
     await editorUp(page);
 
     await page.getByRole('tab', { name: 'Transcript' }).click();
-    await page.getByRole('button', { name: 'Retakes' }).click();
+    await page.getByRole('button', { name: 'Retakes', exact: true }).click();
     const view = page.getByTestId('retakes-view');
     await expect(view.getByTestId('retakes-count')).toHaveText('1', { timeout: 60_000 });
     const item = view.getByTestId('retake-item');
@@ -130,7 +130,7 @@ test('find retakes and tighten: accept, use another, keep both, accept all, slow
     await expect(words.locator('[data-w="8"]')).toHaveAttribute('data-retake', 'kept');
 
     // Use this one instead: the false start becomes the keeper.
-    await page.getByRole('button', { name: 'Retakes' }).click();
+    await page.getByRole('button', { name: 'Retakes', exact: true }).click();
     await item.getByTestId('retake-use').first().click();
     await expect(item.getByTestId('retake-attempt').nth(0)).toHaveAttribute('data-kept', 'true');
     await item.getByTestId('retake-use').first().click();

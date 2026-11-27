@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, autoTranscriptSettled, mongo, signIn } from './support/helpers';
 
 /**
  * Quote cards (backend utils/quoteScore, quoteCard, quoteGraph,
@@ -85,13 +85,15 @@ async function seed(page: Page): Promise<string> {
   await sheet.getByRole('button', { name: 'Done' }).click({ timeout: 60_000 });
   const recId = mongo(`print(db.recordings.findOne({projectId:ObjectId("${showId()}")})._id.toString())`);
   await expect.poll(() => mongo(`print(db.tracks.countDocuments({recordingId:ObjectId("${recId}"),type:"audio",status:"ready"}))`), { timeout: 120_000 }).not.toBe('0');
+  // The automatic transcript of the added file finishes first, or it would replace the words written below.
+  await autoTranscriptSettled(recId);
   mongo(`const r=ObjectId("${recId}"); db.transcripts.deleteMany({recordingId:r});
     db.transcripts.insertOne({recordingId:r,language:"en",duration:${LENGTH},translations:[],generatedAt:new Date(),fullText:"",words:[${transcriptWords()}]});`);
   return recId;
 }
 
 const fetchBytes = (url: string): Buffer => execFileSync('curl', ['-sS', '-L', url], { maxBuffer: 64 * 1024 * 1024 });
-const crop = (file: string, box: string, sec?: number): Buffer => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(sec !== undefined ? ['-ss', String(sec)] : []), '-i', file, '-frames:v', '1', '-vf', `crop=${box}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 32 * 1024 * 1024 });
+const crop = (file: string, box: string, sec?: number): Buffer => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...(sec !== undefined ? ['-ss', String(sec)] : []), '-i', file, '-frames:v', '1', '-vf', `crop=${box.replace(/^(\d+)x(\d+)/, '$1:$2')}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 32 * 1024 * 1024 });
 const bright = (raw: Buffer) => { let n = 0; for (let i = 0; i < raw.length; i += 3) if (raw[i] > 200 && raw[i + 1] > 200 && raw[i + 2] > 200) n++; return n; };
 
 test('quote card from a suggested line, designed, saved, downloaded, with a video', async ({ page }) => {

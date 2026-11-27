@@ -23,7 +23,7 @@ test('host splits two guests into two rooms, broadcasts, and brings everyone bac
   await guestJoins(s.page, 'Sam');
 
   // More > Breakout rooms: 2 rooms by default.
-  await host.getByRole('button', { name: 'More', exact: true }).first().click();
+  await host.getByTitle('More', { exact: true }).click();
   await host.getByRole('menuitem', { name: 'Breakout rooms' }).click();
   const panel = host.getByTestId('breakout-panel');
   await expect(panel.getByTestId('breakout-count')).toHaveText('2');
