@@ -12,6 +12,7 @@ import { fitClipToFormats, setClipFormats } from '../controllers/clipFormatContr
 import { createAudiogram, getAudiogramOptions, updateAudiogram } from '../controllers/audiogramController';
 import { deleteClipPreset, listClipPresets, saveClipPreset } from '../controllers/clipPresetController';
 import { getClipAutoFrame } from '../controllers/clipAutoFrameController';
+import { getMoments, scoreMoments } from '../controllers/clipMomentController';
 import { adjustClip, getClip, getClipReview, resetClipAdjust, setCropForRecording } from '../controllers/clipAdjustController';
 
 const router = Router();
@@ -32,6 +33,12 @@ router.post('/crop', protect, setCropForRecording);
 router.get('/presets', protect, listClipPresets);
 router.post('/presets', protect, saveClipPreset);
 router.delete('/presets/:presetId', protect, deleteClipPreset);
+
+// GET /api/clips/moments?recordingId= — each candidate's label, score and reason (AI when scored, else from the transcript)
+router.get('/moments', protect, getMoments);
+
+// POST /api/clips/moments/score — the AI moment pass for a take (503 while AI writing is not set up)
+router.post('/moments/score', protect, heavyWorkLimiter, scoreMoments);
 
 // GET /api/clips/audiogram/options?recordingId= — the look a new audiogram starts with
 router.get('/audiogram/options', protect, getAudiogramOptions);

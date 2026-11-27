@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
@@ -9,6 +9,8 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import type { Moment, SessionTake } from './data';
 import { AudiogramFromMoment, AudiogramStart } from './MomentAudiogram';
 import { PublishButton } from '../publish/PublishButton';
+import { arrange, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
+import { MomentBar, MomentChip, MomentReason, useMoments } from '../clips/MomentScoring';
 
 /**
  * Moments Cue found in this session, as a queue you clear (Linear's inbox,
@@ -20,6 +22,11 @@ import { PublishButton } from '../publish/PublishButton';
  *
  * Preview opens a moment in place: watch it, move its start and end, place
  * the crop, then Keep (clips/ClipReview). Nothing is cut before Keep.
+ *
+ * Each moment carries a label chip (clips/MomentScoring): from the AI pass
+ * when it has run, with its score, reason and hook (a score only ever next to
+ * its reason), else from the transcript, marked as such, with no number. The
+ * list filters by label and sorts by score or the order things were said.
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
@@ -35,6 +42,11 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
   const madeShapes = (c: { formats?: Array<{ aspect: string; made: boolean }> }) => (c.formats ?? []).filter((f) => f.made).map((f) => f.aspect);
   const review = useRef<ClipReviewHandle>(null);
   const takeNo = (id: string) => takes.findIndex((t) => t.id === id) + 1;
+  const [filter, setFilter] = useState<MomentFilter>('all');
+  const [sort, setSort] = useState<MomentSort>('score');
+  const withMoments = useMemo(() => takes.map((t) => t.id).filter((id) => clips.some((c) => c.takeId === id && c.kind !== 'audiogram')), [takes, clips]);
+  const scoring = useMoments(withMoments);
+  const shown = useMemo(() => arrange(clips, (c) => ({ id: c.id, startSec: c.startSec, score: c.score, takeIndex: takes.findIndex((t) => t.id === c.takeId) }), scoring.moments, filter, sort), [clips, takes, scoring.moments, filter, sort]);
   const keep = async (m: Moment) => {
     // A change made a moment ago must be saved before the clip is cut from it.
     if (openId === m.id && review.current && !(await review.current.flush())) return;
@@ -60,17 +72,30 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
   return (
     <div>
       {start}
+      <div className="mb-3">
+        <MomentBar
+          ids={clips.map((c) => c.id)} moments={scoring.moments} filter={filter} onFilter={setFilter} sort={sort} onSort={setSort}
+          ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }}
+        />
+      </div>
       <p className="mb-3 text-[15px] text-[#4A4E55]">{waiting ? `${waiting} waiting for you. Preview one to watch it and fix where it starts, ends and how it is cropped.` : 'All reviewed.'}</p>
       <ul className="space-y-2">
-        {clips.map((m) => {
+        {shown.map((m) => {
           const at = edits[m.id] ?? m;
           const open = openId === m.id;
           const stale = m.status === 'ready' && (edits[m.id]?.stale ?? m.outOfDate ?? false);
+          const mv = scoring.moments[m.id];
           return (
             <li key={m.id} className={`rounded-[16px] border p-4 ${m.status === 'discarded' ? 'border-[#E3E5E8] opacity-60' : 'border-[#E3E5E8]'}`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="min-w-0">
+                <div className="min-w-0">
                   <span className="block font-medium">{m.kind === 'audiogram' && <span className="mr-2 rounded-full bg-[#F6F7F8] px-2 py-0.5 align-middle text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">Audiogram</span>}{m.title}</span>
+                  {mv?.label && (
+                    <span className="mb-1 flex items-center gap-1.5">
+                      <MomentChip view={mv} />
+                      {mv.source === 'ai' && <span data-testid="moment-score" className="rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[12px] font-semibold tabular-nums">{mv.score}</span>}
+                    </span>
+                  )}
                   <span className="text-[14px] text-[#6B6F76]">Take {takeNo(m.takeId)} · {clock(at.startSec)} to {clock(at.endSec)} · {Math.round(at.endSec - at.startSec)} sec</span>
                   {m.reasons?.length ? (
                     <span className="mt-1.5 flex flex-wrap gap-1.5" data-testid="moment-reasons">
@@ -78,7 +103,8 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
                       {m.reasons.slice(0, 4).map((r) => <span key={r} className="rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">{r}</span>)}
                     </span>
                   ) : null}
-                </span>
+                  <MomentReason view={mv} />
+                </div>
                 <span className="flex flex-wrap items-center gap-2">
                   {m.status !== 'discarded' && <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : m.id)} className={BTN_SECONDARY}>{open ? 'Close preview' : 'Preview'}</button>}
                   {m.status === 'suggested' && <>

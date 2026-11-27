@@ -1,0 +1,143 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Loader2, Sparkles } from 'lucide-react';
+import { api } from '@/lib/api';
+import {
+  LABEL_NAMES, labelsIn, readMoments,
+  type MomentAi, type MomentFilter, type MomentLabel, type MomentSort, type MomentView,
+} from '@/lib/clips/moments';
+import { NotSetUp } from '../states/NotSetUp';
+import { BTN_SECONDARY, FOCUS } from '../ui';
+
+/**
+ * Moment labels and scores on clip candidates (tracker viral-llm-scoring).
+ * Reference: Opus Clip shows each clip's score with a category and "why this
+ * clip"; Linear's filter pills narrow a triage list without leaving it. Here
+ * a label chip sits on each card, the list filters by label and sorts by
+ * score or time, and the AI pass is one button. Without a key the labels
+ * come from the transcript, drawn as plain outlined chips with the reason
+ * marked "From the transcript", never presented as AI.
+ */
+
+/** The moments of these takes (labels, scores, reasons), the AI state, and the AI pass. */
+export function useMoments(takeIds: ReadonlyArray<string>) {
+  const keyOf = takeIds.join(',');
+  const [moments, setMoments] = useState<Record<string, MomentView>>({});
+  const [ai, setAi] = useState<MomentAi | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    if (!keyOf) return;
+    let live = true;
+    void Promise.all(keyOf.split(',').map((id) => api.get(`/api/clips/moments?recordingId=${id}`))).then((answers) => {
+      if (!live) return;
+      const merged: Record<string, MomentView> = {};
+      for (const r of answers) {
+        if (r.success === false) continue;
+        Object.assign(merged, readMoments((r as { moments?: unknown }).moments));
+        const state = (r as { ai?: MomentAi }).ai;
+        if (state) setAi(state);
+      }
+      setMoments(merged);
+    });
+    return () => { live = false; };
+  }, [keyOf]);
+
+  const scoreWithAi = useCallback(async () => {
+    setBusy(true); setNote('');
+    let scored = 0;
+    let failed = false;
+    for (const id of keyOf.split(',').filter(Boolean)) {
+      const r = await api.post('/api/clips/moments/score', { recordingId: id });
+      const body = r as { moments?: unknown; scored?: number; ai?: MomentAi; status?: number; message?: string };
+      if (r.success === false) {
+        if (body.ai) setAi(body.ai);
+        if (body.status !== 503) setNote(body.message ?? 'Could not score these moments. Try again.');
+        failed = true;
+        break;
+      }
+      scored += body.scored ?? 0;
+      setMoments((m) => ({ ...m, ...readMoments(body.moments) }));
+    }
+    setBusy(false);
+    if (!failed && !scored) setNote('Already scored. Nothing changed since.');
+  }, [keyOf]);
+
+  return { moments, ai, busy, note, scoreWithAi };
+}
+
+export function MomentChip({ view }: { view?: MomentView }) {
+  if (!view?.label) return null;
+  const name = LABEL_NAMES[view.label];
+  return view.source === 'ai' ? (
+    <span data-testid="moment-label" data-source="ai" className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-black bg-[#C7F000] px-2 py-0.5 text-[12px] font-semibold text-black">
+      {name}<span className="text-[11px] font-medium">· AI</span>
+    </span>
+  ) : (
+    <span data-testid="moment-label" data-source="transcript" title="From the transcript, not AI" className="inline-flex items-center rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#C9CDD2]">
+      {name}<span className="sr-only"> (from the transcript, not AI)</span>
+    </span>
+  );
+}
+
+/** The AI reason and hook, or the transcript label's reason marked as such. */
+export function MomentReason({ view }: { view?: MomentView }) {
+  if (!view?.reason && !view?.hook) return null;
+  if (view.source === 'transcript') return <p className="mt-1 text-[13px] text-[#6B6F76]" data-testid="moment-reason">From the transcript: {view.reason}.</p>;
+  return (
+    <div className="mt-1 space-y-0.5 text-[14px]">
+      {view.reason && <p className="text-[#4A4E55]" data-testid="moment-reason">{view.reason}</p>}
+      {view.hook && <p data-testid="moment-hook"><span className="text-[#6B6F76]">Hook: </span><span className="font-medium">{view.hook}</span></p>}
+    </div>
+  );
+}
+
+const pill = (on: boolean) => `rounded-full px-3 py-1 text-[13px] font-medium ${on ? 'bg-black text-white' : 'bg-white text-black ring-1 ring-[#C9CDD2] hover:ring-black'} ${FOCUS}`;
+
+interface BarProps {
+  ids: ReadonlyArray<string>;
+  moments: Readonly<Record<string, MomentView>>;
+  filter: MomentFilter; onFilter: (f: MomentFilter) => void;
+  sort: MomentSort; onSort: (s: MomentSort) => void;
+  ai: MomentAi | null; busy: boolean; note: string; onScore: () => void;
+}
+
+/** Filter by label, sort by score or time, and the AI pass (or the calm not-set-up line). */
+export function MomentBar({ ids, moments, filter, onFilter, sort, onSort, ai, busy, note, onScore }: BarProps) {
+  const labels = useMemo(() => labelsIn(ids, moments), [ids, moments]);
+  const anyAi = ids.some((id) => moments[id]?.source === 'ai');
+  return (
+    <div className="space-y-2" data-testid="moment-bar">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {labels.length > 0 && (
+          <div role="group" aria-label="Show moments" className="flex flex-wrap gap-1.5" data-testid="moment-filter">
+            <button type="button" aria-pressed={filter === 'all'} onClick={() => onFilter('all')} className={pill(filter === 'all')}>All</button>
+            {labels.map(({ label, count }) => (
+              <button key={label} type="button" aria-pressed={filter === label} onClick={() => onFilter(filter === label ? 'all' : label as MomentLabel)} className={pill(filter === label)}>
+                {LABEL_NAMES[label]} <span className="tabular-nums opacity-70">{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <label className="ml-auto flex items-center gap-1.5 text-[13px] text-[#4A4E55]">
+          Sort
+          <select value={sort} onChange={(e) => onSort(e.target.value === 'time' ? 'time' : 'score')} className={`rounded-full border-[1.5px] border-black bg-white px-2 py-1 text-[13px] text-black ${FOCUS}`}>
+            <option value="score">Best score</option>
+            <option value="time">In order</option>
+          </select>
+        </label>
+      </div>
+      {ai?.state === 'not-set-up' && <NotSetUp testId="moments-ai-off" what="AI moment scoring" fallback="Labels come from the transcript and the order is Cue's own pick." className="text-[13px] text-[#4A4E55]" />}
+      {ai?.state === 'ready' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={onScore} disabled={busy} className={BTN_SECONDARY} data-testid="moments-score-ai">
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {anyAi ? 'Score again with AI' : 'Score with AI'}
+          </button>
+          {note && <span role="status" className="text-[13px] text-[#4A4E55]">{note}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
