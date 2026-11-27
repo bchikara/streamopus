@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { Layer, Scene } from '@/lib/stage/scene';
 import { WidgetFields } from './WidgetFields';
+import { AlertFields } from './AlertFields';
 import { IMAGE_ACCEPT, MediaFields, SlideshowFields } from './MediaFields';
 import { ColorField } from './ColorField';
 import { FONTS } from '@/lib/stage/brand';
@@ -289,5 +290,6 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
       </>
     );
     case 'widget': return <WidgetFields layer={layer} preview={preview} commit={commit} />;
+    case 'alerts': return <AlertFields layer={layer} preview={preview} commit={commit} />;
   }
 }

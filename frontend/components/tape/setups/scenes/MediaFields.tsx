@@ -19,7 +19,7 @@ import { BTN, CHECK, FIELD, Fit, FilePick, LABEL, sendFile, type Edit } from './
 
 export const IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml';
 const VIDEO_ACCEPT = 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov';
-const SOUND_ACCEPT = 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,.mp3,.wav,.m4a,.aac,.ogg';
+export const SOUND_ACCEPT = 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,audio/ogg,.mp3,.wav,.m4a,.aac,.ogg';
 
 export function MediaFields({ layer, set, commit }: { layer: Layer; set: (p: Layer['props']) => void; commit: Edit }) {
   const p = layer.props;

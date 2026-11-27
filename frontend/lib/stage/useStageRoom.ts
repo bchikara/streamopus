@@ -7,7 +7,8 @@ import type { Scene } from './scene';
 import { heardOnAir, type SeatLook, type Talk } from '@/lib/studio/routing';
 import type { Brand } from './brand';
 import { readShow, type MomentCue, type ShowState } from './show';
-import { useMomentCue } from './useShow';
+import { useAlertCue, useMomentCue } from './useShow';
+import type { AlertCue } from './alerts';
 import { rendererMaySubscribe, roleOfMetadata } from './rendererAudio';
 import { BOARD_TRACK_NAME, rendererWantsBoard, rendererWantsTrack } from './playback';
 import { readPhoto } from '@/lib/studio/participantMeta';
@@ -78,11 +79,12 @@ function hostSources(host: RemoteParticipant | undefined): SceneSourceTracks {
   return out;
 }
 
-export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null; annot: AnnotState; room: Room | null } {
+export function useStageRoom(url: string | null, token: string | null): StageRoomView & { moment: MomentCue | null; alert: AlertCue | null; annot: AnnotState; room: Room | null } {
   const [view, setView] = useState<StageRoomView>({ tiles: [], screen: null, audio: [], sources: { video: new Map(), audio: new Map() }, scene: null, brand: null, show: null, connected: false, failed: false, hostOffAir: false });
   const roomRef = useRef<Room | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const moment = useMomentCue(room);
+  const alert = useAlertCue(room);
   // Marks drawn on the program while presenting (LiveKit data, topic `annotate`).
   const annot = useAnnotationFeed(room);
 
@@ -123,5 +125,5 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
     return () => { void room.disconnect(); roomRef.current = null; setRoom(null); };
   }, [url, token]);
 
-  return { ...view, moment, annot, room };
+  return { ...view, moment, alert, annot, room };
 }

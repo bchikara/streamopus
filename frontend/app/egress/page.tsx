@@ -56,7 +56,7 @@ function Template() {
   // The studio whiteboard, for the board on air and Whiteboard scene sources (LiveKit data, topic `whiteboard`).
   const board = useBoardFeed(view.room, params.get('token'));
   // The live show (lower third, moment, countdown, goal, ticker, clean feed) on top of the scene. Egress runs on synced servers, so no clock offset.
-  const scene = useShowScene(view.scene, view.show, 0, view.moment);
+  const scene = useShowScene(view.scene, view.show, 0, view.moment, view.alert);
   // LiveKit passes the egress `layout`: 'portrait' is the 9:16 stream (1080x1920), 'square' the 1:1 one (1080x1080).
   const asked = params.get('layout') ?? params.get('format');
   const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
