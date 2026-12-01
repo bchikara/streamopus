@@ -24,7 +24,7 @@ export interface MetaStepDeps { http: Http; tokens: TokenDeps; mediaUrl?: MediaU
 /** What a poll found; `retryInMs` asks for the next look later than usual (a full posting limit). */
 export type MetaPoll =
   | { state: 'processing'; retryInMs?: number; note?: string }
-  | { state: 'published'; url?: string }
+  | { state: 'published'; url?: string; postId?: string }
   | { state: 'failed'; message: string };
 
 const facts = (src: PublishSource) => ({ aspect: src.aspect, durationSec: src.durationSec, size: src.size });
@@ -82,10 +82,11 @@ export async function pollInstagram(post: Post, acc: Account, deps: MetaStepDeps
   const mediaId = await withToken(acc, deps.tokens, (t) => igPublish(deps.http, t, acc.externalId, containerId));
   await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: mediaId } });
   const url = await withToken(acc, deps.tokens, (t) => igPermalink(deps.http, t, mediaId));
-  return { state: 'published', url };
+  return { state: 'published', url, postId: mediaId };
 }
 
 export async function pollFacebook(post: Post, acc: Account, deps: MetaStepDeps): Promise<MetaPoll> {
   const id = post.remoteId ?? '';
-  return withToken(acc, deps.tokens, (t) => fbVideoStatus(deps.http, t, id));
+  const r = await withToken(acc, deps.tokens, (t) => fbVideoStatus(deps.http, t, id));
+  return r.state === 'published' ? { ...r, postId: id } : r;
 }

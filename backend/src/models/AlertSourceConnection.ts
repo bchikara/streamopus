@@ -2,7 +2,9 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 /**
  * Where a host's stream alerts come from (services/alerts/sources/): one row
- * per person and platform. Twitch holds OAuth tokens; Streamlabs and
+ * per person and platform. Twitch points at the person's connected Twitch
+ * account (`socialAccountId`, the shared SocialAccount token store, purpose
+ * 'alerts'; older rows may still carry their own sealed tokens, unused); Streamlabs and
  * StreamElements hold the token the person pasted; Ko-fi holds the
  * verification token the person pasted and a random `hookId` that names its
  * webhook address; YouTube holds no token of its own and reads live chat
@@ -24,7 +26,7 @@ export interface IAlertSourceConnection extends Document {
   /** Twitch user id, StreamElements channel id, YouTube channel id. */
   externalId?: string;
   name: string;
-  /** YouTube: the connected channel (SocialAccount) whose live chat is read. */
+  /** YouTube: the connected channel whose live chat is read; Twitch: the connected Twitch account whose token EventSub uses (SocialAccount). */
   socialAccountId?: mongoose.Types.ObjectId;
   /** Ko-fi: the random id in the webhook address (not a secret on its own: the verification token is checked too). */
   hookId?: string;
@@ -63,23 +65,3 @@ AlertSourceConnectionSchema.index({ userId: 1, platform: 1 }, { unique: true });
 AlertSourceConnectionSchema.index({ hookId: 1 }, { unique: true, sparse: true });
 
 export const AlertSourceConnection = mongoose.model<IAlertSourceConnection>('AlertSourceConnection', AlertSourceConnectionSchema);
-
-/** One Twitch connect in progress: SHA-256 of state and of the browser-binding cookie; single use, 10 minutes. */
-export interface IAlertOAuthState extends Document {
-  stateHash: string;
-  bindHash: string;
-  userId: mongoose.Types.ObjectId;
-  redirectUri: string;
-  expiresAt: Date;
-}
-
-const AlertOAuthStateSchema = new Schema<IAlertOAuthState>({
-  stateHash: { type: String, required: true, unique: true },
-  bindHash: { type: String, required: true },
-  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-  redirectUri: { type: String, required: true },
-  expiresAt: { type: Date, required: true },
-});
-AlertOAuthStateSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-
-export const AlertOAuthState = mongoose.model<IAlertOAuthState>('AlertOAuthState', AlertOAuthStateSchema);

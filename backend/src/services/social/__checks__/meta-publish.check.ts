@@ -29,7 +29,7 @@ import { check, done, stubHttp } from './stub';
 const creds = { clientId: 'app1', clientSecret: 'appsecret', audited: false };
 const NOW = Date.UTC(2026, 10, 27, 12);
 const cfg = (id = 'app1'): SocialConfig => ({
-  youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600 },
+  youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 },
   tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { ...creds, clientId: id, clientSecret: id ? 'appsecret' : '' }, facebook: { ...creds, clientId: id, clientSecret: id ? 'appsecret' : '' },
   linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' }, x: { clientId: '', clientSecret: '', audited: true }, twitch: { clientId: '', clientSecret: '', audited: true },

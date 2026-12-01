@@ -74,6 +74,7 @@ const NOTIFY_LABEL: Record<NotificationKind, string> = {
   guest_joined: 'Someone joined by your link', comment_mention: 'Mentioned in a review comment', comment_reply: 'Reply to your review comment',
   comment_new: 'New review comment on your work', approval_request: 'Asked to approve', approval_decision: 'Decision on your approval request',
   upload_unfinished: "Someone's take upload did not finish",
+  engage_flagged: 'A comment on your post was flagged',
 };
 
 export const notifyKind = (k: NotificationKind): NotifyEmailKind => `notify_${k}`;

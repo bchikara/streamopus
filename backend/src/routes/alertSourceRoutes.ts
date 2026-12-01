@@ -3,14 +3,13 @@ import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { alertHookLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
 import {
-  connectTwitch, deleteSource, getSources, kofiWebhook, linkYouTubeSource, patchSource, putToken, twitchCallback,
+  connectTwitch, deleteSource, getSources, kofiWebhook, linkYouTubeSource, patchSource, putToken,
 } from '../controllers/alertSourcesController';
 
 /** Stream alert sources (controllers/alertSourcesController.ts, services/alerts/sources/). */
 const router = Router();
 
-// No sign-in: Twitch's redirect back (state + cookie say who it is) and Ko-fi's webhook (verification token).
-router.get('/oauth/twitch/callback', twitchCallback);
+// No sign-in: Ko-fi's webhook (verification token). Twitch returns through the shared /api/social/oauth/twitch/callback.
 router.post('/hooks/kofi/:hookId', alertHookLimiter, kofiWebhook);
 
 router.use(protect);

@@ -8,6 +8,9 @@ import type { WorkspaceRole } from '../utils/workspaceRoles';
 import { logger } from '../utils/logger';
 import { purgeActivityOf } from './activity';
 import { MeetingPolicyAudit } from '../models/MeetingPolicyAudit';
+import { PostingSchedule } from '../models/PostingSchedule';
+import { deletePublisherOfWorkspaces } from './publisher/privacy';
+import { deleteMetricsOf } from './social/metrics/cleanup';
 
 /**
  * Before an account is deleted (services/accountDeletion.ts): what it made in
@@ -69,6 +72,10 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
   await Promise.all([
     purgeActivityOf(gone),
     MeetingPolicyAudit.deleteMany({ workspaceId: { $in: gone } }),
+    PostingSchedule.deleteMany({ workspaceId: { $in: gone } }),
+    deletePublisherOfWorkspaces(gone),
+    // Post results of a removed workspace go with it.
+    deleteMetricsOf({ workspaceIds: gone }),
     Workspace.updateMany({ 'members.userId': uid }, { $pull: { members: { userId: uid } } }),
     Workspace.deleteMany({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }),
     WorkspaceInvite.deleteMany({ $or: [{ invitedBy: uid }, { workspaceId: { $in: alone } }] }),

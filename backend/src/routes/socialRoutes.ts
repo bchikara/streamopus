@@ -4,9 +4,14 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getPlatforms, getPost, getPosts,
-  oauthCallback, patchPost, postPosts, postRetry,
+  getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
+import {
+  getPublisher, getPublisherDrafts, getPublisherLog, patchPublisherDraft, postApproveDraft, postPublisherPause, postPublisherRun, postRejectDraft,
+  putPublisher, putPublisherAccount,
+} from '../controllers/publisherController';
+import { getInsights, getPostInsights, getRecordingInsights, getScoringInsights } from '../controllers/socialInsightsController';
 
 /** Connected accounts: publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X, going live by signing in (YouTube, Twitch) (controllers/socialController.ts, socialLiveController.ts, services/social/). */
 const router = Router();
@@ -24,11 +29,30 @@ router.get('/accounts/:id/twitch-categories', getTwitchCategories);
 router.post('/live/prepare', heavyWorkLimiter, postLivePrepare);
 router.post('/live/end', postLiveEnd);
 router.get('/compose', getCompose);
+router.get('/sources', getSources);
+router.get('/schedule', getPostingSchedule);
+router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 router.post('/posts', fullAccountOnly, heavyWorkLimiter, postPosts);
 router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
 router.post('/posts/:id/retry', heavyWorkLimiter, postRetry);
+// The Publisher worker (controllers/publisherController.ts): settings, Pause all, approval list, decision log.
+router.get('/publisher', getPublisher);
+router.put('/publisher', putPublisher);
+router.put('/publisher/accounts/:id', putPublisherAccount);
+router.post('/publisher/pause', postPublisherPause);
+router.post('/publisher/run', fullAccountOnly, heavyWorkLimiter, postPublisherRun);
+router.get('/publisher/drafts', getPublisherDrafts);
+router.patch('/publisher/drafts/:id', patchPublisherDraft);
+router.post('/publisher/drafts/:id/approve', fullAccountOnly, heavyWorkLimiter, postApproveDraft);
+router.post('/publisher/drafts/:id/reject', postRejectDraft);
+router.get('/publisher/log', getPublisherLog);
+// Results of published posts (controllers/socialInsightsController.ts).
+router.get('/insights', getInsights);
+router.get('/insights/scoring', getScoringInsights);
+router.get('/insights/posts/:id', getPostInsights);
+router.get('/insights/recordings/:id', getRecordingInsights);
 
 export default router;

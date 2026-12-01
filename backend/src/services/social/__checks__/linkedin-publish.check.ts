@@ -27,7 +27,7 @@ const NOW = Date.UTC(2026, 10, 27, 12);
 const V = '202510';
 const li = { clientId: 'li-id', clientSecret: 'li-secret', audited: true, orgPosting: false, apiVersion: V };
 const cfg = (over: Partial<typeof li> = {}): SocialConfig => ({
-  youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600 },
+  youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 },
   tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { clientId: '', clientSecret: '', audited: false }, facebook: { clientId: '', clientSecret: '', audited: false }, metaConfigId: '',
   linkedin: { ...li, ...over }, x: { clientId: '', clientSecret: '', audited: true }, twitch: { clientId: '', clientSecret: '', audited: true }, publicApiUrl: '', frontendUrl: 'https://app.test',

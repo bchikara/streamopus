@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PlatformCreds } from './config';
-import { META_SCOPES, metaAuthUrl, metaExchangeCode } from './metaOAuth';
+import { META_ENGAGE_SCOPES, META_SCOPES, metaAuthUrl, metaExchangeCode } from './metaOAuth';
 import { isLx, LINKEDIN_SCOPES, lxAuthUrl, lxExchangeCode, lxMissingScope, lxRefresh, lxRevoke, X_SCOPES } from './oauthLx';
 import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type ConnectPurpose, type Http, type SocialPlatform, type TokenSet } from './types';
 
@@ -33,6 +33,30 @@ import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type
  * LinkedIn and X in oauthLx.ts; the functions here hand them over, except the
  * Meta refresh (tokens.ts calls refreshMeta with the Page id) and revoke
  * (accounts.ts calls revokeMeta).
+ *
+ * Answering comments ('engage', services/engage/) always comes with
+ * publishing (comments are read on the videos Cue posted): on YouTube it adds
+ * youtube.force-ssl (commentThreads.list on the channel, comments.insert,
+ * comments.setModerationStatus; the same scope going live uses), on
+ * Instagram instagram_manage_comments, on a Facebook Page
+ * pages_read_user_content and pages_manage_engagement. TikTok has no comment
+ * API for apps like Cue, LinkedIn's needs a partner program and X's a paid
+ * tier, so they have no 'engage' purpose.
+ *
+ * Post results ('analytics', services/social/metrics/) also come with
+ * publishing: YouTube yt-analytics.readonly (watch time, average view
+ * duration, shares, subscribers gained per video; views, likes and comments
+ * come with youtube.readonly), TikTok video.list (a posted video's views,
+ * likes, comments and shares). Consent is per purpose: a connect asks only
+ * for the purposes chosen (publishing by default), and Results offers a calm
+ * "Allow results" link that asks for 'analytics' then. Accounts connected
+ * before a purpose existed simply lack it (grants() is false), never an error.
+ *
+ * Stream alerts from Twitch ('alerts') use the same Twitch account and token
+ * as going live: one Twitch app, one redirect URI. Twitch has no
+ * include_granted_scopes, so a new token holds only what that connect asked
+ * for; startConnect (accounts.ts) therefore re-asks for the purposes the
+ * person's Twitch account already has, so adding alerts never drops live.
  */
 
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -46,38 +70,50 @@ export const TWITCH_TOKEN_URL = 'https://id.twitch.tv/oauth2/token';
 export const TWITCH_REVOKE_URL = 'https://id.twitch.tv/oauth2/revoke';
 
 const YT = 'https://www.googleapis.com/auth/';
+export const YT_FORCE_SSL = `${YT}youtube.force-ssl`;
+export const YT_ANALYTICS = `${YT}yt-analytics.readonly`;
+/** Twitch alerts (EventSub): follows (v2, the broadcaster as their own moderator), subscriptions and gifts, cheers; raids need none. */
+export const TWITCH_ALERT_SCOPES = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
 
 /** The scopes each purpose needs, per platform. A platform without a purpose cannot be connected for it. */
 export const PURPOSE_SCOPES: Record<SocialPlatform, Partial<Record<ConnectPurpose, string[]>>> = {
-  youtube: { publish: [`${YT}youtube.upload`, `${YT}youtube.readonly`], live: [`${YT}youtube.force-ssl`] },
-  tiktok: { publish: ['user.info.basic', 'video.upload', 'video.publish'] },
-  instagram: { publish: META_SCOPES.instagram },
-  facebook: { publish: META_SCOPES.facebook },
+  youtube: { publish: [`${YT}youtube.upload`, `${YT}youtube.readonly`], live: [YT_FORCE_SSL], engage: [YT_FORCE_SSL], analytics: [YT_ANALYTICS] },
+  tiktok: { publish: ['user.info.basic', 'video.upload', 'video.publish'], analytics: ['video.list'] },
+  instagram: { publish: META_SCOPES.instagram, engage: META_ENGAGE_SCOPES.instagram },
+  facebook: { publish: META_SCOPES.facebook, engage: META_ENGAGE_SCOPES.facebook },
   linkedin: { publish: LINKEDIN_SCOPES },
   x: { publish: X_SCOPES },
-  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'] },
+  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'], alerts: TWITCH_ALERT_SCOPES },
 };
 
 export const supports = (platform: SocialPlatform, purpose: ConnectPurpose): boolean => Boolean(PURPOSE_SCOPES[platform][purpose]);
 
+/** The purposes a connect really asks for: answering comments and reading results always come with publishing. */
+export const withImplied = (purposes: readonly ConnectPurpose[]): ConnectPurpose[] => (
+  purposes.some((p) => p === 'engage' || p === 'analytics') && !purposes.includes('publish') ? ['publish', ...purposes] : [...purposes]);
+
 /** Every scope the purposes need, once each. */
 export function scopesFor(platform: SocialPlatform, purposes: readonly ConnectPurpose[]): string[] {
-  return [...new Set(purposes.flatMap((p) => PURPOSE_SCOPES[platform][p] ?? []))];
+  return [...new Set(withImplied(purposes).flatMap((p) => PURPOSE_SCOPES[platform][p] ?? []))];
 }
 
 /** The platform's first purpose, for a connect that names none. */
 export const defaultPurpose = (platform: SocialPlatform): ConnectPurpose => (platform === 'twitch' ? 'live' : 'publish');
 
-/** Whether granted scopes cover a purpose (YouTube's full `youtube` scope covers live too; readonly is optional). */
+/** Whether granted scopes cover a purpose (YouTube's full `youtube` scope covers live and comments too; readonly is optional). */
 export function grants(platform: SocialPlatform, scopes: readonly string[], purpose: ConnectPurpose): boolean {
   const need = PURPOSE_SCOPES[platform][purpose];
   if (!need) return false;
+  // Meta comments: only when the connect asked for them (the account's scopes list what was asked, metaOAuth.ts destinationTokens).
+  if (isMetaPlatform(platform) && purpose === 'engage') return need.every((x) => scopes.includes(x));
+  // TikTok results need video.list granted.
+  if (platform === 'tiktok' && purpose === 'analytics') return need.every((x) => scopes.includes(x));
   // TikTok lets the person untick video.publish and still post drafts; its rules (postRules.ts) handle that.
   if (platform === 'tiktok' || isMetaPlatform(platform)) return true;
   // LinkedIn and X: their own rules for what may be left unticked (oauthLx.ts).
   if (isLx(platform)) return lxMissingScope(platform, [...scopes]) === null;
   const has = new Set(scopes);
-  if (platform === 'youtube' && purpose === 'live' && has.has(`${YT}youtube`)) return true;
+  if (platform === 'youtube' && (purpose === 'live' || purpose === 'engage') && has.has(`${YT}youtube`)) return true;
   return need.filter((x) => !x.endsWith('youtube.readonly')).every((x) => has.has(x));
 }
 

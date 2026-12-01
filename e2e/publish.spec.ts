@@ -105,9 +105,10 @@ test('publishing: mocked YouTube and TikTok, connect, compose, status, posts lis
   await expect(dialog.getByTestId('post-row')).toHaveCount(2);
   await expect(dialog.getByText('Uploading 40%').first()).toBeVisible();
 
-  const body = sent[0] as { source: { kind: string; id: string }; targets: Array<{ accountId: string; youtube?: { privacy: string; madeForKids: boolean; chapters: boolean }; tiktok?: { mode: string } }>; scheduledAt: string | null };
+  const body = sent[0] as { source: { kind: string; id: string }; targets: Array<{ accountId: string; youtube?: { privacy: string; madeForKids: boolean; chapters: boolean }; tiktok?: { mode: string } }>; when: string; requestKey: string };
   expect(body.source).toEqual({ kind: 'export', id: 'exp-1' });
-  expect(body.scheduledAt).toBeNull();
+  expect(body.when).toBe('now');
+  expect(body.requestKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   expect(body.targets.find((t) => t.accountId === 'acc-yt')?.youtube).toMatchObject({ privacy: 'private', madeForKids: false, chapters: true });
   expect(body.targets.find((t) => t.accountId === 'acc-tt')?.tiktok?.mode).toBe('inbox');
 

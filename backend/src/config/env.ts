@@ -158,6 +158,10 @@ interface Env {
   YOUTUBE_DAILY_QUOTA: number;
   /** Units one videos.insert costs on Google's quota calculator. */
   YOUTUBE_UPLOAD_UNITS: number;
+  /** YouTube units kept for uploads: results fetching waits for the next day when fewer than this would remain. */
+  YOUTUBE_METRICS_RESERVE: number;
+  /** Post results fetching (services/social/metrics): on unless set to false. */
+  SOCIAL_METRICS_ENABLED: boolean;
   /** Publishing to TikTok: the TikTok for Developers app (Login Kit + Content Posting API). Empty keeps it "not set up". */
   TIKTOK_CLIENT_KEY: string;
   TIKTOK_CLIENT_SECRET: string;
@@ -191,6 +195,16 @@ interface Env {
   /** The one Twitch developer app: going live by signing in (services/social/twitchApi.ts) and stream alerts (EventSub, services/alerts/sources/). Empty keeps both "not set up". */
   TWITCH_CLIENT_ID: string;
   TWITCH_CLIENT_SECRET: string;
+  /** Redis key prefix of the publish queue (default 'bull', Bull's own). Checks set a throwaway one so they never take real jobs. */
+  SOCIAL_QUEUE_PREFIX: string;
+  /** The Engager (services/engage/): days a pulled comment is kept after it was written. */
+  ENGAGE_KEEP_DAYS: number;
+  /** Share of YouTube's daily quota the Engager may spend on comments (0..1). */
+  ENGAGE_YT_SHARE: number;
+  /** Uploads (with thumbnail) that must still fit in the day after any comment call. */
+  ENGAGE_RESERVE_UPLOADS: number;
+  /** Minutes between polls of one account while it has a post from the last 7 days (else 4x longer). */
+  ENGAGE_POLL_MIN: number;
   /** YouTube units per Pacific day that live-chat alerts may spend, across every host (the rest stays for uploads). */
   ALERT_YOUTUBE_DAILY_UNITS: number;
   /** Shortest wait between two live-chat reads per stream, ms (YouTube's own pollingIntervalMillis wins when longer). */
@@ -396,6 +410,8 @@ export const env: Env = {
   YOUTUBE_AUDITED: bool('YOUTUBE_AUDITED', false),
   YOUTUBE_DAILY_QUOTA: num('YOUTUBE_DAILY_QUOTA', 10_000),
   YOUTUBE_UPLOAD_UNITS: num('YOUTUBE_UPLOAD_UNITS', 1600),
+  YOUTUBE_METRICS_RESERVE: num('YOUTUBE_METRICS_RESERVE', 3400),
+  SOCIAL_METRICS_ENABLED: bool('SOCIAL_METRICS_ENABLED', true),
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
@@ -416,6 +432,11 @@ export const env: Env = {
   SLACK_CLIENT_SECRET: optional('SLACK_CLIENT_SECRET', ''),
   TWITCH_CLIENT_ID: optional('TWITCH_CLIENT_ID', ''),
   TWITCH_CLIENT_SECRET: optional('TWITCH_CLIENT_SECRET', ''),
+  SOCIAL_QUEUE_PREFIX: optional('SOCIAL_QUEUE_PREFIX', 'bull'),
+  ENGAGE_KEEP_DAYS: num('ENGAGE_KEEP_DAYS', 30),
+  ENGAGE_YT_SHARE: num('ENGAGE_YT_SHARE', 0.2),
+  ENGAGE_RESERVE_UPLOADS: num('ENGAGE_RESERVE_UPLOADS', 2),
+  ENGAGE_POLL_MIN: num('ENGAGE_POLL_MIN', 15),
   ALERT_YOUTUBE_DAILY_UNITS: num('ALERT_YOUTUBE_DAILY_UNITS', 3000),
   ALERT_YOUTUBE_POLL_MS: num('ALERT_YOUTUBE_POLL_MS', 30_000),
 

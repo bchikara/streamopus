@@ -11,7 +11,8 @@ import { PLATFORM_NAME, type ConnectPurpose, type SocialPlatform } from './types
 export interface PlatformCreds { clientId: string; clientSecret: string; audited: boolean }
 
 export interface SocialConfig {
-  youtube: PlatformCreds & { dailyQuota: number; uploadUnits: number };
+  /** metricsReserve: units kept for uploads; results fetching never spends into them. */
+  youtube: PlatformCreds & { dailyQuota: number; uploadUnits: number; metricsReserve: number };
   tiktok: PlatformCreds;
   /** Instagram and Facebook use the same Meta app (META_APP_ID/SECRET); `audited` is App Review. */
   instagram: PlatformCreds;
@@ -33,7 +34,7 @@ export function socialConfig(): SocialConfig {
   return {
     youtube: {
       clientId: env.YOUTUBE_CLIENT_ID, clientSecret: env.YOUTUBE_CLIENT_SECRET, audited: env.YOUTUBE_AUDITED,
-      dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS,
+      dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS, metricsReserve: env.YOUTUBE_METRICS_RESERVE,
     },
     tiktok: { clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, audited: env.TIKTOK_AUDITED },
     instagram: meta,

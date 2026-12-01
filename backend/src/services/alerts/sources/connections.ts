@@ -7,18 +7,17 @@ import { logger } from '../../../utils/logger';
 import { seal } from '../../../utils/secretBox';
 import { isSetUp, socialConfig } from '../../social/config';
 import { openToken } from '../../social/tokens';
-import type { Http } from '../../social/types';
 import { SourceAuthError, type SourceStatus } from './common';
 import { isKofiToken, newHookId } from './kofi';
 import { channelOfJwt } from './streamelements';
-import { revokeTwitch } from './twitchAuth';
-import { AlertSourceError, fetchHttp, twitchCreds, twitchSetUp } from './twitchConnect';
+import { AlertSourceError, twitchSetUp } from './twitchConnect';
 
 /**
  * A host's alert sources (Settings > Alert sources): what each platform
  * shows, pasting a token (Streamlabs, StreamElements, Ko-fi), choosing the
- * connected YouTube channel, the on/off switch, disconnecting (Twitch
- * tokens revoked first), and removal with the account. Tokens never leave
+ * connected YouTube channel, Twitch through the shared Connected accounts
+ * token (twitchConnect.ts), the on/off switch, disconnecting, and removal
+ * with the account (Twitch's token is revoked with the Connected account). Tokens never leave
  * the server; the view says only name, state and, for Ko-fi, the webhook
  * address to paste into Ko-fi.
  */
@@ -123,29 +122,27 @@ export async function setEnabled(userId: string, platform: AlertSourcePlatform, 
   return r.matchedCount > 0;
 }
 
-/** Twitch: tokens revoked at Twitch first (best effort). Then the row goes. */
-async function removeRow(row: IAlertSourceConnection, http: Http): Promise<void> {
-  if (row.platform === 'twitch' && twitchSetUp()) {
-    const sealed = row.refreshSealed ?? row.accessSealed;
-    let plain = '';
-    try { plain = sealed ? openToken(sealed) : ''; } catch { plain = ''; }
-    if (plain && !(await revokeTwitch(http, twitchCreds(), plain))) logger.warn('Twitch did not confirm the revoke', { connectionId: String(row._id) });
-  }
+/**
+ * The row goes. Twitch's token is the shared Connected accounts one (going
+ * live may use it too), so it is not revoked here: disconnecting the Twitch
+ * account in Settings > Connected accounts revokes it (and removes this row).
+ */
+async function removeRow(row: IAlertSourceConnection): Promise<void> {
   await AlertSourceConnection.deleteOne({ _id: row._id });
 }
 
-export async function disconnectSource(userId: string, platform: AlertSourcePlatform, http: Http = fetchHttp): Promise<boolean> {
-  const row = await AlertSourceConnection.findOne({ userId: oid(userId), platform }).select('+accessSealed +refreshSealed');
+export async function disconnectSource(userId: string, platform: AlertSourcePlatform): Promise<boolean> {
+  const row = await AlertSourceConnection.findOne({ userId: oid(userId), platform });
   if (!row) return false;
-  await removeRow(row, http);
+  await removeRow(row);
   return true;
 }
 
-/** Account deletion: every alert source of this person, Twitch revoked first. */
-export async function removeAllSourcesOf(userId: string, http: Http = fetchHttp): Promise<number> {
+/** Account deletion: every alert source of this person (their Twitch account is revoked by the social account removal). */
+export async function removeAllSourcesOf(userId: string): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(userId)) return 0;
-  const rows = await AlertSourceConnection.find({ userId: oid(userId) }).select('+accessSealed +refreshSealed');
-  for (const row of rows) await removeRow(row, http).catch((e: Error) => logger.warn('Alert source removal failed', { error: e.message }));
+  const rows = await AlertSourceConnection.find({ userId: oid(userId) });
+  for (const row of rows) await removeRow(row).catch((e: Error) => logger.warn('Alert source removal failed', { error: e.message }));
   return rows.length;
 }
 

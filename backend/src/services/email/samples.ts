@@ -45,6 +45,7 @@ const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string
   approval_request: (s) => ({ title: `${s.who} asked you to approve ${s.title}`, body: s.note, quoted: true }),
   approval_decision: (s) => ({ title: `${s.who} approved ${s.title}`, body: s.note, quoted: true }),
   upload_unfinished: (s) => ({ title: `${s.who}'s recording of ${s.title} is still uploading`, body: 'It stopped 20 minutes ago. It picks up again when they reopen Cue.' }),
+  engage_flagged: (s) => ({ title: `A comment on ${s.title} needs a look`, body: 'Cue flagged it as abusive and kept it out of the reply queue.' }),
 };
 
 type Render = (s: SampleText) => RenderedEmail;

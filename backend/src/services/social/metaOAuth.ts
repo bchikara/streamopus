@@ -1,6 +1,6 @@
 import type { PlatformCreds } from './config';
 import { GRAPH, GRAPH_VERSION, graph } from './metaGraph';
-import { asNumber, asRecord, asString, SocialError, type Http, type MetaPlatform, type TokenSet } from './types';
+import { asNumber, asRecord, asString, SocialError, type ConnectPurpose, type Http, type MetaPlatform, type TokenSet } from './types';
 
 /**
  * Connecting Instagram professional accounts and Facebook Pages with
@@ -29,13 +29,23 @@ export const META_SCOPES: Record<MetaPlatform, string[]> = {
   instagram: ['instagram_basic', 'instagram_content_publish', 'pages_show_list', 'pages_read_engagement', 'business_management'],
 };
 
+/** Reading, answering and hiding comments (services/engage/metaComments.ts), asked for only when the connect is for 'engage'. */
+export const META_ENGAGE_SCOPES: Record<MetaPlatform, string[]> = {
+  instagram: ['instagram_manage_comments'],
+  facebook: ['pages_read_user_content', 'pages_manage_engagement'],
+};
+
+/** What a Meta connect asks for: publishing, plus the comment permissions when it is for answering comments. */
+export const metaScopes = (platform: MetaPlatform, purposes: readonly ConnectPurpose[] = []): string[] => (purposes.includes('engage') ? [...META_SCOPES[platform], ...META_ENGAGE_SCOPES[platform]] : META_SCOPES[platform]);
+
 /** A Page token taken from a long-lived user token has no end date; stored with a far one so it is never refreshed early. */
 export const PAGE_TOKEN_TTL_MS = 10 * 365 * 86_400_000;
 
-export function metaAuthUrl(platform: MetaPlatform, x: { creds: PlatformCreds; redirectUri: string; state: string; configId?: string }): string {
+export function metaAuthUrl(platform: MetaPlatform, x: { creds: PlatformCreds; redirectUri: string; state: string; configId?: string; scopes?: string[] }): string {
   const q = new URLSearchParams({ client_id: x.creds.clientId, redirect_uri: x.redirectUri, state: x.state, response_type: 'code' });
   // OWNER-CONFIRM: with Login for Business the configuration (made in the app dashboard) replaces scope.
-  if (x.configId) q.set('config_id', x.configId); else q.set('scope', META_SCOPES[platform].join(','));
+  // OWNER-CONFIRM: with a configuration, answering comments needs instagram_manage_comments / pages_read_user_content + pages_manage_engagement in it.
+  if (x.configId) q.set('config_id', x.configId); else q.set('scope', (x.scopes?.length ? x.scopes : META_SCOPES[platform]).join(','));
   return `${META_DIALOG}?${q.toString()}`;
 }
 
@@ -110,8 +120,8 @@ export async function metaDestinations(http: Http, userToken: string, platform: 
 }
 
 /** Tokens to store for one destination: the Page token, and the long-lived user token for re-deriving it. */
-export function destinationTokens(d: MetaDestination, user: { token: string }, platform: MetaPlatform, now = Date.now()): TokenSet {
-  return { accessToken: d.pageToken, refreshToken: user.token, expiresAt: new Date(now + PAGE_TOKEN_TTL_MS), scopes: META_SCOPES[platform] };
+export function destinationTokens(d: MetaDestination, user: { token: string }, platform: MetaPlatform, now = Date.now(), purposes: readonly ConnectPurpose[] = []): TokenSet {
+  return { accessToken: d.pageToken, refreshToken: user.token, expiresAt: new Date(now + PAGE_TOKEN_TTL_MS), scopes: metaScopes(platform, purposes) };
 }
 
 /**

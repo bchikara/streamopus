@@ -5,6 +5,7 @@ import { env } from './config/env';
 import { startInviteReminders } from './services/inviteReminders';
 import { startUploadWatch } from './services/uploadNotice';
 import { startRetentionSweeps } from './services/retention';
+import { startEngager } from './services/engage/engine';
 import { startStreamUsage } from './services/usage';
 import { pushLiveState } from './services/liveStreams';
 import { livenessReport, readinessReport } from './services/healthChecks';
@@ -87,6 +88,7 @@ import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
 import socialRoutes from './routes/socialRoutes';
 import connectorRoutes from './routes/connectorRoutes';
+import engageRoutes from './routes/engageRoutes';
 import alertSourceRoutes from './routes/alertSourceRoutes';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
@@ -114,6 +116,8 @@ import './queues/audioEnhanceQueue';
 import './queues/backupQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
 import { recoverMeetingReminders } from './queues/meetingReminderQueue';
+import { recoverPublisher } from './queues/publisherQueue';
+import { startMetricsSweep } from './queues/socialMetricsQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 
@@ -270,6 +274,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/social', socialRoutes);
   app.use('/api/stream-chat', streamChatRoutes);
   app.use('/api/connectors', connectorRoutes);
+  app.use('/api/engage', engageRoutes);
   app.use('/api/alert-sources', alertSourceRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
@@ -295,17 +300,21 @@ startServer()
     await migrateWatchTokens();
     await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
     await recoverMeetingReminders().catch((e: Error) => logger.error('Meeting reminder recovery failed', { error: e.message }));
+    await recoverPublisher().catch((e: Error) => logger.error('Publisher recovery failed', { error: e.message }));
     startInviteReminders();
     // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
     startUploadWatch();
     // Deletes what the retention schedule promises (docs/legal/DATA_RETENTION.md): unused name-only guests.
     startRetentionSweeps();
+    startEngager();
     // A stream that fails or drops between polls reaches every studio's live chip and Go live panel.
     startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
     startExportRecovery();
     // Stream alert sources stop within a minute of a stream that ended without End (services/alerts/sources/wiring.ts).
     startAlertSourceSweep();
     void startDailyBackup().catch((e: Error) => logger.error('Backup schedule failed', e));
+    // Results of published posts, read on a schedule by their age (services/social/metrics).
+    void startMetricsSweep().catch((e: Error) => logger.error('Post results schedule failed', e));
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {

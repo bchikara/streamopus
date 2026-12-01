@@ -1,13 +1,13 @@
 import type { Request, Response } from 'express';
-import { env } from '../config/env';
 import { isAlertSourcePlatform, type AlertSourcePlatform } from '../models/AlertSourceConnection';
 import { logger } from '../utils/logger';
-import { socialConfig } from '../services/social/config';
+import { isSocialError } from '../services/social/types';
 import {
   disconnectSource, kofiHook, linkYouTube, listSources, saveToken, setEnabled,
 } from '../services/alerts/sources/connections';
 import { isHookId, kofiTokenMatches, mapKofi, parseKofiBody } from '../services/alerts/sources/kofi';
-import { AlertSourceError, finishTwitchConnect, startTwitchConnect } from '../services/alerts/sources/twitchConnect';
+import { AlertSourceError, startTwitchConnect } from '../services/alerts/sources/twitchConnect';
+import { setBindCookie } from './socialController';
 import { alertSourceRunner } from '../services/alerts/sources/wiring';
 
 /**
@@ -18,12 +18,12 @@ import { alertSourceRunner } from '../services/alerts/sources/wiring';
  */
 
 const userIdOf = (req: Request): string => String(req.user?.userId);
-const BIND_COOKIE = 'cue_alert_bind';
-const BIND_PATH = '/api/alert-sources/oauth';
 const requestBase = (req: Request): string => `${req.protocol}://${req.get('host') ?? ''}`;
 
 function fail(res: Response, error: unknown, what: string): void {
   if (error instanceof AlertSourceError) { res.status(error.status).json({ success: false, code: error.code || undefined, message: error.message }); return; }
+  // The shared Twitch connect: a viewer may not connect (403), and similar plain refusals.
+  if (isSocialError(error) && error.status >= 400 && error.status < 500) { res.status(error.status).json({ success: false, message: error.message }); return; }
   logger.error(`${what} failed`, error as Error);
   res.status(500).json({ success: false, message: `Could not ${what}. Try again.` });
 }
@@ -47,29 +47,13 @@ export const getSources = async (req: Request, res: Response): Promise<void> => 
   try { await sendList(req, res); } catch (error) { fail(res, error, 'load alert sources'); }
 };
 
-/** POST /api/alert-sources/twitch/connect -> {url}; the browser goes there. */
+/** POST /api/alert-sources/twitch/connect -> {url}; the browser goes there. The shared Twitch connect (purpose 'alerts'), returning through /api/social/oauth/twitch/callback to Settings > Alert sources. */
 export const connectTwitch = async (req: Request, res: Response): Promise<void> => {
   try {
     const { url, bind } = await startTwitchConnect(userIdOf(req), requestBase(req));
-    res.cookie(BIND_COOKIE, bind, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'lax' : 'none', maxAge: 10 * 60_000, path: BIND_PATH });
+    setBindCookie(res, bind);
     res.json({ success: true, url });
   } catch (error) { fail(res, error, 'start connecting Twitch'); }
-};
-
-/** GET /api/alert-sources/oauth/twitch/callback (no sign-in: state and cookie say who it is). */
-export const twitchCallback = async (req: Request, res: Response): Promise<void> => {
-  const back = `${socialConfig().frontendUrl}/dashboard/settings?s=alerts`;
-  const q = { code: typeof req.query.code === 'string' ? req.query.code : undefined, state: typeof req.query.state === 'string' ? req.query.state : undefined, error: typeof req.query.error === 'string' ? req.query.error : undefined };
-  const bind = (req.cookies as Record<string, string> | undefined)?.[BIND_COOKIE];
-  res.clearCookie(BIND_COOKIE, { path: BIND_PATH });
-  try {
-    const r = await finishTwitchConnect(q, bind);
-    if (r.ok) refresh(r.userId);
-    res.redirect(302, r.ok ? `${back}&connected=twitch&name=${encodeURIComponent(r.name)}` : `${back}&platform=twitch&error=${encodeURIComponent(r.message)}`);
-  } catch (error) {
-    logger.error('Twitch alert OAuth return failed', error as Error);
-    res.redirect(302, `${back}&platform=twitch&error=${encodeURIComponent('Twitch was not connected. Try again.')}`);
-  }
 };
 
 /** PUT /api/alert-sources/:platform/token {token} (Streamlabs, StreamElements, Ko-fi). */

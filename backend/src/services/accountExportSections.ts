@@ -4,6 +4,11 @@ import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { MeetingPolicyAudit } from '../models/MeetingPolicyAudit';
 import { SocialPost } from '../models/SocialPost';
 import { LiveBroadcast } from '../models/LiveBroadcast';
+import { PostingSchedule } from '../models/PostingSchedule';
+import { PublisherDraft } from '../models/PublisherDraft';
+import { PublisherLog } from '../models/PublisherLog';
+import { PublisherSettings } from '../models/PublisherSettings';
+import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
 import { AlertSourceConnection } from '../models/AlertSourceConnection';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
@@ -218,6 +223,15 @@ const MORE: ExportSection[] = [
   { name: 'connectedAccounts', rows: (c) => cursor(SocialAccount.find({ userId: c.uid }).select('platform externalId name handle scopes status connectedAt workspaceId metaPageId organizations')) },
   { name: 'socialPosts', rows: (c) => cursor(SocialPost.find({ userId: c.uid })) },
   { name: 'liveBroadcasts', rows: (c) => cursor(LiveBroadcast.find({ userId: c.uid })) },
+  // Queue posting times they last set (times and time zone only).
+  { name: 'postingSchedules', rows: (c) => cursor(PostingSchedule.find({ userId: c.uid })) },
+  // Publisher drafts written for their clips, its decision log about them or by them, and settings they changed or autopilot they turned on.
+  { name: 'publisherDrafts', rows: (c) => cursor(PublisherDraft.find({ userId: c.uid })) },
+  { name: 'publisherLog', rows: (c) => cursor(PublisherLog.find({ userId: c.uid })) },
+  { name: 'publisherSettings', rows: (c) => cursor(PublisherSettings.find({ $or: [{ userId: c.uid }, { 'accounts.setBy': c.uid }] })) },
+  // Results read from the platforms for those posts: daily readings, and clip score vs results.
+  { name: 'postResults', rows: (c) => cursor(PostMetricSnapshot.find({ userId: c.uid }).sort({ postId: 1, day: 1 })) },
+  { name: 'clipResults', rows: (c) => cursor(ClipOutcome.find({ userId: c.uid })) },
   // Stream alert sources without their tokens or webhook id.
   { name: 'alertSources', rows: (c) => cursor(AlertSourceConnection.find({ userId: c.uid }).select('platform name enabled status connectedAt')) },
 ];

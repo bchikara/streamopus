@@ -20,7 +20,8 @@ import { isHookId, isKofiToken, kofiTokenMatches, mapKofi, newHookId, parseKofiB
 import { budgetAllows, nextPollMs } from '../sources/youtubeBudget';
 import { backoffMs } from '../sources/common';
 import { AlertSourceRunner, type RunnableSource } from '../sources/runner';
-import { twitchAuthUrl, TWITCH_SCOPES } from '../sources/twitchAuth';
+import { TWITCH_SCOPES } from '../sources/twitchAuth';
+import { authUrl, grants, scopesFor } from '../../social/oauth';
 import type { AlertSourceAdapter, AlertSourceContext, PlatformSource, RawAlert } from '../sources';
 
 let failed = 0;
@@ -47,9 +48,21 @@ t('twitch unknown type ignored', mapTwitchEvent('channel.update', {}) === null);
 const subs = twitchSubscriptions('123');
 t('twitch: six subscriptions, follow v2 with moderator', subs.length === 6 && subs[0].version === '2' && subs[0].condition.moderator_user_id === '123');
 t('twitch: raid is "to" the broadcaster', subs.find((s) => s.type === 'channel.raid')?.condition.to_broadcaster_user_id === '123');
-const authUrl = new URL(twitchAuthUrl({ clientId: 'cid', clientSecret: 's' }, 'https://api.test/cb', 'st'));
-t('twitch auth url: least scopes, state, forced consent', authUrl.searchParams.get('scope') === TWITCH_SCOPES.join(' ') && authUrl.searchParams.get('state') === 'st' && authUrl.searchParams.get('force_verify') === 'true');
-t('twitch auth url carries no secret', !authUrl.toString().includes('clientSecret') && !authUrl.searchParams.has('client_secret'));
+// Twitch alerts are a purpose of the shared Twitch connect (one app, one redirect: /api/social/oauth/twitch/callback).
+const LIVE = ['channel:read:stream_key', 'channel:manage:broadcast'];
+const twCreds = { clientId: 'cid', clientSecret: 's', audited: true };
+const alertsUrl = new URL(authUrl('twitch', { creds: twCreds, redirectUri: 'https://api.test/api/social/oauth/twitch/callback', state: 'st', scopes: scopesFor('twitch', ['alerts']) }));
+t('twitch alerts connect: least scopes, state, forced consent', alertsUrl.searchParams.get('scope') === TWITCH_SCOPES.join(' ') && alertsUrl.searchParams.get('state') === 'st' && alertsUrl.searchParams.get('force_verify') === 'true');
+t('twitch alerts connect: the shared social callback', alertsUrl.searchParams.get('redirect_uri') === 'https://api.test/api/social/oauth/twitch/callback');
+t('twitch auth url carries no secret', !alertsUrl.toString().includes('clientSecret') && !alertsUrl.searchParams.has('client_secret'));
+// One Twitch connect serves live and alerts, each with its own consent.
+t('twitch: going live alone does not ask for alert scopes', !scopesFor('twitch', ['live']).some((s) => TWITCH_SCOPES.includes(s)));
+t('twitch: alerts alone do not ask for the stream key', !scopesFor('twitch', ['alerts']).some((s) => LIVE.includes(s)));
+const both = scopesFor('twitch', ['live', 'alerts']);
+t('twitch: one connect can ask for live and alerts together', [...LIVE, ...TWITCH_SCOPES].every((s) => both.includes(s)));
+t('twitch: a live-only token does not grant alerts', grants('twitch', LIVE, 'live') && !grants('twitch', LIVE, 'alerts'));
+t('twitch: an alerts-only token does not grant live', grants('twitch', TWITCH_SCOPES, 'alerts') && !grants('twitch', TWITCH_SCOPES, 'live'));
+t('twitch: one token with both grants both', grants('twitch', both, 'live') && grants('twitch', both, 'alerts'));
 
 // Streamlabs
 const sl = mapStreamlabsEvent({ type: 'donation', message: [{ name: 'Gus', amount: '12.5', currency: 'EUR', message: 'gg', _id: 'd1' }] });

@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (45 kinds)
+## Inventory (46 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -59,6 +59,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_approval_request` | asked to approve | `services/approvals/notify.ts` | on |
 | `notify_approval_decision` | approved / changes requested | same | on |
 | `notify_upload_unfinished` | someone's take upload stalled, has gaps or failed | `services/uploadNotice.ts` | off |
+| `notify_engage_flagged` | a comment on a published post was flagged as abusive (to owners/admins) | `services/engage/flag.ts` | off |
 
 ### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)
 

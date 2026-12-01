@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { BTN_DANGER_SM, BTN_SECONDARY } from '../ui';
+import { BTN_DANGER_SM, BTN_SECONDARY, FOCUS } from '../ui';
 import { Group } from '../settings/parts';
 import { LinesSkeleton } from '../states/Skeleton';
 import { disconnect, isSocialPlatform, PLATFORM_NAME, SOCIAL_PLATFORMS, startConnect, type Account, type ConnectPurpose, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
@@ -56,6 +56,12 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const noLive = a.platform === 'youtube' && a.status === 'connected' && a.can && !a.can.live;
+  // The Engager asks for the comment permissions (YouTube force-ssl, Instagram/Facebook comment permissions) only when the person wants it.
+  const canComment = (a.platform === 'youtube' || a.platform === 'instagram' || a.platform === 'facebook') && a.status === 'connected';
+  const allowComments = async () => {
+    const r = await startConnect(a.platform, ['publish', 'engage'], false);
+    if (!r.ok) setProblem(r.message);
+  };
   const remove = async () => {
     setBusy(true);
     const r = await disconnect(a.id);
@@ -73,6 +79,9 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
           <span className="block truncate font-medium">{a.name}{a.handle ? <span className="ml-1.5 font-normal text-[#6B6F76]">{a.handle}</span> : null}</span>
           <span className="block text-[14px] text-[#6B6F76]">{a.status === 'reconnect' ? a.lastError || 'Cue lost access. Reconnect it.' : a.mine ? 'Connected by you' : `Connected by ${a.connectedBy}`}</span>
           {noLive && <span className="block text-[14px] text-[#6B6F76]">Uploads only. Going live by signing in needs one more permission.</span>}
+          {canComment && a.can && (a.can.engage
+            ? <span className="block text-[14px] text-[#6B6F76]">Comments can be answered in Library &gt; Comments.</span>
+            : <button type="button" onClick={() => { void allowComments(); }} className={`mt-0.5 block text-left text-[14px] font-medium underline ${FOCUS}`}>Answer comments from Cue: allow it</button>)}
           {problem && <span className="block text-[14px] text-[#C42A14]">{problem}</span>}
         </span>
       </span>
@@ -150,7 +159,7 @@ export function ConnectedAccounts() {
       {SOCIAL_PLATFORMS.map((p) => (
         <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} onChange={() => { void reload(); }} />
       ))}
-      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them and go live on them. Disconnecting tells the platform to forget Cue&apos;s access.</p>
+      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them and go live on them. Disconnecting tells the platform to forget Cue&apos;s access and deletes the comments Cue pulled from it.</p>
     </div>
   );
 }

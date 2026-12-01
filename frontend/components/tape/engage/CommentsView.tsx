@@ -1,0 +1,120 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { Settings2 } from 'lucide-react';
+import { BTN_SECONDARY, FOCUS, FOCUS_INSET, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { RowsSkeleton } from '../states/Skeleton';
+import { rovingKeyDown } from '@/lib/a11y/roving';
+import type { InboxComment } from '@/lib/engage/engageApi';
+import { CATEGORY_LABEL, FILTER_EMPTY, FILTER_LABEL, FILTERS, nextIndex, shortAgo, type InboxFilter } from '@/lib/engage/inbox';
+import { useComments, useEngageStatus } from '@/lib/engage/useInbox';
+import { CommentPane } from './CommentPane';
+import { EngagerPanel } from './EngagerPanel';
+
+/**
+ * Library > Comments: the Engager's inbox. Patterns:
+ * - Sprout Social's Smart Inbox: one stream across networks, every comment
+ *   tagged with its platform and the post it is on; answering moves it out.
+ * - YouTube Studio comments: likely spam is held in its own group instead of
+ *   being deleted; an "unanswered questions" view.
+ * - Superhuman triage: list and reading pane side by side, j/k to move, the
+ *   next comment is selected as soon as one is answered (inbox zero).
+ * - Hootsuite: abuse is escalated to teammates rather than answered.
+ * Rejected: a modal per comment, sending by default, red for spam (red is kept
+ * for abuse and real failures).
+ */
+
+function Row({ c, selected, onPick }: { c: InboxComment; selected: boolean; onPick: () => void }) {
+  return (
+    <li>
+      <button type="button" onClick={onPick} aria-current={selected ? 'true' : undefined} data-testid="comment-row"
+        className={`block w-full px-4 py-3 text-left ${selected ? 'bg-[#F6F7F8] shadow-[inset_3px_0_0_0_#000]' : 'hover:bg-[#FAFAFB]'} ${FOCUS_INSET}`}>
+        <span className="flex items-center justify-between gap-2 text-[14px]">
+          <span className="truncate font-medium">{c.author}</span>
+          <span className="shrink-0 text-[#6B6F76]">{shortAgo(c.writtenAt)}</span>
+        </span>
+        <span className="mt-0.5 line-clamp-2 block text-[15px]">{c.text}</span>
+        <span className="mt-1 block truncate text-[13px] text-[#6B6F76]">{c.platform === 'youtube' ? 'YouTube' : c.platform} · {CATEGORY_LABEL[c.category]}{c.post ? ` · ${c.post.title}` : ''}</span>
+      </button>
+    </li>
+  );
+}
+
+function Setup({ message, children }: { message: string; children?: React.ReactNode }) {
+  return <div data-testid="comments-setup" className="mt-10 max-w-[620px] space-y-3 rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]"><p>{message}</p>{children}</div>;
+}
+
+export function CommentsView() {
+  const params = useSearchParams();
+  const [filter, setFilter] = useState<InboxFilter>('todo');
+  const [selectedId, setSelectedId] = useState<string | null>(params.get('c'));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const engage = useEngageStatus();
+  const { comments, setComments, counts, error, reload } = useComments(filter);
+  const list = useMemo(() => comments ?? [], [comments]);
+  const index = Math.max(0, list.findIndex((c) => c.id === selectedId));
+  const current = list[index] ?? null;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.isContentEditable) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'j' && list[index + 1]) { e.preventDefault(); setSelectedId(list[index + 1].id); }
+      if (e.key === 'k' && index > 0) { e.preventDefault(); setSelectedId(list[index - 1].id); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [list, index]);
+
+  const leave = (next: InboxComment) => {
+    const at = list.findIndex((c) => c.id === next.id);
+    const rest = list.filter((c) => c.id !== next.id);
+    const n = nextIndex(at, list.length);
+    setComments(rest);
+    setSelectedId(n >= 0 ? rest[n].id : null);
+    void reload();
+  };
+  const change = (next: InboxComment) => setComments(list.map((c) => (c.id === next.id ? next : c)));
+
+  if (engage.error?.message && !engage.status) return <Setup message={engage.error.message} />;
+  if (!engage.status) return <div className="mt-10"><RowsSkeleton label="Loading comments" rows={4} /></div>;
+  const yt = engage.status.platforms.find((p) => p.platform === 'youtube');
+  const ytAccounts = engage.status.accounts.filter((a) => a.platform === 'youtube');
+  if (!yt?.available) return <Setup message={`${yt?.message ?? 'YouTube is not set up on this server yet.'} Comments from your published posts will collect here once it is.`} />;
+  if (!ytAccounts.length) {
+    return <Setup message="Connect a YouTube channel to answer comments on the videos you publish from Cue.">
+      <Link href="/dashboard/settings?s=connected" className={`${BTN_SECONDARY} w-fit`}>Settings &gt; Connected accounts</Link>
+    </Setup>;
+  }
+  const needsPermission = !ytAccounts.some((a) => a.canEngage);
+
+  return (
+    <div className="mt-8 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="radiogroup" aria-label="Comments to show" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} className={`max-w-full overflow-x-auto ${SEGMENTED}`}>
+          {FILTERS.map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => { setFilter(f); setSelectedId(null); }} className={`shrink-0 ${SEGMENT}`}>
+              {FILTER_LABEL[f]}{counts && counts[f] > 0 && f !== 'done' ? <span className="ml-1.5 tabular-nums opacity-70">{counts[f]}</span> : null}
+            </button>
+          ))}
+        </div>
+        <button type="button" aria-expanded={settingsOpen || needsPermission} onClick={() => setSettingsOpen((v) => !v)} className={BTN_SECONDARY}><Settings2 size={15} aria-hidden />Autopilot and accounts</button>
+      </div>
+      {(settingsOpen || needsPermission) && <EngagerPanel status={engage.status} onAccounts={(accounts) => engage.setStatus({ ...engage.status!, accounts })} />}
+      {error && !comments ? <p role="alert" className="text-[15px] text-[#C42A14]">{error} <button type="button" onClick={() => { void reload(); }} className={`underline ${FOCUS}`}>Try again</button></p>
+        : !comments ? <RowsSkeleton label="Loading comments" rows={5} />
+          : list.length === 0 ? <p data-testid="comments-empty" className="rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">{needsPermission ? 'Allow Cue to read comments above, and comments on the videos you publish from Cue will collect here.' : FILTER_EMPTY[filter]}</p>
+            : (
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+                <ul aria-label={FILTER_LABEL[filter]} className={`self-start overflow-hidden ${LIST_CARD}`}>
+                  {list.map((c) => <Row key={c.id} c={c} selected={current?.id === c.id} onPick={() => setSelectedId(c.id)} />)}
+                </ul>
+                {current && <div className="lg:sticky lg:top-24 lg:self-start"><CommentPane c={current} onChange={change} onLeave={leave} /></div>}
+              </div>
+            )}
+      <p className="text-[13px] text-[#6B6F76]">Comments on the videos you publish from Cue, checked every 15 minutes. Press j and k to move. Commenters&apos; names and words are kept 30 days, and deleted when the account is disconnected.</p>
+    </div>
+  );
+}

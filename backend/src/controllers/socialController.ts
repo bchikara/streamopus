@@ -1,11 +1,15 @@
 import type { Request, Response } from 'express';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
+import { alertSourceRunner } from '../services/alerts/sources/wiring';
 import { isSetUp, platformStatus, socialConfig } from '../services/social/config';
 import {
   accountForPublish, connectPurposes, disconnectAccount, fetchHttp, finishConnect, listAccounts, NotSetUpError, startConnect, tokenDepsFor,
 } from '../services/social/accounts';
-import { createPosts, listPosts, postFor, postView, PostError, removePost, reschedulePost, retryPost } from '../services/social/posts';
+import { createPosts, editPost, listPosts, postFor, postView, PostError, removePost, retryPost } from '../services/social/posts';
+import { getSchedule, saveSchedule, ScheduleError } from '../services/social/postingSchedule';
+import { listSources } from '../services/social/sourceList';
+import { platforms as platformRegistry } from '../services/social/platformRegistry';
 import { draftFor, isShort, resolveSource } from '../services/social/sources';
 import { youtubeQuota } from '../services/social/quotaStore';
 import { YT_CATEGORIES } from '../services/social/postRules';
@@ -13,7 +17,6 @@ import { META_LIMITS } from '../services/social/metaRules';
 import { FB_REELS_PER_DAY, IG_POSTS_PER_DAY } from '../services/social/metaQuota';
 import { creatorInfo } from '../services/social/tiktokApi';
 import { withToken } from '../services/social/tokens';
-import { lxDraft } from '../services/social/lxPosts';
 import { isSocialError, isSocialPlatform, type SocialPlatform } from '../services/social/types';
 
 /**
@@ -23,11 +26,17 @@ import { isSocialError, isSocialPlatform, type SocialPlatform } from '../service
  */
 
 const userIdOf = (req: Request): string => String(req.user?.userId);
-const BIND_COOKIE = 'cue_social_bind';
-const BIND_PATH = '/api/social/oauth';
+/** The browser-binding cookie of every connect (Connected accounts, and Twitch for Alert sources). */
+export const BIND_COOKIE = 'cue_social_bind';
+export const BIND_PATH = '/api/social/oauth';
+export const setBindCookie = (res: Response, bind: string): void => {
+  // Lax: the cookie must come back on the platform's top-level redirect to the API.
+  res.cookie(BIND_COOKIE, bind, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'lax' : 'none', maxAge: 10 * 60_000, path: BIND_PATH });
+};
 
 function fail(res: Response, error: unknown, what: string): void {
   if (error instanceof NotSetUpError) { res.status(503).json({ success: false, code: 'not-set-up', message: error.message }); return; }
+  if (error instanceof ScheduleError) { res.status(error.status).json({ success: false, message: error.message }); return; }
   if (error instanceof PostError) { res.status(error.status).json({ success: false, code: error.code || undefined, message: error.message }); return; }
   if (isSocialError(error)) { res.status(error.status === 403 ? 403 : 502).json({ success: false, message: error.message }); return; }
   logger.error(`${what} failed`, error as Error);
@@ -59,6 +68,8 @@ export const getPlatforms = async (_req: Request, res: Response): Promise<void> 
       },
       categories: YT_CATEGORIES,
       metaLimits: META_LIMITS,
+      // Every platform with its state here (ready / not-set-up / not-available) and the limits the composer checks live.
+      available: platformRegistry.info(cfg),
     });
   } catch (error) { fail(res, error, 'load publishing'); }
 };
@@ -74,10 +85,11 @@ export const connectAccount = async (req: Request, res: Response): Promise<void>
   const platform = platformParam(req, res);
   if (!platform) return;
   try {
-    const purposes = connectPurposes(platform, (req.body as { purpose?: unknown } | undefined)?.purpose);
+    // `purpose` (one or a list; sign in to go live) or `purposes` (the Engager's allow-comments link).
+    const body = (req.body ?? {}) as { purpose?: unknown; purposes?: unknown };
+    const purposes = connectPurposes(platform, body.purposes ?? body.purpose);
     const { url, bind } = await startConnect(userIdOf(req), platform, `${req.protocol}://${req.get('host') ?? ''}`, socialConfig(), purposes);
-    // Lax: the cookie must come back on the platform's top-level redirect to the API.
-    res.cookie(BIND_COOKIE, bind, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'lax' : 'none', maxAge: 10 * 60_000, path: BIND_PATH });
+    setBindCookie(res, bind);
     res.json({ success: true, url });
   } catch (error) { fail(res, error, 'start connecting'); }
 };
@@ -86,12 +98,18 @@ export const connectAccount = async (req: Request, res: Response): Promise<void>
 export const oauthCallback = async (req: Request, res: Response): Promise<void> => {
   const platform = platformParam(req, res);
   if (!platform) return;
-  const back = `${socialConfig().frontendUrl}/dashboard/settings?s=connected`;
+  const settings = `${socialConfig().frontendUrl}/dashboard/settings`;
+  let back = `${settings}?s=connected`;
   const q = { code: typeof req.query.code === 'string' ? req.query.code : undefined, state: typeof req.query.state === 'string' ? req.query.state : undefined, error: typeof req.query.error === 'string' ? req.query.error : undefined };
   const bind = (req.cookies as Record<string, string> | undefined)?.[BIND_COOKIE];
   res.clearCookie(BIND_COOKIE, { path: BIND_PATH });
   try {
     const r = await finishConnect(platform, q, bind);
+    // A Twitch connect for alerts started in Settings > Alert sources: back there, and a live stream starts listening at once.
+    if (r.ok && r.purposes?.includes('alerts')) {
+      back = `${settings}?s=alerts`;
+      if (r.userId) void alertSourceRunner().refreshHost(r.userId).catch(() => undefined);
+    }
     res.redirect(302, r.ok ? `${back}&connected=${platform}&name=${encodeURIComponent(r.name)}` : `${back}&platform=${platform}&error=${encodeURIComponent(r.message)}`);
   } catch (error) {
     logger.error('Social OAuth return failed', error as Error);
@@ -123,7 +141,7 @@ export const getCompose = async (req: Request, res: Response): Promise<void> => 
     const found = await resolveSource(userIdOf(req), { kind: req.query.kind, id: req.query.id, aspect: req.query.aspect });
     if (!found.ok) { res.status(found.status).json({ success: false, message: found.message }); return; }
     const s = found.src;
-    const draft = { ...(await draftFor(s)), ...(await lxDraft(s)) };
+    const draft = await draftFor(s);
     res.json({
       success: true,
       source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s) },
@@ -150,10 +168,32 @@ export const getPost = async (req: Request, res: Response): Promise<void> => {
   } catch (error) { fail(res, error, 'load the post'); }
 };
 
+/** PATCH /api/social/posts/:id {fields?, when?, scheduledAt?}: edit or move a post that has not started. */
 export const patchPost = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, post: await reschedulePost(userIdOf(req), req.params.id, (req.body as { scheduledAt?: unknown } | undefined)?.scheduledAt) });
-  } catch (error) { fail(res, error, 'move the post'); }
+    res.json({ success: true, post: await editPost(userIdOf(req), req.params.id, req.body) });
+  } catch (error) { fail(res, error, 'change the post'); }
+};
+
+/** GET /api/social/schedule: the workspace's queue posting times and the next free one. */
+export const getPostingSchedule = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, schedule: await getSchedule(userIdOf(req)) });
+  } catch (error) { fail(res, error, 'load posting times'); }
+};
+
+/** PUT /api/social/schedule {timeZone, slots: [{day, minute}]}. */
+export const putPostingSchedule = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, schedule: await saveSchedule(userIdOf(req), req.body) });
+  } catch (error) { fail(res, error, 'save posting times'); }
+};
+
+/** GET /api/social/sources: finished exports and clips "New post" can start from. */
+export const getSources = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, sources: await listSources(userIdOf(req)) });
+  } catch (error) { fail(res, error, 'load videos'); }
 };
 
 export const deletePost = async (req: Request, res: Response): Promise<void> => {
