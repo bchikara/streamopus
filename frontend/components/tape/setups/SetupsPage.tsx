@@ -108,7 +108,7 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
                 <button type="button" autoFocus onClick={() => setConfirmDel(false)} className={`rounded-full border-[1.5px] border-black px-4 py-2 text-[14px] font-medium ${FOCUS}`}>Keep</button>
               </div>
             )}
-            {setup.destinations.length === 0 && <p className="mb-5 rounded-[14px] bg-[#FFF6E5] p-3 text-[14px] text-[#5C4100]">This setup doesn’t stream anywhere yet. Add a platform and its stream key, then pick this setup when you go live.</p>}
+            {setup.destinations.length === 0 && <p className="mb-5 rounded-[14px] bg-[#FFF6E5] p-3 text-[14px] text-[#5C4100]">This setup doesn’t stream anywhere yet. Add a platform, sign in or paste its stream key, then pick this setup when you go live.</p>}
             <SetupEditor key={setup.id} initial={toDraft(setup)} isDefault={setup.isDefault} saving={saving} error={error} onSave={(d) => void save(d)}
               onDelete={() => setConfirmDel(true)} />
           </div>

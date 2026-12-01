@@ -1,11 +1,15 @@
 import { api } from '@/lib/api';
 
-/** Publishing to YouTube, TikTok, Instagram, Facebook Pages, LinkedIn and X (backend services/social/, REST /api/social). */
+/** Connected accounts: publishing to YouTube, TikTok, Instagram, Facebook Pages, LinkedIn and X, going live on YouTube and Twitch by signing in (backend services/social/, REST /api/social). */
 
-export type SocialPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin' | 'x';
-export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x'];
+export type SocialPlatform = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin' | 'x' | 'twitch';
+export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x', 'twitch'];
 export const isSocialPlatform = (v: unknown): v is SocialPlatform => (SOCIAL_PLATFORMS as readonly unknown[]).includes(v);
-export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X' };
+/** Where videos can be posted; Twitch is for going live only. */
+export type PublishPlatform = Exclude<SocialPlatform, 'twitch'>;
+export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X', twitch: 'Twitch' };
+/** What a connection is for: each adds its own permissions on the platform. */
+export type ConnectPurpose = 'publish' | 'live';
 
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
 export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number; orgPosting?: boolean }
@@ -21,11 +25,13 @@ export interface Account {
   id: string; platform: SocialPlatform; name: string; handle?: string; avatarUrl?: string;
   status: 'connected' | 'reconnect'; lastError?: string; connectedBy: string; mine: boolean; canDisconnect: boolean; connectedAt: string;
   organizations?: Array<{ urn: string; name: string }>; textLimit?: number;
+  /** What its permissions allow (older servers send none: treat as publishing only). */
+  can?: { publish: boolean; live: boolean };
 }
 
 export type PostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
 export interface Post {
-  id: string; platform: SocialPlatform; accountId: string; accountName: string;
+  id: string; platform: PublishPlatform; accountId: string; accountName: string;
   source: { kind: 'export' | 'clip'; id: string; name: string };
   title: string; scheduledAt: string | null; status: PostStatus; progress: number; error?: string; notes: string[];
   url?: string; privacy: string; publishedAt?: string; createdAt: string; mine: boolean;
@@ -66,7 +72,7 @@ const OFF: PlatformStatus = { setUp: false, audited: false, message: '', reviewN
 export async function getPlatforms(): Promise<Result<{ platforms: Platforms; categories: Category[]; metaLimits: MetaLimits | null }>> {
   const r = (await api.get('/api/social/platforms')) as Reply<{ platforms: Partial<Platforms>; categories: Category[]; metaLimits: MetaLimits }>;
   // An older server without Meta answers two platforms; the others read as not set up.
-  const all = (p: Partial<Platforms>): Platforms => ({ youtube: p.youtube ?? OFF, tiktok: p.tiktok ?? OFF, instagram: p.instagram ?? OFF, facebook: p.facebook ?? OFF, linkedin: p.linkedin ?? OFF, x: p.x ?? OFF });
+  const all = (p: Partial<Platforms>): Platforms => ({ youtube: p.youtube ?? OFF, tiktok: p.tiktok ?? OFF, instagram: p.instagram ?? OFF, facebook: p.facebook ?? OFF, linkedin: p.linkedin ?? OFF, x: p.x ?? OFF, twitch: p.twitch ?? OFF });
   return result(r, (x) => (x.platforms ? { platforms: all(x.platforms), categories: x.categories ?? [], metaLimits: x.metaLimits ?? null } : undefined), 'Could not load publishing.');
 }
 
@@ -75,9 +81,30 @@ export async function getAccounts(): Promise<Result<Account[]>> {
   return result(r, (x) => x.accounts, 'Could not load connected accounts.');
 }
 
-export async function connect(platform: SocialPlatform): Promise<Result<string>> {
-  const r = (await api.post(`/api/social/accounts/${platform}/connect`)) as Reply<{ url: string }>;
+export async function connect(platform: SocialPlatform, purpose?: ConnectPurpose | ConnectPurpose[]): Promise<Result<string>> {
+  const r = (await api.post(`/api/social/accounts/${platform}/connect`, purpose ? { purpose } : undefined)) as Reply<{ url: string }>;
   return result(r, (x) => x.url, 'Could not start connecting.');
+}
+
+/**
+ * Sends this tab to the platform's sign-in, or with `newTab` opens it in a
+ * new tab (so a half-edited setup is kept). The new tab is opened before
+ * asking the server, or the browser would block it.
+ */
+export async function startConnect(platform: SocialPlatform, purpose: ConnectPurpose | ConnectPurpose[] | undefined, newTab: boolean): Promise<Result<true>> {
+  const tab = newTab ? window.open('about:blank', '_blank') : null;
+  if (tab) tab.opener = null;
+  const r = await connect(platform, purpose);
+  if (!r.ok) { tab?.close(); return r; }
+  if (tab) tab.location.href = r.value; else window.location.assign(r.value);
+  return { ok: true, value: true };
+}
+
+export interface TwitchCategory { id: string; name: string }
+
+export async function twitchCategories(accountId: string, q: string): Promise<Result<TwitchCategory[]>> {
+  const r = (await api.get(`/api/social/accounts/${encodeURIComponent(accountId)}/twitch-categories?q=${encodeURIComponent(q)}`)) as Reply<{ categories: TwitchCategory[] }>;
+  return result(r, (x) => x.categories, 'Could not search Twitch categories.');
 }
 
 export async function disconnect(id: string): Promise<Result<true>> {

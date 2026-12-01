@@ -30,7 +30,7 @@ const cfg = (over: Partial<typeof xc> = {}): SocialConfig => ({
   tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { clientId: '', clientSecret: '', audited: false }, facebook: { clientId: '', clientSecret: '', audited: false }, metaConfigId: '',
   linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' },
-  x: { ...xc, ...over }, publicApiUrl: '', frontendUrl: 'https://app.test',
+  x: { ...xc, ...over }, twitch: { clientId: '', clientSecret: '', audited: true }, publicApiUrl: '', frontendUrl: 'https://app.test',
 });
 const form = (body: string) => Object.fromEntries(new URLSearchParams(body));
 const BASIC = `Basic ${Buffer.from('x-id:x-secret').toString('base64')}`;

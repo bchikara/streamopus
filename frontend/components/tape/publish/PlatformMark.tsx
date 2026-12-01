@@ -1,6 +1,6 @@
 import type { SocialPlatform } from '@/lib/social/socialApi';
 
-const LETTERS: Record<SocialPlatform, string> = { youtube: 'YT', tiktok: 'TT', instagram: 'IG', facebook: 'FB', linkedin: 'in', x: 'X' };
+const LETTERS: Record<SocialPlatform, string> = { youtube: 'YT', tiktok: 'TT', instagram: 'IG', facebook: 'FB', linkedin: 'in', x: 'X', twitch: 'TW' };
 
 /** A plain mark for a platform (no brand logos): its first letters on grey, outlined. */
 export function PlatformMark({ platform, size = 36 }: { platform: SocialPlatform; size?: number }) {

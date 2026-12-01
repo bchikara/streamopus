@@ -25,6 +25,12 @@ export class SessionStateService {
     if (status === 'ended') void persistInteract(sessionId);
     // The whiteboard's pages go to the Library with the session.
     if (status === 'ended') void persistBoard(sessionId);
+    // YouTube broadcasts Cue opened by signing in end with the session (loaded late: the social layer imports sessions).
+    if (status === 'ended') {
+      void import('./social/liveConnect')
+        .then((m) => m.endBroadcastsOf(sessionId))
+        .catch((e: Error) => logger.warn('Signed-in broadcasts not ended with the session', { sessionId, error: e.message }));
+    }
     return session;
   }
 

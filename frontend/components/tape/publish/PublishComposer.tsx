@@ -92,7 +92,8 @@ function firstProblem(targets: Target[], source: ComposeSource | null, limits: M
 export function PublishComposer({ source, open, onClose }: { source: SourceRef; open: boolean; onClose: () => void }) {
   const pub = usePublishing();
   const { data, error } = useComposeData(source, open);
-  const usable = useMemo(() => pub.accounts.filter((a) => pub.platforms?.[a.platform]?.setUp), [pub.accounts, pub.platforms]);
+  // Twitch, and a YouTube channel connected only for going live, cannot take uploads.
+  const usable = useMemo(() => pub.accounts.filter((a) => a.platform !== 'twitch' && (a.can?.publish ?? true) && pub.platforms?.[a.platform]?.setUp), [pub.accounts, pub.platforms]);
   const [picked, setPicked] = useState<string[]>([]);
   const [yt, setYt] = useState<Record<string, YoutubeInput>>({});
   const [tt, setTt] = useState<Record<string, TiktokInput>>({});

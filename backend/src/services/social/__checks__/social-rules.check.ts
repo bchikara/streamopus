@@ -21,6 +21,7 @@ function cfg(over: Partial<{ yt: string; tt: string; ytAudited: boolean }> = {})
     metaConfigId: '',
     linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' },
     x: { clientId: '', clientSecret: '', audited: true },
+    twitch: { clientId: '', clientSecret: '', audited: true },
     publicApiUrl: '', frontendUrl: 'https://app.test',
   };
 }

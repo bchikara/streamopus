@@ -1,13 +1,16 @@
 import mongoose from 'mongoose';
 import Setup, { defaultFormat } from '../models/Setup';
 import { open } from '../utils/secretBox';
+import { prepareSetupDestinations } from './social/liveSession';
+import type { LiveDeps } from './social/liveConnect';
 
 /**
  * The host's saved setups, read for a session's Go-live panel (owner decision
  * 2026-11-24: producers go live with the host's setups while the host is in
  * the studio). The list carries names and platforms only; stream keys are
  * opened on the server when the stream starts and never reach a producer's
- * browser.
+ * browser. Signed-in destinations (stream-oauth-connect) get their address
+ * and key from the platform at that moment (services/social/liveSession.ts).
  */
 
 export type Canvas = 'landscape' | 'portrait' | 'square';
@@ -16,7 +19,7 @@ export interface HostSetupSummary {
   id: string;
   name: string;
   isDefault: boolean;
-  destinations: Array<{ platform: string; label: string | null; format: Canvas }>;
+  destinations: Array<{ platform: string; label: string | null; format: Canvas; signedIn: boolean }>;
 }
 
 /** `quality` is the setup's 720p/1080p choice; it sets the landscape canvas size (utils/egressEncoding.ts). */
@@ -28,23 +31,40 @@ export async function listHostSetups(hostId: string): Promise<HostSetupSummary[]
     id: String(s._id),
     name: s.name,
     isDefault: Boolean(s.isDefault),
-    destinations: s.destinations.map((d) => ({ platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) })),
+    destinations: s.destinations.map((d) => ({ platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform), signedIn: Boolean(d.accountId) })),
   }));
 }
 
-/** One of the host's setups as push targets grouped by canvas (each canvas is its own egress), or null when it is not theirs or empty. */
-export async function hostSetupGroups(hostId: string, setupId: string): Promise<CanvasGroup[] | null> {
+export interface GoLiveWith { sessionId: string; userId: string; title: string }
+export interface SetupGroups { groups: CanvasGroup[]; problems: string[] }
+
+/**
+ * One of the host's setups as push targets grouped by canvas (each canvas is
+ * its own egress), or null when it is not theirs or empty. A signed-in
+ * destination that cannot go live is left out and its reason listed.
+ */
+export async function hostSetupGroups(hostId: string, setupId: string, live: GoLiveWith, deps?: LiveDeps): Promise<SetupGroups | null> {
   if (!mongoose.Types.ObjectId.isValid(setupId)) return null;
   const setup = await Setup.findOne({ _id: setupId, userId: hostId });
   if (!setup || setup.destinations.length === 0) return null;
   setup.lastUsedAt = new Date();
   await setup.save();
+  const prepared = await prepareSetupDestinations(setup, live.sessionId, live.userId, live.title, deps);
   const groups = new Map<Canvas, CanvasGroup>();
+  const problems: string[] = [];
   for (const d of setup.destinations) {
+    let target: { url: string; streamKey: string };
+    if (d.accountId) {
+      const r = prepared.get(String((d as typeof d & { _id: unknown })._id));
+      if (!r || !r.ok) { problems.push(r && !r.ok ? r.message : 'A signed-in destination could not be set up.'); continue; }
+      target = { url: r.url, streamKey: r.streamKey };
+    } else {
+      target = { url: d.rtmpUrl, streamKey: open(d.keyCipher) };
+    }
     const format = d.format ?? defaultFormat(d.platform);
     const g = groups.get(format) ?? { format, destinations: [], quality: setup.quality };
-    g.destinations.push({ url: d.rtmpUrl, streamKey: open(d.keyCipher) });
+    g.destinations.push(target);
     groups.set(format, g);
   }
-  return Array.from(groups.values());
+  return { groups: Array.from(groups.values()), problems };
 }

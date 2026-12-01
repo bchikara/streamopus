@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { BTN_DANGER_SM, BTN_SECONDARY } from '../ui';
 import { Group } from '../settings/parts';
 import { LinesSkeleton } from '../states/Skeleton';
-import { connect, disconnect, isSocialPlatform, PLATFORM_NAME, SOCIAL_PLATFORMS, type Account, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
+import { disconnect, isSocialPlatform, PLATFORM_NAME, SOCIAL_PLATFORMS, startConnect, type Account, type ConnectPurpose, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
 import { usePublishing } from '@/lib/social/usePublishing';
 import { PlatformMark } from './PlatformMark';
 import { HowToConnect } from '../help/HowToConnect';
@@ -19,9 +19,15 @@ import { socialGuideId } from '@/lib/help/connectGuideTypes';
  * once, inline, Linear-style). A platform the server has no credentials for
  * says so in one calm line instead of a dead button; an account whose access
  * lapsed says "Reconnect" on its own row, never a global banner. Coming back
- * from Google, TikTok, Facebook, LinkedIn or X shows one line on how it went. Instagram
+ * from Google, TikTok, Facebook, LinkedIn, X or Twitch shows one line on how it went. Instagram
  * and Facebook follow Buffer's Meta flow: one Facebook sign-in adds every
  * Page (or linked Instagram professional account) the person picked.
+ *
+ * Twitch (going live only) and YouTube's live permission follow Restream's
+ * and StreamYard's destination settings: a YouTube channel connected for
+ * uploads says on its own row that live streaming is not allowed yet, with
+ * one button to allow it (Google's incremental consent), rather than a
+ * second YouTube entry.
  */
 
 function ReturnNote() {
@@ -35,10 +41,21 @@ function ReturnNote() {
   return null;
 }
 
+function AllowLive({ onProblem }: { onProblem: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    const r = await startConnect('youtube', ['publish', 'live'], false);
+    if (!r.ok) { setBusy(false); onProblem(r.message); }
+  };
+  return <button type="button" onClick={() => { void go(); }} disabled={busy} className={BTN_SECONDARY}>{busy && <Loader2 size={14} className="animate-spin" aria-hidden />}Allow live streaming</button>;
+}
+
 function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const noLive = a.platform === 'youtube' && a.status === 'connected' && a.can && !a.can.live;
   const remove = async () => {
     setBusy(true);
     const r = await disconnect(a.id);
@@ -55,9 +72,12 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
         <span className="min-w-0">
           <span className="block truncate font-medium">{a.name}{a.handle ? <span className="ml-1.5 font-normal text-[#6B6F76]">{a.handle}</span> : null}</span>
           <span className="block text-[14px] text-[#6B6F76]">{a.status === 'reconnect' ? a.lastError || 'Cue lost access. Reconnect it.' : a.mine ? 'Connected by you' : `Connected by ${a.connectedBy}`}</span>
+          {noLive && <span className="block text-[14px] text-[#6B6F76]">Uploads only. Going live by signing in needs one more permission.</span>}
           {problem && <span className="block text-[14px] text-[#C42A14]">{problem}</span>}
         </span>
       </span>
+      <span className="flex flex-wrap items-center gap-2">
+      {noLive && !asking && <AllowLive onProblem={setProblem} />}
       {a.canDisconnect && (asking
         ? <span className="flex items-center gap-2">
             <span className="text-[14px]">Disconnect {a.name}?</span>
@@ -65,17 +85,19 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
             <button type="button" autoFocus onClick={() => setAsking(false)} className={BTN_SECONDARY}>Keep</button>
           </span>
         : <button type="button" onClick={() => setAsking(true)} className={BTN_SECONDARY}>Disconnect</button>)}
+      </span>
     </li>
   );
 }
 
 const HINT: Record<SocialPlatform, string> = {
-  youtube: 'Upload exports and clips to a YouTube channel, with title, description, chapters and thumbnail.',
+  youtube: 'Upload exports and clips to a YouTube channel, with title, description, chapters and thumbnail, and go live on it without a stream key.',
   tiktok: 'Send clips to TikTok, as drafts in your TikTok inbox or as posts.',
   instagram: 'Post Reels to an Instagram professional account linked to a Facebook Page. You sign in with Facebook.',
   facebook: 'Post videos and Reels to Facebook Pages you manage.',
   linkedin: 'Post exports and clips to your LinkedIn profile, or to a Company Page you manage, with your text.',
   x: 'Post clips to X with your text: up to 140 seconds, 280 characters.',
+  twitch: 'Go live on your Twitch channel without pasting a stream key. Cue sets the title and category for each show.',
 };
 
 /** What a Meta account must be before it can connect, said before the person leaves for Facebook. */
@@ -83,14 +105,16 @@ const NEEDS: Partial<Record<SocialPlatform, string>> = {
   instagram: 'Needs a Business or Creator account linked to a Facebook Page.',
 };
 
+/** What Connect asks each platform for. */
+const PURPOSE: Partial<Record<SocialPlatform, ConnectPurpose>> = { twitch: 'live' };
+
 function PlatformCard({ platform, status, accounts, onChange }: { platform: SocialPlatform; status?: PlatformStatus; accounts: Account[]; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const start = async () => {
     setBusy(true); setProblem('');
-    const r = await connect(platform);
-    if (r.ok) { window.location.assign(r.value); return; }
-    setBusy(false); setProblem(r.message);
+    const r = await startConnect(platform, PURPOSE[platform], false);
+    if (!r.ok) { setBusy(false); setProblem(r.message); }
   };
   const setUp = status?.setUp ?? false;
   const reconnect = accounts.some((a) => a.status === 'reconnect');
@@ -100,7 +124,7 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
         <div className="flex min-w-0 max-w-[480px] items-start gap-3">
           <PlatformMark platform={platform} />
           <div>
-            <p className="text-[14px] leading-snug text-[#4A4E55]">{setUp ? HINT[platform] : status?.message || `Publishing to ${PLATFORM_NAME[platform]} is not set up on this server yet.`}</p>
+            <p className="text-[14px] leading-snug text-[#4A4E55]">{setUp ? HINT[platform] : status?.message || `Connecting ${PLATFORM_NAME[platform]} is not set up on this server yet.`}</p>
             {setUp && NEEDS[platform] && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{NEEDS[platform]}</p>}
             {setUp && status?.reviewNote && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{status.reviewNote}</p>}
             {problem && <p role="alert" className="mt-1 text-[14px] text-[#C42A14]">{problem}</p>}
@@ -126,7 +150,7 @@ export function ConnectedAccounts() {
       {SOCIAL_PLATFORMS.map((p) => (
         <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} onChange={() => { void reload(); }} />
       ))}
-      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them. Disconnecting tells the platform to forget Cue&apos;s access.</p>
+      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them and go live on them. Disconnecting tells the platform to forget Cue&apos;s access.</p>
     </div>
   );
 }

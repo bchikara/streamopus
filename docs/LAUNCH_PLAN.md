@@ -23,7 +23,7 @@ How to read this:
 | Recording | Local segmented recording, crash journal, resumable R2 uploads, take assembly, late joiners, lossless WAV, audio-only takes | e2e incl. refresh mid-take; Firefox/Safari mock | Production R2 bucket; phone guest switching apps mid-take; Safari real devices |
 | Backup copy (server side) | LiveKit egress per person on paid plans | Local Docker egress only (not in CI) | Production egress workers or LiveKit Cloud egress |
 | Setups and streaming | Scene editor (33 source kinds), compositor, RTMP multistream, 16:9/9:16/1:1, Go live, private test stream, stream health | e2e; streams checked locally into MediaMTX with ffmpeg | Real YouTube/Twitch ingest; production egress; Streamlabs/StreamElements widgets (owner account); desktop audio |
-| Platform connect (stream to YouTube/Twitch by account) | Mock (`stream-oauth-connect`); manual RTMP keys work | n/a | Google, Twitch, Kick, Meta, LinkedIn developer apps |
+| Platform connect (stream to YouTube/Twitch by account) | Built on branch (`stream-oauth-connect`, 2026-11-30): sign in with YouTube (creates, binds and ends the broadcast; title, description, privacy, made-for-kids) or Twitch (reads the key; title, category) from Setups and Go live; "not set up" without app keys; manual RTMP keys unchanged. Kick, Meta, LinkedIn not started | No (checks with stubbed platform APIs only) | Google project with `youtube.force-ssl` (sensitive scope verification), Twitch developer app, a test channel on each |
 | Library and uploads | Shows, sessions, uploads, resumable batch, proxies, phone and link import, rename/delete, marks, chapters | e2e (library, uploads) | Production R2 lifecycle (incomplete uploads >= 8 days) |
 | Editor | Text-based editing, timeline, multicam, multi-source, captions, transitions, colour, titles, sound clean-up, audio mix, export incl. overlays | e2e (about 30 editor specs) | A real long take with real cameras; Safari/Firefox; export workers sized for production |
 | Transcription, translation, voice | Local Whisper (small, CPU), long-file splitting, recovery; translation via an unofficial Google endpoint; Coqui TTS | e2e where the service runs locally (not in CI) | A GPU host or a hosted speech API; a paid translation API; a commercially licensed TTS (Coqui XTTS licence is non-commercial) |
@@ -43,7 +43,7 @@ How to read this:
 - P0 ops: `prod-hosting-frontend`, `prod-hosting-backend`, `prod-python-services-hosting`, `prod-livekit-hosting`, `prod-data-stores`, `prod-domain-secrets`, `prod-soft-launch`.
 - P1 product: `viral-llm-scoring`, `ai-repurpose-text`, `ai-audio-enhance`, `social-account-model`, `social-youtube`, `social-tiktok`, `social-meta`, `mtg-notes-actions`, `mtg-live-assistant`, `mtg-memory`, `mtg-agent-actions`, `mtg-admin-privacy`, `show-events-alerts`, `help-how-to-connect`.
 - P1 ops: `prod-app-reviews`, `prod-load-test` (kit built, not run), `prod-product-analytics`. `prod-support` built 2026-11-30 on a branch (staff inbox, reply by email, status page); owner decisions B9 and the env above.
-- Mock: `prod-billing`, `stream-oauth-connect`, `social-composer`, `social-scheduler`, `social-publisher-autopilot`, `social-engager`, `social-analytics-dashboard`, podcast publishing.
+- Mock: `prod-billing`, `social-composer`, `social-scheduler`, `social-publisher-autopilot`, `social-engager`, `social-analytics-dashboard`, podcast publishing.
 
 ### 1.3 Merge state
 

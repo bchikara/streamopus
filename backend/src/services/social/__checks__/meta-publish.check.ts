@@ -32,7 +32,7 @@ const cfg = (id = 'app1'): SocialConfig => ({
   youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600 },
   tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { ...creds, clientId: id, clientSecret: id ? 'appsecret' : '' }, facebook: { ...creds, clientId: id, clientSecret: id ? 'appsecret' : '' },
-  linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' }, x: { clientId: '', clientSecret: '', audited: true },
+  linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' }, x: { clientId: '', clientSecret: '', audited: true }, twitch: { clientId: '', clientSecret: '', audited: true },
   metaConfigId: '', publicApiUrl: '', frontendUrl: 'https://app.test',
 });
 const graphErr = (code: number, subcode = 0, extra: Record<string, unknown> = {}) => ({ error: { message: 'x', type: 'OAuthException', code, error_subcode: subcode, ...extra } });

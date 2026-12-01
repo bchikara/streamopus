@@ -30,7 +30,7 @@ const cfg = (over: Partial<typeof li> = {}): SocialConfig => ({
   youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600 },
   tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { clientId: '', clientSecret: '', audited: false }, facebook: { clientId: '', clientSecret: '', audited: false }, metaConfigId: '',
-  linkedin: { ...li, ...over }, x: { clientId: '', clientSecret: '', audited: true }, publicApiUrl: '', frontendUrl: 'https://app.test',
+  linkedin: { ...li, ...over }, x: { clientId: '', clientSecret: '', audited: true }, twitch: { clientId: '', clientSecret: '', audited: true }, publicApiUrl: '', frontendUrl: 'https://app.test',
 });
 const form = (body: string) => Object.fromEntries(new URLSearchParams(body));
 

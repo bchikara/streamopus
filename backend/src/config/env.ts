@@ -188,6 +188,9 @@ interface Env {
   /** Meeting agent actions: the Slack app (OAuth v2, incoming-webhook scope). Empty keeps Slack "not set up". */
   SLACK_CLIENT_ID: string;
   SLACK_CLIENT_SECRET: string;
+  /** Going live on Twitch by signing in (services/social/twitchApi.ts): the Twitch developer app. Empty keeps it "not set up". */
+  TWITCH_CLIENT_ID: string;
+  TWITCH_CLIENT_SECRET: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -407,6 +410,8 @@ export const env: Env = {
   LINEAR_CLIENT_SECRET: optional('LINEAR_CLIENT_SECRET', ''),
   SLACK_CLIENT_ID: optional('SLACK_CLIENT_ID', ''),
   SLACK_CLIENT_SECRET: optional('SLACK_CLIENT_SECRET', ''),
+  TWITCH_CLIENT_ID: optional('TWITCH_CLIENT_ID', ''),
+  TWITCH_CLIENT_SECRET: optional('TWITCH_CLIENT_SECRET', ''),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

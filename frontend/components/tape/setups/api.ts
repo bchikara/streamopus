@@ -8,12 +8,33 @@ import { cloneScenes, type SceneTemplate } from './scenes/templates';
 export {
   PLATFORMS, PLATFORM_NAME, KEY_HELP, FIXED_URL, SUGGESTED_URL, startUrl, defaultFormat, limitText, limitWarning, outputOf, type Platform,
 } from './platforms';
-import { defaultFormat, type Platform } from './platforms';
+import { defaultFormat, startUrl, type Platform } from './platforms';
 
-export interface SetupDestination { id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' | 'square' }
+/** A signed-in destination's account as the server lists it (null: it was disconnected). */
+export interface DestinationAccount { id: string; platform: 'youtube' | 'tiktok' | 'twitch'; name: string; status: 'connected' | 'reconnect'; canLive: boolean }
+export interface DestinationLive { privacy: 'public' | 'unlisted' | 'private' | null; madeForKids: boolean; categoryId: string | null; categoryName: string | null }
+export interface SetupDestination {
+  id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' | 'square';
+  /** Going live by signing in (stream-oauth-connect): no key, the account instead. */
+  signedIn?: boolean; accountId?: string; account?: DestinationAccount | null; live?: DestinationLive;
+}
+
+/** Platforms where Cue can go live by signing in. */
+export const SIGN_IN_PLATFORMS = ['youtube', 'twitch'] as const;
+export type SignInPlatform = (typeof SIGN_IN_PLATFORMS)[number];
+export const canSignIn = (p: Platform): p is SignInPlatform => p === 'youtube' || p === 'twitch';
 export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; destinations: SetupDestination[]; scenes: Scene[]; scenesRev?: number; brandId?: string | null }
 
-export interface DestinationDraft { id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' | 'square' }
+export interface DestinationDraft {
+  id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' | 'square';
+  /** 'account': go live by signing in with accountId; 'key': the pasted URL and key. */
+  mode: 'key' | 'account';
+  accountId?: string;
+  privacy: 'public' | 'unlisted' | 'private';
+  madeForKids: boolean;
+  categoryId?: string;
+  categoryName?: string;
+}
 export interface SetupDraft { id?: string; name: string; quality: '720p' | '1080p'; destinations: DestinationDraft[] }
 
 type Body = { success?: boolean; message?: string; setups?: Setup[]; setup?: Setup };
@@ -27,10 +48,23 @@ export async function saveSetup(draft: SetupDraft): Promise<{ setup?: Setup; err
   const payload = {
     name: draft.name,
     quality: draft.quality,
-    destinations: draft.destinations.map((d) => ({ id: d.id, platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, streamKey: d.streamKey || undefined, format: d.format })),
+    destinations: draft.destinations.map(destinationPayload),
   };
   const r = (draft.id ? await api.put(`/api/setups/${draft.id}`, payload) : await api.post('/api/setups', payload)) as Body;
   return r.setup ? { setup: r.setup } : { error: r.message ?? 'Could not save the setup.' };
+}
+
+function destinationPayload(d: DestinationDraft) {
+  const base = { id: d.id, platform: d.platform, label: d.label, format: d.format };
+  if (d.mode === 'account' && canSignIn(d.platform)) {
+    return { ...base, accountId: d.accountId ?? '', live: d.platform === 'youtube' ? { privacy: d.privacy, madeForKids: d.madeForKids } : { categoryId: d.categoryId, categoryName: d.categoryName } };
+  }
+  return { ...base, rtmpUrl: d.rtmpUrl, streamKey: d.streamKey || undefined };
+}
+
+/** A blank destination: YouTube by signing in when this server can, else by key. */
+export function newDestination(platform: Platform, signIn: boolean): DestinationDraft {
+  return { platform, label: '', rtmpUrl: startUrl(platform), streamKey: '', format: defaultFormat(platform), mode: signIn && canSignIn(platform) ? 'account' : 'key', privacy: 'public', madeForKids: false };
 }
 
 export const deleteSetup = (id: string) => api.delete(`/api/setups/${id}`);
@@ -39,7 +73,11 @@ export const makeDefault = (id: string) => api.post(`/api/setups/${id}/default`,
 export function toDraft(s: Setup): SetupDraft {
   return {
     id: s.id, name: s.name, quality: s.quality,
-    destinations: s.destinations.map((d) => ({ id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4, format: d.format ?? defaultFormat(d.platform) })),
+    destinations: s.destinations.map((d) => ({
+      id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.signedIn ? startUrl(d.platform) : d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4 || undefined, format: d.format ?? defaultFormat(d.platform),
+      mode: d.signedIn ? 'account' as const : 'key' as const, accountId: d.accountId,
+      privacy: d.live?.privacy ?? 'public', madeForKids: d.live?.madeForKids ?? false, categoryId: d.live?.categoryId ?? undefined, categoryName: d.live?.categoryName ?? undefined,
+    })),
   };
 }
 

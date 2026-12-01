@@ -1,5 +1,5 @@
 import { env } from '../../config/env';
-import { PLATFORM_NAME, type SocialPlatform } from './types';
+import { PLATFORM_NAME, type ConnectPurpose, type SocialPlatform } from './types';
 
 /**
  * Whether each platform is set up on this server and how far its review has
@@ -20,6 +20,8 @@ export interface SocialConfig {
   metaConfigId: string;
   linkedin: PlatformCreds & { orgPosting: boolean; apiVersion: string };
   x: PlatformCreds;
+  /** Going live on Twitch by signing in (no review: a developer app is enough). */
+  twitch: PlatformCreds;
   /** The API's public address, for redirect URIs (empty: taken from the request). */
   publicApiUrl: string;
   /** Where the person lands after connecting. */
@@ -40,6 +42,7 @@ export function socialConfig(): SocialConfig {
     // No posting review for either: LinkedIn's "Share on LinkedIn" and X's OAuth 2.0 are self-serve (OWNER-CONFIRM in the app dashboards).
     linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET, audited: true, orgPosting: env.LINKEDIN_ORG_POSTING, apiVersion: env.LINKEDIN_API_VERSION },
     x: { clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET, audited: true },
+    twitch: { clientId: env.TWITCH_CLIENT_ID, clientSecret: env.TWITCH_CLIENT_SECRET, audited: true },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
     frontendUrl: (env.FRONTEND_URL.split(',')[0] ?? '').trim().replace(/\/+$/, ''),
   };
@@ -47,7 +50,9 @@ export function socialConfig(): SocialConfig {
 
 export const isSetUp = (cfg: SocialConfig, p: SocialPlatform): boolean => Boolean(cfg[p].clientId && cfg[p].clientSecret);
 
-export const notSetUpMessage = (p: SocialPlatform): string => `Publishing to ${PLATFORM_NAME[p]} is not set up on this server yet.`;
+export const notSetUpMessage = (p: SocialPlatform, purpose: ConnectPurpose = p === 'twitch' ? 'live' : 'publish'): string => (purpose === 'live'
+  ? `Going live on ${PLATFORM_NAME[p]} by signing in is not set up on this server yet. A stream key still works.`
+  : `Publishing to ${PLATFORM_NAME[p]} is not set up on this server yet.`);
 
 export function redirectUri(cfg: SocialConfig, p: SocialPlatform, requestBase: string): string {
   const base = cfg.publicApiUrl || requestBase.replace(/\/+$/, '');
@@ -62,6 +67,8 @@ const REVIEW_NOTE: Record<SocialPlatform, string> = {
   // Both are self-serve (audited: true), so no note is shown.
   linkedin: '',
   x: '',
+  // Going live only; a developer app is enough.
+  twitch: '',
 };
 
 /** What the composer and Settings show about each platform. */
