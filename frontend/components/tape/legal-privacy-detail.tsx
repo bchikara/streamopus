@@ -25,7 +25,8 @@ export const COLLECT = (
     <li><strong>Notifications</strong> Cue shows you and your email choices for them.</li>
     <li><strong>Usage:</strong> storage, streaming and AI writing used, so plan limits work. For AI writing we record the tokens and estimated cost of each request, not a copy of your text.</li>
     <li><strong>Connected accounts:</strong> when you connect a platform such as YouTube, the access it grants so Cue can stream or post for you.</li>
-    <li><strong>Technical data:</strong> server logs (such as IP address and browser type) and, when error reporting is on, error reports with your user id only. Cue has no analytics or advertising trackers.</li>
+    <li><strong>Technical data:</strong> server logs (such as IP address and browser type) and, when error reporting is on, error reports with your user id only. Cue sets no analytics or advertising cookies and loads no tracking scripts.</li>
+    <li><strong>Product usage</strong> (only when product analytics is switched on for Cue): which steps you reach, such as signing up, making a show, starting and finishing a recording, exporting, making a clip, publishing a post, going live, inviting a guest, a guest joining, changing plan and opening the app, with the time, your account id, and numbers or fixed choices such as the length in minutes or the platform. Never your name, email, IP address, titles, transcripts or links. Sent from Cue&apos;s servers, not your browser. Switch it off in Settings &gt; Privacy &amp; data (&ldquo;Share product usage&rdquo;); a browser sending Global Privacy Control is not counted. Kept up to 12 months.</li>
   </ul>
 );
 
@@ -55,6 +56,7 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
   { name: 'Transcription (faster-whisper)', does: 'Turns speech into text', data: 'Recording and meeting audio', when: 'Runs on Cue’s own servers: not an outside company' },
   { name: 'Google Translate', does: 'Translates transcripts', data: 'Transcript text', when: 'Conditional: only when you ask for a translation' },
   { name: 'Anthropic (Claude API)', does: 'Writes titles, descriptions and chapters', data: 'Transcript text', when: 'Conditional: only once AI writing is switched on for Cue, and only when you ask' },
+  { name: 'PostHog (EU cloud), or self-hosted', does: 'Product analytics: counts which steps creators reach', data: 'Account id, event name and time, numbers and fixed choices (no name, email, IP address or content)', when: 'Conditional: only when product analytics is switched on for Cue, and not for accounts that switched off Share product usage' },
   { name: 'Sentry', does: 'Error reports', data: 'User id and technical error details', when: 'Conditional: only when error reporting is switched on' },
   { name: 'Google Sign-In and Google Fonts', does: 'Sign in with Google; a host’s chosen brand font', data: 'Browser request to Google', when: 'Conditional: only when you use them' },
   { name: 'Payment processor, to be chosen', does: 'Payments', data: 'Billing details', when: 'Conditional: once paid plans launch' },

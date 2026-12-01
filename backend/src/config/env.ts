@@ -30,6 +30,12 @@ interface Env {
   URL_IMPORT_ALLOW_PRIVATE: boolean;
   /** Sentry project key; empty keeps error reporting off. */
   SENTRY_DSN: string;
+  /** Product analytics project key (PostHog); empty keeps product analytics off (services/analytics, docs/ANALYTICS.md). */
+  ANALYTICS_KEY: string;
+  /** Where events go: PostHog EU cloud by default; a self-hosted PostHog address works too. */
+  ANALYTICS_HOST: string;
+  /** Write every accepted event to the log (local checks); sends nothing unless ANALYTICS_KEY is set. */
+  ANALYTICS_DEBUG: boolean;
   /** Back the database up to the bucket once a day (services/backup.ts). */
   BACKUP_ENABLED: boolean;
   BACKUP_KEEP_DAYS: number;
@@ -244,6 +250,9 @@ export const env: Env = {
   UPLOAD_AUTO_TRANSCRIBE: bool('UPLOAD_AUTO_TRANSCRIBE', true),
   URL_IMPORT_ALLOW_PRIVATE: !IS_PROD && bool('URL_IMPORT_ALLOW_PRIVATE', false),
   SENTRY_DSN: optional('SENTRY_DSN', ''),
+  ANALYTICS_KEY: optional('ANALYTICS_KEY', ''),
+  ANALYTICS_HOST: optional('ANALYTICS_HOST', 'https://eu.i.posthog.com').replace(/\/+$/, ''),
+  ANALYTICS_DEBUG: bool('ANALYTICS_DEBUG', false),
   BACKUP_ENABLED: bool('BACKUP_ENABLED', false),
   BACKUP_KEEP_DAYS: num('BACKUP_KEEP_DAYS', 30),
   REC_BACKUP_ENABLED: bool('REC_BACKUP_ENABLED', true),

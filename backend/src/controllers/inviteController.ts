@@ -4,6 +4,7 @@ import Session from '../models/Session';
 import { afterBookingSaved, bookingBefore } from '../services/bookingChanges';
 import { sendSessionInvites } from '../services/sessionInvites';
 import { logger } from '../utils/logger';
+import { track } from '../services/analytics/track';
 
 /**
  * POST /api/sessions/:id/invites { emails: string[], role: 'guest' | 'producer' }
@@ -27,6 +28,7 @@ export const sendInvites = async (req: Request, res: Response): Promise<void> =>
     if (bad) { res.status(400).json({ success: false, message: `${bad} is not an email address.` }); return; }
     const who = role === 'producer' ? 'producer' : 'guest';
     const result = await sendSessionInvites(access.session, list.map((email) => ({ email, role: who })));
+    if (result.sent.length) track(req.user?.userId, 'invite_sent', { people: result.sent.length, role: who });
     res.status(result.sent.length ? 200 : 502).json({ success: result.sent.length > 0, ...result, ...(result.sent.length ? {} : { message: 'Could not send the email. Copy the link instead and try again later.' }) });
   } catch (error) {
     logger.error('Send invites failed', error as Error);

@@ -7,6 +7,7 @@ import { Track } from '../models/Track';
 import User from '../models/User';
 import { StreamRun, Usage } from '../models/Usage';
 import { logger } from '../utils/logger';
+import { track } from './analytics/track';
 import { noteActivation } from './onboarding/activation';
 import { livekitConfig } from './livekitServer';
 import { runTick } from './monitoring/jobs';
@@ -113,6 +114,7 @@ export async function refuseStorage(userId: string, addBytes: number): Promise<s
 export async function openStreamRun(egressId: string, sessionId: string, hostId: string): Promise<void> {
   await StreamRun.updateOne({ egressId }, { $setOnInsert: { egressId, sessionId, userId: asId(hostId), startedAt: new Date(), lastSeenAt: new Date() } }, { upsert: true });
   noteActivation(hostId, 'firstLiveAt');
+  track(hostId, 'went_live', {}, { dedupeKey: egressId });
 }
 
 /**

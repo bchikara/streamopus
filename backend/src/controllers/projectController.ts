@@ -5,6 +5,7 @@ import { Track } from '../models/Track';
 import Session from '../models/Session';
 import { deleteProjectWithContents } from '../services/recordingPurge';
 import { logger } from '../utils/logger';
+import { track } from '../services/analytics/track';
 import { recordActivity, workspaceIdOfDoc } from '../services/activity';
 import { projectAccess, workspaceScope } from '../services/workspaceAccess';
 import { posterPaths } from '../services/posterUrl';
@@ -55,6 +56,7 @@ export const createProject = async (req: Request, res: Response): Promise<void> 
     const scope = await workspaceScope(String(req.user?.userId));
     if (scope.role === 'viewer') { res.status(403).json({ success: false, message: 'Viewers cannot add shows. Ask an admin for Editor access.' }); return; }
     const project = await Project.create({ ...scope.fields, name, description, ...(sessionId ? { sessionId } : {}), recordings: [], edits: [], exports: [] });
+    track(req.user?.userId, 'studio_created', {});
     void recordActivity({ actorId: String(req.user?.userId), action: 'show.created', target: { kind: 'show', id: project._id, name: project.name }, where: { projectId: project._id } });
     res.status(201).json({ success: true, show: { id: String(project._id), name: project.name } });
   } catch (error) {

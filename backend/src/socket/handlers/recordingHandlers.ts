@@ -1,5 +1,6 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
+import { track } from '../../services/analytics/track';
 import Session, { ISession } from '../../models/Session';
 import { broadcastStage, endTalksOf, presentUserIds, readStageState } from '../../services/stageState';
 import { attachTake, recordHostConsent } from '../../services/recordingConsent';
@@ -112,6 +113,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         // The server's clock now, so every device places the take's start on its own clock.
         serverNow: Date.now(),
       });
+      track(session.userId, 'recording_started', { audio_only: audioOnly, rehearsal: Boolean(rehearsal.value.rehearsalTake) }, { dedupeKey: recordingId });
 
       // The finished show, when the host asked for it. Its outcome goes to the whole room so every
       // host and producer screen agrees; a failure never stops the per-person recording.

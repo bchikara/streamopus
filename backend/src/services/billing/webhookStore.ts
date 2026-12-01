@@ -7,6 +7,8 @@ import User from '../../models/User';
 import { applyGraceSweep, type BillingState, type Notice } from '../../utils/billing/billingRules';
 import type { StripeEvent } from '../../utils/billing/stripeObjects';
 import { logger } from '../../utils/logger';
+import { PLAN_IDS } from '../../utils/analytics/catalogue';
+import { track } from '../analytics/track';
 import { sendEmail } from '../emailService';
 import { billingKind, billingMail } from './billingEmails';
 import type { AccountQuery, BillingAccount, EventRecord, WebhookDeps } from './webhook';
@@ -62,7 +64,9 @@ function clean(b: BillingState): BillingState {
 }
 
 async function saveAccount(userId: string, billing: BillingState, plan: PlanId): Promise<void> {
-  await User.updateOne({ _id: new mongoose.Types.ObjectId(userId) }, { $set: { billing: clean(billing), plan } });
+  const before = await User.findOneAndUpdate({ _id: new mongoose.Types.ObjectId(userId) }, { $set: { billing: clean(billing), plan } }, { new: false }).select('plan').lean<{ plan?: PlanId }>();
+  const from = before?.plan ?? 'free';
+  if (before && from !== plan) track(userId, 'plan_changed', { from, to: plan, upgrade: PLAN_IDS.indexOf(plan) > PLAN_IDS.indexOf(from) });
 }
 
 export async function sendBillingNotices(account: BillingAccount, notices: Notice[]): Promise<void> {

@@ -19,6 +19,7 @@ import { R2FileManager, deleteObject } from '../services/r2Service';
 import { getIOSafe } from '../services/socketService';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { track } from '../services/analytics/track';
 
 import type { ClipRenderJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
@@ -87,6 +88,7 @@ async function finalizeRenderSuccess(
     { new: true },
   );
 
+  track(userId, 'clip_rendered', { formats: renders.length }, { dedupeKey: clipId });
   emitToUser(userId, 'clip-render-complete', {
     clipId, url: updated?.url, size: main.size, aspectRatio: main.aspect, aspects: renders.map((r) => r.aspect),
   });

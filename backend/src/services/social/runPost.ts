@@ -8,6 +8,7 @@ import { pollPost, uploadTiktok, uploadYoutube } from './platformSteps';
 import type { Http } from './types';
 import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
+import { track } from '../analytics/track';
 
 /**
  * One turn of a post in the publish queue: wait for its time, upload, then
@@ -55,10 +56,12 @@ async function poll(post: ISocialPost, http: Http): Promise<number | null> {
   const r = await pollPost(post, acc, { http, tokens: tokenDepsFor(acc, http) });
   if (r.state === 'published') {
     await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}) }));
+    track(post.userId, 'post_published', { platform: post.platform, inbox: false }, { dedupeKey: String(post._id) });
     return null;
   }
   if (r.state === 'inbox') {
     await SocialPost.updateOne({ _id: post._id }, finished('inbox', { publishedAt: new Date() }));
+    track(post.userId, 'post_published', { platform: post.platform, inbox: true }, { dedupeKey: String(post._id) });
     return null;
   }
   if (r.state === 'failed') return fail(post, r.message);

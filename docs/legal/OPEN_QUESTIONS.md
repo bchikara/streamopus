@@ -48,9 +48,9 @@ Owner decisions already made (please confirm or push back): the host consents by
 
 ## 8. Onboarding answers and activation dates
 
-**Today:** First-run answers and the dates of first take, guest, export and live are stored on the account "for a later product-analytics integration" (`services/onboarding/activation.ts`). No analytics company receives them today.
+**Today:** First-run answers and the dates of first take, guest, export and live are stored on the account (`services/onboarding/activation.ts`). Since 2026-11-30 the code can also send product-analytics events (docs/ANALYTICS.md) to PostHog (EU cloud by default), off until `ANALYTICS_KEY` is set: server side only, no cookies or browser storage, the account id as the only identifier, properties limited to numbers, yes/no and fixed words; on by default with an opt-out in Settings > Privacy & data ("Share product usage"); Global Privacy Control honoured for browser-sent events; guests never counted.
 
-**Questions:** Is legitimate interest enough for keeping activation dates? If they are later sent to an analytics tool, is consent needed (and a cookie banner, if it runs in the browser)?
+**Questions:** Is legitimate interest enough for keeping activation dates? Is legitimate interest with an opt-out enough for the server-side product-analytics events, or must it be opt-in (consent) for EU/UK users? We assume no cookie banner is needed because nothing is stored on the device (ePrivacy Art. 5(3)); please confirm. Is PostHog EU cloud acceptable as a sub-processor with its DPA, and is 12 months retention right?
 
 ## 9. Data residency
 

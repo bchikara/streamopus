@@ -18,6 +18,7 @@ import { ActivitySection } from './ActivitySection';
 import { NotificationSection } from './NotificationSection';
 import { StartSection } from './StartSection';
 import { AiServicesSection } from './AiServicesSection';
+import { UsageSharingRow } from './UsageSharingRow';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { asLoadError } from '@/lib/net/loadError';
 import { LoadFailed } from '../states/LoadFailed';
@@ -45,7 +46,7 @@ const SECTIONS = [
   { id: 'video', label: 'Video', intro: 'Your camera on this computer.' },
   { id: 'shortcuts', label: 'Keyboard shortcuts', intro: 'Every key Cue understands.' },
   { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.' },
-  { id: 'privacy', label: 'Privacy & data', intro: 'Your data, to take with you or delete.' },
+  { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete.' },
   { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you on this server.' },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
@@ -110,6 +111,7 @@ function Section({ id }: { id: SectionId }) {
     );
     case 'privacy': return (
       <Group>
+        <UsageSharingRow />
         <Row title="Download my data" hint="One file with your shows, recordings, transcripts, sessions, setups and clips, the agreements to be recorded you gave and the ones your guests gave you, with links to every file that work for 7 days. Stream keys are not included."><DownloadData /></Row>
         <Row stack title="Your terms for guests" hint="Optional. Guests see “This show is recorded. By joining the stage you agree to be recorded and to your use of the recording.” before they are recorded; add a link to your own terms and it shows under that line."><ProfileGate><TermsLinkField /></ProfileGate></Row>
         <Row stack title="Delete account" hint="Removes the account and everything in it, for good."><DeleteAccount /></Row>

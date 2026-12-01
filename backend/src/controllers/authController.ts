@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { validationResult } from 'express-validator';
 import User, { IUser } from '../models/User';
 import { logger } from '../utils/logger';
+import { track } from '../services/analytics/track';
 import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
 import { startSignIn } from '../services/signInSession';
 import { sendAccountExistsEmail, sendVerificationEmail } from '../services/authEmails';
@@ -68,6 +69,7 @@ export const signup = async (req: Request, res: Response) => {
       emailVerified: false, useCase, teamSize,
       onboarding: { startedAt: new Date() },
     });
+    track(user._id, 'signed_up', { method: 'email' });
     await sendFreshVerification(user, redirect);
     res.status(201).json(sent);
   } catch (error) {

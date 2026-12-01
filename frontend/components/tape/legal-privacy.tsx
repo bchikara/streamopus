@@ -16,7 +16,7 @@ export const PRIVACY_SUMMARY = (
   <>
     <p>
       Your recordings are yours. We store them to run Cue for you, our tools work on them only to do the jobs you ask for,
-      we never sell your data, and we do not use advertising or analytics trackers. Everyone who is recorded agrees first, and
+      we never sell your data, and we do not use advertising trackers or analytics cookies. We count which steps creators reach, by account id only, to improve Cue, and you can switch that off in Settings. Everyone who is recorded agrees first, and
       everyone in a transcribed meeting is told and can switch it off for themselves. You can download your data or delete your account at any time.
     </p>
     <p><strong>DRAFT, needs legal review.</strong> The retention periods and companies below are taken from how Cue works today.</p>

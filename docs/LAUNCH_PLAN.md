@@ -91,7 +91,7 @@ Start the longest ones first. Several reviews need a live domain with privacy an
 - Launch day: 2027-01-31 is a Sunday. Recommendation: the production build is final by Wed 2027-01-27, launch is a switch (sign-up open, announcement) on the 31st, not a deploy.
 - Whether paid plans are on at launch (recommended yes, see section 4) and the prices.
 - EU data residency at launch or later (legal question 9; affects Mongo, R2 and LiveKit regions, so decide with B1).
-- Product analytics: none at launch is consistent with today's no-banner cookie position; adding one needs a consent prompt first.
+- Product analytics: built 2026-11-30 (`prod-product-analytics`, docs/ANALYTICS.md) server side only, so it stays consistent with the no-banner cookie position (nothing stored in the browser). Owner: choose PostHog EU cloud or self-hosted, set `ANALYTICS_KEY`, confirm opt-out (default) vs opt-in with the lawyer (OPEN_QUESTIONS 8).
 
 ### 2.4 Hosting parts and a default recommendation
 

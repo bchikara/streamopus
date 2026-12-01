@@ -49,6 +49,8 @@ export interface IUser extends Document {
   };
   /** When the account first reached each milestone, kept for a later product-analytics integration. Written once (services/onboarding/activation). */
   activation?: { firstTakeAt?: Date; firstGuestJoinedAt?: Date; firstExportAt?: Date; firstLiveAt?: Date };
+  /** Settings > Privacy & data "Share product usage" turned off: no product-analytics event is sent for this account (services/analytics). */
+  analyticsOptOut?: boolean;
   // Social media links
   website?: string;
   twitter?: string;
@@ -188,6 +190,7 @@ const userSchema = new Schema<IUser>(
       firstExportAt: Date,
       firstLiveAt: Date,
     },
+    analyticsOptOut: { type: Boolean, default: undefined },
     // Social Media Links
     website: {
       type: String,

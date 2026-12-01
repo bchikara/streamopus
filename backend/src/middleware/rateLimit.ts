@@ -425,3 +425,13 @@ export const emailLinkLimiter = rateLimit({
   keyGenerator: (req) => `emaillink:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many requests. Try again in a few minutes.' },
 });
+
+/** Product-analytics events from the browser, per signed-in person: a few a day is normal; this is a ceiling for a script. */
+export const analyticsLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `analytics:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many requests.' },
+});

@@ -85,7 +85,7 @@ export const TERMS: readonly LegalSection[] = [
 export const COOKIES_SUMMARY = (
   <p>
     Cue uses two cookies, both to keep you signed in, and keeps your preferences and unfinished uploads in your browser.
-    No advertising, no analytics, no trackers. Because everything here is needed for Cue to work, there is no cookie banner to click through.
+    No advertising or analytics cookies and no trackers. Because everything here is needed for Cue to work, there is no cookie banner to click through.
     <strong> DRAFT, needs legal review.</strong>
   </p>
 );
@@ -126,6 +126,6 @@ export const COOKIES: readonly LegalSection[] = [
       </>
     ),
   },
-  { id: 'none', title: 'Why there is no cookie banner', body: <p>The law asks for your consent before a site stores things it does not need, such as advertising or analytics cookies. Everything above is needed to sign you in, keep your settings or save your recording, so it does not need a banner. If Cue ever adds anything optional, we will ask first and update this page.</p> },
+  { id: 'none', title: 'Why there is no cookie banner', body: <><p>The law asks for your consent before a site stores things it does not need, such as advertising or analytics cookies. Everything above is needed to sign you in, keep your settings or save your recording, so it does not need a banner. If Cue ever adds anything optional, we will ask first and update this page.</p><p>Cue does count which steps creators reach (for example a first recording or a first invite) to improve the product. That count is made on Cue&apos;s servers, linked only to your account id, and stores nothing in your browser, so it is not a cookie; you can switch it off in Settings &gt; Privacy &amp; data (&ldquo;Share product usage&rdquo;).</p></> },
   { id: 'control', title: 'Your choices', body: <p>You can delete or block cookies and site data in your browser settings. If you block Cue&apos;s cookies you will not be able to sign in, and clearing site data during a take deletes any parts not yet uploaded. You can download or delete everything in your account from Settings. Questions go to <Mail />.</p> },
 ];
