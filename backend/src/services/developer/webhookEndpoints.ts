@@ -8,6 +8,8 @@ import { logger } from '../../utils/logger';
 import { checkTarget, DeliveryRefused, strictPolicy } from '../webhooks/deliver';
 import { DELIVERY_KEEP_MS, eventIdOf, payloadOf } from '../webhooks/emit';
 import { DeveloperError } from './apiKeys';
+import { recordActivity } from '../activity';
+import { endpointLogName } from '../../utils/activityRules';
 
 /**
  * Webhook endpoints of a workspace: added, changed, turned on or off,
@@ -45,6 +47,16 @@ export function deliveryView(d: Pick<IWebhookDelivery, 'eventId' | 'eventType' |
     nextAttemptAt: iso(d.nextAttemptAt), lastResponse: d.lastResponse ?? '',
     attempts: (d.attempts ?? []).map((a) => ({ at: new Date(a.at).toISOString(), status: a.status ?? null, durationMs: a.durationMs, ...(a.error ? { error: a.error } : {}) })),
   };
+}
+
+type EndpointAction = 'webhook.created' | 'webhook.deleted' | 'webhook.secret_rolled';
+
+/** One line in the workspace log, named by host only (utils/activityRules.ts endpointLogName); never the secret or the full address. */
+function logEndpoint(a: Actor, action: EndpointAction, ep: Pick<IWebhookEndpoint, 'url' | 'events'> & { _id: unknown }): void {
+  void recordActivity({
+    actorId: a.userId, action, target: { kind: 'webhook', id: ep._id, name: endpointLogName(ep.url) }, where: { workspaceId: a.wsId },
+    ...(action === 'webhook.created' ? { detail: ep.events.join(', ') } : {}),
+  });
 }
 
 function mustManage(a: Actor): void {
@@ -94,6 +106,7 @@ export async function createEndpoint(a: Actor, body: unknown): Promise<{ endpoin
     secretSealed: seal(secret, 'platform-tokens'), secretLast4: secret.slice(-4),
   });
   logger.info('Webhook endpoint added', { endpointId: String(row._id), workspaceId: String(a.wsId) });
+  logEndpoint(a, 'webhook.created', row);
   return { endpoint: endpointView(row), secret };
 }
 
@@ -116,6 +129,7 @@ export async function updateEndpoint(a: Actor, id: unknown, body: unknown): Prom
 export async function removeEndpoint(a: Actor, id: unknown): Promise<void> {
   const ep = await endpointOf(a, id);
   await Promise.all([WebhookEndpoint.deleteOne({ _id: ep._id }), WebhookDelivery.deleteMany({ endpointId: ep._id })]);
+  logEndpoint(a, 'webhook.deleted', ep);
 }
 
 /** A new signing secret, shown once; the old one stops at once. */
@@ -123,6 +137,7 @@ export async function rollSecret(a: Actor, id: unknown): Promise<{ endpoint: End
   const ep = await endpointOf(a, id);
   const secret = makeSecret();
   const updated = await WebhookEndpoint.findByIdAndUpdate(ep._id, { $set: { secretSealed: seal(secret, 'platform-tokens'), secretLast4: secret.slice(-4) } }, { new: true });
+  logEndpoint(a, 'webhook.secret_rolled', ep);
   return { endpoint: endpointView(updated as IWebhookEndpoint), secret };
 }
 

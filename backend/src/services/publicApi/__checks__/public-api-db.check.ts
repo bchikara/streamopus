@@ -250,6 +250,27 @@ async function secretReplay(ctx: Ctx): Promise<void> {
   check(leftOutCollections().includes(ApiIdempotency.collection.collectionName), 'secret replay: replay records are left out of backups');
 }
 
+/** Roll: maker only, the old key stops at once, the new one keeps name and permissions; key lines in the log hold no key material. */
+async function rollingKeys(ctx: Ctx): Promise<void> {
+  const { rollKey, revokeKey } = await import('../../developer/apiKeys');
+  const { Activity } = await import('../../../models/Activity');
+  const status = async (fn: () => Promise<unknown>) => fn().then(() => 200, (e: { status?: number }) => e.status ?? 500);
+  const k = await newKey(ctx.editor, ['shows:read', 'posts:read'], { name: 'Roll me' });
+  check(await status(() => rollKey(ctx.a.owner, k.id)) === 403, 'roll: an owner cannot roll someone else\'s key (it acts as its maker)');
+  check(await status(() => rollKey(ctx.b.owner, k.id)) === 404, 'roll: another workspace cannot see it (404)');
+  const rolled = await rollKey(ctx.editor, k.id);
+  check(rolled.secret !== k.secret && rolled.key.name === 'Roll me' && rolled.key.scopes.join() === 'shows:read,posts:read' && rolled.replaced === k.id, 'roll: a new key, same name and permissions', rolled.key);
+  check((await call(k.secret, 'GET', '/shows')).body.error?.code === 'revoked_api_key' && (await call(rolled.secret, 'GET', '/shows')).status === 200, 'roll: the old key stops at once, the new one works');
+  check(await status(() => rollKey(ctx.editor, k.id)) === 409, 'roll: a revoked key cannot be rolled');
+  await revokeKey(ctx.editor, rolled.key.id);
+  const ok = async () => (await Activity.countDocuments({ workspaceId: ctx.a.ws, action: { $in: ['api_key.created', 'api_key.rolled', 'api_key.revoked'] } })) >= 3;
+  const { until } = await import('./harness');
+  check(await until(ok), 'activity: key made, rolled and revoked are logged');
+  const lines = JSON.stringify(await Activity.find({ workspaceId: ctx.a.ws, action: /^api_key\./ }).lean());
+  const material = [k.secret, rolled.secret].flatMap((x) => [x, x.slice(9), x.slice(0, 13)]);
+  check(!lines.includes('cue_live_') && material.every((m) => !lines.includes(m)), 'activity: key lines carry the name and permissions only, never the key or its prefix');
+}
+
 async function audit(ctx: Ctx): Promise<void> {
   const { ApiKey } = await import('../../../models/ApiKey');
   const { listKeys } = await import('../../developer/apiKeys');
@@ -305,6 +326,7 @@ async function main(): Promise<void> {
     await paging(ctx);
     await posting(ctx);
     await secretReplay(ctx);
+    await rollingKeys(ctx);
     await audit(ctx);
     await privacy(ctx);
   } catch (e) {

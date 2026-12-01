@@ -10,7 +10,7 @@
 
 import {
   ACTIVITY_ACTIONS, ACTIVITY_TTL_SECONDS, ACTIVITY_TYPES, actionsOfType, activityFilter, DEBOUNCED, foldsInto, MAX_PAGE_SIZE,
-  PAGE_SIZE, parseActivityQuery, SESSION_GAP_MS, typeOf, visibleTargetName, type ActivityAction,
+  PAGE_SIZE, endpointLogName, parseActivityQuery, SESSION_GAP_MS, typeOf, visibleTargetName, type ActivityAction,
 } from '../activityRules';
 
 let failed = 0;
@@ -68,6 +68,9 @@ t('a workspace scope cannot be widened by the query', ws.workspaceId === W && Ob
 t('invite addresses are hidden from members who do not manage people', visibleTargetName('member.invited', 'a@b.co', false) === 'someone');
 t('owners and admins see the address', visibleTargetName('member.invited', 'a@b.co', true) === 'a@b.co');
 t('other names show to everyone', visibleTargetName('member.joined', 'Ann', false) === 'Ann');
+t('keys and webhooks are under developer', actionsOfType('developer').length === 7 && typeOf('api_key.rolled') === 'developer' && typeOf('webhook.disabled') === 'developer');
+t('an endpoint\'s host is hidden from members who do not manage people', visibleTargetName('webhook.created', 'hooks.example.com', false) === 'an endpoint' && visibleTargetName('webhook.created', 'hooks.example.com', true) === 'hooks.example.com');
+t('an endpoint is logged by host only, never its path or query (receivers put secrets there)', endpointLogName('https://hooks.zapier.com/hooks/catch/123/abcSECRET/?token=xyz') === 'hooks.zapier.com' && endpointLogName('nope') === 'an endpoint');
 t('entries are kept one year', ACTIVITY_TTL_SECONDS === 365 * 24 * 3600);
 
 if (failed) { process.stdout.write(`\n${failed} failed\n`); process.exit(1); }

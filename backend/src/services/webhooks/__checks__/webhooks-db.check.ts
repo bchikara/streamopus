@@ -199,6 +199,18 @@ async function overApi(ctx: Ctx): Promise<void> {
   check(del.status === 200 && del.body.deleted === true, 'api: and removes it');
 }
 
+/** The workspace log: endpoint added, removed, secret rolled, turned off by Cue (once); host only, never a secret or the path. */
+async function activityLog(ctx: Ctx, ep: { secret: string }): Promise<void> {
+  const { Activity } = await import('../../../models/Activity');
+  const count = (action: string) => Activity.countDocuments({ workspaceId: ctx.ws, action });
+  check(await until(async () => (await count('webhook.deleted')) >= 1), 'activity: a removed endpoint is logged');
+  check((await count('webhook.created')) >= 2 && (await count('webhook.secret_rolled')) === 1, 'activity: added endpoints and the rolled secret are logged', { created: await count('webhook.created') });
+  const off = await Activity.find({ workspaceId: ctx.ws, action: 'webhook.disabled' }).lean<Array<{ actorId: unknown; actorName?: string; target: { name: string } }>>();
+  check(off.length === 1 && off[0].actorId === null && off[0].actorName === 'Cue', 'activity: the auto turn-off is logged once, by Cue', off);
+  const lines = JSON.stringify(await Activity.find({ workspaceId: ctx.ws, action: /^webhook\./ }).lean());
+  check(!lines.includes('whsec_') && !lines.includes(ep.secret.slice(6)) && !lines.includes('/ok') && !lines.includes('/down') && lines.includes(`127.0.0.1:${rx}`), 'activity: endpoint lines name the host only, never a secret or the path');
+}
+
 async function privacy(ctx: Ctx): Promise<void> {
   const eps = await import('../../developer/webhookEndpoints');
   const { removeMember } = await import('../../workspaceMembers');
@@ -242,6 +254,7 @@ async function main(): Promise<void> {
     await ssrf(ctx, ep);
     await rolling(ctx, ep);
     await overApi(ctx);
+    await activityLog(ctx, ep);
     await privacy(ctx);
   } catch (e) {
     check(false, 'crashed', (e as Error).stack);

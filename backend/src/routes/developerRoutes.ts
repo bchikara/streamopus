@@ -3,7 +3,7 @@ import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { developerLimiter } from '../middleware/rateLimit';
 import {
-  deleteKey, deleteWebhook, getDeliveries, getKeys, getWebhooks, patchWebhook, postKey, postRollSecret, postTest, postWebhook,
+  deleteKey, deleteWebhook, getDeliveries, getKeys, getWebhooks, patchWebhook, postKey, postRollKey, postRollSecret, postTest, postWebhook,
 } from '../controllers/developerController';
 
 /** Settings > Developer: API keys and webhook endpoints (controllers/developerController.ts). Full accounts only (no guests). */
@@ -13,6 +13,7 @@ router.use(protect, fullAccountOnly);
 router.get('/keys', getKeys);
 router.post('/keys', developerLimiter, postKey);
 router.delete('/keys/:id', developerLimiter, deleteKey);
+router.post('/keys/:id/roll', developerLimiter, postRollKey);
 router.get('/webhooks', getWebhooks);
 router.post('/webhooks', developerLimiter, postWebhook);
 router.patch('/webhooks/:id', developerLimiter, patchWebhook);

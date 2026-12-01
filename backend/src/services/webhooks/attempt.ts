@@ -3,6 +3,8 @@ import { open } from '../../utils/secretBox';
 import { clipResponse, delivered, retryWaitMs, shouldDisable, SIGNATURE_HEADER, signatureHeader } from '../../utils/webhookRules';
 import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
+import { recordActivity } from '../activity';
+import { endpointLogName } from '../../utils/activityRules';
 import { DeliveryRefused, postSigned, strictPolicy, type DeliverPolicy } from './deliver';
 
 /**
@@ -40,10 +42,22 @@ async function noteEndpoint(endpointId: unknown, ok: boolean, status: number | n
   const ep = await WebhookEndpoint.findOneAndUpdate({ _id: endpointId, failingSince: null }, { $set: { failingSince: new Date(now) } }, { new: true })
     ?? await WebhookEndpoint.findById(endpointId);
   await WebhookEndpoint.updateOne({ _id: endpointId }, { $set: { lastDeliveryAt: new Date(now), lastStatus: status } });
-  if (ep?.enabled && shouldDisable(ep.failingSince, now)) {
-    await WebhookEndpoint.updateOne({ _id: endpointId }, { $set: { enabled: false, disabledReason: 'Turned off after 3 days of failed deliveries. Fix the endpoint, then turn it back on.' } });
-    logger.warn('Webhook endpoint turned off after repeated failures', { endpointId: String(endpointId) });
-  }
+  if (ep?.enabled && shouldDisable(ep.failingSince, now)) await turnOff(endpointId);
+}
+
+/** Turns a failing endpoint off; only the call that actually switched it logs it (attempts run in parallel). */
+async function turnOff(endpointId: unknown): Promise<void> {
+  const off = await WebhookEndpoint.findOneAndUpdate(
+    { _id: endpointId, enabled: true },
+    { $set: { enabled: false, disabledReason: 'Turned off after 3 days of failed deliveries. Fix the endpoint, then turn it back on.' } },
+    { new: true },
+  );
+  if (!off) return;
+  logger.warn('Webhook endpoint turned off after repeated failures', { endpointId: String(endpointId) });
+  void recordActivity({
+    actorId: null, actorName: 'Cue', action: 'webhook.disabled', target: { kind: 'webhook', id: off._id, name: endpointLogName(off.url) },
+    where: { workspaceId: off.workspaceId }, detail: 'after 3 days of failed deliveries',
+  });
 }
 
 /** `attemptNo` counts from 1; `last` says the queue will not try again after this one. */

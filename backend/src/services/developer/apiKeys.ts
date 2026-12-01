@@ -5,6 +5,7 @@ import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
 import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { keyRoleCeiling, keyState, makeKey, readCreate, type KeyState } from '../../utils/apiKeyRules';
 import { logger } from '../../utils/logger';
+import { recordActivity } from '../activity';
 
 /**
  * Settings > Developer: the API keys of the caller's current workspace.
@@ -73,6 +74,7 @@ export async function createKey(userId: string, body: unknown, now = Date.now())
     purgeAt: v.value.expiresAt ? new Date(v.value.expiresAt.getTime() + KEEP_AFTER_END_MS) : null,
   });
   logger.info('API key created', { keyId: String(row._id), workspaceId: String(ws._id), kind: v.value.kind });
+  logKey(userId, 'api_key.created', row);
   const names = await namesOf([oid(userId)]);
   return { key: keyView(row.toObject() as unknown as KeyLean, names, userId, now), secret: m.key };
 }
@@ -87,4 +89,41 @@ export async function revokeKey(userId: string, keyId: string, now = Date.now())
   if (k.revokedAt) return;
   await ApiKey.updateOne({ _id: k._id, revokedAt: null }, { $set: { revokedAt: new Date(now), revokedBy: oid(userId), purgeAt: new Date(now + KEEP_AFTER_END_MS) } });
   logger.info('API key revoked', { keyId, workspaceId: String(k.workspaceId) });
+  logKey(userId, 'api_key.revoked', k);
+}
+
+/** One line in the workspace log: the key's name and permissions, never the key, its prefix or its last four. */
+function logKey(userId: string, action: 'api_key.created' | 'api_key.revoked' | 'api_key.rolled', k: Pick<KeyLean, 'name' | 'kind' | 'scopes' | 'workspaceId'> & { _id: unknown }): void {
+  void recordActivity({ actorId: userId, action, target: { kind: 'api_key', id: k._id, name: k.name }, where: { workspaceId: k.workspaceId }, detail: `${k.kind} key: ${k.scopes.join(', ')}` });
+}
+
+/**
+ * Roll: a new key with the same name, permissions and end date, shown once;
+ * the old key stops at once (GitHub "Regenerate token"). Only its maker may
+ * roll it, since the new key acts as them; the maker's current role is
+ * checked again as if the key were made today.
+ */
+export async function rollKey(userId: string, keyId: string, now = Date.now()): Promise<{ key: KeyView; secret: string; replaced: string }> {
+  const k = mongoose.Types.ObjectId.isValid(keyId) ? await ApiKey.findById(keyId).lean<KeyLean>() : null;
+  const ws = k ? await loadWorkspace(k.workspaceId) : null;
+  const role = ws ? roleIn(ws, userId) : null;
+  if (!k || !role || (String(k.createdBy) !== userId && !can(role, 'members'))) throw new DeveloperError(404, 'That key was not found.');
+  if (String(k.createdBy) !== userId) throw new DeveloperError(403, 'Only the person who made a key can roll it. Revoke it instead.');
+  if (keyState(k, now) !== 'active') throw new DeveloperError(409, 'Only an active key can be rolled. Make a new key instead.');
+  const v = readCreate({ name: k.name, kind: k.kind, scopes: k.scopes, expiresInDays: 'never' }, role, now);
+  if (!v.ok) throw new DeveloperError(v.status, v.message);
+  const m = makeKey();
+  const row = await ApiKey.create({
+    workspaceId: k.workspaceId, createdBy: k.createdBy, kind: k.kind, name: k.name, hash: m.hash, prefix: m.prefix, last4: m.last4,
+    scopes: v.value.scopes, role: v.value.role, expiresAt: k.expiresAt ?? null, purgeAt: k.expiresAt ? new Date(k.expiresAt.getTime() + KEEP_AFTER_END_MS) : null,
+  });
+  const done = await ApiKey.updateOne({ _id: k._id, revokedAt: null }, { $set: { revokedAt: new Date(now), revokedBy: oid(userId), purgeAt: new Date(now + KEEP_AFTER_END_MS) } });
+  if (!done.modifiedCount) {
+    await ApiKey.deleteOne({ _id: row._id });
+    throw new DeveloperError(409, 'That key was revoked meanwhile. Make a new key instead.');
+  }
+  logger.info('API key rolled', { keyId, newKeyId: String(row._id), workspaceId: String(k.workspaceId) });
+  logKey(userId, 'api_key.rolled', k);
+  const names = await namesOf([oid(userId)]);
+  return { key: keyView(row.toObject() as unknown as KeyLean, names, userId, now), secret: m.key, replaced: keyId };
 }

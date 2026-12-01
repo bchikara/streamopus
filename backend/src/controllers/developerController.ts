@@ -1,5 +1,5 @@
 import type { Request, RequestHandler, Response } from 'express';
-import { createKey, DeveloperError, listKeys, revokeKey } from '../services/developer/apiKeys';
+import { createKey, DeveloperError, listKeys, revokeKey, rollKey } from '../services/developer/apiKeys';
 import {
   createEndpoint, listDeliveries, listEndpoints, removeEndpoint, rollSecret, sendTest, updateEndpoint, type Actor,
 } from '../services/developer/webhookEndpoints';
@@ -16,6 +16,7 @@ import { logger } from '../utils/logger';
  * GET    /api/developer/keys                       -> {workspace, role, canWorkspaceKeys, canWrite, keys, scopes, expiryDays}
  * POST   /api/developer/keys                       {name, kind, scopes, expiresInDays|'never'} -> {key, secret} (secret once)
  * DELETE /api/developer/keys/:id                   revoke
+ * POST   /api/developer/keys/:id/roll              -> {key, secret, replaced} (maker only; the old key stops at once)
  * GET    /api/developer/webhooks                   -> {canManage, events, endpoints}
  * POST   /api/developer/webhooks                   {url, events, description?} -> {endpoint, secret} (secret once)
  * PATCH  /api/developer/webhooks/:id               {url?, events?, description?, enabled?}
@@ -47,6 +48,7 @@ async function actor(req: Request): Promise<Actor> {
 
 export const getKeys = handle('load API keys', async (req) => ({ ...(await listKeys(userIdOf(req))), scopes: API_SCOPES, expiryDays: EXPIRY_DAYS, defaultExpiryDays: DEFAULT_EXPIRY_DAYS }));
 export const postKey = handle('make the key', async (req) => createKey(userIdOf(req), req.body), 201);
+export const postRollKey = handle('roll the key', async (req) => rollKey(userIdOf(req), req.params.id), 201);
 export const deleteKey = handle('revoke the key', async (req) => { await revokeKey(userIdOf(req), req.params.id); return {}; });
 
 export const getWebhooks = handle('load webhooks', async (req) => {

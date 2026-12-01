@@ -21,15 +21,17 @@ export const ACTIVITY_ACTIONS = [
   'setup.created', 'setup.changed', 'setup.deleted',
   'live.started', 'live.ended',
   'approval.requested', 'approval.approved', 'approval.changes_requested', 'approval.withdrawn', 'approval.reopened',
+  'api_key.created', 'api_key.revoked', 'api_key.rolled',
+  'webhook.created', 'webhook.deleted', 'webhook.secret_rolled', 'webhook.disabled',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
-export const ACTIVITY_TYPES = ['show', 'take', 'edit', 'export', 'review', 'member', 'setup', 'live', 'approval'] as const;
+export const ACTIVITY_TYPES = ['show', 'take', 'edit', 'export', 'review', 'member', 'setup', 'live', 'approval', 'developer'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 const TYPE_BY_PREFIX: Record<string, ActivityType> = {
   show: 'show', take: 'take', edit: 'edit', export: 'export', review_link: 'review', comment: 'review',
-  member: 'member', workspace: 'member', setup: 'setup', live: 'live', approval: 'approval',
+  member: 'member', workspace: 'member', setup: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer',
 };
 
 export const isActivityAction = (v: unknown): v is ActivityAction => typeof v === 'string' && (ACTIVITY_ACTIONS as readonly string[]).includes(v);
@@ -127,8 +129,20 @@ export function activityFilter<Id>(scope: { workspaceId: Id } | { projectId: Id 
 /**
  * Invites name an email address; pending invites (and their addresses) are
  * only for the people who manage the team, so everyone else sees "someone".
+ * Webhook endpoints are managed by owners and admins only, so everyone else
+ * sees "an endpoint" instead of its host.
  */
 export function visibleTargetName(action: ActivityAction, name: string, managesPeople: boolean): string {
   if (action === 'member.invited' && !managesPeople) return 'someone';
+  if (action.startsWith('webhook.') && !managesPeople) return 'an endpoint';
   return name;
+}
+
+/**
+ * The name a webhook endpoint goes by in the log: its host only. The path
+ * and query of a receiver's address often carry its own secret (Zapier,
+ * Slack and Make put one there), and log lines never hold secrets.
+ */
+export function endpointLogName(url: string): string {
+  try { return new URL(url).host; } catch { return 'an endpoint'; }
 }
