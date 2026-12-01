@@ -87,7 +87,7 @@ export function LastTime({ sessionId }: { sessionId: string }) {
             Remember this meeting for me
             <button type="button" role="switch" aria-checked={s.remembered} onClick={() => void setRemembered(!s.remembered)} data-testid="last-time-remember"
               className={`relative h-6 w-11 shrink-0 rounded-full border-[1.5px] border-black transition-colors ${s.remembered ? 'bg-[#C7F000]' : 'bg-white'} ${FOCUS}`}>
-              <span aria-hidden className={`absolute top-0.5 h-4 w-4 rounded-full bg-black transition-transform ${s.remembered ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+              <span aria-hidden className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-black transition-transform ${s.remembered ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
             </button>
           </label>
         )

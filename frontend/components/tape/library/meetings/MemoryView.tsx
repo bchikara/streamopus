@@ -23,7 +23,7 @@ function Switch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} data-testid="memory-switch"
       className={`relative h-6 w-11 shrink-0 rounded-full border-[1.5px] border-black transition-colors ${on ? 'bg-[#C7F000]' : 'bg-white'} ${FOCUS}`}>
-      <span aria-hidden className={`absolute top-0.5 h-4 w-4 rounded-full bg-black transition-transform ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+      <span aria-hidden className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-black transition-transform ${on ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
       <span className="sr-only">Remember new meetings</span>
     </button>
   );

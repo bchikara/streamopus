@@ -41,8 +41,20 @@ function emitState(m: IMeeting): void {
   getIOSafe()?.to(room(String(m.sessionId))).emit('meeting:state', { sessionId: String(m.sessionId), ...meetingState(m) });
 }
 
+/** Lookups in flight per session, so calls that arrive together (state + first chunk on join) share one meeting. */
+const starting = new Map<string, Promise<IMeeting>>();
+
 /** The live meeting of a session, started on first use. */
-export async function liveMeetingOf(session: ISession): Promise<IMeeting> {
+export function liveMeetingOf(session: ISession): Promise<IMeeting> {
+  const k = String(session._id);
+  const inflight = starting.get(k);
+  if (inflight) return inflight;
+  const next = findOrStartMeeting(session).finally(() => starting.delete(k));
+  starting.set(k, next);
+  return next;
+}
+
+async function findOrStartMeeting(session: ISession): Promise<IMeeting> {
   const found = await Meeting.findOne({ sessionId: session._id, status: 'live' });
   if (found) return found;
   // The workspace whose meeting policy governs it, fixed now (services/meetingPolicy.ts).

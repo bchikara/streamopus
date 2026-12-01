@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Copy, ExternalLink, X } from 'lucide-react';
 import { BTN_SECONDARY, DIALOG, FOCUS, TAP } from '../ui';
+import { tapeFontVars } from '../fonts';
 import { GROUP_LABEL, guideById, guidePath } from '@/lib/help/connectGuides';
 import { GuideBody, StatusLine } from './GuideBody';
 
@@ -73,7 +74,7 @@ export function ConnectGuidePanel({ guide: openId, onClose }: Props) {
           ref={panelRef} role="dialog" aria-modal="false" aria-labelledby="connect-guide-title" data-testid="connect-guide-panel" data-guide={guide.id}
           initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} transition={{ duration: 0.16 }}
           style={{ zIndex: 'var(--z-toast)' }}
-          className={`${DIALOG} fixed bottom-4 right-4 top-4 flex w-[min(440px,calc(100vw-32px))] flex-col max-sm:bottom-2 max-sm:left-2 max-sm:right-2 max-sm:top-auto max-sm:max-h-[85dvh] max-sm:w-auto`}
+          className={`${tapeFontVars} ${DIALOG} font-tape text-black antialiased fixed bottom-4 right-4 top-4 flex w-[min(440px,calc(100vw-32px))] flex-col max-sm:bottom-2 max-sm:left-2 max-sm:right-2 max-sm:top-auto max-sm:max-h-[85dvh] max-sm:w-auto`}
         >
           <div className="flex items-start justify-between gap-3 px-6 pb-1 pt-5">
             <div className="min-w-0">

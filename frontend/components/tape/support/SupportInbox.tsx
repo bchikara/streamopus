@@ -68,7 +68,7 @@ export function SupportInbox() {
   return (
     <main className={`${tapeFontVars} flex h-[100dvh] flex-col bg-white font-tape text-black`}>
       <AppBar />
-      <div className="mx-auto grid min-h-0 w-full max-w-[1600px] flex-1 lg:grid-cols-[220px_340px_minmax(0,1fr)]">
+      <div className="mx-auto grid min-h-0 w-full max-w-[1600px] flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[220px_340px_minmax(0,1fr)]">
         <div className={`flex flex-col gap-4 border-[#E3E5E8] px-4 py-4 lg:border-r ${selected ? 'max-lg:hidden' : ''}`}>
           <h1 className="font-tape-display text-[22px] font-semibold">Support inbox</h1>
           <ViewList view={view} counts={data?.counts} onView={(v) => { setView(v); }} />
