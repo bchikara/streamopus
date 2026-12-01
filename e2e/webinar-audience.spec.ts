@@ -48,6 +48,9 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
   const email = `attendee-${stamp}@example.test`;
   const egressId = `e2e-audience-${stamp}`;
   resetSession();
+  // The shared test session's own date may be past, which closes registration ("This event has happened").
+  const oldDate = mongo(`print(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).date.toISOString())`);
+  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{date:new Date(${Date.now() + 2 * 86400000})}})`);
   await signIn(page);
   const saved = await api(page, 'PUT', `/api/webinars/session/${E2E.sessionId}`, { open: true, capacity: null, audience: { enabled: true, chat: true, capacity: 50 } });
   expect(saved.status).toBe(200);
@@ -117,6 +120,7 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
     mongo(`db.streamruns.deleteOne({egressId:"${egressId}"})`);
     mongo(`db.registrants.deleteMany({email:"${email}"})`);
     mongo(`db.audiencemessages.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
+    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{date:new Date("${oldDate}")}})`);
     resetSession();
   }
 });

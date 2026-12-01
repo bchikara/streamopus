@@ -58,12 +58,16 @@ test('the session page shows the viewer recap of a past stream', async ({ page }
   expect(stats[0]?.dests.find((d) => d.key === 'cue-watch')?.summary.peak).toBe(40);
 
   await page.goto(`/dashboard/library/${E2E.sessionId}`);
-  if (await page.getByText('This session isn’t in your library').isVisible().catch(() => false)) {
+  // Wait for the page to settle on one of the two before choosing (isVisible does not wait).
+  const missing = page.getByText('This session isn’t in your library');
+  const files = page.getByRole('tab', { name: 'Files', exact: true });
+  await expect(files.or(missing)).toBeVisible({ timeout: 60_000 });
+  if (await missing.isVisible()) {
     test.info().annotations.push({ type: 'note', description: 'The e2e session has no takes, so the Library has no page for it; recap checked over REST.' });
     return;
   }
-  const files = page.getByRole('tab', { name: /Files/i });
-  if (await files.isVisible().catch(() => false)) await files.click();
+  await files.click();
+  await expect(files).toHaveAttribute('aria-selected', 'true');
   const recap = page.getByRole('region', { name: 'Viewers' });
   await expect(recap).toBeVisible({ timeout: 30_000 });
   const cue = recap.getByTestId('viewer-recap-cue-watch');

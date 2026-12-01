@@ -22,9 +22,6 @@ import { API, api, editorUp, saved, undo } from './support/editor';
  * it aside; Accept all; the slow stretch is listed and Tighten pauses cuts
  * no words; the AI line says it is not set up (no ANTHROPIC_API_KEY locally).
  * Everything is made in "E2E retakes ..." and deleted after.
- *
- * Written with the feature; not run yet (the browser suite runs on the main
- * checkout's live servers).
  */
 
 const SHOW = `E2E retakes ${Date.now()}`;
@@ -33,7 +30,8 @@ let WORK = '';
 function makeClip(): string {
   const file = path.join(WORK, 'retakes.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=gray:s=320x240:r=30:d=40',
-    '-f', 'lavfi', '-i', "aevalsrc='0.2*sin(2*PI*220*t)':s=48000:d=40",
+    // Silent through the slow passage: Tighten leaves a pause alone when it has sound in it (a steady tone would).
+    '-f', 'lavfi', '-i', "aevalsrc='0.2*sin(2*PI*220*t)*(lt(t,12)+gte(t,34))':s=48000:d=40",
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file]);
   return file;
 }
