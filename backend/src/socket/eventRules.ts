@@ -98,6 +98,10 @@ export const EVENT_RULES: Record<string, EventRule> = {
   // interactHandlers (polls and Q&A; the action itself is parsed by utils/interactState.ts)
   'interact:act': bySession({ action: 'obj', clientId: 'str?:128' }, 16 * KB),
   'interact:get': session,
+  // streamChatHandlers (the action is parsed by services/streamChat/actions.ts; reply text capped there)
+  'streamchat:watch': session,
+  'streamchat:unwatch': session,
+  'streamchat:act': bySession({ action: 'obj', clientId: 'str?:128' }, 4 * KB),
   // attendeeHandlers (userId may be null to clear a spotlight or presenter)
   'rehearsal:start': bySession({ userId: 'id?' }),
   'rehearsal:end': bySession({ userId: 'id?' }),

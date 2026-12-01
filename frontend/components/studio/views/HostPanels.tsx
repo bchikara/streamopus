@@ -24,6 +24,7 @@ import type { GuestCan } from '@/lib/studio/routing';
 import type { PersonAction } from '@/lib/studio/attendeeControls';
 import type { ProgramInput } from '@/components/stage/programTiles';
 import type { Scene } from '@/lib/stage/scene';
+import { AudiencePane } from '@/components/studio/streamChat/AudiencePane';
 import { AudiencePanel, InteractPanel, ShowPanel, WhiteboardPanel } from './lazyPanels';
 import type { StudioRole } from './hostViewParts';
 
@@ -139,6 +140,8 @@ export const HostPanels = memo(function HostPanels(p: HostPanelsProps) {
   useEffect(() => { if (script.open) setPanel(null); }, [script.open, setPanel]);
   const closeScript = useCallback(() => setScriptOpen(false), [setScriptOpen]);
   const cueOffer = useCallback((input: string, clear: () => void) => <ChatCueOffer cue={cue} input={input} clear={clear} />, [cue]);
+  // Combined stream chat from every destination (components/studio/streamChat).
+  const audiencePane = useCallback(() => <AudiencePane socket={socket} sessionId={sessionId} />, [socket, sessionId]);
   return (
     <>
       <ScriptEditorPanel
@@ -159,6 +162,7 @@ export const HostPanels = memo(function HostPanels(p: HostPanelsProps) {
         currentUserId={resolveUserId(p.user) || ''} currentUserName={resolveUserName(p.user, 'User')}
         socket={socket} canSend={p.guestRules.canChat}
         cueOffer={canRun ? cueOffer : undefined}
+        audience={canRun ? audiencePane : undefined}
       />
       <SidebarIconRail canRun={canRun} active={panel} onToggle={togglePanel} showScenes={p.scenesTab} />
     </>

@@ -5,6 +5,7 @@ import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 import type { Layer } from '@/lib/stage/scene';
 import { TitleView } from './TitleView';
 import { PollAirView, QuestionAirView } from './InteractWidgets';
+import { ChatAirView } from './ChatAirWidget';
 import { SocialView } from './SocialView';
 import { BoardWidget } from './BoardView';
 
@@ -118,6 +119,7 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
     case 'moment': return <Moment p={p} />;
     case 'poll': return <PollAirView p={p} />;
     case 'question': return <QuestionAirView p={p} />;
+    case 'chat': return <ChatAirView p={p} />;
     // The studio whiteboard (components/stage/BoardView.tsx), from the board the renderer holds.
     case 'whiteboard': return <BoardWidget />;
     case 'social': return <SocialView p={p} brand={title?.brand ?? DEFAULT_BRAND} edit={edit} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />;

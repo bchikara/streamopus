@@ -191,6 +191,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/questions.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/interact-csv.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/interact.check.mjs']],
+  ['backend', 'npx', ['tsx', 'src/services/streamChat/__checks__/stream-chat.check.ts']],
+  ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/stream-chat.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/prompter-share.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/seat-handoff.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/stage-view.check.ts']],

@@ -159,6 +159,8 @@ interface Env {
   /** Publishing to X: the X developer app's OAuth 2.0 client (confidential). Empty keeps it "not set up". */
   X_CLIENT_ID: string;
   X_CLIENT_SECRET: string;
+  /** Stream chat (services/streamChat/): read chat from YouTube and Twitch while live. Off: every platform shows "not connected", nothing calls out. */
+  STREAM_CHAT_CONNECT: boolean;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -359,6 +361,7 @@ export const env: Env = {
   LINKEDIN_API_VERSION: optional('LINKEDIN_API_VERSION', '202510'),
   X_CLIENT_ID: optional('X_CLIENT_ID', ''),
   X_CLIENT_SECRET: optional('X_CLIENT_SECRET', ''),
+  STREAM_CHAT_CONNECT: bool('STREAM_CHAT_CONNECT', false),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),
