@@ -24,6 +24,11 @@ export function mongo(expr: string): string {
   return execFileSync('mongosh', [E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
 }
 
+/** Runs redis-cli against the stack's Redis (E2E_REDIS_PORT when the stack runs on a spare port). */
+export function redisCli(...args: string[]): string {
+  return execFileSync('redis-cli', ['-p', process.env.E2E_REDIS_PORT ?? '6379', ...args], { encoding: 'utf8' }).trim();
+}
+
 /**
  * An added file's transcript starts by itself (backend services/autoTranscript.ts) and, when it
  * finishes, replaces whatever transcript is there. Specs that write their own words wait for that

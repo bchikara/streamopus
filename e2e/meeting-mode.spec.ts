@@ -66,10 +66,12 @@ test('meeting: notice for everyone, no Record, live transcript with speakers, pa
   await expect(host.getByRole('button', { name: /Go live/ })).toHaveCount(0);
   await expect(host.getByText('Scenes', { exact: true })).toHaveCount(0);
 
-  // The guest: a separate Chrome whose fake mic speaks.
+  // The guest: a separate Chrome whose fake mic speaks. It needs the fake audio output too (as in
+  // playwright.config.ts): without it Chrome's audio clock can stall, the mic level meter reads 0
+  // and lib/meeting/recorder.ts drops every window as silence, so nothing is ever sent.
   guestBrowser = await chromium.launch({
     channel: 'chrome',
-    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${speechWav(test.info().outputDir)}`, '--autoplay-policy=no-user-gesture-required'],
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${speechWav(test.info().outputDir)}`, '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'],
   });
   const ctx = await guestBrowser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, storageState: SIGNED_OUT, baseURL: test.info().project.use.baseURL });
   const guest = await ctx.newPage();
@@ -98,11 +100,15 @@ test('meeting: notice for everyone, no Record, live transcript with speakers, pa
   await expect(guest.getByTestId('meeting-chip')).toContainText(NOTICE);
 
   // The guest opts out: the host sees it on their tile and in the panel; then back in.
-  await guest.getByRole('button', { name: 'Transcribed' }).click();
-  await expect(guest.getByRole('button', { name: 'Not transcribed' })).toBeVisible();
+  // The dock toggle (MeetingDock) is named by its title; its visible label reads Transcribed / Not transcribed.
+  await guest.getByRole('button', { name: 'Stop transcribing my mic' }).click();
+  const optIn = guest.getByRole('button', { name: 'Transcribe my mic again' });
+  await expect(optIn).toHaveAttribute('aria-pressed', 'false');
+  await expect(guest.getByText('Not transcribed', { exact: true }).first()).toBeVisible();
   await expect(host.getByText('Not transcribed', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await expect(host.getByText(/Not transcribed:\s*Meeting Guest/)).toBeVisible();
-  await guest.getByRole('button', { name: 'Not transcribed' }).click();
+  await optIn.click();
+  await expect(guest.getByRole('button', { name: 'Stop transcribing my mic' })).toHaveAttribute('aria-pressed', 'true');
   await expect(host.getByText(/Not transcribed:/)).toHaveCount(0, { timeout: 20_000 });
 
   // End: the host lands on the meeting's page in the Library.
