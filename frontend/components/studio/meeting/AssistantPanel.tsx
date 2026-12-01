@@ -40,7 +40,7 @@ function HostControls({ settings, update, policy }: { settings: AssistantSetting
         Assistant in this meeting
         <button type="button" role="switch" aria-checked={settings.enabled} onClick={() => set({ enabled: !settings.enabled })} data-testid="assistant-toggle"
           className={`relative h-6 w-11 rounded-full border-[1.5px] border-black transition-colors ${settings.enabled ? 'bg-[#C7F000]' : 'bg-white'} ${FOCUS}`}>
-          <span aria-hidden className={`absolute top-0.5 h-4 w-4 rounded-full bg-black transition-transform ${settings.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+          <span aria-hidden className={`absolute left-0 top-0.5 h-4 w-4 rounded-full bg-black transition-transform ${settings.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </button>
       </label>
       {settings.enabled && policy === 'host' && <p className="text-[13px] text-[#4A4E55]">Only the host may ask in this workspace.</p>}
