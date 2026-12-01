@@ -7,7 +7,7 @@ import { NotSetUp } from '@/components/tape/states/NotSetUp';
 import { BTN_PRIMARY_SM, CHIP, FOCUS, ICON_BTN, ICON_BTN_SM, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import { clock } from '@/lib/meeting/files';
 import { momentHref } from '@/lib/meeting/notes';
-import { aiNote, closedLine, QUESTION_MAX, SUGGESTIONS, type AskView, type AssistantSettings } from '@/lib/meeting/assistant';
+import { aiNote, closedLine, QUESTION_MAX, SUGGESTIONS, type AskView, type AssistantPolicy, type AssistantSettings } from '@/lib/meeting/assistant';
 import type { AssistantView } from './useAssistant';
 import { LastTime } from './LastTime';
 
@@ -24,8 +24,16 @@ import { LastTime } from './LastTime';
 
 interface Props { isOpen: boolean; onClose: () => void; runs: boolean; assistant: AssistantView; meetingId: string; sessionId: string }
 
-function HostControls({ settings, update }: { settings: AssistantSettings; update: AssistantView['update'] }) {
+/**
+ * The host's switches, within the workspace's meeting rules (Zoom's locked
+ * settings: what an admin decided is shown as decided, not as a control that
+ * fails when pressed).
+ */
+function HostControls({ settings, update, policy }: { settings: AssistantSettings; update: AssistantView['update']; policy?: AssistantPolicy }) {
   const set = (next: Partial<AssistantSettings>) => { void update(next); };
+  if (policy === 'off') {
+    return <p className="mx-4 mt-3 rounded-[16px] border-[1.5px] border-[#E3E5E8] bg-white p-3 text-[14px] text-[#4A4E55]" data-testid="assistant-policy-off">An admin turned the assistant off for meetings in this workspace.</p>;
+  }
   return (
     <div className="mx-4 mt-3 space-y-3 rounded-[16px] border-[1.5px] border-[#E3E5E8] bg-white p-3" data-testid="assistant-host-controls">
       <label className="flex items-center justify-between gap-3 text-[14px] font-medium">
@@ -35,7 +43,8 @@ function HostControls({ settings, update }: { settings: AssistantSettings; updat
           <span aria-hidden className={`absolute top-0.5 h-4 w-4 rounded-full bg-black transition-transform ${settings.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
         </button>
       </label>
-      {settings.enabled && (
+      {settings.enabled && policy === 'host' && <p className="text-[13px] text-[#4A4E55]">Only the host may ask in this workspace.</p>}
+      {settings.enabled && policy !== 'host' && (
         <div className="flex items-center justify-between gap-3 text-[14px]">
           <span>Who can ask</span>
           <div role="radiogroup" aria-label="Who can ask" className={SEGMENTED}>
@@ -174,10 +183,13 @@ export function AssistantPanel({ isOpen, onClose, runs, assistant: a, meetingId,
       }
       bodyClassName="relative flex min-h-0 flex-1 flex-col"
     >
-      {runs && a.loaded && <HostControls settings={a.settings} update={a.update} />}
+      {runs && a.loaded && <HostControls settings={a.settings} update={a.update} policy={a.policy} />}
       {isOpen && <LastTime sessionId={sessionId} />}
       <p className="mx-4 mt-3 text-[13px] text-[#4A4E55]">Answers come from this meeting&apos;s live transcript so far and your past meetings. Only you see them unless you share one.</p>
-      {a.loaded && !a.aiAvailable && (
+      {a.loaded && a.aiWriting === false && (
+        <p className="mx-4 mt-2 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]" data-testid="assistant-ai-policy-off">AI writing is off for meetings in this workspace. Keyword search and action items so far still work from the live transcript.</p>
+      )}
+      {a.loaded && !a.aiAvailable && a.aiWriting !== false && (
         <NotSetUp testId="assistant-ai-off" what="AI answers" plural fallback="Keyword search and action items so far still work from the live transcript." className="mx-4 mt-2 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]" />
       )}
       <div ref={box} aria-live="polite" aria-label="Assistant answers" className="min-h-0 flex-1 overflow-y-auto px-4 py-3">

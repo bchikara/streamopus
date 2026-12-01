@@ -14,6 +14,7 @@ import { answerLiveAi } from './meetingAssistantAi';
 import { findHits, momentsOf } from './meetingHits';
 import type { AskMoment } from './meetingNotesAi';
 import { getIOSafe } from './socketService';
+import { aiAllowedMoments } from './meetingPolicy';
 
 /**
  * The assistant inside a live meeting (tracker mtg-live-assistant). Cue owns
@@ -92,7 +93,8 @@ async function write(a: AskInput, rules: RulesAnswer, past: AskMoment[]): Promis
   const ask = parseAsk(a.question, a.meeting.people);
   const lines = linesFor(a.meeting.lines, ask, nowMs);
   try {
-    const out = await answerLiveAi(llm, a.userId, { question: a.question, lines, span: spanOf(ask), past });
+    // Only moments of meetings whose workspace allows AI writing go in the prompt (services/meetingPolicy.ts).
+    const out = await answerLiveAi(llm, a.userId, { question: a.question, lines, span: spanOf(ask), past: await aiAllowedMoments(past) });
     return { mode: 'ai', ai: 'answer', answer: out.answer, items: out.items.length ? out.items : rules.items.slice(0, 5), past: out.past };
   } catch (error) {
     if (error instanceof LlmError && error.code === 'unavailable') return fallback('not-set-up');

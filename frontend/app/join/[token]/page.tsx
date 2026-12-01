@@ -23,6 +23,10 @@ interface JoinSession {
   audioOnly?: boolean;
   /** A meeting: transcribed, never recorded. */
   kind?: 'show' | 'meeting';
+  /** A meeting: what its workspace's meeting rules mean for someone joining (backend utils/meetingPolicy.ts noticeLines). */
+  meetingNotice?: string[];
+  /** False when the workspace's rules do not transcribe someone joining this way. */
+  meetingTranscribed?: boolean;
   /** Opened through the producer link: they run the show off camera. */
   asProducer?: boolean;
 }
@@ -157,7 +161,16 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               )}
               {/* Riverside's producer invite: what a producer does, and that they are not on camera or recorded. */}
               {session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">You help run the show.</span> Scenes, guests and recording, from off stage. You are not seen by viewers and not recorded.</p>}
-              {session.kind === 'meeting' && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host.</p>}
+              {session.kind === 'meeting' && (
+                <div role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]" data-testid="join-meeting-notice">
+                  {session.meetingTranscribed === false
+                    ? <p><span className="font-semibold">You are not transcribed in this meeting — no audio or video is saved.</span></p>
+                    : <p><span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host.</p>}
+                  {session.meetingNotice && session.meetingNotice.length > 0 && (
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[#4A4E55]">{session.meetingNotice.map((l) => <li key={l}>{l}</li>)}</ul>
+                  )}
+                </div>
+              )}
               {session.audioOnly && !session.asProducer && <p role="note" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px]"><span className="font-semibold">Audio only.</span> Only your voice is recorded, never your camera.</p>}
 
               {mode.kind === 'already-crew' ? (

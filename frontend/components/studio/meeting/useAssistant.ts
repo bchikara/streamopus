@@ -36,7 +36,7 @@ function useAssistantState(sessionId: string, socket: Socket | null) {
     const r = await fetchAssistant(sessionId);
     if (!r.ok || !r.body?.settings) return;
     const b = r.body;
-    setState({ settings: b.settings ?? EMPTY.settings, canAsk: Boolean(b.canAsk), signedIn: Boolean(b.signedIn), aiAvailable: Boolean(b.aiAvailable), asks: b.asks ?? [] });
+    setState({ settings: b.settings ?? EMPTY.settings, canAsk: Boolean(b.canAsk), signedIn: Boolean(b.signedIn), aiAvailable: Boolean(b.aiAvailable), asks: b.asks ?? [], policy: b.policy, aiWriting: b.aiWriting });
     setLoaded(true);
   }, [sessionId]);
   useEffect(() => { void load(); }, [load]);

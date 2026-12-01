@@ -6,6 +6,7 @@ import { approve, type RunDeps } from './runAction';
 import { connectorConfig } from './config';
 import { fetchHttp } from './connections';
 import type { ConnectorTool } from './catalogue';
+import { policyFor, toolAllowed } from '../meetingPolicy';
 
 /**
  * Autopilot (the AI-worker rule: manual by default, autopilot when the person
@@ -22,9 +23,12 @@ export async function runAutopilot(meetingId: string, deps: RunDeps = { http: fe
   const m = await Meeting.findById(meetingId);
   if (!m || m.status !== 'ended') return 0;
   const host = String(m.userId);
+  // The workspace may turn autopilot off for its meetings, or a tool (utils/meetingPolicy.ts).
+  const { policy } = await policyFor(m);
+  if (!policy.autopilot) return 0;
   const on = await Connection.find({ userId: m.userId, autopilot: true, status: 'connected' }).select('tool').lean<Array<{ tool: ConnectorTool }>>();
   if (!on.length) return 0;
-  const tools = new Set(on.map((c) => c.tool));
+  const tools = new Set(on.map((c) => c.tool).filter((t) => toolAllowed(policy, t)));
   const mine = new Set(notesIn(m).actions.filter((a) => a.ownerUserId === host).map((a) => a.id));
   const { proposals } = await agentView(m, host, true, deps.cfg);
   const due = proposals.filter((p) => p.state === 'ready' && p.tool !== 'cue' && tools.has(p.tool) && (p.kind !== 'task' || (p.itemId !== undefined && mine.has(p.itemId))));

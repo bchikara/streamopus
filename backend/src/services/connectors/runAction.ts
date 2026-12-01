@@ -13,6 +13,8 @@ import { checkTitle, type Proposal } from './proposals';
 import { channelLink, postToWebhook } from './slackApi';
 import { logAgent } from './audit';
 import { ConnectorError, RECONNECT_MESSAGE, type Http } from './types';
+import { policyFor, toolAllowed } from '../meetingPolicy';
+import { POLICY_MESSAGES } from '../../utils/meetingPolicy';
 
 /**
  * Runs one approved proposal, at most once. The row in AgentAction is the
@@ -115,6 +117,10 @@ export async function approve(m: AgentMeeting, userId: string, host: boolean, ke
   const parsed = parseKey(key);
   if (!parsed) throw new AgentRefusal(400, 'bad-key', 'Unknown action');
   if (!host && parsed.kind !== 'task') throw new AgentRefusal(403, 'host-only', 'Only the host can do this');
+  // The meeting's workspace policy (utils/meetingPolicy.ts): a tool it does not allow never runs, and autopilot only where it is allowed.
+  const { policy } = await policyFor(m);
+  if (!toolAllowed(policy, parsed.tool)) throw new AgentRefusal(403, 'policy', POLICY_MESSAGES.toolOff(toolName(parsed.tool)));
+  if (how === 'autopilot' && !policy.autopilot) throw new AgentRefusal(403, 'policy', 'An admin turned autopilot off for meetings in this workspace.');
   const p = proposalFor((await agentView(m, userId, host, deps.cfg)).proposals, key);
   if (p.state === 'done') return p;
   // A row still 'running' goes on to claim(), which refuses it unless the run crashed (stale).

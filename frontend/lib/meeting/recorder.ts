@@ -51,6 +51,8 @@ function sender(sessionId: string, onTrouble: (t: CaptureTrouble) => void) {
       if (Date.now() < restUntil) return;
       const r = await sendChunk(sessionId, item.blob, item.query);
       if (r.status === 503) { restUntil = Date.now() + BACKOFF_MS; onTrouble((r.body as { code?: string } | null)?.code === 'transcriber-busy' ? 'busy' : 'down'); }
+      // The workspace's meeting rules do not transcribe this person (backend utils/meetingPolicy.ts): stop sending for this capture.
+      else if (r.status === 403) restUntil = Number.POSITIVE_INFINITY;
       else if (r.ok) onTrouble(null);
     } finally {
       sending = false;

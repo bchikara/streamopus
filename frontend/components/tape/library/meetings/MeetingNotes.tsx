@@ -101,7 +101,7 @@ export function MeetingNotes({ meetingId, title, startedAt, people, owner }: Mee
   }, [owner, hasReminders, q.state, refreshReminders]);
   if (q.error && !q.data) return <LoadFailed error={q.error} what="the notes" onRetry={q.retry} />;
   if (!q.data) return <RowsSkeleton label="Loading the notes" rows={3} />;
-  const { notes, saved, canEdit, aiAvailable } = q.data;
+  const { notes, saved, canEdit, aiAvailable, aiOff } = q.data;
   const edit = (patch: Partial<Pick<Notes, 'summary' | 'decisions' | 'actions'>>) => q.edit({ summary: notes.summary, decisions: notes.decisions, actions: notes.actions, ...patch });
   return (
     <section aria-label="Meeting notes" data-testid="meeting-notes">
@@ -119,7 +119,8 @@ export function MeetingNotes({ meetingId, title, startedAt, people, owner }: Mee
       {canEdit && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <WriteButtons aiAvailable={aiAvailable} write={q.write} />
-          {!aiAvailable && <NotSetUp inline testId="meeting-notes-ai-off" what="AI writing" fallback="These notes are read from the transcript by Cue's own rules." />}
+          {aiOff && <span className="text-[13px] text-[#4A4E55]" data-testid="meeting-notes-ai-policy">AI writing is off for meetings in this workspace. These notes are read from the transcript by Cue&apos;s own rules.</span>}
+          {!aiAvailable && !aiOff && <NotSetUp inline testId="meeting-notes-ai-off" what="AI writing" fallback="These notes are read from the transcript by Cue's own rules." />}
         </div>
       )}
       <div className="mt-4 grid gap-3 md:grid-cols-2">

@@ -27,7 +27,8 @@ export function connectorConfig(): ConnectorConfig {
   };
 }
 
-export type ToolState = 'ready' | 'not-set-up' | 'not-built';
+/** 'blocked': the meeting's workspace does not allow this tool in meetings (utils/meetingPolicy.ts); set per meeting by agentState.ts, never by toolState. */
+export type ToolState = 'ready' | 'not-set-up' | 'not-built' | 'blocked';
 
 export function toolState(cfg: ConnectorConfig, tool: ConnectorTool): ToolState {
   if (!TOOLS[tool].built) return 'not-built';

@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { getLlm, LlmError, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
 import { writeDraftAi } from '../services/meetingDraftsAi';
+import { policyFor } from '../services/meetingPolicy';
+import { POLICY_MESSAGES } from '../utils/meetingPolicy';
 import { draftInputOf, recipientsOf, saveFollowUp, sendFollowUp, unknownRecipient } from '../services/meetingFollowUp';
 import { notesOf } from '../services/meetingNotesStore';
 import { REMINDER_REFUSAL_GUEST, reminderViews, setReminder } from '../services/meetingReminders';
@@ -45,7 +47,7 @@ export const getFollowUp = async (req: Request, res: Response): Promise<void> =>
     res.json({
       success: true, followUp: m.followUp ?? null, draft, recipients,
       defaultTo: recipients.filter((r) => r.canEmail).map((r) => r.userId),
-      reminders: reminderViews(m.reminders ?? []), aiAvailable: getLlm().available,
+      reminders: reminderViews(m.reminders ?? []), aiAvailable: getLlm().available && (await policyFor(m)).policy.aiWriting,
     });
   } catch (error) { fail(res, 'Load the follow-up', error); }
 };
@@ -62,10 +64,11 @@ export const postDraft = async (req: Request, res: Response): Promise<void> => {
     const b = (req.body ?? {}) as { kind?: unknown; with?: unknown };
     if (!isDraftKind(b.kind)) { res.status(400).json({ success: false, message: 'kind must be followup, decisions or agenda' }); return; }
     if (b.with !== 'auto' && b.with !== 'ai') { res.status(400).json({ success: false, message: "with must be 'auto' or 'ai'" }); return; }
-    const llm = getLlm();
-    if (b.with === 'ai' && !llm.available) { res.status(503).json({ success: false, code: 'ai-unavailable', message: LLM_UNAVAILABLE_MESSAGE }); return; }
     const m = await hostOnly(req, res);
     if (!m) return;
+    if (b.with === 'ai' && !(await policyFor(m)).policy.aiWriting) { res.status(403).json({ success: false, code: 'policy', message: POLICY_MESSAGES.aiOff }); return; }
+    const llm = getLlm();
+    if (b.with === 'ai' && !llm.available) { res.status(503).json({ success: false, code: 'ai-unavailable', message: LLM_UNAVAILABLE_MESSAGE }); return; }
     const input = await draftInputOf(m);
     const draft = b.with === 'ai' ? await writeDraftAi(llm, caller(req), b.kind, input) : templateDraft(b.kind, input);
     res.json({ success: true, draft, source: b.with === 'ai' ? 'ai' : 'template' });

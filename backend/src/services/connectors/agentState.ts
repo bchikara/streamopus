@@ -9,6 +9,8 @@ import { CONNECTOR_TOOLS, type ConnectorTool } from './catalogue';
 import { connectorConfig, toolState, type ConnectorConfig, type ToolState } from './config';
 import { buildProposals, type ConnIn, type Need, type NotesIn, type Proposal, type RecordIn } from './proposals';
 import type { MeetingRef } from './messages';
+import { policyFor, toolAllowed } from '../meetingPolicy';
+import type { MeetingPolicy } from '../../utils/meetingPolicy';
 
 /**
  * Loads what proposals.ts needs for one meeting and one person: their
@@ -16,12 +18,16 @@ import type { MeetingRef } from './messages';
  * email that would go. Shared by the meeting page, approve and autopilot.
  */
 
-export type AgentMeeting = Pick<IMeeting, '_id' | 'userId' | 'sessionId' | 'name' | 'startedAt' | 'people' | 'optedOut' | 'lines' | 'notes' | 'followUp'>;
+export type AgentMeeting = Pick<IMeeting, '_id' | 'userId' | 'sessionId' | 'workspaceId' | 'name' | 'startedAt' | 'people' | 'optedOut' | 'lines' | 'notes' | 'followUp'>;
 
 const oid = (v: string): mongoose.Types.ObjectId => new mongoose.Types.ObjectId(v);
 
-export function toolStates(cfg: ConnectorConfig): Record<ConnectorTool, ToolState> {
-  return Object.fromEntries(CONNECTOR_TOOLS.map((t) => [t, toolState(cfg, t)])) as Record<ConnectorTool, ToolState>;
+/** Each tool's state on this server, and 'blocked' where the meeting's workspace policy does not allow it. */
+export function toolStates(cfg: ConnectorConfig, policy?: MeetingPolicy): Record<ConnectorTool, ToolState> {
+  return Object.fromEntries(CONNECTOR_TOOLS.map((t) => {
+    const st = toolState(cfg, t);
+    return [t, policy && st !== 'not-built' && !toolAllowed(policy, t) ? 'blocked' : st];
+  })) as Record<ConnectorTool, ToolState>;
 }
 
 export function notesIn(m: AgentMeeting): NotesIn {
@@ -54,11 +60,11 @@ export async function connsOf(userId: string): Promise<ConnIn[]> {
 export interface AgentView { proposals: Proposal[]; needs: Need[] }
 
 export async function agentView(m: AgentMeeting, userId: string, host: boolean, cfg: ConnectorConfig = connectorConfig()): Promise<AgentView> {
-  const [conns, records, fu] = await Promise.all([
-    connsOf(userId), recordsOf(m._id, userId), host ? followUpToSend(m) : Promise.resolve(null),
+  const [conns, records, fu, ctx] = await Promise.all([
+    connsOf(userId), recordsOf(m._id, userId), host ? followUpToSend(m) : Promise.resolve(null), policyFor(m),
   ]);
   return buildProposals({
-    notes: notesIn(m), host, conns, records, toolStates: toolStates(cfg),
+    notes: notesIn(m), host, conns, records, toolStates: toolStates(cfg, ctx.policy),
     followUp: { sentAt: m.followUp?.sentAt, recipients: fu?.to.length ?? 0 },
   });
 }

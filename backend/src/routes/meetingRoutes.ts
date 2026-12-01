@@ -6,7 +6,7 @@ import {
   getActionsExport, getFollowUp, postDraft, postSend, putFollowUp, putReminder,
 } from '../controllers/meetingFollowUpController';
 import { deleteAsk, getAssistant, postAsk, postVoice, putAssistant } from '../controllers/meetingAssistantController';
-import { deleteMeeting, getLiveMeeting, getMeeting, listMeetings, postChunk, postOptOut, postPause } from '../controllers/meetingController';
+import { deleteMeeting, getLiveMeeting, getMeeting, listMeetings, postChunk, postOptOut, postPause, postRememberMe } from '../controllers/meetingController';
 import {
   deleteShare, deleteSharedPerson, getNotes, getShare, patchAction, postOpenShared, postShare, postWrite, putNotes,
 } from '../controllers/meetingNotesController';
@@ -22,6 +22,8 @@ const router = express.Router();
 router.get('/session/:sessionId', protect, getLiveMeeting);
 router.post('/session/:sessionId/pause', protect, postPause);
 router.post('/session/:sessionId/opt-out', protect, postOptOut);
+// "Don't remember what I say": the caller's own words stay out of everyone's meeting memory.
+router.post('/session/:sessionId/remember-me', protect, meetingSearchLimiter, postRememberMe);
 router.post(
   '/session/:sessionId/chunks',
   protect,

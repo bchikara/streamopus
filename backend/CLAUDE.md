@@ -108,5 +108,10 @@ Loads when working under `backend/`. See root `../CLAUDE.md` for product context
 - Deletion: meeting delete and `sessionPurge` remove AgentAction + log lines; account deletion revokes every connection (`revokeAllConnectionsOf`) and deletes rows. Export: `connectedTools` (no secrets), `meetingAgentActions`, `meetingAgentLog`.
 - Checks: `services/connectors/__checks__/connectors.check.ts` (stubbed fetch), `agent-actions-db.check.ts` ('db'); frontend `lib/meeting/__checks__/agent-actions-view.check.mjs`. UI: Settings > Connected tools (`components/tape/settings/ConnectedTools.tsx`), meeting page "Follow-up work" (`components/tape/library/meetings/AgentActions.tsx`), export menu task tools.
 
+## Meeting rules per workspace (mtg-admin-privacy)
+- Rules pure in `utils/meetingPolicy.ts` (`policyOf` fills defaults = behaviour before policies; `readPolicyPatch` refuses unknown keys; `transcribeVerdict`, `clampAssistant`, `noticeLines`). Stored on `Workspace.settings.meetings`; `GET|PUT /api/workspaces/:id/meeting-policy` (members read; owner/admin write, conditional on `updatedAt`, 409 `stale`); audit `models/MeetingPolicyAudit.ts` (TTL 400 days).
+- Which workspace: `services/meetingPolicy.ts policyFor` (stamped `Meeting.workspaceId`, else the session's show's workspace, else the host's personal one); cached `POLICY_CACHE_MS` per process. Any new meeting route that transcribes, asks the LLM (`llmUnder`, `aiAllowedMoments`), builds memory, runs a connector (`toolAllowed`), or shares MUST ask it.
+- Retention: `services/meetingPolicyAdmin.ts` (`deleteMeetingData` is the one way a meeting's data goes; purge on shortening + 6-hourly sweep). Checks: `utils/__checks__/meeting-policy.check.ts`, `services/__checks__/meeting-policy-db.check.ts` ('db').
+
 ## Known latent bugs
 - None listed. (The old entries are fixed: `createRecordingFromUpload` set `sessionId`, the chunk upload controller and the chunk-based `POST /api/recordings` are gone.)

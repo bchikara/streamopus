@@ -9,6 +9,7 @@ import { getLlm, type LlmClient } from './llm';
 import { memoryFactsAi } from './meetingMemoryAi';
 import { notesOf } from './meetingNotesStore';
 import { meetingReader, type MeetingFacts } from './meetingReaders';
+import { llmUnder, policyFor } from './meetingPolicy';
 
 /**
  * Meeting memory (tracker mtg-memory): what Cue keeps for a person across
@@ -23,7 +24,7 @@ import { meetingReader, type MeetingFacts } from './meetingReaders';
  * never a join-link guest. Each row is private to its owner.
  */
 
-type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'userId' | 'name' | 'status' | 'startedAt' | 'endedAt' | 'lines' | 'people' | 'optedOut' | 'sharedWith' | 'notes' | 'memoryOff' | 'memoryOn'>;
+type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'workspaceId' | 'userId' | 'name' | 'status' | 'startedAt' | 'endedAt' | 'lines' | 'people' | 'optedOut' | 'sharedWith' | 'notes' | 'memoryOff' | 'memoryOn' | 'unremembered'>;
 
 /** Whether the meeting is in this person's memory by its own lists (the account switch is checked apart). */
 export function remembers(m: { userId: unknown; memoryOff?: string[]; memoryOn?: string[] }, userId: string): boolean {
@@ -101,12 +102,12 @@ export interface SyncOptions {
   llm?: LlmClient;
 }
 
-async function aiFacts(m: MemoryMeeting, opts: SyncOptions): Promise<MemoryItem[] | null> {
+async function aiFacts(m: MemoryMeeting, lines: MemoryMeeting['lines'], aiWriting: boolean, opts: SyncOptions): Promise<MemoryItem[] | null> {
   if (!opts.ai) return null;
-  const llm = opts.llm ?? getLlm();
+  const llm = llmUnder({ aiWriting }, opts.llm ?? getLlm());
   if (!llm.available) return null;
   try {
-    return await memoryFactsAi(llm, String(m.userId), { lines: m.lines, people: m.people });
+    return await memoryFactsAi(llm, String(m.userId), { lines, people: m.people });
   } catch (error) {
     logger.warn('Meeting memory AI facts failed', { error: (error as Error).message });
     return null;
@@ -116,14 +117,20 @@ async function aiFacts(m: MemoryMeeting, opts: SyncOptions): Promise<MemoryItem[
 /** Builds or updates the memory of an ended meeting for everyone who keeps it. Returns how many people it was kept for. */
 export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {}): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(meetingId)) return 0;
-  const m = await Meeting.findById(meetingId).select('sessionId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn').lean<MemoryMeeting>();
+  const m = await Meeting.findById(meetingId).select('sessionId workspaceId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn unremembered').lean<MemoryMeeting>();
   if (!m || m.status !== 'ended') return 0;
+  // The workspace's meeting rules (utils/meetingPolicy.ts): memory off keeps nothing new; AI writing off keeps the model out.
+  const { policy } = await policyFor(m);
+  if (!policy.memory) return 0;
   const all = await ownersOf(m);
   const owners = opts.only ? all.filter((id) => id === opts.only) : all;
   if (!owners.length) return 0;
   const notes = notesOf(m).notes;
-  const ai = await aiFacts(m, opts);
-  const facts = [...factsOf(m.lines), ...(ai ?? [])];
+  // People who asked not to be remembered: their words and facts about them stay out.
+  const quiet = new Set(m.unremembered ?? []);
+  const lines = m.lines.filter((l) => !quiet.has(l.userId));
+  const ai = await aiFacts(m, lines, policy.aiWriting, opts);
+  const facts = [...factsOf(lines), ...(ai ?? [])].filter((f) => !f.about.some((p) => p.userId !== undefined && quiet.has(p.userId)));
   const families: Family[] = ai ? ['notes', 'rules', 'ai'] : ['notes', 'rules'];
   const series = await seriesOf(m);
   for (const owner of owners) await applyItems(owner, m, series, itemsFor(owner, notes, m.people, facts), families);
