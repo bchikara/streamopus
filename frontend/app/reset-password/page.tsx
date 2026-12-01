@@ -86,7 +86,7 @@ export default function ResetPasswordPage() {
     }
   };
 
-  if (!token) {
+  if (!token || expired) {
     return (
       <AuthShell visual={{ art: 'password', line: 'A fresh password, and you are back in.' }}>
         <div className="text-center">
