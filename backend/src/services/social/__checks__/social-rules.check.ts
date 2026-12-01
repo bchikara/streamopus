@@ -14,7 +14,7 @@ const YT = { title: 'Episode 12', description: 'About', tags: ['talk', 'podcast'
 
 function cfg(over: Partial<{ yt: string; tt: string; ytAudited: boolean }> = {}): SocialConfig {
   return {
-    youtube: { clientId: over.yt ?? '', clientSecret: over.yt ? 's' : '', audited: over.ytAudited ?? false, dailyQuota: 10000, uploadUnits: 1600 },
+    youtube: { clientId: over.yt ?? '', clientSecret: over.yt ? 's' : '', audited: over.ytAudited ?? false, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 },
     tiktok: { clientId: over.tt ?? '', clientSecret: over.tt ? 's' : '', audited: false },
     instagram: { clientId: '', clientSecret: '', audited: false },
     facebook: { clientId: '', clientSecret: '', audited: false },

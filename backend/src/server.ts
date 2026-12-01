@@ -115,6 +115,7 @@ import './queues/backupQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
 import { recoverMeetingReminders } from './queues/meetingReminderQueue';
 import { recoverPublisher } from './queues/publisherQueue';
+import { startMetricsSweep } from './queues/socialMetricsQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 
@@ -307,6 +308,8 @@ startServer()
     startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
     startExportRecovery();
     void startDailyBackup().catch((e: Error) => logger.error('Backup schedule failed', e));
+    // Results of published posts, read on a schedule by their age (services/social/metrics).
+    void startMetricsSweep().catch((e: Error) => logger.error('Post results schedule failed', e));
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {

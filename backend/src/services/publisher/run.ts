@@ -18,7 +18,7 @@ import { autoVerdict, MAX_DRAFTS_PER_RUN, pickClips, platformFields, type ClipCo
 import { accountSettings, loadSettings, mayEdit, publishable, type SettingsLean } from './settings';
 import { approve } from './drafts';
 import { formatWhen } from './when';
-import { takeMoments } from '../momentScore/takeMoments';
+import { rankScores } from '../momentScore/rankScore';
 
 /**
  * One Publisher run over one recording's clips (the Clipper's output): for
@@ -41,21 +41,8 @@ const facts = (c: ClipRow): ClipFacts => ({
   durationSec: Math.max(0, (c.adjustedEndSec ?? c.endSec) - (c.adjustedStartSec ?? c.startSec)),
 });
 
-/**
- * The score the Publisher ranks by: the AI moment score (viral-llm-scoring,
- * services/momentScore) when the take was scored and the read still matches
- * the clip's words and cut (takeMoments, same rule as the review), else the
- * detector's Clip.score. Both are 0-100 on the same scale, so the draft (60)
- * and autopilot (80) bars mean the same with either; nothing is rescaled.
- */
-export async function withMomentScores(clips: ClipRow[], recordingId: Id): Promise<ClipRow[]> {
-  const users = [...new Set(clips.map((c) => String(c.userId)))];
-  const views = Object.assign({}, ...(await Promise.all(users.map((u) => takeMoments(u, String(recordingId)))))) as Awaited<ReturnType<typeof takeMoments>>;
-  return clips.map((c) => {
-    const v = views[String(c._id)];
-    return v?.source === 'ai' ? { ...c, score: v.score, scoreBy: 'ai' } : { ...c, scoreBy: 'detector' };
-  });
-}
+/** The Publisher ranks by the AI moment score when current, else Clip.score (momentScore/rankScore.ts; same 0-100 scale). */
+export const withMomentScores = (clips: ClipRow[], recordingId: Id): Promise<ClipRow[]> => rankScores(clips, recordingId);
 
 async function alreadyDone(accountId: Id, clipIds: Id[]): Promise<{ done: Set<string>; drafted: number }> {
   const [drafts, posts] = await Promise.all([

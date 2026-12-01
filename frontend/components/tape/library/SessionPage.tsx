@@ -25,6 +25,7 @@ import { canEdit, length, trackUrl, useLibrary, useSessionDetail, when, type Mom
 import { AddRecordings } from './AddRecordings';
 import { sessionTabOf, type SessionTab } from '@/lib/nav/oldRoutes';
 import { PrepStatus } from './PrepNote';
+import { SessionResults } from './SessionResults';
 import { MultitrackSync } from './MultitrackSync';
 import { StreamReports } from './StreamReport';
 import { ViewerRecap } from './ViewerRecap';
@@ -45,7 +46,7 @@ import { SessionSkeleton } from '../states/Skeleton';
  * not shown. Research: docs/APP_STRUCTURE_RESEARCH.md.
  */
 
-type Mode = SessionTab | 'review' | 'history';
+type Mode = SessionTab | 'review' | 'history' | 'results';
 
 function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: string; onTake: (id: string) => void }) {
   if (item.takes.length < 2) return null;
@@ -131,6 +132,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
     { id: 'files', label: 'Files' },
     { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
     { id: 'review', label: 'Review' },
+    // How what was published from this take did (Grow stage; docs/APP_STRUCTURE_RESEARCH.md: a recap per session).
+    { id: 'results', label: 'Results' },
     { id: 'history', label: 'History' },
   ];
 
@@ -176,6 +179,12 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
                   <TakeReview key={take.id} take={take} focus={askedComment} />
+                </>
+              )}
+              {mode === 'results' && take && (
+                <>
+                  <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
+                  <div className="mt-6"><SessionResults key={take.id} takeId={take.id} /></div>
                 </>
               )}
               {mode === 'moments' && (

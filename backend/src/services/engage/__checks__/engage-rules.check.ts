@@ -30,7 +30,7 @@ import type { SocialConfig } from '../../social/config';
 import { SocialError } from '../../social/types';
 import { check, done, stubHttp } from '../../social/__checks__/stub';
 
-const cfg: SocialConfig = { youtube: { clientId: 'c', clientSecret: 's', audited: false, dailyQuota: 10000, uploadUnits: 1600 }, tiktok: { clientId: '', clientSecret: '', audited: false },
+const cfg: SocialConfig = { youtube: { clientId: 'c', clientSecret: 's', audited: false, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 }, tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { clientId: '', clientSecret: '', audited: false }, facebook: { clientId: '', clientSecret: '', audited: false }, metaConfigId: '',
   linkedin: { clientId: '', clientSecret: '', audited: false, orgPosting: false, apiVersion: '202510' }, x: { clientId: '', clientSecret: '', audited: false },
   twitch: { clientId: '', clientSecret: '', audited: false }, publicApiUrl: '', frontendUrl: '' };

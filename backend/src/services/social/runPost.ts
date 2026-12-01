@@ -65,7 +65,7 @@ async function poll(post: ISocialPost, http: Http): Promise<number | null> {
   const adapter = platforms.require(post.platform);
   const r = await adapter.poll(post, acc, { http, tokens: tokenDepsFor(acc, http) });
   if (r.state === 'published') {
-    await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}) }));
+    await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}), ...(r.postId ? { platformPostId: r.postId } : {}) }));
     track(post.userId, 'post_published', { platform: post.platform, inbox: false }, { dedupeKey: String(post._id) });
     return null;
   }

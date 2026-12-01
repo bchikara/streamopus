@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-// Analytics was dropped as a page (docs/APP_STRUCTURE_RESEARCH.md); numbers become a recap on each session.
+// Post results live in the Library (Results tab) and on each session (docs/APP_STRUCTURE_RESEARCH.md: no Analytics page).
 export default function Page(): never {
-  redirect('/dashboard');
+  redirect('/dashboard/library?tab=results');
 }

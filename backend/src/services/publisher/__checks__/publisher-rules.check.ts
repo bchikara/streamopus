@@ -110,7 +110,7 @@ async function main(): Promise<void> {
   });
 
   const cfg: SocialConfig = {
-    youtube: { clientId: 'id', clientSecret: 's', audited: false, dailyQuota: 10000, uploadUnits: 1600 },
+    youtube: { clientId: 'id', clientSecret: 's', audited: false, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 },
     tiktok: { clientId: 'k', clientSecret: 's', audited: false },
     instagram: { clientId: 'm', clientSecret: 's', audited: false }, facebook: { clientId: 'm', clientSecret: 's', audited: false }, metaConfigId: '',
     linkedin: { clientId: 'l', clientSecret: 's', audited: false, orgPosting: false, apiVersion: '202510' }, x: { clientId: 'x', clientSecret: 's', audited: false },

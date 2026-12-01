@@ -8,6 +8,7 @@ import { PostingSchedule } from '../models/PostingSchedule';
 import { PublisherDraft } from '../models/PublisherDraft';
 import { PublisherLog } from '../models/PublisherLog';
 import { PublisherSettings } from '../models/PublisherSettings';
+import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -227,6 +228,9 @@ const MORE: ExportSection[] = [
   { name: 'publisherDrafts', rows: (c) => cursor(PublisherDraft.find({ userId: c.uid })) },
   { name: 'publisherLog', rows: (c) => cursor(PublisherLog.find({ userId: c.uid })) },
   { name: 'publisherSettings', rows: (c) => cursor(PublisherSettings.find({ $or: [{ userId: c.uid }, { 'accounts.setBy': c.uid }] })) },
+  // Results read from the platforms for those posts: daily readings, and clip score vs results.
+  { name: 'postResults', rows: (c) => cursor(PostMetricSnapshot.find({ userId: c.uid }).sort({ postId: 1, day: 1 })) },
+  { name: 'clipResults', rows: (c) => cursor(ClipOutcome.find({ userId: c.uid })) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

@@ -14,6 +14,16 @@ import type { LinkedinFields, XFields } from '../services/social/lxRules';
  * workspace removed.
  */
 
+export interface PostMetricsState {
+  lastAt?: Date;
+  nextAt?: Date;
+  failures: number;
+  /** Plain words: why the last fetch did not work. */
+  error?: string;
+  /** Latest lifetime totals, only the metrics the platform gave. */
+  latest?: Record<string, number>;
+}
+
 export type SocialPostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
 
 export interface ISocialPost extends Document {
@@ -59,6 +69,14 @@ export interface ISocialPost extends Document {
   processingAt?: Date;
   publishedAt?: Date;
   purgeAt?: Date;
+  /** The take the video was cut from (per-recording results). Filled at creation; older posts by the metrics sweep. */
+  recordingId?: mongoose.Types.ObjectId;
+  /** A clip's moment score (0-100) when it was posted: the prediction its results are judged against. */
+  clipScore?: number;
+  /** The platform's id of the posted video: the YouTube video id, or TikTok's public post id (not the publish id). */
+  platformPostId?: string;
+  /** Results fetching (services/social/metrics): when last and next, failures in a row, the latest totals. */
+  metrics?: PostMetricsState;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -95,6 +113,12 @@ const SocialPostSchema = new Schema<ISocialPost>(
     processingAt: { type: Date },
     publishedAt: { type: Date },
     purgeAt: { type: Date },
+    recordingId: { type: Schema.Types.ObjectId, ref: 'Recording' },
+    clipScore: { type: Number },
+    platformPostId: { type: String },
+    metrics: {
+      type: new Schema({ lastAt: Date, nextAt: Date, failures: { type: Number, default: 0 }, error: String, latest: { type: Schema.Types.Mixed } }, { _id: false }),
+    },
   },
   { timestamps: true },
 );
@@ -103,6 +127,9 @@ SocialPostSchema.index({ workspaceId: 1, scheduledAt: -1, createdAt: -1 });
 SocialPostSchema.index({ status: 1 });
 SocialPostSchema.index({ userId: 1, requestKey: 1, accountId: 1 }, { unique: true, partialFilterExpression: { requestKey: { $type: 'string' } } });
 SocialPostSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+// The results sweep: published posts whose next fetch is due.
+SocialPostSchema.index({ status: 1, 'metrics.nextAt': 1 });
+SocialPostSchema.index({ recordingId: 1 });
 
 export const SocialPost = mongoose.model<ISocialPost>('SocialPost', SocialPostSchema);
 

@@ -17,7 +17,7 @@ import { check, done } from './stub';
 const NY = 'America/New_York';
 const iso = (ms: number): string => new Date(ms).toISOString();
 const cfg: SocialConfig = {
-  youtube: { clientId: 'id', clientSecret: 's', audited: false, dailyQuota: 10000, uploadUnits: 1600 },
+  youtube: { clientId: 'id', clientSecret: 's', audited: false, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 },
   tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { clientId: '', clientSecret: '', audited: false },
   facebook: { clientId: '', clientSecret: '', audited: false },

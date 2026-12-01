@@ -26,7 +26,7 @@ const NOW = Date.UTC(2026, 10, 27, 12);
 const MB = 1024 * 1024;
 const xc = { clientId: 'x-id', clientSecret: 'x-secret', audited: true };
 const cfg = (over: Partial<typeof xc> = {}): SocialConfig => ({
-  youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600 },
+  youtube: { clientId: '', clientSecret: '', audited: false, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 },
   tiktok: { clientId: '', clientSecret: '', audited: false },
   instagram: { clientId: '', clientSecret: '', audited: false }, facebook: { clientId: '', clientSecret: '', audited: false }, metaConfigId: '',
   linkedin: { clientId: '', clientSecret: '', audited: true, orgPosting: false, apiVersion: '202510' },

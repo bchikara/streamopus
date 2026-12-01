@@ -72,7 +72,7 @@ export async function pollLinkedin(post: Post, acc: Account, deps: StepDeps): Pr
   const urn = await withToken(acc, deps.tokens, (t) => createPost(deps.http, t, version, { author: authorOf(fields, acc), commentary: fields.commentary, video, title: fields.title }));
   const url = linkedinPostUrl(urn);
   await SocialPost.updateOne({ _id: post._id }, { $set: { url } });
-  return { state: 'published', url };
+  return { state: 'published', url, postId: urn };
 }
 
 /** The thread parts after the main post; one that fails stops the rest and becomes a note. */
@@ -98,5 +98,5 @@ export async function pollX(post: Post, acc: Account, deps: StepDeps): Promise<P
   const url = xPostUrl(acc.handle, id);
   await SocialPost.updateOne({ _id: post._id }, { $set: { url } });
   if (fields.thread?.length) await postThread(post, acc, deps, id, fields.thread);
-  return { state: 'published', url };
+  return { state: 'published', url, postId: id };
 }

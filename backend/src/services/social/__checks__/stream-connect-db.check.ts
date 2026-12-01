@@ -33,7 +33,7 @@ const YT = 'https://www.googleapis.com/auth/';
 const NOW = Date.UTC(2026, 10, 30, 18);
 const creds = (id: string) => ({ clientId: id, clientSecret: `${id}-secret`, audited: false });
 const cfg: SocialConfig = {
-  youtube: { ...creds('yt'), dailyQuota: 10000, uploadUnits: 1600 }, tiktok: creds(''), twitch: { ...creds('tw'), audited: true },
+  youtube: { ...creds('yt'), dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 }, tiktok: creds(''), twitch: { ...creds('tw'), audited: true },
   instagram: creds(''), facebook: creds(''), metaConfigId: '', linkedin: { ...creds(''), orgPosting: false, apiVersion: '202510' }, x: creds(''),
   publicApiUrl: '', frontendUrl: 'https://app.test',
 };
