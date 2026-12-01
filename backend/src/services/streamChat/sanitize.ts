@@ -2,10 +2,10 @@
  * Cleaning chat that arrives from outside: platforms send plain text, but a
  * message may still carry markup, control characters or a wall of text, and
  * it can end up on the stream. Text is stripped of tags and entities, made
- * single-line, and capped; names likewise. The profanity mask replaces a
- * small list of words with their first letter and asterisks (a starting
- * list, like Twitch's and YouTube's "blocked words"; the crew can still read
- * the original in the panel when the mask is off).
+ * single-line, and capped; names likewise. The blocked-words mask replaces
+ * listed words with their first letter and asterisks (like Twitch's and
+ * YouTube's "blocked words"; the list is per workspace, blockedWords.ts; the
+ * crew can still read the original in the panel when the mask is off).
  */
 
 export const MAX_TEXT = 300;
@@ -43,10 +43,24 @@ export function cleanLine(raw: unknown, max: number): string {
 export const cleanText = (raw: unknown): string => cleanLine(raw, MAX_TEXT);
 export const cleanAuthor = (raw: unknown): string => cleanLine(raw, MAX_AUTHOR) || 'Viewer';
 
-const WORDS = ['fuck', 'fucking', 'fucker', 'shit', 'bitch', 'cunt', 'asshole', 'bastard', 'dick', 'pussy', 'slut', 'whore', 'motherfucker', 'nigger', 'faggot', 'retard'];
-const PATTERN = new RegExp(`\\b(${WORDS.join('|')})\\b`, 'gi');
+/**
+ * The starting blocked-words list (OWNER-REVIEW: the owner reviews it; each
+ * workspace can turn it off and add its own words, services/streamChat/blockedWords.ts).
+ */
+export const DEFAULT_BLOCKED_WORDS: readonly string[] = ['fuck', 'fucking', 'fucker', 'shit', 'bitch', 'cunt', 'asshole', 'bastard', 'dick', 'pussy', 'slut', 'whore', 'motherfucker', 'nigger', 'faggot', 'retard'];
 
-/** "fuck" -> "f***": the first letter stays so the sentence still reads. */
-export function maskProfanity(text: string): string {
-  return text.replace(PATTERN, (w) => w[0] + '*'.repeat(w.length - 1));
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A masker for a word list: each listed word or phrase, standing alone, keeps its first letter and the rest become asterisks. */
+export function wordMasker(words: readonly string[]): (text: string) => string {
+  const list = [...new Set(words.map((w) => w.trim().toLowerCase()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  if (!list.length) return (text) => text;
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(${list.map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+  return (text) => text.replace(pattern, (w) => {
+    const [first, ...rest] = Array.from(w);
+    return first + rest.map((c) => (/\s/u.test(c) ? c : '*')).join('');
+  });
 }
+
+/** "fuck" -> "f***" with the starting list: the first letter stays so the sentence still reads. */
+export const maskProfanity = wordMasker(DEFAULT_BLOCKED_WORDS);

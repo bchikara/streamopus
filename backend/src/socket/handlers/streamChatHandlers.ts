@@ -2,8 +2,8 @@ import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import { broadcastStage } from '../../services/stageState';
 import { takeSocketToken } from '../../services/socketRateLimit';
-import { parseStreamChatAction } from '../../services/streamChat/actions';
-import { actOnStreamChat, onStreamChatStageChange, unwatchStreamChat, watchStreamChat, type Emit } from '../../services/streamChat/registry';
+import { parseStreamChatAction, type StreamChatAction } from '../../services/streamChat/actions';
+import { actOnStreamChat, leadsStreamChat, onStreamChatStageChange, setStreamChatForward, unwatchStreamChat, watchStreamChat, type ActResult, type Emit } from '../../services/streamChat/registry';
 import { runsSession, socketUserId } from './access';
 
 /**
@@ -11,11 +11,51 @@ import { runsSession, socketUserId } from './access';
  * `streamchat:watch` opens the session's hub and answers with its snapshot
  * (`streamchat:state`), `streamchat:unwatch` and a disconnect let it close
  * when nobody is left, `streamchat:act` hides, shows on stream, replies or
- * sets the mask (answered with `streamchat:result`). Every request names its
- * session and is checked against the caller's role there; actions share the
- * crew rate limit, replies also the chat one. New messages are pushed by the
- * hub in batches (at most two pushes a second) to the crew room.
+ * sets the mask, or moderates on the platform (answered with
+ * `streamchat:result`). Every request names its session and is checked
+ * against the caller's role there; actions share the crew rate limit,
+ * replies also the chat one. New messages are pushed by the hub in batches
+ * (at most two pushes a second) to the crew room.
+ *
+ * Several backend instances: an action for a session another instance leads
+ * is handed to it with Socket.IO's serverSideEmit (Redis adapter) and its
+ * answer comes back; the caller's role was checked here first.
  */
+
+const FORWARD = 'streamchat:act-forward';
+const FORWARD_TIMEOUT_MS = 8_000;
+
+interface Forwarded { sessionId: string; action: StreamChatAction }
+
+/** Sends an action to the instance leading the session; null when no instance leads it. */
+function forwarder(io: Server) {
+  return (sessionId: string, action: StreamChatAction): Promise<ActResult | null> => new Promise((resolve) => {
+    try {
+      // The Redis adapter waits for every other instance up to its requestsTimeout; ours is the outer bound.
+      const t = setTimeout(() => resolve(null), FORWARD_TIMEOUT_MS);
+      t.unref?.();
+      io.serverSideEmit(FORWARD, { sessionId, action }, (error: Error | null, answers: unknown[]) => {
+        clearTimeout(t);
+        if (error && !answers?.length) { resolve(null); return; }
+        const hit = (answers ?? []).find((x): x is ActResult => Boolean(x) && typeof x === 'object' && typeof (x as { ok?: unknown }).ok === 'boolean');
+        resolve(hit ?? null);
+      });
+    } catch (error) {
+      logger.warn('Stream chat action not forwarded', { sessionId, error: (error as Error).message });
+      resolve(null);
+    }
+  });
+}
+
+/** Another instance forwarded an action: only the leader answers with a result, the rest with null. */
+function onForwarded(io: Server, p: Forwarded, answer: (r: ActResult | null) => void): void {
+  const action = parseStreamChatAction(p?.action);
+  if (typeof p?.sessionId !== 'string' || !action || !leadsStreamChat(p.sessionId)) { answer(null); return; }
+  actOnStreamChat(emitter(io), p.sessionId, action).then(answer).catch((error: Error) => {
+    logger.error('Forwarded stream chat action failed', { error: error.message });
+    answer({ ok: false, message: 'That did not go through. Try again.' });
+  });
+}
 
 const STAGE_DELAY_MS = 500;
 const stageTimers = new Map<string, NodeJS.Timeout>();
@@ -74,7 +114,12 @@ async function onAct(io: Server, socket: Socket, p: ActPayload): Promise<void> {
 let hooked = false;
 
 export function registerStreamChatHandlers(io: Server, socket: Socket): void {
-  if (!hooked) { hooked = true; onStreamChatStageChange((sessionId) => { pushStage(io, sessionId); }); }
+  if (!hooked) {
+    hooked = true;
+    onStreamChatStageChange((sessionId) => { pushStage(io, sessionId); });
+    setStreamChatForward(forwarder(io));
+    io.on(FORWARD, (p: Forwarded, answer: (r: ActResult | null) => void) => { if (typeof answer === 'function') onForwarded(io, p, answer); });
+  }
   socket.on('streamchat:watch', (p: { sessionId?: unknown }) => {
     onWatch(io, socket, p).catch((error: Error) => logger.error('streamchat:watch failed', { error: error.message }));
   });

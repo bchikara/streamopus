@@ -28,6 +28,7 @@ async function models() {
     Session: (await import('../../models/Session')).default,
     QuoteCard: (await import('../../models/QuoteCard')).QuoteCard,
     ChatMessage: (await import('../../models/ChatMessage')).default,
+    StreamChatMessage: (await import('../../models/StreamChatMessage')).StreamChatMessage,
     Participant: (await import('../../models/Participant')).default,
     Marker: (await import('../../models/Marker')).default,
     UserSessionScript: (await import('../../models/UserSessionScript')).default,
@@ -64,6 +65,7 @@ const card = (u: Id, projectId: Id, recordingId: Id, name: string) => ({
 /** One of each session-held row, for session `s` hosted by someone; `by` wrote them. */
 async function seedSessionRows(seed: Seeder, m: M, s: Id, by: Id): Promise<void> {
   await seed.put(m.ChatMessage, { sessionId: s, userId: by, message: 'hi' });
+  await seed.put(m.StreamChatMessage, { sessionId: s, userId: by, takeId: `take-${String(s)}`, takeMs: 1, mid: `m-${String(id())}`, platform: 'twitch', author: 'Viewer', text: 'hello', at: new Date() });
   await seed.put(m.Participant, { sessionId: s, userId: by, email: 'guest@example.invalid', userAgent: 'UA' });
   await seed.put(m.Marker, { sessionId: s, takeId: `take-${String(s)}`, userId: by, atMs: 1 });
   await seed.put(m.UserSessionScript, { sessionId: s, userId: by, content: 'my notes' });
@@ -77,7 +79,7 @@ async function seedSessionRows(seed: Seeder, m: M, s: Id, by: Id): Promise<void>
 async function sessionRowsLeft(m: M, s: Id): Promise<Record<string, number>> {
   const q = { sessionId: s };
   return {
-    chat: await m.ChatMessage.countDocuments(q), participants: await m.Participant.countDocuments(q),
+    chat: await m.ChatMessage.countDocuments(q), streamChat: await m.StreamChatMessage.countDocuments(q), participants: await m.Participant.countDocuments(q),
     markers: await m.Marker.countDocuments(q), scripts: await m.UserSessionScript.countDocuments(q),
     streamReports: await m.StreamReport.countDocuments({ sessionId: String(s) }),
     viewerStats: await m.ViewerStats.countDocuments({ sessionId: String(s) }), polls: await m.Interaction.countDocuments(q),
@@ -87,10 +89,16 @@ async function sessionRowsLeft(m: M, s: Id): Promise<Record<string, number>> {
 const empty = (counts: Record<string, number>) => Object.values(counts).every((n) => n === 0);
 
 async function recordingStep(seed: Seeder, m: M, r2: { deleted: Set<string> }, u: Id, project: Id): Promise<void> {
-  const rec = await seed.put(m.Recording, { projectId: project, userId: u, title: 'Take 1' });
+  const sid = id();
+  const rec = await seed.put(m.Recording, { projectId: project, userId: u, title: 'Take 1', sessionId: sid, tempRecordingId: 'take-a' });
+  // Viewer chat saved with this take and with another take of the same session.
+  await seed.put(m.StreamChatMessage, { sessionId: sid, userId: u, takeId: 'take-a', takeMs: 5, mid: 'a1', platform: 'youtube', author: 'V', text: 'x', at: new Date() });
+  await seed.put(m.StreamChatMessage, { sessionId: sid, userId: u, takeId: 'take-b', takeMs: 5, mid: 'b1', platform: 'youtube', author: 'V', text: 'y', at: new Date() });
   await seed.put(m.QuoteCard, card(u, project, rec, 'rec1'));
   const { purgeRecordingData } = await import('../recordingPurge');
-  await purgeRecordingData({ _id: rec });
+  await purgeRecordingData({ _id: rec, tempRecordingId: 'take-a' });
+  check(await m.StreamChatMessage.countDocuments({ sessionId: sid, takeId: 'take-a' }) === 0, 'recording delete removes the stream chat saved with that take');
+  check(await m.StreamChatMessage.countDocuments({ sessionId: sid, takeId: 'take-b' }) === 1, 'another take\'s stream chat is kept');
   check(await m.QuoteCard.countDocuments({ recordingId: rec }) === 0, 'M1 recording delete removes its quote cards');
   check(r2.deleted.has('uploads/quote-cards/rec1.png') && r2.deleted.has('uploads/quote-cards/rec1.mp4'), 'M1 recording delete asks R2 to delete the card PNG and video', [...r2.deleted]);
 }
@@ -126,7 +134,7 @@ function byOwner(m: M): Array<[string, Coll & { countDocuments: (q: object) => P
     ['quote cards', m.QuoteCard], ['support threads', m.SupportThread], ['slide notes', m.SlideNote], ['sign-ins', m.RefreshToken],
     ['url imports', m.UrlImport], ['phone links', m.PhoneUpload], ['usage', m.Usage], ['stream runs', m.StreamRun],
     ['assets', m.Asset], ['looks', m.LookFile], ['caption styles', m.CaptionStyle], ['clip presets', m.ClipPreset],
-    ['edit templates', m.EditTemplate], ['media bins', m.MediaFolder], ['podcasts', m.Podcast], ['chat', m.ChatMessage],
+    ['edit templates', m.EditTemplate], ['media bins', m.MediaFolder], ['podcasts', m.Podcast], ['chat', m.ChatMessage], ['stream chat', m.StreamChatMessage],
     ['participants', m.Participant], ['markers', m.Marker], ['scripts', m.UserSessionScript], ['sessions', m.Session],
     ['setups', m.Setup], ['shows', m.Project], ['meetings', m.Meeting], ['viewer stats', m.ViewerStats],
   ] as unknown as Array<[string, Coll & { countDocuments: (q: object) => Promise<number> }]>;

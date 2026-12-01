@@ -2,7 +2,8 @@ import { YT_API } from '../social/youtubeApi';
 import { pacificDay, type QuotaStore } from '../social/quota';
 import type { Http } from '../social/types';
 import { logger } from '../../utils/logger';
-import type { AdapterContext, AdapterStatus, ChatAdapter, IncomingChat } from './types';
+import { youtubeHighlight } from './highlights';
+import { NO_MOD, type AdapterContext, type AdapterStatus, type ChatAdapter, type IncomingChat, type ModAbility, type ModAction, type ModResult, type StreamChatMessage } from './types';
 
 /**
  * YouTube live chat by polling liveChatMessages.list (YouTube has no push
@@ -15,11 +16,19 @@ import type { AdapterContext, AdapterStatus, ChatAdapter, IncomingChat } from '.
  *   instead of spending them;
  * - quotaExceeded marks the day spent and pauses.
  * Reading works with the youtube.readonly scope Cue already asks for;
- * replying (liveChatMessages.insert) needs youtube.force-ssl, which Cue does
- * not ask for yet, so replies stay off with that reason.
+ * replying (liveChatMessages.insert) and moderating (liveChatMessages.delete,
+ * liveChatBans.insert: a timeout or a ban of the author's channel) need
+ * youtube.force-ssl, which the 'live' and 'moderate' connect purposes ask
+ * for; without it those stay off with the reason and an "Allow" link.
+ * Paid and member events (Super Chat...) arrive as their own message types
+ * and become highlights (highlights.ts).
+ * OWNER-CONFIRM: units per developers.google.com/youtube/v3/determine_quota_cost
+ * (liveChatMessages delete 50, liveChatBans insert 200) on 2026-12-01.
  */
 
-export const YT_CHAT_UNITS = { list: 5, broadcasts: 1, insert: 50 } as const;
+export const YT_CHAT_UNITS = { list: 5, broadcasts: 1, insert: 50, delete: 50, ban: 200 } as const;
+/** YouTube's own default for a timeout. */
+export const YT_TIMEOUT_S = 300;
 export const MIN_POLL_MS = 3_000;
 const MAX_POLL_MS = 30_000;
 const RETRY_MS = 15_000;
@@ -35,11 +44,14 @@ export interface YoutubeChatDeps {
   /** The chat to read; found from the channel's active broadcast when absent. */
   liveChatId?: string;
   canReply?: boolean;
+  /** youtube.force-ssl granted: delete, timeout and ban are possible. */
+  canModerate?: boolean;
   now?: () => number;
   wait?: (ms: number, run: () => void) => () => void;
 }
 
 const REPLY_OFF = 'Replying on YouTube needs chat permission; reconnect YouTube with it in Settings.';
+const MOD_OFF = 'Moderating YouTube chat needs permission to manage your live chat.';
 
 const defaultWait = (ms: number, run: () => void): (() => void) => {
   const t = setTimeout(run, ms);
@@ -47,19 +59,24 @@ const defaultWait = (ms: number, run: () => void): (() => void) => {
   return () => clearTimeout(t);
 };
 
-interface YtItem { id?: unknown; snippet?: { displayMessage?: unknown; publishedAt?: unknown; type?: unknown }; authorDetails?: { displayName?: unknown; isChatModerator?: unknown; isChatOwner?: unknown; isChatSponsor?: unknown } }
+interface YtItem { id?: unknown; snippet?: { displayMessage?: unknown; publishedAt?: unknown; type?: unknown; [detail: string]: unknown }; authorDetails?: { channelId?: unknown; displayName?: unknown; isChatModerator?: unknown; isChatOwner?: unknown; isChatSponsor?: unknown } }
 
-/** One YouTube chat item as a message; null for anything that is not a text message. */
+/** One YouTube chat item as a message: text messages, and paid or member events as highlights; null for anything else (deleted, bans, polls). */
 export function readYoutubeItem(item: YtItem): IncomingChat | null {
   const s = item.snippet;
-  if (!s || (s.type !== undefined && s.type !== 'textMessageEvent')) return null;
-  if (typeof s.displayMessage !== 'string') return null;
+  if (!s) return null;
+  const isText = s.type === undefined || s.type === 'textMessageEvent';
+  const hl = isText ? null : youtubeHighlight(item);
+  if (!isText && !hl) return null;
+  const text = hl ? hl.words || (typeof s.displayMessage === 'string' ? s.displayMessage : '') || hl.highlight.label : s.displayMessage;
+  if (typeof text !== 'string') return null;
   const a = item.authorDetails ?? {};
   const badges = [a.isChatOwner === true ? 'Owner' : '', a.isChatModerator === true ? 'Mod' : '', a.isChatSponsor === true ? 'Member' : ''].filter(Boolean);
   const at = typeof s.publishedAt === 'string' ? Date.parse(s.publishedAt) : NaN;
   return {
     platform: 'youtube', externalId: typeof item.id === 'string' ? item.id : undefined,
-    author: typeof a.displayName === 'string' ? a.displayName : '', text: s.displayMessage, at: Number.isFinite(at) ? at : undefined, badges,
+    author: typeof a.displayName === 'string' ? a.displayName : '', text, at: Number.isFinite(at) ? at : undefined, badges,
+    ...(typeof a.channelId === 'string' ? { authorId: a.channelId } : {}), ...(hl ? { highlight: hl.highlight } : {}),
   };
 }
 
@@ -79,7 +96,13 @@ export class YoutubeChatAdapter implements ChatAdapter {
 
   private make(state: AdapterStatus['state'], reason: string): AdapterStatus {
     const canReply = state === 'connected' && this.deps.canReply === true;
-    return { platform: 'youtube', state, reason, canReply, replyReason: canReply ? '' : this.deps.canReply ? reason || 'Not connected.' : REPLY_OFF };
+    return { platform: 'youtube', state, reason, canReply, replyReason: canReply ? '' : this.deps.canReply ? reason || 'Not connected.' : REPLY_OFF, mod: this.mod(state, reason) };
+  }
+
+  private mod(state: AdapterStatus['state'], reason: string): ModAbility {
+    if (!this.deps.canModerate) return { ...NO_MOD(MOD_OFF), allow: { platform: 'youtube' } };
+    if (state !== 'connected' || !this.chatId) return NO_MOD(reason || 'Not connected.');
+    return { delete: true, timeout: true, ban: true, reason: '' };
   }
 
   private set(state: AdapterStatus['state'], reason: string): void {
@@ -202,5 +225,26 @@ export class YoutubeChatAdapter implements ChatAdapter {
       body: JSON.stringify({ snippet: { liveChatId: this.chatId, type: 'textMessageEvent', textMessageDetails: { messageText: text } } }),
     });
     return res.ok ? { ok: true } : { ok: false, message: 'YouTube did not take the reply.' };
+  }
+
+  /** Delete on YouTube, or time out (YT_TIMEOUT_S unless given) / ban the author's channel from this chat. */
+  async moderate(m: StreamChatMessage, action: ModAction, seconds = YT_TIMEOUT_S): Promise<ModResult> {
+    const can = this.status.mod;
+    if (!can[action]) return { ok: false, message: can.reason || 'Not available on YouTube.' };
+    if (action === 'delete' && !m.externalId) return { ok: false, message: 'YouTube did not give this message an id to delete.' };
+    if (action !== 'delete' && !m.authorId) return { ok: false, message: 'YouTube did not say who sent this message.' };
+    if (!(await this.afford(action === 'delete' ? YT_CHAT_UNITS.delete : YT_CHAT_UNITS.ban))) return { ok: false, message: 'Not enough YouTube quota left today. Do it in YouTube Studio.' };
+    const auth = { Authorization: `Bearer ${await this.deps.token()}` };
+    const res = action === 'delete'
+      ? await this.deps.http(`${YT_API}/liveChat/messages?id=${encodeURIComponent(String(m.externalId))}`, { method: 'DELETE', headers: auth })
+      : await this.deps.http(`${YT_API}/liveChat/bans?part=snippet`, {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ snippet: { liveChatId: this.chatId, type: action === 'ban' ? 'permanent' : 'temporary', ...(action === 'timeout' ? { banDurationSeconds: seconds } : {}), bannedUserDetails: { channelId: m.authorId } } }),
+      });
+    if (res.ok) return { ok: true };
+    if (res.status === 403) return { ok: false, message: 'YouTube refused: only the channel owner or its moderators can do that.' };
+    if (res.status === 404) return { ok: false, message: 'YouTube no longer has that message.' };
+    return { ok: false, message: 'YouTube did not take it. Try again.' };
   }
 }

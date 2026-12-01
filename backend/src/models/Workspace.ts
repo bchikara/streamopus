@@ -22,7 +22,7 @@ export interface IWorkspace extends Document {
   personalOf?: mongoose.Types.ObjectId;
   members: IWorkspaceMember[];
   /** Team rules set by owners and admins. requireApproval: exports download only once approved (utils/approvalRules.ts). */
-  settings?: { requireApproval?: boolean; meetings?: Record<string, unknown> };
+  settings?: { requireApproval?: boolean; meetings?: Record<string, unknown>; chatWords?: { useDefaults?: boolean; words?: string[] } };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,7 +39,8 @@ const WorkspaceSchema = new Schema<IWorkspace>({
   personalOf: { type: Schema.Types.ObjectId, ref: 'User' },
   members: { type: [MemberSchema], default: [] },
   // meetings: the workspace meeting policy (utils/meetingPolicy.ts policyOf fills what is missing).
-  settings: { requireApproval: { type: Boolean, default: false }, meetings: { type: Schema.Types.Mixed, default: undefined } },
+  // chatWords: the stream chat's blocked words (services/streamChat/blockedWords.ts readChatWords).
+  settings: { requireApproval: { type: Boolean, default: false }, meetings: { type: Schema.Types.Mixed, default: undefined }, chatWords: { type: Schema.Types.Mixed, default: undefined } },
 }, { timestamps: true });
 
 // One personal workspace per person, even when two first requests race.

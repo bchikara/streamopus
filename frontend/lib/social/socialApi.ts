@@ -10,7 +10,7 @@ export const isSocialPlatform = (v: unknown): v is SocialPlatform => (SOCIAL_PLA
 export type PublishPlatform = Exclude<SocialPlatform, 'twitch'>;
 export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X', twitch: 'Twitch' };
 /** What a connection is for: each adds its own permissions on the platform. */
-export type ConnectPurpose = 'publish' | 'live' | 'engage' | 'analytics' | 'alerts';
+export type ConnectPurpose = 'publish' | 'live' | 'engage' | 'analytics' | 'alerts' | 'moderate';
 
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
 export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; liveMessage?: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number; orgPosting?: boolean }
@@ -29,7 +29,7 @@ export interface Account {
   status: 'connected' | 'reconnect'; lastError?: string; connectedBy: string; mine: boolean; canDisconnect: boolean; connectedAt: string;
   organizations?: Array<{ urn: string; name: string }>; textLimit?: number;
   /** What its permissions allow (older servers send none: treat as publishing only). */
-  can?: { publish: boolean; live: boolean; engage?: boolean; analytics?: boolean };
+  can?: { publish: boolean; live: boolean; engage?: boolean; analytics?: boolean; moderate?: boolean };
 }
 
 export type PostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';

@@ -5,8 +5,8 @@ import type { Socket } from 'socket.io-client';
 import { logger } from '@/lib/logger';
 import { readShow } from '@/lib/stage/show';
 import {
-  addBatch, readChatAir, readMessages, readState, readStatuses, setHidden,
-  type StreamChatAction, type StreamChatState,
+  addBatch, addToLane, patchMessage, readChatAir, readMessages, readState, readStatuses,
+  type Removed, type StreamChatAction, type StreamChatState,
 } from '@/lib/studio/streamChat';
 
 /**
@@ -38,9 +38,15 @@ function useStreamChatEvents(socket: Socket | null, sessionId: string, setState:
     const onConnect = () => { fresh = false; watch(); };
     const onStage = () => { if (!fresh) watch(); };
     const onState = (p: Payload) => { if (!mine(p)) return; const next = readState(p); if (next) { fresh = true; setState(next); } };
-    const onMessages = (p: Payload) => { if (mine(p)) setState((s) => (s ? { ...s, messages: addBatch(s.messages, readMessages(p.messages)) } : s)); };
+    const onMessages = (p: Payload) => {
+      if (!mine(p)) return;
+      const batch = readMessages(p.messages);
+      setState((s) => (s ? { ...s, messages: addBatch(s.messages, batch), highlights: addToLane(s.highlights, batch) } : s));
+    };
     const onStatus = (p: Payload) => { if (mine(p)) setState((s) => (s ? { ...s, statuses: readStatuses(p.statuses) } : s)); };
-    const onHidden = (p: Payload) => { if (mine(p) && typeof p.id === 'string') setState((s) => (s ? { ...s, messages: setHidden(s.messages, p.id as string, p.hidden === true) } : s)); };
+    const patch = (id: string, change: { hidden?: boolean; removed?: Removed }) => setState((s) => (s ? { ...s, messages: patchMessage(s.messages, id, change), highlights: patchMessage(s.highlights, id, change) } : s));
+    const onHidden = (p: Payload) => { if (mine(p) && typeof p.id === 'string') patch(p.id, { hidden: p.hidden === true }); };
+    const onRemoved = (p: Payload) => { if (mine(p) && typeof p.id === 'string' && (p.removed === 'deleted' || p.removed === 'timeout' || p.removed === 'ban')) patch(p.id, { removed: p.removed }); };
     const onMask = (p: Payload) => { if (mine(p)) setState((s) => (s ? { ...s, mask: p.on !== false } : s)); };
     // What is on stream comes back with the stage state's show (backend stageState show.chat).
     const onStageAir = (p: Payload) => {
@@ -57,7 +63,7 @@ function useStreamChatEvents(socket: Socket | null, sessionId: string, setState:
     };
     const on: Array<[string, (p: Payload) => void]> = [
       ['streamchat:state', onState], ['streamchat:messages', onMessages], ['streamchat:status', onStatus],
-      ['streamchat:hidden', onHidden], ['streamchat:mask', onMask], ['stage-state', onStageAir],
+      ['streamchat:hidden', onHidden], ['streamchat:removed', onRemoved], ['streamchat:mask', onMask], ['stage-state', onStageAir],
       ['streamchat:result', onResult as unknown as (p: Payload) => void], ['connect', onConnect], ['stage-state', onStage],
     ];
     on.forEach(([e, f]) => socket.on(e, f));

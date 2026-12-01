@@ -58,7 +58,7 @@ export interface AccountView {
   textLimit?: number;
   /** What the granted scopes allow: publishing videos, going live by signing in. */
   /** What the granted scopes allow: publishing videos, going live by signing in, answering comments (services/engage/). */
-  can: { publish: boolean; live: boolean; engage: boolean; analytics: boolean };
+  can: { publish: boolean; live: boolean; engage: boolean; analytics: boolean; moderate: boolean };
 }
 
 type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt' | 'organizations' | 'textLimit' | 'scopes'> & { _id: Id };
@@ -71,7 +71,7 @@ function view(a: AccountLean, userId: string, role: WorkspaceRole | null, names:
     id: String(a._id), platform: a.platform, name: a.name, handle: a.handle, avatarUrl: a.avatarUrl, status: a.status, lastError: a.lastError,
     connectedBy: names.get(by) ?? 'A teammate', mine: by === userId, canDisconnect: canDisconnect(role, by, userId), connectedAt: a.connectedAt.toISOString(),
     ...(a.organizations?.length ? { organizations: a.organizations.map((o) => ({ urn: o.urn, name: o.name })) } : {}), ...(a.textLimit ? { textLimit: a.textLimit } : {}),
-    can: { publish: grants(a.platform, a.scopes ?? [], 'publish'), live: grants(a.platform, a.scopes ?? [], 'live'), engage: grants(a.platform, a.scopes ?? [], 'engage'), analytics: grants(a.platform, a.scopes ?? [], 'analytics') },
+    can: { publish: grants(a.platform, a.scopes ?? [], 'publish'), live: grants(a.platform, a.scopes ?? [], 'live'), engage: grants(a.platform, a.scopes ?? [], 'engage'), analytics: grants(a.platform, a.scopes ?? [], 'analytics'), moderate: grants(a.platform, a.scopes ?? [], 'moderate') },
   };
 }
 
@@ -136,6 +136,8 @@ const ALLOW: Record<string, string> = {
   'youtube:engage': 'Allow Cue to see, edit and delete your YouTube comments when Google asks, then connect again.',
   'youtube:analytics': 'Allow Cue to view YouTube Analytics reports when Google asks, then connect again.',
   'twitch:alerts': 'Allow Cue to read your followers, subscriptions and Bits when Twitch asks, then connect again.',
+  'youtube:moderate': 'Allow Cue to manage your YouTube live chat when Google asks, then connect again.',
+  'twitch:moderate': 'Allow Cue to delete chat messages and ban or time out viewers when Twitch asks, then connect again.',
 };
 
 function missingGrant(platform: SocialPlatform, purposes: ConnectPurpose[], scopes: string[]): string | null {

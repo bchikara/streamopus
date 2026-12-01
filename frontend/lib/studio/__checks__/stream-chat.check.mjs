@@ -5,7 +5,7 @@
 // Clean feed hides.
 import { registerHooks } from 'node:module';
 registerHooks({ resolve(spec, ctx, next) { try { return next(spec, ctx); } catch (e) { if (spec.startsWith('.') && !spec.endsWith('.ts')) return next(`${spec}.ts`, ctx); throw e; } } });
-const { KEEP, addBatch, filterBy, readState, replyBlock, setHidden, shownText, statusLine } = await import('../streamChat.ts');
+const { KEEP, LANE_KEEP, addBatch, addToLane, filterBy, modMenu, patchMessage, readState, replyBlock, setHidden, shownText, statusLine, takeClock } = await import('../streamChat.ts');
 const { chatLayers, chatOfLayer, readChatCard } = await import('../../stage/chatAir.ts');
 const { applyShow } = await import('../../stage/show.ts');
 let fail = 0;
@@ -56,6 +56,31 @@ const drawn = applyShow(scene, show, { now: 0, offset: 0, moment: null });
 t('show draws the card', drawn.layers.some((l) => l.props.kind === 'chat'));
 t('clean feed hides it', !applyShow(scene, { ...show, clean: true }, { now: 0, offset: 0, moment: null }).layers.some((l) => l.props.kind === 'chat'));
 t('saved scene never keeps it', scene.layers.length === 0);
+
+// Highlights, moderation, saved chat (finished stream chat).
+const sc = msg('sc', 'youtube', { highlight: { kind: 'superchat', label: 'Super Chat $5.00', amount: 5, currency: 'USD' } });
+const withLane = readState({ messages: [msg('a'), sc], highlights: [], statuses, mask: true });
+t('lane: highlights in the messages join the lane', withLane?.highlights.map((m) => m.id).join() === 'sc');
+t('lane: a bad highlight kind is dropped', readState({ messages: [msg('z', 'twitch', { highlight: { kind: 'nft', label: 'x' } })], statuses })?.highlights.length === 0);
+const lane = addToLane([], Array.from({ length: LANE_KEEP + 5 }, (_, i) => msg(`h${i}`, 'twitch', { highlight: { kind: 'bits', label: `${i} Bits` } })));
+t('lane: capped, newest kept', lane.length === LANE_KEEP && lane[lane.length - 1].id === `h${LANE_KEEP + 4}`);
+t('lane: nothing new keeps the same list', addToLane(lane, [msg('plain')]) === lane);
+const modStatuses = [
+  { platform: 'youtube', state: 'connected', reason: '', canReply: false, replyReason: '', mod: { delete: true, timeout: true, ban: true, reason: '' } },
+  { platform: 'twitch', state: 'connected', reason: '', canReply: false, replyReason: '', mod: { delete: false, timeout: false, ban: false, reason: 'Moderating Twitch chat needs permission from your Twitch account.', allow: { platform: 'twitch' } } },
+];
+const read = readState({ messages: [], statuses: modStatuses });
+t('mod: ability read with the allow link', read?.statuses[1].mod.allow === 'twitch' && read.statuses[0].mod.ban === true);
+const ytMenu = modMenu(msg('y1', 'youtube'), read.statuses);
+t('mod: YouTube offers all three', ytMenu.on.delete && ytMenu.on.timeout && ytMenu.on.ban && !ytMenu.reason);
+const twMenu = modMenu(msg('t1', 'twitch'), read.statuses);
+t('mod: Twitch off with the reason and Allow', !twMenu.on.delete && twMenu.reason.includes('permission') && twMenu.allow === 'twitch');
+t('mod: a platform not in the list is off with a reason', modMenu(msg('k', 'kick'), read.statuses).reason.includes('Kick'));
+t('mod: a removed message offers nothing and says what happened', modMenu(msg('y2', 'youtube', { removed: 'ban' }), read.statuses).reason === 'Banned from the chat');
+const patched = patchMessage([msg('a'), msg('b')], 'b', { removed: 'deleted' });
+t('removed applied to the one message', patched[1].removed === 'deleted' && patched[0].removed === undefined);
+t('removed read from a pushed message', readState({ messages: [msg('r', 'twitch', { removed: 'timeout' })], statuses })?.messages[0].removed === 'timeout');
+t('take clock', takeClock(0) === '0:00' && takeClock(65_000) === '1:05' && takeClock(3_723_000) === '1:02:03');
 
 if (fail) { console.log(`\n${fail} failed`); process.exit(1); }
 console.log('\nall passed');

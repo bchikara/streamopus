@@ -4,7 +4,9 @@ import { findSessionRole } from '../services/sessionAccess';
 import { hubOf, pushStreamChat } from '../services/streamChat/registry';
 import { streamChatAirOf } from '../services/streamChat/chatAir';
 import { isChatPlatform } from '../services/streamChat/actions';
-import type { IncomingChat } from '../services/streamChat/types';
+import { HIGHLIGHT_KINDS, type HighlightKind, type IncomingChat } from '../services/streamChat/types';
+
+const isHighlightKind = (v: unknown): v is HighlightKind => typeof v === 'string' && (HIGHLIGHT_KINDS as readonly string[]).includes(v);
 
 /**
  * REST side of the combined stream chat (the live feed is the socket,
@@ -30,7 +32,7 @@ export async function getStreamChat(req: Request, res: Response): Promise<void> 
   const sessionId = await crewSession(req, res);
   if (!sessionId) return;
   const hub = hubOf(sessionId);
-  const snap = hub ? hub.snapshot() : { messages: [], statuses: [], mask: true };
+  const snap = hub ? hub.snapshot() : { messages: [], highlights: [], statuses: [], mask: true };
   res.json({ success: true, open: Boolean(hub), ...snap, air: await streamChatAirOf(sessionId) });
 }
 
@@ -43,7 +45,15 @@ function readInjected(body: unknown): IncomingChat[] | null {
   for (const raw of list) {
     const m = raw as Record<string, unknown>;
     if (!m || typeof m !== 'object' || !isChatPlatform(m.platform) || typeof m.text !== 'string') return null;
-    out.push({ platform: m.platform, author: typeof m.author === 'string' ? m.author : '', text: m.text, externalId: typeof m.externalId === 'string' ? m.externalId.slice(0, 64) : undefined });
+    // A fake highlight (Super Chat, Bits...) for testing the lane; the hub checks and cleans it.
+    const h = m.highlight as Record<string, unknown> | undefined;
+    const highlight = h && typeof h === 'object' && isHighlightKind(h.kind) && typeof h.label === 'string'
+      ? { kind: h.kind, label: h.label, ...(typeof h.amount === 'number' ? { amount: h.amount } : {}), ...(typeof h.currency === 'string' ? { currency: h.currency } : {}) }
+      : undefined;
+    out.push({
+      platform: m.platform, author: typeof m.author === 'string' ? m.author : '', text: m.text, externalId: typeof m.externalId === 'string' ? m.externalId.slice(0, 64) : undefined,
+      ...(typeof m.authorId === 'string' ? { authorId: m.authorId.slice(0, 64) } : {}), ...(highlight ? { highlight } : {}),
+    });
   }
   return out;
 }

@@ -89,3 +89,8 @@ Cue already has guest/backstage chat (`backend/src/socket/handlers/chatHandlers.
 | **P2** | Reply (all or one), unified moderation menu, blocked words, highlight lane for Super Chats and Bits, Facebook Page SSE, Kick | Removes the "moderate in one place" complaint. |
 | **P3** | Chat-velocity moments into the AI clips pipeline, chat export, Q queue, polls (Twitch native API, plus a Cue-rendered cross-platform poll), viewer call-in via join link | The differentiator: chat becomes clip and VOD data. |
 | **P4** | LinkedIn (after partner approval), X, AI moderation assistant, auto-overlay styles for vertical layouts | Long-lead approvals and the riskier platforms. |
+
+## Built (2026-12-01)
+
+- P1/P2 parts done: merged feed (YouTube poll, Twitch IRC, watch page; Facebook Page comments by Graph polling behind `STREAM_CHAT_FACEBOOK`), click to feature, chat saved with the take at its take time (Library "Chat" tab, editor "Chat" panel, CSV/JSON export), moderation menu mapped to each API and greyed with the reason where it is not allowed (YouTube delete/timeout/ban, Twitch delete/timeout/ban via Helix, Facebook delete), per-workspace blocked words, highlight lane for Super Chats, Super Stickers, memberships, Bits and subs, one poller per session across server instances.
+- Still to do from the design above: `streamList` instead of `list` polling, Twitch EventSub chat instead of IRC, reply to all platforms at once, Kick (webhooks need a public HTTPS backend), link filter, slow mode/AutoMod passthrough, chat-velocity moments. Nothing here has run against a real YouTube, Twitch or Facebook account yet.

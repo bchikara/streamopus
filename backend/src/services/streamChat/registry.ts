@@ -1,57 +1,168 @@
 import { logger } from '../../utils/logger';
-import { ChatHub, shownText, type HubTimers } from './hub';
-import { buildAdapters } from './connections';
+import { readJson, studioStore } from '../studioStore';
+import { ChatHub, type HubSnapshot, type HubTimers } from './hub';
+import { buildAdapters, maskerOfSession } from './connections';
 import { setChatAir, streamChatAirOf } from './chatAir';
+import { INSTANCE_ID, LEASE_TTL_MS, leadKey, memoryLeaseStore, redisLeaseStore, RENEW_MS, watchKey, type LeaseStore } from './lease';
+import { mongoSink, type ChatSink } from './persist';
+import { applyAction, type ActResult, type Emit } from './act';
+import { maskProfanity } from './sanitize';
 import type { StreamChatAction } from './actions';
 import type { ChatAdapter, IncomingChat } from './types';
 
+export type { ActResult, Emit } from './act';
+
 /**
- * The live combined chats on this server, one hub per session. A hub opens
- * when the host or a producer opens the Stream chat panel and closes
- * IDLE_MS after the last of them left (a refresh keeps it), which stops
- * every adapter and drops the buffer: nothing is kept after the show.
+ * The live combined chats, one hub per session per server instance. A hub
+ * opens when the host or a producer opens the Stream chat panel and closes
+ * IDLE_MS after the last of them left (a refresh keeps it), which stops every
+ * adapter and drops the buffer; what arrived during a take stays saved with
+ * it (persist.ts).
+ *
+ * Several instances (lease.ts): only the one holding the session's lease
+ * runs the adapters, saves messages and keeps the state; it shares a
+ * snapshot in the studio store (Redis) for the others, and pushes go to the
+ * crew room, which the Socket.IO Redis adapter delivers on every instance.
+ * Another instance answers a watch from that snapshot, forwards actions to
+ * the leader (`forward`, Socket.IO serverSideEmit), keeps the "crew is
+ * watching" mark fresh so the leader does not close while people watch
+ * elsewhere, and takes over the lease if the leader goes away.
  *
  * Pushes go to the session's crew room only (`studio:<id>:control`): guests
  * and viewers never receive the platform chat through Cue.
- * One server instance holds a session's hub (the first crew socket's);
- * several instances would each poll (tracker follow-up: a Redis lease).
  */
 
 export const IDLE_MS = 10 * 60_000;
+const SHARE_MS = 2_000;
+const SHARED_TTL_S = 60;
+const SHARED_MESSAGES = 200;
 
-export type Emit = (room: string, event: string, payload: unknown) => void;
+interface Entry {
+  hub: ChatHub;
+  watchers: Set<string>;
+  idle: (() => void) | null;
+  ready: Promise<void>;
+  lead: boolean;
+  tick: (() => void) | null;
+  share: (() => void) | null;
+}
 
-interface Entry { hub: ChatHub; watchers: Set<string>; idle: (() => void) | null; ready: Promise<void> }
+export interface RegistryDeps {
+  build: (sessionId: string) => Promise<ChatAdapter[]>;
+  timers?: HubTimers;
+  leases: LeaseStore;
+  sink: ChatSink;
+  /** The blocked-words mask for the session's workspace. */
+  masker: (sessionId: string) => Promise<(text: string) => string>;
+  /** Hands an action to the instance that leads the session; null when none answered. */
+  forward: (sessionId: string, action: StreamChatAction) => Promise<ActResult | null>;
+  instance: string;
+}
 
 const hubs = new Map<string, Entry>();
-let build: (sessionId: string) => Promise<ChatAdapter[]> = (id) => buildAdapters(id);
-let timers: HubTimers | undefined;
+let deps: RegistryDeps = {
+  build: (id) => buildAdapters(id),
+  leases: redisLeaseStore(),
+  sink: mongoSink,
+  masker: maskerOfSession,
+  forward: async () => null,
+  instance: INSTANCE_ID,
+};
 /** Re-sends the stage state when the hub takes the card off by itself (set by socket/handlers/streamChatHandlers.ts). */
 let stageChanged: (sessionId: string) => void = () => undefined;
 
 export function onStreamChatStageChange(run: (sessionId: string) => void): void { stageChanged = run; }
 
-/** Checks swap the adapter builder and the clock; never called by the app. */
-export function setStreamChatDepsForChecks(next: { build?: (sessionId: string) => Promise<ChatAdapter[]>; timers?: HubTimers }): void {
-  if (next.build) build = next.build;
-  if (next.timers) timers = next.timers;
+/** The socket layer passes how to reach the leader on another instance. */
+export function setStreamChatForward(forward: RegistryDeps['forward']): void { deps = { ...deps, forward }; }
+
+/** Checks swap the adapter builder, clock, lease store, sink and forwarder; never called by the app. */
+export function setStreamChatDepsForChecks(next: Partial<RegistryDeps>): void {
+  deps = { ...deps, leases: memoryLeaseStore(next.timers?.now), sink: { save: async () => 0, mark: async () => undefined }, masker: async () => maskProfanity, ...next };
 }
 
 const crewRoom = (sessionId: string) => `studio:${sessionId}:control`;
+const sharedKey = (sessionId: string) => `studio:streamchat-snap:${sessionId}`;
+const later = (ms: number, run: () => void): (() => void) => {
+  if (deps.timers) return deps.timers.later(ms, run);
+  const t = setTimeout(run, ms);
+  t.unref?.();
+  return () => clearTimeout(t);
+};
+
+/** The leader's view for the other instances, written at most every SHARE_MS. */
+function scheduleShare(sessionId: string, entry: Entry): void {
+  if (!entry.lead || entry.share) return;
+  entry.share = later(SHARE_MS, () => {
+    entry.share = null;
+    if (hubs.get(sessionId) !== entry || !entry.lead) return;
+    const snap = entry.hub.snapshot();
+    const shared: HubSnapshot = { ...snap, messages: snap.messages.slice(-SHARED_MESSAGES) };
+    studioStore().set(sharedKey(sessionId), JSON.stringify(shared), SHARED_TTL_S)
+      .catch((error: Error) => logger.warn('Stream chat snapshot not shared', { sessionId, error: error.message }));
+  });
+}
+
+async function sharedSnapshot(sessionId: string): Promise<HubSnapshot | null> {
+  const raw = await readJson<HubSnapshot | null>(sharedKey(sessionId), null);
+  return raw && Array.isArray(raw.messages) && Array.isArray(raw.statuses) ? { ...raw, highlights: Array.isArray(raw.highlights) ? raw.highlights : [] } : null;
+}
+
+async function lead(sessionId: string, entry: Entry): Promise<void> {
+  entry.lead = true;
+  entry.hub.setMasker(await deps.masker(sessionId).catch(() => maskProfanity));
+  const list = await deps.build(sessionId);
+  if (hubs.get(sessionId) !== entry || !entry.lead) { list.forEach((a) => a.stop()); return; }
+  entry.hub.attach(list);
+  scheduleShare(sessionId, entry);
+}
+
+/** Every RENEW_MS: the leader keeps its lease (or steps down); a follower marks the crew watching and tries to take over. */
+function heartbeat(sessionId: string, entry: Entry): void {
+  entry.tick = later(RENEW_MS, () => {
+    entry.tick = null;
+    if (hubs.get(sessionId) !== entry) return;
+    void (async () => {
+      if (entry.watchers.size) await deps.leases.touch(watchKey(sessionId), LEASE_TTL_MS);
+      const held = await deps.leases.claim(leadKey(sessionId), deps.instance, LEASE_TTL_MS);
+      if (hubs.get(sessionId) !== entry) return;
+      if (entry.lead && !held) {
+        logger.warn('Stream chat: another instance leads this session now', { sessionId });
+        entry.lead = false;
+        entry.hub.detach();
+      } else if (!entry.lead && held) {
+        await lead(sessionId, entry);
+      } else if (!entry.lead) {
+        const snap = await sharedSnapshot(sessionId);
+        if (snap) entry.hub.adopt(snap);
+      }
+    })().catch((error: Error) => logger.warn('Stream chat heartbeat failed', { sessionId, error: error.message })).finally(() => {
+      if (hubs.get(sessionId) === entry) heartbeat(sessionId, entry);
+    });
+  });
+}
 
 function open(emit: Emit, sessionId: string): Entry {
   const hit = hubs.get(sessionId);
   if (hit) return hit;
+  let entry: Entry | null = null;
   const hub = new ChatHub({
-    messages: (batch) => emit(crewRoom(sessionId), 'streamchat:messages', { sessionId, messages: batch }),
-    statuses: (statuses) => emit(crewRoom(sessionId), 'streamchat:status', { sessionId, statuses }),
-  }, timers);
-  const entry: Entry = { hub, watchers: new Set(), idle: null, ready: Promise.resolve() };
-  entry.ready = build(sessionId)
-    .then((list) => { if (hubs.get(sessionId) === entry) hub.attach(list); else list.forEach((a) => a.stop()); })
-    .catch((error: Error) => logger.error('Stream chat adapters failed to start', { sessionId, error: error.message }));
-  hubs.set(sessionId, entry);
-  return entry;
+    messages: (batch) => { emit(crewRoom(sessionId), 'streamchat:messages', { sessionId, messages: batch }); if (entry) scheduleShare(sessionId, entry); },
+    statuses: (statuses) => { emit(crewRoom(sessionId), 'streamchat:status', { sessionId, statuses }); if (entry) scheduleShare(sessionId, entry); },
+    keep: (all) => { if (entry?.lead) deps.sink.save(sessionId, all).catch((error: Error) => logger.warn('Stream chat not saved', { sessionId, error: error.message })); },
+  }, deps.timers);
+  entry = { hub, watchers: new Set(), idle: null, ready: Promise.resolve(), lead: false, tick: null, share: null };
+  const e = entry;
+  e.ready = deps.leases.claim(leadKey(sessionId), deps.instance, LEASE_TTL_MS)
+    .then(async (won) => {
+      if (hubs.get(sessionId) !== e) return;
+      if (won) await lead(sessionId, e);
+      else { const snap = await sharedSnapshot(sessionId); if (snap) e.hub.adopt(snap); }
+    })
+    .catch((error: Error) => logger.error('Stream chat adapters failed to start', { sessionId, error: error.message }))
+    .finally(() => { if (hubs.get(sessionId) === e && !e.tick) heartbeat(sessionId, e); });
+  hubs.set(sessionId, e);
+  return e;
 }
 
 /** A crew socket started watching: the hub opens (or stays open) and its snapshot is returned. */
@@ -61,23 +172,39 @@ export async function watchStreamChat(emit: Emit, sessionId: string, socketId: s
   entry.idle = null;
   entry.watchers.add(socketId);
   await entry.ready;
-  return { ...entry.hub.snapshot(), air: await streamChatAirOf(sessionId) };
+  await deps.leases.touch(watchKey(sessionId), LEASE_TTL_MS);
+  const snap = entry.lead ? entry.hub.snapshot() : (await sharedSnapshot(sessionId)) ?? entry.hub.snapshot();
+  return { ...snap, air: await streamChatAirOf(sessionId) };
+}
+
+/** The last local watcher has been gone IDLE_MS: close, unless the crew still watches on another instance. */
+function armIdle(sessionId: string, entry: Entry): void {
+  entry.idle = later(IDLE_MS, () => {
+    entry.idle = null;
+    if (!entry.lead) { closeStreamChat(sessionId); return; }
+    deps.leases.exists(watchKey(sessionId))
+      .then((elsewhere) => { if (hubs.get(sessionId) !== entry || entry.watchers.size) return; if (elsewhere) armIdle(sessionId, entry); else closeStreamChat(sessionId); })
+      .catch(() => closeStreamChat(sessionId));
+  });
 }
 
 /** A crew socket left (closed the panel for good, or disconnected). */
 export function unwatchStreamChat(sessionId: string, socketId: string): void {
   const entry = hubs.get(sessionId);
   if (!entry || !entry.watchers.delete(socketId) || entry.watchers.size) return;
-  const later = timers?.later ?? ((ms: number, run: () => void) => { const t = setTimeout(run, ms); t.unref?.(); return () => clearTimeout(t); });
-  entry.idle = later(IDLE_MS, () => { closeStreamChat(sessionId); });
+  armIdle(sessionId, entry);
 }
 
 export function closeStreamChat(sessionId: string): void {
   const entry = hubs.get(sessionId);
   if (!entry) return;
   entry.idle?.();
+  entry.tick?.();
+  entry.share?.();
   entry.hub.stop();
   hubs.delete(sessionId);
+  if (!entry.lead) return;
+  void deps.leases.release(leadKey(sessionId), deps.instance);
   // Nobody is left to take it off: the card leaves the stream with the hub.
   setChatAir(sessionId, null)
     .then(() => { stageChanged(sessionId); })
@@ -85,49 +212,25 @@ export function closeStreamChat(sessionId: string): void {
 }
 
 export const hubOf = (sessionId: string): ChatHub | null => hubs.get(sessionId)?.hub ?? null;
+/** Whether this instance runs the session's adapters. */
+export const leadsStreamChat = (sessionId: string): boolean => hubs.get(sessionId)?.lead === true;
 
-/** Messages from Cue's own watch page chat, or injected by the dev test route. Ignored when nobody watches the combined chat. */
+/** Messages from Cue's own watch page chat, or injected by the dev test route. Only the leading instance takes them (others: 0). */
 export function pushStreamChat(sessionId: string, items: IncomingChat[]): number {
-  const hub = hubOf(sessionId);
-  if (!hub) return 0;
-  return items.reduce((n, m) => n + (hub.ingest(m) ? 1 : 0), 0);
+  const entry = hubs.get(sessionId);
+  if (!entry?.lead) return 0;
+  return items.reduce((n, m) => n + (entry.hub.ingest(m) ? 1 : 0), 0);
 }
 
 export const pushCueChat = (sessionId: string, author: string, text: string): number => pushStreamChat(sessionId, [{ platform: 'cue', author, text }]);
 
-export type ActResult = { ok: true; air?: boolean } | { ok: false; message: string };
-
-/** Applies one crew action. `air: true` means what is on stream changed. */
+/** Applies one crew action here when this instance leads the session, else on the instance that does. `air: true` means what is on stream changed. */
 export async function actOnStreamChat(emit: Emit, sessionId: string, a: StreamChatAction): Promise<ActResult> {
-  const hub = hubOf(sessionId);
-  if (!hub) return { ok: false, message: 'Open the stream chat first.' };
-  if (a.type === 'mask') {
-    hub.mask = a.on;
-    emit(crewRoom(sessionId), 'streamchat:mask', { sessionId, on: a.on });
-    // The card on stream follows the mask too.
-    const current = await streamChatAirOf(sessionId);
-    const shown = current ? hub.find(current.id) : undefined;
-    if (!current || !shown || shownText(shown, a.on) === current.text) return { ok: true };
-    await setChatAir(sessionId, { ...current, text: shownText(shown, a.on) });
-    return { ok: true, air: true };
+  const entry = hubs.get(sessionId);
+  if (entry?.lead) {
+    const out = await applyAction({ emit: (event, payload) => emit(crewRoom(sessionId), event, payload), hub: entry.hub, sink: deps.sink, sessionId }, a);
+    scheduleShare(sessionId, entry);
+    return out;
   }
-  if (a.type === 'air-off') { await setChatAir(sessionId, null); return { ok: true, air: true }; }
-  const m = hub.find(a.id);
-  if (!m) return { ok: false, message: 'That message is no longer in the chat.' };
-  if (a.type === 'hide' || a.type === 'unhide') {
-    hub.setHidden(a.id, a.type === 'hide');
-    emit(crewRoom(sessionId), 'streamchat:hidden', { sessionId, id: a.id, hidden: a.type === 'hide' });
-    const current = await streamChatAirOf(sessionId);
-    if (a.type === 'hide' && current?.id === a.id) { await setChatAir(sessionId, null); return { ok: true, air: true }; }
-    return { ok: true };
-  }
-  if (a.type === 'air') {
-    if (m.hidden) return { ok: false, message: 'Unhide the message before showing it.' };
-    await setChatAir(sessionId, { id: m.id, platform: m.platform, author: m.author, text: shownText(m, hub.mask), at: Date.now() });
-    return { ok: true, air: true };
-  }
-  const adapter = hub.adapter(m.platform);
-  if (!adapter) return { ok: false, message: 'That chat is not connected.' };
-  const sent = await adapter.send(`@${m.author} ${a.text}`);
-  return sent.ok ? { ok: true } : sent;
+  return (await deps.forward(sessionId, a)) ?? { ok: false, message: 'Open the stream chat first.' };
 }
