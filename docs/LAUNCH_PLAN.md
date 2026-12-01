@@ -42,7 +42,7 @@ How to read this:
 
 - P0 ops: `prod-hosting-frontend`, `prod-hosting-backend`, `prod-python-services-hosting`, `prod-livekit-hosting`, `prod-data-stores`, `prod-domain-secrets`, `prod-soft-launch`.
 - P1 product: `viral-llm-scoring`, `ai-repurpose-text`, `ai-audio-enhance`, `social-account-model`, `social-youtube`, `social-tiktok`, `social-meta`, `mtg-notes-actions`, `mtg-live-assistant`, `mtg-memory`, `mtg-agent-actions`, `mtg-admin-privacy`, `show-events-alerts`, `help-how-to-connect`.
-- P1 ops: `prod-app-reviews`, `prod-load-test` (kit built, not run), `prod-product-analytics`, `prod-support`.
+- P1 ops: `prod-app-reviews`, `prod-load-test` (kit built, not run), `prod-product-analytics`. `prod-support` built 2026-11-30 on a branch (staff inbox, reply by email, status page); owner decisions B9 and the env above.
 - Mock: `prod-billing`, `stream-oauth-connect`, `social-composer`, `social-scheduler`, `social-publisher-autopilot`, `social-engager`, `social-analytics-dashboard`, podcast publishing.
 
 ### 1.3 Merge state
@@ -81,7 +81,7 @@ Start the longest ones first. Several reviews need a live domain with privacy an
 | B6 | Uptime monitor | A service that checks `/health/live` and `/health/ready` per instance with the alert table in `docs/OPS_MONITORING.md`; a status page (tracker `prod-support`) | Mon 2026-12-14 | Soft launch |
 | B7 | Twitch and Kick apps | Developer apps (minutes) | Mon 2026-12-07 | Build in week 3 |
 | B8 | X | Decide whether to pay for the API tier that allows media upload (about $200/month or more) | Mon 2026-12-14 | Post-launch is acceptable |
-| B9 | Support tool | Crisp, Intercom or plain email (tracker `help-chat-support`) | Mon 2026-12-14 | Soft launch |
+| B9 | Support tool | Built in: staff inbox at /support/inbox (`prod-support`). Decide: list staff in `SUPPORT_STAFF_IDS`; set up inbound mail for replies by email (Postmark inbound, `SUPPORT_INBOUND_*`); optionally copy to an outside help desk by webhook | Mon 2026-12-14 | Soft launch |
 | B10 | Beta users | List of 20-50 creators for the soft launch, a feedback channel, and consent to contact them | Mon 2026-12-14 | Invites out Fri 2027-01-08 |
 | B11 | Real-device QA kit | At least: an iPhone (current iOS, Safari), an Android phone (Chrome), a Mac with Safari, a Windows laptop with Chrome and Edge, one USB mic and one external camera; or a device cloud (BrowserStack) for coverage | Mon 2026-12-14 | Device pass in week 4 and week 6 |
 | B12 | Podcast directories | Apple Podcasts Connect and Spotify for Creators accounts for feed submission tests | Mon 2026-12-14 | Post-launch is acceptable |
@@ -127,7 +127,7 @@ Backend, set them or a feature is off or weakened:
 - `SENTRY_DSN`
 - `ANTHROPIC_API_KEY`
 - Email: provider credentials (replacing `EMAIL_USER`, `EMAIL_APP_PASSWORD`), `EMAIL_FROM`, `SUPPORT_EMAIL`, `CONTACT_INBOX`; remove `EMAIL_MODE=outbox`
-- `SUPPORT_REPLY_KEY`, `SUPPORT_API_URL`
+- `SUPPORT_STAFF_IDS` (staff inbox), `SUPPORT_REPLY_HOURS` (default 24), `SUPPORT_INBOUND_ADDRESS` + `SUPPORT_INBOUND_SECRET` (replies by email), optional `SUPPORT_HELPDESK_WEBHOOK_URL` + `SUPPORT_HELPDESK_SECRET`, `SUPPORT_REPLY_KEY`, `SUPPORT_API_URL`; frontend optional `NEXT_PUBLIC_STATUS_PAGE_URL` (outside status page)
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` (if GitHub sign-in is offered)
 - `TRANSCRIPTION_API_URL`, `TRANSLATION_SERVICE_URL`, `TRANSLATION_HEALTH_URL`, `TTS_SERVICE_URL` (or the hosted API keys after B2)
 - `TEST_STREAM_RTMP_URL`, `TEST_STREAM_PLAYER_URL`

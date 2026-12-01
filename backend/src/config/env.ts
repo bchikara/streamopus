@@ -126,6 +126,18 @@ interface Env {
   SUPPORT_REPLY_KEY: string;
   /** The API's public address, for the thread link in the team's email. Empty: this server on localhost. */
   SUPPORT_API_URL: string;
+  /** Comma-separated user ids of the Cue support team (staff inbox at /support/inbox). ADMIN_USER_ID is always staff. Empty: inbox off. */
+  SUPPORT_STAFF_IDS: string;
+  /** Hours the person is promised a first reply in (shown in support chat; SLA chips in the inbox). */
+  SUPPORT_REPLY_HOURS: number;
+  /** Optional help-desk webhook (Plain, Front, Help Scout via Zapier...): new threads and messages are POSTed here as JSON. Empty: off. */
+  SUPPORT_HELPDESK_WEBHOOK_URL: string;
+  /** Signs the help-desk webhook body (X-Cue-Signature: sha256=<hmac>). Required for the webhook to send. */
+  SUPPORT_HELPDESK_SECRET: string;
+  /** Inbound mail: replies by email land in the thread. Address like reply@inbound.example.com (plus-addressed per thread). Empty: off. */
+  SUPPORT_INBOUND_ADDRESS: string;
+  /** Shared secret for POST /api/support/inbound (X-Support-Inbound-Key or HTTP Basic password) and for signing reply addresses. */
+  SUPPORT_INBOUND_SECRET: string;
   /** Encrypts saved stream keys (Setups). Required in production; dev falls back to JWT_SECRET. */
   STREAM_KEY_SECRET: string;
 
@@ -345,6 +357,12 @@ export const env: Env = {
   SUPPORT_EMAIL: optional('SUPPORT_EMAIL', ''),
   SUPPORT_REPLY_KEY: optional('SUPPORT_REPLY_KEY', ''),
   SUPPORT_API_URL: optional('SUPPORT_API_URL', ''),
+  SUPPORT_STAFF_IDS: optional('SUPPORT_STAFF_IDS', ''),
+  SUPPORT_REPLY_HOURS: num('SUPPORT_REPLY_HOURS', 24),
+  SUPPORT_HELPDESK_WEBHOOK_URL: optional('SUPPORT_HELPDESK_WEBHOOK_URL', ''),
+  SUPPORT_HELPDESK_SECRET: optional('SUPPORT_HELPDESK_SECRET', ''),
+  SUPPORT_INBOUND_ADDRESS: optional('SUPPORT_INBOUND_ADDRESS', ''),
+  SUPPORT_INBOUND_SECRET: optional('SUPPORT_INBOUND_SECRET', ''),
   STREAM_KEY_SECRET: IS_PROD ? required('STREAM_KEY_SECRET') : optional('STREAM_KEY_SECRET', ''),
 
   SOCIAL_TOKEN_SECRET: optional('SOCIAL_TOKEN_SECRET', ''),

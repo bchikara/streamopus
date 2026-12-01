@@ -75,7 +75,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | Kind | Sent when | To | Reply-To | Auto-Submitted |
 |---|---|---|---|---|
 | `support_team` | new support thread, or a follow-up (max every 15 min) | `SUPPORT_EMAIL` | the person (when they left an address) | yes |
-| `support_reply` | the team answers through the internal route | the person's reply address | `SUPPORT_EMAIL` | no (a person wrote it) |
+| `support_reply` | the team answers in the staff inbox (or the key route) | the person's reply address | the signed per-thread inbound address when `SUPPORT_INBOUND_*` is set (the reply lands in the thread), else `SUPPORT_EMAIL` | no (a person wrote it) |
 | `contact_form` | public contact form | `CONTACT_INBOX` | the sender | yes |
 
 Not on this branch: meeting emails (the meeting mode branch `mtg-conversation-mode` sends none yet). When a new email is added: add its kind to `catalog.ts`, its sample to `samples.ts`, a row here, and send it with `sendEmail({ kind, ... })` (plus `unsubscribe` for optional kinds). The check fails until all four are done.

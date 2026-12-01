@@ -1,5 +1,6 @@
 import * as Sentry from '@sentry/nextjs';
 import { scrubBreadcrumb, scrubEvent } from '@/lib/monitoring/scrub';
+import { installRecentErrors } from '@/lib/support/recentErrors';
 
 /**
  * Browser error reporting to Sentry, only when NEXT_PUBLIC_SENTRY_DSN is set.
@@ -9,6 +10,9 @@ import { scrubBreadcrumb, scrubEvent } from '@/lib/monitoring/scrub';
  * Studio panels report through components/studio/PanelBoundary.tsx.
  */
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
+
+// The last few errors in memory, for support chat's diagnostics (shown before sending; always on, never sent by itself).
+installRecentErrors();
 
 if (dsn) {
   Sentry.init({

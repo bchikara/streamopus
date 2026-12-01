@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { MessageCircle } from 'lucide-react';
 import { FOCUS, ICON_BTN_SM } from '@/components/tape/ui';
 import { buildSupportContext, type SupportChecks, type SupportPage, type SupportRole } from '@/lib/support/supportContext';
+import { recentErrors } from '@/lib/support/recentErrors';
 import { SupportPanel } from './SupportPanel';
 import { useSupportChat } from './useSupportChat';
 
@@ -12,7 +13,8 @@ import { useSupportChat } from './useSupportChat';
  * Support chat for people stuck in the green room or the studio (Intercom /
  * Crisp messenger; Riverside's "Chat with us" in its lobby). Mount one
  * <SupportChat> per screen; anything else on that screen (the "How to
- * connect" help sheet, a menu item) opens it with openSupportChat().
+ * connect" help sheet, a menu item) opens it with openSupportChat(). A link
+ * with ?support=open (the team's reply email) opens it on arrival.
  */
 
 const OPEN_EVENT = 'cue:support-chat-open';
@@ -60,6 +62,7 @@ export function SupportChat({ page, sessionId, role, checks, trigger = 'link' }:
   useEffect(() => {
     const onOpen = () => setOpen(true);
     window.addEventListener(OPEN_EVENT, onOpen);
+    if (new URLSearchParams(window.location.search).get('support') === 'open') setOpen(true);
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, []);
   useEffect(() => { if (open) markSeen(); }, [open, markSeen]);
@@ -78,7 +81,7 @@ export function SupportChat({ page, sessionId, role, checks, trigger = 'link' }:
         language: navigator.language,
         online: navigator.onLine,
       },
-      page, sessionId, role, checks: measured ?? undefined,
+      page, sessionId, role, checks: measured ?? undefined, errors: recentErrors(),
     });
   }, [open, page, sessionId, role, checksKey]);
 

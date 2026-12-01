@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogOut, Search, Settings } from 'lucide-react';
+import { Inbox, LifeBuoy, LogOut, Search, Settings } from 'lucide-react';
+import { SupportChat, openSupportChat } from '@/components/support';
+import { isSupportStaff } from '@/lib/support/inboxApi';
 import { useAuth } from '@/contexts/auth';
 import { useGlobalSearch } from './GlobalSearch';
 import { Avatar } from '@/components/cue/Avatar';
@@ -24,7 +26,7 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export type Place = 'today' | 'library' | 'setups';
 
-export function AppBar({ current, onSearch }: { current: Place; onSearch?: () => void }) {
+export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () => void }) {
   const link = (place: Place, href: string, label: string) => (
     <Link href={href} aria-current={current === place ? 'page' : undefined} className={`rounded ${current === place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{label}</Link>
   );
@@ -46,15 +48,18 @@ export function AppBar({ current, onSearch }: { current: Place; onSearch?: () =>
         ) : <GlobalSearchButton />}
           <NotificationBell />
           <AccountMenu />
+          <SupportChat page="other" trigger="none" />
         </div>
       </div>
     </header>
   );
 }
 
-/** The account menu (Linear, Figma): who you are, Settings, Sign out. */
+/** The account menu (Linear, Figma): who you are, Settings, help, Sign out; the support inbox for the Cue team. */
 function AccountMenu() {
   const { user } = useUserProfile();
+  const [staff, setStaff] = useState(false);
+  useEffect(() => { if (user) void isSupportStaff().then(setStaff); }, [user]);
   const { logout } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -80,6 +85,8 @@ function AccountMenu() {
           </div>
           <div className="border-t border-[#E3E5E8] pt-1.5">
             <Link role="menuitem" href="/dashboard/settings" onClick={() => setOpen(false)} className={item}><Settings size={15} aria-hidden /> Settings</Link>
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); openSupportChat(); }} className={item}><LifeBuoy size={15} aria-hidden /> Chat with support</button>
+            {staff && <Link role="menuitem" href="/support/inbox" onClick={() => setOpen(false)} className={item}><Inbox size={15} aria-hidden /> Support inbox</Link>}
             <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} aria-hidden /> Sign out</button>
           </div>
         </div>

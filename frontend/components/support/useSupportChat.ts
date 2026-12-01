@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
 import type { SupportContext } from '@/lib/support/supportContext';
-import { createSupportThread, listSupportThreads, sendSupportMessage, type SupportMessage, type SupportThread } from './supportApi';
+import { createSupportThread, listSupportThreads, sendSupportMessage, type SupportMessage, type SupportNotice, type SupportThread } from './supportApi';
 
 /**
  * Support chat's data: the person's open conversation (loaded when the panel
@@ -18,6 +18,10 @@ export interface SupportChatState {
   thread: SupportThread | null;
   /** The account's own address when Cue can email it; null for a guest (they can leave one). */
   accountEmail: string | null;
+  /** "a day", "a few hours": the server's SUPPORT_REPLY_HOURS in words. */
+  replyPromise: string;
+  /** The team's status notice, when something is known to be wrong. */
+  notice: SupportNotice | null;
   loaded: boolean;
   sending: boolean;
   error: string | null;
@@ -34,6 +38,8 @@ export function useSupportChat(open: boolean): SupportChatState {
   const { socket } = useSocket();
   const [thread, setThread] = useState<SupportThread | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [replyPromise, setReplyPromise] = useState('a day');
+  const [notice, setNotice] = useState<SupportNotice | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +55,8 @@ export function useSupportChat(open: boolean): SupportChatState {
       setLoaded(true);
       if (!r.ok) return;
       setAccountEmail(r.data.accountEmail);
+      if (r.data.replyPromise) setReplyPromise(r.data.replyPromise);
+      setNotice(r.data.notice);
       setThread((cur) => cur ?? r.data.threads.find((t) => t.status === 'open') ?? null);
     });
     return () => { alive = false; };
@@ -84,5 +92,5 @@ export function useSupportChat(open: boolean): SupportChatState {
   const markSeen = useCallback(() => setUnread(0), []);
   const startNew = useCallback(() => { setThread(null); setError(null); }, []);
 
-  return { thread, accountEmail, loaded, sending, error, unread, send, markSeen, startNew };
+  return { thread, accountEmail, replyPromise, notice, loaded, sending, error, unread, send, markSeen, startNew };
 }

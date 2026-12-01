@@ -7,7 +7,7 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Protected routes that require authentication
-  const protectedRoutes = ['/dashboard'];
+  const protectedRoutes = ['/dashboard', '/support'];
   const isProtectedRoute = protectedRoutes.some(route => pathname.startsWith(route));
 
   // Auth routes that should redirect to dashboard if already logged in
@@ -39,6 +39,7 @@ export function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     '/dashboard/:path*',
+    '/support/:path*',
     '/signin',
     '/login',
     '/signup',
