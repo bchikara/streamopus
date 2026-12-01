@@ -9,7 +9,7 @@ import { hostFetch } from '@/components/tape/webinar/api';
 import { useAudienceCrew, type CrewLine, type PersonAct, type PersonRow } from './useAudienceCrew';
 
 /**
- * The host's and producers' view of the webinar audience on the watch page
+ * More > Attendees: the host's and producers' view of the webinar's watch-page attendees
  * (Zoom Webinars' attendee panel and Q&A, YouTube Studio's live chat
  * moderation, StreamYard's audience comments): a docked side panel, never
  * over the stage. Chat: hide a line, mute its writer. Hands: oldest first,
@@ -91,23 +91,23 @@ export function AudiencePanel({ isOpen, onClose, socket, sessionId, live }: Prop
   const hands = data?.people.filter((p) => p.handAt).length ?? 0;
   const on = Boolean(data?.webinar && data.settings.enabled && data.configured);
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Audience">
+    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Attendees">
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6">
-        {failed && <p role="status" className="px-1 text-[13px] text-[#4A4E55]">The audience did not load. <button type="button" onClick={() => void retry()} className="underline">Try again</button></p>}
+        {failed && <p role="status" className="px-1 text-[13px] text-[#4A4E55]">The attendees did not load. <button type="button" onClick={() => void retry()} className="underline">Try again</button></p>}
         {data && !on && (
           <p className="rounded-[12px] bg-white px-3 py-2 text-[13px] text-[#4A4E55]">
-            {!data.webinar ? 'Turn on registration for this session to have a watch page audience.' : !data.configured ? 'The watch page feed is not set up on this server yet.' : 'Watching on the event page is off in Registration settings.'}
+            {!data.webinar ? 'Turn on registration for this session to have attendees on a watch page.' : !data.configured ? 'The watch page feed is not set up on this server yet.' : 'Watching on the event page is off in Registration settings.'}
           </p>
         )}
         {on && !live && <WatchPageLive sessionId={sessionId} onNote={setNotice} />}
-        <div role="tablist" aria-label="Audience chat or hands" className={SEGMENTED}>
+        <div role="tablist" aria-label="Attendees' chat or hands" className={SEGMENTED}>
           <button type="button" role="tab" aria-selected={tab === 'chat'} aria-pressed={tab === 'chat'} onClick={() => setTab('chat')} className={`${SEGMENT} flex-1`}>Chat</button>
           <button type="button" role="tab" aria-selected={tab === 'hands'} aria-pressed={tab === 'hands'} onClick={() => setTab('hands')} className={`${SEGMENT} flex-1`}>{hands ? `Hands · ${hands}` : 'Hands'}</button>
         </div>
         {notice && <p role="status" className="rounded-[12px] border-[1.5px] border-black/15 bg-white px-3 py-2 text-[13px]">{notice}</p>}
         {tab === 'chat' ? (
-          <ol aria-label="Audience chat" className="space-y-1.5">
-            {!data?.chat.length && <li className="px-1 text-[13px] text-[#4A4E55]">Audience chat shows up here.</li>}
+          <ol aria-label="Attendees' chat" className="space-y-1.5">
+            {!data?.chat.length && <li className="px-1 text-[13px] text-[#4A4E55]">Attendees' chat shows up here.</li>}
             {data?.chat.map((l) => (
               <ChatRow key={l.id} l={l} muted={muted.has(l.registrantId)} onHide={() => void hide(l.id, !l.hidden).then(say)} onMute={() => void person(l.registrantId, 'mute').then(say)} />
             ))}
