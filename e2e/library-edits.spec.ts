@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * "All my edits" in the Library (Sessions | Edits): every edit across shows
@@ -16,10 +16,10 @@ const SHOW_A = 'E2E edits show A';
 const SHOW_B = 'E2E edits show B';
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 function dropShows() {

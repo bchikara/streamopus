@@ -10,6 +10,11 @@ export const E2E = {
   db: process.env.E2E_MONGO_DB ?? 'opus',
 };
 
+/** The API and LiveKit of the stack under test (a stack on spare ports sets these). */
+export const API_URL = process.env.E2E_API_URL ?? 'https://localhost:8000';
+export const LIVEKIT_WS = process.env.E2E_LIVEKIT_WS ?? 'ws://localhost:7880';
+export const LIVEKIT_HTTP = process.env.LIVEKIT_HTTP_URL ?? LIVEKIT_WS.replace(/^ws(s?):\/\//, 'http$1://');
+
 /** A second real account for producer joins: the producer link needs a signed-in Cue account. */
 export const E2E_PRODUCER = {
   email: process.env.E2E_PRODUCER_EMAIL ?? 'e2e-producer@test.local',

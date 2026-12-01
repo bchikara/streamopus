@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
+import { E2E, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn, LIVEKIT_WS } from './support/helpers';
 import { dropSetups, makeSetup, rendererToken } from './support/scenes';
 import { API } from './support/editor';
 
@@ -37,7 +37,7 @@ test('test alerts play one at a time on the program and the stream; pause and sk
 
     const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
     const egress = await rctx.newPage();
-    await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+    await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
     await expect(egress.locator('[data-layer="bg"]')).toHaveCount(1, { timeout: 60_000 });
 
     await host.getByRole('tab', { name: 'Show' }).click();

@@ -3,6 +3,7 @@ import net from 'node:net';
 import path from 'node:path';
 import tls from 'node:tls';
 import type { Page } from '@playwright/test';
+import { LIVEKIT_HTTP } from './helpers';
 
 /**
  * Safari blocks ws://localhost:7880 from an https page (Chrome makes an
@@ -15,7 +16,7 @@ export const LIVEKIT_TLS_PORT = 7443;
 export function startLiveKitTunnel(): Promise<() => void> {
   const certs = path.resolve(__dirname, '../../certs');
   const server = tls.createServer({ key: fs.readFileSync(path.join(certs, 'key.pem')), cert: fs.readFileSync(path.join(certs, 'cert.pem')) }, (socket) => {
-    const upstream = net.connect(7880, '127.0.0.1');
+    const upstream = net.connect(Number(new URL(LIVEKIT_HTTP).port || 7880), '127.0.0.1');
     socket.pipe(upstream).pipe(socket);
     const end = () => { socket.destroy(); upstream.destroy(); };
     socket.on('error', end); upstream.on('error', end);

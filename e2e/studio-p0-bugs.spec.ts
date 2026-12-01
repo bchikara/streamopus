@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT, savedTracks } from './support/helpers';
+import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT, savedTracks, LIVEKIT_WS } from './support/helpers';
 import { rendererToken } from './support/scenes';
 
 /**
@@ -37,7 +37,7 @@ test('bug 1: a host talking privately is not in the stream renderer, and is back
 
   const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
   const egress = await rctx.newPage();
-  await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+  await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
   // Only the host is on stage: the renderer plays the host's mic.
   await expect.poll(() => rendererAudio(egress), { timeout: 60_000 }).toBeGreaterThan(0);
 

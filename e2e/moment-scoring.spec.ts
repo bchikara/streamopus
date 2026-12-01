@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, autoTranscriptSettled, mongo, signIn } from './support/helpers';
+import { E2E, autoTranscriptSettled, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * Moment labels and scores (tracker viral-llm-scoring) with AI writing not
@@ -38,10 +38,10 @@ const QA = turns(11, [['A', 'so how did you find your first customers?'], ['B', 
 const KEY = turns(21, [['A', 'the key is that 80% of revenue came from 3 customers']]);
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return { status: r.status, ...(await r.json()) };
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 async function cleanUp(page: Page) {

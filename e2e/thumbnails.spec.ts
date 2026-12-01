@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * Thumbnail designer (backend services/thumbnails/, frontend
@@ -17,10 +17,10 @@ const user = () => `db.users.findOne({email:"${E2E.email}"})._id`;
 const showIdByName = (name: string) => mongo(`const p=db.projects.findOne({userId:${user()},name:"${name}"}); print(p?p._id.toString():"")`);
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 async function dropShow(page: Page) {
@@ -106,11 +106,11 @@ test('make a thumbnail for a take: frames, title, download, set as cover', async
     await expect(page.getByTestId('thumb-status')).toContainText('Set as this take', { timeout: 30_000 });
     const key = mongo(`print(db.recordings.findOne({_id:ObjectId("${takeId}")}).thumbnail)`);
     expect(key).toMatch(/^thumbnails\/custom\/[0-9a-f-]{36}\.jpg$/);
-    const served = await page.evaluate(async (id) => {
+    const served = await page.evaluate(async ({ id, api }) => {
       // The id route now needs a sign-in and view access (security review L6); the public poster path is random.
-      const r = await fetch(`${location.protocol}//${location.hostname}:8000/api/stream/thumbnail/${id}`, { credentials: 'include' });
+      const r = await fetch(`${api}/api/stream/thumbnail/${id}`, { credentials: 'include' });
       return { status: r.status, size: (await r.arrayBuffer()).byteLength };
-    }, takeId);
+    }, { id: takeId, api: API_URL });
     expect(served.status).toBe(200);
     expect(served.size).toBeGreaterThan(1000);
     await expect(page.getByAltText('Current thumbnail')).toBeVisible();

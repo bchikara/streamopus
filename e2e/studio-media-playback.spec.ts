@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, signIn } from './support/helpers';
+import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, signIn, LIVEKIT_WS } from './support/helpers';
 import { rendererToken } from './support/scenes';
 import { openMorePanel } from './support/studioPanels';
 
@@ -49,7 +49,7 @@ test('host plays a clip; the stream draws it in step, a guest hears it, pause sy
   // The stream renderer, joined like egress.
   const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 } });
   const egress = await rctx.newPage();
-  await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+  await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
 
   // Host: Sounds > Clips > Upload a clip. It goes on air at once.
   await openMorePanel(host, 'Sounds');

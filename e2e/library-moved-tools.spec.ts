@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * The tools that lived only on the old show page, now on the Library session
@@ -15,10 +15,10 @@ import { E2E, mongo, signIn } from './support/helpers';
 const user = () => `db.users.findOne({email:"${E2E.email}"})._id`;
 
 async function api(page: Page, method: string, url: string) {
-  return page.evaluate(async ({ method, url }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
+  return page.evaluate(async ({ method, url, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
     return r.json();
-  }, { method, url });
+  }, { method, url, api: API_URL });
 }
 
 /** A show with one take and a transcript (optionally with a Spanish translation). Returns [showId, recordingId]. */
