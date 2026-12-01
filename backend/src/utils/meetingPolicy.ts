@@ -15,8 +15,9 @@
 export type TranscribeRule = 'everyone' | 'admins' | 'off';
 export type AssistantRule = 'everyone' | 'host' | 'off';
 export type GuestRule = 'transcribe' | 'skip';
-export type PolicyTool = 'linear' | 'slack';
-export const POLICY_TOOLS: readonly PolicyTool[] = ['linear', 'slack'];
+export type PolicyTool = 'linear' | 'slack' | 'jira' | 'asana' | 'notion' | 'google-calendar';
+export const POLICY_TOOLS: readonly PolicyTool[] = ['linear', 'slack', 'jira', 'asana', 'notion', 'google-calendar'];
+const ALL_TOOLS_ON: Record<PolicyTool, boolean> = { linear: true, slack: true, jira: true, asana: true, notion: true, 'google-calendar': true };
 
 export interface MeetingPolicy {
   /** Whose meetings may be transcribed: any host, only hosts who are owners or admins, or none. */
@@ -41,7 +42,7 @@ export interface MeetingPolicy {
 
 export const DEFAULT_POLICY: MeetingPolicy = {
   transcribe: 'everyone', guests: 'transcribe', assistant: 'everyone', memory: true, aiWriting: true,
-  tools: { linear: true, slack: true }, autopilot: true, shareByLink: true, retentionDays: null,
+  tools: { ...ALL_TOOLS_ON }, autopilot: true, shareByLink: true, retentionDays: null,
 };
 
 export const RETENTION_CHOICES: ReadonlyArray<number | null> = [null, 30, 90, 180, 365, 730];
@@ -64,7 +65,7 @@ export function policyOf(stored: unknown): MeetingPolicy {
     assistant: oneOf(ASSISTANT, s.assistant, DEFAULT_POLICY.assistant),
     memory: bool(s.memory, DEFAULT_POLICY.memory),
     aiWriting: bool(s.aiWriting, DEFAULT_POLICY.aiWriting),
-    tools: { linear: bool(t.linear, true), slack: bool(t.slack, true) },
+    tools: Object.fromEntries(POLICY_TOOLS.map((k) => [k, bool(t[k], true)])) as Record<PolicyTool, boolean>,
     autopilot: bool(s.autopilot, DEFAULT_POLICY.autopilot),
     shareByLink: bool(s.shareByLink, DEFAULT_POLICY.shareByLink),
     retentionDays: retention(s.retentionDays, DEFAULT_POLICY.retentionDays),
@@ -94,9 +95,9 @@ export function readPolicyPatch(body: unknown, current: MeetingPolicy): MeetingP
     }
     if (k === 'retentionDays') { if (!RETENTION_CHOICES.includes(v as number | null)) return 'retentionDays must be null, 30, 90, 180, 365 or 730'; next.retentionDays = v as number | null; continue; }
     if (k === 'tools') {
-      if (!v || typeof v !== 'object' || Array.isArray(v)) return 'tools must name linear or slack';
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return `tools must name ${POLICY_TOOLS.join(', ')}`;
       for (const [tool, on] of Object.entries(v as Record<string, unknown>)) {
-        if (!POLICY_TOOLS.includes(tool as PolicyTool) || typeof on !== 'boolean') return 'tools must name linear or slack with true or false';
+        if (!POLICY_TOOLS.includes(tool as PolicyTool) || typeof on !== 'boolean') return `tools must name ${POLICY_TOOLS.join(', ')} with true or false`;
         next.tools[tool as PolicyTool] = on;
       }
       continue;

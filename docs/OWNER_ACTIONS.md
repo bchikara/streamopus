@@ -91,6 +91,26 @@ Most reviews ask for a live domain, public privacy and terms pages, and a screen
 
 - [ ] **1.14 Dropbox app (Chooser).** Add your site under Chooser/Saver domains; `DROPBOX_APP_KEY`. Unlocks: import from Dropbox. Tracked: backend/.env.example.
 
+- [ ] **1.15 Google Calendar: OAuth client and Google verification (sensitive scope, weeks).** Set `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET` (a web client; it can be the same Google Cloud project and client as YouTube, so one verification covers both, but it must list the redirect below).
+  - Redirect URI: `<API>/api/connectors/oauth/google-calendar/callback`. Scopes: `openid`, `email`, `https://www.googleapis.com/auth/calendar.events` (asked only when someone connects Calendar, with incremental consent).
+  - `calendar.events` is a **sensitive** scope: until Google verifies the app (OAuth consent screen in production, privacy policy and home page on the verified domain, a demo video of the connect and of drafting the next meeting, a written reason for the scope), only up to 100 test users added on the consent screen can connect, and they see the "unverified app" screen. Start this early; it is usually several weeks. Not a restricted scope, so no security assessment.
+  - Unlocks: "Draft the next meeting" on a meeting's Follow-up work (tentative event on the host's primary calendar, attendees from the meeting who have an email, no invites sent). Tracked: backend/CLAUDE.md "Meeting agent actions".
+
+- [ ] **1.16 Atlassian (Jira) OAuth 2.0 (3LO) app.** Set `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` (developer.atlassian.com > Developer console > OAuth 2.0 integration).
+  - Callback URL: `<API>/api/connectors/oauth/jira/callback`. Permissions: Jira API `read:jira-work`, `write:jira-work`; User identity API `read:me`. Cue also asks for `offline_access` (refresh tokens).
+  - To let people outside your own Atlassian site connect, turn on Distribution (sharing) for the app and fill in its vendor, privacy and personal-data declarations. Atlassian has no revoke endpoint for 3LO tokens: Cue forgets them on disconnect and Settings tells people to remove Cue under Connected apps.
+  - Unlocks: action items as Jira issues. Tracked: backend/CLAUDE.md "Meeting agent actions".
+
+- [ ] **1.17 Asana OAuth app.** Set `ASANA_CLIENT_ID`, `ASANA_CLIENT_SECRET` (Asana developer console > My apps).
+  - Redirect URL: `<API>/api/connectors/oauth/asana/callback`. Turn on the scopes `tasks:read`, `tasks:write`, `projects:read`, `workspaces:read`, `users:read` (Cue asks for exactly these; confirm the names against the console, OWNER-CONFIRM in `backend/src/services/connectors/asanaApi.ts`).
+  - Make the app available to other workspaces (distribution settings) before launch. Confirm that the task `external` field (Cue's duplicate guard) is still available to OAuth apps.
+  - Unlocks: action items as Asana tasks. Tracked: backend/CLAUDE.md "Meeting agent actions".
+
+- [ ] **1.18 Notion public integration.** Set `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` (notion.so/my-integrations > New integration > Public).
+  - Redirect URI: `<API>/api/connectors/oauth/notion/callback`. Capabilities: Read content and Insert content (no comments, no user emails). Public integrations need a company name, website, privacy policy and terms URLs and a support email.
+  - People choose which pages and databases Cue sees on Notion's own page while connecting. Optional later: Notion's integration gallery listing (its own review).
+  - Unlocks: the meeting recap added to a Notion page or database. Tracked: backend/CLAUDE.md "Meeting agent actions".
+
 ---
 
 ## 2. Keys and accounts (days)
@@ -226,6 +246,6 @@ The code is checked with fake devices and stubbed platforms only (LAUNCH_PLAN 1.
 - [ ] **5.4 Real YouTube and Twitch ingest.** Pasted key and sign-in go live, to a test channel on each; the YouTube broadcast starts and ends by itself; Twitch title and category change. Also the webinar watch page over real egress and HLS.
 - [ ] **5.5 Ear test of Enhance audio** on a real two-person take (different mics and rooms): Podcast and Video targets, Original/Enhanced switch, the FLAC download. Optionally against Auphonic.
 - [ ] **5.6 First real post per platform** to a test account once each app exists: YouTube (private, then public after audit), TikTok (inbox draft), Instagram, Facebook, LinkedIn, X; a scheduled post; Results numbers appear (branch).
-- [ ] **5.7 Real connects:** Linear issue and Slack recap from a meeting; Twitch, Streamlabs, StreamElements and Ko-fi alert sources while live (Ko-fi needs `<API>` reachable from the internet).
+- [ ] **5.7 Real connects:** Linear issue and Slack recap from a meeting; a Jira issue (label `cue-...` present, due date where the project's screen has it), an Asana task (in a project and in My tasks), a Notion recap on a page and as a database row, a tentative Google Calendar event with attendees and no invite emails; then disconnect each and check the tool forgot Cue (Jira: Connected apps); Twitch, Streamlabs, StreamElements and Ko-fi alert sources while live (Ko-fi needs `<API>` reachable from the internet).
 - [ ] **5.8 Real submit and verification flows:** each platform review submission with its demo video (1.2-1.8); Apple Podcasts and Spotify feed submission (2.17); Stripe checkout, portal and a failed payment in test mode (2.6); each email kind to mail-tester.com, Gmail and Outlook with SPF, DKIM and DMARC passing (docs/EMAILS.md step 8).
 - [ ] **5.9 Check the platform facts marked OWNER-CONFIRM** against the real developer dashboards when each app is created: Meta permissions, limits and Graph version (`backend/src/services/social/meta*.ts`); LinkedIn and X (`linkedinApi.ts`, `xApi.ts`, `oauthLx.ts`, `config.ts`); alert sources (`backend/src/services/alerts/sources/`); podcast directories (`backend/src/services/podcast/directories.ts`, `podcastIndex.ts`); streaming platforms' menus and bitrates (`frontend/components/tape/setups/platforms.ts`); help guides (`ownerConfirm` in `frontend/lib/help/guides*.ts`).

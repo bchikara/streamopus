@@ -14,7 +14,7 @@ export interface MeetingPolicy {
   assistant: AssistantRule;
   memory: boolean;
   aiWriting: boolean;
-  tools: { linear: boolean; slack: boolean };
+  tools: Record<'linear' | 'slack' | 'jira' | 'asana' | 'notion' | 'google-calendar', boolean>;
   autopilot: boolean;
   shareByLink: boolean;
   retentionDays: number | null;
@@ -56,7 +56,7 @@ export function retentionShortens(a: number | null, b: number | null): boolean {
 
 const RULE_NAME: Record<string, string> = {
   transcribe: 'Transcription', guests: 'Outside guests', assistant: 'Assistant', memory: 'Meeting memory', aiWriting: 'AI writing',
-  autopilot: 'Autopilot', shareByLink: 'Share by link', retentionDays: 'Keep meetings', 'tools.linear': 'Linear', 'tools.slack': 'Slack',
+  autopilot: 'Autopilot', shareByLink: 'Share by link', retentionDays: 'Keep meetings', 'tools.linear': 'Linear', 'tools.slack': 'Slack', 'tools.jira': 'Jira', 'tools.asana': 'Asana', 'tools.notion': 'Notion', 'tools.google-calendar': 'Google Calendar',
 };
 
 const VALUE_NAME: Record<string, string> = {

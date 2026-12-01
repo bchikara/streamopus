@@ -179,8 +179,8 @@ const CORE: ExportSection[] = [
   { name: 'meetingAssistant', rows: (c) => cursor(MeetingAsk.find({ userId: c.uid }).sort({ createdAt: 1 })) },
   // What Cue remembers for them across meetings (forgotten rows hold no words and are left out).
   { name: 'meetingMemory', rows: (c) => cursor(MeetingMemory.find({ userId: c.uid, forgotten: false }).sort({ meetingAt: 1, createdAt: 1 })) },
-  // The meeting agent: connected tools (never their tokens or Slack's webhook address), what ran, and the audit log.
-  { name: 'connectedTools', rows: (c) => cursor(Connection.find({ userId: c.uid }).select('tool accountName scopes target autopilot status connectedAt')) },
+  // The meeting agent: connected tools (Linear, Slack, Jira, Asana, Notion, Google Calendar; never their tokens or Slack's webhook address), what ran, and the audit log.
+  { name: 'connectedTools', rows: (c) => cursor(Connection.find({ userId: c.uid }).select('tool accountName scopes target autopilot status connectedAt meta.siteUrl meta.targetKind')) },
   { name: 'meetingAgentActions', rows: (c) => cursor(AgentAction.find({ userId: c.uid }).sort({ createdAt: 1 })) },
   { name: 'meetingAgentLog', rows: (c) => cursor(AgentActionLog.find({ userId: c.uid }).sort({ at: 1 })) },
   // Meeting rule changes this person made as an owner or admin (models/MeetingPolicyAudit.ts).

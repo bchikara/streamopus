@@ -24,11 +24,13 @@ export interface IAgentAction extends Document {
   target?: { id: string; name: string };
   status: AgentActionStatus;
   how: 'manual' | 'autopilot';
-  /** The id Cue chose for the thing it makes (Linear issue id), so a retry finds it instead of making another. */
+  /** The id of what Cue made (Linear issue id, Jira issue key, Asana task gid, Calendar event id), so a retry finds it instead of making another. */
   externalId?: string;
   result?: { url: string; label: string };
   error?: string;
   attempts: number;
+  /** When a create request last left for the tool (Jira, Asana, Notion, Calendar): a retry after it looks for the result first. */
+  sentAt?: Date;
   startedAt?: Date;
   finishedAt?: Date;
   createdAt: Date;
@@ -51,6 +53,7 @@ const AgentActionSchema = new Schema<IAgentAction>(
     result: { type: { _id: false, url: String, label: String }, default: undefined },
     error: { type: String },
     attempts: { type: Number, default: 0 },
+    sentAt: { type: Date },
     startedAt: { type: Date },
     finishedAt: { type: Date },
   },

@@ -5,10 +5,10 @@ import { open, seal } from '../../utils/secretBox';
 import { hashToken, makePkce, randomToken } from '../social/oauth';
 import { CONNECTOR_TOOLS, TOOLS, type ConnectorTool } from './catalogue';
 import { connectorConfig, credsOf, notBuiltMessage, notSetUpMessage, redirectUri, toolState, type ConnectorConfig, type ToolState } from './config';
-import { linearProfile, linearTeams, type LinearTeam } from './linearApi';
-import { authUrl, exchangeCode, needsRefresh, refreshLinear, revokeGrant, usesPkce, type OAuthTool } from './oauth';
+import { needsRefresh } from './oauth';
+import { PROVIDERS, type StoredTokens } from './providers';
 import { logAgent } from './audit';
-import { ConnectorError, RECONNECT_MESSAGE, type Grant, type Http, type ToolProfile } from './types';
+import { ConnectorError, RECONNECT_MESSAGE, type Grant, type Http, type Target, type ToolProfile } from './types';
 
 /**
  * Each person's connected tools: connect (state + PKCE + a cookie tying the
@@ -30,6 +30,8 @@ export class ToolUnavailableError extends Error {
 
 export interface ToolView {
   tool: ConnectorTool; name: string; does: string; targetLabel: string; state: ToolState;
+  /** The person picks the target in Settings; autopilot may be turned on; disconnect also revokes at the tool. */
+  picker: boolean; canAutopilot: boolean; revokes: boolean;
   connection: null | { accountName: string; status: 'connected' | 'reconnect'; lastError?: string; target?: { id: string; name: string }; autopilot: boolean; connectedAt: string };
 }
 
@@ -41,6 +43,7 @@ export async function listTools(userId: string, cfg: ConnectorConfig = connector
     const c = rows.find((r) => r.tool === tool);
     return {
       tool, name: TOOLS[tool].name, does: TOOLS[tool].does, targetLabel: TOOLS[tool].target, state: toolState(cfg, tool),
+      picker: TOOLS[tool].picker, canAutopilot: TOOLS[tool].autopilot, revokes: Boolean(PROVIDERS[tool].revoke),
       connection: c ? { accountName: c.accountName, status: c.status, lastError: c.lastError, target: c.target, autopilot: c.autopilot, connectedAt: c.connectedAt.toISOString() } : null,
     };
   });
@@ -55,7 +58,7 @@ export function backPath(v: unknown): string {
   return '/dashboard/settings?s=tools';
 }
 
-function readyOrThrow(cfg: ConnectorConfig, tool: ConnectorTool): asserts tool is OAuthTool {
+function readyOrThrow(cfg: ConnectorConfig, tool: ConnectorTool): void {
   const st = toolState(cfg, tool);
   if (st !== 'ready') throw new ToolUnavailableError(tool, st);
 }
@@ -64,27 +67,23 @@ export async function startConnect(userId: string, tool: ConnectorTool, requestB
   readyOrThrow(cfg, tool);
   const state = randomToken();
   const bind = randomToken();
-  const pkce = usesPkce(tool) ? makePkce() : null;
+  const pkce = PROVIDERS[tool].pkce ? makePkce() : null;
   const uri = redirectUri(cfg, tool, requestBase);
   await ConnectionOAuthState.create({
     stateHash: hashToken(state), bindHash: hashToken(bind), tool, userId: oid(userId), back: backPath(back),
     verifierSealed: pkce ? seal(pkce.verifier, 'platform-tokens') : undefined, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_TTL_MS),
   });
-  return { url: authUrl(tool, { creds: credsOf(cfg, tool), redirectUri: uri, state, challenge: pkce?.challenge }), bind };
+  return { url: PROVIDERS[tool].authUrl({ creds: credsOf(cfg, tool), redirectUri: uri, state, challenge: pkce?.challenge }), bind };
 }
 
-function profileFromGrant(tool: OAuthTool, g: Grant, http: Http): Promise<ToolProfile> {
-  if (tool === 'linear') return linearProfile(http, g.accessToken);
-  const team = g.team ?? { id: '', name: 'Slack' };
-  return Promise.resolve({ externalId: team.id || 'slack', accountName: team.name, target: g.webhook ? { id: g.webhook.channelId, name: g.webhook.channel } : undefined, meta: { teamId: team.id } });
-}
-
-async function saveConnection(userId: Id, tool: OAuthTool, g: Grant, p: ToolProfile): Promise<void> {
+async function saveConnection(userId: Id, tool: ConnectorTool, g: Grant, p: ToolProfile): Promise<void> {
   const set: Record<string, unknown> = {
     externalId: p.externalId, accountName: p.accountName, scopes: g.scopes, status: 'connected', connectedAt: new Date(),
-    accessSealed: seal(g.accessToken, 'platform-tokens'), target: p.target, meta: p.meta,
+    accessSealed: seal(g.accessToken, 'platform-tokens'),
   };
   const unset: Record<string, 1> = { lastError: 1 };
+  if (p.target) set.target = p.target; else unset.target = 1;
+  if (p.meta) set.meta = p.meta; else unset.meta = 1;
   if (g.refreshToken) set.refreshSealed = seal(g.refreshToken, 'platform-tokens'); else unset.refreshSealed = 1;
   if (g.expiresAt) set.expiresAt = g.expiresAt; else unset.expiresAt = 1;
   if (g.webhook) set.webhookSealed = seal(g.webhook.url, 'platform-tokens'); else unset.webhookSealed = 1;
@@ -108,8 +107,8 @@ export async function finishConnect(tool: ConnectorTool, q: CallbackQuery, bindC
   try {
     readyOrThrow(cfg, tool);
     const verifier = st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined;
-    const grant = await exchangeCode(http, tool, { creds: credsOf(cfg, tool), code: q.code, redirectUri: st.redirectUri, verifier });
-    const profile = await profileFromGrant(tool, grant, http);
+    const grant = await PROVIDERS[tool].exchange(http, { creds: credsOf(cfg, tool), code: q.code, redirectUri: st.redirectUri, verifier });
+    const profile = await PROVIDERS[tool].profile(http, grant);
     await saveConnection(st.userId, tool, grant, profile);
     void logAgent({ userId: st.userId, tool, event: 'connected', detail: profile.accountName });
     return { ok: true, back, name: profile.accountName };
@@ -134,13 +133,14 @@ async function markLost(c: SealedConnection, message: string): Promise<void> {
 export async function tokenOf(c: SealedConnection, http: Http, cfg: ConnectorConfig = connectorConfig(), force = false, now = Date.now()): Promise<string> {
   if (c.status === 'reconnect') throw new ConnectorError('reconnect', c.lastError || RECONNECT_MESSAGE);
   if (!force && !needsRefresh(c.expiresAt, now)) return open(c.accessSealed, 'platform-tokens');
-  if (c.tool !== 'linear' || !c.refreshSealed) {
+  const refresh = PROVIDERS[c.tool].refresh;
+  if (!refresh || !c.refreshSealed) {
     if (!force && c.expiresAt && c.expiresAt.getTime() > now) return open(c.accessSealed, 'platform-tokens');
     await markLost(c, RECONNECT_MESSAGE);
     throw new ConnectorError('reconnect', RECONNECT_MESSAGE);
   }
   try {
-    const g = await refreshLinear(http, credsOf(cfg, 'linear'), open(c.refreshSealed, 'platform-tokens'), now);
+    const g = await refresh(http, credsOf(cfg, c.tool), open(c.refreshSealed, 'platform-tokens'), now);
     const set = { accessSealed: seal(g.accessToken, 'platform-tokens'), refreshSealed: seal(g.refreshToken ?? '', 'platform-tokens'), ...(g.expiresAt ? { expiresAt: g.expiresAt } : {}) };
     Object.assign(c, set);
     await Connection.updateOne({ _id: c._id }, { $set: set });
@@ -166,51 +166,69 @@ export async function withToken<T>(c: SealedConnection, http: Http, run: (token:
   }
 }
 
-/** Linear teams to pick from (Settings). */
-export async function teamsFor(userId: string, http: Http = fetchHttp): Promise<LinearTeam[]> {
-  const c = await connectionWithSecrets(userId, 'linear');
-  if (!c) throw new ConnectorError('fatal', 'Linear is not connected.', 404);
-  return withToken(c, http, (t) => linearTeams(http, t));
+/** Where actions can land for this person in one tool (Settings picker). */
+export async function targetsFor(userId: string, tool: ConnectorTool, http: Http = fetchHttp, cfg: ConnectorConfig = connectorConfig()): Promise<Target[]> {
+  const list = PROVIDERS[tool].targets;
+  if (!list || !TOOLS[tool].picker) throw new ConnectorError('fatal', `${TOOLS[tool].name} has nothing to pick here.`, 400);
+  const c = await connectionWithSecrets(userId, tool);
+  if (!c) throw new ConnectorError('fatal', `${TOOLS[tool].name} is not connected.`, 404);
+  return withToken(c, http, (t) => list(http, t), cfg);
 }
 
-/** Changes where Linear issues go (must be one of the person's teams) or autopilot. */
-export async function updateConnection(userId: string, tool: ConnectorTool, patch: { teamId?: unknown; autopilot?: unknown }, http: Http = fetchHttp): Promise<boolean> {
+/** Linear teams (the older route, kept for the Settings screen of earlier builds). */
+export async function teamsFor(userId: string, http: Http = fetchHttp): Promise<Target[]> {
+  return targetsFor(userId, 'linear', http);
+}
+
+export interface ConnectionPatch { targetId?: unknown; teamId?: unknown; autopilot?: unknown }
+
+/** Changes where actions land (must be one the tool lists for the person) or autopilot (only where the tool allows it). */
+export async function updateConnection(userId: string, tool: ConnectorTool, patch: ConnectionPatch, http: Http = fetchHttp, cfg: ConnectorConfig = connectorConfig()): Promise<boolean> {
   const set: Record<string, unknown> = {};
   if (patch.autopilot !== undefined) {
     if (typeof patch.autopilot !== 'boolean') throw new ConnectorError('fatal', 'autopilot must be true or false', 400);
+    if (patch.autopilot && !TOOLS[tool].autopilot) throw new ConnectorError('fatal', `${TOOLS[tool].name} always waits for your approval.`, 400);
     set.autopilot = patch.autopilot;
   }
-  if (patch.teamId !== undefined) {
-    if (tool !== 'linear' || typeof patch.teamId !== 'string') throw new ConnectorError('fatal', 'Only Linear has a team to pick', 400);
-    const team = (await teamsFor(userId, http)).find((t) => t.id === patch.teamId);
-    if (!team) throw new ConnectorError('fatal', 'Pick one of your Linear teams', 400);
-    set.target = { id: team.id, name: team.name };
+  const wanted = patch.targetId ?? patch.teamId;
+  if (wanted !== undefined) {
+    if (typeof wanted !== 'string' || !TOOLS[tool].picker) throw new ConnectorError('fatal', `${TOOLS[tool].name} has nothing to pick here.`, 400);
+    const target = (await targetsFor(userId, tool, http, cfg)).find((t) => t.id === wanted);
+    if (!target) throw new ConnectorError('fatal', `Pick one of the ${TOOLS[tool].target.toLowerCase()}s ${TOOLS[tool].name} lists for you`, 400);
+    set.target = { id: target.id, name: target.group ? `${target.name} (${target.group})` : target.name };
+    for (const [k, v] of Object.entries(target.meta ?? {})) set[`meta.${k}`] = v;
   }
   if (!Object.keys(set).length) throw new ConnectorError('fatal', 'Nothing to change', 400);
   return (await Connection.updateOne({ userId: oid(userId), tool }, { $set: set })).matchedCount > 0;
 }
 
-async function revokeAndRemove(c: SealedConnection, http: Http): Promise<void> {
-  if (c.tool === 'linear' || c.tool === 'slack') {
-    let token = '';
-    try { token = open(c.refreshSealed ?? c.accessSealed, 'platform-tokens'); } catch { token = ''; }
-    if (token && !(await revokeGrant(http, c.tool, token))) logger.warn('Tool did not confirm the revoke', { tool: c.tool });
+function tokensOf(c: SealedConnection): StoredTokens | null {
+  try {
+    return { access: open(c.accessSealed, 'platform-tokens'), ...(c.refreshSealed ? { refresh: open(c.refreshSealed, 'platform-tokens') } : {}) };
+  } catch {
+    return null;
   }
+}
+
+async function revokeAndRemove(c: SealedConnection, http: Http, cfg: ConnectorConfig): Promise<void> {
+  const revoke = PROVIDERS[c.tool].revoke;
+  const tokens = revoke ? tokensOf(c) : null;
+  if (revoke && tokens && !(await revoke(http, credsOf(cfg, c.tool), tokens))) logger.warn('Tool did not confirm the revoke', { tool: c.tool });
   await Connection.deleteOne({ _id: c._id });
 }
 
-export async function disconnect(userId: string, tool: ConnectorTool, http: Http = fetchHttp): Promise<boolean> {
+export async function disconnect(userId: string, tool: ConnectorTool, http: Http = fetchHttp, cfg: ConnectorConfig = connectorConfig()): Promise<boolean> {
   const c = await connectionWithSecrets(userId, tool);
   if (!c) return false;
-  await revokeAndRemove(c, http);
+  await revokeAndRemove(c, http, cfg);
   void logAgent({ userId, tool, event: 'disconnected', detail: c.accountName });
   return true;
 }
 
 /** Account deletion: every tool this person connected is revoked and removed. */
-export async function revokeAllConnectionsOf(userId: string, http: Http = fetchHttp): Promise<number> {
+export async function revokeAllConnectionsOf(userId: string, http: Http = fetchHttp, cfg: ConnectorConfig = connectorConfig()): Promise<number> {
   const rows = (await Connection.find({ userId: oid(userId) }).select('+accessSealed +refreshSealed +webhookSealed')) as SealedConnection[];
-  for (const c of rows) await revokeAndRemove(c, http).catch((e: Error) => logger.warn('Revoke on account deletion failed', { error: e.message }));
+  for (const c of rows) await revokeAndRemove(c, http, cfg).catch((e: Error) => logger.warn('Revoke on account deletion failed', { error: e.message }));
   await ConnectionOAuthState.deleteMany({ userId: oid(userId) });
   return rows.length;
 }

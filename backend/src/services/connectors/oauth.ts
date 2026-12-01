@@ -44,24 +44,37 @@ export function authUrl(tool: OAuthTool, x: AuthUrlInput): string {
 
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
-async function postForm(http: Http, url: string, form: Record<string, string>, bearer?: string): Promise<{ status: number; body: Record<string, unknown> }> {
+export interface Answer { status: number; body: Record<string, unknown> }
+
+async function send(http: Http, url: string, init: RequestInit): Promise<Answer> {
   let res: Response;
   try {
-    res = await http(url, { method: 'POST', headers: { ...FORM, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: new URLSearchParams(form).toString() });
+    res = await http(url, init);
   } catch {
     throw new ConnectorError('transient', 'The tool did not answer. Try again in a moment.');
   }
   return { status: res.status, body: asRecord(await jsonOf(res)) };
 }
 
-function scopesOf(v: unknown, fallback: string[]): string[] {
+/** A form POST (OAuth token, revoke), optionally with a Bearer token. */
+export function postForm(http: Http, url: string, form: Record<string, string>, bearer?: string): Promise<Answer> {
+  return send(http, url, { method: 'POST', headers: { ...FORM, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: new URLSearchParams(form).toString() });
+}
+
+/** A JSON POST (Atlassian and Notion token endpoints), optionally with HTTP Basic client credentials. */
+export function postJson(http: Http, url: string, body: Record<string, unknown>, basic?: ToolCreds): Promise<Answer> {
+  const auth = basic ? { authorization: `Basic ${Buffer.from(`${basic.clientId}:${basic.clientSecret}`).toString('base64')}` } : {};
+  return send(http, url, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(body) });
+}
+
+export function scopesOf(v: unknown, fallback: string[]): string[] {
   if (Array.isArray(v)) return v.filter((s): s is string => typeof s === 'string');
   const s = asString(v);
   return s ? s.split(/[ ,]+/).filter(Boolean) : fallback;
 }
 
 /** A refused token call: a dead grant means connect again; 5xx and no answer are worth retrying. */
-function tokenFailure(status: number, body: Record<string, unknown>): ConnectorError {
+export function tokenFailure(status: number, body: Record<string, unknown>): ConnectorError {
   const code = asString(body.error);
   if (code === 'invalid_grant' || code === 'invalid_token' || code === 'invalid_refresh_token' || code === 'token_revoked' || status === 401) {
     return new ConnectorError('reconnect', RECONNECT_MESSAGE, status);
@@ -71,15 +84,18 @@ function tokenFailure(status: number, body: Record<string, unknown>): ConnectorE
   return new ConnectorError('fatal', said ? `The tool refused: ${said}` : 'The tool refused the sign-in.', status);
 }
 
-function linearGrant(body: Record<string, unknown>, now: number): Grant {
+/** An OAuth 2.0 token answer: access token, optional refresh token and expiry, scopes. */
+export function standardGrant(body: Record<string, unknown>, now: number, fallbackScopes: string[], name: string): Grant {
   const access = asString(body.access_token);
-  if (!access) throw new ConnectorError('fatal', 'Linear did not hand over access. Try connecting again.');
+  if (!access) throw new ConnectorError('fatal', `${name} did not hand over access. Try connecting again.`);
   const expiresIn = asNumber(body.expires_in);
   return {
     accessToken: access, refreshToken: asString(body.refresh_token) || undefined,
-    expiresAt: expiresIn ? new Date(now + expiresIn * 1000) : undefined, scopes: scopesOf(body.scope, SCOPES.linear),
+    expiresAt: expiresIn ? new Date(now + expiresIn * 1000) : undefined, scopes: scopesOf(body.scope, fallbackScopes),
   };
 }
+
+const linearGrant = (body: Record<string, unknown>, now: number): Grant => standardGrant(body, now, SCOPES.linear, 'Linear');
 
 function slackGrant(body: Record<string, unknown>): Grant {
   const access = asString(body.access_token);

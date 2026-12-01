@@ -35,7 +35,8 @@ check(typeof readPolicyPatch([], D) === 'string', 'array refused');
 check(typeof readPolicyPatch({ memroy: false }, D) === 'string', 'unknown key refused (a typo never reads as saved)');
 check(typeof readPolicyPatch({ retentionDays: 45 }, D) === 'string', 'retention outside the choices refused');
 check(typeof readPolicyPatch({ memory: 'false' }, D) === 'string', 'a string for a switch refused');
-check(typeof readPolicyPatch({ tools: { jira: false } }, D) === 'string', 'a tool the policy does not know refused');
+check(typeof readPolicyPatch({ tools: { trello: false } }, D) === 'string', 'a tool the policy does not know refused');
+check((readPolicyPatch({ tools: { jira: false, 'google-calendar': false } }, D) as MeetingPolicy).tools.jira === false && D.tools.jira === true, 'Jira and Google Calendar are policy tools, default on');
 check(typeof readPolicyPatch({ assistant: 'guests' }, D) === 'string', 'bad assistant value refused');
 check((readPolicyPatch({ retentionDays: null }, { ...D, retentionDays: 90 }) as MeetingPolicy).retentionDays === null, 'retention back to keep');
 

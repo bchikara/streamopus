@@ -77,6 +77,11 @@ export async function recipientsOf(m: MeetingDoc): Promise<Recipient[]> {
   return (await recipientRows(m)).map(({ email: _email, ...r }) => r);
 }
 
+/** The addresses of the people the host could email (calendar invitees for the next meeting); never shown to the browser. */
+export async function emailsOf(m: MeetingDoc): Promise<string[]> {
+  return (await recipientRows(m)).filter((r) => r.canEmail && r.email).map((r) => r.email as string);
+}
+
 /** A list of ids is only allowed when each is a person the host can email. */
 export function unknownRecipient(to: ReadonlyArray<string>, recipients: ReadonlyArray<Recipient>): string | null {
   const bad = to.find((id) => !recipients.some((r) => r.userId === id && r.canEmail));

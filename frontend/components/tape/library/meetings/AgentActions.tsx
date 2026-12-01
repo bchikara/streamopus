@@ -5,14 +5,17 @@ import { useSearchParams } from 'next/navigation';
 import { ArrowUpRight, Check, Loader2, Workflow } from 'lucide-react';
 import { connectTool } from '@/lib/connectors/api';
 import {
-  approveLabel, countLine, NEED_BUTTON, returnLine, safeLink, splitProposals, type Need, type Proposal,
+  approveLabel, countLine, NEED_BUTTON, returnLine, safeLink, splitProposals, titleField, type Need, type Proposal,
 } from '@/lib/connectors/tools';
 import { RowsSkeleton } from '../../states/Skeleton';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, INPUT } from '../../ui';
 import { useAgentActions } from './useAgentActions';
 
 /**
- * Follow-up work the meeting agent proposes (tracker mtg-agent-actions).
+ * Follow-up work the meeting agent proposes (tracker mtg-agent-actions):
+ * issues or tasks in Linear, Jira or Asana, the recap to Slack or Notion,
+ * the next meeting drafted on Google Calendar (title editable, tentative, no
+ * invites sent), and the follow-up email.
  * Pattern from Zapier's human-in-the-loop approvals and Granola's/Fathom's
  * "send to Linear/Slack": a short list of exactly what will happen, each row
  * approved or skipped on its own, inline, no modal; the title of an issue
@@ -61,7 +64,8 @@ interface RowProps { p: Proposal; busy: boolean; line: string; onRun: (title?: s
 
 function ProposalRow({ p, busy, line, onRun, onSkip }: RowProps) {
   const [title, setTitle] = useState(p.title);
-  const canEdit = p.editable && p.kind === 'task' && (p.state === 'ready' || p.state === 'failed');
+  const field = titleField(p);
+  const canEdit = field !== null;
   const skipped = p.state === 'skipped';
   return (
     <li className={`px-4 py-3 ${skipped ? 'opacity-60' : ''}`} data-testid="agent-proposal" data-key={p.key} data-state={busy ? 'running' : p.state}>
@@ -69,7 +73,7 @@ function ProposalRow({ p, busy, line, onRun, onSkip }: RowProps) {
         <div className="min-w-0 flex-1 basis-[260px]">
           <span className={CHIP}>{TOOL_NAME[p.tool] ?? p.tool}</span>
           {canEdit
-            ? <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Issue title" maxLength={250} className={`${INPUT} mt-2 py-1.5`} />
+            ? <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label={field ?? 'Title'} maxLength={250} className={`${INPUT} mt-2 py-1.5`} />
             : <p className="mt-2 text-[15px] font-medium">{p.title}</p>}
           <p className={`mt-1 text-[13px] ${p.state === 'failed' ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{p.state === 'done' ? <Outcome p={p} /> : p.detail}</p>
           {line && <p role="alert" className="mt-1 text-[13px] text-[#C42A14]">{line}</p>}

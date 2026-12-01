@@ -1,9 +1,11 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { CONNECTOR_TOOLS, type ConnectorTool } from '../services/connectors/catalogue';
+import type { ConnMeta } from '../services/connectors/types';
 
 /**
  * One person's connection to a work tool (Linear, Slack, ...) that the
- * meeting agent acts in (services/connectors/). Per person, never shared:
+ * meeting agent acts in (services/connectors/): Linear, Slack, Jira, Asana,
+ * Notion, Google Calendar. Per person, never shared:
  * an action always runs as the person who approved it. Tokens (and Slack's
  * webhook address, which is itself a secret) are sealed with
  * utils/secretBox 'platform-tokens' and never leave the server; the API shows
@@ -16,7 +18,7 @@ export type ConnectionStatus = 'connected' | 'reconnect';
 export interface IConnection extends Document {
   userId: mongoose.Types.ObjectId;
   tool: ConnectorTool;
-  /** The account on the tool (Linear user id, Slack team id). */
+  /** The account on the tool (Linear user id, Slack team id, Atlassian account id, Asana user gid, Notion bot id, Google sub). */
   externalId: string;
   /** "Sam Lee (Acme)" on Linear, "Acme" on Slack. */
   accountName: string;
@@ -26,10 +28,10 @@ export interface IConnection extends Document {
   expiresAt?: Date;
   /** Slack: the incoming webhook's address, sealed. */
   webhookSealed?: string;
-  /** Where actions land: Linear team, Slack channel. */
+  /** Where actions land: Linear team, Slack channel, Jira project, Asana project or My tasks, Notion page or database, the primary calendar. */
   target?: { id: string; name: string };
-  /** Links back: Slack team id for the channel link; Linear workspace url key. */
-  meta?: { teamId?: string; urlKey?: string };
+  /** Non-secret details per tool (services/connectors/types.ts ConnMeta): Slack team, Linear url key, Jira site and issue type, Asana workspace, Notion bot and target kind. */
+  meta?: ConnMeta;
   /** Run this tool's proposals without asking, after a meeting the person hosted. Off by default. */
   autopilot: boolean;
   status: ConnectionStatus;
@@ -51,7 +53,10 @@ const ConnectionSchema = new Schema<IConnection>(
     expiresAt: { type: Date },
     webhookSealed: { type: String, select: false },
     target: { type: { _id: false, id: String, name: String }, default: undefined },
-    meta: { type: { _id: false, teamId: String, urlKey: String }, default: undefined },
+    meta: {
+      type: { _id: false, teamId: String, urlKey: String, siteId: String, siteUrl: String, issueTypeId: String, workspaceId: String, botId: String, targetKind: { type: String, enum: ['page', 'database'] } },
+      default: undefined,
+    },
     autopilot: { type: Boolean, default: false },
     status: { type: String, enum: ['connected', 'reconnect'], default: 'connected' },
     lastError: { type: String },

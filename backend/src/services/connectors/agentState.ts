@@ -3,11 +3,11 @@ import type { IMeeting } from '../../models/Meeting';
 import { AgentAction } from '../../models/AgentAction';
 import { Connection } from '../../models/Connection';
 import { notesOf } from '../meetingNotesStore';
-import { dayLabelIn, draftInputOf, meetingZone, recipientsOf } from '../meetingFollowUp';
+import { dayLabelIn, draftInputOf, emailsOf, meetingZone, recipientsOf } from '../meetingFollowUp';
 import { templateDraft, type FollowUpBody } from '../../utils/meetingDrafts';
 import { CONNECTOR_TOOLS, type ConnectorTool } from './catalogue';
 import { connectorConfig, toolState, type ConnectorConfig, type ToolState } from './config';
-import { buildProposals, type ConnIn, type Need, type NotesIn, type Proposal, type RecordIn } from './proposals';
+import { buildProposals, nextSlot, whenLabel, type ConnIn, type Need, type NextEventIn, type NotesIn, type Proposal, type RecordIn } from './proposals';
 import type { MeetingRef } from './messages';
 import { policyFor, toolAllowed } from '../meetingPolicy';
 import type { MeetingPolicy } from '../../utils/meetingPolicy';
@@ -18,7 +18,7 @@ import type { MeetingPolicy } from '../../utils/meetingPolicy';
  * email that would go. Shared by the meeting page, approve and autopilot.
  */
 
-export type AgentMeeting = Pick<IMeeting, '_id' | 'userId' | 'sessionId' | 'workspaceId' | 'name' | 'startedAt' | 'people' | 'optedOut' | 'lines' | 'notes' | 'followUp'>;
+export type AgentMeeting = Pick<IMeeting, '_id' | 'userId' | 'sessionId' | 'workspaceId' | 'name' | 'startedAt' | 'endedAt' | 'people' | 'optedOut' | 'lines' | 'notes' | 'followUp'>;
 
 const oid = (v: string): mongoose.Types.ObjectId => new mongoose.Types.ObjectId(v);
 
@@ -54,7 +54,14 @@ export async function recordsOf(meetingId: unknown, userId: string): Promise<Rec
 }
 
 export async function connsOf(userId: string): Promise<ConnIn[]> {
-  return Connection.find({ userId: oid(userId) }).select('tool status target').lean<ConnIn[]>();
+  return Connection.find({ userId: oid(userId) }).select('tool status target connectedAt').lean<ConnIn[]>();
+}
+
+/** The next meeting as the calendar draft would hold it (host only), with the people to invite (only those with an email). */
+export async function nextEventOf(m: AgentMeeting, now = Date.now()): Promise<NextEventIn & { start: Date; zone: string; emails: string[] }> {
+  const [zone, emails] = await Promise.all([meetingZone(m.sessionId), emailsOf(m)]);
+  const slot = nextSlot(new Date(m.startedAt), m.endedAt ? new Date(m.endedAt) : undefined, now);
+  return { title: m.name || 'Meeting', when: whenLabel(slot.start, zone), minutes: slot.minutes, invitees: emails.length, start: slot.start, zone, emails };
 }
 
 export interface AgentView { proposals: Proposal[]; needs: Need[] }
@@ -63,8 +70,10 @@ export async function agentView(m: AgentMeeting, userId: string, host: boolean, 
   const [conns, records, fu, ctx] = await Promise.all([
     connsOf(userId), recordsOf(m._id, userId), host ? followUpToSend(m) : Promise.resolve(null), policyFor(m),
   ]);
+  const wantsEvent = host && conns.some((c) => c.tool === 'google-calendar' && c.status === 'connected');
+  const nextEvent = wantsEvent ? await nextEventOf(m) : undefined;
   return buildProposals({
     notes: notesIn(m), host, conns, records, toolStates: toolStates(cfg, ctx.policy),
-    followUp: { sentAt: m.followUp?.sentAt, recipients: fu?.to.length ?? 0 },
+    followUp: { sentAt: m.followUp?.sentAt, recipients: fu?.to.length ?? 0 }, nextEvent,
   });
 }

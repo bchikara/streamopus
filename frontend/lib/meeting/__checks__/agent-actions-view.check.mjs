@@ -4,14 +4,14 @@
 // said plainly), the export menu's task tools, open vs done proposals, button words, the count line,
 // the line after coming back from a tool's sign-in, audit log lines, and result links limited to https.
 import {
-  approveLabel, countLine, logLine, phaseOf, returnLine, safeLink, splitProposals, taskMenu, toolLine,
+  approveLabel, autopilotHint, countLine, disconnectLine, emptyTargets, groupTargets, logLine, phaseOf, returnLine, safeLink, splitProposals, taskMenu, titleField, toolLine,
 } from '../../connectors/tools.ts';
 
 let pass = 0;
 let fail = 0;
 const ok = (name, cond, got) => { if (cond) { pass++; console.log('  PASS', name); } else { fail++; console.log('  FAIL', name, '-', JSON.stringify(got)); } };
 
-const tool = (id, state, connection = null) => ({ tool: id, name: { linear: 'Linear', slack: 'Slack', jira: 'Jira', asana: 'Asana', notion: 'Notion' }[id], does: 'Does it.', targetLabel: 'Team', state, connection });
+const tool = (id, state, connection = null) => ({ tool: id, name: { linear: 'Linear', slack: 'Slack', jira: 'Jira', asana: 'Asana', notion: 'Notion', 'google-calendar': 'Google Calendar' }[id], does: 'Does it.', targetLabel: 'Team', state, connection });
 const conn = (over = {}) => ({ accountName: 'Riya (Acme)', status: 'connected', autopilot: false, connectedAt: '2026-11-30T10:00:00Z', target: { id: 't1', name: 'Engineering' }, ...over });
 
 ok('phases', [
@@ -42,6 +42,16 @@ ok('return: unknown tool or nothing says nothing', returnLine({ tool: 'evil', co
 
 ok('log line', logLine({ at: '2026-11-30T10:00:00Z', tool: 'linear', event: 'done', detail: 'ENG-7' }, names) === 'Done · Linear · ENG-7');
 ok('links: https only', safeLink('https://linear.app/x/ENG-7') === 'https://linear.app/x/ENG-7' && safeLink('javascript:alert(1)') === null && safeLink('/x') === null && safeLink('') === null);
+
+// Jira, Asana, Notion, Google Calendar.
+const menu2 = taskMenu([tool('linear', 'ready'), tool('jira', 'ready', conn()), tool('asana', 'not-set-up'), tool('notion', 'ready'), tool('google-calendar', 'ready', conn())]);
+ok('export menu: every connected tool, set-up ones connectable, others not set up', menu2.map((m) => `${m.tool}:${m.act}`).join() === 'linear:connect,jira:review,asana:none,notion:connect,google-calendar:review', menu2);
+ok('picker groups by site or workspace, in order', JSON.stringify(groupTargets([{ id: 'a', name: 'A', group: 'Acme' }, { id: 'b', name: 'B', group: 'Beta' }, { id: 'c', name: 'C', group: 'Acme' }]).map((g) => [g.group, g.items.map((x) => x.id).join('')])) === '[["Acme","ac"],["Beta","b"]]');
+ok('notion empty picker says to share pages with Cue', emptyTargets({ tool: 'notion', name: 'Notion', targetLabel: 'Page' }).includes('Reconnect Notion'));
+ok('calendar has no autopilot; Notion adds the recap', autopilotHint({ tool: 'google-calendar' }) === null && autopilotHint({ tool: 'asana', canAutopilot: false }) === null && autopilotHint({ tool: 'notion', canAutopilot: true }).includes('add the recap'));
+ok('jira disconnect says where to remove Cue; others revoke', disconnectLine({ tool: 'jira', name: 'Jira', revokes: false }).includes('Connected apps') && disconnectLine({ tool: 'asana', name: 'Asana', revokes: true }).includes('forget its access'));
+ok('button words: Notion add, calendar add to calendar', approveLabel({ kind: 'recap', state: 'ready', tool: 'notion' }) === 'Add' && approveLabel({ kind: 'event', state: 'ready', tool: 'google-calendar' }) === 'Add to calendar');
+ok('titles: tasks and events editable before approve, recaps never', titleField({ kind: 'event', editable: true, state: 'ready' }) === 'Event title' && titleField({ kind: 'task', editable: true, state: 'failed' }) === 'Issue title' && titleField({ kind: 'recap', editable: false, state: 'ready' }) === null && titleField({ kind: 'task', editable: true, state: 'done' }) === null);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

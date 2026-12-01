@@ -167,7 +167,8 @@ async function ruleChecks(): Promise<void> {
   await check('tool states', () => {
     assert.equal(toolState(cfgWith(true, false), 'linear'), 'ready');
     assert.equal(toolState(cfgWith(true, false), 'slack'), 'not-set-up');
-    assert.equal(toolState(cfgWith(true, true), 'jira'), 'not-built');
+    assert.equal(toolState(cfgWith(true, true), 'jira'), 'not-set-up');
+    assert.equal(toolState({ ...cfgWith(true, true), creds: { jira: creds } }, 'jira'), 'ready');
   });
   await check('keys parse and round-trip; junk refused', () => {
     assert.deepEqual(parseKey(actionKey('task', 'linear', 'a-l1-0')), { kind: 'task', tool: 'linear', itemId: 'a-l1-0' });

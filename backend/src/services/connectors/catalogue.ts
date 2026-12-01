@@ -7,14 +7,13 @@
  * this server is "not set up" (config.ts) and says so, never faked. Kinds are
  * what an action does:
  *
- * - task:     one action item becomes an issue or task (Linear today; Jira,
- *             Asana and Notion are listed and not built yet).
+ * - task:     one action item becomes an issue or task (Linear, Jira, Asana).
  * - recap:    the meeting's summary, decisions and action items posted to a
- *             chat channel (Slack).
+ *             chat channel (Slack) or added to a page or database (Notion).
  * - followup: the host's follow-up email (services/meetingFollowUp.ts), sent
  *             by Cue itself, no connection needed.
- * - event:    a calendar hold for the next meeting (Google Calendar, not built
- *             yet; the .ics export covers it meanwhile).
+ * - event:    the next meeting drafted as a tentative event on the host's
+ *             Google Calendar, only ever after an explicit approve.
  */
 
 export const CONNECTOR_TOOLS = ['linear', 'slack', 'jira', 'asana', 'notion', 'google-calendar'] as const;
@@ -34,18 +33,25 @@ export interface ToolInfo {
   does: string;
   /** What a target is called there. */
   target: string;
+  /** What one task is called there ("issue", "task"). */
+  noun: string;
+  /** The person picks the target in Settings (Slack picks on its own page; Calendar is always the primary calendar). */
+  picker: boolean;
+  /** Autopilot may run it. Never for the calendar: an event with other people on it always waits for the host. */
+  autopilot: boolean;
 }
 
 export const TOOLS: Record<ConnectorTool, ToolInfo> = {
-  linear: { name: 'Linear', kind: 'task', built: true, does: 'Turn action items into Linear issues in the team you pick.', target: 'Team' },
-  slack: { name: 'Slack', kind: 'recap', built: true, does: 'Post a meeting recap to the Slack channel you pick when connecting.', target: 'Channel' },
-  jira: { name: 'Jira', kind: 'task', built: false, does: 'Turn action items into Jira issues.', target: 'Project' },
-  asana: { name: 'Asana', kind: 'task', built: false, does: 'Turn action items into Asana tasks.', target: 'Project' },
-  notion: { name: 'Notion', kind: 'task', built: false, does: 'Add action items to a Notion database.', target: 'Database' },
-  'google-calendar': { name: 'Google Calendar', kind: 'event', built: false, does: 'Hold time for the next meeting on your calendar.', target: 'Calendar' },
+  linear: { name: 'Linear', kind: 'task', built: true, does: 'Turn action items into Linear issues in the team you pick.', target: 'Team', noun: 'issue', picker: true, autopilot: true },
+  slack: { name: 'Slack', kind: 'recap', built: true, does: 'Post a meeting recap to the Slack channel you pick when connecting.', target: 'Channel', noun: 'post', picker: false, autopilot: true },
+  jira: { name: 'Jira', kind: 'task', built: true, does: 'Turn action items into Jira issues in the project you pick.', target: 'Project', noun: 'issue', picker: true, autopilot: true },
+  asana: { name: 'Asana', kind: 'task', built: true, does: 'Turn action items into Asana tasks in the project you pick.', target: 'Project', noun: 'task', picker: true, autopilot: true },
+  notion: { name: 'Notion', kind: 'recap', built: true, does: 'Add the recap and action items to a Notion page or database you share with Cue.', target: 'Page', noun: 'page', picker: true, autopilot: true },
+  'google-calendar': { name: 'Google Calendar', kind: 'event', built: true, does: 'Draft the next meeting as a tentative event on your calendar, after you approve it.', target: 'Calendar', noun: 'event', picker: false, autopilot: false },
 };
 
 export const TASK_TOOLS: readonly ConnectorTool[] = CONNECTOR_TOOLS.filter((t) => TOOLS[t].kind === 'task');
+export const RECAP_TOOLS: readonly ConnectorTool[] = CONNECTOR_TOOLS.filter((t) => TOOLS[t].kind === 'recap');
 
 /** The stable key of one proposal on one meeting for one person (the idempotency key). */
 export function actionKey(kind: ActionKind, tool: ActionTool, itemId?: string): string {

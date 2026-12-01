@@ -66,6 +66,10 @@ function Rules({ page, save }: { page: PolicyPage; save: (p: Patch) => void }) {
       <Group title="Where follow-up work goes">
         <Row title="Linear" hint="Action items become issues in a person's own Linear, after they approve."><OnOff label="Linear" on={p.tools.linear} canManage={m} onChange={(v) => save({ tools: { ...p.tools, linear: v } })} /></Row>
         <Row title="Slack" hint="The host posts the recap to the channel they picked."><OnOff label="Slack" on={p.tools.slack} canManage={m} onChange={(v) => save({ tools: { ...p.tools, slack: v } })} /></Row>
+        <Row title="Jira" hint="Action items become issues in a person's own Jira project, after they approve."><OnOff label="Jira" on={p.tools.jira !== false} canManage={m} onChange={(v) => save({ tools: { ...p.tools, jira: v } })} /></Row>
+        <Row title="Asana" hint="Action items become tasks in a person's own Asana, after they approve."><OnOff label="Asana" on={p.tools.asana !== false} canManage={m} onChange={(v) => save({ tools: { ...p.tools, asana: v } })} /></Row>
+        <Row title="Notion" hint="The host adds the recap to a Notion page or database they shared with Cue."><OnOff label="Notion" on={p.tools.notion !== false} canManage={m} onChange={(v) => save({ tools: { ...p.tools, notion: v } })} /></Row>
+        <Row title="Google Calendar" hint="The host drafts the next meeting as a tentative event, only when they approve it."><OnOff label="Google Calendar" on={p.tools['google-calendar'] !== false} canManage={m} onChange={(v) => save({ tools: { ...p.tools, 'google-calendar': v } })} /></Row>
         <Row title="Autopilot" hint="People who turned autopilot on for a tool may let it run when a meeting ends. Off: every action waits for a click."><OnOff label="Autopilot" on={p.autopilot} canManage={m} onChange={(v) => save({ autopilot: v })} /></Row>
       </Group>
       <Group title="Sharing and keeping">

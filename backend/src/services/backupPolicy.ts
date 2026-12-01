@@ -33,7 +33,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   phoneuploads: 'short-lived: 30-minute phone upload links, worthless after a restore',
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',
   socialoauthstates: 'short-lived: 10-minute YouTube/TikTok/Meta/LinkedIn/X/Twitch connect handshakes, worthless after a restore',
-  connectionoauthstates: 'short-lived: 10-minute connected-tool (Linear, Slack) handshakes, worthless after a restore',
+  connectionoauthstates: 'short-lived: 10-minute connected-tool (Linear, Slack, Jira, Asana, Notion, Google Calendar) handshakes, worthless after a restore',
   engagecomments: 'short-lived: third-party data kept out of backups on purpose, commenters\' handles and words, short-lived (ENGAGE_KEEP_DAYS) and still on the platform; after a restore only comments newer than the last poll come back',
   apiquotas: 'cache: per-day YouTube quota counter, no personal data; starts again at zero',
 };

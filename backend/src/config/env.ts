@@ -198,6 +198,18 @@ interface Env {
   /** Meeting agent actions: the Slack app (OAuth v2, incoming-webhook scope). Empty keeps Slack "not set up". */
   SLACK_CLIENT_ID: string;
   SLACK_CLIENT_SECRET: string;
+  /** Meeting agent actions: the Atlassian OAuth 2.0 (3LO) app for Jira. Empty keeps Jira "not set up". */
+  JIRA_CLIENT_ID: string;
+  JIRA_CLIENT_SECRET: string;
+  /** Meeting agent actions: the Asana OAuth app. Empty keeps Asana "not set up". */
+  ASANA_CLIENT_ID: string;
+  ASANA_CLIENT_SECRET: string;
+  /** Meeting agent actions: the Notion public integration (OAuth). Empty keeps Notion "not set up". */
+  NOTION_CLIENT_ID: string;
+  NOTION_CLIENT_SECRET: string;
+  /** Meeting agent actions: a Google OAuth client for Calendar (calendar.events). May be the same client as YouTube's. Empty keeps Google Calendar "not set up". */
+  GOOGLE_CALENDAR_CLIENT_ID: string;
+  GOOGLE_CALENDAR_CLIENT_SECRET: string;
   /** The one Twitch developer app: going live by signing in (services/social/twitchApi.ts) and stream alerts (EventSub, services/alerts/sources/). Empty keeps both "not set up". */
   TWITCH_CLIENT_ID: string;
   TWITCH_CLIENT_SECRET: string;
@@ -439,6 +451,14 @@ export const env: Env = {
   LINEAR_CLIENT_SECRET: optional('LINEAR_CLIENT_SECRET', ''),
   SLACK_CLIENT_ID: optional('SLACK_CLIENT_ID', ''),
   SLACK_CLIENT_SECRET: optional('SLACK_CLIENT_SECRET', ''),
+  JIRA_CLIENT_ID: optional('JIRA_CLIENT_ID', ''),
+  JIRA_CLIENT_SECRET: optional('JIRA_CLIENT_SECRET', ''),
+  ASANA_CLIENT_ID: optional('ASANA_CLIENT_ID', ''),
+  ASANA_CLIENT_SECRET: optional('ASANA_CLIENT_SECRET', ''),
+  NOTION_CLIENT_ID: optional('NOTION_CLIENT_ID', ''),
+  NOTION_CLIENT_SECRET: optional('NOTION_CLIENT_SECRET', ''),
+  GOOGLE_CALENDAR_CLIENT_ID: optional('GOOGLE_CALENDAR_CLIENT_ID', ''),
+  GOOGLE_CALENDAR_CLIENT_SECRET: optional('GOOGLE_CALENDAR_CLIENT_SECRET', ''),
   TWITCH_CLIENT_ID: optional('TWITCH_CLIENT_ID', ''),
   TWITCH_CLIENT_SECRET: optional('TWITCH_CLIENT_SECRET', ''),
   SOCIAL_QUEUE_PREFIX: optional('SOCIAL_QUEUE_PREFIX', 'bull'),
