@@ -7,9 +7,11 @@ test.beforeEach(() => resetSession());
 test('studio panels open beside the stage', async ({ page }) => {
   await hostEntersStudio(page);
   for (const [tab, marker] of [['People', /People/], ['Chat', /Can you hear me\?/]] as const) {
-    await page.getByRole('tab', { name: tab }).click();
+    // The rail's tab: the chat panel's own "Stream chat" tab also matches "Chat".
+    const railTab = page.getByRole('tablist', { name: 'Studio panels' }).getByRole('tab', { name: tab, exact: true });
+    await railTab.click();
     await expect(page.getByText(marker).first()).toBeVisible();
-    await page.getByRole('tab', { name: tab }).click();
+    await railTab.click();
   }
   // Sounds sits behind the rail's More tab.
   await openMorePanel(page, 'Sounds');
