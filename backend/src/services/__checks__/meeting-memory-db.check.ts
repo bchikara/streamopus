@@ -10,7 +10,9 @@
  *   run:   npx tsx src/services/__checks__/meeting-memory-db.check.ts
  *   needs: a local mongod on :27017 (database opus-e2e) and Redis (the
  *          reminder queue is loaded). Uses throwaway users on example.test
- *          and removes everything it made.
+ *          and removes everything it made. Also: someone who may not read
+ *          the meeting cannot opt in, and a reader taken off the share list
+ *          stops getting rows on the next rebuild (security review).
  */
 import dotenv from 'dotenv';
 dotenv.config();
@@ -46,12 +48,13 @@ async function main(): Promise<void> {
   const q = await import('../../queues/meetingReminderQueue');
 
   const tag = Date.now().toString(36);
-  const [host, sam, ana] = await User.create([
+  const [host, sam, ana, zed] = await User.create([
     { name: 'Riya Host', email: `riya-${tag}@example.test`, provider: 'local', emailVerified: true },
     { name: 'Sam Lee', email: `sam-${tag}@example.test`, provider: 'local', emailVerified: true },
     { name: 'Ana Ruiz', email: `ana-${tag}@example.test`, provider: 'local', emailVerified: true },
+    { name: 'Zed Out', email: `zed-${tag}@example.test`, provider: 'local', emailVerified: true },
   ]);
-  const [H, S, A] = [host, sam, ana].map((u) => String(u._id));
+  const [H, S, A, Z] = [host, sam, ana, zed].map((u) => String(u._id));
   const sessionId = new mongoose.Types.ObjectId();
   const m = await Meeting.create({
     sessionId, userId: host._id, name: 'Weekly sync #4', status: 'ended', startedAt: new Date(Date.now() - 3600_000), endedAt: new Date(),
@@ -75,6 +78,18 @@ async function main(): Promise<void> {
     const samRows = await mine(S);
     check(samRows.length > 0 && !samRows.some((r) => r.kind === 'person' && r.about[0]?.userId === S), 'Sam chose it: kept for him, without his own facts', samRows.map((r) => r.key));
     check((await Meeting.findById(m._id).lean())?.memoryOn.includes(S) === true, 'Sam listed as remembering');
+
+    const fresh = await Meeting.findById(m._id);
+    check(fresh !== null && await mem.setRemember(fresh, Z, true) === false, 'someone who may not read the meeting cannot opt in');
+    check((await mine(Z)).length === 0 && !(await Meeting.findById(m._id).lean())?.memoryOn.includes(Z), 'and gets nothing, is not listed');
+    await Meeting.updateOne({ _id: m._id }, { $addToSet: { memoryOn: Z } });
+    await mem.syncMeetingMemory(String(m._id));
+    check((await mine(Z)).length === 0 && !(await Meeting.findById(m._id).lean())?.memoryOn.includes(Z), 'listed by hand without access: a rebuild gives nothing and takes them off');
+
+    check(await mem.setRemember((await Meeting.findById(m._id))!, A, true) === true && (await mine(A)).length > 0, 'shared reader Ana opts in and gets rows');
+    await Meeting.updateOne({ _id: m._id }, { $pull: { sharedWith: A } });
+    await mem.syncMeetingMemory(String(m._id));
+    check((await mine(A)).length === 0 && !(await Meeting.findById(m._id).lean())?.memoryOn.includes(A), 'Ana off the share list: the next rebuild drops her rows and her opt-in');
 
     const edited = await items.editItem(H, String(action?._id), { text: 'Sam: deck to the board' });
     check(edited?.source === 'edited' && edited.text === 'Sam: deck to the board', 'edit kept as edited', edited);
@@ -142,8 +157,8 @@ async function main(): Promise<void> {
     check((await MeetingMemory.countDocuments({ sessionId })) === 0 && (await MeetingMemory.countDocuments({ userId: H, kind: 'note' })) === 1, 'deleting the session drops its memory, notes by hand stay');
   } finally {
     await Meeting.deleteOne({ _id: m._id });
-    await MeetingMemory.deleteMany({ userId: { $in: [H, S, A] } });
-    await User.deleteMany({ _id: { $in: [H, S, A] } });
+    await MeetingMemory.deleteMany({ userId: { $in: [H, S, A, Z] } });
+    await User.deleteMany({ _id: { $in: [H, S, A, Z] } });
     await q.meetingReminderQueue.close();
     await mongoose.disconnect();
   }
