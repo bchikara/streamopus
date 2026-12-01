@@ -1,4 +1,4 @@
-import { isTimeZone, wallToUtc, zonedParts } from './zonedTime';
+import { canonicalTimeZone, wallToUtc, zonedParts } from './zonedTime';
 
 /**
  * Queue posting times ("Tue/Thu 9:00"), Buffer's and Typefully's queue:
@@ -21,7 +21,8 @@ export type SlotsChecked = { ok: true; slots: Slot[]; timeZone: string } | { ok:
 
 /** Times in a weekly list: each a weekday (0 = Sunday) and minute of the day; sorted, no repeats. */
 export function checkSlots(raw: unknown, tz: unknown): SlotsChecked {
-  if (!isTimeZone(tz)) return { ok: false, error: 'Pick a time zone.' };
+  const zone = canonicalTimeZone(tz);
+  if (!zone) return { ok: false, error: 'Pick a time zone.' };
   if (!Array.isArray(raw)) return { ok: false, error: 'Posting times are missing.' };
   if (raw.length > MAX_SLOTS) return { ok: false, error: `Keep it to ${MAX_SLOTS} posting times a week.` };
   const seen = new Set<number>();
@@ -37,7 +38,7 @@ export function checkSlots(raw: unknown, tz: unknown): SlotsChecked {
     slots.push({ day, minute });
   }
   slots.sort((a, b) => a.day * 1440 + a.minute - (b.day * 1440 + b.minute));
-  return { ok: true, slots, timeZone: tz };
+  return { ok: true, slots, timeZone: zone };
 }
 
 /** Every slot instant from `now` for `days` days, in order. */

@@ -6,7 +6,7 @@
 //   run (from backend/):  npx tsx src/services/social/__checks__/social-schedule.check.ts
 
 import assert from 'node:assert/strict';
-import { localInputToUtc, wallToUtc, zonedParts } from '../zonedTime';
+import { canonicalTimeZone, localInputToUtc, wallToUtc, zonedParts } from '../zonedTime';
 import { checkSlots, MAX_SLOTS, nextFreeSlot, upcomingSlots } from '../slots';
 import { hashtagCount, mediaProblems, RULES, textProblems } from '../platformLimits';
 import { createRegistry, NotAvailableError, startDelayMs, type PlatformAdapter } from '../adapters';
@@ -129,8 +129,20 @@ async function registry(): Promise<void> {
   });
 }
 
+async function zoneNames(): Promise<void> {
+  await check('zone names are stored in canonical form, and junk is refused', () => {
+    assert.equal(canonicalTimeZone('america/new_york'), NY);
+    assert.equal(canonicalTimeZone(NY), NY);
+    assert.equal(canonicalTimeZone('Not/AZone'), null);
+    assert.equal(canonicalTimeZone('x'.repeat(65)), null);
+    const r = checkSlots([{ day: 2, minute: 540 }], 'AMERICA/NEW_YORK');
+    assert.ok(r.ok && r.timeZone === NY);
+  });
+}
+
 async function main(): Promise<void> {
   await zones();
+  await zoneNames();
   await slots();
   await limits();
   await registry();

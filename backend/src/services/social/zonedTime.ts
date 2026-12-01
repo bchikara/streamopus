@@ -8,20 +8,29 @@
 
 export interface WallTime { year: number; month: number; day: number; hour: number; minute: number }
 
+/**
+ * Cached by canonical zone name only ("america/new_york" and other spellings
+ * are formatted but never cached), and capped, so request input cannot grow it.
+ */
 const formatters = new Map<string, Intl.DateTimeFormat>();
+const MAX_CACHED_ZONES = 600;
 
 function formatter(tz: string): Intl.DateTimeFormat {
-  let f = formatters.get(tz);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', weekday: 'short' });
-    formatters.set(tz, f);
-  }
+  const hit = formatters.get(tz);
+  if (hit) return hit;
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', weekday: 'short' });
+  if (f.resolvedOptions().timeZone === tz && formatters.size < MAX_CACHED_ZONES) formatters.set(tz, f);
   return f;
 }
 
+/** The canonical IANA name for a zone ("america/new_york" -> "America/New_York"), or null when it is not one. */
+export function canonicalTimeZone(tz: unknown): string | null {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return null;
+  try { return formatter(tz).resolvedOptions().timeZone; } catch { return null; }
+}
+
 export function isTimeZone(tz: unknown): tz is string {
-  if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
-  try { formatter(tz); return true; } catch { return false; }
+  return canonicalTimeZone(tz) !== null;
 }
 
 const WEEKDAY: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
