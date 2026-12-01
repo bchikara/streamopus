@@ -31,7 +31,7 @@ const cfg: SocialConfig = {
 function fake(id: string, setUp: boolean): PlatformAdapter {
   return {
     id, name: id.toUpperCase(), needs: 'video', rules: { text: [{ key: 'text', label: 'Text', max: 10 }], media: { maxBytes: 100, maxDurationSec: 60, minDurationSec: 1, aspects: ['9:16'] } },
-    status: () => ({ setUp, audited: true, message: setUp ? '' : 'not set up', reviewNote: '' }),
+    status: () => ({ setUp, audited: true, message: setUp ? '' : 'not set up', liveMessage: '', reviewNote: '' }),
     build: (input) => {
       const text = String((input as { text?: unknown } | undefined)?.text ?? '');
       const errors = textProblems([{ key: 'text', label: 'Text', max: 10 }], { text });
