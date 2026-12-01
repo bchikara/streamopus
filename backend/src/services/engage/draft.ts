@@ -2,6 +2,7 @@ import { ENGAGE_CATEGORIES, type EngageCategory } from '../../models/EngageComme
 import { objectSchema, stringSchema } from '../llm/jsonSchema';
 import type { LlmClient } from '../llm/client';
 import type { JsonSchema } from '../llm/types';
+import { looksLinkish } from './linkish';
 
 /**
  * Reply drafts. With AI writing set up (ANTHROPIC_API_KEY) the model drafts in
@@ -27,10 +28,17 @@ export interface DraftContext {
 
 export interface Draft { text: string; by: 'ai' | 'rules'; category: EngageCategory | null; needsCreator: boolean }
 
-/** A name to greet: the handle without @, dropped when it is long or looks like an id. */
+/**
+ * A name to greet in a draft a PERSON approves: the handle without @, only
+ * when it is plain letters, digits, _ or - (1 to 20, no dots or spaces) and
+ * nothing in it reads like a link ("scam.com", "scam dot com", "scamdotcom").
+ * Display names are chosen by the commenter, so anything else is dropped.
+ * Autopilot never uses a name at all (autopilotReply).
+ */
 export function greetName(handle: string): string {
-  const h = handle.replace(/^@+/, '').trim();
-  if (!h || h.length > 20 || /\d{4,}/.test(h) || /^UC[\w-]{20,}$/.test(h)) return '';
+  const h = handle.normalize('NFKC').replace(/^@+/, '').trim();
+  if (!/^[\p{L}\p{N}_-]{1,20}$/u.test(h)) return '';
+  if (/\d{4,}/.test(h) || /^UC[\w-]{20,}$/.test(h) || looksLinkish(h, true)) return '';
   return h;
 }
 
@@ -52,6 +60,15 @@ export function inVoice(text: string, voice: readonly string[]): string {
   if (bang < 0.2) out = out.replace(/!/g, '.');
   if (lower > 0.6) out = out.toLowerCase();
   return out;
+}
+
+/**
+ * The only text autopilot ever posts: a fixed thank-you, no name, no words
+ * from the comment or a model, shaped to the creator's habits (case and !).
+ * It still passes the outgoing gate (gate.ts) before it is sent.
+ */
+export function autopilotReply(seed: string, voice: readonly string[]): string {
+  return inVoice(pick(PRAISE, seed).replace('{n}', ''), voice);
 }
 
 /** The rule-based draft (no key needed). Empty text: this one needs the creator's own words. */

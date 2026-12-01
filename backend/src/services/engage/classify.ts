@@ -1,4 +1,5 @@
 import type { EngageCategory } from '../../models/EngageComment';
+import { looksLikeInjection, looksLinkish } from './linkish';
 import type { Classification } from './types';
 
 /**
@@ -66,7 +67,8 @@ export function classify(text: string): Classification {
   const sensitive = hit(norm, SENSITIVE);
   if (sensitive) return { category: 'sensitive', reason: 'Touches on something sensitive' };
   const spam = hit(norm, SPAM);
-  if (spam || (URL_RE.test(text) && !isQuestion(text)) || REPEAT_RE.test(text)) return { category: 'spam', reason: spam ? 'Looks like promotion' : 'Link or repeated characters' };
+  if (looksLikeInjection(text)) return { category: 'spam', reason: 'Tries to instruct the reply' };
+  if (spam || ((URL_RE.test(text) || looksLinkish(text)) && !isQuestion(text)) || REPEAT_RE.test(text)) return { category: 'spam', reason: spam ? 'Looks like promotion' : 'Link or repeated characters' };
   if (isQuestion(text)) return { category: 'question', reason: 'Asks a question' };
   if (hit(norm, NEGATIVE)) return { category: 'negative', reason: 'Sounds unhappy' };
   if (hit(norm, PRAISE)) return { category: 'praise', reason: 'Says something kind' };
@@ -86,7 +88,7 @@ export const NEVER_AUTOPILOT: readonly EngageCategory[] = ['question', 'negative
 export function autopilotEligible(text: string, rules: EngageCategory, ai: EngageCategory | null, allowed: readonly string[]): boolean {
   if (!AUTOPILOT_SAFE.includes(rules) || !allowed.includes(rules)) return false;
   if (ai && ai !== rules) return false;
-  if (text.length > 280 || URL_RE.test(text) || isQuestion(text)) return false;
+  if (text.length > 280 || URL_RE.test(text) || looksLinkish(text) || looksLikeInjection(text) || isQuestion(text)) return false;
   return true;
 }
 
