@@ -13,6 +13,22 @@ export const disconnectTimeouts = new Map<string, {
 export const RECONNECTION_TIMEOUT = 20_000;
 const SESSION_IDLE_GRACE_MS = 10 * 60 * 1000;
 
+/**
+ * Ten minutes after the last person left: end the session if nobody came back. Runs on a timer,
+ * outside any request, so it must never throw: the session may have been deleted meanwhile
+ * (updateSessionStatus throws "Session not found"), and an unhandled rejection stops the API.
+ */
+async function endIfStillEmpty(io: Server, sessionId: string): Promise<void> {
+  try {
+    const stillActive = await SessionStateService.getActiveParticipants(sessionId);
+    if (stillActive.length > 0) return;
+    await SessionStateService.updateSessionStatus(sessionId, 'ended');
+    io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
+  } catch (error) {
+    logger.warn('Idle session not ended', { sessionId, error: (error as Error).message });
+  }
+}
+
 export async function handleLeaveStudio(socket: Socket, sessionId: string, io: Server, isPermanent = false): Promise<void> {
   try {
     const participant = await SessionStateService.getParticipantBySocket(socket.id);
@@ -38,13 +54,7 @@ export async function handleLeaveStudio(socket: Socket, sessionId: string, io: S
     if (isHost && activeParticipants.length > 0) return;
 
     if (activeParticipants.length === 0) {
-      setTimeout(async () => {
-        const stillActive = await SessionStateService.getActiveParticipants(sessionId);
-        if (stillActive.length === 0) {
-          await SessionStateService.updateSessionStatus(sessionId, 'ended');
-          io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
-        }
-      }, SESSION_IDLE_GRACE_MS);
+      setTimeout(() => { void endIfStillEmpty(io, sessionId); }, SESSION_IDLE_GRACE_MS);
     }
   } catch (error) {
     logger.error('Error handling studio leave', { socketId: socket.id, sessionId, error: (error as Error).message });
