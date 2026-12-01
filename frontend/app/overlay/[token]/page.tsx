@@ -18,7 +18,9 @@ import { useOverlayFeed } from '@/lib/stage/useOverlayFeed';
  * link draws nothing. ?format=portrait|square for a 9:16 or 1:1 source.
  */
 
-const TRANSPARENT = 'nextjs-portal{display:none!important} html,body{background:transparent!important;background-color:transparent!important;margin:0;overflow:hidden}';
+// No transition: the app-wide 150 ms background-color transition (globals.css *) would fade the body
+// from the dark app background to clear when this style lands after hydration, a dark flash in OBS.
+const TRANSPARENT = 'nextjs-portal{display:none!important} html,body{background:transparent!important;background-color:transparent!important;transition:none!important;margin:0;overflow:hidden}';
 
 function Overlay() {
   const params = useParams<{ token: string }>();
