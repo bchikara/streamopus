@@ -62,6 +62,7 @@ import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { ChatCueOffer } from '@/components/studio/cue/ChatCueOffer';
 import { useStudioPrompter } from '@/components/studio/prompter/useStudioPrompter';
 import { useInteract } from '@/components/studio/interact/useInteract';
+import { AudiencePane } from '@/components/studio/streamChat/AudiencePane';
 import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
 import { RehearsalBar, RehearseButton } from '@/components/studio/attendee/Rehearsal';
 import { PersonControls } from '@/components/studio/attendee/PersonControls';
@@ -516,6 +517,7 @@ export default function HostView({ sessionId, role = 'host' }: HostViewProps) {
         socket={socket}
         canSend={guestRules.can.chat}
         cueOffer={canRun ? (input, clear) => <ChatCueOffer cue={cue} input={input} clear={clear} /> : undefined}
+        audience={canRun ? () => <AudiencePane socket={socket} sessionId={sessionId} /> : undefined}
       />
 
       <SidebarIconRail

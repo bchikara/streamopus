@@ -13,6 +13,7 @@ import { useChatResync } from '@/hooks/useChatResync';
 import { useChatRefusal } from './useChatRefusal';
 import { ChatComposer } from './chat/ChatComposer';
 import { ChatMessageList, TypingLine } from './chat/ChatMessageList';
+import { SEGMENT, SEGMENTED } from '@/components/tape/ui';
 
 export type { ChatMessage } from '@/types/chat';
 
@@ -29,12 +30,33 @@ interface ChatSidebarProps {
   quick?: ReadonlyArray<string>;
   /** Host and producers: "@Sam ..." offers to go as a cue card (studio/cue/ChatCueOffer). */
   cueOffer?: (input: string, clear: () => void) => React.ReactNode;
+  /**
+   * Host and producers: the viewers' chat from every destination
+   * (studio/streamChat/AudiencePane), a second tab beside this backstage chat.
+   * Kept apart as docs/setups/04-live-chat-audience.md recommends (Restream
+   * and StreamYard keep studio chat and viewer comments in separate lists), so
+   * a cue to a guest is never mistaken for a viewer's message.
+   */
+  audience?: () => React.ReactNode;
 }
 
 const MESSAGES_PER_PAGE = 20;
 
 /** One-tap messages people send while running a live show (backstage cues). */
 const QUICK = ['Can you hear me?', 'Starting in 1 minute', "You're on next", 'Please mute', 'Be right back'];
+
+/** Backstage (the studio's own chat) and Audience (viewers, every destination): the selected one filled black. */
+function ChatTabs({ tab, onTab }: { tab: 'backstage' | 'audience'; onTab: (t: 'backstage' | 'audience') => void }) {
+  return (
+    <div role="tablist" aria-label="Chat" className={`ml-auto mr-2 ${SEGMENTED} !p-0.5`}>
+      {(['backstage', 'audience'] as const).map((t) => (
+        <button key={t} type="button" role="tab" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => onTab(t)} className={`${SEGMENT} !px-3 !py-1 text-[13px]`}>
+          {t === 'backstage' ? 'Backstage' : 'Audience'}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function ChatSidebar({
   isOpen,
@@ -44,8 +66,10 @@ export default function ChatSidebar({
   currentUserName,
   socket,
   canSend = true,
-  quick = QUICK, cueOffer,
+  quick = QUICK, cueOffer, audience,
 }: ChatSidebarProps) {
+  const [tab, setTab] = useState<'backstage' | 'audience'>('backstage');
+  const onAudience = Boolean(audience) && tab === 'audience';
   const { sessionMessages, setSessionMessages, appendMessage, prependMessages, updateMessage, mergeMessages } = useChatContext();
   // The socket came back (hooks/useStudioSocketRejoin.ts): the next loaded page is the latest backlog, merged in.
   const resyncingRef = useChatResync(socket, sessionId, MESSAGES_PER_PAGE);
@@ -369,6 +393,7 @@ export default function ChatSidebar({
       header={
         <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">
           <h2 id="cue-sheet-title" className="font-tape-display text-[18px] font-medium text-black">Chat</h2>
+          {audience && <ChatTabs tab={tab} onTab={setTab} />}
           <button
             type="button"
             onClick={onClose}
@@ -382,6 +407,8 @@ export default function ChatSidebar({
       // Chat owns its own scrolling: a scroll container plus a pinned composer.
       bodyClassName="flex min-h-0 flex-1 flex-col"
     >
+      {onAudience && audience?.()}
+      {!onAudience && (<>
         {/* Messages container with scroll */}
         <div
           ref={messagesContainerRef}
@@ -438,6 +465,7 @@ export default function ChatSidebar({
           onChange={handleInputChange}
           onSend={handleSendMessage}
         />
+      </>)}
     </Sheet>
   );
 }

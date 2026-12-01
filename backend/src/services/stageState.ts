@@ -19,6 +19,7 @@ import { needingConsent } from '../utils/recordingConsent';
 import { consentedAmong } from './recordingConsent';
 import { emitOverlayFromStage } from './overlayFeed';
 import { interactAirOf } from './interactStore';
+import { streamChatAirOf } from './streamChat/chatAir';
 import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeState';
 import { boardAirOf } from './whiteboardStore';
 import { emitPresenterStage } from './presenterFeed';
@@ -116,7 +117,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   activeBrands.set(sessionId, brand);
   // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer;
   // the on-air scene and when it went on air travel with it too, so in animations start together everywhere.
-  const show: ShowState = { ...normalizeShow(s.show), interact: await interactAirOf(sessionId), board: await boardAirOf(sessionId), scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
+  const show: ShowState = { ...normalizeShow(s.show), interact: await interactAirOf(sessionId), chat: await streamChatAirOf(sessionId), board: await boardAirOf(sessionId), scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };

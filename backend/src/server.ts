@@ -45,6 +45,7 @@ import oauthRoutes from './routes/oauthRoutes';
 import userRoutes from './routes/userRoutes';
 import contactRoutes from './routes/contactRoutes';
 import emailRoutes, { emailPreviewRouter } from './routes/emailRoutes';
+import streamChatRoutes, { streamChatDevRouter } from './routes/streamChatRoutes';
 import supportRoutes from './routes/supportRoutes';
 import sessionRoutes from './routes/sessionRoutes';
 import streamRoutes from './routes/streamRoutes';
@@ -209,6 +210,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/email', emailRoutes);
   // Preview of every email with sample data (docs/EMAILS.md); never in production.
   if (env.NODE_ENV !== 'production') app.use('/api/dev', emailPreviewRouter);
+  // Fake platform chat for browser tests (POST /api/dev/stream-chat/:sessionId/inject); never in production.
+  if (env.NODE_ENV !== 'production') app.use('/api/dev/stream-chat', streamChatDevRouter);
   app.use('/api/support', supportRoutes);
   app.use('/api/sessions', sessionRoutes);
   app.use('/api/stream', streamRoutes);
@@ -255,6 +258,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/pod', podcastFeedRouter);
   app.use('/api/meetings', meetingRoutes);
   app.use('/api/social', socialRoutes);
+  app.use('/api/stream-chat', streamChatRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.

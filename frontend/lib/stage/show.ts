@@ -1,5 +1,6 @@
 import { heardOnly, type Layer, type Scene } from './scene';
-import { interactLayers } from './interactAir';
+import { interactLayers, readAir } from './interactAir';
+import { chatLayers } from './chatAir';
 import { applyBoard } from './boardAir';
 import { OUT_GRACE_MS, SHOW_MOTION, motionProps, readMotion, type Motion } from './motion';
 import { applyMedia, readMedia, type MediaPlayback } from './playback';
@@ -32,6 +33,8 @@ export interface ShowState {
   interact?: unknown;
   /** The whiteboard on stream, full or beside the people (lib/stage/boardAir.ts), added by the server's stage state. */
   board?: unknown;
+  /** The viewer comment on stream (lib/stage/chatAir.ts), added by the server's stage state. */
+  chat?: unknown;
   layers?: Record<string, { on: boolean; at: number }>;
   scene?: { id: string; at: number };
   /** The clip playing into the show (lib/stage/playback.ts). */
@@ -165,6 +168,7 @@ function extraLayers(scene: Scene, show: ShowState, live: Partial<Record<string,
   const lt = lowerThirdLayer(scene, show, offset, now);
   if (lt) out.push(lt);
   out.push(...interactLayers(show.interact, lt !== null));
+  out.push(...chatLayers(show.chat, { lowerThird: lt !== null, question: readAir(show.interact)?.kind === 'question' }));
   if (moment && now < moment.until + OUT_GRACE_MS) out.push(showLayer(`show-moment-${moment.id}`, 'moment', { x: 10, y: 34, w: 80, h: 32 }, { text: moment.text, size: 7, ...timed(SHOW_MOTION.moment, moment.at ?? null, moment.until) }));
   return out;
 }

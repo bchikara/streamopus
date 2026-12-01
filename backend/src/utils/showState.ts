@@ -55,6 +55,8 @@ export interface ShowState {
   interact?: InteractAir | null;
   /** The whiteboard on stream, full or beside the people (services/whiteboardStore.ts boardAirOf); filled in by the stage state, never stored. */
   board?: { mode: 'full' | 'side' } | null;
+  /** The stream chat message on stream (services/streamChat/chatAir.ts); filled in by the stage state, never stored on the session. */
+  chat?: { id: string; platform: string; author: string; text: string; at: number } | null;
   /** Scene layers shown or hidden live from the Show panel, by layer id. */
   layers: Record<string, ShowLayer>;
   /**

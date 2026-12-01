@@ -1,0 +1,206 @@
+import { YT_API } from '../social/youtubeApi';
+import { pacificDay, type QuotaStore } from '../social/quota';
+import type { Http } from '../social/types';
+import { logger } from '../../utils/logger';
+import type { AdapterContext, AdapterStatus, ChatAdapter, IncomingChat } from './types';
+
+/**
+ * YouTube live chat by polling liveChatMessages.list (YouTube has no push
+ * for live chat in the Data API). Every poll spends quota from the same
+ * daily budget as uploads (services/social/quota.ts), so:
+ * - the wait between polls is YouTube's own pollingIntervalMillis, never
+ *   shorter than MIN_POLL_MS;
+ * - before each poll the budget is checked; when what is left would eat into
+ *   the units kept for uploads (`reserve`), polling pauses with a reason
+ *   instead of spending them;
+ * - quotaExceeded marks the day spent and pauses.
+ * Reading works with the youtube.readonly scope Cue already asks for;
+ * replying (liveChatMessages.insert) needs youtube.force-ssl, which Cue does
+ * not ask for yet, so replies stay off with that reason.
+ */
+
+export const YT_CHAT_UNITS = { list: 5, broadcasts: 1, insert: 50 } as const;
+export const MIN_POLL_MS = 3_000;
+const MAX_POLL_MS = 30_000;
+const RETRY_MS = 15_000;
+
+export interface YoutubeChatDeps {
+  http: Http;
+  token: () => Promise<string>;
+  quota: QuotaStore;
+  /** Units per day (YOUTUBE_DAILY_QUOTA). */
+  limit: number;
+  /** Units kept for uploads: polling stops before using them. */
+  reserve: number;
+  /** The chat to read; found from the channel's active broadcast when absent. */
+  liveChatId?: string;
+  canReply?: boolean;
+  now?: () => number;
+  wait?: (ms: number, run: () => void) => () => void;
+}
+
+const REPLY_OFF = 'Replying on YouTube needs chat permission; reconnect YouTube with it in Settings.';
+
+const defaultWait = (ms: number, run: () => void): (() => void) => {
+  const t = setTimeout(run, ms);
+  t.unref?.();
+  return () => clearTimeout(t);
+};
+
+interface YtItem { id?: unknown; snippet?: { displayMessage?: unknown; publishedAt?: unknown; type?: unknown }; authorDetails?: { displayName?: unknown; isChatModerator?: unknown; isChatOwner?: unknown; isChatSponsor?: unknown } }
+
+/** One YouTube chat item as a message; null for anything that is not a text message. */
+export function readYoutubeItem(item: YtItem): IncomingChat | null {
+  const s = item.snippet;
+  if (!s || (s.type !== undefined && s.type !== 'textMessageEvent')) return null;
+  if (typeof s.displayMessage !== 'string') return null;
+  const a = item.authorDetails ?? {};
+  const badges = [a.isChatOwner === true ? 'Owner' : '', a.isChatModerator === true ? 'Mod' : '', a.isChatSponsor === true ? 'Member' : ''].filter(Boolean);
+  const at = typeof s.publishedAt === 'string' ? Date.parse(s.publishedAt) : NaN;
+  return {
+    platform: 'youtube', externalId: typeof item.id === 'string' ? item.id : undefined,
+    author: typeof a.displayName === 'string' ? a.displayName : '', text: s.displayMessage, at: Number.isFinite(at) ? at : undefined, badges,
+  };
+}
+
+export class YoutubeChatAdapter implements ChatAdapter {
+  readonly platform = 'youtube' as const;
+  private status: AdapterStatus;
+  private ctx: AdapterContext | null = null;
+  private cancel: (() => void) | null = null;
+  private pageToken = '';
+  private chatId: string;
+  private stopped = false;
+
+  constructor(private deps: YoutubeChatDeps) {
+    this.chatId = deps.liveChatId ?? '';
+    this.status = this.make('connecting', '');
+  }
+
+  private make(state: AdapterStatus['state'], reason: string): AdapterStatus {
+    const canReply = state === 'connected' && this.deps.canReply === true;
+    return { platform: 'youtube', state, reason, canReply, replyReason: canReply ? '' : this.deps.canReply ? reason || 'Not connected.' : REPLY_OFF };
+  }
+
+  private set(state: AdapterStatus['state'], reason: string): void {
+    this.status = this.make(state, reason);
+    this.ctx?.status(this.status);
+  }
+
+  current(): AdapterStatus { return this.status; }
+
+  start(ctx: AdapterContext): void {
+    this.ctx = ctx;
+    this.stopped = false;
+    this.set('connecting', '');
+    this.schedule(0);
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.cancel?.();
+    this.cancel = null;
+  }
+
+  private schedule(ms: number): void {
+    if (this.stopped) return;
+    this.cancel = (this.deps.wait ?? defaultWait)(ms, () => { void this.tick(); });
+  }
+
+  private now(): number { return this.deps.now?.() ?? Date.now(); }
+
+  /** Spends `units` if the day still has them above the reserve. */
+  private async afford(units: number): Promise<boolean> {
+    const day = pacificDay(this.now());
+    const used = await this.deps.quota.used(day);
+    if (used + units > this.deps.limit - this.deps.reserve) return false;
+    await this.deps.quota.add(day, units);
+    return true;
+  }
+
+  private async tick(): Promise<void> {
+    try {
+      if (!this.chatId && !(await this.findChat())) return;
+      if (!(await this.afford(YT_CHAT_UNITS.list))) {
+        this.set('paused', 'Paused to save YouTube quota for uploads. Chat resumes after midnight Pacific time.');
+        return;
+      }
+      const next = await this.poll();
+      if (next !== null) this.schedule(next);
+    } catch (error) {
+      logger.warn('YouTube chat poll failed', { error: (error as Error).message });
+      this.set('connecting', 'YouTube did not answer. Trying again.');
+      this.schedule(RETRY_MS);
+    }
+  }
+
+  /** The active broadcast's chat; not live yet means try again later. */
+  private async findChat(): Promise<boolean> {
+    if (!(await this.afford(YT_CHAT_UNITS.broadcasts))) {
+      this.set('paused', 'Paused to save YouTube quota for uploads.');
+      return false;
+    }
+    const res = await this.deps.http(`${YT_API}/liveBroadcasts?part=snippet&broadcastStatus=active&broadcastType=all&maxResults=1`, { headers: { Authorization: `Bearer ${await this.deps.token()}` } });
+    const body = (await res.json().catch(() => ({}))) as { items?: Array<{ snippet?: { liveChatId?: unknown } }> };
+    const id = body.items?.[0]?.snippet?.liveChatId;
+    if (!res.ok || typeof id !== 'string') {
+      this.set('connecting', 'Waiting for the YouTube broadcast to start.');
+      this.schedule(RETRY_MS * 2);
+      return false;
+    }
+    this.chatId = id;
+    return true;
+  }
+
+  /** One page of chat; returns the wait before the next poll, or null when polling ends. */
+  private async poll(): Promise<number | null> {
+    const q = new URLSearchParams({ liveChatId: this.chatId, part: 'snippet,authorDetails', maxResults: '200' });
+    if (this.pageToken) q.set('pageToken', this.pageToken);
+    const res = await this.deps.http(`${YT_API}/liveChat/messages?${q.toString()}`, { headers: { Authorization: `Bearer ${await this.deps.token()}` } });
+    const body = (await res.json().catch(() => ({}))) as { items?: YtItem[]; nextPageToken?: unknown; pollingIntervalMillis?: unknown; offlineAt?: unknown; error?: { errors?: Array<{ reason?: string }> } };
+    if (!res.ok) return this.failed(res.status, body.error?.errors?.[0]?.reason ?? '');
+    const first = !this.pageToken;
+    if (typeof body.nextPageToken === 'string') this.pageToken = body.nextPageToken;
+    if (this.status.state !== 'connected') this.set('connected', '');
+    // The first page is the backlog from before Cue was watching: only the newest few are shown.
+    for (const item of (body.items ?? []).slice(first ? -20 : 0)) {
+      const m = readYoutubeItem(item);
+      if (m) this.ctx?.push(m);
+    }
+    if (typeof body.offlineAt === 'string') {
+      this.set('not-connected', 'The YouTube broadcast has ended.');
+      return null;
+    }
+    const asked = typeof body.pollingIntervalMillis === 'number' ? body.pollingIntervalMillis : MIN_POLL_MS * 2;
+    return Math.min(MAX_POLL_MS, Math.max(MIN_POLL_MS, asked));
+  }
+
+  private async failed(status: number, reason: string): Promise<number | null> {
+    if (reason === 'quotaExceeded' || reason === 'rateLimitExceeded') {
+      if (reason === 'quotaExceeded') await this.deps.quota.exhaust(pacificDay(this.now()), this.deps.limit);
+      this.set('paused', 'YouTube quota is used up for today. Chat resumes after midnight Pacific time.');
+      return null;
+    }
+    if (reason === 'liveChatEnded' || reason === 'liveChatNotFound' || status === 404) {
+      this.set('not-connected', 'The YouTube chat has ended.');
+      return null;
+    }
+    if (status === 401 || status === 403) {
+      this.set('failed', 'YouTube refused access. Reconnect YouTube in Settings.');
+      return null;
+    }
+    this.set('connecting', 'YouTube did not answer. Trying again.');
+    return RETRY_MS;
+  }
+
+  async send(text: string): Promise<{ ok: true } | { ok: false; message: string }> {
+    if (!this.status.canReply) return { ok: false, message: this.status.replyReason };
+    if (!(await this.afford(YT_CHAT_UNITS.insert))) return { ok: false, message: 'Not enough YouTube quota left today to reply.' };
+    const res = await this.deps.http(`${YT_API}/liveChat/messages?part=snippet`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await this.deps.token()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ snippet: { liveChatId: this.chatId, type: 'textMessageEvent', textMessageDetails: { messageText: text } } }),
+    });
+    return res.ok ? { ok: true } : { ok: false, message: 'YouTube did not take the reply.' };
+  }
+}
