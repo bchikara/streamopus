@@ -1,6 +1,7 @@
 import { SocialAccount } from '../models/SocialAccount';
 import { Connection } from '../models/Connection';
 import { AgentAction, AgentActionLog } from '../models/AgentAction';
+import { MeetingPolicyAudit } from '../models/MeetingPolicyAudit';
 import { SocialPost } from '../models/SocialPost';
 import { LiveBroadcast } from '../models/LiveBroadcast';
 import mongoose from 'mongoose';
@@ -175,6 +176,8 @@ const CORE: ExportSection[] = [
   { name: 'connectedTools', rows: (c) => cursor(Connection.find({ userId: c.uid }).select('tool accountName scopes target autopilot status connectedAt')) },
   { name: 'meetingAgentActions', rows: (c) => cursor(AgentAction.find({ userId: c.uid }).sort({ createdAt: 1 })) },
   { name: 'meetingAgentLog', rows: (c) => cursor(AgentActionLog.find({ userId: c.uid }).sort({ at: 1 })) },
+  // Meeting rule changes this person made as an owner or admin (models/MeetingPolicyAudit.ts).
+  { name: 'meetingPolicyChanges', rows: (c) => cursor(MeetingPolicyAudit.find({ actorId: c.uid }).sort({ createdAt: 1 })) },
   { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash')) },
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
   // Chat lines from the view-only audience of webinars they host (hidden ones included, marked).

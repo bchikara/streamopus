@@ -10,6 +10,7 @@ import { ownAvatarKey } from '../controllers/avatarController';
 import { deleteObject } from './r2Service';
 import { sweepBackupCopies } from './backupCopy/retention';
 import { purgeOldRegistrants } from './webinarRetention';
+import { sweepMeetingRetention } from './meetingPolicyAdmin';
 import { sweepBillingGrace } from './billing/webhookStore';
 import { logger } from '../utils/logger';
 import { runTick } from './monitoring/jobs';
@@ -20,7 +21,8 @@ import { runTick } from './monitoring/jobs';
  * account-free guests a join link made, once unused for GUEST_INACTIVE_DAYS
  * and only when nothing of theirs was recorded (a host's show keeps the
  * guest who is in it). Everything else in the schedule is enforced where it
- * lives (TTL indexes, the hourly upload cleanup, the backup job).
+ * lives (TTL indexes, the hourly upload cleanup, the backup job). Meetings
+ * a workspace keeps for a set time go here too (services/meetingPolicyAdmin.ts).
  *
  * Started next to the invite reminders in server.ts, the same interval
  * pattern (there is no general job scheduler in the backend). Deleting is
@@ -83,7 +85,7 @@ export async function clearOldGuestPhotos(now = Date.now()): Promise<number> {
 
 export function startRetentionSweeps(): void {
   const tick = () => void runTick('retention', async () => {
-    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), sweepBillingGrace()]);
+    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), sweepBillingGrace(), sweepMeetingRetention()]);
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   });

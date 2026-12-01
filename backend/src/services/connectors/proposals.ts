@@ -44,7 +44,7 @@ export interface Proposal {
 }
 
 /** A tool the person could connect to get more proposals. */
-export interface Need { tool: ConnectorTool; kind: ActionKind; state: 'connect' | 'reconnect' | 'not-set-up'; line: string }
+export interface Need { tool: ConnectorTool; kind: ActionKind; state: 'connect' | 'reconnect' | 'not-set-up' | 'blocked'; line: string }
 
 export interface ProposalInput {
   notes: NotesIn;
@@ -83,6 +83,7 @@ function taskDetail(item: ItemIn, toolName: string, target?: { name: string }): 
 function needOf(tool: ConnectorTool, kind: ActionKind, st: ToolState, conn: ConnIn | undefined): Need | null {
   const name = TOOLS[tool].name;
   if (st === 'not-built') return null;
+  if (st === 'blocked') return { tool, kind, state: 'blocked', line: `An admin turned ${name} off for meetings in this workspace.` };
   if (st === 'not-set-up') return { tool, kind, state: 'not-set-up', line: `${name} is not set up on this server yet.` };
   if (conn?.status === 'reconnect') return { tool, kind, state: 'reconnect', line: `Cue lost access to ${name}. Reconnect it to continue.` };
   if (!conn) return { tool, kind, state: 'connect', line: kind === 'task' ? `Connect ${name} to turn action items into issues.` : `Connect ${name} to post a recap to a channel.` };

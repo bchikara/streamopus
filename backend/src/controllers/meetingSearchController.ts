@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { getLlm, LlmError, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
 import { askMeetingsAi } from '../services/meetingNotesAi';
+import { aiAllowedMoments } from '../services/meetingPolicy';
 import { findHits, momentsOf } from '../services/meetingHits';
 import { MAX_QUERY } from '../utils/meetingSearch';
 import { logger } from '../utils/logger';
@@ -37,7 +38,9 @@ export const askAcrossMeetings = async (req: Request, res: Response): Promise<vo
     const results = await findHits(userId, question);
     const llm = getLlm();
     if (!llm.available) { res.status(503).json({ success: false, code: 'ai-unavailable', message: LLM_UNAVAILABLE_MESSAGE, results }); return; }
-    const { answer, sources } = await askMeetingsAi(llm, userId, question, momentsOf(results));
+    // Only meetings whose workspace allows AI writing go to the AI provider; the rest stay as keyword hits (services/meetingPolicy.ts).
+    const moments = await aiAllowedMoments(momentsOf(results));
+    const { answer, sources } = await askMeetingsAi(llm, userId, question, moments);
     res.json({ success: true, answer, sources: sources.map(({ ref: _ref, ...s }) => s), results });
   } catch (error) {
     if (error instanceof LlmError) {

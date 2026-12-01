@@ -1,9 +1,10 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import type { MeetingLine } from './files';
+import type { LivePolicy } from './policy';
 
 /** REST for meetings (backend routes/meetingRoutes.ts). */
 
-export interface LiveMeeting { id: string; status: 'live' | 'ended'; startedAt: number; paused: boolean; optedOut: string[]; lines: MeetingLine[] }
+export interface LiveMeeting { id: string; status: 'live' | 'ended'; startedAt: number; paused: boolean; optedOut: string[]; unremembered?: string[]; lines: MeetingLine[] }
 export type MeetingRole = 'host' | 'producer' | 'guest';
 
 function auth(): Record<string, string> {
@@ -25,7 +26,7 @@ export async function call<T>(path: string, init: RequestInit = {}): Promise<{ o
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export async function fetchLiveMeeting(sessionId: string) {
-  return call<{ meeting?: LiveMeeting; role?: MeetingRole; serverNow?: number; message?: string }>(`/api/meetings/session/${sessionId}`);
+  return call<{ meeting?: LiveMeeting; role?: MeetingRole; serverNow?: number; policy?: LivePolicy; message?: string }>(`/api/meetings/session/${sessionId}`);
 }
 
 export async function sendPause(sessionId: string, paused: boolean) {
@@ -34,6 +35,11 @@ export async function sendPause(sessionId: string, paused: boolean) {
 
 export async function sendOptOut(sessionId: string, optOut: boolean) {
   return call<{ meeting?: Omit<LiveMeeting, 'lines'>; message?: string }>(`/api/meetings/session/${sessionId}/opt-out`, json({ optOut }));
+}
+
+/** "Don't remember what I say" (remember false), or remember again: the caller's own words in everyone's meeting memory. */
+export async function sendRememberMe(sessionId: string, remember: boolean) {
+  return call<{ meeting?: Omit<LiveMeeting, 'lines'>; message?: string }>(`/api/meetings/session/${sessionId}/remember-me`, json({ remember }));
 }
 
 /** One window of this browser's own mic. The blob is not kept after this call. */

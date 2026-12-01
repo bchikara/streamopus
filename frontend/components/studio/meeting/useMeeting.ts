@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { fetchLiveMeeting, sendOptOut, sendPause, type LiveMeeting } from '@/lib/meeting/api';
+import { fetchLiveMeeting, sendOptOut, sendPause, sendRememberMe, type LiveMeeting } from '@/lib/meeting/api';
+import type { LivePolicy } from '@/lib/meeting/policy';
 import { mergeLines, type MeetingLine } from '@/lib/meeting/files';
 
 /**
@@ -21,11 +22,16 @@ export interface MeetingView {
   id: string;
   paused: boolean;
   optedOut: string[];
+  /** People who asked not to be kept in anyone's meeting memory. */
+  unremembered: string[];
+  /** The workspace's meeting rules in this room, for this person (backend utils/meetingPolicy.ts); null until loaded. */
+  policy: LivePolicy | null;
   lines: MeetingLine[];
   /** The meeting's id once it ended (the host goes to its page). */
   endedId: string | null;
   setPaused: (paused: boolean) => Promise<boolean>;
   setOptOut: (optOut: boolean) => Promise<boolean>;
+  setRemembered: (remember: boolean) => Promise<boolean>;
 }
 
 export function useMeeting(sessionId: string, socket: Socket | null): MeetingView {
@@ -33,6 +39,7 @@ export function useMeeting(sessionId: string, socket: Socket | null): MeetingVie
   const [lines, setLines] = useState<MeetingLine[]>([]);
   const [failed, setFailed] = useState(false);
   const [endedId, setEndedId] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<LivePolicy | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetchLiveMeeting(sessionId);
@@ -40,6 +47,7 @@ export function useMeeting(sessionId: string, socket: Socket | null): MeetingVie
     const { lines: all, ...rest } = r.body.meeting;
     setFailed(false);
     setM(rest);
+    if (r.body.policy) setPolicy(r.body.policy);
     setLines((prev) => mergeLines(prev, all));
   }, [sessionId]);
 
@@ -48,7 +56,7 @@ export function useMeeting(sessionId: string, socket: Socket | null): MeetingVie
   useEffect(() => {
     if (!socket) return;
     const onLines = (p: { sessionId: string; lines: MeetingLine[] }) => { if (p.sessionId === sessionId) setLines((prev) => mergeLines(prev, p.lines)); };
-    const onState = (p: StatePayload) => { if (p.sessionId === sessionId) setM({ id: p.id, status: p.status, startedAt: p.startedAt, paused: p.paused, optedOut: p.optedOut }); };
+    const onState = (p: StatePayload) => { if (p.sessionId === sessionId) setM({ id: p.id, status: p.status, startedAt: p.startedAt, paused: p.paused, optedOut: p.optedOut, unremembered: p.unremembered }); };
     const onEnded = (p: { sessionId: string; meetingId: string }) => { if (p.sessionId === sessionId) setEndedId(p.meetingId); };
     const onConnect = () => { void load(); };
     socket.on('meeting:lines', onLines);
@@ -75,8 +83,14 @@ export function useMeeting(sessionId: string, socket: Socket | null): MeetingVie
     return r.ok;
   }, [sessionId]);
 
+  const setRemembered = useCallback(async (remember: boolean) => {
+    const r = await sendRememberMe(sessionId, remember);
+    if (r.ok && r.body?.meeting) setM(r.body.meeting);
+    return r.ok;
+  }, [sessionId]);
+
   return {
-    loaded: m !== null, failed, id: m?.id ?? '', paused: m?.paused ?? false, optedOut: m?.optedOut ?? [],
-    lines, endedId: endedId ?? (m?.status === 'ended' ? m.id : null), setPaused, setOptOut,
+    loaded: m !== null, failed, id: m?.id ?? '', paused: m?.paused ?? false, optedOut: m?.optedOut ?? [], unremembered: m?.unremembered ?? [], policy,
+    lines, endedId: endedId ?? (m?.status === 'ended' ? m.id : null), setPaused, setOptOut, setRemembered,
   };
 }

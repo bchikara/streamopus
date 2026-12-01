@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import MeetingAsk from '../models/MeetingAsk';
-import { llmAvailable, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
+import { getLlm, llmAvailable, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
+import { llmUnder, policyFor } from '../services/meetingPolicy';
+import { assistantChangeAllowed, clampAssistant, POLICY_MESSAGES } from '../utils/meetingPolicy';
 import { liveMeetingOf } from '../services/meetingLive';
 import { askAssistant, asksOf, isSignedIn, setAssistant, settingsOf } from '../services/meetingAssistant';
 import { TranscriberBusy, TranscriberDown, transcribeChunk } from '../services/meetingTranscribe';
@@ -21,6 +23,11 @@ import { meetingSession } from './meetingController';
  *
  * Without ANTHROPIC_API_KEY the answer is read by rules and `ai` says
  * 'not-set-up' with the shared line in `aiMessage`.
+ *
+ * The workspace's meeting rules (utils/meetingPolicy.ts) are a ceiling: an
+ * assistant the policy turns off is off whatever the host set, "Host only"
+ * stays host only, and with AI writing off the answer is always read by rules
+ * (`ai: 'off'`), nothing is sent to the AI provider.
  */
 
 const caller = (req: Request): string => String(req.user?.userId ?? '');
@@ -31,11 +38,14 @@ async function gate(req: Request, res: Response) {
   const meeting = await liveMeetingOf(access.session);
   if (meeting.status !== 'live') { res.status(410).json({ success: false, code: 'ended', message: 'This meeting has ended' }); return null; }
   const signedIn = await isSignedIn(caller(req));
-  const settings = settingsOf(meeting);
-  return { ...access, meeting, signedIn, settings, canAsk: mayAsk(settings, access.role, signedIn) };
+  const { policy } = await policyFor(meeting);
+  const hostSet = settingsOf(meeting);
+  const settings = clampAssistant(policy, hostSet);
+  return { ...access, meeting, signedIn, policy, hostSet, settings, canAsk: mayAsk(settings, access.role, signedIn) };
 }
 
-function refuse(res: Response, g: { settings: { enabled: boolean }; signedIn: boolean }): void {
+function refuse(res: Response, g: { settings: { enabled: boolean }; signedIn: boolean; policy: { assistant: string } }): void {
+  if (g.policy.assistant === 'off') { res.status(403).json({ success: false, code: 'policy', message: 'An admin turned the assistant off for meetings in this workspace' }); return; }
   const message = !g.settings.enabled ? 'The host turned the assistant off for this meeting'
     : !g.signedIn ? 'Sign in to Cue to ask the assistant' : 'The host lets only the host ask the assistant';
   res.status(403).json({ success: false, code: !g.settings.enabled ? 'assistant-off' : 'not-allowed', message });
@@ -45,7 +55,10 @@ export const getAssistant = async (req: Request, res: Response): Promise<void> =
   try {
     const g = await gate(req, res);
     if (!g) return;
-    res.json({ success: true, settings: g.settings, canAsk: g.canAsk, signedIn: g.signedIn, aiAvailable: llmAvailable(), asks: await asksOf(g.meeting._id, caller(req)) });
+    res.json({
+      success: true, settings: g.settings, policy: g.policy.assistant, aiWriting: g.policy.aiWriting, canAsk: g.canAsk, signedIn: g.signedIn,
+      aiAvailable: llmAvailable() && g.policy.aiWriting, asks: await asksOf(g.meeting._id, caller(req)),
+    });
   } catch (error) {
     logger.error('GET meeting assistant failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not open the assistant' });
@@ -57,9 +70,11 @@ export const putAssistant = async (req: Request, res: Response): Promise<void> =
     const g = await gate(req, res);
     if (!g) return;
     if (g.role !== 'host' && g.role !== 'producer') { res.status(403).json({ success: false, message: 'Only the host can change the assistant' }); return; }
-    const next = readSettings(req.body, g.settings);
+    const next = readSettings(req.body, g.hostSet);
     if (!next) { res.status(400).json({ success: false, message: 'Send enabled (true or false) or who (host or everyone)' }); return; }
-    res.json({ success: true, settings: await setAssistant(g.meeting, next) });
+    const blocked = assistantChangeAllowed(g.policy, next);
+    if (blocked) { res.status(403).json({ success: false, code: 'policy', message: blocked }); return; }
+    res.json({ success: true, settings: clampAssistant(g.policy, await setAssistant(g.meeting, next)) });
   } catch (error) {
     logger.error('PUT meeting assistant failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not change the assistant' });
@@ -67,7 +82,9 @@ export const putAssistant = async (req: Request, res: Response): Promise<void> =
 };
 
 async function answer(req: Request, res: Response, question: string, via: 'text' | 'voice', g: NonNullable<Awaited<ReturnType<typeof gate>>>): Promise<void> {
-  const { ask, ai } = await askAssistant({ meeting: g.meeting, session: g.session, userId: caller(req), question, via, signedIn: g.signedIn });
+  const llm = llmUnder(g.policy, getLlm());
+  const { ask, ai } = await askAssistant({ meeting: g.meeting, session: g.session, userId: caller(req), question, via, signedIn: g.signedIn, llm });
+  if (!g.policy.aiWriting) { res.json({ success: true, ask, ai: 'off', aiMessage: POLICY_MESSAGES.aiOff }); return; }
   res.json({ success: true, ask, ai, ...(ai === 'not-set-up' ? { aiMessage: LLM_UNAVAILABLE_MESSAGE } : {}) });
 }
 

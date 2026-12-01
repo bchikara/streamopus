@@ -6,7 +6,10 @@
 
 export type AssistantWho = 'host' | 'everyone';
 export interface AssistantSettings { enabled: boolean; who: AssistantWho }
-export type AiState = 'answer' | 'not-set-up' | 'failed' | 'limit';
+/** 'off': the workspace's meeting rules keep meeting text away from AI (backend utils/meetingPolicy.ts). */
+export type AiState = 'answer' | 'not-set-up' | 'failed' | 'limit' | 'off';
+/** The workspace's ceiling over the host's settings. */
+export type AssistantPolicy = 'everyone' | 'host' | 'off';
 
 export interface AskItem { text: string; lineId?: string; startMs?: number; speaker?: string; owner?: string; due?: string }
 export interface PastMoment { meetingId: string; meeting: string; lineId: string; startMs: number; speaker: string; text: string }
@@ -17,7 +20,7 @@ export interface AskView {
   ai?: AiState;
 }
 
-export interface AssistantState { settings: AssistantSettings; canAsk: boolean; signedIn: boolean; aiAvailable: boolean; asks: AskView[] }
+export interface AssistantState { settings: AssistantSettings; canAsk: boolean; signedIn: boolean; aiAvailable: boolean; asks: AskView[]; policy?: AssistantPolicy; aiWriting?: boolean }
 
 export const QUESTION_MAX = 300;
 /** Longest spoken question; the clip stops by itself after this. */
@@ -38,14 +41,17 @@ export function aiNote(a: Pick<AskView, 'mode' | 'ai'>): string | null {
   if (a.mode === 'ai') return null;
   if (a.ai === 'failed') return 'AI did not answer this time. Read from the transcript instead.';
   if (a.ai === 'limit') return 'This month\'s AI writing is used up. Read from the transcript instead.';
+  if (a.ai === 'off') return 'AI writing is off for meetings in this workspace. Read from the transcript instead.';
   return 'Read from the transcript by keywords and rules.';
 }
 
 /** Why the box is closed, or null when the person may ask. */
-export function closedLine(s: Pick<AssistantState, 'settings' | 'canAsk' | 'signedIn'>): string | null {
+export function closedLine(s: Pick<AssistantState, 'settings' | 'canAsk' | 'signedIn' | 'policy'>): string | null {
   if (s.canAsk) return null;
+  if (s.policy === 'off') return 'An admin turned the assistant off for meetings in this workspace.';
   if (!s.settings.enabled) return 'The host turned the assistant off for this meeting.';
   if (!s.signedIn) return 'Sign in to Cue to ask the assistant.';
+  if (s.policy === 'host') return 'In this workspace only the host may ask the assistant.';
   return 'The host lets only the host ask the assistant in this meeting.';
 }
 

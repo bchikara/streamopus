@@ -9,6 +9,8 @@ import { getIOSafe } from './socketService';
 import { transcribeChunk } from './meetingTranscribe';
 import { rememberLater } from './meetingMemory';
 import { autopilotLater } from './connectors/autopilot';
+import { workspaceIdOfSession } from './meetingPolicy';
+import MeetingMemory from '../models/MeetingMemory';
 
 /**
  * A meeting's live transcript (sessions of kind 'meeting'). Each browser sends
@@ -32,7 +34,7 @@ const room = (sessionId: string) => `studio:${sessionId}`;
 const key = (meetingId: string, userId: string) => `${meetingId}:${userId}`;
 
 export function meetingState(m: IMeeting) {
-  return { id: String(m._id), status: m.status, startedAt: m.startedAt.getTime(), paused: m.paused, optedOut: m.optedOut };
+  return { id: String(m._id), status: m.status, startedAt: m.startedAt.getTime(), paused: m.paused, optedOut: m.optedOut, unremembered: m.unremembered ?? [] };
 }
 
 function emitState(m: IMeeting): void {
@@ -43,7 +45,9 @@ function emitState(m: IMeeting): void {
 export async function liveMeetingOf(session: ISession): Promise<IMeeting> {
   const found = await Meeting.findOne({ sessionId: session._id, status: 'live' });
   if (found) return found;
-  return Meeting.create({ sessionId: session._id, userId: session.userId, name: session.name, startedAt: new Date() });
+  // The workspace whose meeting policy governs it, fixed now (services/meetingPolicy.ts).
+  const wsId = await workspaceIdOfSession(session._id);
+  return Meeting.create({ sessionId: session._id, userId: session.userId, name: session.name, startedAt: new Date(), ...(wsId ? { workspaceId: wsId } : {}) });
 }
 
 async function saveLines(meeting: IMeeting, userId: string, name: string, words: MeetWord[]): Promise<void> {
@@ -116,6 +120,19 @@ export async function optOutOfMeeting(meeting: IMeeting, userId: string, optOut:
   meeting.optedOut = setOptOut(meeting.optedOut, userId, optOut);
   await meeting.save();
   if (optOut) forgetSpeaker(String(meeting._id), userId);
+  emitState(meeting);
+  return meeting;
+}
+
+/**
+ * "Don't remember what I say": the person's lines and facts about them stay
+ * out of everyone's meeting memory (services/meetingMemory.ts). Anything
+ * already kept about them from this meeting goes at once.
+ */
+export async function setUnremembered(meeting: IMeeting, userId: string, off: boolean): Promise<IMeeting> {
+  meeting.unremembered = setOptOut(meeting.unremembered ?? [], userId, off);
+  await meeting.save();
+  if (off) await MeetingMemory.deleteMany({ meetingId: meeting._id, kind: 'person', 'about.userId': userId });
   emitState(meeting);
   return meeting;
 }

@@ -6,6 +6,7 @@ import {
   WorkspaceError, acceptInvite, changeRole, createTeam, inviteMember, leaveWorkspace, memberContext, membersOf, previewInvite,
   removeMember, renameWorkspace, revokeInvite, seatState, setWorkspaceSettings, switchWorkspace, transferOwnership,
 } from '../services/workspaceMembers';
+import { policyPage, updatePolicy } from '../services/meetingPolicyAdmin';
 
 /**
  * Team workspaces over REST: the list for the header switcher, switching,
@@ -77,6 +78,16 @@ export const listMembers = handle('load the members', async (req, res) => {
 /** PATCH /api/workspaces/:id/settings {requireApproval}: team rules, owners and admins. */
 export const patchSettings = handle('change the team rules', async (req, res) => {
   res.json({ success: true, settings: await setWorkspaceSettings(req.params.id, me(req), req.body) });
+});
+
+/** GET /api/workspaces/:id/meeting-policy: the meeting rules in force (any member); the change history (owners and admins). */
+export const getMeetingPolicy = handle('load the meeting rules', async (req, res) => {
+  res.json({ success: true, ...(await policyPage(req.params.id, me(req))) });
+});
+
+/** PUT /api/workspaces/:id/meeting-policy {any rules}: owners and admins. A shorter retention starts the purge (`purging`). */
+export const putMeetingPolicy = handle('change the meeting rules', async (req, res) => {
+  res.json({ success: true, ...(await updatePolicy(req.params.id, me(req), req.body)) });
 });
 
 /** POST /api/workspaces/:id/invites {email, role} */

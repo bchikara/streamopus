@@ -4,6 +4,7 @@ import Session from '../models/Session';
 import { Project } from '../models/Project';
 import { roleForDoc } from './workspaceAccess';
 import type { OwnedDoc } from '../utils/workspaceRoles';
+import { isGuestAccount } from './meetingPolicy';
 
 /**
  * Who may read a saved meeting transcript (security review L15). Being on the
@@ -17,6 +18,9 @@ import type { OwnedDoc } from '../utils/workspaceRoles';
  * - teammates who opened the host's share link (`sharedWith`);
  * - owners and admins of the workspace the meeting's show (or the host's
  *   personal space) belongs to.
+ *
+ * Never a join-link guest identity (tracker mtg-admin-privacy): a guest's
+ * words are in the transcript, but the guest gets no page for it.
  */
 
 export interface MeetingFacts {
@@ -56,10 +60,13 @@ async function homeOf(sessionId: unknown): Promise<OwnedDoc | null> {
   return { userId: s.userId };
 }
 
-/** Null when the person may not read it; otherwise whether they are its owner. */
-export async function meetingReader(m: MeetingFacts, userId: string | undefined): Promise<{ owner: boolean } | null> {
+/** Null when the person may not read it; otherwise whether they are its owner. `isGuest` is replaced only by checks that run without a database. */
+export async function meetingReader(
+  m: MeetingFacts, userId: string | undefined, isGuest: (id: string) => Promise<boolean> = isGuestAccount,
+): Promise<{ owner: boolean } | null> {
   if (!userId || !mongoose.Types.ObjectId.isValid(userId)) return null;
   if (String(m.userId) === userId) return { owner: true };
+  if (await isGuest(userId)) return null;
   if (inMeetingRecord(m, userId) || (m.sharedWith ?? []).includes(userId)) return { owner: false };
   const stays = await Participant.find({ sessionId: m.sessionId, userId }).select('joinedAt leftAt').lean<Stay[]>();
   if (overlaps(m, stays)) return { owner: false };

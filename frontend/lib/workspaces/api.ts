@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import { getData } from '@/lib/net/loadError';
+import type { MeetingPolicy, PolicyChange, PolicyPage } from '@/lib/meeting/policy';
 
 /**
  * Team workspaces (backend controllers/workspaceController.ts). The server
@@ -65,6 +66,15 @@ export const changeRole = (id: string, userId: string, role: WorkspaceRole) => s
 export const removeMember = (id: string, userId: string) => send<unknown>('delete', `${at(id)}/members/${encodeURIComponent(userId)}`);
 export const leaveWorkspace = (id: string) => send<unknown>('post', `${at(id)}/leave`);
 export const setTeamRules = (id: string, rules: { requireApproval: boolean }) => send<{ settings: { requireApproval: boolean } }>('patch', `${at(id)}/settings`, rules);
+/** Meeting rules (backend services/meetingPolicyAdmin.ts): any member reads, owners and admins change; `purging` when a shorter retention started deleting. */
+export const loadMeetingPolicy = (id: string): Promise<PolicyPage> =>
+  getData(`${at(id)}/meeting-policy`, (b) => (b.policy && b.defaults ? (b as unknown as PolicyPage) : undefined));
+export async function saveMeetingPolicy(id: string, patch: Partial<MeetingPolicy>): Promise<Sent<{ policy: MeetingPolicy; changes: PolicyChange[]; purging: boolean }>> {
+  const r = await api.put<unknown>(`${at(id)}/meeting-policy`, patch);
+  const body = r as unknown as Record<string, unknown>;
+  if (r.success === false) return { ok: false, status: r.status ?? 0, message: r.message || 'That did not save. Try again.', ...(typeof body.code === 'string' ? { code: body.code } : {}) };
+  return { ok: true, body: body as unknown as { policy: MeetingPolicy; changes: PolicyChange[]; purging: boolean } };
+}
 export const transferOwnership = (id: string, userId: string) => send<unknown>('post', `${at(id)}/transfer`, { userId });
 export const acceptInvite = (token: string) => send<{ workspace: { workspaceId: string; name: string } }>('post', `/api/workspaces/invites/${encodeURIComponent(token)}/accept`);
 

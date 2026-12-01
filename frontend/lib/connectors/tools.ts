@@ -29,7 +29,7 @@ export interface Proposal {
   result?: { url: string; label: string }; error?: string; editable: boolean;
 }
 
-export interface Need { tool: ConnectorTool; kind: ActionKind; state: 'connect' | 'reconnect' | 'not-set-up'; line: string }
+export interface Need { tool: ConnectorTool; kind: ActionKind; state: 'connect' | 'reconnect' | 'not-set-up' | 'blocked'; line: string }
 
 export type ToolPhase = 'connected' | 'reconnect' | 'connect' | 'not-set-up' | 'not-built';
 
@@ -65,7 +65,7 @@ export function taskMenu(tools: ReadonlyArray<ToolView>): MenuEntry[] {
   });
 }
 
-export const NEED_BUTTON: Record<Need['state'], string | null> = { connect: 'Connect', reconnect: 'Reconnect', 'not-set-up': null };
+export const NEED_BUTTON: Record<Need['state'], string | null> = { connect: 'Connect', reconnect: 'Reconnect', 'not-set-up': null, blocked: null };
 
 /** Open proposals first (in the order the server gave), then what already ran. */
 export function splitProposals(ps: ReadonlyArray<Proposal>): { open: Proposal[]; finished: Proposal[] } {

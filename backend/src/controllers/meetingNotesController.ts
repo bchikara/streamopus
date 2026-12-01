@@ -10,6 +10,8 @@ import { logger } from '../utils/logger';
 import { readable } from './meetingController';
 import { syncReminders } from '../services/meetingReminders';
 import { forgetMeetingFor, rememberLater } from '../services/meetingMemory';
+import { policyFor } from '../services/meetingPolicy';
+import { POLICY_MESSAGES } from '../utils/meetingPolicy';
 
 /**
  * A meeting's notes (summary, decisions, action items) and its share link.
@@ -43,7 +45,8 @@ export const getNotes = async (req: Request, res: Response): Promise<void> => {
   try {
     const found = await readable(req, res);
     if (!found) return;
-    res.json({ success: true, ...notesOf(found.m), canEdit: found.owner, aiAvailable: getLlm().available });
+    const { policy } = await policyFor(found.m);
+    res.json({ success: true, ...notesOf(found.m), canEdit: found.owner, aiAvailable: getLlm().available && policy.aiWriting, aiOff: !policy.aiWriting });
   } catch (error) { fail(res, 'Load the notes', error); }
 };
 
@@ -78,10 +81,12 @@ export const postWrite = async (req: Request, res: Response): Promise<void> => {
   try {
     const how = (req.body as { with?: unknown } | undefined)?.with;
     if (how !== 'auto' && how !== 'ai') { res.status(400).json({ success: false, message: "with must be 'auto' or 'ai'" }); return; }
-    const llm = getLlm();
-    if (how === 'ai' && !llm.available) { res.status(503).json({ success: false, code: 'ai-unavailable', message: LLM_UNAVAILABLE_MESSAGE }); return; }
     const m = await hostOnly(req, res);
     if (!m) return;
+    // The workspace may keep meeting text away from the AI provider (utils/meetingPolicy.ts).
+    if (how === 'ai' && !(await policyFor(m)).policy.aiWriting) { res.status(403).json({ success: false, code: 'policy', message: POLICY_MESSAGES.aiOff }); return; }
+    const llm = getLlm();
+    if (how === 'ai' && !llm.available) { res.status(503).json({ success: false, code: 'ai-unavailable', message: LLM_UNAVAILABLE_MESSAGE }); return; }
     const written = how === 'ai'
       ? await writeNotesAi(llm, caller(req), { lines: m.lines, people: m.people, startedAt: m.startedAt })
       : writeNotes(m.lines, m.people, m.startedAt);
@@ -105,7 +110,10 @@ export const getShare = async (req: Request, res: Response): Promise<void> => {
   try {
     const m = await hostOnly(req, res);
     if (!m) return;
-    res.json({ success: true, share: await shareViewOf(m) });
+    const allowed = (await policyFor(m)).policy.shareByLink;
+    const share = await shareViewOf(m);
+    // Off by policy: the link opens nothing, so it is not offered; people already added keep reading.
+    res.json({ success: true, share: allowed ? share : { ...share, link: null }, allowed, ...(allowed ? {} : { message: POLICY_MESSAGES.shareOff }) });
   } catch (error) { fail(res, 'Load sharing', error); }
 };
 
@@ -113,6 +121,7 @@ export const postShare = async (req: Request, res: Response): Promise<void> => {
   try {
     const m = await hostOnly(req, res);
     if (!m) return;
+    if (!(await policyFor(m)).policy.shareByLink) { res.status(403).json({ success: false, code: 'policy', message: POLICY_MESSAGES.shareOff }); return; }
     m.shareToken = await ensureShareToken(m);
     res.json({ success: true, share: await shareViewOf(m) });
   } catch (error) { fail(res, 'Make the link', error); }
@@ -146,8 +155,9 @@ export const postOpenShared = async (req: Request, res: Response): Promise<void>
     const id = String(req.params.id);
     const token = (req.body as { token?: unknown } | undefined)?.token;
     const m = typeof token === 'string' && token.length <= 64 && mongoose.Types.ObjectId.isValid(id)
-      ? await Meeting.findById(id).select('userId shareToken sharedWith') : null;
-    if (!m || typeof token !== 'string' || !tokenMatches(m.shareToken, token)) {
+      ? await Meeting.findById(id).select('userId shareToken sharedWith workspaceId sessionId') : null;
+    // A link the workspace no longer allows opens nothing, like an old link.
+    if (!m || typeof token !== 'string' || !tokenMatches(m.shareToken, token) || !(await policyFor(m)).policy.shareByLink) {
       res.status(404).json({ success: false, message: 'This link no longer opens the meeting. Ask the host for a new one.' });
       return;
     }

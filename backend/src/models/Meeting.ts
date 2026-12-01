@@ -64,6 +64,8 @@ export interface IMeetingReminder {
 
 export interface IMeeting extends Document {
   sessionId: mongoose.Types.ObjectId;
+  /** The workspace whose meeting policy governs it (utils/meetingPolicy.ts), fixed when it starts; unset on meetings from before policies until the retention sweep fills it. */
+  workspaceId?: mongoose.Types.ObjectId;
   /** The session's host: the owner of the transcript. */
   userId: mongoose.Types.ObjectId;
   name: string;
@@ -94,6 +96,8 @@ export interface IMeeting extends Document {
   memoryOff: string[];
   /** People other than the host who chose to keep this meeting in their own memory. */
   memoryOn: string[];
+  /** People who asked that what they say is not kept in anyone's meeting memory (services/meetingMemory.ts drops their lines and facts about them). */
+  unremembered: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -104,6 +108,7 @@ export const MAX_MEETING_LINES = 20000;
 const MeetingSchema = new Schema<IMeeting>(
   {
     sessionId: { type: Schema.Types.ObjectId, ref: 'Session', required: true, index: true },
+    workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace' },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     name: { type: String, required: true, trim: true, maxlength: 200 },
     status: { type: String, enum: ['live', 'ended'], default: 'live' },
@@ -143,6 +148,7 @@ const MeetingSchema = new Schema<IMeeting>(
     reminders: { type: [{ _id: false, actionId: String, ownerUserId: String, due: String, at: Date, sentAt: Date }], default: [] },
     memoryOff: { type: [String], default: [] },
     memoryOn: { type: [String], default: [] },
+    unremembered: { type: [String], default: [] },
   },
   { timestamps: true },
 );
@@ -150,6 +156,8 @@ const MeetingSchema = new Schema<IMeeting>(
 MeetingSchema.index({ userId: 1, startedAt: -1 });
 MeetingSchema.index({ sessionId: 1, status: 1 });
 MeetingSchema.index({ sharedWith: 1 });
+// The retention purge: a workspace's ended meetings by end time.
+MeetingSchema.index({ workspaceId: 1, endedAt: 1 });
 MeetingSchema.index({ shareToken: 1 }, { sparse: true });
 
 export default mongoose.model<IMeeting>('Meeting', MeetingSchema);

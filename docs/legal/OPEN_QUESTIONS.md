@@ -64,6 +64,19 @@ Owner decisions already made (please confirm or push back): the host consents by
 
 **Questions:** Is "the host's use of the recording" specific enough under GDPR (informed, specific) and US two-party consent laws, given the backup copy, AI processing and publishing? Should the line link to Cue's privacy policy as well as the host's terms? Is pressing Join an unambiguous act, or should there be a checkbox? Is the host's own consent (implied by pressing Record) sufficient?
 
+## 12. Workspace meeting rules: who answers for consent, and what the defaults should be
+
+**Today (branch `mtg-admin-privacy`):** a workspace's owners and admins set meeting rules (Settings > Meetings): transcription for every meeting, only meetings hosted by owners and admins, or off; people outside the workspace transcribed or not; the assistant for anyone, host only or off; meeting memory; AI writing (sending meeting text to the AI provider); Linear, Slack and autopilot; share by link; and retention (until deleted, 30, 90, 180, 365 or 730 days, a shorter period deleting older meetings at once). The server enforces each one. Defaults keep what Cue did before (everything on, kept until deleted). Everyone is told what is on when they arrive; per person: "Don't transcribe me" and "Don't remember what I say". Each change is audited for 400 days. The card says "Meeting content is not used to train AI models".
+
+**Questions:**
+- **All-party consent jurisdictions** (California, Florida, Illinois, Maryland, Massachusetts, Montana, New Hampshire, Pennsylvania, Washington and others; Germany StGB 201; Canada): with notice plus per-person opt-out and no recorded agreement (item 2), should a workspace be able to require an explicit "I agree" before anyone is transcribed, or should Cue require it everywhere? Should "people outside this workspace: not transcribed" be the default for business plans?
+- Who is responsible for consent when the workspace allows transcription: the workspace (as controller, Cue as processor), the host who started the meeting, or both? Should the Terms say so for workspace owners and admins?
+- Is "Meeting content is not used to train AI models" a statement Cue can make given the AI provider's terms (Anthropic's commercial terms; the owner should confirm the account's data-use settings and DPA)? Should it name the provider?
+- Defaults: Claude Meetings ships on by default for Team and off until an admin enables it for Enterprise. Should Cue's business plans start with transcription, the assistant or AI writing off? Should there be a default retention (for example 365 days) instead of "until deleted"?
+- Turning memory off keeps what people already kept until they forget it (changes apply from then on). Is that acceptable, or should an admin be able to delete everyone's memory from the workspace's meetings?
+- Notes written from the transcript still include what a person said after they chose "Don't remember what I say" (only their facts and their lines in memory are left out). Is that enough, or should notes leave them out too?
+- Admins of a workspace can read every meeting held in it (services/meetingReaders.ts). Should the arrival card say so?
+
 ## 11. Smaller points
 
 - Support chats (diagnostics, reply address) are kept 180 days and deleted with the account (M2 fixed 2026-11-27). Is 180 days reasonable?

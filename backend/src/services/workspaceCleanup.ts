@@ -7,6 +7,7 @@ import { QuoteCard } from '../models/QuoteCard';
 import type { WorkspaceRole } from '../utils/workspaceRoles';
 import { logger } from '../utils/logger';
 import { purgeActivityOf } from './activity';
+import { MeetingPolicyAudit } from '../models/MeetingPolicyAudit';
 
 /**
  * Before an account is deleted (services/accountDeletion.ts): what it made in
@@ -67,6 +68,7 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
   const gone = await Workspace.find({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }).distinct('_id') as Id[];
   await Promise.all([
     purgeActivityOf(gone),
+    MeetingPolicyAudit.deleteMany({ workspaceId: { $in: gone } }),
     Workspace.updateMany({ 'members.userId': uid }, { $pull: { members: { userId: uid } } }),
     Workspace.deleteMany({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }),
     WorkspaceInvite.deleteMany({ $or: [{ invitedBy: uid }, { workspaceId: { $in: alone } }] }),

@@ -89,7 +89,9 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
   const myId = resolveUserId(s.user) || '';
   const meeting = useMeeting(sessionId, s.socket);
   const optedOut = meeting.optedOut.includes(myId);
-  const active = shouldTranscribe({ joined: meeting.loaded, ended: meeting.endedId !== null, paused: meeting.paused, optedOut, micOn: s.isMicOn, hasMic: Boolean(s.localMicStream ?? s.localStream) });
+  // The workspace's meeting rules may not transcribe this person or this meeting at all: the mic is then never sent.
+  const allowed = meeting.policy ? meeting.policy.you.transcribed : true;
+  const active = shouldTranscribe({ joined: meeting.loaded && meeting.policy !== null, ended: meeting.endedId !== null, paused: meeting.paused, optedOut: optedOut || !allowed, micOn: s.isMicOn, hasMic: Boolean(s.localMicStream ?? s.localStream) });
   const trouble = useMeetingCapture(sessionId, s.localMicStream ?? s.localStream, active);
   const [panel, setPanel] = useState<MeetingPanel | null>('transcript');
   const unread = useChatUnread(s.socket, panel === 'chat', myId);
@@ -104,6 +106,8 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
     ...Array.from(s.participants.values()).map((p) => ({ userId: p.userId, name: p.userName, optedOut: meeting.optedOut.includes(p.userId) })),
   ], [myId, s.user, s.participants, optedOut, meeting.optedOut]);
   const toggleOptOut = (v: boolean) => { void meeting.setOptOut(v).then((ok) => { if (!ok) s.showToast('error', 'Could not save that. Try again.'); }); };
+  const unremembered = meeting.unremembered.includes(myId);
+  const toggleRemember = (remember: boolean) => { void meeting.setRemembered(remember).then((ok) => { if (!ok) s.showToast('error', 'Could not save that. Try again.'); }); };
   const close = () => setPanel(null);
 
   return (
@@ -111,12 +115,12 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
       <RoomAudio />
       <header className="relative z-20 flex flex-wrap items-center gap-3 px-3 pb-2 pt-3 sm:px-5">
         <h1 className="min-w-0 truncate font-tape-display text-[20px] font-medium">{title || 'Meeting'}</h1>
-        <TranscribingChip paused={meeting.paused} optedOut={optedOut} />
-        {runs && <PauseTranscript paused={meeting.paused} onToggle={() => void meeting.setPaused(!meeting.paused)} />}
+        <TranscribingChip paused={meeting.paused} optedOut={optedOut} policy={meeting.policy} assistantOn={assistant.loaded && assistant.settings.enabled} />
+        {runs && (meeting.policy?.transcribe ?? true) && <PauseTranscript paused={meeting.paused} onToggle={() => void meeting.setPaused(!meeting.paused)} />}
       </header>
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <section aria-label="People" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
-          <JoinNotice meetingId={meeting.id} optedOut={optedOut} onOptOut={toggleOptOut} />
+          <JoinNotice meetingId={meeting.id} optedOut={optedOut} onOptOut={toggleOptOut} policy={meeting.policy} unremembered={unremembered} onRemember={toggleRemember} />
           <ParticipantGrid
             participants={s.participants} localStream={s.localStream} localScreenStream={s.localScreenStream} user={{ name: resolveUserName(s.user, 'You') }}
             isHost={role === 'host'} isScreenSharing={s.contextIsScreenSharing} isCameraOn={s.isCameraOn} isMicOn={s.isMicOn} hasRaisedHand={s.hasRaisedHand}
@@ -137,7 +141,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
         camera={{ on: s.isCameraOn, toggle: s.toggleCamera }}
         share={{ on: s.contextIsScreenSharing, start: () => void share.startScreenShare(), stop: share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
-        speakers={speakers} transcribed={{ on: !optedOut, toggle: () => toggleOptOut(!optedOut) }}
+        speakers={speakers} transcribed={{ on: !optedOut && allowed, toggle: () => { if (allowed) toggleOptOut(!optedOut); } }}
         connection={{ quality: s.connectionQuality, state: s.connectionState, rtt: s.connectionMetrics?.rtt, loss: s.connectionMetrics?.packetLoss }}
         panel={panel} onPanel={(p) => setPanel((cur) => (cur === p ? null : p))} peopleCount={s.participants.size + 1} unread={unread}
         onLeave={s.leaveSession} onEnd={end}

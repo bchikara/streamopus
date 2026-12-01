@@ -1,11 +1,14 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
-import MeetingAsk from '../models/MeetingAsk';
-import { AgentAction, AgentActionLog } from '../models/AgentAction';
-import MeetingMemory from '../models/MeetingMemory';
+import type { IMeeting } from '../models/Meeting';
+import type { ISession } from '../models/Session';
 import { findSessionRole } from '../services/sessionAccess';
-import { addChunk, liveMeetingOf, meetingState, optOutOfMeeting, pauseMeeting } from '../services/meetingLive';
+import { addChunk, liveMeetingOf, meetingState, optOutOfMeeting, pauseMeeting, setUnremembered } from '../services/meetingLive';
+import { hostIsAdmin, insideWorkspace, isGuestAccount, policyFor, speakerVerdict } from '../services/meetingPolicy';
+import { deleteMeetingData } from '../services/meetingPolicyAdmin';
+import { settingsOf } from '../services/meetingAssistant';
+import { clampAssistant, noticeLines, POLICY_MESSAGES } from '../utils/meetingPolicy';
 import { TranscriberBusy, TranscriberDown } from '../services/meetingTranscribe';
 import { llmAvailable } from '../services/llm';
 import { chunkWindow } from '../utils/meetingRules';
@@ -30,12 +33,35 @@ export async function meetingSession(req: Request, res: Response) {
   return access;
 }
 
+/**
+ * What the workspace's meeting rules mean in this room for the caller
+ * (utils/meetingPolicy.ts): whether the meeting and they are transcribed,
+ * the assistant as it stands, memory, AI writing, retention, and the notice
+ * lines everyone is shown.
+ */
+async function livePolicy(m: IMeeting, session: ISession, userId: string) {
+  const ctx = await policyFor(m);
+  const host = String(session.userId);
+  const verdict = speakerVerdict(ctx, host, userId);
+  const assistantOn = clampAssistant(ctx.policy, settingsOf(m)).enabled;
+  const accountGuest = await isGuestAccount(userId);
+  const p = ctx.policy;
+  return {
+    transcribe: p.transcribe === 'everyone' || (p.transcribe === 'admins' && hostIsAdmin(ctx, host)),
+    guestsSkipped: p.guests === 'skip',
+    you: { transcribed: verdict === 'ok', reason: verdict === 'ok' ? null : POLICY_MESSAGES[verdict], outside: !insideWorkspace(ctx, host, userId), guest: accountGuest },
+    assistant: p.assistant, assistantOn, memory: p.memory, aiWriting: p.aiWriting, retentionDays: p.retentionDays,
+    notice: noticeLines(p, { transcribed: verdict === 'ok', assistantOn, guest: accountGuest }),
+  };
+}
+
 export const getLiveMeeting = async (req: Request, res: Response): Promise<void> => {
   try {
     const access = await meetingSession(req, res);
     if (!access) return;
     const m = await liveMeetingOf(access.session);
-    res.json({ success: true, role: access.role, serverNow: Date.now(), meeting: { ...meetingState(m), lines: m.lines } });
+    const policy = await livePolicy(m, access.session, String(caller(req)));
+    res.json({ success: true, role: access.role, serverNow: Date.now(), meeting: { ...meetingState(m), lines: m.lines }, policy });
   } catch (error) {
     logger.error('GET live meeting failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not open the meeting transcript' });
@@ -71,6 +97,21 @@ export const postOptOut = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
+/** "Don't remember what I say" ({remember: false}), or remember again. Anyone in the meeting, for themselves only. */
+export const postRememberMe = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const remember = (req.body as { remember?: unknown })?.remember;
+    if (typeof remember !== 'boolean') { res.status(400).json({ success: false, message: 'remember must be true or false' }); return; }
+    const access = await meetingSession(req, res);
+    if (!access) return;
+    const m = await setUnremembered(await liveMeetingOf(access.session), String(caller(req)), !remember);
+    res.json({ success: true, meeting: meetingState(m) });
+  } catch (error) {
+    logger.error('Meeting remember-me failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not save your choice' });
+  }
+};
+
 const VERDICT_STATUS = { ended: 410, paused: 409, 'opted-out': 409 } as const;
 
 /** One window of the caller's own mic (raw audio body). Answers 202 once transcribed and added. */
@@ -81,6 +122,9 @@ export const postChunk = async (req: Request, res: Response): Promise<void> => {
     const access = await meetingSession(req, res);
     if (!access) return;
     const meeting = await liveMeetingOf(access.session);
+    // The workspace's meeting rules first, before any audio is read (utils/meetingPolicy.ts).
+    const allowed = speakerVerdict(await policyFor(meeting), String(access.session.userId), String(caller(req)));
+    if (allowed !== 'ok') { res.status(403).json({ success: false, code: allowed, message: POLICY_MESSAGES[allowed] }); return; }
     const q = req.query as Record<string, string | undefined>;
     const win = chunkWindow({ start: Number(q.start), dur: Number(q.dur), sent: Number(q.sent) }, Date.now(), meeting.startedAt.getTime());
     if (!win) { res.status(400).json({ success: false, message: 'Bad chunk timing' }); return; }
@@ -132,8 +176,9 @@ export const getMeeting = async (req: Request, res: Response): Promise<void> => 
     const found = await readable(req, res);
     if (!found) return;
     const { m, owner } = found;
+    const { policy } = await policyFor(m);
     res.json({
-      success: true, owner, aiAvailable: llmAvailable(),
+      success: true, owner, aiAvailable: llmAvailable() && policy.aiWriting, aiOff: !policy.aiWriting, shareByLink: policy.shareByLink, memoryAllowed: policy.memory,
       meeting: { id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, language: m.language, pauses: m.pauses, people: m.people, lines: m.lines },
     });
   } catch (error) {
@@ -147,12 +192,8 @@ export const deleteMeeting = async (req: Request, res: Response): Promise<void> 
     const found = await readable(req, res);
     if (!found) return;
     if (!found.owner) { res.status(403).json({ success: false, message: 'Only the host can delete this transcript' }); return; }
-    // Everyone's memory of it goes too (models/MeetingMemory.ts).
-    // Agent actions and their log lines go too (models/AgentAction.ts); what was made in Linear or Slack stays there.
-    await Promise.all([
-      Meeting.deleteOne({ _id: found.m._id }), MeetingAsk.deleteMany({ meetingId: found.m._id }), MeetingMemory.deleteMany({ meetingId: found.m._id }),
-      AgentAction.deleteMany({ meetingId: found.m._id }), AgentActionLog.deleteMany({ meetingId: found.m._id }),
-    ]);
+    // Everyone's memory of it, the questions, agent actions and their log lines go too; what was made in Linear or Slack stays there.
+    await deleteMeetingData([found.m._id as mongoose.Types.ObjectId]);
     res.json({ success: true });
   } catch (error) {
     logger.error('Delete meeting failed', { error: (error as Error).message });

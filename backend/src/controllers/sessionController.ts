@@ -5,6 +5,8 @@ import Session, { ISession } from '../models/Session';
 import User from '../models/User';
 import UserSessionScript from '../models/UserSessionScript';
 import { logger } from '../utils/logger';
+import { isGuestAccount, policyFor } from '../services/meetingPolicy';
+import { noticeLines } from '../utils/meetingPolicy';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { roleInSession } from '../services/sessionAccess';
 import { purgeSessionData } from '../services/sessionPurge';
@@ -103,7 +105,8 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       return;
     }
     const session = await Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] }).select(
-      'name date startTime endTime timezone status projectId audioOnly producerToken userId crew'
+      // `kind` must be selected: unselected, it reads undefined and a meeting's join page said nothing about the transcript.
+      'name date startTime endTime timezone status projectId audioOnly producerToken userId crew kind'
     );
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
@@ -125,6 +128,8 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
         kind: session.kind === 'meeting' ? 'meeting' : 'show',
         // The producer link: the page tells them they run the show off camera.
         asProducer: isProducerLink(session.producerToken, token),
+        // A meeting: what its workspace's rules mean for someone joining by link (utils/meetingPolicy.ts).
+        ...(session.kind === 'meeting' ? await joinNotice(session._id, req.user?.userId) : {}),
       },
       viewer: await linkViewer(session, req.user?.userId),
     });
@@ -133,6 +138,14 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
     res.status(500).json({ success: false, message: 'Failed to resolve join link' });
   }
 };
+
+/** The lines a meeting's join page lists, before anyone is in the room; the room's own card is exact for each person. */
+async function joinNotice(sessionId: unknown, userId: string | undefined): Promise<{ meetingTranscribed: boolean; meetingNotice: string[] }> {
+  const { policy: p } = await policyFor({ sessionId });
+  const guest = !userId || (await isGuestAccount(userId));
+  const transcribed = p.transcribe !== 'off' && !(guest && p.guests === 'skip');
+  return { meetingTranscribed: transcribed, meetingNotice: noticeLines(p, { transcribed, assistantOn: p.assistant !== 'off', guest }) };
+}
 
 export const getSessions = async (req: Request, res: Response): Promise<void> => {
   try {

@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FileText, Pause, Play } from 'lucide-react';
+import { FileText, Pause, Play, Sparkles } from 'lucide-react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, DIALOG, FOCUS } from '@/components/tape/ui';
+import { chipText, selfLine, type LivePolicy } from '@/lib/meeting/policy';
 
 /**
  * What a meeting tells everyone about its transcript. Google Meet and Zoom
@@ -10,17 +11,27 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, DIALOG, FOCUS } from '@/components/tape/
  * never a blocking modal, with your own choice right on it) and a lasting
  * indicator at the top for as long as the transcript runs. Paused shows to
  * everyone, so nobody wonders whether the side talk is being written down.
+ *
+ * The workspace's meeting rules (tracker mtg-admin-privacy) are told the way
+ * Otter and Fathom announce themselves in a call: the card lists what is on
+ * (assistant, memory, AI, how long it is kept, no page for guests) in plain
+ * lines, each person's own choices sit right on it ("Don't transcribe me",
+ * "Don't remember what I say"), and the chip carries an "Assistant on" pill
+ * for as long as anyone may ask it.
  */
 
 export const NOTICE_TEXT = 'Transcribing this meeting — no audio or video is saved';
 
-/** The lasting chip in the top bar. */
-export function TranscribingChip({ paused, optedOut }: { paused: boolean; optedOut: boolean }) {
+/** The lasting chip in the top bar, with the assistant's pill while anyone may ask it. */
+export function TranscribingChip({ paused, optedOut, policy, assistantOn }: { paused: boolean; optedOut: boolean; policy: LivePolicy | null; assistantOn: boolean }) {
+  const off = paused || (policy !== null && !policy.transcribe);
+  const self = selfLine({ optedOut, live: policy });
   return (
-    <span role="status" data-testid="meeting-chip" className={`inline-flex min-w-0 items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium ${paused ? 'bg-white text-[#4A4E55]' : 'bg-[#C7F000] text-black'}`}>
-      {paused ? <Pause size={13} aria-hidden /> : <span className="h-2 w-2 shrink-0 rounded-full bg-black" aria-hidden />}
-      <span className="truncate">{paused ? 'Transcription paused by the host — no audio or video is saved' : NOTICE_TEXT}</span>
-      {optedOut && <span className="hidden shrink-0 rounded-full bg-black px-2 py-0.5 text-[11px] text-white sm:inline">You are not transcribed</span>}
+    <span role="status" data-testid="meeting-chip" className={`inline-flex min-w-0 items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium ${off ? 'bg-white text-[#4A4E55]' : 'bg-[#C7F000] text-black'}`}>
+      {off ? <Pause size={13} aria-hidden /> : <span className="h-2 w-2 shrink-0 rounded-full bg-black" aria-hidden />}
+      <span className="truncate">{chipText({ paused, live: policy })}</span>
+      {self && <span className="hidden shrink-0 rounded-full bg-black px-2 py-0.5 text-[11px] text-white sm:inline">{self}</span>}
+      {assistantOn && <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-black bg-white px-2 py-0.5 text-[11px] text-black" data-testid="meeting-chip-assistant"><Sparkles size={11} aria-hidden />Assistant on</span>}
     </span>
   );
 }
@@ -37,8 +48,13 @@ export function PauseTranscript({ paused, onToggle }: { paused: boolean; onToggl
 
 const seenKey = (id: string) => `cue:meeting-notice:${id}`;
 
-/** Shown once per meeting per tab, until "Got it". The opt-out is right here, not hidden in a menu. */
-export function JoinNotice({ meetingId, optedOut, onOptOut }: { meetingId: string; optedOut: boolean; onOptOut: (v: boolean) => void }) {
+interface NoticeProps {
+  meetingId: string; optedOut: boolean; onOptOut: (v: boolean) => void;
+  policy: LivePolicy | null; unremembered: boolean; onRemember: (remember: boolean) => void;
+}
+
+/** Shown once per meeting per tab, until "Got it". The opt-outs are right here, not hidden in a menu. */
+export function JoinNotice({ meetingId, optedOut, onOptOut, policy, unremembered, onRemember }: NoticeProps) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!meetingId) return;
@@ -52,16 +68,28 @@ export function JoinNotice({ meetingId, optedOut, onOptOut }: { meetingId: strin
       <div className="flex items-start gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000]"><FileText size={17} aria-hidden /></span>
         <div className="min-w-0">
-          <p id="meeting-notice-title" className="text-[16px] font-semibold">{NOTICE_TEXT}</p>
+          <p id="meeting-notice-title" className="text-[16px] font-semibold">{chipText({ paused: false, live: policy })}</p>
           <p className="mt-1 text-[14px] text-[#4A4E55]">
             What people say is written down with their name and kept as text for the host after the meeting. Your microphone sound is used only to write the text and is then deleted.
           </p>
+          {policy && policy.notice.length > 0 && (
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[14px] text-[#4A4E55]" data-testid="meeting-notice-policy">
+              {policy.notice.map((l) => <li key={l}>{l}</li>)}
+            </ul>
+          )}
         </div>
       </div>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={() => { onOptOut(!optedOut); close(); }} className={BTN_SECONDARY}>
-          {optedOut ? 'Transcribe me again' : 'Don’t transcribe me'}
-        </button>
+        {policy?.memory && (
+          <button type="button" onClick={() => { onRemember(unremembered); }} className={BTN_SECONDARY} aria-pressed={unremembered} data-testid="meeting-notice-remember">
+            {unremembered ? 'Remember what I say again' : 'Don’t remember what I say'}
+          </button>
+        )}
+        {(!policy || policy.you.transcribed) && (
+          <button type="button" onClick={() => { onOptOut(!optedOut); close(); }} className={BTN_SECONDARY}>
+            {optedOut ? 'Transcribe me again' : 'Don’t transcribe me'}
+          </button>
+        )}
         <button type="button" onClick={close} className={`${BTN_PRIMARY_SM} ${FOCUS}`}>Got it</button>
       </div>
     </div>

@@ -14,11 +14,13 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU } from '../../ui';
  * below removes someone already in.
  */
 
-interface ShareState { link: string | null; people: Array<{ userId: string; name: string }> }
+interface ShareState { link: string | null; people: Array<{ userId: string; name: string }>; allowed: boolean; lockedLine: string }
 
+/** `allowed` false: the workspace's meeting rules turned sharing by link off (Zoom-style locked setting: say who decided, offer nothing). */
 function pickShare(r: unknown): ShareState | null {
-  const s = (r as { share?: ShareState }).share;
-  return s && Array.isArray(s.people) ? s : null;
+  const b = r as { share?: Omit<ShareState, 'allowed' | 'lockedLine'>; allowed?: boolean; message?: string };
+  const s = b.share;
+  return s && Array.isArray(s.people) ? { ...s, allowed: b.allowed !== false, lockedLine: b.message ?? '' } : null;
 }
 
 function useShare(meetingId: string, open: boolean) {
@@ -70,7 +72,9 @@ function Panel({ meetingId }: { meetingId: string }) {
   return (
     <div className="space-y-3 p-2">
       <p className="text-[14px] text-[#4A4E55]">Teammates with a Cue account who open the link can read the notes and transcript and tick action items. Nothing is emailed.</p>
-      {share.link
+      {!share.allowed
+        ? <p className="text-[14px]" data-testid="meeting-share-locked">{share.lockedLine || 'An admin turned sharing meetings by link off in this workspace.'}</p>
+        : share.link
         ? (
           <>
             <LinkRow path={share.link} />

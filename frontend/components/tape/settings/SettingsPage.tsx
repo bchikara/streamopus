@@ -15,6 +15,7 @@ import { PlanSection } from './PlanSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { ConnectedTools } from './ConnectedTools';
 import { TeamSection } from './TeamSection';
+import { MeetingPolicySection } from './MeetingPolicySection';
 import { ActivitySection } from './ActivitySection';
 import { NotificationSection } from './NotificationSection';
 import { StartSection } from './StartSection';
@@ -37,6 +38,7 @@ import { LinesSkeleton } from '../states/Skeleton';
 const SECTIONS = [
   { id: 'account', label: 'Account', intro: 'Who you are in Cue.' },
   { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
+  { id: 'meetings', label: 'Meetings', intro: 'What is transcribed, what AI may do, and how long meetings are kept in this workspace.' },
   { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.' },
   { id: 'connected', label: 'Connected accounts', intro: 'YouTube channels and TikTok accounts this workspace publishes to.' },
   { id: 'tools', label: 'Connected tools', intro: 'Where the meeting agent creates issues and posts recaps for you, after you approve.' },
@@ -84,6 +86,7 @@ function Section({ id }: { id: SectionId }) {
   switch (id) {
     case 'account': return <ProfileGate><AccountRows /></ProfileGate>;
     case 'team': return <TeamSection />;
+    case 'meetings': return <MeetingPolicySection />;
     case 'activity': return <ActivitySection />;
     case 'connected': return <ConnectedAccounts />;
     case 'tools': return <ConnectedTools />;
