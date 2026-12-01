@@ -91,6 +91,8 @@ import socialRoutes from './routes/socialRoutes';
 import connectorRoutes from './routes/connectorRoutes';
 import engageRoutes from './routes/engageRoutes';
 import alertSourceRoutes from './routes/alertSourceRoutes';
+import developerRoutes from './routes/developerRoutes';
+import v1Routes from './routes/v1Routes';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
 // Queue initialisation — side-effect imports register Bull processors
@@ -115,6 +117,7 @@ import './queues/footageQueue';
 import './queues/cleanSoundQueue';
 import './queues/audioEnhanceQueue';
 import './queues/backupQueue';
+import './queues/webhookQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
 import { recoverMeetingReminders } from './queues/meetingReminderQueue';
 import { recoverPublisher } from './queues/publisherQueue';
@@ -277,6 +280,9 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/connectors', connectorRoutes);
   app.use('/api/engage', engageRoutes);
   app.use('/api/alert-sources', alertSourceRoutes);
+  // Settings > Developer (signed in) and the public, versioned API (API keys only; API_DESIGN.md "Public API").
+  app.use('/api/developer', developerRoutes);
+  app.use('/api/v1', v1Routes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.

@@ -1,0 +1,260 @@
+/**
+ * Outgoing webhooks against a real Mongo, a throwaway Redis and a local
+ * receiver: only owners and admins add endpoints; events are signed
+ * (Cue-Signature verifies with the endpoint's secret, not another), sent once
+ * per event and endpoint, only to the event's own workspace; a failing
+ * receiver is retried with backoff until it answers; test sends have one
+ * attempt; three days of failures turn an endpoint off; private, loopback,
+ * link-local and rebinding addresses are refused before any connection and
+ * redirects are never followed; a rolled secret replaces the old one; the
+ * delivery log; a leaving admin's endpoints are turned off and a removed
+ * workspace takes them.
+ *
+ *   run:   npx tsx src/services/webhooks/__checks__/webhooks-db.check.ts
+ *   needs: a local mongod (a throwaway database, dropped at the end) and
+ *          redis-server installed (a throwaway one on a free port).
+ */
+import http from 'node:http';
+import mongoose from 'mongoose';
+import { check, finish, freePort, request, throwawayMongo, throwawayRedis, until } from '../../publicApi/__checks__/harness';
+
+process.env.JWT_SECRET ??= 'check-only-secret';
+process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
+process.env.SOCIAL_TOKEN_SECRET = 'check-only-social-token-secret-0123456789';
+process.env.SOCIAL_QUEUE_PREFIX = `cue-hook-check-${process.pid}`;
+process.env.WEBHOOK_ALLOW_PRIVATE = '1';
+process.env.WEBHOOK_BACKOFF_SCALE = '0.0005';
+process.env.EMAIL_MODE = 'outbox';
+
+type Id = mongoose.Types.ObjectId;
+interface Hit { path: string; headers: http.IncomingHttpHeaders; body: string }
+interface Ctx { owner: string; editor: string; admin: string; other: string; ws: Id; wsB: Id; rec: Id; recB: Id }
+
+const hits: Hit[] = [];
+const failuresLeft = new Map<string, number>();
+let rx = 0;
+let api = 0;
+
+function receiver(): http.Server {
+  return http.createServer((req, res) => {
+    const parts: Buffer[] = [];
+    req.on('data', (c: Buffer) => parts.push(c));
+    req.on('end', () => {
+      const path = req.url ?? '/';
+      hits.push({ path, headers: req.headers, body: Buffer.concat(parts).toString('utf8') });
+      if (path === '/redirect') { res.writeHead(302, { Location: '/landed' }); res.end(); return; }
+      if (path === '/down') { res.writeHead(500); res.end('down'); return; }
+      const left = failuresLeft.get(path) ?? 0;
+      if (left > 0) { failuresLeft.set(path, left - 1); res.writeHead(503); res.end('busy'); return; }
+      res.writeHead(200); res.end('ok');
+    });
+  });
+}
+
+const at = (path: string) => `http://127.0.0.1:${rx}${path}`;
+const hitsOn = (path: string) => hits.filter((h) => h.path === path);
+const statusOf = async (fn: () => Promise<unknown>): Promise<number> => fn().then(() => 200, (e: { status?: number }) => e.status ?? 500);
+
+async function actor(userId: string) {
+  const { currentWorkspace } = await import('../../workspaceAccess');
+  const { ws, role } = await currentWorkspace(userId);
+  return { userId, wsId: ws._id, role };
+}
+
+async function fixtures(): Promise<Ctx> {
+  const User = (await import('../../../models/User')).default;
+  const { Workspace } = await import('../../../models/Workspace');
+  const { Project, Recording } = await import('../../../models/Project');
+  const mk = (tag: string) => User.create({ name: `${tag} Hook`, email: `${tag}.hook.${process.pid}@example.test`, provider: 'local', emailVerified: true });
+  const [o, e, a, b] = await Promise.all([mk('owner'), mk('editor'), mk('admin'), mk('other')]);
+  const ws = await Workspace.create({ name: 'Hooks', ownerId: o._id, members: [{ userId: o._id, role: 'owner' }, { userId: e._id, role: 'editor' }, { userId: a._id, role: 'admin' }] });
+  const wsB = await Workspace.create({ name: 'Other', ownerId: b._id, members: [{ userId: b._id, role: 'owner' }] });
+  await User.updateMany({ _id: { $in: [o._id, e._id, a._id] } }, { $set: { currentWorkspaceId: ws._id } });
+  await User.updateOne({ _id: b._id }, { $set: { currentWorkspaceId: wsB._id } });
+  const show = await Project.create({ userId: o._id, workspaceId: ws._id, name: 'Show' });
+  const showB = await Project.create({ userId: b._id, workspaceId: wsB._id, name: 'Show B' });
+  const rec = await Recording.create({ projectId: show._id, name: 'Take', duration: 60, status: 'ready' });
+  const recB = await Recording.create({ projectId: showB._id, name: 'Take B', duration: 60, status: 'ready' });
+  return { owner: String(o._id), editor: String(e._id), admin: String(a._id), other: String(b._id), ws: ws._id as Id, wsB: wsB._id as Id, rec: rec._id as Id, recB: recB._id as Id };
+}
+
+async function roles(ctx: Ctx): Promise<{ id: string; secret: string }> {
+  const eps = await import('../../developer/webhookEndpoints');
+  const all = ['recording.ready', 'transcript.ready', 'clips.ready', 'post.published', 'post.failed'];
+  check(await statusOf(async () => eps.createEndpoint(await actor(ctx.editor), { url: at('/ok'), events: all })) === 403, 'roles: an editor cannot add an endpoint');
+  check(await statusOf(async () => eps.listEndpoints(await actor(ctx.editor))) === 403, 'roles: nor list them');
+  check(await statusOf(async () => eps.createEndpoint(await actor(ctx.owner), { url: at('/ok'), events: ['nope'] })) === 400, 'events must be known ones');
+  const made = await eps.createEndpoint(await actor(ctx.owner), { url: at('/ok'), events: all, description: 'Zap' });
+  check(/^whsec_[A-Za-z0-9_-]{43}$/.test(made.secret) && !JSON.stringify(made.endpoint).includes(made.secret), 'create: secret shown once, not in the endpoint view');
+  check(await statusOf(async () => eps.updateEndpoint(await actor(ctx.other), made.endpoint.id, { enabled: false })) === 404, 'isolation: another workspace\'s owner cannot touch it (404)');
+  return { id: made.endpoint.id, secret: made.secret };
+}
+
+async function signing(ctx: Ctx, ep: { id: string; secret: string }): Promise<void> {
+  const { emitRecordingEvent } = await import('../emit');
+  const { verifySignature } = await import('../../../utils/webhookRules');
+  const { WebhookDelivery } = await import('../../../models/Webhook');
+  await emitRecordingEvent('recording.ready', String(ctx.rec), 'ready');
+  check(await until(async () => hitsOn('/ok').length === 1), 'deliver: recording.ready reaches the endpoint');
+  const h = hitsOn('/ok')[0];
+  const sig = String(h?.headers['cue-signature'] ?? '');
+  check(verifySignature(h?.body ?? '', sig, ep.secret).ok, 'sign: Cue-Signature verifies with the endpoint secret', sig);
+  check(!verifySignature(h?.body ?? '', sig, 'whsec_wrong').ok && !verifySignature(`${h?.body ?? ''} `, sig, ep.secret).ok, 'sign: another secret or a changed body fails');
+  const body = JSON.parse(h?.body ?? '{}') as { id: string; type: string; workspace_id: string; data: { recording: { id: string } } };
+  check(body.type === 'recording.ready' && body.workspace_id === String(ctx.ws) && body.data.recording.id === String(ctx.rec) && /^evt_/.test(body.id), 'payload: id, type, workspace, ids only', body);
+  check(typeof h?.headers['cue-delivery'] === 'string', 'headers: the delivery id is sent');
+  await emitRecordingEvent('recording.ready', String(ctx.rec), 'ready');
+  await new Promise((r) => setTimeout(r, 300));
+  check((await WebhookDelivery.countDocuments({ eventType: 'recording.ready' })) === 1 && hitsOn('/ok').length === 1, 'dedupe: the same event twice is delivered once');
+  await emitRecordingEvent('recording.ready', String(ctx.recB), 'ready');
+  await new Promise((r) => setTimeout(r, 300));
+  check(hitsOn('/ok').length === 1, 'isolation: another workspace\'s events never reach this endpoint');
+}
+
+async function retries(ctx: Ctx, ep: { id: string }): Promise<void> {
+  const eps = await import('../../developer/webhookEndpoints');
+  const { emitRecordingEvent } = await import('../emit');
+  const { WebhookDelivery } = await import('../../../models/Webhook');
+  await eps.updateEndpoint(await actor(ctx.owner), ep.id, { url: at('/flaky') });
+  failuresLeft.set('/flaky', 2);
+  await emitRecordingEvent('transcript.ready', String(ctx.rec), 'v1');
+  const done = await until(async () => (await WebhookDelivery.findOne({ eventType: 'transcript.ready' }).lean<{ status: string }>())?.status === 'succeeded', 15_000);
+  const d = await WebhookDelivery.findOne({ eventType: 'transcript.ready' }).lean<{ attempts: Array<{ status: number }>; nextAttemptAt: Date | null }>();
+  check(done && d?.attempts.map((a) => a.status).join() === '503,503,200' && !d.nextAttemptAt, 'retry: two failures, then delivered on the third attempt', d?.attempts);
+  const log = await eps.listDeliveries(await actor(ctx.owner), ep.id);
+  check(log[0]?.eventType === 'transcript.ready' && log[0].attempts.length === 3 && !JSON.stringify(log).includes('whsec_'), 'log: newest first with each attempt, no secret', log[0]);
+}
+
+async function testAndDisable(ctx: Ctx, ep: { id: string }): Promise<void> {
+  const eps = await import('../../developer/webhookEndpoints');
+  const { emitRecordingEvent } = await import('../emit');
+  const { WebhookDelivery, WebhookEndpoint } = await import('../../../models/Webhook');
+  await eps.updateEndpoint(await actor(ctx.owner), ep.id, { url: at('/down') });
+  const t = await eps.sendTest(await actor(ctx.owner), ep.id);
+  check(await until(async () => (await WebhookDelivery.findById(t.id).lean<{ status: string }>())?.status === 'failed'), 'test send: one attempt, failed when the endpoint answers 500');
+  const afterTest = await WebhookEndpoint.findById(ep.id).lean<{ failingSince: Date | null }>();
+  check(!afterTest?.failingSince, 'test send: does not count against the endpoint\'s health');
+  await WebhookEndpoint.updateOne({ _id: ep.id }, { $set: { failingSince: new Date(Date.now() - 4 * 86_400_000) } });
+  await emitRecordingEvent('clips.ready', String(ctx.rec), 'det-1', { clip_count: 3 });
+  check(await until(async () => (await WebhookEndpoint.findById(ep.id).lean<{ enabled: boolean }>())?.enabled === false), 'disable: three days of failures turn the endpoint off');
+  check(await until(async () => (await WebhookDelivery.findOne({ eventType: 'clips.ready' }).lean<{ status: string }>())?.status === 'failed'), 'disable: its waiting retry stops');
+  const before = await WebhookDelivery.countDocuments({});
+  await emitRecordingEvent('clips.ready', String(ctx.rec), 'det-2', { clip_count: 1 });
+  check((await WebhookDelivery.countDocuments({})) === before, 'disable: a turned-off endpoint gets no new events');
+  const on = await eps.updateEndpoint(await actor(ctx.owner), ep.id, { enabled: true, url: at('/ok') });
+  check(on.enabled && !on.disabledReason && !on.failingSince, 'enable: turning it back on clears the failure clock');
+}
+
+async function ssrf(ctx: Ctx, ep: { id: string }): Promise<void> {
+  const { checkTarget, postSigned, DeliveryRefused, strictPolicy } = await import('../deliver');
+  const { attemptDelivery } = await import('../attempt');
+  const { WebhookDelivery } = await import('../../../models/Webhook');
+  const { payloadOf } = await import('../emit');
+  const lookupTo = (...addresses: string[]) => async () => addresses.map((address) => ({ address, family: address.includes(':') ? 6 as const : 4 as const }));
+  const strict = (lookup: ReturnType<typeof lookupTo>) => ({ lookup, allowPrivate: false, timeoutMs: 2000 });
+  const refused = async (url: string, lookup: ReturnType<typeof lookupTo>) => checkTarget(url, strict(lookup)).then(() => false, (e) => e instanceof DeliveryRefused);
+  for (const [name, ip] of [['loopback', '127.0.0.1'], ['private', '10.1.2.3'], ['metadata (link-local)', '169.254.169.254'], ['IPv6 loopback', '::1'], ['carrier NAT', '100.64.0.1']]) {
+    check(await refused('https://hooks.example.test/x', lookupTo(ip)), `ssrf: a name resolving to ${name} is refused`);
+  }
+  check(await refused('https://hooks.example.test/x', lookupTo('93.184.216.34', '10.0.0.5')), 'ssrf: one private answer among public ones refuses the name (rebinding)');
+  check(await refused('https://127.0.0.1/x', lookupTo()), 'ssrf: a literal loopback address is refused');
+  check(await refused(at('/ok'), lookupTo('127.0.0.1')), 'ssrf: plain http and other ports are refused in production rules');
+  const before = hits.length;
+  const sent = await postSigned(at('/ok'), '{}', {}, strict(lookupTo('127.0.0.1'))).then(() => true, () => false);
+  check(!sent && hits.length === before, 'ssrf: nothing is sent to a refused address');
+  const d = await WebhookDelivery.create({ endpointId: ep.id, workspaceId: ctx.ws, eventId: 'evt_ssrf', eventType: 'post.failed', payload: payloadOf('evt_ssrf', 'post.failed', ctx.ws, {}), purgeAt: new Date(Date.now() + 86_400_000) });
+  const out = await attemptDelivery(String(d._id), 1, true, { policy: strictPolicy(false), now: Date.now });
+  const row = await WebhookDelivery.findById(d._id).lean<{ attempts: Array<{ error?: string; status: number | null }> }>();
+  check(out === 'failed' && row?.attempts[0]?.status === null && /https|private|local/.test(row.attempts[0].error ?? '') && hits.length === before, 'ssrf: a delivery under production rules to a local address is refused without connecting', row?.attempts);
+  const live = { policy: { ...strictPolicy(true), timeoutMs: 2000 }, now: Date.now };
+  const eps = await import('../../developer/webhookEndpoints');
+  await eps.updateEndpoint(await actor(ctx.owner), ep.id, { url: at('/redirect') });
+  const r = await WebhookDelivery.create({ endpointId: ep.id, workspaceId: ctx.ws, eventId: 'evt_redirect', eventType: 'post.failed', payload: '{}', purgeAt: new Date(Date.now() + 86_400_000) });
+  await attemptDelivery(String(r._id), 1, true, live);
+  check(hitsOn('/landed').length === 0 && (await WebhookDelivery.findById(r._id).lean<{ status: string }>())?.status === 'failed', 'ssrf: a redirect is a failed delivery, never followed');
+  await eps.updateEndpoint(await actor(ctx.owner), ep.id, { url: at('/ok') });
+}
+
+async function rolling(ctx: Ctx, ep: { id: string; secret: string }): Promise<void> {
+  const eps = await import('../../developer/webhookEndpoints');
+  const { emitEvent } = await import('../emit');
+  const { verifySignature } = await import('../../../utils/webhookRules');
+  const rolled = await eps.rollSecret(await actor(ctx.owner), ep.id);
+  const n = hitsOn('/ok').length;
+  await emitEvent(ctx.ws, 'post.published', 'p1', { post: { id: 'p1' } });
+  check(await until(async () => hitsOn('/ok').length === n + 1), 'roll: the next event is delivered');
+  const h = hitsOn('/ok')[n];
+  const sig = String(h?.headers['cue-signature'] ?? '');
+  check(rolled.secret !== ep.secret && verifySignature(h?.body ?? '', sig, rolled.secret).ok && !verifySignature(h?.body ?? '', sig, ep.secret).ok, 'roll: signed with the new secret, the old one stops');
+}
+
+async function overApi(ctx: Ctx): Promise<void> {
+  const { createKey } = await import('../../developer/apiKeys');
+  const key = (await createKey(ctx.owner, { name: 'hooks', scopes: ['webhooks:manage'] })).secret;
+  const made = await request(api, 'POST', '/api/v1/webhook_endpoints', { headers: { Authorization: `Bearer ${key}` }, body: { url: at('/api'), events: ['post.failed'] } });
+  check(made.status === 201 && String(made.body.secret).startsWith('whsec_'), 'api: an owner\'s key adds an endpoint and gets its secret once', made.body);
+  const list = await request(api, 'GET', '/api/v1/webhook_endpoints', { headers: { Authorization: `Bearer ${key}` } });
+  check(list.status === 200 && !JSON.stringify(list.body).includes('whsec_'), 'api: the list never shows secrets');
+  const del = await request(api, 'DELETE', `/api/v1/webhook_endpoints/${String(made.body.id)}`, { headers: { Authorization: `Bearer ${key}` } });
+  check(del.status === 200 && del.body.deleted === true, 'api: and removes it');
+}
+
+async function privacy(ctx: Ctx): Promise<void> {
+  const eps = await import('../../developer/webhookEndpoints');
+  const { removeMember } = await import('../../workspaceMembers');
+  const { deleteDeveloperOfWorkspaces } = await import('../../developer/privacy');
+  const { WebhookDelivery, WebhookEndpoint } = await import('../../../models/Webhook');
+  const { SECTIONS } = await import('../../accountExportSections');
+  const mine = await eps.createEndpoint(await actor(ctx.admin), { url: at('/admin'), events: ['post.failed'] });
+  const rows: unknown[] = [];
+  const section = SECTIONS.find((s) => s.name === 'webhookEndpoints');
+  const it = section ? await section.rows({ uid: new mongoose.Types.ObjectId(ctx.admin), projectIds: [], recordingIds: [], transcriptIds: [], sessionIds: [] }) : [];
+  for await (const r of it as AsyncIterable<unknown>) rows.push(r);
+  check(rows.length === 1 && !JSON.stringify(rows).includes('secretSealed'), 'export: their endpoints without the secret');
+  await removeMember(String(ctx.ws), ctx.owner, ctx.admin);
+  const after = await WebhookEndpoint.findById(mine.endpoint.id).lean<{ enabled: boolean; disabledReason: string }>();
+  check(after?.enabled === false && /left the workspace/.test(after.disabledReason), 'privacy: a removed admin\'s endpoints are turned off', after);
+  await deleteDeveloperOfWorkspaces([ctx.ws]);
+  check((await WebhookEndpoint.countDocuments({ workspaceId: ctx.ws })) === 0 && (await WebhookDelivery.countDocuments({ workspaceId: ctx.ws })) === 0, 'privacy: a removed workspace takes its endpoints and delivery log');
+}
+
+async function main(): Promise<void> {
+  const redis = await throwawayRedis();
+  throwawayMongo('hooks');
+  await mongoose.connect(process.env.MONGODB_URI ?? '');
+  rx = await freePort();
+  const rxServer = receiver().listen(rx, '127.0.0.1');
+  const express = (await import('express')).default;
+  const app = express();
+  app.use(express.json());
+  app.use('/api/v1', (await import('../../../routes/v1Routes')).default);
+  api = await freePort();
+  const apiServer = app.listen(api, '127.0.0.1');
+  const q = await import('../../../queues/webhookQueue');
+  try {
+    const { WebhookDelivery } = await import('../../../models/Webhook');
+    await WebhookDelivery.init();
+    const ctx = await fixtures();
+    const ep = await roles(ctx);
+    await signing(ctx, ep);
+    await retries(ctx, ep);
+    await testAndDisable(ctx, ep);
+    await ssrf(ctx, ep);
+    await rolling(ctx, ep);
+    await overApi(ctx);
+    await privacy(ctx);
+  } catch (e) {
+    check(false, 'crashed', (e as Error).stack);
+  } finally {
+    rxServer.close();
+    apiServer.close();
+    await q.webhookQueue.obliterate({ force: true }).catch(() => undefined);
+    await q.webhookQueue.close().catch(() => undefined);
+    await mongoose.connection.dropDatabase().catch(() => undefined);
+    await mongoose.disconnect();
+    redis.kill();
+  }
+  finish();
+}
+
+void main();

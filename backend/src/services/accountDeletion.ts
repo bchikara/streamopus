@@ -61,6 +61,7 @@ import { removeAllSourcesOf } from './alerts/sources/connections';
 import { deletePostsOf } from './social/posts';
 import { deleteSchedulesOf } from './social/postingSchedule';
 import { forgetPublisherOf } from './publisher/privacy';
+import { forgetDeveloperOf } from './developer/privacy';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -153,6 +154,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     deletePostsOf(uid),
     deleteSchedulesOf(uid),
     forgetPublisherOf(uid),
+    // API keys and webhook endpoints they made (they acted for them), with the delivery logs.
+    forgetDeveloperOf(uid),
   ]);
 }
 

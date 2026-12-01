@@ -331,3 +331,18 @@ const response = await fetch(`${API_BASE_URL}/api/uploads/audio`, {
 - Makes it impossible to use CDN upload endpoints or presigned URLs
 
 The multipart upload workflow in `recording.worker.js` is **not** this pattern — it uses GraphQL only for the metadata coordination (getting presigned URLs, marking parts complete), while the actual binary data is PUT directly to R2. That is the correct approach.
+
+---
+
+## Public API (/api/v1)
+
+Added 2026-12-01. The app's own routes stay under `/api/...` with `{ success }` answers and sign-in cookies. The public, versioned surface for customers' own tools is separate and follows a published contract instead:
+
+- **Mount and code:** `/api/v1` (`backend/src/routes/v1Routes.ts`, table `V1_ROUTES` with the scope each route needs), thin `controllers/publicApiController.ts`, logic in `services/publicApi/`. Spec: `services/publicApi/openapi.ts`, served at `GET /api/v1/openapi.json`; `services/publicApi/__checks__/openapi-routes.check.ts` fails when a route and the spec disagree (path, method, scope, Idempotency-Key rule).
+- **Auth:** `Authorization: Bearer cue_live_...` only (`middleware/apiKeyAuth.ts`). Cookies and app JWTs are ignored. A key carries one workspace and acts for its maker, never with more than the maker's current role there; viewer keys are read-only.
+- **Shape:** snake_case fields, ids as strings, ISO 8601 times. This deliberately differs from the app's `{ success: boolean }` rule (ENGINEERING_STANDARDS 6): public answers are the object itself, lists are `{ object: "list", data, has_more, next_cursor }`, errors are `{ error: { type, code, message, request_id } }` with the HTTP status saying the class (`services/publicApi/errors.ts`).
+- **Pages:** cursor pagination, newest first, `?limit=1..100&starting_after=<next_cursor>` (`utils/apiPagination.ts`).
+- **POST:** `Idempotency-Key` honoured on every POST (24 h, same key + different body = 422), required on `POST /posts` (`middleware/idempotency.ts`).
+- **Limits:** per key per minute (`API_RATE_PER_MIN`, default 120) with `RateLimit-Limit/-Remaining/-Reset` and `Retry-After` on 429.
+- **Versioning:** additive changes (new fields, endpoints, events) stay in v1; removing or renaming a field or changing its meaning needs `/api/v2`.
+- **Writes go through the app's own rules:** `POST /api/v1/posts` calls the composer's `createPosts` as the key's maker; nothing in v1 bypasses approval gates, platform adapters or the Publisher's send-time checks.
