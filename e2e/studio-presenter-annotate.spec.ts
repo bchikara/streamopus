@@ -141,7 +141,8 @@ test('a guest presents only after the host lets them advance slides', async ({ p
     await host.getByRole('switch', { name: 'Presenter Pat can advance slides' }).click();
     await expect.poll(() => mongo(`print((db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).presenters||[]).length)`), { timeout: 15_000 }).toBe('1');
 
-    // The guest's window turns into the presenter view and moves the slides.
+    // The guest's studio offers the presenter window, and the open window turns into the presenter view and moves the slides.
+    await expect(guest.getByTestId('presenter-open')).toBeVisible({ timeout: 30_000 });
     await expect(pv.getByTestId('presenter-view')).toBeVisible({ timeout: 30_000 });
     await pv.getByRole('button', { name: 'Next slide' }).click();
     await expect.poll(slideIndex, { timeout: 15_000 }).toBe('1');
