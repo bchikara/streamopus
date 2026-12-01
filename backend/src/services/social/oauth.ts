@@ -51,6 +51,12 @@ import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type
  * for the purposes chosen (publishing by default), and Results offers a calm
  * "Allow results" link that asks for 'analytics' then. Accounts connected
  * before a purpose existed simply lack it (grants() is false), never an error.
+ *
+ * Stream alerts from Twitch ('alerts') use the same Twitch account and token
+ * as going live: one Twitch app, one redirect URI. Twitch has no
+ * include_granted_scopes, so a new token holds only what that connect asked
+ * for; startConnect (accounts.ts) therefore re-asks for the purposes the
+ * person's Twitch account already has, so adding alerts never drops live.
  */
 
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -66,6 +72,8 @@ export const TWITCH_REVOKE_URL = 'https://id.twitch.tv/oauth2/revoke';
 const YT = 'https://www.googleapis.com/auth/';
 export const YT_FORCE_SSL = `${YT}youtube.force-ssl`;
 export const YT_ANALYTICS = `${YT}yt-analytics.readonly`;
+/** Twitch alerts (EventSub): follows (v2, the broadcaster as their own moderator), subscriptions and gifts, cheers; raids need none. */
+export const TWITCH_ALERT_SCOPES = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
 
 /** The scopes each purpose needs, per platform. A platform without a purpose cannot be connected for it. */
 export const PURPOSE_SCOPES: Record<SocialPlatform, Partial<Record<ConnectPurpose, string[]>>> = {
@@ -75,7 +83,7 @@ export const PURPOSE_SCOPES: Record<SocialPlatform, Partial<Record<ConnectPurpos
   facebook: { publish: META_SCOPES.facebook, engage: META_ENGAGE_SCOPES.facebook },
   linkedin: { publish: LINKEDIN_SCOPES },
   x: { publish: X_SCOPES },
-  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'] },
+  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'], alerts: TWITCH_ALERT_SCOPES },
 };
 
 export const supports = (platform: SocialPlatform, purpose: ConnectPurpose): boolean => Boolean(PURPOSE_SCOPES[platform][purpose]);

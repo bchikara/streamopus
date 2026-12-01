@@ -76,7 +76,7 @@ test('Instagram: Connect goes to Facebook Login (intercepted), return shows one 
   await expect(card).toContainText('Until Meta approves Cue');
   await expect(page.getByTestId('platform-youtube').getByRole('button', { name: /Connect/ })).toHaveCount(0);
 
-  await Promise.all([page.waitForURL((u) => u.href.startsWith(LOGIN)), card.getByRole('button', { name: 'Connect' }).click()]);
+  await Promise.all([page.waitForURL((u) => u.href.startsWith(LOGIN)), card.getByRole('button', { name: 'Connect', exact: true }).click()]);
   expect(calls).toEqual(['instagram']);
   const q = new URL(page.url()).searchParams;
   expect(q.get('client_id')).toBe('e2e-app');
@@ -96,7 +96,7 @@ test('Facebook: Connect asks the API for the Page login address', async ({ page 
   await signIn(page);
   await mockMeta(page, calls);
   await page.goto('/dashboard/settings?s=connected');
-  await Promise.all([page.waitForURL((u) => u.href.startsWith(LOGIN)), page.getByTestId('platform-facebook').getByRole('button', { name: 'Connect' }).click()]);
+  await Promise.all([page.waitForURL((u) => u.href.startsWith(LOGIN)), page.getByTestId('platform-facebook').getByRole('button', { name: 'Connect', exact: true }).click()]);
   expect(calls).toEqual(['facebook']);
   expect(new URL(page.url()).searchParams.get('redirect_uri')).toContain('/api/social/oauth/facebook/callback');
 });

@@ -125,6 +125,28 @@ const SOCIAL: ConnectGuide[] = [
     fixes: [],
     related: ['stream-x'],
   },
+  {
+    id: 'social-twitch',
+    group: 'social',
+    title: 'Go live on Twitch by signing in',
+    summary: 'Connect a Twitch channel so Cue can go live on it without a pasted stream key.',
+    status: 'server-setup',
+    statusNote: 'Works once this Cue server is set up for Twitch. Until then, a pasted stream key still works.',
+    where: 'Settings > Connected accounts > Twitch',
+    before: ['A Twitch account with a verified email address.'],
+    steps: [
+      'In Cue, open Settings, then Connected accounts.',
+      'Under Twitch, press Connect.',
+      'Sign in to Twitch and press Authorize. Cue asks to read your stream key and to set your title and category.',
+      'Back in Cue, the channel shows under Twitch. In a setup, add a Twitch destination and choose Sign in with Twitch.',
+    ],
+    fixes: [
+      { see: 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.', fix: 'Press Connect again and press Authorize on Twitch’s screen.' },
+      { see: 'Finish connecting in the same browser you started in.', fix: 'Start again and finish in one browser window.' },
+      { see: 'Going live on Twitch by signing in is not set up on this server yet. A stream key still works.', fix: NOT_SET_UP },
+    ],
+    related: ['stream-twitch'],
+  },
 ];
 
 const PAGE_NOT_FILE = 'That link opens a web page, not the file itself.';

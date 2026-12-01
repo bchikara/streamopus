@@ -505,3 +505,16 @@ export const agentActionLimiter = rateLimit({
   keyGenerator: (req) => `agent:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of actions at once. Try again in a few minutes.' },
 });
+
+/**
+ * Alert webhooks (Ko-fi): per webhook address. A real page gets a few
+ * payments a minute at most; this only stops a flood at one address.
+ */
+export const alertHookLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `hook:${String(req.params.hookId ?? '')}`,
+  message: { success: false, message: 'Too many deliveries.' },
+});

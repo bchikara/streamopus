@@ -159,6 +159,7 @@ async function main(): Promise<void> {
   });
 
   await crossWorkspace({ Setup, Session, Workspace, SocialAccount, buildDestinations, prepareForSession, hostSetupGroups, deps, host, ws, acct });
+  await twitchLiveAndAlerts({ Setup, Session, Workspace, SocialAccount, buildDestinations, prepareForSession, hostSetupGroups, deps, host, ws, acct });
 
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
@@ -181,6 +182,47 @@ type Mods = {
 
 const TW_SCOPES = ['channel:read:stream_key', 'channel:manage:broadcast'];
 const hasKey = (r: { results?: Array<{ ok: boolean } & Record<string, unknown>> }): boolean => (r.results ?? []).some((x) => x.ok || 'streamKey' in x || 'url' in x);
+
+/**
+ * One Twitch connect serves going live and alerts, consent per purpose (show-event-sources
+ * moved onto the shared store): a host whose Twitch account can go live allows alerts; the
+ * connect asks again for live (Twitch has no incremental consent) plus the alert scopes,
+ * returns through the one social callback, the account grants both, the alert row points at
+ * it, and the alert adapter gets the account's token. Disconnecting the account removes the row.
+ */
+async function twitchLiveAndAlerts(m: Mods): Promise<void> {
+  const { SocialAccount } = m;
+  const { AlertSourceConnection } = await import('../../../models/AlertSourceConnection');
+  const { startConnect, finishConnect, connectPurposes, disconnectAccount } = await import('../accounts');
+  const { twitchTokenFor } = await import('../../alerts/sources/twitchConnect');
+  const { grants } = await import('../oauth');
+  const ALERTS = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
+  await m.acct('twitch', 'TW-LA', TW_SCOPES);
+  await check('alerts connect re-asks for live: one token, both purposes', async () => {
+    const { url, bind } = await startConnect(String(m.host), 'twitch', 'https://api.test', cfg, connectPurposes('twitch', ['alerts']));
+    const q = new URL(url).searchParams;
+    const asked = (q.get('scope') ?? '').split(' ');
+    assert.ok([...TW_SCOPES, ...ALERTS].every((s) => asked.includes(s)), `scope ${asked.join(' ')}`);
+    assert.equal(q.get('redirect_uri'), 'https://api.test/api/social/oauth/twitch/callback');
+    const s = stubHttp([
+      { status: 200, json: { access_token: 'tw-both', refresh_token: 'r2', expires_in: 14400, scope: [...TW_SCOPES, ...ALERTS] } },
+      { status: 200, json: { data: [{ id: 'TW-LA', login: 'cuecast', display_name: 'CueCast' }] } },
+    ]);
+    const r = await finishConnect('twitch', { code: 'c', state: q.get('state') ?? '' }, bind, s.http, cfg);
+    assert.ok(r.ok && r.purposes?.includes('alerts') && r.purposes.includes('live'), JSON.stringify(r));
+    const acc = await SocialAccount.findOne({ platform: 'twitch', externalId: 'TW-LA' }).lean<{ _id: mongoose.Types.ObjectId; scopes: string[] }>();
+    assert.ok(acc && grants('twitch', acc.scopes, 'live') && grants('twitch', acc.scopes, 'alerts'));
+    const row = await AlertSourceConnection.findOne({ userId: m.host, platform: 'twitch' }).lean<{ _id: mongoose.Types.ObjectId; socialAccountId?: mongoose.Types.ObjectId; accessSealed?: string }>();
+    assert.ok(row && String(row.socialAccountId) === String(acc._id) && !row.accessSealed, 'the alert row points at the shared account, no token of its own');
+    const got = await twitchTokenFor(String(row._id), false, stubHttp([]).http);
+    assert.deepEqual(got, { token: 'tw-both', userId: 'TW-LA' });
+  });
+  await check('disconnecting the Twitch account removes its alert row', async () => {
+    const acc = await SocialAccount.findOne({ platform: 'twitch', externalId: 'TW-LA' }).lean<{ _id: mongoose.Types.ObjectId }>();
+    await disconnectAccount(String(m.host), String(acc?._id), stubHttp([{ status: 200 }, { status: 200 }]).http);
+    assert.equal(await AlertSourceConnection.countDocuments({ userId: m.host, platform: 'twitch' }), 0);
+  });
+}
 
 /** Security review follow-up: workspaces must match, and keys only go to people with rights on the setup and account. */
 async function crossWorkspace(m: Mods): Promise<void> {

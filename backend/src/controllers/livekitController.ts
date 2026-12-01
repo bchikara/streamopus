@@ -18,6 +18,7 @@ import { hostConnected } from '../services/hostPresence';
 import { hostSetupGroups, type CanvasGroup, type GoLiveWith } from '../services/hostSetups';
 import { mayStartStream } from '../utils/producerControl';
 import { listLiveStreams, pushLiveState } from '../services/liveStreams';
+import { alertSourcesCheck, alertSourcesLive } from '../services/alerts/sources/wiring';
 import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
 import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
@@ -172,6 +173,8 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     // Registrants hear "We're live" now, not at the next reminder tick; open watch pages switch to the player.
     void notifyWebinarLive(room);
     pushRefresh(io, room);
+    // The host's alert sources (Twitch, YouTube, Streamlabs, StreamElements, Ko-fi) start listening.
+    alertSourcesLive(room, hostId);
     logLive(req.user?.userId, 'live.started', access.session, `${started.length} stream${started.length === 1 ? '' : 's'}`);
     res.json({ egressId: started[0].egressId, status: started[0].status, egresses: started.map(({ format, egressId }) => ({ format, egressId })) });
   } catch (error) {
@@ -237,6 +240,7 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     pushLive(room);
     pushRefresh(getIOSafe(), room);
     void endBroadcastsWhenOff(room);
+    void alertSourcesCheck(room).catch(() => undefined);
     const ended = await findSessionRole(room, req.user?.userId);
     if (ended) logLive(req.user?.userId, 'live.ended', ended.session);
     res.json({ egressId: info.egressId, status: info.status });

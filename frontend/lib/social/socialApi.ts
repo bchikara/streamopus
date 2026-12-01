@@ -10,7 +10,7 @@ export const isSocialPlatform = (v: unknown): v is SocialPlatform => (SOCIAL_PLA
 export type PublishPlatform = Exclude<SocialPlatform, 'twitch'>;
 export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X', twitch: 'Twitch' };
 /** What a connection is for: each adds its own permissions on the platform. */
-export type ConnectPurpose = 'publish' | 'live' | 'engage' | 'analytics';
+export type ConnectPurpose = 'publish' | 'live' | 'engage' | 'analytics' | 'alerts';
 
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
 export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number; orgPosting?: boolean }

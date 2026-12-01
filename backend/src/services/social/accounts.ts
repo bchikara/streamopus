@@ -8,8 +8,9 @@ import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { logger } from '../../utils/logger';
 import { seal, open } from '../../utils/secretBox';
 import { isSetUp, notSetUpMessage, redirectUri, socialConfig, type SocialConfig } from './config';
-import { authUrl, defaultPurpose, exchangeCode, grants, hashToken, makePkce, randomToken, revokeToken, scopesFor, supports, withImplied } from './oauth';
+import { authUrl, defaultPurpose, exchangeCode, grants, hashToken, makePkce, PURPOSE_SCOPES, randomToken, revokeToken, scopesFor, supports, withImplied } from './oauth';
 import { purgeEngageOfAccount } from '../engage/cleanup';
+import { linkTwitchAlerts, unlinkAlertsOfAccount } from '../alerts/sources/twitchLink';
 import { openToken, sealTokens, type TokenDeps } from './tokens';
 import { youtubeChannel } from './youtubeApi';
 import { tiktokProfile } from './tiktokApi';
@@ -89,11 +90,25 @@ export function connectPurposes(platform: SocialPlatform, raw: unknown): Connect
   return given.length ? [...new Set(withImplied(given))] : [defaultPurpose(platform)];
 }
 
+/**
+ * Twitch hands out a token with only the scopes asked for (no incremental
+ * consent like Google's include_granted_scopes), so a connect for one purpose
+ * also asks again for the purposes this person's Twitch account here already
+ * has: allowing alerts keeps going live, and the other way round.
+ */
+async function keepGranted(platform: SocialPlatform, userId: string, wsId: Id, purposes: ConnectPurpose[]): Promise<ConnectPurpose[]> {
+  if (platform !== 'twitch') return purposes;
+  const mine = await SocialAccount.find({ workspaceId: wsId, userId: oid(userId), platform }).select('scopes').lean<Array<{ scopes?: string[] }>>();
+  const had = (Object.keys(PURPOSE_SCOPES.twitch) as ConnectPurpose[]).filter((p) => mine.some((a) => grants(platform, a.scopes ?? [], p)));
+  return [...new Set([...purposes, ...had])];
+}
+
 /** Starts a connect: the platform's sign-in address, and the value for the browser-binding cookie. */
 export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig(), purposes: ConnectPurpose[] = [defaultPurpose(platform)]): Promise<{ url: string; bind: string }> {
   if (!isSetUp(cfg, platform)) throw new NotSetUpError(platform, purposes[0]);
   const { ws, role } = await currentWorkspace(userId);
   if (!can(role, 'edit')) throw new SocialError('fatal', 'Viewers cannot connect accounts. Ask an admin for Editor access.', 403);
+  purposes = await keepGranted(platform, userId, ws._id as Id, purposes);
   const state = randomToken();
   const bind = randomToken();
   const pkce = usesPkce(platform) ? makePkce() : null;
@@ -120,6 +135,7 @@ const ALLOW: Record<string, string> = {
   'twitch:live': 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.',
   'youtube:engage': 'Allow Cue to see, edit and delete your YouTube comments when Google asks, then connect again.',
   'youtube:analytics': 'Allow Cue to view YouTube Analytics reports when Google asks, then connect again.',
+  'twitch:alerts': 'Allow Cue to read your followers, subscriptions and Bits when Twitch asks, then connect again.',
 };
 
 function missingGrant(platform: SocialPlatform, purposes: ConnectPurpose[], scopes: string[]): string | null {
@@ -129,7 +145,8 @@ function missingGrant(platform: SocialPlatform, purposes: ConnectPurpose[], scop
 }
 
 export interface CallbackQuery { code?: string; state?: string; error?: string }
-export type CallbackResult = { ok: true; name: string } | { ok: false; message: string };
+/** `purposes` and `userId` on success, so the caller can send the person back to where they started (alerts) and wake what uses it. */
+export type CallbackResult = { ok: true; name: string; purposes?: ConnectPurpose[]; userId?: string } | { ok: false; message: string };
 
 async function saveAccount(st: { userId: Id; workspaceId: Id; platform: SocialPlatform }, tokens: TokenSet, profile: PlatformProfile): Promise<void> {
   const sealed = sealTokens(tokens);
@@ -168,7 +185,11 @@ export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, 
     if (missing) return { ok: false, message: missing };
     const profile = await profileOf(http, platform, tokens.accessToken, cfg);
     await saveAccount({ userId: st.userId, workspaceId: st.workspaceId, platform }, tokens, profile);
-    return { ok: true, name: profile.name };
+    if (platform === 'twitch' && purposes.includes('alerts')) {
+      const acc = await SocialAccount.findOne({ workspaceId: st.workspaceId, platform, externalId: profile.externalId }).select('_id externalId name scopes').lean<{ _id: Id; externalId: string; name: string; scopes: string[] }>();
+      if (acc) await linkTwitchAlerts(st.userId, acc);
+    }
+    return { ok: true, name: profile.name, purposes, userId: String(st.userId) };
   } catch (error) {
     logger.warn('Social connect failed', { platform, error: (error as Error).message });
     return { ok: false, message: error instanceof SocialError ? error.message : `${name} was not connected. Try again.` };
@@ -226,6 +247,7 @@ async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig
   await SocialAccount.deleteOne({ _id: acc._id });
   // Commenters' data pulled for the Engager goes with the account (services/engage/cleanup.ts).
   await purgeEngageOfAccount(acc._id);
+  await unlinkAlertsOfAccount(acc._id);
   await deletePublisherOfAccount(acc._id);
   await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) } });
 }

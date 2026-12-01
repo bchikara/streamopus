@@ -27,10 +27,11 @@ export const isMetaPlatform = (p: SocialPlatform): p is MetaPlatform => p === 'i
  * scopesFor), so another feature (alerts, chat) adds a purpose instead of a
  * second token store: 'publish' uploads videos, 'live' goes live by signing
  * in (YouTube, Twitch), 'engage' reads and answers comments (services/engage/),
- * 'analytics' reads how posts did (services/social/metrics/).
+ * 'analytics' reads how posts did (services/social/metrics/), 'alerts' hears
+ * Twitch follows, subs and cheers for on-stream alerts (services/alerts/sources/).
  */
-export type ConnectPurpose = 'publish' | 'live' | 'engage' | 'analytics';
-export const CONNECT_PURPOSES: readonly ConnectPurpose[] = ['publish', 'live', 'engage', 'analytics'];
+export type ConnectPurpose = 'publish' | 'live' | 'engage' | 'analytics' | 'alerts';
+export const CONNECT_PURPOSES: readonly ConnectPurpose[] = ['publish', 'live', 'engage', 'analytics', 'alerts'];
 export const isConnectPurpose = (v: unknown): v is ConnectPurpose => (CONNECT_PURPOSES as readonly unknown[]).includes(v);
 
 export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X', twitch: 'Twitch' };

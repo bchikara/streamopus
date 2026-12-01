@@ -53,11 +53,13 @@ const socialUnion = socialApi.match(/export type SocialPlatform = ([^;]+);/);
 // Publishing platforms only: PublishPlatform leaves out the live-only ones (Twitch has its stream guide).
 const liveOnlyUnion = socialApi.match(/export type PublishPlatform = Exclude<SocialPlatform, ([^>]+)>;/);
 const liveOnly = liveOnlyUnion ? [...liveOnlyUnion[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]) : [];
-const social = socialUnion ? [...socialUnion[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]).filter((p) => !liveOnly.includes(p)) : [];
+const connectable = socialUnion ? [...socialUnion[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]) : [];
+const social = connectable.filter((p) => !liveOnly.includes(p));
 t(`every publishing platform has a guide (${social.length})`, social.length > 0 && social.every((p) => ids.has(socialGuideId(p))), social);
 const overclaim = social.map(socialGuideId).filter((id) => guides.find((g) => g.id === id)?.status === 'works');
 t('publishing guides do not say "works today" (they need server keys)', overclaim.length === 0, overclaim);
-const notYet = guides.filter((g) => g.group === 'social' && !social.includes(g.id.replace(/^social-/, '')) && g.status !== 'not-yet');
+// Connectable but not for posting (Twitch: live and alerts) is not "not yet".
+const notYet = guides.filter((g) => g.group === 'social' && !connectable.includes(g.id.replace(/^social-/, '')) && g.status !== 'not-yet');
 t('platforms Cue cannot post to are "not available yet"', notYet.length === 0, notYet.map((g) => g.id));
 t('signing in to a stream channel is not claimed', guides.find((g) => g.id === 'stream-account-sign-in')?.status === 'not-yet');
 

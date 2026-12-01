@@ -9,6 +9,7 @@ import { PublisherDraft } from '../models/PublisherDraft';
 import { PublisherLog } from '../models/PublisherLog';
 import { PublisherSettings } from '../models/PublisherSettings';
 import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
+import { AlertSourceConnection } from '../models/AlertSourceConnection';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -231,6 +232,8 @@ const MORE: ExportSection[] = [
   // Results read from the platforms for those posts: daily readings, and clip score vs results.
   { name: 'postResults', rows: (c) => cursor(PostMetricSnapshot.find({ userId: c.uid }).sort({ postId: 1, day: 1 })) },
   { name: 'clipResults', rows: (c) => cursor(ClipOutcome.find({ userId: c.uid })) },
+  // Stream alert sources without their tokens or webhook id.
+  { name: 'alertSources', rows: (c) => cursor(AlertSourceConnection.find({ userId: c.uid }).select('platform name enabled status connectedAt')) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

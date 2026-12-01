@@ -52,4 +52,5 @@ export const WORKER_SPECS: Record<string, { label: string; everyMs: number }> = 
   'export-recovery': { label: 'Export recovery', everyMs: 30_000 },
   'meeting-transcription': { label: 'Meeting live transcription', everyMs: 0 },
   'engage-poll': { label: 'Engager: comment polling and autopilot', everyMs: 60_000 },
+  'alert-sources': { label: 'Stream alert sources sweep (stops sources of ended streams)', everyMs: 60_000 },
 };

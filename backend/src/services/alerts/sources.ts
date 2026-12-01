@@ -1,32 +1,45 @@
 import crypto from 'crypto';
 import { normalizeAlert, type AlertSource } from '../../utils/alertEvent';
 import { alertQueue } from './alertPipeline';
+import { AlertDeduper } from './sources/dedupe';
+import type { SourceStatus } from './sources/common';
 
 /**
- * Where platform events will come from (tracker: a separate later item).
- * Each platform (Twitch EventSub, YouTube live chat and memberships,
- * Streamlabs socket) becomes one adapter that turns its own payloads into
- * raw alerts and hands them to `emit`; this module normalizes and queues
- * them, so the queue, templates, read-aloud and renderers never change per
- * platform. No adapter is registered yet and nothing here calls out.
+ * Where platform events come from (tracker show-event-sources). Each platform
+ * (Twitch EventSub, YouTube live chat, Streamlabs socket, StreamElements
+ * Astro; services/alerts/sources/) is one adapter that turns its own payloads
+ * into raw alerts and hands them to `emit`; this module drops repeats across
+ * sources, normalizes and queues them, so the queue, templates, read-aloud
+ * and renderers never change per platform. The runner (sources/runner.ts)
+ * starts adapters when a stream goes live and stops them when it ends.
  */
 
 export type PlatformSource = Exclude<AlertSource, 'test'>;
 
 /** A platform event before cleaning: the adapter maps its payload to these fields. */
-export interface RawAlert { kind: string; name: string; amount?: number; currency?: string; message?: string }
+export interface RawAlert {
+  kind: string;
+  name: string;
+  amount?: number;
+  currency?: string;
+  message?: string;
+  /** The platform's own id for the event, for dropping repeats. */
+  eventId?: string;
+}
 
 export interface AlertSourceContext {
   sessionId: string;
-  /** The account's sealed platform token, when the adapter needs one (services/social/tokens.ts style). */
+  /** The host's AlertSourceConnection id; the adapter reads its sealed token through its own deps. */
   accountId?: string;
   emit: (raw: RawAlert) => void;
+  /** Connection state for Settings and the studio's Alerts card. */
+  status: (s: SourceStatus) => void;
   signal: AbortSignal;
 }
 
 export interface AlertSourceAdapter {
   readonly platform: PlatformSource;
-  /** Start listening for one session; resolve once subscribed. Must stop when `signal` aborts. */
+  /** Listen for one session until `signal` aborts (reconnecting by itself); resolves when it stops for good. */
   connect(ctx: AlertSourceContext): Promise<void>;
 }
 
@@ -38,9 +51,18 @@ export function registerAlertSource(adapter: AlertSourceAdapter): void {
 
 export const alertSource = (platform: PlatformSource): AlertSourceAdapter | null => adapters.get(platform) ?? null;
 
-/** One platform event into the session's alert line. Returns false when it was not a valid alert or the line is full. */
-export function ingestPlatformAlert(sessionId: string, platform: PlatformSource, raw: RawAlert): boolean {
-  const parsed = normalizeAlert(raw, platform, crypto.randomBytes(8).toString('hex'), Date.now());
-  if (!parsed.ok) return false;
-  return alertQueue().enqueue(sessionId, parsed.event).ok;
+const deduper = new AlertDeduper();
+
+export type IngestResult = 'queued' | 'duplicate' | 'invalid' | 'full';
+
+/** One platform event into the session's alert line, unless another source already sent it. */
+export function ingestPlatformAlert(sessionId: string, platform: PlatformSource, raw: RawAlert, now = Date.now()): IngestResult {
+  const parsed = normalizeAlert(raw, platform, crypto.randomBytes(8).toString('hex'), now);
+  if (!parsed.ok) return 'invalid';
+  const e = parsed.event;
+  if (deduper.isDuplicate(sessionId, { platform, kind: e.kind, name: e.name, amount: e.amount, eventId: raw.eventId }, now)) return 'duplicate';
+  return alertQueue().enqueue(sessionId, e).ok ? 'queued' : 'full';
 }
+
+/** The stream ended: repeats no longer matter. */
+export const forgetSeenAlerts = (sessionId: string): void => deduper.forget(sessionId);
