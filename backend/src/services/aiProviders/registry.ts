@@ -2,11 +2,12 @@ import { resolveAiChoices, type AiChoices, type AiProviderSettings, type Choice 
 import { realFetch, realSleep } from './shared';
 import { assemblyTranscriber, deepgramTranscriber, defaultReadFile, localTranscriber, openAiTranscriber, type TranscriberDeps } from './transcribers';
 import { deeplTranslator, googleTranslator, localDevTranslator } from './translators';
+import { auphonicEnhancer, defaultOpenBlob, defaultSaveBody, localEnhancer, type EnhancerDeps } from './enhancers';
 import { DEFAULT_VOICES, azureVoice, elevenLabsVoice, googleVoice, localDevVoice, type VoicePick } from './voices';
-import { NotSetUpError, type ProviderInfo, type ProviderKind, type Transcriber, type TranscribeId, type Translator, type TranslateId, type TtsId, type TtsProvider } from './types';
+import { NotSetUpError, type EnhanceId, type Enhancer, type ProviderInfo, type ProviderKind, type Transcriber, type TranscribeId, type Translator, type TranslateId, type TtsId, type TtsProvider } from './types';
 
 /**
- * Builds the three providers from settings. A feature whose choice is not
+ * Builds the four providers from settings. A feature whose choice is not
  * ready (no key, refused licence, unknown id) gets null, which every caller
  * turns into the "not set up" state. Pure apart from the injected fetch.
  */
@@ -16,6 +17,7 @@ export interface AiRegistry {
   transcriber: Transcriber | null;
   translator: Translator | null;
   tts: TtsProvider | null;
+  enhancer: Enhancer | null;
   /** Static view for health and Settings (local reachability is added by index.ts). */
   info(): ProviderInfo[];
 }
@@ -32,6 +34,8 @@ const LABELS: Record<string, string> = {
   'tts:azure': 'Azure AI Speech',
   'tts:google': 'Google Cloud Text-to-Speech',
   'tts:local-dev': 'Local XTTS voice service (dev only)',
+  'enhance:local': 'Cue audio enhance (ffmpeg)',
+  'enhance:auphonic': 'Auphonic',
 };
 
 const LOCAL_IDS = new Set(['local', 'local-dev']);
@@ -63,6 +67,13 @@ function makeTts(id: TtsId, s: AiProviderSettings, deps: TranscriberDeps): TtsPr
   }
 }
 
+function makeEnhancer(id: EnhanceId, s: AiProviderSettings, deps: EnhancerDeps): Enhancer {
+  switch (id) {
+    case 'auphonic': return auphonicEnhancer(s.AUPHONIC_API_KEY, deps);
+    case 'local': return localEnhancer();
+  }
+}
+
 function infoOf<Id extends string>(c: Choice<Id>): ProviderInfo {
   const id = c.id ?? c.asked;
   return {
@@ -71,16 +82,18 @@ function infoOf<Id extends string>(c: Choice<Id>): ProviderInfo {
   };
 }
 
-export function buildRegistry(s: AiProviderSettings, partial: Partial<TranscriberDeps> = {}): AiRegistry {
+export function buildRegistry(s: AiProviderSettings, partial: Partial<TranscriberDeps & EnhancerDeps> = {}): AiRegistry {
   const deps: TranscriberDeps = { fetch: partial.fetch ?? realFetch, sleep: partial.sleep ?? realSleep, readFile: partial.readFile ?? defaultReadFile };
+  const enhanceDeps: EnhancerDeps = { fetch: deps.fetch, sleep: deps.sleep, openBlob: partial.openBlob ?? defaultOpenBlob, saveBody: partial.saveBody ?? defaultSaveBody };
   const choices = resolveAiChoices(s);
-  const { transcribe, translate, tts } = choices;
+  const { transcribe, translate, tts, enhance } = choices;
   return {
     choices,
     transcriber: transcribe.ready && transcribe.id ? makeTranscriber(transcribe.id, s, deps) : null,
     translator: translate.ready && translate.id ? makeTranslator(translate.id, s, deps) : null,
     tts: tts.ready && tts.id ? makeTts(tts.id, s, deps) : null,
-    info: () => [infoOf(transcribe), infoOf(translate), infoOf(tts)],
+    enhancer: enhance.ready && enhance.id ? makeEnhancer(enhance.id, s, enhanceDeps) : null,
+    info: () => [infoOf(transcribe), infoOf(translate), infoOf(tts), infoOf(enhance)],
   };
 }
 

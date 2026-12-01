@@ -104,6 +104,7 @@ import './queues/podcastQueue';
 import './queues/editExportQueue';
 import './queues/footageQueue';
 import './queues/cleanSoundQueue';
+import './queues/audioEnhanceQueue';
 import './queues/backupQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
 import { startExportRecovery } from './queues/editExportQueue';

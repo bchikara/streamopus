@@ -1,21 +1,24 @@
 import type { Transcript } from '../../types/services';
 
 /**
- * One interface per AI feature (speech to text, translation, text to speech),
+ * One interface per AI feature (speech to text, translation, text to speech,
+ * audio enhance),
  * so the server can swap a local service for a hosted API by setting an env
  * var. Every adapter talks plain REST with fetch (no SDKs); the fetch it uses
  * is injected so the checks can stand in for the network.
  */
 
-export type ProviderKind = 'transcribe' | 'translate' | 'tts';
+export type ProviderKind = 'transcribe' | 'translate' | 'tts' | 'enhance';
 
 export const TRANSCRIBE_IDS = ['local', 'deepgram', 'assemblyai', 'openai'] as const;
 export const TRANSLATE_IDS = ['deepl', 'google-cloud', 'local-dev'] as const;
 export const TTS_IDS = ['elevenlabs', 'azure', 'google', 'local-dev'] as const;
+export const ENHANCE_IDS = ['local', 'auphonic'] as const;
 
 export type TranscribeId = (typeof TRANSCRIBE_IDS)[number];
 export type TranslateId = (typeof TRANSLATE_IDS)[number];
 export type TtsId = (typeof TTS_IDS)[number];
+export type EnhanceId = (typeof ENHANCE_IDS)[number];
 
 /** Why a feature shows the calm "not set up" state instead of working. */
 export type NotReadyReason = 'no-key' | 'licence' | 'unknown-provider' | 'unreachable';
@@ -88,6 +91,28 @@ export interface TtsProvider {
   label: string;
   synthesize(req: TtsRequest): Promise<TtsResult>;
 }
+
+export interface EnhanceFileRequest {
+  /** Absolute path of the take's sound, all voices mixed as recorded (WAV). */
+  file: string;
+  /** Integrated loudness to finish at (LUFS) and the true-peak ceiling (dBTP). */
+  targetLufs: number;
+  truePeakDb: number;
+  /** Where the enhanced file is written (FLAC). */
+  outPath: string;
+  signal: AbortSignal;
+  onProgress?: (fraction: number) => void;
+}
+
+/**
+ * Audio enhance (services/audioEnhance/). `local` is the in-process ffmpeg
+ * chain, which works per voice (so speakers can be levelled against each
+ * other) and is run by the audio enhance service itself; a hosted provider
+ * gets the mixed take as one file and sends back the enhanced file.
+ */
+export type Enhancer =
+  | { id: 'local'; label: string; hosted: false }
+  | { id: Exclude<EnhanceId, 'local'>; label: string; hosted: true; enhanceFile(req: EnhanceFileRequest): Promise<void> };
 
 /** A hosted API answered with an error (or something we cannot read). The message never contains a key. */
 export class ProviderError extends Error {

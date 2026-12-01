@@ -12,6 +12,7 @@ import { generateRecordingMetadata, getRecordingMetadata, patchRecordingMetadata
 import { correctTranscriptWords, updateTranscriptSpeakers } from '../controllers/transcriptCorrectionController';
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
+import { getEnhanceAudio, getEnhancedFile, startEnhanceAudio } from '../controllers/audioEnhanceController';
 
 const router = Router();
 
@@ -70,6 +71,11 @@ router.post('/:id/transcript', protect, heavyWorkLimiter, generateTranscript);
 router.post('/:id/translate', protect, heavyWorkLimiter, translateAudioTrack);
 
 // PATCH /api/recordings/:id — rename a take
+// Audio enhance: one-click podcast-ready sound for a take, original kept (services/audioEnhance/).
+router.get('/:id/enhance-audio', protect, getEnhanceAudio);
+router.post('/:id/enhance-audio', protect, heavyWorkLimiter, startEnhanceAudio);
+router.get('/:id/enhance-audio/:target/:file', protect, getEnhancedFile);
+
 router.patch('/:id', protect, renameRecording);
 
 // DELETE /api/recordings/:id

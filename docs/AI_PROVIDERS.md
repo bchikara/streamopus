@@ -2,13 +2,14 @@
 
 _Written 2026-11-27. Prices are list prices as remembered at writing time and marked "check"; confirm on each vendor's pricing page before launch._
 
-Cue runs three speech features through one provider layer in the backend (`backend/src/services/aiProviders/`). Each feature picks its provider from env; every provider sits behind the same interface, so switching is one env change and a restart.
+Cue runs three speech features and audio enhance through one provider layer in the backend (`backend/src/services/aiProviders/`). Each feature picks its provider from env; every provider sits behind the same interface, so switching is one env change and a restart.
 
 | Feature | Env var | Options | Default |
 |---|---|---|---|
 | Transcription (speech to text) | `TRANSCRIBE_PROVIDER` | `local`, `deepgram`, `assemblyai`, `openai` | `local` |
 | Translation | `TRANSLATE_PROVIDER` | `deepl`, `google-cloud`, `local-dev` | `local-dev` |
 | AI voices (text to speech) | `TTS_PROVIDER` | `elevenlabs`, `azure`, `google`, `local-dev` | `local-dev` |
+| Audio enhance (Library > session > Enhance audio) | `ENHANCE_PROVIDER` | `local`, `auphonic` | `local` |
 
 ## How it behaves
 
@@ -49,6 +50,15 @@ An hour of speech is roughly 9,000 words, about 50,000 characters: ~$1 per hour 
 | `local-dev` Coqui XTTS v2 | `TTS_SERVICE_URL` | **Coqui Public Model License: non-commercial only** (Coqui shut down; no commercial licence can be bought) | Free (GPU recommended) | Development only. **Refused in production.** |
 
 Voices: Cue's own list (Jenny, James, …) maps by gender to one female and one male voice per hosted provider. Override with `TTS_VOICE_FEMALE` / `TTS_VOICE_MALE` (an ElevenLabs voice id, an Azure voice name such as `en-US-JennyNeural`, or a Google voice name such as `en-US-Neural2-F`).
+
+## Audio enhance
+
+| Option | Env | Licence | Cost (check) | Quality notes |
+|---|---|---|---|---|
+| `local` (ffmpeg on the backend) | none | ffmpeg (LGPL/GPL build) and the RNNoise `bd` model (not subject to copyright, `backend/assets/rnnoise/SOURCE.txt`) | Your CPU: each voice runs the Studio sound chain (about two minutes of one core per hour of sound) plus a few quick mixing passes | Per voice: RNNoise noise removal, hiss reduction, echo reduction, de-ess, voice EQ, gentle compression, every voice brought to the same level; the mix to -16 or -14 LUFS at -1 dBTP. Measured on synthetic voices (`services/audioEnhance/__checks__/enhance-plan.check.ts`): speakers 23 dB apart -> 0.1 dB; a noisy guest's speech over their noise 12.9 -> 26.3 dB; master on target within 0.3 LU |
+| `auphonic` | `AUPHONIC_API_KEY` | Commercial API | Credits per hour of audio (roughly $11/month for 9 h, pay-as-you-go also; check) | Their leveler, noise and hum reduction, filtering and loudness target; gets one mixed file (no per-speaker levelling before the mix) and the FLAC comes back; the production is deleted on their side after. Never run against the real API yet (checked with a stubbed fetch, `ai-enhance.check.ts`) |
+
+Local is the default and fine for launch; a hosted option is there for quality comparisons or if the backend CPU becomes the limit. Adding another (Dolby.io, Adobe Podcast when it has an API) is one adapter in `services/aiProviders/enhancers.ts`.
 
 ## Recommendation for launch
 

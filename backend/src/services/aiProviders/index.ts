@@ -2,7 +2,7 @@ import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 import { buildRegistry, requireProvider, type AiRegistry } from './registry';
 import { isRecord, str } from './shared';
-import type { ProviderInfo, ProviderKind, Transcriber, Translator, TtsProvider } from './types';
+import type { Enhancer, ProviderInfo, ProviderKind, Transcriber, Translator, TtsProvider } from './types';
 
 /**
  * The server's AI providers, built once from env. Callers ask for a provider
@@ -31,6 +31,7 @@ export function logAiProviders(): void {
 export const transcriber = (): Transcriber => requireProvider(aiRegistry(), 'transcribe', aiRegistry().transcriber);
 export const translator = (): Translator => requireProvider(aiRegistry(), 'translate', aiRegistry().translator);
 export const ttsProvider = (): TtsProvider => requireProvider(aiRegistry(), 'tts', aiRegistry().tts);
+export const enhancer = (): Enhancer => requireProvider(aiRegistry(), 'enhance', aiRegistry().enhancer);
 
 /** Configured (key present, licence allowed). Local services may still be down; see `providerStatus`. */
 export const configured = (kind: ProviderKind): boolean => aiRegistry().choices[kind].ready;
@@ -54,7 +55,8 @@ async function probe(url: string): Promise<{ ok: boolean; body: unknown }> {
   return entry;
 }
 
-const HEALTH: Record<ProviderKind, () => string> = {
+/** Local services' health routes. Local audio enhance runs inside this server (ffmpeg), so it has none. */
+const HEALTH: Partial<Record<ProviderKind, () => string>> = {
   transcribe: () => `${env.TRANSCRIPTION_API_URL.replace(/\/$/, '')}/health`,
   translate: () => env.TRANSLATION_HEALTH_URL,
   tts: () => `${env.TTS_SERVICE_URL.replace(/\/$/, '')}/health`,
@@ -64,14 +66,16 @@ const HEALTH: Record<ProviderKind, () => string> = {
 export async function usable(kind: ProviderKind): Promise<boolean> {
   if (!configured(kind)) return false;
   const info = aiRegistry().info().find((p) => p.kind === kind);
-  return info?.hosted ? true : (await probe(HEALTH[kind]())).ok;
+  const health = HEALTH[kind];
+  return info?.hosted || !health ? true : (await probe(health())).ok;
 }
 
 /** What the health line and Settings show: provider, ready or why not, and the local model size. */
 export async function providerStatus(): Promise<ProviderInfo[]> {
   return Promise.all(aiRegistry().info().map(async (p): Promise<ProviderInfo> => {
-    if (!p.ready || p.hosted) return p;
-    const { ok, body } = await probe(HEALTH[p.kind]());
+    const health = HEALTH[p.kind];
+    if (!p.ready || p.hosted || !health) return p;
+    const { ok, body } = await probe(health());
     const model = p.kind === 'transcribe' && isRecord(body) ? str(body.model) : undefined;
     return { ...p, ready: ok, ...(ok ? {} : { reason: 'unreachable' as const }), ...(model ? { note: `model ${model}` } : {}) };
   }));

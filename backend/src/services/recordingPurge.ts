@@ -16,6 +16,7 @@ import { TrackPeaks } from '../models/TrackPeaks';
 import { TrackShots } from '../models/TrackShots';
 import { TakeAvSignals } from '../models/TakeAvSignals';
 import { CleanSound } from '../models/CleanSound';
+import { AudioEnhance } from '../models/AudioEnhance';
 import { FootageJob } from '../models/FootageJob';
 import { MediaFolder } from '../models/MediaFolder';
 import { purgeExports } from './export/exportStore';
@@ -55,12 +56,13 @@ function storageKey(raw: string | undefined | null): string | null {
 }
 
 async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
-  const [tracks, clips, cleaned, steadied, multi] = await Promise.all([
+  const [tracks, clips, cleaned, steadied, multi, enhanced] = await Promise.all([
     Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
     Clip.find({ recordingId }).select('s3Key thumbnail').lean<{ s3Key?: string; thumbnail?: string }[]>(),
     CleanSound.find({ recordingId }).select('key previewKey').lean<{ key?: string; previewKey?: string }[]>(),
     FootageJob.find({ recordingId, key: { $exists: true } }).select('key').lean<{ key?: string }[]>(),
     Recording.findById(recordingId).select('multitrack.files.r2Key multitrack.files.alignedKey backupCopy.pieces.key').lean<{ multitrack?: { files?: Array<{ r2Key?: string; alignedKey?: string }> }; backupCopy?: { pieces?: Array<{ key?: string }> } }>(),
+    AudioEnhance.find({ recordingId }).select('masterKey afterKey beforeKey').lean<{ masterKey?: string; afterKey?: string; beforeKey?: string }[]>(),
   ]);
   // Files imported together: the originals as they were added, besides the copies placed on the take (services/multitrack/).
   const multiKeys = (multi?.multitrack?.files ?? []).flatMap((f) => [storageKey(f.r2Key), storageKey(f.alignedKey)]);
@@ -71,6 +73,8 @@ async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget
   const proxyKeys = tracks.map((t) => storageKey(t.proxy?.key));
   // Sound clean-up copies (uploads/clean-sound/).
   const cleanKeys = cleaned.flatMap((c) => [storageKey(c.key), storageKey(c.previewKey)]);
+  // Enhanced audio renditions (uploads/audio-enhance/).
+  cleanKeys.push(...enhanced.flatMap((e) => [storageKey(e.masterKey), storageKey(e.afterKey), storageKey(e.beforeKey)]));
   // Steadied copies (uploads/steady/).
   cleanKeys.push(...steadied.map((c) => storageKey(c.key)));
   const uploadQuery = target.tempRecordingId
@@ -119,6 +123,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     TakeAvSignals.deleteMany({ recordingId }),
     TrackShots.deleteMany({ recordingId }),
     CleanSound.deleteMany({ recordingId }),
+    AudioEnhance.deleteMany({ recordingId }),
     FootageJob.deleteMany({ recordingId }),
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),

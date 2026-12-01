@@ -29,6 +29,7 @@ export function settings(over: Partial<AiProviderSettings> = {}): AiProviderSett
     DEEPGRAM_API_KEY: '', DEEPGRAM_MODEL: 'nova-3', ASSEMBLYAI_API_KEY: '', ASSEMBLYAI_SPEECH_MODEL: '', OPENAI_API_KEY: '', OPENAI_TRANSCRIBE_MODEL: 'whisper-1',
     DEEPL_API_KEY: '', GOOGLE_CLOUD_API_KEY: '', ELEVENLABS_API_KEY: '', ELEVENLABS_MODEL: 'eleven_multilingual_v2',
     AZURE_SPEECH_KEY: '', AZURE_SPEECH_REGION: '', TTS_VOICE_FEMALE: '', TTS_VOICE_MALE: '',
+    ENHANCE_PROVIDER: '', AUPHONIC_API_KEY: '',
     ...over,
   };
 }
