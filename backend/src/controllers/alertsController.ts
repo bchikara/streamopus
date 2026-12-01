@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { findSessionRole } from '../services/sessionAccess';
 import { alertQueue } from '../services/alerts/alertPipeline';
 import { speechClip } from '../services/alerts/readAloud';
+import { alertSourceRunner } from '../services/alerts/sources/wiring';
 import { parseTestAlert } from '../utils/alertEvent';
 import { canReadShow, canRunShow } from '../utils/showState';
 import { logger } from '../utils/logger';
@@ -41,7 +42,9 @@ export const getAlerts = async (req: Request, res: Response): Promise<void> => {
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }
-    res.json({ success: true, data: alertQueue().snapshot(String(access.session._id)) });
+    const sessionId = String(access.session._id);
+    // The platform sources' states ride along for the Alerts card (pushed later as socket alerts:sources).
+    res.json({ success: true, data: { ...alertQueue().snapshot(sessionId), sources: alertSourceRunner().statusOf(sessionId) } });
   } catch (error) {
     logger.error('GET /api/sessions/:id/alerts failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not read the alerts' });

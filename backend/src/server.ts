@@ -83,6 +83,8 @@ import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
 import socialRoutes from './routes/socialRoutes';
+import alertSourceRoutes from './routes/alertSourceRoutes';
+import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -255,6 +257,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/pod', podcastFeedRouter);
   app.use('/api/meetings', meetingRoutes);
   app.use('/api/social', socialRoutes);
+  app.use('/api/alert-sources', alertSourceRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.
@@ -286,6 +289,8 @@ startServer()
     // A stream that fails or drops between polls reaches every studio's live chip and Go live panel.
     startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
     startExportRecovery();
+    // Stream alert sources stop within a minute of a stream that ended without End (services/alerts/sources/wiring.ts).
+    startAlertSourceSweep();
     void startDailyBackup().catch((e: Error) => logger.error('Backup schedule failed', e));
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';

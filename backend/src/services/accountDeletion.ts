@@ -49,6 +49,7 @@ import RefreshToken from '../models/RefreshToken';
 import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
+import { removeAllSourcesOf } from './alerts/sources/connections';
 import { deletePostsOf } from './social/posts';
 
 /**
@@ -145,6 +146,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   await cancelForDeletion(userId, user.billing);
   // Connected YouTube and TikTok accounts: tokens revoked at the platform first, then removed (and their posts).
   await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
+  // Alert sources: Twitch tokens revoked first, then every row (pasted tokens go with them).
+  await removeAllSourcesOf(userId).catch((e: Error) => logger.warn('Removing alert sources failed', { error: e.message }));
 
   // Work made in other people's teams stays with them; teams this account owns pass on.
   await releaseWorkspaces(userId);

@@ -44,4 +44,5 @@ export const WORKER_SPECS: Record<string, { label: string; everyMs: number }> = 
   retention: { label: 'Retention sweeps', everyMs: 6 * 3_600_000 },
   'export-recovery': { label: 'Export recovery', everyMs: 30_000 },
   'meeting-transcription': { label: 'Meeting live transcription', everyMs: 0 },
+  'alert-sources': { label: 'Stream alert sources sweep (stops sources of ended streams)', everyMs: 60_000 },
 };
