@@ -11,7 +11,7 @@ import { openMorePanel } from './support/studioPanels';
  * draw on whiteboard"; undo is per person; the eraser removes a mark; pages
  * add and turn; the PNG and PDF download; the board goes on the stream
  * (Program shows it); after the session it is listed in the Library with its
- * downloads. Not yet run (2026-11-25).
+ * downloads. Passing 2026-12-01.
  */
 
 /** The live board lives in Redis (services/whiteboardStore.ts): start each test from an empty one. */
@@ -19,6 +19,9 @@ function resetBoard(): void {
   try { redisCli('DEL', `studio:board:${E2E.sessionId}`); } catch { /* no redis-cli here: the test clears the page itself */ }
   mongo(`db.whiteboards.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
 }
+
+/** A sticky note wraps at 15 characters into one tspan per line (components/stage/BoardView.tsx), so its text reads without the space at the break. */
+const NOTE_TEXT = /Ask about\s*pricing/;
 
 const items = (page: Page): Locator => page.getByTestId('whiteboard-stage').getByTestId('board-view');
 const count = async (page: Page): Promise<number> => Number(await items(page).getAttribute('data-items'));
@@ -70,7 +73,7 @@ test('host draws, guest watches until allowed, undo is per person', async ({ pag
     await host.getByTestId('board-text-editor').fill('Ask about pricing');
     await host.keyboard.press('Enter');
     await expect.poll(() => count(guest), { timeout: 10_000 }).toBe(4);
-    await expect(guest.getByTestId('whiteboard-stage').getByText('Ask about pricing')).toBeVisible();
+    await expect(guest.getByTestId('whiteboard-stage').getByText(NOTE_TEXT)).toBeVisible();
 
     // The host lets the guest draw.
     await host.getByRole('switch', { name: 'Board Bea can draw on the whiteboard' }).click();
@@ -82,7 +85,7 @@ test('host draws, guest watches until allowed, undo is per person', async ({ pag
     // Undo is per person: the guest's undo removes only the guest's stroke, the host's removes the note.
     await guest.getByTestId('board-undo').click();
     await expect.poll(() => count(host), { timeout: 10_000 }).toBe(4);
-    await expect(host.getByTestId('whiteboard-stage').getByText('Ask about pricing')).toBeVisible();
+    await expect(host.getByTestId('whiteboard-stage').getByText(NOTE_TEXT)).toBeVisible();
     await host.getByTestId('board-undo').click();
     await expect.poll(() => count(guest), { timeout: 10_000 }).toBe(3);
     await host.getByTestId('board-redo').click();
