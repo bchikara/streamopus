@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { carryTarget } from '../services/liveTargets';
 import { logger } from '../utils/logger';
 import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig } from '../services/livekitServer';
@@ -76,6 +77,7 @@ export const retryStreamDestination = async (req: Request, res: Response): Promi
       if (refused) { res.status(402).json({ error: refused, limit: 'stream' }); return; }
       const started = await startCanvasEgress(room, out.format, [out.url], hostId, out.quality);
       watchStream(room, started.egressId, out.format, [out.url], out.quality);
+      await carryTarget(out.fromEgressId, started.egressId, out.url).catch((e: Error) => logger.warn('Stream destination reference not carried', { error: e.message }));
       const io = getIOSafe();
       if (io) void pushLiveState(io, room);
     }

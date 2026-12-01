@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { PLATFORMS, defaultFormat, type IDestinationLive, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
 import { SocialAccount } from '../models/SocialAccount';
 import { seal } from '../utils/secretBox';
+import { targetHost } from './liveView';
 import { docHome } from '../utils/workspaceRoles';
 import { personalWorkspace } from './workspaceAccess';
 import { accountForPublish } from './social/accounts';
@@ -109,8 +110,13 @@ export async function accountsOf(setups: ISetup[]): Promise<Map<string, AccountB
   return new Map(rows.map((r) => [String(r._id), { id: String(r._id), platform: r.platform, name: r.name, status: r.status, canLive: grants(r.platform, r.scopes ?? [], 'live') }]));
 }
 
-/** How a destination is listed: never a key, only its last four; a signed-in one shows its account (null when it was disconnected). */
-export function destinationView(d: ISetupDestination, accounts: Map<string, AccountBrief>) {
+/**
+ * How a destination is listed: never a key, only its last four; a
+ * signed-in one shows its account (null when it was disconnected). The
+ * ingest URL and last four go only to people who may edit the setup (a
+ * custom service can carry a secret in its URL); others see the host.
+ */
+export function destinationView(d: ISetupDestination, accounts: Map<string, AccountBrief>, canEdit = true) {
   const base = { id: idOf(d), platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
   if (d.accountId) {
     const live = d.live ?? {};
@@ -119,5 +125,5 @@ export function destinationView(d: ISetupDestination, accounts: Map<string, Acco
       live: { privacy: live.privacy ?? null, madeForKids: live.madeForKids ?? false, categoryId: live.categoryId ?? null, categoryName: live.categoryName ?? null },
     };
   }
-  return { ...base, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4, signedIn: false };
+  return { ...base, rtmpUrl: canEdit ? d.rtmpUrl : '', keyLast4: canEdit ? d.keyLast4 : '', host: targetHost(d.rtmpUrl), signedIn: false };
 }

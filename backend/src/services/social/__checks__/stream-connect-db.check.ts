@@ -12,11 +12,15 @@
  * one left out; ending transitions every open broadcast once. Security
  * review 2026-11-30: an account from another workspace is refused at save
  * and at go-live, and nobody without rights on the setup and its account
- * ever gets a raw address or key back (a viewer of the team, a stranger);
- * a team editor going live with the team's setup still does.
+ * ever gets anything to stream with (a viewer of the team, a stranger); a
+ * team editor going live with the team's setup still does. Security review
+ * 2026-12-01: the host's prepare answers with handles only (no address or
+ * key in the reply); a handle resolves on the server to the full push
+ * address, only for the person and session it was made for.
  *
  *   run:   npx tsx src/services/social/__checks__/stream-connect-db.check.ts
- *   needs: a local mongod on :27017. Uses its own throwaway database and drops it.
+ *   needs: a local mongod on :27017 (its own throwaway database, dropped) and
+ *          Redis at REDIS_HOST/REDIS_PORT for the handles (the studio store).
  */
 import dotenv from 'dotenv';
 dotenv.config();
@@ -50,6 +54,7 @@ async function main(): Promise<void> {
   const { prepareForSession } = await import('../liveSession');
   const { endBroadcastsOf } = await import('../liveConnect');
   const { hostSetupGroups } = await import('../../hostSetups');
+  const { resolveTargets } = await import('../../liveTargets');
 
   const host = new mongoose.Types.ObjectId();
   const producer = new mongoose.Types.ObjectId();
@@ -103,8 +108,15 @@ async function main(): Promise<void> {
     const r = await prepareForSession(String(host), { sessionId, items, title: 'Ep 1', description: 'First one' }, d);
     assert.equal(r.status, 200);
     const [a, b, c] = r.results ?? [];
-    assert.deepEqual(a, { destinationId: ids[0], ok: true, url: 'rtmp://a.rtmp.youtube.com/live2', streamKey: 'key-S1', watchUrl: 'https://www.youtube.com/watch?v=B1' });
-    assert.deepEqual(b, { destinationId: ids[1], ok: true, url: 'rtmp://live.twitch.tv/app', streamKey: 'live_4411_x', watchUrl: 'https://www.twitch.tv/cuecast' });
+    const body = JSON.stringify(r);
+    assert.ok(!body.includes('key-S1') && !body.includes('live_4411_x') && !/rtmps?:\/\//.test(body), 'no address or key in the reply');
+    assert.ok(a.ok && b.ok);
+    assert.deepEqual({ ...a, handle: 'h' }, { destinationId: ids[0], ok: true, handle: 'h', watchUrl: 'https://www.youtube.com/watch?v=B1' });
+    assert.deepEqual({ ...b, handle: 'h' }, { destinationId: ids[1], ok: true, handle: 'h', watchUrl: 'https://www.twitch.tv/cuecast' });
+    const resolved = await resolveTargets(String(host), sessionId, [{ handle: a.handle }, { handle: b.handle }]);
+    assert.deepEqual(Array.isArray(resolved) && resolved.map((x) => x.url), ['rtmp://a.rtmp.youtube.com/live2/key-S1', 'rtmp://live.twitch.tv/app/live_4411_x']);
+    assert.equal(typeof await resolveTargets(String(producer), sessionId, [{ handle: a.handle }]), 'string', 'a handle is only its maker\'s');
+    assert.equal(typeof await resolveTargets(String(host), String(new mongoose.Types.ObjectId()), [{ handle: a.handle }]), 'string', 'and only for its session');
     assert.equal(c.ok, false);
     assert.ok(!c.ok && c.reconnect === true && /allow live streaming/.test(c.message));
     assert.equal(s.left(), 0);
@@ -136,6 +148,7 @@ async function main(): Promise<void> {
     const g = await hostSetupGroups(String(host), String(setup._id), { sessionId, userId: String(producer), title: 'Weekly show' }, d);
     assert.ok(g);
     assert.deepEqual(g.groups.map((x) => [x.format, x.destinations.map((t) => t.streamKey)]), [['landscape', ['key-S1', 'live_4411_x', 'sk_kick_1234']]]);
+    assert.deepEqual(g.groups[0].refs, [ids[0], ids[1], ids[3]].map((d) => `s:${String(setup._id)}:${d}`));
     assert.equal(g.problems.length, 1);
     assert.match(g.problems[0], /allow live streaming/);
   });
@@ -162,6 +175,8 @@ async function main(): Promise<void> {
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   done();
+  // The studio store (handles) holds a Redis connection open.
+  process.exit(0);
 }
 
 type Mods = {
@@ -179,7 +194,7 @@ type Mods = {
 };
 
 const TW_SCOPES = ['channel:read:stream_key', 'channel:manage:broadcast'];
-const hasKey = (r: { results?: Array<{ ok: boolean } & Record<string, unknown>> }): boolean => (r.results ?? []).some((x) => x.ok || 'streamKey' in x || 'url' in x);
+const hasKey = (r: { results?: Array<{ ok: boolean } & Record<string, unknown>> }): boolean => (r.results ?? []).some((x) => x.ok || 'streamKey' in x || 'url' in x || 'handle' in x);
 
 /** Security review follow-up: workspaces must match, and keys only go to people with rights on the setup and account. */
 async function crossWorkspace(m: Mods): Promise<void> {
@@ -227,10 +242,16 @@ async function crossWorkspace(m: Mods): Promise<void> {
     assert.equal(s.sent.length, 0);
   });
 
-  await check('a team editor going live with the team setup gets the key', async () => {
+  await check('a team editor going live with the team setup can stream it (by handle, key on the server)', async () => {
     const { d } = m.deps([{ status: 200, json: { data: [{ stream_key: 'live_T1' }] } }, { status: 204 }]);
-    const r = await m.prepareForSession(String(editor), { sessionId: await mySession(editor), items: teamItems }, d);
-    assert.ok(r.results?.[0].ok && r.results[0].streamKey === 'live_T1');
+    const sid = await mySession(editor);
+    const r = await m.prepareForSession(String(editor), { sessionId: sid, items: teamItems }, d);
+    assert.ok(!JSON.stringify(r).includes('live_T1'));
+    const first = r.results?.[0];
+    assert.ok(first?.ok);
+    const { resolveTargets } = await import('../../liveTargets');
+    const got = await resolveTargets(String(editor), sid, [{ handle: first.handle }]);
+    assert.deepEqual(Array.isArray(got) && got.map((x) => x.url), ['rtmp://live.twitch.tv/app/live_T1']);
   });
 }
 

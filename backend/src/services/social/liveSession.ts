@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import Setup, { type ISetup, type ISetupDestination } from '../../models/Setup';
 import { findSessionRole } from '../sessionAccess';
 import { canOnDoc } from '../workspaceAccess';
+import { streamTargets } from '../../utils/streamUrl';
+import { mintHandle } from '../liveTargets';
 import { liveDeps, liveMeta, prepareDestination, type LiveDeps, type PrepareResult } from './liveConnect';
 
 /**
@@ -13,7 +15,24 @@ import { liveDeps, liveMeta, prepareDestination, type LiveDeps, type PrepareResu
 
 const MAX_ITEMS = 10;
 
-export interface PrepareReply { status: number; message?: string; results?: PrepareResult[] }
+/**
+ * What the host's browser gets per destination: a handle naming the prepared
+ * address on the server (services/liveTargets.ts), never the address or key.
+ */
+export type HostPrepareResult =
+  | { destinationId: string; ok: true; handle: string; watchUrl?: string; note?: string }
+  | Extract<PrepareResult, { ok: false }>;
+
+export interface PrepareReply { status: number; message?: string; results?: HostPrepareResult[] }
+
+/** The prepared address kept on the server under a handle for this session and caller. */
+async function asHandle(r: PrepareResult, sessionId: string, userId: string, platform: string): Promise<HostPrepareResult> {
+  if (!r.ok) return r;
+  const full = streamTargets([{ url: r.url, streamKey: r.streamKey }]);
+  if (!full) return { destinationId: r.destinationId, ok: false, message: 'The platform gave an address Cue cannot stream to. Try again, or use a stream key.' };
+  const handle = await mintHandle(sessionId, userId, full[0], platform);
+  return { destinationId: r.destinationId, ok: true, handle, ...(r.watchUrl ? { watchUrl: r.watchUrl } : {}), ...(r.note ? { note: r.note } : {}) };
+}
 
 interface Item { setupId: string; destinationId: string }
 
@@ -31,7 +50,10 @@ function items(raw: unknown): Item[] | null {
 
 const findDest = (setup: ISetup, id: string): ISetupDestination | undefined => setup.destinations.find((d) => String((d as ISetupDestination & { _id: unknown })._id) === id);
 
-/** The host asks for the ingest of signed-in destinations, just before going live. */
+/**
+ * The host asks for the ingest of signed-in destinations, just before going
+ * live. The address and key stay on the server; the reply names them by handle.
+ */
 export async function prepareForSession(userId: string, body: unknown, deps: LiveDeps = liveDeps()): Promise<PrepareReply> {
   const b = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const list = items(b.items);
@@ -41,7 +63,8 @@ export async function prepareForSession(userId: string, body: unknown, deps: Liv
   if (access.session.kind === 'meeting') return { status: 409, message: 'A meeting is not streamed or recorded' };
   const meta = liveMeta(b, access.session.name);
   const setups = new Map<string, ISetup | null>();
-  const results: PrepareResult[] = [];
+  const results: HostPrepareResult[] = [];
+  const sessionId = String(access.session._id);
   for (const it of list) {
     if (!setups.has(it.setupId)) {
       const s = await Setup.findById(it.setupId);
@@ -50,8 +73,9 @@ export async function prepareForSession(userId: string, body: unknown, deps: Liv
     const setup = setups.get(it.setupId);
     const dest = setup ? findDest(setup, it.destinationId) : undefined;
     if (!setup || !dest) { results.push({ destinationId: it.destinationId, ok: false, message: 'That destination is not in your setup any more.' }); continue; }
-    // The address and key go back to this browser: the caller's own rights on the account are checked.
-    results.push(await prepareDestination({ setup, sessionId: String(access.session._id), userId, rightsOf: userId, meta }, dest, deps));
+    // The caller's own rights on the account are checked: the handle is theirs to stream with.
+    const r = await prepareDestination({ setup, sessionId, userId, rightsOf: userId, meta }, dest, deps);
+    results.push(await asHandle(r, sessionId, userId, dest.platform));
   }
   return { status: 200, results };
 }

@@ -13,6 +13,8 @@ import { apiOrigin } from '@/lib/api-config';
 import { endedStreams, liveFromServer, runningStreams, type ServerRow, type ServerStream } from '@/lib/studio/liveState';
 import { useServerLive } from './useServerLive';
 import { endSignedIn, LiveDetails, prepareSignedIn, type SignedInRef } from './signedInLive';
+import { AddDestination, emptyDraft, registerDestination, type NewDest } from './AddDestination';
+import type { TargetRef } from '@/lib/studio/liveTargets';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -24,19 +26,23 @@ const FORMAT_LABEL: Record<Format, string> = { landscape: '16:9', portrait: '9:1
 const NEXT_FORMAT: Record<Format, Format> = { landscape: 'portrait', portrait: 'square', square: 'landscape' };
 const defaultFormat = (p: string): Format => (p === 'tiktok' || p === 'instagram' ? 'portrait' : 'landscape');
 
+/**
+ * One row. The page never holds an ingest address or a stream key: `ref`
+ * names the destination and the server resolves it (lib/studio/liveTargets.ts).
+ */
 interface Destination {
   id: string;
   platform: Platform;
   format: Format;
   label: string;
-  rtmpUrl: string;
-  streamKey: string;
+  /** How the server knows this destination; none yet: a seeded row waiting for a key, or a signed-in one not yet prepared. */
+  ref?: TargetRef;
   status: StreamStatus;
   enabled: boolean;
   error?: string;
-  /** Read back from a stream already running (refresh, producer): its key stays on the server, so it can only be stopped. */
+  /** Read back from a stream already running (refresh, producer): not named by this dialog, so it can only be stopped. */
   fromServer?: boolean;
-  /** Goes live by signing in: the address and key come from the platform at go-live (signedInLive.tsx). */
+  /** Goes live by signing in: the server sets it up on the platform at go-live and hands back a handle (signedInLive.tsx). */
   signedIn?: SignedInRef;
   /** Where viewers watch it (signed-in), a help page for its error, a note that the title did not take. */
   watchUrl?: string;
@@ -45,7 +51,7 @@ interface Destination {
 }
 
 /** Signed-in destinations not yet set up on the platform for this run. */
-const toPrepare = (list: Destination[]): Destination[] => list.filter((d) => d.signedIn && !d.streamKey);
+const toPrepare = (list: Destination[]): Destination[] => list.filter((d) => d.signedIn && !d.ref);
 
 const PRESETS: Record<string, string> = Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, v.rtmpUrl]));
 
@@ -54,7 +60,7 @@ function serverDestination(row: ServerRow, i: number): Destination {
   return {
     id: `server-${row.egressId}-${i}`, platform, format: row.format,
     label: platform === 'custom' ? row.host || 'Custom RTMP' : PLATFORMS[platform].label,
-    rtmpUrl: '', streamKey: '', status: row.status, enabled: true, fromServer: true,
+    status: row.status, enabled: true, fromServer: true,
   };
 }
 
@@ -105,12 +111,9 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
   const [isStreaming, setIsStreaming] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
-  const [newDest, setNewDest] = useState({
-    platform: 'youtube' as Platform,
-    label: '',
-    rtmpUrl: '',
-    streamKey: '',
-  });
+  const [newDest, setNewDest] = useState<NewDest>(emptyDraft());
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
 
   // egressId is stored per-session (one composite egress covers all destinations)
   /** One running egress per canvas: a vertical destination gets its own 1080x1920 stream. */
@@ -146,8 +149,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
 
   // Seed the panel with the platforms the host already chose at schedule time.
   // Session.streamDestinations is a list of platform names (no stream keys are
-  // stored), so we pre-create a row per platform with an empty key — the host
-  // only fills in the key rather than re-selecting platforms from scratch (MC-2).
+  // stored), so we pre-create a row per platform without a reference: the host
+  // only adds the key rather than re-selecting platforms from scratch (MC-2).
   const seededRef = useRef(false);
   useEffect(() => {
     if (!isOpen || !sessionId || seededRef.current) return;
@@ -172,8 +175,6 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
                 platform,
                 format: defaultFormat(platform),
                 label: preset.label,
-                rtmpUrl: preset.rtmpUrl,
-                streamKey: '',
                 status: 'idle' as StreamStatus,
                 enabled: false,
               };
@@ -186,7 +187,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       });
   }, [isOpen, sessionId]);
 
-  // A saved setup replaces the list: its destinations arrive ready, keys included.
+  // A saved setup replaces the list: its destinations arrive named by reference, never with their keys.
   const OTHER_NAMES: Record<string, string> = { linkedin: 'LinkedIn', kick: 'Kick', custom: 'Custom RTMP' };
   const [setupName, setSetupName] = useState<string | null>(null);
   // The setup's 720p/1080p choice: the landscape stream is encoded at it (backend utils/egressEncoding.ts).
@@ -205,8 +206,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
         format: d.format ?? defaultFormat(d.platform),
         signedIn: d.signedIn,
         label: d.label || (account ? `${PLATFORMS[platform].label} · ${account.name}` : platform === 'custom' ? (OTHER_NAMES[d.platform] ?? 'Custom RTMP') : PLATFORMS[platform].label),
-        rtmpUrl: d.url,
-        streamKey: d.streamKey,
+        ...(d.signedIn ? {} : { ref: d.ref }),
         status: 'idle' as StreamStatus,
         enabled: true,
       };
@@ -216,21 +216,26 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
   };
 
   // ─── Add destination ───────────────────────────────────────────────────────
-  const handleAdd = () => {
-    if (!newDest.streamKey.trim() && newDest.platform !== 'custom') return;
+  // The typed key goes to the server once; the row keeps only the handle it answers with.
+  const handleAdd = async () => {
+    if (!newDest.key.trim() && newDest.platform !== 'custom') return;
+    setAdding(true);
+    setAddError(null);
+    const r = await registerDestination(effectiveRoom, newDest);
+    setAdding(false);
+    if (!r.ok) { setAddError(r.message); return; }
     const preset = PLATFORMS[newDest.platform];
     const dest: Destination = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       platform: newDest.platform,
       format: defaultFormat(newDest.platform),
-      label: newDest.label || preset.label,
-      rtmpUrl: newDest.rtmpUrl || preset.rtmpUrl,
-      streamKey: newDest.streamKey,
+      label: newDest.label || (newDest.platform === 'custom' && r.destination.host ? r.destination.host : preset.label),
+      ref: { handle: r.destination.handle },
       status: 'idle',
       enabled: true,
     };
     setDestinations(prev => [...prev, dest]);
-    setNewDest({ platform: 'youtube', label: '', rtmpUrl: '', streamKey: '' });
+    setNewDest(emptyDraft());
     setShowAddForm(false);
   };
 
@@ -238,7 +243,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     setDestinations(prev => prev.map(d => d.id === id ? { ...d, status, error } : d));
   }, []);
 
-  /** Signed-in destinations get their address and key from the platform; those that cannot go live say why and drop out. */
+  /** Signed-in destinations are set up on the platform by the server (a handle comes back); those that cannot go live say why and drop out. */
   const prepareEnabled = async (enabled: Destination[]): Promise<Destination[]> => {
     const pending = toPrepare(enabled);
     if (!pending.length) return enabled;
@@ -250,10 +255,10 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     const byId = new Map(r.results.map((x) => [x.destinationId, x]));
     const ready: Destination[] = [];
     for (const d of enabled) {
-      const res = d.signedIn && !d.streamKey ? byId.get(d.signedIn.destinationId) : undefined;
+      const res = d.signedIn && !d.ref ? byId.get(d.signedIn.destinationId) : undefined;
       if (!res) { ready.push(d); continue; }
       const next: Destination = res.ok
-        ? { ...d, rtmpUrl: res.url, streamKey: res.streamKey, watchUrl: res.watchUrl, note: res.note, help: undefined }
+        ? { ...d, ref: { handle: res.handle }, watchUrl: res.watchUrl, note: res.note, help: undefined }
         : { ...d, status: 'error', error: res.message, help: res.help ?? (res.reconnect ? '/dashboard/settings?s=connected' : undefined) };
       setDestinations((prev) => prev.map((x) => (x.id === d.id ? next : x)));
       if (res.ok) ready.push(next);
@@ -280,7 +285,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       try {
         const data = await apiFetch('/api/livekit/egress/start', {
           method: 'POST',
-          body: JSON.stringify({ roomName: effectiveRoom, format, quality, destinations: group.map(d => ({ url: d.rtmpUrl, streamKey: d.streamKey })) }),
+          body: JSON.stringify({ roomName: effectiveRoom, format, quality, targets: group.map(d => d.ref) }),
         });
         egressIdRef.current[format] = data.egressId;
         group.forEach(d => setDestStatus(d.id, 'live'));
@@ -310,8 +315,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     } finally {
       egressIdRef.current = {};
       setIsStreaming(false);
-      // A signed-in destination gets a new broadcast next time, so its address and key are dropped.
-      setDestinations(prev => prev.filter(d => !d.fromServer).map(d => ({ ...d, status: 'idle', error: undefined, help: undefined, note: undefined, ...(d.signedIn ? { rtmpUrl: '', streamKey: '', watchUrl: undefined } : {}) })));
+      // A signed-in destination gets a new broadcast next time, so its handle is dropped.
+      setDestinations(prev => prev.filter(d => !d.fromServer).map(d => ({ ...d, status: 'idle', error: undefined, help: undefined, note: undefined, ...(d.signedIn ? { ref: undefined, watchUrl: undefined } : {}) })));
     }
   };
 
@@ -320,12 +325,12 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     const dest = destinations.find(d => d.id === id);
     if (!dest || dest.fromServer) return;
 
-    if (isStreaming && dest.signedIn && !dest.streamKey) {
+    if (isStreaming && dest.signedIn && !dest.ref) {
       setGlobalError(`${dest.label} joins when you go live. End the stream and go live again to add it.`);
       return;
     }
-    // Can't enable a destination that has no stream key (e.g. a seeded row).
-    if (!dest.enabled && !dest.signedIn && !dest.streamKey.trim() && dest.platform !== 'custom') {
+    // Can't enable a destination that has no stream key yet (e.g. a seeded row).
+    if (!dest.enabled && !dest.signedIn && !dest.ref) {
       setGlobalError(`Add a stream key for ${dest.label} before enabling it.`);
       return;
     }
@@ -345,7 +350,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       try {
         const data = await apiFetch('/api/livekit/egress/start', {
           method: 'POST',
-          body: JSON.stringify({ roomName: effectiveRoom, format: dest.format, quality, destinations: [{ url: dest.rtmpUrl, streamKey: dest.streamKey }] }),
+          body: JSON.stringify({ roomName: effectiveRoom, format: dest.format, quality, targets: [dest.ref] }),
         });
         egressIdRef.current[dest.format] = data.egressId;
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
@@ -355,17 +360,14 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       }
       return;
     }
-    const fullUrl = dest.streamKey
-      ? `${dest.rtmpUrl.replace(/\/$/, '')}/${dest.streamKey}`
-      : dest.rtmpUrl;
-
+    // Named by reference: the server finds the address it pushes to.
     try {
       if (dest.enabled) {
         // Disable — remove from egress
         setDestStatus(id, 'connecting');
         await apiFetch('/api/livekit/egress/update', {
           method: 'POST',
-          body: JSON.stringify({ egressId, removeUrls: [fullUrl] }),
+          body: JSON.stringify({ egressId, remove: [dest.ref] }),
         });
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: false, status: 'idle' } : d));
       } else {
@@ -373,7 +375,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
         setDestStatus(id, 'connecting');
         await apiFetch('/api/livekit/egress/update', {
           method: 'POST',
-          body: JSON.stringify({ egressId, addUrls: [fullUrl] }),
+          body: JSON.stringify({ egressId, add: [dest.ref] }),
         });
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
       }
@@ -417,14 +419,14 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
                 <DestinationRow key={dest.id} dest={dest} isStreaming={isStreaming}
                   onToggle={() => void handleToggle(dest.id)} onRemove={() => handleRemove(dest.id)}
                   onFormat={() => setDestinations(prev => prev.map(d => d.id === dest.id ? { ...d, format: NEXT_FORMAT[d.format] } : d))}
-                  onAddKey={() => { setNewDest({ platform: dest.platform, label: dest.label, rtmpUrl: dest.rtmpUrl, streamKey: '' }); setShowAddForm(true); handleRemove(dest.id); }} />
+                  onAddKey={() => { setNewDest(emptyDraft(dest.platform, dest.label)); setAddError(null); setShowAddForm(true); handleRemove(dest.id); }} />
               ))}
             </ul>
           )}
           {showAddForm ? (
-            <AddDestination value={newDest} onChange={setNewDest} onAdd={handleAdd} onCancel={() => setShowAddForm(false)} />
+            <AddDestination value={newDest} onChange={setNewDest} onAdd={() => void handleAdd()} busy={adding} error={addError} onCancel={() => { setShowAddForm(false); setNewDest(emptyDraft()); }} />
           ) : !isStreaming && (
-            <button type="button" onClick={() => { setNewDest({ platform: 'youtube', label: '', rtmpUrl: PLATFORMS.youtube.rtmpUrl, streamKey: '' }); setShowAddForm(true); }}
+            <button type="button" onClick={() => { setNewDest(emptyDraft()); setAddError(null); setShowAddForm(true); }}
               className="flex w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-dashed border-black/40 py-2.5 text-[14px] font-medium hover:border-black hover:bg-[#F6F7F8]">
               <Plus className="h-4 w-4" /> Add a destination
             </button>
@@ -459,7 +461,7 @@ function Switch({ on, onClick, disabled, label }: { on: boolean; onClick: () => 
 
 /** A row's one status line; a signed-in destination's error links to the fix (YouTube's help page, or Settings to reconnect). */
 function rowStatus(dest: Destination, needsKey: boolean): React.ReactNode {
-  if (dest.status === 'connecting') return <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> {dest.signedIn && !dest.streamKey ? 'Setting up on the platform' : 'Connecting'}</span>;
+  if (dest.status === 'connecting') return <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> {dest.signedIn && !dest.ref ? 'Setting up on the platform' : 'Connecting'}</span>;
   if (dest.status === 'live') {
     return <span><span className="font-semibold text-[#C42A14]">Live</span>{dest.watchUrl && <> · <a href={dest.watchUrl} target="_blank" rel="noreferrer" className="underline">Watch</a></>}{dest.note && <span className="block whitespace-normal">{dest.note}</span>}</span>;
   }
@@ -478,7 +480,7 @@ function rowStatus(dest: Destination, needsKey: boolean): React.ReactNode {
 
 function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAddKey }: { dest: Destination; isStreaming: boolean; onToggle: () => void; onRemove: () => void; onFormat: () => void; onAddKey: () => void }) {
   const Icon = PLATFORMS[dest.platform].icon;
-  const needsKey = !dest.fromServer && !dest.signedIn && !dest.streamKey.trim() && dest.platform !== 'custom';
+  const needsKey = !dest.fromServer && !dest.signedIn && !dest.ref;
   const status = rowStatus(dest, needsKey);
   return (
     <li className="flex items-center gap-3 px-3 py-2.5">
@@ -496,29 +498,5 @@ function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAdd
         : <Switch on={dest.enabled} onClick={onToggle} disabled={dest.status === 'connecting' || dest.fromServer} label={`Stream to ${dest.label}`} />}
       {!isStreaming && <button type="button" onClick={onRemove} aria-label={`Remove ${dest.label}`} className="grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black"><Trash2 className="h-4 w-4" /></button>}
     </li>
-  );
-}
-
-type NewDest = { platform: Platform; label: string; rtmpUrl: string; streamKey: string };
-const FIELD = 'w-full rounded-[12px] border-[1.5px] border-black/25 bg-white px-3 py-2 text-[14px] text-black outline-none placeholder:text-[#4A4E55] focus:border-black';
-
-function AddDestination({ value, onChange, onAdd, onCancel }: { value: NewDest; onChange: (v: NewDest) => void; onAdd: () => void; onCancel: () => void }) {
-  const preset = PLATFORMS[value.platform];
-  const custom = value.platform === 'custom' || value.platform === 'tiktok';
-  return (
-    <div className="space-y-3 rounded-[16px] border-[1.5px] border-black p-3">
-      <label className="block text-[13px] font-semibold">Platform
-        <select value={value.platform} onChange={(e) => { const p = e.target.value as Platform; onChange({ ...value, platform: p, rtmpUrl: PLATFORMS[p].rtmpUrl }); }} className={`${FIELD} mt-1`}>
-          {(Object.keys(PLATFORMS) as Platform[]).map((p) => <option key={p} value={p}>{PLATFORMS[p].label}</option>)}
-        </select>
-      </label>
-      {custom && <input type="text" placeholder="Server URL (rtmp://…)" value={value.rtmpUrl} onChange={(e) => onChange({ ...value, rtmpUrl: e.target.value })} className={FIELD} />}
-      <input type="password" placeholder="Stream key" value={value.streamKey} onChange={(e) => onChange({ ...value, streamKey: e.target.value })} className={FIELD} />
-      <p className="text-[12px] text-[#4A4E55]">{preset.keyHelp} Added here, it is used for this show only; add it to a setup to keep it.</p>
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-[#F6F7F8]">Cancel</button>
-        <button type="button" onClick={onAdd} disabled={!value.streamKey.trim() && value.platform !== 'custom'} className="rounded-full border-[1.5px] border-black bg-[#C7F000] px-4 py-1.5 text-[13px] font-semibold disabled:opacity-40">Add</button>
-      </div>
-    </div>
   );
 }

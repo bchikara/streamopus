@@ -3,8 +3,9 @@
  * instrumentation-client.ts (beforeSend / beforeBreadcrumb) and the studio
  * panel boundaries. Mirrors the server's rules (backend
  * services/monitoring/scrub.ts): emails, bearer/JWT tokens, secret query
- * values and IP addresses are replaced in text, keys naming a person or a
- * secret are dropped, URLs lose their query string (join links carry
+ * values, IP addresses and the path of stream push addresses (rtmp, rtmps,
+ * srt: the stream key lives there) are replaced in text, keys naming a
+ * person or a secret are dropped, URLs lose their query string (join links carry
  * tokens), and the person is kept by id only.
  * Checked by lib/monitoring/__checks__/scrub.check.mjs.
  */
@@ -16,10 +17,12 @@ const JWT = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\b/g;
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi;
 const SECRET_PARAM = /([?&;#](?:token|access_token|refresh_token|key|secret|signature|sig|code|password|X-Amz-Signature|X-Amz-Credential)=)[^&\s#"']+/gi;
 const IPV4 = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
-const SECRET_KEY = /^(e-?mail|emails?|.*Email|name|displayName|userName|guestName|firstName|lastName|fullName|token|.*Token|password|secret|apiKey|authorization|cookie|ip|ipAddress|phone|streamKey)$/i;
+/** A stream push address (rtmp, rtmps, srt) keeps its host; the path and any credentials carry the stream key. */
+const STREAM_ADDRESS = /\b((?:rtmps?|srt):\/\/)(?:[^@\s/"'?#]*@)?([^\s/"'?#]+)[^\s"']*/gi;
+const SECRET_KEY = /^(e-?mail|emails?|.*Email|name|displayName|userName|guestName|firstName|lastName|fullName|token|.*Token|password|secret|apiKey|authorization|cookie|ip|ipAddress|phone|streamKey|stream_key|keyHint|handle)$/i;
 
 export function scrubText(s: string): string {
-  return s.replace(JWT, REDACTED).replace(BEARER, `$1 ${REDACTED}`).replace(SECRET_PARAM, `$1${REDACTED}`)
+  return s.replace(STREAM_ADDRESS, `$1$2/${REDACTED}`).replace(JWT, REDACTED).replace(BEARER, `$1 ${REDACTED}`).replace(SECRET_PARAM, `$1${REDACTED}`)
     .replace(EMAIL, REDACTED).replace(IPV4, REDACTED);
 }
 

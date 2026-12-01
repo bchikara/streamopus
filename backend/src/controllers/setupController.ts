@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Setup, { defaultFormat, type ISetup, type ISetupDestination } from '../models/Setup';
-import { open } from '../utils/secretBox';
+import { targetHost } from '../services/liveView';
 import { accountsOf, buildDestinations, destinationView, setupWorkspaceId, type AccountBrief } from '../services/setupDestinations';
 import { logger } from '../utils/logger';
 import { deleteNotesOfSetup } from '../services/slideNotes';
@@ -17,23 +17,28 @@ import { can } from '../utils/workspaceRoles';
 
 /**
  * Setups: saved go-live kits (destinations + quality). Keys are encrypted at
- * rest and only ever listed as their last four characters; the full key is
- * returned only by `use`, to its owner, at the moment of going live. A
- * signed-in destination (services/setupDestinations.ts) has no key: the Go
- * live dialog asks the server to set it up on the platform
- * (POST /api/social/live/prepare).
+ * rest and never leave the server (security review 2026-12-01): the editor
+ * shows the last four characters, and `use` names each destination by
+ * reference for the Go live dialog, which the server resolves at egress
+ * start and update (services/liveTargets.ts). A signed-in destination
+ * (services/setupDestinations.ts) has no key: the Go live dialog asks the
+ * server to set it up on the platform (POST /api/social/live/prepare).
+ * The ingest URL is shown only to people who may edit the setup.
  */
 
-function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map()) {
+function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map(), canEdit = true) {
   return {
     id: String(s._id), name: s.name, isDefault: s.isDefault, quality: s.quality,
     lastUsedAt: s.lastUsedAt ?? null,
     scenes: Array.isArray(s.scenes) && s.scenes.length ? s.scenes : defaultScenes(),
     scenesRev: s.scenesRev ?? 0,
     brandId: s.brandId ? String(s.brandId) : null,
-    destinations: s.destinations.map((d) => destinationView(d, accounts)),
+    destinations: s.destinations.map((d) => destinationView(d, accounts, canEdit)),
   };
 }
+
+/** The studio's setup picker: names and platforms only. */
+const brief = (s: ISetup) => ({ id: String(s._id), name: s.name, isDefault: s.isDefault, destinations: s.destinations.map((d) => ({ platform: d.platform })) });
 
 const listedWithAccounts = async (s: ISetup) => listed(s, await accountsOf([s]));
 
@@ -66,10 +71,11 @@ async function owned(req: Request): Promise<ISetup | null> {
 
 /** The setups of the workspace the app shows. */
 export const listSetups = async (req: Request, res: Response): Promise<void> => {
-  const { filter } = await workspaceScope(String(req.user?.userId));
+  const { filter, role } = await workspaceScope(String(req.user?.userId));
   const setups = await Setup.find(filter).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
+  if (req.query.brief === '1') { res.json({ success: true, setups: setups.map(brief) }); return; }
   const accounts = await accountsOf(setups);
-  res.json({ success: true, setups: setups.map((s) => listed(s, accounts)) });
+  res.json({ success: true, setups: setups.map((s) => listed(s, accounts, can(role, 'edit'))) });
 };
 
 export const createSetup = async (req: Request, res: Response): Promise<void> => {
@@ -180,15 +186,19 @@ export const makeDefault = async (req: Request, res: Response): Promise<void> =>
   res.json({ success: true });
 };
 
-/** A destination at go-live: its real key, or for a signed-in one which setup/destination to prepare and the account. */
+/**
+ * A destination at go-live, by reference: `ref` names it for egress start
+ * and update (services/liveTargets.ts), with the ingest host and a masked
+ * key hint to show. A signed-in one carries what to prepare and the account.
+ */
 function useView(setup: ISetup, d: ISetupDestination, accounts: Map<string, AccountBrief>) {
-  const base = { platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
-  if (!d.accountId) return { ...base, url: d.rtmpUrl, streamKey: open(d.keyCipher) };
-  const destinationId = String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id);
-  return { ...base, url: '', streamKey: '', signedIn: { setupId: String(setup._id), destinationId, account: accounts.get(String(d.accountId)) ?? null } };
+  const ref = { setupId: String(setup._id), destinationId: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id) };
+  const base = { ref, platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
+  if (!d.accountId) return { ...base, host: targetHost(d.rtmpUrl), keyHint: d.keyLast4 ? `••••${d.keyLast4}` : '' };
+  return { ...base, host: '', keyHint: '', signedIn: { ...ref, account: accounts.get(String(d.accountId)) ?? null } };
 }
 
-/** At go-live: the setup's destinations with their real keys, for its owner only. */
+/** At go-live: the setup's destinations by reference, for someone who may edit it. No address or key. */
 export const useSetup = async (req: Request, res: Response): Promise<void> => {
   try {
     const setup = await owned(req);

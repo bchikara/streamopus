@@ -38,6 +38,10 @@ function textRules(): void {
   t('secret query value removed, other params kept', !s.includes('s3cr3t') && s.includes('x=1'), s);
   t('IPv6 removed', !scrubText('from 2001:0db8:85a3:0000:0000:8a2e:0370:7334').includes('2001:0db8'));
   t('ordinary text untouched', scrubText('Take assembly failed: ffmpeg exited 1') === 'Take assembly failed: ffmpeg exited 1');
+  const push = scrubText('egress failed: rtmp://a.rtmp.youtube.com/live2/SENTINEL-KEY-1 and rtmps://user:pw@ingest.example.net:443/app/SENTINEL-KEY-2, srt://srt.example.net:9000?streamid=SENTINEL-KEY-3');
+  t('stream push addresses keep only the host', !push.includes('SENTINEL') && !push.includes('pw@') && push.includes('rtmp://a.rtmp.youtube.com/') && push.includes('rtmps://ingest.example.net:443/'), push);
+  const keyed = scrubValue({ keyCipher: 'abc', addUrls: ['x'], streamKey: 'k' }) as Record<string, unknown>;
+  t('stream key fields dropped', keyed.keyCipher === REDACTED && keyed.addUrls === REDACTED && keyed.streamKey === REDACTED, keyed);
   const v = scrubValue({ jobId: '42', guest: { name: 'Sam Lee', email: 'x@y.co', note: 'call 10.0.0.1' }, list: [{ accessToken: 'zzz' }], userName: 'Sam' }) as Record<string, unknown>;
   const g = v.guest as Record<string, unknown>;
   t('name and email keys dropped at depth', g.name === REDACTED && g.email === REDACTED, v);
