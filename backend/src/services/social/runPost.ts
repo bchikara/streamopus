@@ -10,6 +10,7 @@ import type { Http } from './types';
 import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
 import { track } from '../analytics/track';
+import { publisherGate } from '../publisher/sendGuard';
 
 /**
  * One turn of a post in the publish queue: wait for its time, upload, then
@@ -36,7 +37,18 @@ async function fail(post: ISocialPost, message: string): Promise<null> {
 /** When the upload should start: now, or the chosen time (unless the platform publishes it at that time itself). */
 const waitMs = (post: ISocialPost, now: number): number => startDelayMs(post, platforms.get(post.platform), now);
 
+/** A Publisher post re-checks Pause all and rights before it starts: held (waits for Resume) or failed with the reason. */
+async function gate(post: ISocialPost): Promise<'go' | null> {
+  if (!post.publisher || !['scheduled', 'waiting'].includes(post.status)) return 'go';
+  const g = await publisherGate(post);
+  if (g.kind === 'go') return 'go';
+  if (g.kind === 'fail') return fail(post, g.message);
+  await SocialPost.updateOne({ _id: post._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'waiting', error: g.message, 'publisher.held': true } });
+  return null;
+}
+
 async function upload(post: ISocialPost, http: Http, userId: string): Promise<number | null> {
+  if ((await gate(post)) !== 'go') return null;
   const acc = await accountById(post.accountId);
   if (!acc) return fail(post, 'The account was disconnected. Connect it again and post once more.');
   const found = await resolveSource(userId, { kind: post.source.kind, id: String(post.source.id), aspect: post.source.aspect });

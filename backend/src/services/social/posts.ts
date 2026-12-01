@@ -119,8 +119,8 @@ async function earlier(userId: string, key: string | undefined): Promise<ISocial
 
 const isDuplicate = (e: unknown): boolean => (e as { code?: number }).code === 11000;
 
-/** POST /api/social/posts {source, when?, scheduledAt?, requestKey?, targets: [{accountId, youtube|tiktok|...}]}. */
-export async function createPosts(userId: string, body: unknown): Promise<PostView[]> {
+/** POST /api/social/posts {source, when?, scheduledAt?, requestKey?, targets: [{accountId, youtube|tiktok|...}]}. `extra` is set by the server only (the Publisher's draft link). */
+export async function createPosts(userId: string, body: unknown, extra: Record<string, unknown> = {}): Promise<PostView[]> {
   const b = (body && typeof body === 'object' ? body : {}) as { source?: unknown; when?: unknown; scheduledAt?: unknown; targets?: unknown; requestKey?: unknown };
   const key = validKey(b.requestKey) ? b.requestKey : undefined;
   const again = await earlier(userId, key);
@@ -134,7 +134,7 @@ export async function createPosts(userId: string, body: unknown): Promise<PostVi
   if (!wsId) throw new PostError(404, 'That video was not found.');
   const when = await resolveWhen(b, wsId);
   const docs: Array<Record<string, unknown>> = [];
-  for (const t of targets) docs.push(await buildPost(userId, found.src, wsId, t, when, key));
+  for (const t of targets) docs.push({ ...(await buildPost(userId, found.src, wsId, t, when, key)), ...extra });
   let made: ISocialPost[];
   try {
     made = (await SocialPost.insertMany(docs)) as unknown as ISocialPost[];
@@ -222,7 +222,9 @@ export async function editPost(userId: string, id: string, body: unknown): Promi
 export async function retryPost(userId: string, id: string): Promise<PostView> {
   const post = await postFor(userId, id, true);
   if (post.status !== 'failed') throw new PostError(409, 'Only a failed post can be tried again.');
-  await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'scheduled', attempts: 0, progress: 0, scheduledAt: null, queued: false }, $unset: { error: 1, purgeAt: 1, remoteId: 1, url: 1, processingAt: 1 } });
+  // Try again is a person's decision: a Publisher post sent this way no longer counts as autopilot's.
+  const byPerson = post.publisher ? { 'publisher.auto': false } : {};
+  await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'scheduled', attempts: 0, progress: 0, scheduledAt: null, queued: false, ...byPerson }, $unset: { error: 1, purgeAt: 1, remoteId: 1, url: 1, processingAt: 1 } });
   await enqueuePost(id, 0);
   return postView((await SocialPost.findById(post._id)) as ISocialPost, userId);
 }

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { deletePublisherOfAccount } from '../publisher/privacy';
 import { SocialAccount, SocialOAuthState, type ISocialAccount } from '../../models/SocialAccount';
 import { SocialPost } from '../../models/SocialPost';
 import User from '../../models/User';
@@ -224,6 +225,7 @@ async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig
   await SocialAccount.deleteOne({ _id: acc._id });
   // Commenters' data pulled for the Engager goes with the account (services/engage/cleanup.ts).
   await purgeEngageOfAccount(acc._id);
+  await deletePublisherOfAccount(acc._id);
   await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) } });
 }
 

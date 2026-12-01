@@ -114,6 +114,7 @@ import './queues/audioEnhanceQueue';
 import './queues/backupQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
 import { recoverMeetingReminders } from './queues/meetingReminderQueue';
+import { recoverPublisher } from './queues/publisherQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 
@@ -295,6 +296,7 @@ startServer()
     await migrateWatchTokens();
     await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
     await recoverMeetingReminders().catch((e: Error) => logger.error('Meeting reminder recovery failed', { error: e.message }));
+    await recoverPublisher().catch((e: Error) => logger.error('Publisher recovery failed', { error: e.message }));
     startInviteReminders();
     // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
     startUploadWatch();

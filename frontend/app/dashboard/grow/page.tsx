@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 
-// Clips are reviewed inside each session in the Library and from Needs you on home.
+// The AI workers live where their work lands: the Publisher at the top of Library > Posts.
 export default function Page(): never {
-  redirect('/dashboard/library');
+  redirect('/dashboard/library?tab=posts#publisher');
 }

@@ -7,6 +7,10 @@ import {
   getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
+import {
+  getPublisher, getPublisherDrafts, getPublisherLog, patchPublisherDraft, postApproveDraft, postPublisherPause, postPublisherRun, postRejectDraft,
+  putPublisher, putPublisherAccount,
+} from '../controllers/publisherController';
 
 /** Connected accounts: publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X, going live by signing in (YouTube, Twitch) (controllers/socialController.ts, socialLiveController.ts, services/social/). */
 const router = Router();
@@ -33,5 +37,16 @@ router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
 router.post('/posts/:id/retry', heavyWorkLimiter, postRetry);
+// The Publisher worker (controllers/publisherController.ts): settings, Pause all, approval list, decision log.
+router.get('/publisher', getPublisher);
+router.put('/publisher', putPublisher);
+router.put('/publisher/accounts/:id', putPublisherAccount);
+router.post('/publisher/pause', postPublisherPause);
+router.post('/publisher/run', fullAccountOnly, heavyWorkLimiter, postPublisherRun);
+router.get('/publisher/drafts', getPublisherDrafts);
+router.patch('/publisher/drafts/:id', patchPublisherDraft);
+router.post('/publisher/drafts/:id/approve', fullAccountOnly, heavyWorkLimiter, postApproveDraft);
+router.post('/publisher/drafts/:id/reject', postRejectDraft);
+router.get('/publisher/log', getPublisherLog);
 
 export default router;
