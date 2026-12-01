@@ -11,6 +11,9 @@ import { streamService } from '../streamService';
 import { youtubeChapters } from '../metadata/metadataDraft';
 import type { ReadRange } from './types';
 import { defaultFbFormat, type FbFormat } from './metaRules';
+import { RepurposeDraft } from '../../models/RepurposeDraft';
+import { THREAD_SEPARATOR } from '../repurpose/starter';
+import { fitX, lxDraft } from './lxPosts';
 
 /**
  * What can be published: a ready video export (the editor's) or a rendered
@@ -118,7 +121,26 @@ export interface ComposeDraft {
   instagram: { caption: string };
   /** Facebook takes the YouTube title and description; the format starts from the file's shape (defaultFbFormat). */
   facebook: { title: string; description: string; format: FbFormat };
+  /** The take's LinkedIn post and the hook of its X thread from Library > Writing (RepurposeDraft), else lxDraft's lines. */
+  linkedin: { commentary: string };
+  x: { text: string };
   chapterText: string;
+}
+
+/**
+ * The whole take's LinkedIn post and X thread written in Library > Writing
+ * (ai-repurpose-text), for an export only (a clip is one moment, not the
+ * show). Only text the AI wrote or the owner kept counts: Cue's starter has
+ * "[add the link]" placeholders. X starts from the thread's first post (its
+ * "1/n" tag dropped): the composer posts one X post per target today.
+ */
+async function repurposeDraft(src: PublishSource): Promise<{ linkedin?: string; x?: string }> {
+  if (src.kind === 'clip') return {};
+  const rows = await RepurposeDraft.find({ recordingId: src.recordingId, kind: { $in: ['linkedin', 'x-thread'] }, source: { $in: ['ai', 'owner'] } })
+    .select('kind body').lean<Array<{ kind: string; body: string }>>();
+  const li = rows.find((r) => r.kind === 'linkedin')?.body.trim();
+  const hook = rows.find((r) => r.kind === 'x-thread')?.body.split(THREAD_SEPARATOR)[0]?.replace(/\s+\d+\/\d+$/, '').trim();
+  return { ...(li ? { linkedin: li } : {}), ...(hook ? { x: fitX(hook) } : {}) };
 }
 
 export async function draftFor(src: PublishSource): Promise<ComposeDraft> {
@@ -126,11 +148,14 @@ export async function draftFor(src: PublishSource): Promise<ComposeDraft> {
   const yt = draft?.platforms?.youtube;
   const chapterText = youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })));
   const short = isShort(src);
+  const [rp, lx] = await Promise.all([repurposeDraft(src), lxDraft(src)]);
   return {
     youtube: { title: (src.kind === 'clip' ? src.name : yt?.title || src.name).slice(0, 100), description: src.kind === 'clip' ? '' : (yt?.description ?? '').replace(/\n*Chapters\n[\s\S]*$/, ''), tags: short ? [] : yt?.tags ?? [] },
     tiktok: { caption: draft?.platforms?.tiktok?.caption ?? '' },
     instagram: { caption: draft?.platforms?.tiktok?.caption ?? '' },
     facebook: { title: src.kind === 'clip' ? src.name : yt?.title || src.name, description: src.kind === 'clip' ? '' : (yt?.description ?? '').replace(/\n*Chapters\n[\s\S]*$/, ''), format: defaultFbFormat(src) },
+    linkedin: { commentary: rp.linkedin ?? lx.linkedin.commentary },
+    x: { text: rp.x ?? lx.x.text },
     chapterText,
   };
 }

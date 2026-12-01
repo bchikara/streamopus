@@ -4,7 +4,7 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getPlatforms, getPost, getPosts,
-  oauthCallback, patchPost, postPosts, postRetry,
+  getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
 
@@ -24,6 +24,9 @@ router.get('/accounts/:id/twitch-categories', getTwitchCategories);
 router.post('/live/prepare', heavyWorkLimiter, postLivePrepare);
 router.post('/live/end', postLiveEnd);
 router.get('/compose', getCompose);
+router.get('/sources', getSources);
+router.get('/schedule', getPostingSchedule);
+router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 router.post('/posts', fullAccountOnly, heavyWorkLimiter, postPosts);
 router.get('/posts/:id', getPost);

@@ -48,8 +48,12 @@ const goLiveUnion = read('components/studio/modals/liveStreamPlatforms.tsx').mat
 const goLive = goLiveUnion ? [...goLiveUnion[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]) : [];
 t(`every Go live platform has a guide (${goLive.length})`, goLive.length > 0 && goLive.every((p) => ids.has(streamGuideId(p))), goLive.filter((p) => !ids.has(streamGuideId(p))));
 
-const socialUnion = read('lib/social/socialApi.ts').match(/export type SocialPlatform = ([^;]+);/);
-const social = socialUnion ? [...socialUnion[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]) : [];
+const socialApi = read('lib/social/socialApi.ts');
+const socialUnion = socialApi.match(/export type SocialPlatform = ([^;]+);/);
+// Publishing platforms only: PublishPlatform leaves out the live-only ones (Twitch has its stream guide).
+const liveOnlyUnion = socialApi.match(/export type PublishPlatform = Exclude<SocialPlatform, ([^>]+)>;/);
+const liveOnly = liveOnlyUnion ? [...liveOnlyUnion[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]) : [];
+const social = socialUnion ? [...socialUnion[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]).filter((p) => !liveOnly.includes(p)) : [];
 t(`every publishing platform has a guide (${social.length})`, social.length > 0 && social.every((p) => ids.has(socialGuideId(p))), social);
 const overclaim = social.map(socialGuideId).filter((id) => guides.find((g) => g.id === id)?.status === 'works');
 t('publishing guides do not say "works today" (they need server keys)', overclaim.length === 0, overclaim);

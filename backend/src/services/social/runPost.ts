@@ -4,9 +4,8 @@ import { pacificDay } from './quota';
 import { mongoQuotaStore } from './quotaStore';
 import { resolveSource } from './sources';
 import { accountById, fetchHttp, tokenDepsFor } from './accounts';
-import { pollPost, uploadPost } from './platformSteps';
-import { pollLx, uploadLx } from './lxSteps';
-import { isLx } from './oauthLx';
+import { platforms } from './platformRegistry';
+import { startDelayMs } from './adapters';
 import type { Http } from './types';
 import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
@@ -25,8 +24,6 @@ import { track } from '../analytics/track';
 
 const POLL_MS = 30_000;
 const POLL_FOR_MS = 6 * 3600_000;
-/** An Instagram container lasts 24 hours, and may wait for room under the posting limit. */
-const POLL_FOR_MS_INSTAGRAM = 23 * 3600_000;
 const KEEP_MS = 400 * 86_400_000;
 
 const finished = (status: string, extra: Record<string, unknown> = {}) => ({ $set: { status, purgeAt: new Date(Date.now() + KEEP_MS), ...extra } });
@@ -36,11 +33,8 @@ async function fail(post: ISocialPost, message: string): Promise<null> {
   return null;
 }
 
-/** When the upload should start: now, or the chosen time (unless YouTube publishes it at that time itself). */
-function waitMs(post: ISocialPost, now: number): number {
-  if (!post.scheduledAt || post.youtube?.publishAt) return 0;
-  return Math.max(0, post.scheduledAt.getTime() - now);
-}
+/** When the upload should start: now, or the chosen time (unless the platform publishes it at that time itself). */
+const waitMs = (post: ISocialPost, now: number): number => startDelayMs(post, platforms.get(post.platform), now);
 
 async function upload(post: ISocialPost, http: Http, userId: string): Promise<number | null> {
   const acc = await accountById(post.accountId);
@@ -49,17 +43,15 @@ async function upload(post: ISocialPost, http: Http, userId: string): Promise<nu
   if (!found.ok) return fail(post, found.message);
   const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 } }, { new: true });
   if (!claimed) return null;
-  const stepDeps = { http, tokens: tokenDepsFor(acc, http) };
-  if (isLx(post.platform)) await uploadLx(claimed, acc, found.src, stepDeps);
-  else await uploadPost(claimed, acc, found.src, stepDeps);
+  await platforms.require(post.platform).upload(claimed, acc, found.src, { http, tokens: tokenDepsFor(acc, http) });
   return 15_000;
 }
 
 async function poll(post: ISocialPost, http: Http): Promise<number | null> {
   const acc = await accountById(post.accountId);
   if (!acc) return fail(post, 'The account was disconnected before the platform finished. Check the video on the platform.');
-  const stepDeps = { http, tokens: tokenDepsFor(acc, http) };
-  const r = isLx(post.platform) ? await pollLx(post, acc, stepDeps) : await pollPost(post, acc, stepDeps);
+  const adapter = platforms.require(post.platform);
+  const r = await adapter.poll(post, acc, { http, tokens: tokenDepsFor(acc, http) });
   if (r.state === 'published') {
     await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}) }));
     track(post.userId, 'post_published', { platform: post.platform, inbox: false }, { dedupeKey: String(post._id) });
@@ -71,7 +63,8 @@ async function poll(post: ISocialPost, http: Http): Promise<number | null> {
     return null;
   }
   if (r.state === 'failed') return fail(post, r.message);
-  const limit = post.platform === 'instagram' ? POLL_FOR_MS_INSTAGRAM : POLL_FOR_MS;
+  // Each platform says how long it may take (an Instagram container lasts 24 hours).
+  const limit = adapter.pollForMs ?? POLL_FOR_MS;
   if (Date.now() - (post.processingAt?.getTime() ?? Date.now()) > limit) {
     return fail(post, `The platform is still working on it after ${limit / 3600_000} hours. Check the video there.`);
   }
@@ -99,6 +92,7 @@ async function onFailure(post: ISocialPost, error: unknown): Promise<number | nu
 export async function runPost(postId: string, http: Http = fetchHttp): Promise<number | null> {
   const post = await SocialPost.findById(postId);
   if (!post || !['scheduled', 'waiting', 'uploading', 'processing'].includes(post.status)) return null;
+  if (!platforms.get(post.platform)) return fail(post, `Publishing to ${post.platform} is not available on this server.`);
   const now = Date.now();
   const wait = post.status === 'processing' ? 0 : waitMs(post, now);
   if (wait > 0) return wait;

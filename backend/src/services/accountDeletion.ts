@@ -57,6 +57,7 @@ import { revokeAllOf } from './social/accounts';
 import { revokeAllConnectionsOf } from './connectors/connections';
 import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { deletePostsOf } from './social/posts';
+import { deleteSchedulesOf } from './social/postingSchedule';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -147,6 +148,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     // Activity lines they wrote stay with their teams as "Deleted account".
     forgetActivityOf(uid),
     deletePostsOf(uid),
+    deleteSchedulesOf(uid),
   ]);
 }
 

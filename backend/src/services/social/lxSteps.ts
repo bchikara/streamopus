@@ -62,7 +62,7 @@ export async function uploadX(post: Post, acc: Account, src: PublishSource, deps
   await uploaded(post._id);
 }
 
-async function pollLinkedin(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
+export async function pollLinkedin(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
   if (post.url) return { state: 'published', url: post.url };
   const version = socialConfig().linkedin.apiVersion;
   const video = post.remoteId ?? '';
@@ -88,7 +88,7 @@ async function postThread(post: Post, acc: Account, deps: StepDeps, firstId: str
   }
 }
 
-async function pollX(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
+export async function pollX(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
   if (post.url) return { state: 'published', url: post.url };
   const mediaId = post.remoteId ?? '';
   const m = await withToken(acc, deps.tokens, (t) => mediaStatus(deps.http, t, mediaId));
@@ -100,6 +100,3 @@ async function pollX(post: Post, acc: Account, deps: StepDeps): Promise<PollResu
   if (fields.thread?.length) await postThread(post, acc, deps, id, fields.thread);
   return { state: 'published', url };
 }
-
-export const uploadLx = (post: Post, acc: Account, src: PublishSource, deps: StepDeps): Promise<void> => (post.platform === 'linkedin' ? uploadLinkedin(post, acc, src, deps) : uploadX(post, acc, src, deps));
-export const pollLx = (post: Post, acc: Account, deps: StepDeps): Promise<PollResult> => (post.platform === 'linkedin' ? pollLinkedin(post, acc, deps) : pollX(post, acc, deps));

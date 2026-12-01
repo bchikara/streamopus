@@ -4,32 +4,60 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
-import { createPosts, getCompose, PLATFORM_NAME, SOCIAL_PLATFORMS, type Account, type ComposeDraft, type ComposeSource, type FacebookInput, type InstagramInput, type MetaLimits, type SourceRef, type Target, type TiktokInput, type LinkedinInput, type XInput, type YoutubeInput } from '@/lib/social/socialApi';
-import { usePosts, usePublishing } from '@/lib/social/usePublishing';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
+import { createPosts, getCompose, PLATFORM_NAME, SOCIAL_PLATFORMS, type Account, type ComposeDraft, type ComposeSource, type FacebookInput, type InstagramInput, type LinkedinInput, type MetaLimits, type PlatformInfo, type SourceRef, type Target, type TiktokInput, type XInput, type YoutubeInput } from '@/lib/social/socialApi';
+import { usePosts, usePublishing, useSchedule } from '@/lib/social/usePublishing';
 import { TiktokFields, tiktokStart, YoutubeFields, youtubeStart } from './ComposerFields';
 import { FacebookFields, facebookFileProblem, facebookStart, InstagramFields, instagramFileProblem, instagramStart, META_DEFAULTS } from './MetaFields';
 import { LinkedinFields, linkedinStart, XFields, xStart } from './LxFields';
+import { OtherPlatforms, TargetChecks, targetCheck } from './ComposerChecks';
 import { PlatformMark } from './PlatformMark';
 import { PostRow } from './PostRow';
+import { startDraft, toWhen, WhenPicker, type WhenDraft } from './WhenPicker';
 
 /**
  * Publish an export or clip: Buffer's and Later's composer (pick accounts at
- * the top, each platform's own fields below, one schedule for all) with
- * YouTube Studio's required details (Instagram's and Meta Business Suite's
- * own fields in MetaFields.tsx), and Descript's publish panel after
- * sending: the dialog turns into the live status of each post (uploading,
- * processing, published with a link, or the reason it failed), which also
- * stays in Library > Posts. Nothing is sent until Publish is pressed.
+ * the top, each platform's own fields below with its limits checked as you
+ * type, one time for all: now, the queue's next free time, or a picked time
+ * in a named zone) with YouTube Studio's required details (Instagram's and
+ * Meta Business Suite's own fields in MetaFields.tsx, LinkedIn's and X's in
+ * LxFields.tsx), and Descript's
+ * publish panel after sending: the dialog turns into the live status of each
+ * post (uploading, processing, published with a link, or the reason it
+ * failed), which also stays in Library > Posts. Nothing is sent until
+ * Publish is pressed; pressing it twice never posts twice (request key).
+ * Platforms this server cannot post to yet are named, not offered.
  */
 
-type When = 'now' | 'later';
+function newKey(): string {
+  try { return crypto.randomUUID(); } catch { return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`; }
+}
 
-function inAnHour(): string {
-  const d = new Date(Date.now() + 3600_000);
-  d.setMinutes(0, 0, 0);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+/** Each platform's fields, keyed by account id (one account is on one platform). */
+interface Inputs {
+  yt: Record<string, YoutubeInput>; tt: Record<string, TiktokInput>; ig: Record<string, InstagramInput>;
+  fb: Record<string, FacebookInput>; li: Record<string, LinkedinInput>; xx: Record<string, XInput>;
+}
+type InputKey = keyof Inputs;
+const NO_INPUTS: Inputs = { yt: {}, tt: {}, ig: {}, fb: {}, li: {}, xx: {} };
+
+function fieldsOf(id: string, i: Inputs): Record<string, unknown> | undefined {
+  const f = i.yt[id] ?? i.tt[id] ?? i.ig[id] ?? i.fb[id] ?? i.li[id] ?? i.xx[id];
+  return f ? { ...f } : undefined;
+}
+
+function targetOf(id: string, i: Inputs): Target {
+  return {
+    accountId: id, ...(i.yt[id] ? { youtube: i.yt[id] } : {}), ...(i.tt[id] ? { tiktok: i.tt[id] } : {}), ...(i.ig[id] ? { instagram: i.ig[id] } : {}),
+    ...(i.fb[id] ? { facebook: i.fb[id] } : {}), ...(i.li[id] ? { linkedin: i.li[id] } : {}), ...(i.xx[id] ? { x: i.xx[id] } : {}),
+  };
+}
+
+/** What must change before Publish: YouTube's made-for-kids answer, or a file Instagram/Facebook would refuse. */
+function firstProblem(targets: Target[], source: ComposeSource | null, limits: MetaLimits): string {
+  if (targets.some((t) => t.youtube && t.youtube.madeForKids === null)) return 'Say whether the video is made for kids. YouTube requires it.';
+  if (!source) return '';
+  return targets.map((t) => (t.instagram ? instagramFileProblem(source, limits) : t.facebook ? facebookFileProblem(t.facebook.format, source, limits) : '')).find(Boolean) ?? '';
 }
 
 function Preview({ source, title }: { source: ComposeSource; title: string }) {
@@ -82,65 +110,60 @@ function useComposeData({ kind, id, aspect }: SourceRef, open: boolean) {
   return { data, error };
 }
 
-/** What must change before Publish: YouTube's made-for-kids answer, or a file Instagram/Facebook would refuse. */
-function firstProblem(targets: Target[], source: ComposeSource | null, limits: MetaLimits): string {
-  if (targets.some((t) => t.youtube && t.youtube.madeForKids === null)) return 'Say whether the video is made for kids. YouTube requires it.';
-  if (!source) return '';
-  return targets.map((t) => (t.instagram ? instagramFileProblem(source, limits) : t.facebook ? facebookFileProblem(t.facebook.format, source, limits) : '')).find(Boolean) ?? '';
-}
-
 export function PublishComposer({ source, open, onClose }: { source: SourceRef; open: boolean; onClose: () => void }) {
   const pub = usePublishing();
   const { data, error } = useComposeData(source, open);
   // Twitch, and a YouTube channel connected only for going live, cannot take uploads.
   const usable = useMemo(() => pub.accounts.filter((a) => a.platform !== 'twitch' && (a.can?.publish ?? true) && pub.platforms?.[a.platform]?.setUp), [pub.accounts, pub.platforms]);
   const [picked, setPicked] = useState<string[]>([]);
-  const [yt, setYt] = useState<Record<string, YoutubeInput>>({});
-  const [tt, setTt] = useState<Record<string, TiktokInput>>({});
-  const [ig, setIg] = useState<Record<string, InstagramInput>>({});
-  const [fb, setFb] = useState<Record<string, FacebookInput>>({});
-  const [li, setLi] = useState<Record<string, LinkedinInput>>({});
-  const [xx, setXx] = useState<Record<string, XInput>>({});
-  const [when, setWhen] = useState<When>('now');
-  const [at, setAt] = useState(inAnHour);
+  const [inputs, setInputs] = useState<Inputs>(NO_INPUTS);
+  const { schedule } = useSchedule();
+  const [when, setWhen] = useState<WhenDraft>(() => startDraft());
+  const [requestKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [sent, setSent] = useState(false);
+  const blocked = useMemo(() => (data ? picked.some((id) => {
+    const a = usable.find((x) => x.id === id);
+    return targetCheck(pub.available.find((p) => p.id === a?.platform), data.source, fieldsOf(id, inputs)).errors.length > 0;
+  }) : false), [data, picked, usable, pub.available, inputs]);
+  const start = <K extends InputKey>(k: K, id: string, v: Inputs[K][string]) => setInputs((i) => (i[k][id] ? i : { ...i, [k]: { ...i[k], [id]: v } }));
 
   const toggle = (id: string) => {
     const a = usable.find((x) => x.id === id);
     if (!a || !data) return;
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     const d = data.draft;
-    if (a.platform === 'youtube' && !yt[id]) setYt((m) => ({ ...m, [id]: youtubeStart(d.youtube.title, d.youtube.description, d.youtube.tags, data.source.hasThumbnail, data.source.chapters) }));
-    if (a.platform === 'tiktok' && !tt[id]) setTt((m) => ({ ...m, [id]: tiktokStart(d.tiktok.caption, pub.platforms?.tiktok.audited ?? false) }));
-    if (a.platform === 'instagram' && !ig[id]) setIg((m) => ({ ...m, [id]: instagramStart(d) }));
-    if (a.platform === 'facebook' && !fb[id]) setFb((m) => ({ ...m, [id]: facebookStart(d) }));
-    if (a.platform === 'linkedin' && !li[id]) setLi((m) => ({ ...m, [id]: linkedinStart(d.linkedin?.commentary ?? '', data.source.name) }));
-    if (a.platform === 'x' && !xx[id]) setXx((m) => ({ ...m, [id]: xStart(d.x?.text ?? '') }));
+    if (a.platform === 'youtube') start('yt', id, youtubeStart(d.youtube.title, d.youtube.description, d.youtube.tags, data.source.hasThumbnail, data.source.chapters));
+    if (a.platform === 'tiktok') start('tt', id, tiktokStart(d.tiktok.caption, pub.platforms?.tiktok.audited ?? false));
+    if (a.platform === 'instagram') start('ig', id, instagramStart(d));
+    if (a.platform === 'facebook') start('fb', id, facebookStart(d));
+    if (a.platform === 'linkedin') start('li', id, linkedinStart(d.linkedin.commentary, data.source.name));
+    if (a.platform === 'x') start('xx', id, xStart(d.x.text));
   };
 
   const send = async () => {
-    const targets: Target[] = picked.map((id) => ({
-      accountId: id, ...(yt[id] ? { youtube: yt[id] } : {}), ...(tt[id] ? { tiktok: tt[id] } : {}), ...(ig[id] ? { instagram: ig[id] } : {}), ...(fb[id] ? { facebook: fb[id] } : {}), ...(li[id] ? { linkedin: li[id] } : {}), ...(xx[id] ? { x: xx[id] } : {}),
-    }));
-    const blocked = firstProblem(targets, data?.source ?? null, pub.metaLimits ?? META_DEFAULTS);
-    if (blocked) { setProblem(blocked); return; }
+    const targets: Target[] = picked.map((id) => targetOf(id, inputs));
+    const first = firstProblem(targets, data?.source ?? null, pub.metaLimits ?? META_DEFAULTS);
+    if (first) { setProblem(first); return; }
+    if (blocked) { setProblem('Fix the lines marked under each account first.'); return; }
+    const w = toWhen(when, schedule);
+    if (!w.ok) { setProblem(w.error); return; }
     setBusy(true); setProblem('');
-    const r = await createPosts(source, targets, when === 'later' ? new Date(at).toISOString() : null);
+    const r = await createPosts(source, targets, w.when, requestKey);
     setBusy(false);
     if (r.ok) setSent(true); else setProblem(r.message);
   };
 
-  const firstYt = picked.map((id) => yt[id]).find(Boolean);
+  const firstYt = picked.map((id) => inputs.yt[id]).find(Boolean);
   const footer = sent
     ? <div className="flex justify-end"><button type="button" onClick={onClose} className={BTN_SECONDARY}>Done</button></div>
     : (
       <div className="flex flex-wrap items-center justify-end gap-3">
         {problem && <p role="alert" className="mr-auto text-[14px] text-[#C42A14]">{problem}</p>}
         <button type="button" onClick={onClose} className={BTN_SECONDARY}>Cancel</button>
-        <button type="button" data-testid="publish-send" disabled={!picked.length || busy || !data} onClick={() => { void send(); }} className={BTN_PRIMARY}>
-          {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{when === 'later' ? 'Schedule' : 'Publish'}
+        <button type="button" data-testid="publish-send" disabled={!picked.length || busy || !data || blocked} onClick={() => { void send(); }} className={BTN_PRIMARY}>
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{when.mode === 'queue' ? 'Add to queue' : when.mode === 'at' ? 'Schedule' : 'Publish'}
         </button>
       </div>
     );
@@ -148,8 +171,8 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
   return (
     <Modal open={open} onClose={onClose} title={sent ? 'On its way' : 'Publish'} maxWidth="max-w-4xl" footer={footer}>
       {sent ? <Sent sourceId={source.id} /> : (
-        <ComposerBody pub={pub} data={data} error={error} usable={usable} picked={picked} toggle={toggle} yt={yt} setYt={setYt} tt={tt} setTt={setTt} ig={ig} setIg={setIg} fb={fb} setFb={setFb} li={li} setLi={setLi} xx={xx} setXx={setXx}
-          when={when} setWhen={setWhen} at={at} setAt={setAt} previewTitle={firstYt?.title ?? data?.draft.youtube.title ?? ''} />
+        <ComposerBody pub={pub} data={data} error={error} usable={usable} picked={picked} toggle={toggle} inputs={inputs} setInputs={setInputs}
+          when={when} setWhen={setWhen} schedule={schedule} previewTitle={firstYt?.title ?? data?.draft.youtube.title ?? ''} />
       )}
     </Modal>
   );
@@ -162,32 +185,24 @@ interface BodyProps {
   usable: Account[];
   picked: string[];
   toggle: (id: string) => void;
-  yt: Record<string, YoutubeInput>;
-  setYt: (f: (m: Record<string, YoutubeInput>) => Record<string, YoutubeInput>) => void;
-  tt: Record<string, TiktokInput>;
-  setTt: (f: (m: Record<string, TiktokInput>) => Record<string, TiktokInput>) => void;
-  ig: Record<string, InstagramInput>;
-  setIg: (f: (m: Record<string, InstagramInput>) => Record<string, InstagramInput>) => void;
-  fb: Record<string, FacebookInput>;
-  setFb: (f: (m: Record<string, FacebookInput>) => Record<string, FacebookInput>) => void;
-  li: Record<string, LinkedinInput>;
-  setLi: (f: (m: Record<string, LinkedinInput>) => Record<string, LinkedinInput>) => void;
-  xx: Record<string, XInput>;
-  setXx: (f: (m: Record<string, XInput>) => Record<string, XInput>) => void;
-  when: When;
-  setWhen: (w: When) => void;
-  at: string;
-  setAt: (v: string) => void;
+  inputs: Inputs;
+  setInputs: (f: (i: Inputs) => Inputs) => void;
+  when: WhenDraft;
+  setWhen: (w: WhenDraft) => void;
+  schedule: ReturnType<typeof useSchedule>['schedule'];
   previewTitle: string;
 }
 
+/** Platforms that take posts (Twitch is for going live only). */
+const POSTABLE = SOCIAL_PLATFORMS.filter((k) => k !== 'twitch');
+
 function NotReady({ pub }: { pub: BodyProps['pub'] }) {
   const p = pub.platforms;
-  const anySetUp = SOCIAL_PLATFORMS.some((k) => p?.[k].setUp);
+  const anySetUp = POSTABLE.some((k) => p?.[k].setUp);
   if (!anySetUp) {
     return (
       <div data-testid="publish-not-set-up" className="space-y-1 rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">
-        {SOCIAL_PLATFORMS.map((k) => <p key={k}>{p?.[k].message || `Publishing to ${PLATFORM_NAME[k]} is not set up on this server yet.`}</p>)}
+        {POSTABLE.map((k) => <p key={k}>{p?.[k].message || `Publishing to ${PLATFORM_NAME[k]} is not set up on this server yet.`}</p>)}
         <p className="text-[#4A4E55]">You can still download the file and post it yourself.</p>
       </div>
     );
@@ -205,29 +220,32 @@ function ComposerBody(b: BodyProps) {
       <Preview source={source} title={b.previewTitle} />
       <div className="min-w-0 space-y-5">
         {b.usable.length ? <AccountPicker accounts={b.usable} picked={b.picked} onToggle={b.toggle} /> : <NotReady pub={b.pub} />}
+        <OtherPlatforms available={b.pub.available} />
         {b.picked.map((id) => {
           const a = b.usable.find((x) => x.id === id);
           if (!a) return null;
+          const info: PlatformInfo | undefined = b.pub.available.find((p) => p.id === a.platform);
+          const checks = targetCheck(info, source, fieldsOf(id, b.inputs));
+          const set = <K extends InputKey>(k: K) => (v: Inputs[K][string]) => b.setInputs((i) => ({ ...i, [k]: { ...i[k], [id]: v } }));
+          const { yt, tt, ig, fb, li, xx } = b.inputs;
+          const limits = b.pub.metaLimits ?? META_DEFAULTS;
           return (
             <section key={id} aria-label={`${PLATFORM_NAME[a.platform]}: ${a.name}`} className="rounded-[16px] border-[1.5px] border-black p-4">
               <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><PlatformMark platform={a.platform} size={24} />{a.name}</h3>
-              {a.platform === 'youtube' && b.yt[id] && <YoutubeFields value={b.yt[id]} onChange={(v) => b.setYt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.youtube.audited ?? false} categories={b.pub.categories} source={source} chapterText={draft.chapterText} />}
-              {a.platform === 'instagram' && b.ig[id] && <InstagramFields value={b.ig[id]} onChange={(v) => b.setIg((m) => ({ ...m, [id]: v }))} source={source} limits={b.pub.metaLimits ?? META_DEFAULTS} />}
-              {a.platform === 'facebook' && b.fb[id] && <FacebookFields value={b.fb[id]} onChange={(v) => b.setFb((m) => ({ ...m, [id]: v }))} source={source} limits={b.pub.metaLimits ?? META_DEFAULTS} />}
-              {a.platform === 'linkedin' && b.li[id] && <LinkedinFields value={b.li[id]} onChange={(v) => b.setLi((m) => ({ ...m, [id]: v }))} account={a} orgPosting={b.pub.platforms?.linkedin?.orgPosting ?? false} />}
-              {a.platform === 'x' && b.xx[id] && <XFields value={b.xx[id]} onChange={(v) => b.setXx((m) => ({ ...m, [id]: v }))} account={a} source={source} />}
-              {a.platform === 'tiktok' && b.tt[id] && <TiktokFields value={b.tt[id]} onChange={(v) => b.setTt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.tiktok.audited ?? false} account={a} />}
+              {a.platform === 'youtube' && yt[id] && <YoutubeFields value={yt[id]} onChange={set('yt')} audited={b.pub.platforms?.youtube.audited ?? false} categories={b.pub.categories} source={source} chapterText={draft.chapterText} />}
+              {a.platform === 'instagram' && ig[id] && <InstagramFields value={ig[id]} onChange={set('ig')} source={source} limits={limits} />}
+              {a.platform === 'facebook' && fb[id] && <FacebookFields value={fb[id]} onChange={set('fb')} source={source} limits={limits} />}
+              {a.platform === 'linkedin' && li[id] && <LinkedinFields value={li[id]} onChange={set('li')} account={a} orgPosting={b.pub.platforms?.linkedin?.orgPosting ?? false} />}
+              {a.platform === 'x' && xx[id] && <XFields value={xx[id]} onChange={set('xx')} account={a} source={source} />}
+              {a.platform === 'tiktok' && tt[id] && <TiktokFields value={tt[id]} onChange={set('tt')} audited={b.pub.platforms?.tiktok.audited ?? false} account={a} />}
+              <TargetChecks errors={checks.errors} notes={checks.notes} />
             </section>
           );
         })}
         {b.picked.length > 0 && (
           <div className="space-y-2">
-            <div role="radiogroup" aria-label="When" className={`inline-flex ${SEGMENTED}`}>
-              <button type="button" role="radio" aria-checked={b.when === 'now'} onClick={() => b.setWhen('now')} className={SEGMENT}>Now</button>
-              <button type="button" role="radio" aria-checked={b.when === 'later'} onClick={() => b.setWhen('later')} className={SEGMENT}>Later</button>
-            </div>
-            {b.when === 'later' && <input type="datetime-local" aria-label="Publish time" value={b.at} onChange={(e) => b.setAt(e.target.value)} className={`max-w-[260px] ${INPUT}`} />}
-            {quota && b.picked.some((id) => b.yt[id]) && <p className="text-[13px] text-[#6B6F76]">About {quota.uploadsLeft} more YouTube upload{quota.uploadsLeft === 1 ? '' : 's'} fit in today&apos;s limit for this server; past it, uploads wait until midnight Pacific time.</p>}
+            <WhenPicker value={b.when} onChange={b.setWhen} schedule={b.schedule} />
+            {quota && b.picked.some((id) => b.inputs.yt[id]) && <p className="text-[13px] text-[#6B6F76]">About {quota.uploadsLeft} more YouTube upload{quota.uploadsLeft === 1 ? '' : 's'} fit in today&apos;s limit for this server; past it, uploads wait until midnight Pacific time.</p>}
           </div>
         )}
       </div>

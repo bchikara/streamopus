@@ -191,6 +191,8 @@ interface Env {
   /** Going live on Twitch by signing in (services/social/twitchApi.ts): the Twitch developer app. Empty keeps it "not set up". */
   TWITCH_CLIENT_ID: string;
   TWITCH_CLIENT_SECRET: string;
+  /** Redis key prefix of the publish queue (default 'bull', Bull's own). Checks set a throwaway one so they never take real jobs. */
+  SOCIAL_QUEUE_PREFIX: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -412,6 +414,7 @@ export const env: Env = {
   SLACK_CLIENT_SECRET: optional('SLACK_CLIENT_SECRET', ''),
   TWITCH_CLIENT_ID: optional('TWITCH_CLIENT_ID', ''),
   TWITCH_CLIENT_SECRET: optional('TWITCH_CLIENT_SECRET', ''),
+  SOCIAL_QUEUE_PREFIX: optional('SOCIAL_QUEUE_PREFIX', 'bull'),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

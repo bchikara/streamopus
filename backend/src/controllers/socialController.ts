@@ -5,7 +5,10 @@ import { isSetUp, platformStatus, socialConfig } from '../services/social/config
 import {
   accountForPublish, connectPurposes, disconnectAccount, fetchHttp, finishConnect, listAccounts, NotSetUpError, startConnect, tokenDepsFor,
 } from '../services/social/accounts';
-import { createPosts, listPosts, postFor, postView, PostError, removePost, reschedulePost, retryPost } from '../services/social/posts';
+import { createPosts, editPost, listPosts, postFor, postView, PostError, removePost, retryPost } from '../services/social/posts';
+import { getSchedule, saveSchedule, ScheduleError } from '../services/social/postingSchedule';
+import { listSources } from '../services/social/sourceList';
+import { platforms as platformRegistry } from '../services/social/platformRegistry';
 import { draftFor, isShort, resolveSource } from '../services/social/sources';
 import { youtubeQuota } from '../services/social/quotaStore';
 import { YT_CATEGORIES } from '../services/social/postRules';
@@ -13,7 +16,6 @@ import { META_LIMITS } from '../services/social/metaRules';
 import { FB_REELS_PER_DAY, IG_POSTS_PER_DAY } from '../services/social/metaQuota';
 import { creatorInfo } from '../services/social/tiktokApi';
 import { withToken } from '../services/social/tokens';
-import { lxDraft } from '../services/social/lxPosts';
 import { isSocialError, isSocialPlatform, type SocialPlatform } from '../services/social/types';
 
 /**
@@ -28,6 +30,7 @@ const BIND_PATH = '/api/social/oauth';
 
 function fail(res: Response, error: unknown, what: string): void {
   if (error instanceof NotSetUpError) { res.status(503).json({ success: false, code: 'not-set-up', message: error.message }); return; }
+  if (error instanceof ScheduleError) { res.status(error.status).json({ success: false, message: error.message }); return; }
   if (error instanceof PostError) { res.status(error.status).json({ success: false, code: error.code || undefined, message: error.message }); return; }
   if (isSocialError(error)) { res.status(error.status === 403 ? 403 : 502).json({ success: false, message: error.message }); return; }
   logger.error(`${what} failed`, error as Error);
@@ -59,6 +62,8 @@ export const getPlatforms = async (_req: Request, res: Response): Promise<void> 
       },
       categories: YT_CATEGORIES,
       metaLimits: META_LIMITS,
+      // Every platform with its state here (ready / not-set-up / not-available) and the limits the composer checks live.
+      available: platformRegistry.info(cfg),
     });
   } catch (error) { fail(res, error, 'load publishing'); }
 };
@@ -123,7 +128,7 @@ export const getCompose = async (req: Request, res: Response): Promise<void> => 
     const found = await resolveSource(userIdOf(req), { kind: req.query.kind, id: req.query.id, aspect: req.query.aspect });
     if (!found.ok) { res.status(found.status).json({ success: false, message: found.message }); return; }
     const s = found.src;
-    const draft = { ...(await draftFor(s)), ...(await lxDraft(s)) };
+    const draft = await draftFor(s);
     res.json({
       success: true,
       source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s) },
@@ -150,10 +155,32 @@ export const getPost = async (req: Request, res: Response): Promise<void> => {
   } catch (error) { fail(res, error, 'load the post'); }
 };
 
+/** PATCH /api/social/posts/:id {fields?, when?, scheduledAt?}: edit or move a post that has not started. */
 export const patchPost = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, post: await reschedulePost(userIdOf(req), req.params.id, (req.body as { scheduledAt?: unknown } | undefined)?.scheduledAt) });
-  } catch (error) { fail(res, error, 'move the post'); }
+    res.json({ success: true, post: await editPost(userIdOf(req), req.params.id, req.body) });
+  } catch (error) { fail(res, error, 'change the post'); }
+};
+
+/** GET /api/social/schedule: the workspace's queue posting times and the next free one. */
+export const getPostingSchedule = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, schedule: await getSchedule(userIdOf(req)) });
+  } catch (error) { fail(res, error, 'load posting times'); }
+};
+
+/** PUT /api/social/schedule {timeZone, slots: [{day, minute}]}. */
+export const putPostingSchedule = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, schedule: await saveSchedule(userIdOf(req), req.body) });
+  } catch (error) { fail(res, error, 'save posting times'); }
+};
+
+/** GET /api/social/sources: finished exports and clips "New post" can start from. */
+export const getSources = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, sources: await listSources(userIdOf(req)) });
+  } catch (error) { fail(res, error, 'load videos'); }
 };
 
 export const deletePost = async (req: Request, res: Response): Promise<void> => {

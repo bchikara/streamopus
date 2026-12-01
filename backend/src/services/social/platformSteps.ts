@@ -13,14 +13,14 @@ import { resumableUpload, type UploadDeps } from './youtubeUpload';
 import { creatorInfo, initUpload, publishStatus, uploadChunks } from './tiktokApi';
 import { SocialError, type Http } from './types';
 import { youtubeChapters } from '../metadata/metadataDraft';
-import { pollFacebook, pollInstagram, uploadFacebook, uploadInstagram } from './metaSteps';
 import type { MediaUrlFor } from './mediaUrl';
 
 /**
- * The platform half of one post: upload (YouTube resumable, TikTok chunked,
- * Instagram/Facebook pulled by Meta from a signed link, metaSteps.ts) and
- * the status check after it. runPost.ts decides when each runs and what
- * a failure means.
+ * The YouTube and TikTok half of one post: upload (YouTube resumable, TikTok
+ * chunked) and the status check after it. Instagram/Facebook are in
+ * metaSteps.ts, LinkedIn/X in lxSteps.ts; each is one adapter in
+ * platformRegistry.ts. runPost.ts decides when each runs and what a failure
+ * means.
  */
 
 type Post = ISocialPost;
@@ -106,31 +106,21 @@ export async function uploadTiktok(post: Post, acc: Account, src: PublishSource,
   await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'processing', progress: 1, processingAt: new Date() }, $unset: { error: 1 } });
 }
 
-/** The upload step for the post's platform. */
-export function uploadPost(post: Post, acc: Account, src: PublishSource, deps: StepDeps): Promise<void> {
-  if (post.platform === 'youtube') return uploadYoutube(post, acc, src, deps);
-  if (post.platform === 'instagram') return uploadInstagram(post, acc, src, deps);
-  if (post.platform === 'facebook') return uploadFacebook(post, acc, src, deps);
-  return uploadTiktok(post, acc, src, deps);
-}
-
 export type PollResult =
   | { state: 'processing'; retryInMs?: number; note?: string }
   | { state: 'published'; url?: string }
   | { state: 'inbox' }
   | { state: 'failed'; message: string };
 
-export async function pollPost(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
-  const id = post.remoteId ?? '';
-  if (post.platform === 'instagram') return pollInstagram(post, acc, deps);
-  if (post.platform === 'facebook') return pollFacebook(post, acc, deps);
-  if (post.platform === 'youtube') {
-    const r = await withToken(acc, deps.tokens, (t) => youtubeProcessing(deps.http, t, id));
-    await mongoQuotaStore.add(pacificDay(Date.now()), YT_UNITS.videosList);
-    if (r.state === 'done') return { state: 'published', url: post.url };
-    return r.state === 'failed' ? { state: 'failed', message: r.message } : { state: 'processing' };
-  }
-  const r = await withToken(acc, deps.tokens, (t) => publishStatus(deps.http, t, id));
+export async function pollYoutube(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
+  const r = await withToken(acc, deps.tokens, (t) => youtubeProcessing(deps.http, t, post.remoteId ?? ''));
+  await mongoQuotaStore.add(pacificDay(Date.now()), YT_UNITS.videosList);
+  if (r.state === 'done') return { state: 'published', url: post.url };
+  return r.state === 'failed' ? { state: 'failed', message: r.message } : { state: 'processing' };
+}
+
+export async function pollTiktok(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
+  const r = await withToken(acc, deps.tokens, (t) => publishStatus(deps.http, t, post.remoteId ?? ''));
   if (r.state === 'published') return { state: 'published', url: r.postId && acc.handle ? `https://www.tiktok.com/@${acc.handle}/video/${r.postId}` : undefined };
   return r;
 }

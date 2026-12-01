@@ -1,23 +1,63 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { FOCUS } from '../ui';
+import { CalendarClock, Plus } from 'lucide-react';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { byDay } from '@/lib/social/postStatus';
-import { usePosts, usePublishing } from '@/lib/social/usePublishing';
+import { usePosts, usePublishing, useSchedule } from '@/lib/social/usePublishing';
 import type { Post } from '@/lib/social/socialApi';
+import { formatInZone } from '@/lib/social/zoned';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { asLoadError } from '@/lib/net/loadError';
 import { PostRow } from './PostRow';
+import { CalendarView } from './CalendarView';
+import { NewPostDialog } from './NewPostDialog';
+import { PostingTimes } from './PostingTimes';
 
 /**
- * Library > Posts: every scheduled and published post of this workspace as a
- * list by day (Buffer's queue, Later's list view: a calendar as a list reads
- * on a phone and needs no grid), each with its live status. Coming up first,
- * then what went out, newest first.
+ * Library > Posts, the planner: every scheduled and published post of this
+ * workspace as a list by day (Buffer's queue, Later's list view: reads on a
+ * phone) or a month calendar (Later, Hootsuite, Metricool), each post with
+ * its live status and Edit / Cancel / Try again in place. "New post" starts
+ * the composer from any finished export or clip; "Posting times" sets the
+ * queue (Buffer's posting schedule). Coming up first, then what went out.
  */
 
+type View = 'list' | 'month';
+
+function Toolbar({ view, setView, onNew, onTimes, next, ready }: { view: View; setView: (v: View) => void; onNew: () => void; onTimes: () => void; next: string; ready: boolean }) {
+  return (
+    <div className="mt-8 flex flex-wrap items-center gap-3">
+      <button type="button" onClick={onNew} className={BTN_PRIMARY} data-testid="posts-new"><Plus size={16} aria-hidden /> New post</button>
+      <button type="button" onClick={onTimes} disabled={!ready} className={BTN_SECONDARY} data-testid="posts-times"><CalendarClock size={14} aria-hidden /> Posting times</button>
+      {next && <span className="text-[14px] text-[#4A4E55]">{next}</span>}
+      <div role="radiogroup" aria-label="View" className={`ml-auto inline-flex ${SEGMENTED}`}>
+        <button type="button" role="radio" aria-checked={view === 'list'} onClick={() => setView('list')} className={SEGMENT}>List</button>
+        <button type="button" role="radio" aria-checked={view === 'month'} onClick={() => setView('month')} className={SEGMENT} data-testid="posts-month">Month</button>
+      </div>
+    </div>
+  );
+}
+
 export function PostsView() {
+  const [view, setView] = useState<View>('list');
+  const [composing, setComposing] = useState(false);
+  const [times, setTimes] = useState(false);
+  const { schedule, setSchedule } = useSchedule();
+  const next = schedule?.next && schedule.timeZone ? `Next free posting time: ${formatInZone(new Date(schedule.next).getTime(), schedule.timeZone)}` : '';
+  return (
+    <div className="max-w-[1000px]">
+      <Toolbar view={view} setView={setView} onNew={() => setComposing(true)} onTimes={() => setTimes(true)} next={next} ready={schedule !== null} />
+      {view === 'month' ? <CalendarView /> : <PostsList />}
+      {composing && <NewPostDialog open={composing} onClose={() => setComposing(false)} />}
+      {times && <PostingTimes schedule={schedule} open={times} onClose={() => setTimes(false)} onSaved={setSchedule} />}
+    </div>
+  );
+}
+
+function PostsList() {
   const { posts, error, reload } = usePosts();
   const { platforms, accounts, loaded } = usePublishing();
   const now = Date.now();
@@ -35,8 +75,8 @@ export function PostsView() {
         {none
           ? <p>Publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X is not set up on this server yet. Exports and clips can still be downloaded and posted by hand.</p>
           : accounts.length
-            ? <p>Nothing posted yet. Press Publish on a finished export or clip to send it to YouTube, TikTok, Instagram, Facebook, LinkedIn or X, now or later.</p>
-            : <p>Connect a YouTube channel, TikTok, Instagram, Facebook Page, LinkedIn or X account in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>, then press Publish on a finished export or clip.</p>}
+            ? <p>Nothing posted yet. Press New post, or Publish on a finished export or clip, to send it to YouTube, TikTok, Instagram, Facebook, LinkedIn or X now, at a time, or into the queue.</p>
+            : <p>Connect a YouTube channel, TikTok, Instagram, Facebook Page, LinkedIn or X account in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>, then press New post.</p>}
       </div>
     );
   }
