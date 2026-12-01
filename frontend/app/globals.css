@@ -522,3 +522,11 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
     scroll-behavior: auto !important;
   }
 }
+
+/* The phone tab bar (components/tape/app/AppBar.tsx PhoneTabs): pages end above it; bottom notices add --app-tabs to their offset. */
+@media (max-width: 639.98px) {
+  body:has([data-app-tabs]) {
+    --app-tabs: calc(58px + env(safe-area-inset-bottom));
+    padding-bottom: var(--app-tabs);
+  }
+}

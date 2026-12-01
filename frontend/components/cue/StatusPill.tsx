@@ -62,7 +62,7 @@ export function StatusPill({
     position === 'top-center'
       ? 'fixed left-1/2 top-4 -translate-x-1/2'
       : position === 'bottom-center'
-        ? 'fixed bottom-4 left-1/2 -translate-x-1/2'
+        ? 'fixed bottom-[calc(1rem+var(--app-tabs,0px))] left-1/2 -translate-x-1/2'
         : 'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2';
 
   const zIndex = position === 'inline' ? undefined : 'var(--z-ambient)';
