@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useScreenShare } from '@/hooks/useScreenShare';
@@ -74,13 +74,23 @@ function SidePanels({ sessionId, role, session: s, panel, onClose, myId }: { ses
 function useEndMeeting(sessionId: string, s: Session, meetingId: string, endedId: string | null) {
   const router = useRouter();
   const [ending, setEnding] = useState(false);
+  // The session object is new on every render and leaving re-renders: with it as a dependency the effect
+  // left again on each render (Maximum update depth exceeded) and kept restarting the fallback timer.
+  const leave = useRef(s.leaveSession);
+  leave.current = s.leaveSession;
+  const left = useRef(false);
   useEffect(() => {
-    if (!ending) return;
-    const go = (id: string) => { s.leaveSession(); router.push(id ? `/dashboard/library/meeting/${id}` : '/dashboard/library?tab=meetings'); };
+    if (!ending || left.current) return;
+    const go = (id: string) => {
+      if (left.current) return;
+      left.current = true;
+      leave.current();
+      router.push(id ? `/dashboard/library/meeting/${id}` : '/dashboard/library?tab=meetings');
+    };
     if (endedId) { go(endedId); return; }
     const t = window.setTimeout(() => go(meetingId), END_WAIT_MS);
     return () => window.clearTimeout(t);
-  }, [ending, endedId, meetingId, router, s]);
+  }, [ending, endedId, meetingId, router]);
   return () => { setEnding(true); s.socket?.emit('end-session', sessionId); };
 }
 
