@@ -11,12 +11,14 @@ import type { BackupUse } from '../types/backupCopy';
 import { canInProject, workspaceScope } from '../services/workspaceAccess';
 import type { ImportTags } from '../services/media/importTags';
 import { posterPaths } from '../services/posterUrl';
+import { boardOnlyItem, boardOnlyListItems } from '../services/libraryBoards';
 
 /**
  * The library: everything you have recorded, one item per session (the takes
  * recorded in it grouped together), with what a creator checks first: when,
  * which show, who was there, whether every track is safe, and clips waiting.
- * A recording without a session (an upload) is its own item.
+ * A recording without a session (an upload) is its own item. A session with
+ * only a whiteboard and no takes is listed too (services/libraryBoards.ts).
  * REST by design (docs/APP_STRUCTURE_RESEARCH.md; the owner wants no GraphQL).
  */
 
@@ -153,7 +155,9 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
       item.clipsWaiting += clipsBy.get(String(r._id)) ?? 0;
       own.forEach((t) => { const n = names.get(String(t.participantId)); if (n && !item!.people.includes(n)) item!.people.push(n); });
     }
-    const list = Array.from(items.values()).filter((i) => !q || i.name.toLowerCase().includes(q) || i.showName.toLowerCase().includes(q) || i.people.some((p) => p.toLowerCase().includes(q)));
+    const boards = await boardOnlyListItems(projects.filter((p) => !showId || String(p._id) === showId).map((p) => p._id), new Set(items.keys()), showName);
+    const all = boards.length ? [...items.values(), ...boards].sort((a, b) => b.at.localeCompare(a.at)) : Array.from(items.values());
+    const list = all.filter((i) => !q || i.name.toLowerCase().includes(q) || i.showName.toLowerCase().includes(q) || i.people.some((p) => p.toLowerCase().includes(q)));
     const counts = new Map<string, number>();
     list.forEach((i) => counts.set(i.showId, (counts.get(i.showId) ?? 0) + 1));
     res.json({
@@ -186,7 +190,12 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     const recs = (await Recording.find(recId ? { _id: recId } : { sessionId: id })
       .select('projectId sessionId name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used importTags').sort({ createdAt: 1 }).lean<RecLean[]>())
       .filter((r) => owned.has(String(r.projectId)));
-    if (recs.length === 0) { res.status(404).json({ success: false, message: 'Not found in your library' }); return; }
+    if (recs.length === 0) {
+      const board = recId ? null : await boardOnlyItem(userId, id);
+      if (board) res.json({ success: true, item: { ...board, key } });
+      else res.status(404).json({ success: false, message: 'Not found in your library' });
+      return;
+    }
 
     const recIds = recs.map((r) => r._id);
     const [tracks, clips, session] = await Promise.all([

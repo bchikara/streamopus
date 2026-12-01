@@ -5,7 +5,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AudioLines, LayoutGrid, List, Search, Upload } from 'lucide-react';
+import { AudioLines, LayoutGrid, List, PenLine, Search, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
@@ -45,9 +45,17 @@ function Frame({ item, className }: { item: LibraryItem; className: string }) {
     <span className={`relative block overflow-hidden rounded-[12px] bg-[#2B2E33] ${className}`}>
       {take?.poster && <Image src={frameUrl(take.poster)} alt="" fill sizes="240px" unoptimized className="object-cover" />}
       {audio && <span className="absolute inset-0 grid place-items-center text-[#C7F000]" role="img" aria-label="Audio only"><AudioLines size={28} aria-hidden /></span>}
+      {/* Only a whiteboard: a white page with a pen, the way Zoom and FigJam show a board in a file list. */}
+      {!take && item.board ? <span className="absolute inset-0 grid place-items-center bg-white text-black" role="img" aria-label="Whiteboard"><PenLine size={26} aria-hidden /></span> : null}
       {item.takes.length > 1 && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium text-white">{item.takes.length} takes</span>}
     </span>
   );
+}
+
+/** Whether every file is safe; a session with only a whiteboard says that instead of "Nothing recorded". */
+function ItemNote({ item }: { item: LibraryItem }) {
+  if (!item.takes.length && item.board) return <span className="text-[#4A4E55]">Whiteboard · {item.board} {item.board === 1 ? 'page' : 'pages'}</span>;
+  return <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />;
 }
 
 function Meta({ item }: { item: LibraryItem }) {
@@ -68,8 +76,8 @@ function Row({ item, selected }: { item: LibraryItem; selected: boolean }) {
           <Meta item={item} />
         </span>
         <span className="col-span-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] sm:col-span-1 sm:justify-end">
-          <span className="tabular-nums text-[#4A4E55]">{length(item.durationSec)}</span>
-          <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />
+          {item.takes.length > 0 && <span className="tabular-nums text-[#4A4E55]">{length(item.durationSec)}</span>}
+          <ItemNote item={item} />
           <PrepBadge takes={item.takes} />
           {item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2.5 py-0.5 text-[13px] font-medium">{item.clipsWaiting} moment{item.clipsWaiting === 1 ? '' : 's'}</span>}
         </span>
@@ -85,7 +93,7 @@ function Card({ item, selected }: { item: LibraryItem; selected: boolean }) {
         <Frame item={item} className="aspect-video w-full" />
         <span className="mt-2 block truncate px-1 text-[16px] font-medium">{item.name}</span>
         <span className="block px-1"><Meta item={item} /></span>
-        <span className="mt-1 flex items-center gap-3 px-1 text-[13px]"><SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} /><PrepBadge takes={item.takes} />{item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 font-medium">{item.clipsWaiting} moments</span>}</span>
+        <span className="mt-1 flex items-center gap-3 px-1 text-[13px]"><ItemNote item={item} /><PrepBadge takes={item.takes} />{item.clipsWaiting > 0 && <span className="rounded-full bg-[#C7F000] px-2 py-0.5 font-medium">{item.clipsWaiting} moments</span>}</span>
       </Link>
     </li>
   );

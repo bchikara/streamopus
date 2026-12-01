@@ -100,6 +100,16 @@ function Overview({ item, takeId, onTake, onMode, onMake, onSynced }: { item: Se
   );
 }
 
+/** A session where only the whiteboard was used: say so plainly, then the board (view, PNG, PDF). */
+function BoardOnly({ item }: { item: SessionDetail }) {
+  return (
+    <div data-testid="session-board-only">
+      <p className="text-[15px] text-[#4A4E55]">Nothing was recorded in this session. Its whiteboard is saved here{item.board ? ` (${item.board} ${item.board === 1 ? 'page' : 'pages'})` : ''}.</p>
+      <SessionWhiteboard sessionId={item.key} name={item.name} />
+    </div>
+  );
+}
+
 export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const { item, status, setItem, q } = useSessionDetail(sessionKey);
   const params = useSearchParams();
@@ -125,6 +135,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const onClip = (id: string, s: string) => setItem((cur) => cur && { ...cur, clips: cur.clips.map((c) => (c.id === id ? { ...c, status: s } : c)) });
   const onAddClip = (m: Moment) => setItem((cur) => cur && { ...cur, clips: [m, ...cur.clips.filter((c) => c.id !== m.id)] });
   const waiting = item?.clips.filter((c) => c.status === 'suggested').length ?? 0;
+  // Only a whiteboard, no takes: nothing to transcribe, play or cut, so only Overview (the board) and History.
+  const boardOnly = Boolean(item && item.takes.length === 0);
   const modes: Array<{ id: Mode; label: string }> = [
     { id: 'overview', label: 'Overview' },
     { id: 'transcript', label: 'Transcript' },
@@ -132,7 +144,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
     { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
     { id: 'review', label: 'Review' },
     { id: 'history', label: 'History' },
-  ];
+  ].filter((m) => !boardOnly || m.id === 'overview' || m.id === 'history') as Array<{ id: Mode; label: string }>;
+  useEffect(() => { if (boardOnly && mode !== 'overview' && mode !== 'history') setMode('overview'); }, [boardOnly, mode]);
 
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
@@ -150,8 +163,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               <h1 className="min-w-0"><SessionTitle item={item} onRenamed={(name) => setItem((cur) => cur && { ...cur, name })} /></h1>
               <div className="flex flex-wrap items-start gap-2">
                 <button type="button" onClick={() => setAdding(true)} className={BTN_SECONDARY}><Upload size={15} aria-hidden /> Add recordings</button>
-                <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />
-                <DeleteSession item={item} />
+                {!boardOnly && <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />}
+                {!boardOnly && <DeleteSession item={item} />}
               </div>
             </div>
             <div role="tablist" aria-label="Session" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="mt-6 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
@@ -160,6 +173,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               ))}
             </div>
             <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${mode}`} className="mt-8">
+              {mode === 'overview' && boardOnly && <BoardOnly item={item} />}
               {mode === 'overview' && take && <Overview item={item} takeId={take.id} onTake={setTakeId} onMode={setMode} onMake={onMake} onSynced={q.retry} />}
               {mode === 'transcript' && take && (
                 <>

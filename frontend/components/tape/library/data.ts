@@ -23,6 +23,8 @@ export const canEdit = (t: LibraryTake): boolean => t.duration > 0 && (!t.prep |
 export interface LibraryItem {
   key: string; sessionId: string | null; name: string; showId: string; showName: string; at: string; durationSec: number;
   takes: LibraryTake[]; people: string[]; tracks: number; tracksReady: number; tracksFailed: number; clipsWaiting: number;
+  /** A session with only a whiteboard and no takes: its pages drawn (backend services/libraryBoards.ts). */
+  board?: number;
 }
 export interface LibraryShow { id: string; name: string; sessions: number }
 
@@ -31,7 +33,7 @@ export interface FileTrack { id: string; type: string; source: string; status: s
 export interface SessionTake extends LibraryTake { tracks: FileTrack[] }
 /** `marked`: the moment holds a point the host marked while recording (K in the studio). */
 export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** Why Cue picked it, strongest first ("laughter", "loud moment"); absent on older ones. */ reasons?: string[]; /** A made clip cut before the last change to its start, end, crop or formats. */ outOfDate?: boolean; /** Shapes it can be downloaded in (clip formats). */ files?: string[]; /** A waveform audiogram rather than a cut of the picture. */ kind?: 'audiogram' }
-export interface SessionDetail { key: string; name: string; showId: string; showName: string; at: string; takes: SessionTake[]; clips: Moment[] }
+export interface SessionDetail { key: string; name: string; showId: string; showName: string; at: string; takes: SessionTake[]; clips: Moment[]; /** Whiteboard pages of a session with no takes. */ board?: number }
 
 /** A poster frame by its random public path from the API (backend services/posterUrl.ts). */
 export const frameUrl = (poster: string) => `${API_BASE_URL}${poster}`;
