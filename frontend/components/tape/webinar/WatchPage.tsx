@@ -10,6 +10,7 @@ import { CalendarButtons, EventShell, Notice } from './EventShell';
 import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
 import { publicPdfUrl } from './certApi';
 import { usePageVisible, useWatchBeat, useWatchPresence } from './useWatchBeat';
+import { AudienceLive } from './audience/AudienceLive';
 
 /**
  * A registrant's own watch page (YouTube premieres and StreamYard On-Air:
@@ -83,10 +84,12 @@ function Replay({ w, token }: { w: WatchView; token: string }) {
   );
 }
 
-function Body({ w, token }: { w: WatchView; token: string }) {
+function Body({ w, token, onRefresh }: { w: WatchView; token: string; onRefresh: () => void }) {
   switch (w.state) {
     case 'upcoming': return <Upcoming w={w} />;
-    case 'live': return <Live w={w} token={token} />;
+    case 'live': return w.audience?.on
+      ? <AudienceLive token={token} title={w.title} name={w.name} certificates={w.certificates} onRefresh={onRefresh} />
+      : <Live w={w} token={token} />;
     case 'replay': return <Replay w={w} token={token} />;
     case 'expired': return <Notice title="The replay has ended" body="The host made the replay available for a limited time, and that time is over." />;
     case 'cancelled': return <Notice title="This event was cancelled" />;
@@ -135,7 +138,7 @@ export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubsc
   if (!w) return <EventShell>{error && <LoadFailed error={error} what="your watch page" onRetry={retry} missing="This watch link does not work. Use the latest email about this event." />}</EventShell>;
   return (
     <EventShell brand={w.brand} host={w.host} title={w.title} start={w.start} end={w.end}>
-      <Body w={w} token={token} />
+      <Body w={w} token={token} onRefresh={retry} />
       {w.certificate && <CertificateCard code={w.certificate} />}
       {w.description && <p className="mt-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{w.description}</p>}
       <Subscription token={token} initial={w.unsubscribed} ask={askUnsubscribe || w.unsubscribed} />

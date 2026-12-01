@@ -9,6 +9,7 @@ import { applyInteract, crewOnly, type Applied, interactView, parseInteractActio
 import { type Role } from '../../utils/questions';
 import { takeSocketToken, type SocketLimitKind } from '../../services/socketRateLimit';
 import { roleIn, socketUserId } from './access';
+import { pushAudienceInteract } from '../../services/audience/push';
 
 /**
  * Polls and Q&A (utils/interactState.ts). Every request names its session;
@@ -51,6 +52,8 @@ async function emitTo(io: Server, sessionId: string, state: InteractState): Prom
     const me = String((s.data as { userId?: string }).userId ?? '');
     s.emit('interact-state', { sessionId, ...interactView(state, { me, crew: s.rooms.has(control) }) });
   }
+  // The view-only audience on watch pages: one shared copy (services/audience/push.ts).
+  pushAudienceInteract(io, sessionId, state);
 }
 
 const timers = new Map<string, NodeJS.Timeout>();
@@ -72,6 +75,12 @@ function pushState(io: Server, sessionId: string): void {
 
 function pushStage(io: Server, sessionId: string): void {
   later(`stage:${sessionId}`, STAGE_DELAY_MS, () => broadcastStage(io, sessionId));
+}
+
+/** A change made outside this file (the audience's questions and votes): send the new state, and the stage when the graphic changed. */
+export function interactChanged(io: Server, sessionId: string, air: boolean): void {
+  pushState(io, sessionId);
+  if (air) pushStage(io, sessionId);
 }
 
 interface ActPayload { sessionId?: unknown; action?: unknown; clientId?: unknown }

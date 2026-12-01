@@ -32,6 +32,7 @@ const loaders = {
   board: () => import('@/components/studio/whiteboard/WhiteboardPanel').then((m) => m.WhiteboardPanel),
   show: () => import('@/components/studio/show/ShowPanel').then((m) => m.ShowPanel),
   interact: () => import('@/components/studio/interact/InteractPanel').then((m) => m.InteractPanel),
+  audience: () => import('@/components/studio/audience/AudiencePanel').then((m) => m.AudiencePanel),
   settings: () => import('@/components/studio/modals/StudioSettings').then((m) => m.StudioSettings),
   invite: () => import('@/components/studio/modals/InvitePeopleModal').then((m) => m.default),
   goLive: () => import('@/components/studio/modals/LiveStreamPanel').then((m) => m.default),
@@ -41,6 +42,7 @@ const loaders = {
 export const WhiteboardPanel = lazyPanel(loaders.board, 'board');
 export const ShowPanel = lazyPanel(loaders.show, 'show');
 export const InteractPanel = lazyPanel(loaders.interact, 'interact');
+export const AudiencePanel = lazyPanel(loaders.audience, 'audience');
 export const StudioSettings = lazyPanel(loaders.settings, 'settings');
 export const InvitePeopleModal = lazyPanel(loaders.invite, 'invite');
 export const LiveStreamPanel = lazyPanel(loaders.goLive, 'go-live');

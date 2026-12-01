@@ -20,7 +20,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'footagejobs'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
-  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'socialaccounts', 'socialposts'],
+  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts'],
   setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders'],
 };
 

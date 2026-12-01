@@ -42,9 +42,9 @@ function invitedRole(invitedProducer: boolean, viaProducerLink: boolean): 'produ
   return viaProducerLink || invitedProducer ? 'producer' : 'guest';
 }
 
-interface Seat { userId: string; name: string; email: string | undefined; viaProducerLink: boolean; invitedProducer: boolean }
+export interface Seat { userId: string; name: string; email: string | undefined; viaProducerLink: boolean; invitedProducer: boolean }
 
-async function addToCrew(session: ISession, seat: Seat): Promise<SessionRole> {
+export async function addToCrew(session: ISession, seat: Seat): Promise<SessionRole> {
   const existing = roleInSession(session, seat.userId);
   const role = invitedRole(seat.invitedProducer, seat.viaProducerLink);
   if (existing === 'host' || existing === 'producer') return existing;
@@ -123,7 +123,7 @@ export const resetInviteLink = async (req: Request, res: Response): Promise<void
   }
 };
 
-async function createGuest(name: string) {
+export async function createGuest(name: string) {
   const id = randomBytes(9).toString('hex');
   return User.create({
     name,

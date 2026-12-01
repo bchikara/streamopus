@@ -50,6 +50,13 @@ interface Env {
   /** Private test streams: where the encoder sends (rtmp://host/app; a random key is added) and that server's player for the same app. Empty keeps them off. */
   TEST_STREAM_RTMP_URL: string;
   TEST_STREAM_PLAYER_URL: string;
+  /**
+   * The webinar watch page's own feed (large-audience view-only mode): where the
+   * program egress also sends (rtmp://host/app; the webinar's secret key is added)
+   * and the same server's HLS base (<base>/<key>/index.m3u8). Empty keeps it off.
+   */
+  AUDIENCE_RTMP_URL: string;
+  AUDIENCE_HLS_URL: string;
 
   JWT_SECRET: string;
   JWT_REFRESH_SECRET: string;
@@ -278,6 +285,8 @@ export const env: Env = {
   REC_BACKUP_WAIT_MIN: Math.max(0, num('REC_BACKUP_WAIT_MIN', 30)),
   TEST_STREAM_RTMP_URL: optional('TEST_STREAM_RTMP_URL', ''),
   TEST_STREAM_PLAYER_URL: optional('TEST_STREAM_PLAYER_URL', ''),
+  AUDIENCE_RTMP_URL: optional('AUDIENCE_RTMP_URL', ''),
+  AUDIENCE_HLS_URL: optional('AUDIENCE_HLS_URL', ''),
 
   JWT_SECRET: required('JWT_SECRET'),
   JWT_REFRESH_SECRET: required('JWT_REFRESH_SECRET'),

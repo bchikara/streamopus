@@ -11,6 +11,7 @@ import { brandOf, hostNameOf, slotOf } from './webinarService';
 import { hashWatchToken, looksLikeToken } from '../utils/watchToken';
 import { replayAccess, watchState, type WatchState } from '../utils/webinarRules';
 import { liveView, type LiveView } from '../utils/watchEmbed';
+import { audienceFeedConfigured, audienceSettingsOf } from './audience/feed';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -71,6 +72,8 @@ export interface WatchView {
   certificates: boolean;
   /** This registrant's certificate code, once issued and not revoked. */
   certificate: string | null;
+  /** View-only audience mode (services/audience/feed.ts): the page plays Cue's own feed and opens chat, Q&A, polls and hands. */
+  audience: { on: boolean; chat: boolean };
 }
 
 export async function watchView(o: Opened, now = Date.now()): Promise<WatchView> {
@@ -88,6 +91,7 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
     replay: state === 'replay' ? { expiresAt: access.expiresAt } : null,
     unsubscribed: Boolean(r.unsubscribedAt),
     certificates: Boolean(w.certificate?.enabled),
+    audience: { on: audienceFeedConfigured() && audienceSettingsOf(w).enabled, chat: audienceSettingsOf(w).chat },
     certificate: (await Certificate.findOne({ webinarId: w._id, registrantId: r._id, revokedAt: { $exists: false } }).select('code').lean<{ code: string }>())?.code ?? null,
   };
 }

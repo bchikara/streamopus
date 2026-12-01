@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { BTN_PRIMARY, INPUT, LIST_CARD } from '../ui';
 import { FieldsEditor } from './FieldsEditor';
 import { RemindersEditor } from './RemindersEditor';
+import { AudienceSettingsRow, audienceDraftOf, audiencePatchOf, type AudienceDraft } from './AudienceSettingsRow';
 import { saveSettings, type Choices, type WebinarField, type WebinarSettings } from './api';
 
 /**
@@ -14,7 +15,7 @@ import { saveSettings, type Choices, type WebinarField, type WebinarSettings } f
  * effect at once.
  */
 
-interface Draft {
+interface Draft extends AudienceDraft {
   capacity: string; fields: WebinarField[]; reminderOffsets: number[]; liveEmail: boolean; watchUrl: string;
   replayEnabled: boolean; exportId: string; expiresDays: string; brandId: string; retentionDays: string;
 }
@@ -22,7 +23,7 @@ interface Draft {
 const draftOf = (w: WebinarSettings): Draft => ({
   capacity: w.capacity ? String(w.capacity) : '', fields: w.fields, reminderOffsets: w.reminderOffsets, liveEmail: w.liveEmail, watchUrl: w.watchUrl,
   replayEnabled: w.replay.enabled, exportId: w.replay.exportId ?? '', expiresDays: w.replay.expiresDays ? String(w.replay.expiresDays) : '',
-  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays),
+  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience),
 });
 
 const num = (v: string): number | null => (v.trim() && Number(v) >= 1 ? Math.floor(Number(v)) : null);
@@ -31,7 +32,7 @@ function patchOf(d: Draft): Record<string, unknown> {
   return {
     capacity: num(d.capacity), fields: d.fields, reminderOffsets: d.reminderOffsets, liveEmail: d.liveEmail, watchUrl: d.watchUrl.trim(),
     replay: { enabled: d.replayEnabled, exportId: d.exportId || null, expiresDays: num(d.expiresDays) },
-    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30,
+    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d),
   };
 }
 
@@ -91,6 +92,7 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
         <Row title="Where to watch live" hint="A YouTube link plays right on the watch page; any other link becomes a Watch on button.">
           <input type="url" aria-label="Watch link" placeholder="https://www.youtube.com/live/..." value={d.watchUrl} onChange={(e) => set({ watchUrl: e.target.value })} className={INPUT} />
         </Row>
+        <AudienceSettingsRow d={d} set={set} />
         <ReplayRow d={d} set={set} choices={choices} />
         <Row title="Look" hint="The page and emails use this brand kit's logo and accent colour.">
           <select aria-label="Brand kit" value={d.brandId} onChange={(e) => set({ brandId: e.target.value })} className={`${INPUT} max-w-[320px]`}>

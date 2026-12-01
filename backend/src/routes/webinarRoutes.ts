@@ -1,5 +1,6 @@
 import express from 'express';
-import { protect } from '../middleware/authMiddleware';
+import { optionalAuth, protect } from '../middleware/authMiddleware';
+import { getAudience, postAcceptStage, postAttendeeAct, postHide } from '../controllers/audienceController';
 import { beatIpLimiter, beatLimiter, certificateLimiter, registerEmailLimiter, registerLimiter, viewerPingLimiter, watchLimiter } from '../middleware/rateLimit';
 import { pingWatchViewer } from '../controllers/viewerController';
 import { deleteRegistrant, getRegistrants, getRegistrantsCsv, getWebinar, putWebinar } from '../controllers/webinarHostController';
@@ -20,6 +21,8 @@ router.get('/watch/:token', watchLimiter, getWatch);
 router.get('/watch/:token/event.ics', watchLimiter, getWatchIcs);
 router.get('/watch/:token/replay', watchLimiter, getReplay);
 router.post('/watch/:token/subscription', watchLimiter, postSubscription);
+// The view-only audience: accept the host's invite to the stage (seated as a named guest).
+router.post('/watch/:token/stage', watchLimiter, optionalAuth, postAcceptStage);
 router.post('/watch/:token/heartbeat', beatIpLimiter, beatLimiter, postHeartbeat);
 // Live viewer count (controllers/viewerController.ts): counts only, never credited as watch time.
 router.post('/watch/:token/here', beatIpLimiter, viewerPingLimiter, pingWatchViewer);
@@ -41,5 +44,10 @@ router.post('/session/:sessionId/certificates/:certId/resend', protect, postRese
 router.post('/session/:sessionId/certificates/:certId/revoke', protect, postRevoke);
 router.get('/session/:sessionId/certificates/:certId/pdf', protect, getHostPdf);
 router.get('/session/:sessionId/attendance.csv', protect, getAttendanceCsv);
+
+// CREW (host and producers): the studio's Audience panel (controllers/audienceController.ts).
+router.get('/session/:sessionId/audience', protect, getAudience);
+router.post('/session/:sessionId/audience/messages/:messageId/hide', protect, postHide);
+router.post('/session/:sessionId/audience/attendees/:registrantId/:act', protect, postAttendeeAct);
 
 export default router;
