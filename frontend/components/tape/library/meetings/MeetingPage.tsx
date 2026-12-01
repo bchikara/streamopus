@@ -12,6 +12,7 @@ import { LoadFailed } from '../../states/LoadFailed';
 import { SessionSkeleton } from '../../states/Skeleton';
 import { BTN_SECONDARY, FOCUS } from '../../ui';
 import { meetingLength, useMeetingDetail, type MeetingDetail } from './data';
+import { MeetingMemoryLine } from './MeetingMemoryLine';
 import { MeetingNotes } from './MeetingNotes';
 import { MeetingTranscript, type TranscriptFocus } from './MeetingTranscript';
 
@@ -81,6 +82,7 @@ function Body({ id, focus }: { id: string; focus: TranscriptFocus }) {
   return (
     <>
       <Header m={m} owner={q.data.owner} />
+      <MeetingMemoryLine meetingId={m.id} />
       <div className="mt-8"><MeetingNotes meetingId={m.id} title={m.name} startedAt={m.startedAt} people={m.people} owner={q.data.owner} /></div>
       <MeetingTranscript title={m.name} lines={m.lines} focus={focus} />
     </>

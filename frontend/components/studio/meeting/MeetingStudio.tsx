@@ -130,7 +130,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
           />
         </section>
         <TranscriptPanel isOpen={panel === 'transcript'} onClose={close} lines={meeting.lines} paused={meeting.paused} people={people} trouble={trouble} failed={meeting.failed} />
-        <AssistantPanel isOpen={panel === 'assistant'} onClose={close} runs={runs} assistant={assistant} meetingId={meeting.id} />
+        <AssistantPanel isOpen={panel === 'assistant'} onClose={close} runs={runs} assistant={assistant} meetingId={meeting.id} sessionId={sessionId} />
         <SidePanels sessionId={sessionId} role={role} session={s} panel={panel} onClose={close} myId={myId} />
       </div>
       <MeetingDock

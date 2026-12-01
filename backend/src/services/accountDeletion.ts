@@ -3,6 +3,7 @@ import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
+import MeetingMemory from '../models/MeetingMemory';
 import User from '../models/User';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -118,9 +119,11 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
   await Promise.all([
     // Rows they made in other people's sessions.
     ChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
-    Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), deleteWebinarsOf(mine),
+    Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
     // Meetings others shared with them by link: their access goes.
     Meeting.updateMany({ sharedWith: String(uid) }, { $pull: { sharedWith: String(uid) } }),
+    // Their "remember this meeting" choices on others' meetings.
+    Meeting.updateMany({ $or: [{ memoryOn: String(uid) }, { memoryOff: String(uid) }] }, { $pull: { memoryOn: String(uid), memoryOff: String(uid) } }),
     // Due-date reminders other hosts set for them: no reminder goes to a deleted account.
     Meeting.updateMany({ 'reminders.ownerUserId': String(uid) }, { $pull: { reminders: { ownerUserId: String(uid) } } }),
     Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),

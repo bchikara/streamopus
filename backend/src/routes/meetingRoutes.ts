@@ -10,6 +10,10 @@ import {
   deleteShare, deleteSharedPerson, getNotes, getShare, patchAction, postOpenShared, postShare, postWrite, putNotes,
 } from '../controllers/meetingNotesController';
 import { askAcrossMeetings, searchAcrossMeetings } from '../controllers/meetingSearchController';
+import {
+  deleteMemoryItem, getMeetingMemory, getMemory, getSessionMemory, patchMemoryItem, postForgetAll, postMemoryNote,
+  putMeetingMemory, putMemorySettings, putSessionMemory,
+} from '../controllers/meetingMemoryController';
 
 const router = express.Router();
 
@@ -38,11 +42,22 @@ router.post(
 );
 router.delete('/session/:sessionId/assistant/asks/:askId', protect, deleteAsk);
 
+// Memory, the caller's own only: the private "last time" brief in the room, and "remember this meeting".
+router.get('/session/:sessionId/memory', protect, getSessionMemory);
+router.put('/session/:sessionId/memory', protect, putSessionMemory);
+
 // Saved transcripts: the host's list; one meeting for the host and the people who were in it.
 router.get('/', protect, listMeetings);
 // Across the caller's meetings (hosted, in, or shared on). Before /:id.
 router.get('/search', protect, meetingSearchLimiter, searchAcrossMeetings);
 router.post('/ask', protect, meetingSearchLimiter, askAcrossMeetings);
+// The caller's memory across meetings (services/meetingMemory.ts). Before /:id.
+router.get('/memory', protect, getMemory);
+router.put('/memory/settings', protect, meetingSearchLimiter, putMemorySettings);
+router.post('/memory', protect, meetingSearchLimiter, postMemoryNote);
+router.post('/memory/forget-all', protect, meetingSearchLimiter, postForgetAll);
+router.patch('/memory/:itemId', protect, meetingSearchLimiter, patchMemoryItem);
+router.delete('/memory/:itemId', protect, meetingSearchLimiter, deleteMemoryItem);
 router.get('/:id', protect, getMeeting);
 router.delete('/:id', protect, deleteMeeting);
 
@@ -59,6 +74,10 @@ router.post('/:id/follow-up/draft', protect, meetingSearchLimiter, postDraft);
 router.post('/:id/follow-up/send', protect, meetingFollowUpLimiter, postSend);
 router.put('/:id/reminders/:actionId', protect, putReminder);
 router.get('/:id/actions/export', protect, getActionsExport);
+
+// Whether this meeting is in the caller's memory; any reader may keep it, anyone may forget it.
+router.get('/:id/memory', protect, getMeetingMemory);
+router.put('/:id/memory', protect, meetingSearchLimiter, putMeetingMemory);
 
 // Share by link (no email): the host turns it on or off; a signed-in teammate who opens it becomes a reader.
 router.get('/:id/share', protect, getShare);

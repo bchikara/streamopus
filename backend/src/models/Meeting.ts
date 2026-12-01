@@ -90,6 +90,10 @@ export interface IMeeting extends Document {
   assistant?: { enabled: boolean; who: 'host' | 'everyone' };
   followUp?: IMeetingFollowUp;
   reminders: IMeetingReminder[];
+  /** People who said "don't remember this meeting" (services/meetingMemory.ts); the host remembers it unless listed here. */
+  memoryOff: string[];
+  /** People other than the host who chose to keep this meeting in their own memory. */
+  memoryOn: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -137,6 +141,8 @@ const MeetingSchema = new Schema<IMeeting>(
       default: undefined,
     },
     reminders: { type: [{ _id: false, actionId: String, ownerUserId: String, due: String, at: Date, sentAt: Date }], default: [] },
+    memoryOff: { type: [String], default: [] },
+    memoryOn: { type: [String], default: [] },
   },
   { timestamps: true },
 );

@@ -9,6 +9,7 @@ import { checkEditedNotes } from '../utils/meetingNotesText';
 import { logger } from '../utils/logger';
 import { readable } from './meetingController';
 import { syncReminders } from '../services/meetingReminders';
+import { forgetMeetingFor, rememberLater } from '../services/meetingMemory';
 
 /**
  * A meeting's notes (summary, decisions, action items) and its share link.
@@ -54,6 +55,7 @@ export const putNotes = async (req: Request, res: Response): Promise<void> => {
     if (typeof edited === 'string') { res.status(400).json({ success: false, message: edited }); return; }
     const notes = await storeNotes(m, edited, 'edited');
     await syncReminders(m._id);
+    rememberLater(m._id);
     res.json({ success: true, notes, saved: true });
   } catch (error) { fail(res, 'Save the notes', error); }
 };
@@ -67,6 +69,7 @@ export const patchAction = async (req: Request, res: Response): Promise<void> =>
     const notes = await setActionDone(found.m, String(req.params.actionId), done);
     if (!notes) { res.status(404).json({ success: false, message: 'That action item is gone' }); return; }
     await syncReminders(found.m._id);
+    rememberLater(found.m._id);
     res.json({ success: true, notes, saved: true });
   } catch (error) { fail(res, 'Save the tick', error); }
 };
@@ -84,6 +87,7 @@ export const postWrite = async (req: Request, res: Response): Promise<void> => {
       : writeNotes(m.lines, m.people, m.startedAt);
     const notes = await storeNotes(m, written, how);
     await syncReminders(m._id);
+    rememberLater(m._id);
     res.json({ success: true, notes, saved: true });
   } catch (error) {
     if (error instanceof LlmError) {
@@ -130,6 +134,7 @@ export const deleteSharedPerson = async (req: Request, res: Response): Promise<v
     if (!m) return;
     const who = String(req.params.userId);
     await Meeting.updateOne({ _id: m._id }, { $pull: { sharedWith: who } });
+    await forgetMeetingFor(m._id, who);
     m.sharedWith = m.sharedWith.filter((id) => id !== who);
     res.json({ success: true, share: await shareViewOf(m) });
   } catch (error) { fail(res, 'Remove that person', error); }

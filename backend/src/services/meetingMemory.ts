@@ -1,0 +1,141 @@
+import mongoose from 'mongoose';
+import Meeting, { type IMeeting } from '../models/Meeting';
+import MeetingMemory from '../models/MeetingMemory';
+import Session from '../models/Session';
+import User from '../models/User';
+import { logger } from '../utils/logger';
+import { factsOf, itemsFor, mergePlan, seriesKey, type Family, type MemoryItem } from '../utils/meetingMemory';
+import { getLlm, type LlmClient } from './llm';
+import { memoryFactsAi } from './meetingMemoryAi';
+import { notesOf } from './meetingNotesStore';
+
+/**
+ * Meeting memory (tracker mtg-memory): what Cue keeps for a person across
+ * their meetings. Built when a meeting ends and kept in step when its notes
+ * change (edits, rewrites, ticks), from the notes and the transcript
+ * (utils/meetingMemory.ts), plus facts by the language model at the end when
+ * ANTHROPIC_API_KEY is set (services/meetingMemoryAi.ts).
+ *
+ * Whose memory: the host's, unless they said "don't remember this meeting";
+ * anyone else who may read the meeting (services/meetingReaders.ts) only after
+ * they choose "Remember this meeting". Nobody whose memory is turned off, and
+ * never a join-link guest. Each row is private to its owner.
+ */
+
+type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'userId' | 'name' | 'status' | 'startedAt' | 'lines' | 'people' | 'notes' | 'memoryOff' | 'memoryOn'>;
+
+/** Whether the meeting is in this person's memory by its own lists (the account switch is checked apart). */
+export function remembers(m: { userId: unknown; memoryOff?: string[]; memoryOn?: string[] }, userId: string): boolean {
+  if ((m.memoryOff ?? []).includes(userId)) return false;
+  return String(m.userId) === userId || (m.memoryOn ?? []).includes(userId);
+}
+
+/** Signed in, not a join-link guest, memory not turned off. */
+export async function memoryEnabled(userId: string): Promise<boolean> {
+  if (!mongoose.Types.ObjectId.isValid(userId)) return false;
+  const u = await User.findById(userId).select('provider meetingMemoryOff').lean<{ provider?: string; meetingMemoryOff?: boolean }>();
+  return Boolean(u) && u?.provider !== 'guest' && !u?.meetingMemoryOff;
+}
+
+async function ownersOf(m: MemoryMeeting): Promise<string[]> {
+  const ids = [...new Set([String(m.userId), ...(m.memoryOn ?? [])])].filter((id) => remembers(m, id) && mongoose.Types.ObjectId.isValid(id));
+  if (!ids.length) return [];
+  const users = await User.find({ _id: { $in: ids } }).select('provider meetingMemoryOff').lean<Array<{ _id: unknown; provider?: string; meetingMemoryOff?: boolean }>>();
+  return ids.filter((id) => users.some((u) => String(u._id) === id && u.provider !== 'guest' && !u.meetingMemoryOff));
+}
+
+async function seriesOf(m: MemoryMeeting): Promise<string> {
+  const s = await Session.findById(m.sessionId).select('projectId').lean<{ projectId?: unknown }>();
+  return seriesKey(m.name, s?.projectId);
+}
+
+function fieldsOf(item: MemoryItem): { set: Record<string, unknown>; unset: Record<string, 1> } {
+  const set: Record<string, unknown> = { kind: item.kind, text: item.text, about: item.about, source: item.source, forgotten: false };
+  const unset: Record<string, 1> = {};
+  for (const k of ['lineId', 'startMs', 'owner', 'ownerUserId', 'due', 'done'] as const) {
+    if (item[k] === undefined) unset[k] = 1; else set[k] = item[k];
+  }
+  return { set, unset };
+}
+
+/** Lands one rebuild of a meeting on one person's memory (utils/meetingMemory.ts mergePlan). */
+async function applyItems(ownerId: string, m: MemoryMeeting, series: string, items: MemoryItem[], families: Family[]): Promise<void> {
+  const userId = new mongoose.Types.ObjectId(ownerId);
+  const stored = await MeetingMemory.find({ userId, meetingId: m._id }).select('key source forgotten').lean<Array<{ _id: unknown; key?: string; source: string; forgotten: boolean }>>();
+  const plan = mergePlan(stored.map((r) => ({ id: String(r._id), key: r.key, source: r.source, forgotten: r.forgotten })), items, families);
+  const base = { meetingName: m.name, meetingAt: m.startedAt, sessionId: m.sessionId, series };
+  const ops: Parameters<typeof MeetingMemory.bulkWrite>[0] = [];
+  for (const item of plan.write) {
+    const { set, unset } = fieldsOf(item);
+    ops.push({ updateOne: { filter: { userId, meetingId: m._id, key: item.key }, update: { $set: { ...set, ...base }, ...(Object.keys(unset).length ? { $unset: unset } : {}) }, upsert: true } });
+  }
+  for (const { id, item } of plan.status) {
+    ops.push({ updateOne: { filter: { _id: id }, update: { $set: { ...base, ...(item.done === undefined ? {} : { done: item.done }), ...(item.due ? { due: item.due } : {}) } } } });
+  }
+  if (plan.remove.length) ops.push({ deleteMany: { filter: { _id: { $in: plan.remove } } } });
+  if (ops.length) await MeetingMemory.bulkWrite(ops, { ordered: false });
+}
+
+export interface SyncOptions {
+  /** Ask the language model for facts too (once, when the meeting ends). */
+  ai?: boolean;
+  /** Only this person's memory (they just chose to remember the meeting). */
+  only?: string;
+  /** For checks: a fake client. */
+  llm?: LlmClient;
+}
+
+async function aiFacts(m: MemoryMeeting, opts: SyncOptions): Promise<MemoryItem[] | null> {
+  if (!opts.ai) return null;
+  const llm = opts.llm ?? getLlm();
+  if (!llm.available) return null;
+  try {
+    return await memoryFactsAi(llm, String(m.userId), { lines: m.lines, people: m.people });
+  } catch (error) {
+    logger.warn('Meeting memory AI facts failed', { error: (error as Error).message });
+    return null;
+  }
+}
+
+/** Builds or updates the memory of an ended meeting for everyone who keeps it. Returns how many people it was kept for. */
+export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {}): Promise<number> {
+  if (!mongoose.Types.ObjectId.isValid(meetingId)) return 0;
+  const m = await Meeting.findById(meetingId).select('sessionId userId name status startedAt lines people notes memoryOff memoryOn').lean<MemoryMeeting>();
+  if (!m || m.status !== 'ended') return 0;
+  const all = await ownersOf(m);
+  const owners = opts.only ? all.filter((id) => id === opts.only) : all;
+  if (!owners.length) return 0;
+  const notes = notesOf(m).notes;
+  const ai = await aiFacts(m, opts);
+  const facts = [...factsOf(m.lines), ...(ai ?? [])];
+  const families: Family[] = ai ? ['notes', 'rules', 'ai'] : ['notes', 'rules'];
+  const series = await seriesOf(m);
+  for (const owner of owners) await applyItems(owner, m, series, itemsFor(owner, notes, m.people, facts), families);
+  return owners.length;
+}
+
+/** Fire and forget from the routes that change a meeting: memory never fails a save. */
+export function rememberLater(meetingId: unknown, opts: SyncOptions = {}): void {
+  void syncMeetingMemory(String(meetingId), opts).catch((error: unknown) => logger.warn('Meeting memory not updated', { error: (error as Error).message }));
+}
+
+/** "Remember this meeting" on or off for one person. Off drops what was kept from it, at once. */
+export async function setRemember(m: Pick<IMeeting, '_id' | 'userId' | 'status'>, userId: string, remember: boolean): Promise<void> {
+  const host = String(m.userId) === userId;
+  if (!remember) {
+    await Meeting.updateOne({ _id: m._id }, { $addToSet: { memoryOff: userId }, $pull: { memoryOn: userId } });
+    await MeetingMemory.deleteMany({ userId: new mongoose.Types.ObjectId(userId), meetingId: m._id });
+    return;
+  }
+  await Meeting.updateOne({ _id: m._id }, { $pull: { memoryOff: userId }, ...(host ? {} : { $addToSet: { memoryOn: userId } }) });
+  if (m.status === 'ended') await syncMeetingMemory(String(m._id), { only: userId });
+}
+
+/** Someone lost access to a meeting (removed from its share list): what they kept from it goes. */
+export async function forgetMeetingFor(meetingId: unknown, userId: string): Promise<void> {
+  if (!mongoose.Types.ObjectId.isValid(userId)) return;
+  await Promise.all([
+    Meeting.updateOne({ _id: meetingId }, { $pull: { memoryOn: userId } }),
+    MeetingMemory.deleteMany({ userId: new mongoose.Types.ObjectId(userId), meetingId }),
+  ]);
+}

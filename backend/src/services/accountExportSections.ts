@@ -22,6 +22,7 @@ import { LlmUsage } from '../models/LlmUsage';
 import Webinar from '../models/Webinar';
 import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
+import MeetingMemory from '../models/MeetingMemory';
 import Registrant from '../models/Registrant';
 import Certificate from '../models/Certificate';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
@@ -161,6 +162,8 @@ const CORE: ExportSection[] = [
   { name: 'meetings', rows: (c) => cursor(Meeting.find({ userId: c.uid })) },
   // Questions they asked the live meeting assistant and its answers (kept 90 days).
   { name: 'meetingAssistant', rows: (c) => cursor(MeetingAsk.find({ userId: c.uid }).sort({ createdAt: 1 })) },
+  // What Cue remembers for them across meetings (forgotten rows hold no words and are left out).
+  { name: 'meetingMemory', rows: (c) => cursor(MeetingMemory.find({ userId: c.uid, forgotten: false }).sort({ meetingAt: 1, createdAt: 1 })) },
   { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash')) },
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
   { name: 'aiWritingUsage', rows: (c) => cursor(LlmUsage.find({ userId: c.uid }).sort({ createdAt: -1 })) },

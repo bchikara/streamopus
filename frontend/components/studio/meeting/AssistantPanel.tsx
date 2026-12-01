@@ -9,6 +9,7 @@ import { clock } from '@/lib/meeting/files';
 import { momentHref } from '@/lib/meeting/notes';
 import { aiNote, closedLine, QUESTION_MAX, SUGGESTIONS, type AskView, type AssistantSettings } from '@/lib/meeting/assistant';
 import type { AssistantView } from './useAssistant';
+import { LastTime } from './LastTime';
 
 /**
  * The assistant beside the call (tracker mtg-live-assistant). Pattern from
@@ -18,9 +19,10 @@ import type { AssistantView } from './useAssistant';
  * when it is empty. Hold-to-talk follows walkie-talkie / Discord push-to-talk:
  * press and hold, let go to ask; your room mic is muted while you hold. Cue
  * owns the room, so no bot joins; answers come from the live transcript.
+ * Your private "Last time" from meeting memory sits on top (LastTime.tsx).
  */
 
-interface Props { isOpen: boolean; onClose: () => void; runs: boolean; assistant: AssistantView; meetingId: string }
+interface Props { isOpen: boolean; onClose: () => void; runs: boolean; assistant: AssistantView; meetingId: string; sessionId: string }
 
 function HostControls({ settings, update }: { settings: AssistantSettings; update: AssistantView['update'] }) {
   const set = (next: Partial<AssistantSettings>) => { void update(next); };
@@ -156,7 +158,7 @@ function Composer({ a }: { a: AssistantView }) {
   );
 }
 
-export function AssistantPanel({ isOpen, onClose, runs, assistant: a, meetingId }: Props) {
+export function AssistantPanel({ isOpen, onClose, runs, assistant: a, meetingId, sessionId }: Props) {
   const box = useFollow(a.asks.length);
   const closed = closedLine(a);
   return (
@@ -173,6 +175,7 @@ export function AssistantPanel({ isOpen, onClose, runs, assistant: a, meetingId 
       bodyClassName="relative flex min-h-0 flex-1 flex-col"
     >
       {runs && a.loaded && <HostControls settings={a.settings} update={a.update} />}
+      {isOpen && <LastTime sessionId={sessionId} />}
       <p className="mx-4 mt-3 text-[13px] text-[#4A4E55]">Answers come from this meeting&apos;s live transcript so far and your past meetings. Only you see them unless you share one.</p>
       {a.loaded && !a.aiAvailable && (
         <NotSetUp testId="assistant-ai-off" what="AI answers" plural fallback="Keyword search and action items so far still work from the live transcript." className="mx-4 mt-2 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-[#4A4E55]" />
