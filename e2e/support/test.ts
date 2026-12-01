@@ -25,7 +25,7 @@ async function renewHostState(): Promise<State | null> {
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // the local API uses the dev certificate
   try {
     const api = process.env.E2E_API_URL ?? 'https://localhost:8000';
-    const r = await fetch(`${api}/api/auth/refresh`, { method: 'POST', headers: { Cookie: `refreshToken=${refresh.value}`, Origin: 'https://localhost:3000' } });
+    const r = await fetch(`${api}/api/auth/refresh`, { method: 'POST', headers: { Cookie: `refreshToken=${refresh.value}`, Origin: process.env.E2E_BASE_URL ?? 'https://localhost:3000' } });
     if (!r.ok) return state;
     const body = (await r.json()) as { data?: { accessToken?: string } };
     const token = body.data?.accessToken;
