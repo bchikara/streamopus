@@ -7,7 +7,8 @@ import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { logger } from '../../utils/logger';
 import { seal, open } from '../../utils/secretBox';
 import { isSetUp, notSetUpMessage, redirectUri, socialConfig, type SocialConfig } from './config';
-import { authUrl, defaultPurpose, exchangeCode, grants, hashToken, makePkce, randomToken, revokeToken, scopesFor, supports } from './oauth';
+import { authUrl, defaultPurpose, exchangeCode, grants, hashToken, makePkce, randomToken, revokeToken, scopesFor, supports, withImplied } from './oauth';
+import { purgeEngageOfAccount } from '../engage/cleanup';
 import { openToken, sealTokens, type TokenDeps } from './tokens';
 import { youtubeChannel } from './youtubeApi';
 import { tiktokProfile } from './tiktokApi';
@@ -54,7 +55,8 @@ export interface AccountView {
   /** X: the account's post length. */
   textLimit?: number;
   /** What the granted scopes allow: publishing videos, going live by signing in. */
-  can: { publish: boolean; live: boolean };
+  /** What the granted scopes allow: publishing videos, going live by signing in, answering comments (services/engage/). */
+  can: { publish: boolean; live: boolean; engage: boolean };
 }
 
 type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt' | 'organizations' | 'textLimit' | 'scopes'> & { _id: Id };
@@ -67,7 +69,7 @@ function view(a: AccountLean, userId: string, role: WorkspaceRole | null, names:
     id: String(a._id), platform: a.platform, name: a.name, handle: a.handle, avatarUrl: a.avatarUrl, status: a.status, lastError: a.lastError,
     connectedBy: names.get(by) ?? 'A teammate', mine: by === userId, canDisconnect: canDisconnect(role, by, userId), connectedAt: a.connectedAt.toISOString(),
     ...(a.organizations?.length ? { organizations: a.organizations.map((o) => ({ urn: o.urn, name: o.name })) } : {}), ...(a.textLimit ? { textLimit: a.textLimit } : {}),
-    can: { publish: grants(a.platform, a.scopes ?? [], 'publish'), live: grants(a.platform, a.scopes ?? [], 'live') },
+    can: { publish: grants(a.platform, a.scopes ?? [], 'publish'), live: grants(a.platform, a.scopes ?? [], 'live'), engage: grants(a.platform, a.scopes ?? [], 'engage') },
   };
 }
 
@@ -80,10 +82,10 @@ export async function listAccounts(userId: string): Promise<{ workspaceId: strin
   return { workspaceId: String(ws._id), accounts: rows.map((r) => view(r, userId, role, names)) };
 }
 
-/** The purposes a connect asks for: the ones given that the platform has, else its default one. */
+/** The purposes a connect asks for: the ones given that the platform has (answering comments brings publishing), else its default one. */
 export function connectPurposes(platform: SocialPlatform, raw: unknown): ConnectPurpose[] {
   const given = (Array.isArray(raw) ? raw : [raw]).filter(isConnectPurpose).filter((p) => supports(platform, p));
-  return given.length ? [...new Set(given)] : [defaultPurpose(platform)];
+  return given.length ? [...new Set(withImplied(given))] : [defaultPurpose(platform)];
 }
 
 /** Starts a connect: the platform's sign-in address, and the value for the browser-binding cookie. */
@@ -115,6 +117,7 @@ const ALLOW: Record<string, string> = {
   'youtube:publish': 'Allow Cue to upload videos when Google asks, then connect again.',
   'youtube:live': 'Allow Cue to manage your YouTube live streams when Google asks, then connect again.',
   'twitch:live': 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.',
+  'youtube:engage': 'Allow Cue to see, edit and delete your YouTube comments when Google asks, then connect again.',
 };
 
 function missingGrant(platform: SocialPlatform, purposes: ConnectPurpose[], scopes: string[]): string | null {
@@ -154,7 +157,7 @@ export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, 
   if (q.error) return { ok: false, message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
   if (!q.code) return { ok: false, message: `${name} did not send a sign-in code. Try connecting again.` };
   try {
-    if (isMetaPlatform(platform)) return await finishMeta(http, platform, q.code, { userId: st.userId, workspaceId: st.workspaceId, redirectUri: st.redirectUri }, cfg);
+    if (isMetaPlatform(platform)) return await finishMeta(http, platform, q.code, { userId: st.userId, workspaceId: st.workspaceId, redirectUri: st.redirectUri, purposes: connectPurposes(platform, st.purposes) }, cfg);
     const purposes = connectPurposes(platform, st.purposes);
     const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code: q.code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined, scopes: scopesFor(platform, purposes) });
     const lxMissing = isLx(platform) ? lxMissingScope(platform, tokens.scopes) : null;
@@ -219,6 +222,8 @@ async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig
     if (plain && !(await revokeToken(http, acc.platform, cfg[acc.platform], plain))) logger.warn('Platform did not confirm the revoke', { platform: acc.platform, accountId: String(acc._id) });
   }
   await SocialAccount.deleteOne({ _id: acc._id });
+  // Commenters' data pulled for the Engager goes with the account (services/engage/cleanup.ts).
+  await purgeEngageOfAccount(acc._id);
   await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) } });
 }
 

@@ -5,6 +5,7 @@ import { env } from './config/env';
 import { startInviteReminders } from './services/inviteReminders';
 import { startUploadWatch } from './services/uploadNotice';
 import { startRetentionSweeps } from './services/retention';
+import { startEngager } from './services/engage/engine';
 import { startStreamUsage } from './services/usage';
 import { pushLiveState } from './services/liveStreams';
 import { livenessReport, readinessReport } from './services/healthChecks';
@@ -87,6 +88,7 @@ import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
 import socialRoutes from './routes/socialRoutes';
 import connectorRoutes from './routes/connectorRoutes';
+import engageRoutes from './routes/engageRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -268,6 +270,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/social', socialRoutes);
   app.use('/api/stream-chat', streamChatRoutes);
   app.use('/api/connectors', connectorRoutes);
+  app.use('/api/engage', engageRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.
@@ -297,6 +300,7 @@ startServer()
     startUploadWatch();
     // Deletes what the retention schedule promises (docs/legal/DATA_RETENTION.md): unused name-only guests.
     startRetentionSweeps();
+    startEngager();
     // A stream that fails or drops between polls reaches every studio's live chip and Go live panel.
     startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
     startExportRecovery();

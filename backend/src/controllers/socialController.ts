@@ -79,7 +79,9 @@ export const connectAccount = async (req: Request, res: Response): Promise<void>
   const platform = platformParam(req, res);
   if (!platform) return;
   try {
-    const purposes = connectPurposes(platform, (req.body as { purpose?: unknown } | undefined)?.purpose);
+    // `purpose` (one or a list; sign in to go live) or `purposes` (the Engager's allow-comments link).
+    const body = (req.body ?? {}) as { purpose?: unknown; purposes?: unknown };
+    const purposes = connectPurposes(platform, body.purposes ?? body.purpose);
     const { url, bind } = await startConnect(userIdOf(req), platform, `${req.protocol}://${req.get('host') ?? ''}`, socialConfig(), purposes);
     // Lax: the cookie must come back on the platform's top-level redirect to the API.
     res.cookie(BIND_COOKIE, bind, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'lax' : 'none', maxAge: 10 * 60_000, path: BIND_PATH });

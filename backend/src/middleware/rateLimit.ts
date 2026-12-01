@@ -133,6 +133,20 @@ export const heavyWorkLimiter = rateLimit({
 });
 
 /**
+ * The Engager: replies sent, hides and drafts written, per signed-in person.
+ * Well above a creator clearing their inbox; a ceiling for a script posting
+ * through someone's channel.
+ */
+export const engageLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 300,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'That is a lot of replies in one hour. Try again a little later.' },
+});
+
+/**
  * Scene media (logos, slideshow pictures, clips, PDF slides): one request per
  * file, so a 20-picture slideshow is 20 requests. Per signed-in person.
  */

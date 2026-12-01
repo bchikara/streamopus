@@ -4,7 +4,7 @@ import type { SocialConfig } from './config';
 import { exchangeCode } from './oauth';
 import { destinationTokens, metaDestinations, type MetaDestination } from './metaOAuth';
 import { sealTokens } from './tokens';
-import { PLATFORM_NAME, type Http, type MetaPlatform } from './types';
+import { PLATFORM_NAME, type ConnectPurpose, type Http, type MetaPlatform } from './types';
 
 /**
  * The end of a Meta connect: one Facebook Login can hand over several Pages
@@ -15,7 +15,8 @@ import { PLATFORM_NAME, type Http, type MetaPlatform } from './types';
 
 type Id = mongoose.Types.ObjectId;
 
-export interface MetaConnectState { userId: Id; workspaceId: Id; redirectUri: string }
+/** `purposes`: what the connect asked for ('engage' adds the comment permissions, recorded on each account). */
+export interface MetaConnectState { userId: Id; workspaceId: Id; redirectUri: string; purposes?: ConnectPurpose[] }
 
 const NONE: Record<MetaPlatform, string> = {
   facebook: 'No Facebook Page came back. Pick at least one Page when Facebook asks, then connect again.',
@@ -23,7 +24,7 @@ const NONE: Record<MetaPlatform, string> = {
 };
 
 async function saveDestination(st: MetaConnectState, d: MetaDestination, userToken: string, metaUserId: string): Promise<void> {
-  const sealed = sealTokens(destinationTokens(d, { token: userToken }, d.platform));
+  const sealed = sealTokens(destinationTokens(d, { token: userToken }, d.platform, Date.now(), st.purposes));
   await SocialAccount.findOneAndUpdate(
     { workspaceId: st.workspaceId, platform: d.platform, externalId: d.externalId },
     {

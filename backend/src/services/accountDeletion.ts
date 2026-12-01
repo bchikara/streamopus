@@ -56,6 +56,7 @@ import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
 import { revokeAllConnectionsOf } from './connectors/connections';
 import { AgentAction, AgentActionLog } from '../models/AgentAction';
+import { forgetEngagerOf } from './engage/cleanup';
 import { deletePostsOf } from './social/posts';
 import { deleteSchedulesOf } from './social/postingSchedule';
 
@@ -160,6 +161,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
   await cancelForDeletion(userId, user.billing);
+  // Engager: logs of the channels they connected and their name on replies they approved (before the accounts go).
+  await forgetEngagerOf(userId);
   // Connected YouTube, TikTok, Instagram, Facebook, LinkedIn, X and Twitch accounts: access revoked at the platform first, then removed (and their posts).
   await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
   await revokeAllConnectionsOf(userId).catch((e: Error) => logger.warn('Revoking connected tools failed', { error: e.message }));

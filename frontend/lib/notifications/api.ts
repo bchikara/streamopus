@@ -5,7 +5,8 @@ import { failureOf, getData } from '@/lib/net/loadError';
 
 export type NotificationKind =
   | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined'
-  | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision' | 'upload_unfinished';
+  | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision' | 'upload_unfinished'
+  | 'engage_flagged';
 
 export interface AppNotification {
   id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
@@ -28,6 +29,7 @@ export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string;
   { kind: 'comment_new', label: 'New review comments', hint: 'A reviewer commented on your take or edit.' },
   { kind: 'approval_request', label: 'Asked to approve', hint: 'Someone wants your approval on an export or a take.' },
   { kind: 'approval_decision', label: 'Approval decisions', hint: 'Your request was approved, or changes were asked for.' },
+  { kind: 'engage_flagged', label: 'Flagged comments', hint: 'A comment on one of your published posts looks abusive.' },
 ];
 
 export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed', 'upload_unfinished']);
