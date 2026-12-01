@@ -31,12 +31,15 @@ export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessio
   const [line, setLine] = useState<AlertLine>(EMPTY);
   const [busy, setBusy] = useState(false);
   const notifyRef = useRef(notify);
+  /** Counts socket states, so a REST reply older than the last pushed state does not overwrite it. */
+  const pushed = useRef(0);
   useEffect(() => { notifyRef.current = notify; }, [notify]);
 
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    void api.get<unknown>(`/api/sessions/${sessionId}/alerts`).then((r) => { const l = r.success ? readLine(r.data) : null; if (live && l) setLine(l); });
+    const seen = pushed.current;
+    void api.get<unknown>(`/api/sessions/${sessionId}/alerts`).then((r) => { const l = r.success ? readLine(r.data) : null; if (live && l && pushed.current === seen) setLine(l); });
     return () => { live = false; };
   }, [sessionId, enabled]);
 
@@ -45,7 +48,9 @@ export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessio
     const onState = (raw: unknown) => {
       if (!isObj(raw) || raw.sessionId !== sessionId) return;
       const l = readLine(raw);
-      if (l) setLine(l);
+      if (!l) return;
+      pushed.current += 1;
+      setLine(l);
     };
     socket.on('alerts:state', onState);
     return () => { socket.off('alerts:state', onState); };
@@ -53,6 +58,7 @@ export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessio
 
   const send = useCallback(async (path: string, body: unknown) => {
     setBusy(true);
+    const seen = pushed.current;
     const res = await api.post<unknown>(`/api/sessions/${sessionId}/alerts/${path}`, body);
     setBusy(false);
     if (!res.success) {
@@ -60,8 +66,9 @@ export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessio
       notifyRef.current(res.status === 0 ? 'Cannot reach Cue. Check your connection.' : res.message || 'That did not work. Try again.');
       return false;
     }
+    // The socket may already have sent a newer state (the alert started while this reply was on its way).
     const l = readLine(res.data);
-    if (l) setLine(l);
+    if (l && pushed.current === seen) setLine(l);
     return true;
   }, [sessionId]);
 
