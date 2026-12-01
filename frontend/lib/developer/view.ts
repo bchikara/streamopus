@@ -22,7 +22,23 @@ export interface EndpointView {
 
 export interface DeliveryView {
   id: string; eventId: string; eventType: string; test: boolean; status: 'pending' | 'retrying' | 'succeeded' | 'failed'; createdAt: string;
-  nextAttemptAt: string | null; attempts: Array<{ at: string; status: number | null; error?: string; durationMs: number }>; lastResponse: string;
+  nextAttemptAt: string | null; attempts: DeliveryAttempt[]; lastResponse: string;
+  /** The exact JSON body sent. */
+  payload: string;
+}
+
+export interface DeliveryAttempt { at: string; status: number | null; error?: string; durationMs: number; manual?: boolean }
+
+/** The body as sent, indented for reading; anything that is not JSON is shown as it came. */
+export function prettyPayload(raw: string): string {
+  try { return JSON.stringify(JSON.parse(raw), null, 2); } catch { return raw; }
+}
+
+/** One attempt in plain words: "Resent · Answered 200 · 140 ms" or "Attempt · No answer within 10 s". */
+export function attemptLine(a: DeliveryAttempt): string {
+  const who = a.manual ? 'Resent' : 'Sent';
+  const answer = a.status === null ? (a.error ?? 'No answer') : `Answered ${a.status}`;
+  return `${who} · ${answer} · ${a.durationMs < 1000 ? `${a.durationMs} ms` : `${(a.durationMs / 1000).toFixed(1)} s`}`;
 }
 
 /** The key as listed once it is made: Stripe's prefix and last four, never more. */

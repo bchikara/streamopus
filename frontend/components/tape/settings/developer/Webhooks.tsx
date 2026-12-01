@@ -6,48 +6,21 @@ import { BTN_DANGER_SM, BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS_INSET, LIST_C
 import { Switch } from '../parts';
 import { EmptyState } from '../../states/EmptyState';
 import { LinesSkeleton } from '../../states/Skeleton';
-import { deleteEndpoint, getDeliveries, getWebhooks, patchEndpoint, rollEndpointSecret, sendTestEvent, type Hooks } from '@/lib/developer/api';
-import { deliveryLine, endpointLine, EVENT_LABEL, type DeliveryView, type EndpointView } from '@/lib/developer/view';
+import { deleteEndpoint, getWebhooks, patchEndpoint, rollEndpointSecret, sendTestEvent, type Hooks } from '@/lib/developer/api';
+import { endpointLine, EVENT_LABEL, type EndpointView } from '@/lib/developer/view';
 import { EndpointDialog } from './EndpointDialog';
+import { DeliveryLog } from './DeliveryLog';
 import { SecretOnce } from './SecretOnce';
 import { ConfirmIdentity, useSudo } from './ConfirmIdentity';
 
 /**
  * Webhook endpoints. Stripe's webhooks page: one row per endpoint with its
  * health in one calm line (red only when it is actually failing), opened in
- * place to show its events, the delivery log with each attempt's answer,
+ * place to show its events, the delivery log (DeliveryLog: body sent, each attempt, Resend),
  * Send test event (the result lands in the log, no dialog), roll the secret
  * (shown once, after sudo mode: ConfirmIdentity), turn off or on, and Remove asked once inline. Only owners and
  * admins manage webhooks; everyone else gets one line saying so.
  */
-
-function Log({ endpointId, version }: { endpointId: string; version: number }) {
-  const [rows, setRows] = useState<DeliveryView[] | null>(null);
-  const [problem, setProblem] = useState('');
-  useEffect(() => {
-    let alive = true;
-    const load = () => void getDeliveries(endpointId).then((r) => { if (!alive) return; if (r.ok) { setRows(r.value); setProblem(''); } else setProblem(r.message); });
-    load();
-    // Refresh while a delivery is still on its way, so a test send's answer appears by itself.
-    const t = setInterval(load, 4000);
-    return () => { alive = false; clearInterval(t); };
-  }, [endpointId, version]);
-  if (problem) return <p className="text-[13px] text-[#4A4E55]">{problem}</p>;
-  if (!rows) return <LinesSkeleton label="Loading deliveries" lines={2} />;
-  if (!rows.length) return <p className="text-[13px] text-[#6B6F76]">Nothing sent yet. Send a test event to try the endpoint.</p>;
-  const now = Date.now();
-  return (
-    <ul className="divide-y divide-[#E3E5E8] rounded-[12px] border border-[#E3E5E8]" aria-label="Recent deliveries">
-      {rows.slice(0, 20).map((d) => (
-        <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13px]">
-          <span className="font-mono">{d.eventType}</span>
-          <span className={d.status === 'failed' ? 'text-[#FF3B1F]' : 'text-[#4A4E55]'}>{deliveryLine(d, now)}</span>
-          <span className="text-[#6B6F76]">{new Date(d.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 function Actions({ e, onChanged, onSecret, onTested }: { e: EndpointView; onChanged: () => void; onSecret: (s: string) => void; onTested: () => void }) {
   const [asking, setAsking] = useState(false);
@@ -109,7 +82,7 @@ function EndpointRow({ e, onChanged }: { e: EndpointView; onChanged: () => void 
           <p className="text-[13px] text-[#6B6F76]">Signing secret ends in <code className="font-mono">{e.secretLast4}</code>.</p>
           {secret && <SecretOnce label="New signing secret" value={secret} note="The old secret stopped working. Update your endpoint; this one is shown once." />}
           <Actions e={e} onChanged={onChanged} onSecret={setSecret} onTested={() => setVersion((v) => v + 1)} />
-          <Log endpointId={e.id} version={version} />
+          <DeliveryLog endpointId={e.id} version={version} />
         </div>
       )}
     </li>

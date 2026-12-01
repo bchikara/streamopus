@@ -1,7 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 import { createKey, DeveloperError, listKeys, revokeKey, rollKey } from '../services/developer/apiKeys';
 import {
-  createEndpoint, listDeliveries, listEndpoints, removeEndpoint, rollSecret, sendTest, updateEndpoint, type Actor,
+  createEndpoint, listDeliveries, listEndpoints, removeEndpoint, resendDelivery, rollSecret, sendTest, updateEndpoint, type Actor,
 } from '../services/developer/webhookEndpoints';
 import { currentWorkspace } from '../services/workspaceAccess';
 import { can } from '../utils/workspaceRoles';
@@ -23,7 +23,8 @@ import { logger } from '../utils/logger';
  * DELETE /api/developer/webhooks/:id
  * POST   /api/developer/webhooks/:id/roll-secret   -> {endpoint, secret}
  * POST   /api/developer/webhooks/:id/test          -> {delivery}
- * GET    /api/developer/webhooks/:id/deliveries    -> {deliveries}
+ * GET    /api/developer/webhooks/:id/deliveries    -> {deliveries} (each with its payload)
+ * POST   /api/developer/webhooks/:id/deliveries/:deliveryId/resend -> {delivery} (same event id, one more attempt)
  */
 
 const userIdOf = (req: Request): string => String(req.user?.userId);
@@ -62,3 +63,4 @@ export const deleteWebhook = handle('remove the endpoint', async (req) => { awai
 export const postRollSecret = handle('make a new secret', async (req) => rollSecret(await actor(req), req.params.id));
 export const postTest = handle('send the test event', async (req) => ({ delivery: await sendTest(await actor(req), req.params.id) }));
 export const getDeliveries = handle('load deliveries', async (req) => ({ deliveries: await listDeliveries(await actor(req), req.params.id) }));
+export const postResend = handle('resend the event', async (req) => ({ delivery: await resendDelivery(await actor(req), req.params.id, req.params.deliveryId) }), 202);

@@ -29,7 +29,9 @@ export interface EndpointView {
 
 export interface DeliveryView {
   id: string; eventId: string; eventType: string; test: boolean; status: IWebhookDelivery['status']; createdAt: string;
-  nextAttemptAt: string | null; attempts: Array<{ at: string; status: number | null; error?: string; durationMs: number }>; lastResponse: string;
+  nextAttemptAt: string | null; attempts: Array<{ at: string; status: number | null; error?: string; durationMs: number; manual?: boolean }>; lastResponse: string;
+  /** The exact JSON body sent (ids and plain fields only; never a secret). */
+  payload: string;
 }
 
 const iso = (d?: Date | null) => (d ? new Date(d).toISOString() : null);
@@ -41,11 +43,13 @@ export function endpointView(e: Pick<IWebhookEndpoint, 'url' | 'description' | '
   };
 }
 
-export function deliveryView(d: Pick<IWebhookDelivery, 'eventId' | 'eventType' | 'test' | 'status' | 'createdAt' | 'nextAttemptAt' | 'attempts' | 'lastResponse'> & { _id: unknown }): DeliveryView {
+export function deliveryView(d: Pick<IWebhookDelivery, 'eventId' | 'eventType' | 'test' | 'status' | 'createdAt' | 'nextAttemptAt' | 'attempts' | 'lastResponse' | 'payload'> & { _id: unknown }): DeliveryView {
   return {
     id: String(d._id), eventId: d.eventId, eventType: d.eventType, test: d.test, status: d.status, createdAt: new Date(d.createdAt).toISOString(),
-    nextAttemptAt: iso(d.nextAttemptAt), lastResponse: d.lastResponse ?? '',
-    attempts: (d.attempts ?? []).map((a) => ({ at: new Date(a.at).toISOString(), status: a.status ?? null, durationMs: a.durationMs, ...(a.error ? { error: a.error } : {}) })),
+    nextAttemptAt: iso(d.nextAttemptAt), lastResponse: d.lastResponse ?? '', payload: d.payload ?? '',
+    attempts: (d.attempts ?? []).map((a) => ({
+      at: new Date(a.at).toISOString(), status: a.status ?? null, durationMs: a.durationMs, ...(a.error ? { error: a.error } : {}), ...(a.manual ? { manual: true } : {}),
+    })),
   };
 }
 
@@ -149,6 +153,24 @@ export async function sendTest(a: Actor, id: unknown): Promise<DeliveryView> {
   const d = await WebhookDelivery.create({ endpointId: ep._id, workspaceId: a.wsId, eventId, eventType: PING_EVENT, payload, test: true, purgeAt: new Date(Date.now() + DELIVERY_KEEP_MS) });
   const { enqueueDelivery } = await import('../../queues/webhookQueue');
   await enqueueDelivery(String(d._id), true);
+  return deliveryView(d);
+}
+
+/**
+ * Resend (Stripe's "Resend" on a webhook event): the same delivery, so the
+ * same event id and the same body, sent once more with a fresh signature.
+ * Receivers that dedupe by event id see a repeat, never a new event. Works on
+ * any delivery in the log, also to a turned-off endpoint (like a test send).
+ */
+export async function resendDelivery(a: Actor, endpointId: unknown, deliveryId: unknown): Promise<DeliveryView> {
+  const ep = await endpointOf(a, endpointId);
+  const d = typeof deliveryId === 'string' && mongoose.Types.ObjectId.isValid(deliveryId)
+    ? await WebhookDelivery.findOne({ _id: deliveryId, endpointId: ep._id, workspaceId: a.wsId })
+    : null;
+  if (!d) throw new DeveloperError(404, 'That delivery was not found.');
+  const { enqueueResend } = await import('../../queues/webhookQueue');
+  if (!(await enqueueResend(String(d._id), d.attempts.length))) throw new DeveloperError(409, 'It is already being resent.', 'resend_pending');
+  logger.info('Webhook delivery resent', { deliveryId: String(d._id), endpointId: String(ep._id) });
   return deliveryView(d);
 }
 

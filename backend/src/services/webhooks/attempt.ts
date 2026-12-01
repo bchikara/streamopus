@@ -1,4 +1,4 @@
-import { WebhookDelivery, WebhookEndpoint, type IDeliveryAttempt } from '../../models/Webhook';
+import { WebhookDelivery, WebhookEndpoint, type DeliveryStatus, type IDeliveryAttempt } from '../../models/Webhook';
 import { open } from '../../utils/secretBox';
 import { clipResponse, delivered, retryWaitMs, shouldDisable, SIGNATURE_HEADER, signatureHeader } from '../../utils/webhookRules';
 import { env } from '../../config/env';
@@ -60,24 +60,43 @@ async function turnOff(endpointId: unknown): Promise<void> {
   });
 }
 
-/** `attemptNo` counts from 1; `last` says the queue will not try again after this one. */
-export async function attemptDelivery(deliveryId: string, attemptNo: number, last: boolean, deps: AttemptDeps = liveDeps()): Promise<AttemptOutcome> {
+/**
+ * `attemptNo` counts from 1; `last` says the queue will not try again after this one.
+ * `manual` is the Resend button (Stripe's "Resend" on an event): the same
+ * stored body and event id, signed afresh, sent once whatever the row's state
+ * (a delivered, failed or still retrying event, a turned-off endpoint). It
+ * adds an attempt to the log and never starts a retry chain; an automatic
+ * chain still waiting goes on unless this one delivered. Same SSRF rules.
+ */
+export async function attemptDelivery(deliveryId: string, attemptNo: number, last: boolean, deps: AttemptDeps = liveDeps(), manual = false): Promise<AttemptOutcome> {
   const d = await WebhookDelivery.findById(deliveryId);
-  if (!d || d.status === 'succeeded' || d.status === 'failed') return 'skipped';
+  if (!d || (!manual && (d.status === 'succeeded' || d.status === 'failed'))) return 'skipped';
   const ep = await WebhookEndpoint.findById(d.endpointId).select('+secretSealed');
-  if (!ep || String(ep.workspaceId) !== String(d.workspaceId) || (!ep.enabled && !d.test)) {
+  if (!ep || String(ep.workspaceId) !== String(d.workspaceId) || (!ep.enabled && !d.test && !manual)) {
+    if (manual) return 'skipped';
     await WebhookDelivery.updateOne({ _id: d._id }, { $set: { status: 'failed', nextAttemptAt: null, lastResponse: ep ? 'The endpoint is turned off.' : 'The endpoint was removed.' } });
     return 'failed';
   }
   const r = await send(ep.url, d.payload, open(ep.secretSealed, 'platform-tokens'), deliveryId, deps);
   const ok = r.status !== null && delivered(r.status);
-  const attempt: IDeliveryAttempt = { at: new Date(deps.now()), status: r.status, durationMs: r.durationMs, ...(r.error ? { error: r.error } : {}) };
-  const finalFail = !ok && (last || d.test);
-  const status = ok ? 'succeeded' : finalFail ? 'failed' : 'retrying';
-  const next = status === 'retrying' ? new Date(deps.now() + retryWaitMs(attemptNo, env.WEBHOOK_BACKOFF_SCALE)) : null;
+  const attempt: IDeliveryAttempt = { at: new Date(deps.now()), status: r.status, durationMs: r.durationMs, ...(r.error ? { error: r.error } : {}), ...(manual ? { manual: true } : {}) };
+  const status = statusAfter(d.status, ok, manual, last || d.test);
+  const next = manual ? (status === 'retrying' ? d.nextAttemptAt ?? null : null) : status === 'retrying' ? new Date(deps.now() + retryWaitMs(attemptNo, env.WEBHOOK_BACKOFF_SCALE)) : null;
   await WebhookDelivery.updateOne({ _id: d._id }, {
     $push: { attempts: attempt }, $set: { status, nextAttemptAt: next, lastResponse: clipResponse(r.text ?? r.error ?? '') },
   });
-  if (!d.test) await noteEndpoint(ep._id, ok, r.status, deps.now());
-  return ok ? 'succeeded' : finalFail ? 'failed' : 'retry';
+  if (!d.test && (!manual || ok)) await noteEndpoint(ep._id, ok, r.status, deps.now());
+  if (ok) return 'succeeded';
+  return status === 'retrying' && !manual ? 'retry' : 'failed';
+}
+
+/**
+ * The row's state after an attempt. Automatic: delivered, retrying, or failed
+ * on the last try. Manual: delivered on success; on a failure the row keeps
+ * a waiting automatic chain ('retrying') or stays as it was.
+ */
+export function statusAfter(prev: DeliveryStatus, ok: boolean, manual: boolean, finalTry: boolean): DeliveryStatus {
+  if (ok) return 'succeeded';
+  if (manual) return prev === 'pending' || prev === 'retrying' ? prev : prev === 'succeeded' ? 'succeeded' : 'failed';
+  return finalTry ? 'failed' : 'retrying';
 }

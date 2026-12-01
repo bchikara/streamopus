@@ -50,7 +50,8 @@ export const WebhookEndpoint = mongoose.model<IWebhookEndpoint>('WebhookEndpoint
 
 export type DeliveryStatus = 'pending' | 'retrying' | 'succeeded' | 'failed';
 
-export interface IDeliveryAttempt { at: Date; status: number | null; error?: string; durationMs: number }
+/** `manual`: sent by Resend (Settings > Developer), not by the retry schedule. */
+export interface IDeliveryAttempt { at: Date; status: number | null; error?: string; durationMs: number; manual?: boolean }
 
 export interface IWebhookDelivery extends Document {
   endpointId: mongoose.Types.ObjectId;
@@ -75,6 +76,7 @@ const AttemptSchema = new Schema<IDeliveryAttempt>({
   status: { type: Number, default: null },
   error: { type: String },
   durationMs: { type: Number, required: true },
+  manual: { type: Boolean },
 }, { _id: false });
 
 const WebhookDeliverySchema = new Schema<IWebhookDelivery>({

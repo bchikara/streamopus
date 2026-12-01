@@ -188,6 +188,44 @@ async function rolling(ctx: Ctx, ep: { id: string; secret: string }): Promise<vo
   check(rolled.secret !== ep.secret && verifySignature(h?.body ?? '', sig, rolled.secret).ok && !verifySignature(h?.body ?? '', sig, ep.secret).ok, 'roll: signed with the new secret, the old one stops');
 }
 
+/** Resend: same delivery, same event id and body, one more attempt marked manual; owners only; SSRF rules hold; one at a time. */
+async function resend(ctx: Ctx, ep: { id: string }): Promise<void> {
+  const eps = await import('../../developer/webhookEndpoints');
+  const { WebhookDelivery, WebhookEndpoint } = await import('../../../models/Webhook');
+  const { verifySignature } = await import('../../../utils/webhookRules');
+  const { open } = await import('../../../utils/secretBox');
+  const { attemptDelivery, statusAfter } = await import('../attempt');
+  const { strictPolicy } = await import('../deliver');
+  const q = await import('../../../queues/webhookQueue');
+  const d = await WebhookDelivery.findOne({ endpointId: ep.id, eventType: 'post.published' }).lean<{ _id: Id; eventId: string; payload: string; attempts: unknown[]; status: string }>();
+  if (!d) { check(false, 'resend: fixture delivery missing'); return; }
+  const log = await eps.listDeliveries(await actor(ctx.owner), ep.id);
+  check(log.find((x) => x.id === String(d._id))?.payload === d.payload && JSON.parse(d.payload).id === d.eventId, 'log: each delivery shows the exact body sent');
+  check(await statusOf(async () => eps.resendDelivery(await actor(ctx.editor), ep.id, String(d._id))) === 403, 'resend: an editor cannot resend');
+  check(await statusOf(async () => eps.resendDelivery(await actor(ctx.other), ep.id, String(d._id))) === 404, 'resend: another workspace cannot (404)');
+  const n = hitsOn('/ok').length;
+  await eps.resendDelivery(await actor(ctx.owner), ep.id, String(d._id));
+  check(await until(async () => hitsOn('/ok').length === n + 1), 'resend: the event is delivered again');
+  const h = hitsOn('/ok')[n];
+  const sealed = await WebhookEndpoint.findById(ep.id).select('+secretSealed').lean<{ secretSealed: string }>();
+  const secret = sealed ? open(sealed.secretSealed, 'platform-tokens') : '';
+  check(h?.body === d.payload && (JSON.parse(h?.body ?? '{}') as { id?: string }).id === d.eventId && h?.headers['cue-delivery'] === String(d._id), 'resend: same body, same event id, same delivery id (receivers dedupe it)');
+  check(verifySignature(h?.body ?? '', String(h?.headers['cue-signature'] ?? ''), secret).ok, 'resend: signed afresh with the current secret');
+  const after = await WebhookDelivery.findById(d._id).lean<{ attempts: Array<{ manual?: boolean }>; status: string }>();
+  check(after?.attempts.length === d.attempts.length + 1 && after.attempts[after.attempts.length - 1].manual === true && after.status === 'succeeded' && (await WebhookDelivery.countDocuments({ eventId: d.eventId, endpointId: ep.id })) === 1, 'resend: one more attempt on the same row, marked manual; no new delivery');
+  await q.webhookQueue.pause(true);
+  await eps.resendDelivery(await actor(ctx.owner), ep.id, String(d._id));
+  check(await statusOf(async () => eps.resendDelivery(await actor(ctx.owner), ep.id, String(d._id))) === 409, 'resend: a second click while one is waiting is refused');
+  await q.webhookQueue.resume(true);
+  check(await until(async () => hitsOn('/ok').length === n + 2), 'resend: the waiting one goes out once');
+  await new Promise((r) => setTimeout(r, 300));
+  check(hitsOn('/ok').length === n + 2, 'resend: and only once');
+  const before = hits.length;
+  const refused = await attemptDelivery(String(d._id), 9, true, { policy: strictPolicy(false), now: Date.now }, true);
+  check(refused === 'failed' && hits.length === before, 'resend: production SSRF rules refuse a local address without connecting');
+  check(statusAfter('succeeded', false, true, true) === 'succeeded' && statusAfter('retrying', false, true, true) === 'retrying' && statusAfter('failed', true, true, true) === 'succeeded' && statusAfter('failed', false, true, true) === 'failed', 'resend: a failed resend never undoes a success or ends a waiting retry chain; a good one marks it delivered');
+}
+
 async function overApi(ctx: Ctx): Promise<void> {
   const { createKey } = await import('../../developer/apiKeys');
   const key = (await createKey(ctx.owner, { name: 'hooks', scopes: ['webhooks:manage'] })).secret;
@@ -260,6 +298,7 @@ async function main(): Promise<void> {
     await testAndDisable(ctx, ep);
     await ssrf(ctx, ep);
     await rolling(ctx, ep);
+    await resend(ctx, ep);
     await overApi(ctx);
     await activityLog(ctx, ep);
     await privacy(ctx);

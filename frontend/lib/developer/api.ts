@@ -80,6 +80,11 @@ export async function sendTestEvent(id: string): Promise<Result<DeliveryView>> {
   return wrap(r, (x) => (x.delivery ? (x.delivery as DeliveryView) : undefined), 'The test event was not sent. Try again.');
 }
 
+export async function resendDelivery(endpointId: string, deliveryId: string): Promise<Result<DeliveryView>> {
+  const r = (await api.post(`/api/developer/webhooks/${endpointId}/deliveries/${deliveryId}/resend`)) as unknown as Reply;
+  return wrap(r, (x) => (x.delivery ? (x.delivery as DeliveryView) : undefined), 'The event was not resent. Try again.');
+}
+
 export async function getDeliveries(id: string): Promise<Result<DeliveryView[]>> {
   const r = (await api.get(`/api/developer/webhooks/${id}/deliveries`)) as unknown as Reply;
   return wrap(r, (x) => (Array.isArray(x.deliveries) ? (x.deliveries as DeliveryView[]) : undefined), 'Could not load deliveries.');

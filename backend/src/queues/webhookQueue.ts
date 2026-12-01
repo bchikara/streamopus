@@ -11,10 +11,11 @@ import { MAX_ATTEMPTS, retryWaitMs } from '../utils/webhookRules';
  * 5 min, 30 min, 2 h, 5 h, 10 h, 24 h), named `<delivery>:<attempt>` so it is
  * never queued twice. A receiver that is down is the customer's failure, not
  * ours, so it does not throw: thrown jobs (and the queue's failed-job alert)
- * stay for Cue's own errors. Test sends have one attempt.
+ * stay for Cue's own errors. Test sends have one attempt; a Resend
+ * (`manual`) has one attempt and never starts a retry chain.
  */
 
-export interface WebhookJob { deliveryId: string; attempt: number; test?: boolean }
+export interface WebhookJob { deliveryId: string; attempt: number; test?: boolean; manual?: boolean }
 
 export const webhookQueue = new Queue<WebhookJob>('webhook-delivery', {
   redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
@@ -30,7 +31,8 @@ async function addAttempt(deliveryId: string, attempt: number, delayMs: number, 
 }
 
 webhookQueue.process(4, watch(async (job) => {
-  const { deliveryId, attempt, test } = job.data;
+  const { deliveryId, attempt, test, manual } = job.data;
+  if (manual) return { outcome: await attemptDelivery(deliveryId, attempt, true, undefined, true) };
   const last = Boolean(test) || attempt >= MAX_ATTEMPTS;
   const outcome = await attemptDelivery(deliveryId, attempt, last);
   if (outcome === 'retry') await addAttempt(deliveryId, attempt + 1, retryWaitMs(attempt, env.WEBHOOK_BACKOFF_SCALE), false);
@@ -47,4 +49,18 @@ webhookQueue.on('error', (error) => {
 
 export async function enqueueDelivery(deliveryId: string, test = false): Promise<void> {
   await addAttempt(deliveryId, 1, 0, test);
+}
+
+/**
+ * Resend: one manual attempt, now. Named by the attempts already logged, so a
+ * double click while it is queued adds one job, not two. Returns false when
+ * one is already waiting.
+ */
+export async function enqueueResend(deliveryId: string, loggedAttempts: number): Promise<boolean> {
+  const jobId = `${deliveryId}:manual:${loggedAttempts}`;
+  const existing = await webhookQueue.getJob(jobId);
+  if (existing && !(await existing.isCompleted()) && !(await existing.isFailed())) return false;
+  if (existing) await existing.remove().catch(() => undefined);
+  await webhookQueue.add({ deliveryId, attempt: loggedAttempts + 1, manual: true }, { jobId, attempts: 1, removeOnComplete: 200, removeOnFail: 200 });
+  return true;
 }

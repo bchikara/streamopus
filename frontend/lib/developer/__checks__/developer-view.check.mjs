@@ -9,6 +9,16 @@ const t = (name, fn) => { try { fn(); passed++; } catch (e) { console.error(`FAI
 const NOW = Date.UTC(2026, 11, 1, 12);
 const iso = (ms) => new Date(ms).toISOString();
 
+t('payload: indented JSON, raw text kept as it came', () => {
+  assert.equal(V.prettyPayload('{"id":"evt_1","data":{"a":1}}'), '{\n  "id": "evt_1",\n  "data": {\n    "a": 1\n  }\n}');
+  assert.equal(V.prettyPayload('not json'), 'not json');
+});
+
+t('attempts: resent ones say so, with the answer and time', () => {
+  assert.equal(V.attemptLine({ at: '', status: 200, durationMs: 140, manual: true }), 'Resent · Answered 200 · 140 ms');
+  assert.equal(V.attemptLine({ at: '', status: null, error: 'The endpoint did not answer within 10 seconds.', durationMs: 10000 }), 'Sent · The endpoint did not answer within 10 seconds. · 10.0 s');
+});
+
 t('key: prefix and last four only', () => {
   assert.equal(V.maskedKey({ prefix: 'cue_live_AbCd', last4: 'wxyz' }), 'cue_live_AbCd…wxyz');
 });

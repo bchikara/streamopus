@@ -4,7 +4,7 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { developerLimiter } from '../middleware/rateLimit';
 import { requireSudo } from '../middleware/requireSudo';
 import {
-  deleteKey, deleteWebhook, getDeliveries, getKeys, getWebhooks, patchWebhook, postKey, postRollKey, postRollSecret, postTest, postWebhook,
+  deleteKey, deleteWebhook, getDeliveries, getKeys, getWebhooks, patchWebhook, postKey, postResend, postRollKey, postRollSecret, postTest, postWebhook,
 } from '../controllers/developerController';
 
 /**
@@ -25,5 +25,6 @@ router.delete('/webhooks/:id', developerLimiter, deleteWebhook);
 router.post('/webhooks/:id/roll-secret', developerLimiter, requireSudo, postRollSecret);
 router.post('/webhooks/:id/test', developerLimiter, postTest);
 router.get('/webhooks/:id/deliveries', getDeliveries);
+router.post('/webhooks/:id/deliveries/:deliveryId/resend', developerLimiter, postResend);
 
 export default router;
