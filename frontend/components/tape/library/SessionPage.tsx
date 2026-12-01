@@ -29,13 +29,15 @@ import { MultitrackSync } from './MultitrackSync';
 import { StreamReports } from './StreamReport';
 import { ViewerRecap } from './ViewerRecap';
 import { SessionMake, type MakeTarget } from './SessionMake';
+import { TakeEnhance } from './TakeEnhance';
 import { LoadFailed } from '../states/LoadFailed';
 import { SessionSkeleton } from '../states/Skeleton';
 
 /**
  * One session, opened. Modes on the same object rather than separate pages
  * (Lightroom's Library/Develop, Resolve's pages): Overview, Transcript, Files,
- * Moments, Review, History (the show's activity). The chosen take carries across modes. `?tab=` opens a mode (old
+ * Moments, Review, History (the show's activity). The chosen take carries across modes.
+ * Overview's side column also holds Sound (Enhance audio, TakeEnhance.tsx). `?tab=` opens a mode (old
  * show-page links land here through lib/nav/oldRoutes.ts). Translation and
  * AI voice sit in the Transcript mode; Add recordings brings files into this
  * session's show.
@@ -86,6 +88,7 @@ function Overview({ item, takeId, onTake, onMode, onMake, onSynced }: { item: Se
           {canEdit(take) ? <TakeEdits key={take.id} takeId={take.id} main={waiting === 0} /> : take.prep && <PrepStatus prep={take.prep} />}
           <SessionMake takeId={take.id} video={!take.audioOnly} onJump={onMake} />
         </div>
+        <TakeEnhance key={`enhance-${take.id}`} recordingId={take.id} canEdit={canEdit(take)} />
         {take.prep?.multitrack && take.prep.multitrack !== 'error' && (
           <div>
             <h2 className="mb-2 text-[15px] font-semibold">Sync</h2>

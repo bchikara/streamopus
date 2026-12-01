@@ -32,6 +32,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/post-status.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/webinar/__checks__/audience.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/help/__checks__/connect-guides.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/enhance/__checks__/enhance-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'components/studio/guest/__checks__/viewer-feed.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/local-devices.check.mjs']],
   ['frontend', 'node', ['hooks/__checks__/voice-follow.check.mjs']],
@@ -295,6 +296,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/aiProviders/__checks__/ai-provider-config.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/aiProviders/__checks__/ai-transcribers.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/aiProviders/__checks__/ai-translate-tts.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/aiProviders/__checks__/ai-enhance.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-plan.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/billing/__checks__/stripe-signature.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/billing/__checks__/billing-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/billing/__checks__/billing-webhook.check.ts']],
@@ -362,6 +365,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
+  ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-store.check.ts'], 'r2'],
 ];
 
 const onlyArg = process.argv.find((a) => a.startsWith('--only='));

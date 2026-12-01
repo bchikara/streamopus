@@ -8,20 +8,21 @@ import { notSetUpLine } from '../states/NotSetUp';
 import { Group, Row } from './parts';
 
 /**
- * Which service runs transcription, translation and AI voices on this server
+ * Which service runs transcription, translation, AI voices and audio enhance on this server
  * (backend GET /api/ai-providers). Reference: Linear and GitHub settings'
  * integrations list, one row per service with its state in plain words.
  * A feature without a provider reads as the calm "not set up" line in grey,
  * never red: nothing is broken, the owner adds the key later.
  */
 
-type Kind = 'transcribe' | 'translate' | 'tts';
+type Kind = 'transcribe' | 'translate' | 'tts' | 'enhance';
 interface Provider { kind: Kind; id: string; label: string; hosted: boolean; ready: boolean; reason?: string; note?: string }
 
 const FEATURES: Record<Kind, { title: string; what: string; plural?: boolean }> = {
   transcribe: { title: 'Transcription', what: 'Transcription' },
   translate: { title: 'Translation', what: 'Translation' },
   tts: { title: 'AI voices', what: 'AI voices', plural: true },
+  enhance: { title: 'Audio enhance', what: 'Audio enhance' },
 };
 
 const WHY: Record<string, string> = {

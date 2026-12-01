@@ -1,6 +1,6 @@
 import {
-  TRANSCRIBE_IDS, TRANSLATE_IDS, TTS_IDS,
-  type NotReadyReason, type ProviderKind, type TranscribeId, type TranslateId, type TtsId,
+  ENHANCE_IDS, TRANSCRIBE_IDS, TRANSLATE_IDS, TTS_IDS,
+  type EnhanceId, type NotReadyReason, type ProviderKind, type TranscribeId, type TranslateId, type TtsId,
 } from './types';
 
 /**
@@ -10,6 +10,7 @@ import {
  *   TRANSCRIBE_PROVIDER = local (default) | deepgram | assemblyai | openai
  *   TRANSLATE_PROVIDER  = local-dev (default) | deepl | google-cloud
  *   TTS_PROVIDER        = local-dev (default) | elevenlabs | azure | google
+ *   ENHANCE_PROVIDER    = local (default, ffmpeg on this server) | auphonic
  *
  * Licence guard: with NODE_ENV=production, `local-dev` translation (an
  * unofficial Google endpoint) and `local-dev` TTS (Coqui XTTS, non-commercial
@@ -39,6 +40,8 @@ export interface AiProviderSettings {
   AZURE_SPEECH_REGION: string;
   TTS_VOICE_FEMALE: string;
   TTS_VOICE_MALE: string;
+  ENHANCE_PROVIDER: string;
+  AUPHONIC_API_KEY: string;
 }
 
 export interface Choice<Id extends string> {
@@ -54,11 +57,12 @@ export interface AiChoices {
   transcribe: Choice<TranscribeId>;
   translate: Choice<TranslateId>;
   tts: Choice<TtsId>;
+  enhance: Choice<EnhanceId>;
   /** One line per problem, logged at start (no keys in them). */
   warnings: string[];
 }
 
-export const DEFAULTS = { transcribe: 'local', translate: 'local-dev', tts: 'local-dev' } as const;
+export const DEFAULTS = { transcribe: 'local', translate: 'local-dev', tts: 'local-dev', enhance: 'local' } as const;
 
 /** Providers that may never run in production, with why. */
 export const LICENCE_BLOCKED: Partial<Record<ProviderKind, Record<string, string>>> = {
@@ -79,6 +83,7 @@ export function keysPresent(kind: ProviderKind, id: string, s: AiProviderSetting
     case 'tts:elevenlabs': return has(s.ELEVENLABS_API_KEY);
     case 'tts:azure': return has(s.AZURE_SPEECH_KEY) && has(s.AZURE_SPEECH_REGION);
     case 'tts:google': return has(s.GOOGLE_CLOUD_API_KEY);
+    case 'enhance:auphonic': return has(s.AUPHONIC_API_KEY);
     default: return true;
   }
 }
@@ -93,6 +98,7 @@ export const KEY_NAMES: Record<string, string> = {
   'tts:elevenlabs': 'ELEVENLABS_API_KEY',
   'tts:azure': 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION',
   'tts:google': 'GOOGLE_CLOUD_API_KEY',
+  'enhance:auphonic': 'AUPHONIC_API_KEY',
 };
 
 function choose<Id extends string>(kind: ProviderKind, raw: string, ids: readonly Id[], s: AiProviderSettings, warnings: string[]): Choice<Id> {
@@ -120,6 +126,7 @@ export function resolveAiChoices(s: AiProviderSettings): AiChoices {
     transcribe: choose('transcribe', s.TRANSCRIBE_PROVIDER, TRANSCRIBE_IDS, s, warnings),
     translate: choose('translate', s.TRANSLATE_PROVIDER, TRANSLATE_IDS, s, warnings),
     tts: choose('tts', s.TTS_PROVIDER, TTS_IDS, s, warnings),
+    enhance: choose('enhance', s.ENHANCE_PROVIDER, ENHANCE_IDS, s, warnings),
     warnings,
   };
 }

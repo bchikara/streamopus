@@ -208,6 +208,9 @@ interface Env {
   AZURE_SPEECH_REGION: string;
   TTS_VOICE_FEMALE: string;
   TTS_VOICE_MALE: string;
+  /** Audio enhance (services/audioEnhance/): `local` (ffmpeg here, default) or `auphonic` with AUPHONIC_API_KEY. */
+  ENHANCE_PROVIDER: string;
+  AUPHONIC_API_KEY: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
   /**
@@ -412,6 +415,8 @@ export const env: Env = {
   AZURE_SPEECH_REGION: optional('AZURE_SPEECH_REGION', ''),
   TTS_VOICE_FEMALE: optional('TTS_VOICE_FEMALE', ''),
   TTS_VOICE_MALE: optional('TTS_VOICE_MALE', ''),
+  ENHANCE_PROVIDER: optional('ENHANCE_PROVIDER', 'local'),
+  AUPHONIC_API_KEY: optional('AUPHONIC_API_KEY', ''),
   ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
   STRIPE_SECRET_KEY: optional('STRIPE_SECRET_KEY', ''),
   STRIPE_WEBHOOK_SECRET: optional('STRIPE_WEBHOOK_SECRET', ''),
