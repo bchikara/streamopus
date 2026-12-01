@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
@@ -44,9 +44,8 @@ import { InteractPanel } from '@/components/studio/interact/InteractPanel';
 import { needsMe } from '@/lib/studio/interact';
 import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
 import { RehearsalBar } from '@/components/studio/attendee/Rehearsal';
-import { useWhiteboard } from '@/components/studio/whiteboard/useWhiteboard';
-import { WhiteboardStage } from '@/components/studio/whiteboard/WhiteboardStage';
-import { BoardContext } from '@/components/stage/BoardView';
+import { createBoardStore, WhiteboardSync, type BoardHandle } from '@/components/studio/whiteboard/useWhiteboard';
+import { BoardDocProvider, WhiteboardStage } from '@/components/studio/whiteboard/WhiteboardStage';
 import { boardColors } from '@/lib/stage/whiteboardSync';
 import { PresenterEntry } from '@/components/studio/presenter/PresenterGrants';
 
@@ -87,6 +86,11 @@ function JoinFailed({ message }: { message: string }) {
   );
 }
 
+function useGuestBoard(s: Session, sessionId: string, me: string): BoardHandle {
+  const [store] = useState(createBoardStore);
+  return useMemo<BoardHandle>(() => ({ store, socket: s.socket, sessionId, me, role: 'guest' }), [store, s.socket, sessionId, me]);
+}
+
 function useGuestRoom(sessionId: string, s: Session) {
   const router = useRouter();
   const backstage = useBackstage({
@@ -109,7 +113,8 @@ function useGuestRoom(sessionId: string, s: Session) {
     reactions: useReactions(s.socket),
     interact: useInteract(s.socket, sessionId),
     // The shared whiteboard covers the stage for everyone while the host has it open; guests draw once allowed.
-    board: useWhiteboard({ socket: s.socket, sessionId, me: backstage.me, role: 'guest' }),
+    // Strokes live in their own store (useWhiteboard.ts), read only by the board's components.
+    board: useGuestBoard(s, sessionId, backstage.me),
     speakers: useSpeakers(s.localStream),
     togglePanel: (next: GuestPanel) => setPanel((cur) => (cur === next ? null : next)),
     // A guest backstage is in the room but not being recorded.
@@ -124,7 +129,8 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
   const attendee = useAttendee({ socket: s.socket, sessionId });
   useHandSync({ socket: s.socket, sessionId, me: r.myId, up: s.hasRaisedHand, toggle: s.toggleRaiseHand, notify: (m) => s.showToast('info', m, 5000) });
   return (
-    <BoardContext.Provider value={r.board.doc}>
+    <BoardDocProvider store={r.board.store}>
+    <WhiteboardSync store={r.board.store} socket={s.socket} sessionId={sessionId} />
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio />
       <PlaybackAudio sessionId={sessionId} role="guest" />
@@ -150,7 +156,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
       />
       <GuestOverlays session={s} room={r} sessionId={sessionId} />
     </div>
-    </BoardContext.Provider>
+    </BoardDocProvider>
   );
 }
 
@@ -181,7 +187,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} notice={consent} />
       {backstage.place === 'stage' && consent}
       <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
-      <WhiteboardStage board={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
+      <WhiteboardStage handle={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
       {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air. */}
       <PresenterEntry sessionId={sessionId} me={backstage.me} />
       {alone && (
