@@ -7,7 +7,7 @@ import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
 import { rememberToken } from '@/lib/auth/rememberToken';
-import { startSessionKeeper } from '@/lib/auth/session';
+import { noteCookieSession, startSessionKeeper } from '@/lib/auth/session';
 
 // Set the `accessToken` cookie the middleware reads to gate /dashboard. Client
 // Create Context
@@ -184,13 +184,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     localStorage.removeItem('token');
     localStorage.clear();
-    window.dispatchEvent(new Event('auth-token-changed'));
 
     try {
       await authApi.logout();
     } catch {
       // server logout failure is non-fatal — local state is already cleared
     }
+    // After the server cleared its HTTP-only cookies, so the profile re-check (which also
+    // counts a cookie-only sign-in) finds this browser signed out.
+    noteCookieSession(null);
+    window.dispatchEvent(new Event('auth-token-changed'));
 
     dispatch(logoutAction());
   }, []);

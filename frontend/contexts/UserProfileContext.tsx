@@ -4,6 +4,14 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { asLoadError, kindOfStatus, LoadError } from '@/lib/net/loadError';
 import { onReachability } from '@/lib/net/reachability';
 import { logger } from '@/lib/logger';
+import { cookieSessionUser, fetchSignedIn, noteCookieSession } from '@/lib/auth/session';
+import { userIdOf } from '@/lib/auth/sessionRules';
+
+const storedToken = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  try { return localStorage.getItem('token'); } catch { return null; }
+};
+const storedTokenUser = (): string | null => userIdOf(storedToken());
 
 import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 
@@ -95,46 +103,14 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
 
-  // Check if token exists before running query (Discord approach)
-  // Use state to make it reactive
-  // null = not checked yet. Until the first check runs, the user is unknown, not signed out:
-  // reporting "not loading, no user" on the first render sent a refreshed studio to sign-in.
-  const [hasToken, setHasToken] = React.useState<boolean | null>(null);
-
-  React.useEffect(() => {
-    const checkToken = () => {
-      if (typeof window === 'undefined') return false;
-      const localToken = localStorage.getItem('token');
-      const cookies = document.cookie.split(';');
-      const accessTokenCookie = cookies.find(c => c.trim().startsWith('accessToken='));
-      const hasTokenValue = !!(localToken || accessTokenCookie);
-      return hasTokenValue;
-    };
-
-    // Check immediately
-    setHasToken(checkToken());
-
-    // Re-check when storage changes (cross-tab)
-    const handleStorageChange = () => setHasToken(checkToken());
-    window.addEventListener('storage', handleStorageChange);
-
-    // Re-check when custom auth event fires (same-tab)
-    window.addEventListener('auth-token-changed', handleStorageChange);
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('auth-token-changed', handleStorageChange);
-    };
-  }, []);
-
   // The signed-in person's profile over REST (GET/PUT /api/user/profile).
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   const request = useCallback(async (method: 'GET' | 'PUT', body?: unknown) => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    const res = await fetch(`${API_BASE_URL}/api/user/profile`, {
+    const token = storedToken();
+    const res = await fetchSignedIn(`${API_BASE_URL}/api/user/profile`, {
       method,
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -145,17 +121,51 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     return toUser(json.data?.user);
   }, []);
 
+  // Signed in = the server answers the profile, with a kept token or the HTTP-only cookie alone
+  // (lib/auth/sessionRules.ts). Until the first answer the person is unknown, not signed out:
+  // reporting "not loading, no user" on the first render sent a refreshed studio to sign-in.
+  const [checked, setChecked] = useState(false);
+  const userRef = React.useRef<User | null>(null);
+  userRef.current = user;
+
   const load = useCallback(async () => {
     setLoading(true);
     // A server or network fault is not a sign-out: keep who we know, so no page treats it as signed out.
-    try { setUser(await request('GET')); setError(null); } catch (err) { setError(err); if (asLoadError(err).kind === 'signed-out') setUser(null); } finally { setLoading(false); }
+    try {
+      const u = await request('GET');
+      setUser(u);
+      setError(null);
+      noteCookieSession(u && !storedToken() ? u.id : null);
+    } catch (err) {
+      setError(err);
+      if (asLoadError(err).kind === 'signed-out') { setUser(null); noteCookieSession(null); }
+    } finally {
+      setLoading(false);
+      setChecked(true);
+    }
   }, [request]);
 
   // Cue reachable again: a profile that failed to load loads now.
   const failed = Boolean(error);
-  useEffect(() => onReachability((up) => { if (up && failed && hasToken) void load(); }), [failed, hasToken, load]);
+  useEffect(() => onReachability((up) => { if (up && failed) void load(); }), [failed, load]);
 
-  useEffect(() => { if (hasToken) void load(); else if (hasToken === false) setUser(null); }, [hasToken, load]);
+  useEffect(() => {
+    void load();
+    // A sign-in, sign-out or another account in this or another tab. A renewed token for the
+    // same person changes nothing here, so a live studio is not re-checked every 15 minutes.
+    // Anything else asks the server, so a cookie-only sign-in (a verify link) counts as one.
+    const onChange = () => {
+      const now = storedTokenUser() ?? cookieSessionUser();
+      if (now && userRef.current?.id === now) return;
+      void load();
+    };
+    window.addEventListener('storage', onChange);
+    window.addEventListener('auth-token-changed', onChange);
+    return () => {
+      window.removeEventListener('storage', onChange);
+      window.removeEventListener('auth-token-changed', onChange);
+    };
+  }, [load]);
 
   const updateProfile = async (input: UpdateProfileInput) => {
     try {
@@ -166,17 +176,17 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const refetchUser = async () => {
+  const refetchUser = useCallback(async () => {
     try {
       await load();
     } catch (err) {
       logger.error('Failed to refetch user:', err);
     }
-  };
+  }, [load]);
 
   const value = {
     user,
-    loading: hasToken === null || loading,
+    loading: !checked || loading,
     error,
     updateProfile,
     refetchUser,

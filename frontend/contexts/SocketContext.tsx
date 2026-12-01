@@ -2,6 +2,7 @@
 
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { COOKIE_SESSION_EVENT, cookieSessionUser, refreshSession } from '@/lib/auth/session';
 
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { io, Socket } from 'socket.io-client';
@@ -55,7 +56,8 @@ function currentToken(): string | null {
 // handshake + room join).
 function currentUserId(): string | null {
   const token = currentToken();
-  if (!token) return null;
+  // Signed in with the HTTP-only cookie alone: the handshake sends that cookie, the profile said who.
+  if (!token) return cookieSessionUser();
   try {
     const payload = JSON.parse(atob(token.split('.')[1]));
     return payload.userId || payload.id || payload.sub || null;
@@ -140,15 +142,17 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     const socketInstance = io(API_BASE_URL, {
       withCredentials: true,
       autoConnect: false,
-      auth: { token: currentToken() ?? undefined },
+      auth: currentToken() ? { token: currentToken() ?? undefined } : {},
       transports: ['polling', 'websocket'],
       upgrade: true,
     });
 
+    // A kept token goes in the handshake; a cookie-only sign-in connects with no token and the
+    // server reads its HTTP-only cookie (no readable copy exists, so there is no duplicate name).
     const connectWithToken = () => {
       const token = currentToken();
-      if (!token || socketInstance.connected) return;
-      socketInstance.auth = { token };
+      if ((!token && !cookieSessionUser()) || socketInstance.connected) return;
+      socketInstance.auth = token ? { token } : {};
       socketInstance.connect();
     };
 
@@ -166,9 +170,15 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       setIsConnected(false);
     });
 
+    // The handshake is refused once the access token ran out (a cookie-only sign-in has no timer
+    // reading a kept token): renew once, then connect again; at most once a minute.
+    let renewedAt = 0;
     socketInstance.on('connect_error', (error) => {
-      logger.error('❌ Socket connection error:', error);
+      logger.error('Socket connection error:', error);
       setIsConnected(false);
+      if (!/expired/i.test(error.message) || Date.now() - renewedAt < 60_000) return;
+      renewedAt = Date.now();
+      void refreshSession().then((ok) => { if (ok) connectWithToken(); });
     });
 
     setSocket(socketInstance);
@@ -182,7 +192,8 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     let connectedAs = currentUserId();
     const onAuthChange = () => {
       const uid = currentUserId();
-      socketInstance.auth = { token: currentToken() ?? undefined };
+      const token = currentToken();
+      socketInstance.auth = token ? { token } : {};
       if (socketInstance.connected && uid && uid === connectedAs) return;
       connectedAs = uid;
       if (socketInstance.connected) {
@@ -191,10 +202,12 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       connectWithToken();
     };
     window.addEventListener('auth-token-changed', onAuthChange);
+    window.addEventListener(COOKIE_SESSION_EVENT, onAuthChange);
 
     // Cleanup on unmount
     return () => {
       window.removeEventListener('auth-token-changed', onAuthChange);
+      window.removeEventListener(COOKIE_SESSION_EVENT, onAuthChange);
       socketInstance.disconnect();
     };
   }, []);

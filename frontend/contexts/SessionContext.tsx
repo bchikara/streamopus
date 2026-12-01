@@ -3,6 +3,7 @@
 import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 import { onReachability } from '@/lib/net/reachability';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 
@@ -211,17 +212,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Fetch sessions on mount if authenticated
+  // Signed in = the profile answered, with a kept token or the HTTP-only cookie alone (lib/auth/sessionRules.ts).
+  const signedInAs = useUserProfile().user?.id ?? null;
   React.useEffect(() => {
-    const hasToken =
-      (typeof window !== 'undefined' && !!localStorage.getItem('token')) ||
-      document.cookie.includes('accessToken=');
-    if (hasToken) refetchSessions();
-  }, [refetchSessions]);
+    if (signedInAs) void refetchSessions();
+  }, [signedInAs, refetchSessions]);
 
   // Cue reachable again after an outage: bring the list up to date.
   React.useEffect(() => onReachability((up) => {
-    if (up && localStorage.getItem('token')) void refetchSessions();
-  }), [refetchSessions]);
+    if (up && signedInAs) void refetchSessions();
+  }), [signedInAs, refetchSessions]);
 
   const createSession = async (input: CreateSessionInput, existingProjectId?: string): Promise<Session> => {
     try {
