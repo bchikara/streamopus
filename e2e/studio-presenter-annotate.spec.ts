@@ -10,7 +10,7 @@ import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, sign
  * them), and hands the slides to a guest with "Can advance slides".
  *
  * The deck is written straight into a throwaway setup (no PDF render needed);
- * its pictures need not load for these checks. Not yet run (2026-11-25).
+ * its pictures need not load for these checks. Passing 2026-12-01.
  */
 
 const API = process.env.E2E_API_URL ?? 'https://localhost:8000';
@@ -27,7 +27,8 @@ async function makeDeckSetup(page: Page): Promise<string> {
   mongo(`db.setups.updateOne({_id:ObjectId("${setupId}")},{$push:{"scenes.0.layers":${layer}}})`);
   const sceneId = mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes[0].id)`);
   mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${setupId}"),sceneId:"${sceneId}"},slides:{}},$unset:{presenters:1}})`);
-  mongo(`db.slidenotes.insertOne({src:"${SRCS[0]}",text:"${NOTE_ONE}"})`);
+  // Upsert: a run stopped by its timeout skips cleanUp and leaves the note (src is unique).
+  mongo(`db.slidenotes.updateOne({src:"${SRCS[0]}"},{$set:{text:"${NOTE_ONE}"}},{upsert:true})`);
   return setupId;
 }
 
@@ -50,6 +51,15 @@ async function drawLine(page: Page): Promise<void> {
   await page.mouse.up();
 }
 
+/**
+ * Marks live in the API's memory per session (backend services/annotationStore.ts) and outlast a test:
+ * "Keep" left on, or strokes from a run that stopped midway, would break the next run's checks.
+ * The host starts from none: Keep off, everything cleared.
+ */
+async function clearMarks(host: Page): Promise<void> {
+  await host.evaluate((id) => (window as unknown as { __cueSocket?: { emit: (e: string, d: unknown) => void } }).__cueSocket?.emit('annotate:ops', { sessionId: id, ops: [{ t: 'keep', on: false }, { t: 'clear' }] }), E2E.sessionId);
+}
+
 test.beforeEach(() => resetSession());
 
 test('host presents from the presenter window and draws on the program', async ({ page: host }) => {
@@ -58,6 +68,7 @@ test('host presents from the presenter window and draws on the program', async (
     await signIn(host);
     setupId = await makeDeckSetup(host);
     await hostEntersStudio(host);
+    await clearMarks(host);
     await host.getByRole('radiogroup', { name: 'Stage shows' }).getByRole('radio', { name: 'Stream view' }).click({ timeout: 60_000 });
 
     // Presenter view in its own window.
