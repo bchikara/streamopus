@@ -5,7 +5,7 @@ import { agentView, notesIn } from './agentState';
 import { approve, type RunDeps } from './runAction';
 import { connectorConfig } from './config';
 import { fetchHttp } from './connections';
-import type { ConnectorTool } from './catalogue';
+import { TOOLS, type ConnectorTool } from './catalogue';
 import { policyFor, toolAllowed } from '../meetingPolicy';
 
 /**
@@ -13,10 +13,11 @@ import { policyFor, toolAllowed } from '../meetingPolicy';
  * turns it on per tool in Settings > Connected tools). When a meeting the
  * person hosted ends, the proposals for each tool on autopilot run as if
  * approved, marked "Done by autopilot" on the meeting page and in the log.
- * Linear on autopilot makes issues only for the items the host owns (other
- * people's items wait for a click); Slack posts the recap. The follow-up
- * email is never sent by autopilot: an email to other people always waits
- * for the host.
+ * A task tool on autopilot (Linear, Jira, Asana) makes issues only for the
+ * items the host owns (other people's items wait for a click); Slack posts
+ * the recap and Notion adds it. The follow-up email and the calendar draft
+ * of the next meeting are never done by autopilot: anything that reaches
+ * other people's inbox or calendar always waits for the host.
  */
 
 export async function runAutopilot(meetingId: string, deps: RunDeps = { http: fetchHttp, cfg: connectorConfig() }): Promise<number> {
@@ -28,7 +29,7 @@ export async function runAutopilot(meetingId: string, deps: RunDeps = { http: fe
   if (!policy.autopilot) return 0;
   const on = await Connection.find({ userId: m.userId, autopilot: true, status: 'connected' }).select('tool').lean<Array<{ tool: ConnectorTool }>>();
   if (!on.length) return 0;
-  const tools = new Set(on.map((c) => c.tool).filter((t) => toolAllowed(policy, t)));
+  const tools = new Set(on.map((c) => c.tool).filter((t) => TOOLS[t].autopilot && toolAllowed(policy, t)));
   const mine = new Set(notesIn(m).actions.filter((a) => a.ownerUserId === host).map((a) => a.id));
   const { proposals } = await agentView(m, host, true, deps.cfg);
   const due = proposals.filter((p) => p.state === 'ready' && p.tool !== 'cue' && tools.has(p.tool) && (p.kind !== 'task' || (p.itemId !== undefined && mine.has(p.itemId))));

@@ -3,7 +3,8 @@ import { TOOLS, type ConnectorTool } from './catalogue';
 
 /**
  * Which tools this server can connect to. A built tool needs its OAuth app
- * keys (LINEAR_CLIENT_ID/SECRET, SLACK_CLIENT_ID/SECRET); without them every
+ * keys (LINEAR_, SLACK_, JIRA_, ASANA_, NOTION_, GOOGLE_CALENDAR_ CLIENT_ID and
+ * CLIENT_SECRET); without them every
  * connect answers 503 code 'not-set-up' and Settings shows one calm line.
  */
 
@@ -21,6 +22,10 @@ export function connectorConfig(): ConnectorConfig {
     creds: {
       linear: { clientId: env.LINEAR_CLIENT_ID, clientSecret: env.LINEAR_CLIENT_SECRET },
       slack: { clientId: env.SLACK_CLIENT_ID, clientSecret: env.SLACK_CLIENT_SECRET },
+      jira: { clientId: env.JIRA_CLIENT_ID, clientSecret: env.JIRA_CLIENT_SECRET },
+      asana: { clientId: env.ASANA_CLIENT_ID, clientSecret: env.ASANA_CLIENT_SECRET },
+      notion: { clientId: env.NOTION_CLIENT_ID, clientSecret: env.NOTION_CLIENT_SECRET },
+      'google-calendar': { clientId: env.GOOGLE_CALENDAR_CLIENT_ID, clientSecret: env.GOOGLE_CALENDAR_CLIENT_SECRET },
     },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
     frontendUrl: (env.FRONTEND_URL.split(',')[0] ?? '').trim().replace(/\/+$/, ''),

@@ -1,5 +1,5 @@
 import { api } from '@/lib/api';
-import type { LogView, Need, Proposal, ToolView } from './tools';
+import type { LogView, Need, Proposal, Target, ToolView } from './tools';
 
 /** REST for connected tools (/api/connectors) and a meeting's agent proposals (/api/meetings/:id/agent). */
 
@@ -23,7 +23,7 @@ export async function connectTool(tool: string, back: string): Promise<Result<st
   return wrap(r, (x) => (typeof x.url === 'string' ? x.url : undefined), 'Could not start connecting.');
 }
 
-export async function patchTool(tool: string, patch: { teamId?: string; autopilot?: boolean }): Promise<Result<ToolView[]>> {
+export async function patchTool(tool: string, patch: { targetId?: string; autopilot?: boolean }): Promise<Result<ToolView[]>> {
   const r = (await api.patch(`/api/connectors/${tool}`, patch)) as unknown as Reply;
   return wrap(r, (x) => (Array.isArray(x.tools) ? (x.tools as ToolView[]) : undefined), 'That did not save. Try again.');
 }
@@ -33,9 +33,10 @@ export async function disconnectTool(tool: string): Promise<Result<true>> {
   return wrap(r, () => true, 'Could not disconnect. Try again.');
 }
 
-export async function getLinearTeams(): Promise<Result<Array<{ id: string; name: string; key: string }>>> {
-  const r = (await api.get('/api/connectors/linear/teams')) as unknown as Reply;
-  return wrap(r, (x) => (Array.isArray(x.teams) ? (x.teams as Array<{ id: string; name: string; key: string }>) : undefined), 'Could not load your Linear teams.');
+/** Where actions can land in one tool: Linear teams, Jira projects, Asana projects, Notion pages and databases. */
+export async function getTargets(tool: string): Promise<Result<Target[]>> {
+  const r = (await api.get(`/api/connectors/${tool}/targets`)) as unknown as Reply;
+  return wrap(r, (x) => (Array.isArray(x.targets) ? (x.targets as Target[]) : undefined), 'Could not load the list from the tool.');
 }
 
 export interface AgentReply { proposals: Proposal[]; needs: Need[] }

@@ -16,7 +16,8 @@ import { download } from '../transcriptText';
  * menu: one button, a short menu of formats, each says what it is for).
  * Calendar to-dos for Apple Reminders and Outlook, all-day holds for Google
  * Calendar (it ignores to-dos), a CSV for spreadsheets and task-tool imports,
- * and a Markdown checklist to paste. Under "Send to a task tool", each tool
+ * and a Markdown checklist to paste. Under "Send to a connected tool" (Linear,
+ * Jira, Asana, Notion, Google Calendar), each tool
  * says where it stands (Linear's integrations page pattern): connected tools
  * jump to the agent's proposals below (each item approved there), others
  * offer Connect, and tools without keys or not built say so, greyed, instead
@@ -112,7 +113,7 @@ export function MeetingExport({ meetingId, title, items }: { meetingId: string; 
             <ClipboardList size={16} aria-hidden className="shrink-0" />
             <span className="min-w-0"><span className="block font-medium">Copy checklist (Markdown)</span><span className="block text-[12px] text-[#4A4E55]">Notion, GitHub, Obsidian paste it as to-dos</span></span>
           </button>
-          <p className="mx-3 mb-1 mt-2 border-t border-[#E3E5E8] pt-2 text-[12px] font-semibold text-[#4A4E55]">Send to a task tool</p>
+          <p className="mx-3 mb-1 mt-2 border-t border-[#E3E5E8] pt-2 text-[12px] font-semibold text-[#4A4E55]">Send to a connected tool</p>
           <TaskTools meetingId={meetingId} onReview={() => setOpen(false)} onLine={setLine} />
           {line && <p role="status" className="mx-3 mb-1 mt-2 text-[13px] text-[#4A4E55]">{line}</p>}
         </div>

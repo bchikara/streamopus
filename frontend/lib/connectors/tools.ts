@@ -15,7 +15,45 @@ export interface ToolConnection {
   target?: { id: string; name: string }; autopilot: boolean; connectedAt: string;
 }
 
-export interface ToolView { tool: ConnectorTool; name: string; does: string; targetLabel: string; state: ToolState; connection: ToolConnection | null }
+export interface ToolView {
+  tool: ConnectorTool; name: string; does: string; targetLabel: string; state: ToolState; connection: ToolConnection | null;
+  /** The person picks where actions land in Settings; autopilot may be turned on; disconnect also revokes at the tool. Older servers leave them out. */
+  picker?: boolean; canAutopilot?: boolean; revokes?: boolean;
+}
+
+/** One place an action can land, from GET /api/connectors/:tool/targets. `group` is the site or workspace. */
+export interface Target { id: string; name: string; group?: string }
+
+/** Targets grouped for a <select> with optgroups, in the order the tool gave them. */
+export function groupTargets(ts: ReadonlyArray<Target>): Array<{ group: string; items: Target[] }> {
+  const out: Array<{ group: string; items: Target[] }> = [];
+  for (const t of ts) {
+    const g = t.group ?? '';
+    const last = out.find((x) => x.group === g);
+    if (last) last.items.push(t); else out.push({ group: g, items: [t] });
+  }
+  return out;
+}
+
+/** What the picker says when the tool lists nothing. Notion only shows what the person shared with Cue. */
+export function emptyTargets(t: Pick<ToolView, 'tool' | 'name' | 'targetLabel'>): string {
+  if (t.tool === 'notion') return 'Nothing is shared with Cue yet. Reconnect Notion and pick the pages or databases Cue may add to.';
+  return `${t.name} lists no ${t.targetLabel.toLowerCase()} Cue can use. Check your access in ${t.name}, then reload.`;
+}
+
+/** The autopilot hint per tool, or null when the tool always waits for approval. */
+export function autopilotHint(t: Pick<ToolView, 'tool' | 'canAutopilot'>): string | null {
+  if (t.canAutopilot === false || t.tool === 'google-calendar') return null;
+  if (t.tool === 'slack') return 'After a meeting you hosted, post the recap without asking.';
+  if (t.tool === 'notion') return 'After a meeting you hosted, add the recap without asking.';
+  return 'After a meeting you hosted, make issues for your own action items without asking.';
+}
+
+/** The disconnect question: tools without a revoke endpoint (Jira) say where to remove Cue. */
+export function disconnectLine(t: Pick<ToolView, 'tool' | 'name' | 'revokes'>): string {
+  if (t.revokes === false || t.tool === 'jira') return `Disconnect ${t.name}? Cue forgets its access. ${t.name === 'Jira' ? 'Atlassian keeps Cue listed until you remove it under Connected apps in your Atlassian account.' : ''}`.trim();
+  return `Disconnect ${t.name}? Cue tells ${t.name} to forget its access.`;
+}
 
 export type LogEvent = 'connected' | 'disconnected' | 'lost-access' | 'approved' | 'autopilot' | 'done' | 'failed' | 'skipped' | 'undo-skip';
 export interface LogView { at: string; tool: string; event: LogEvent; detail?: string; meetingId?: string }
@@ -55,7 +93,7 @@ export function toolLine(t: ToolView): string {
 export interface MenuEntry { tool: ConnectorTool; name: string; note: string; act: 'review' | 'connect' | 'none' }
 
 export function taskMenu(tools: ReadonlyArray<ToolView>): MenuEntry[] {
-  const order: ConnectorTool[] = ['linear', 'jira', 'asana', 'notion'];
+  const order: ConnectorTool[] = ['linear', 'jira', 'asana', 'notion', 'google-calendar'];
   return order.map((id) => tools.find((t) => t.tool === id)).filter((t): t is ToolView => Boolean(t)).map((t) => {
     const p = phaseOf(t);
     if (p === 'connected') return { tool: t.tool, name: t.name, note: 'Review below', act: 'review' };
@@ -73,11 +111,20 @@ export function splitProposals(ps: ReadonlyArray<Proposal>): { open: Proposal[];
   return { open, finished: ps.filter((p) => p.state === 'done') };
 }
 
-export function approveLabel(p: Pick<Proposal, 'kind' | 'state'>): string {
+export function approveLabel(p: Pick<Proposal, 'kind' | 'state'> & { tool?: Proposal['tool'] }): string {
   if (p.state === 'failed') return 'Try again';
   if (p.kind === 'task') return 'Create';
-  if (p.kind === 'recap') return 'Post';
+  if (p.kind === 'recap') return p.tool === 'notion' ? 'Add' : 'Post';
+  if (p.kind === 'event') return 'Add to calendar';
   return 'Send';
+}
+
+/** Which proposals take a changed title before approving, and what the field is called. */
+export function titleField(p: Pick<Proposal, 'kind' | 'editable' | 'state'>): string | null {
+  if (!p.editable || (p.state !== 'ready' && p.state !== 'failed')) return null;
+  if (p.kind === 'task') return 'Issue title';
+  if (p.kind === 'event') return 'Event title';
+  return null;
 }
 
 export function countLine(ps: ReadonlyArray<Proposal>): string {

@@ -5,7 +5,7 @@ import { isConnectorTool, type ConnectorTool } from '../services/connectors/cata
 import { connectorConfig } from '../services/connectors/config';
 import { recentLog } from '../services/connectors/audit';
 import {
-  disconnect, finishConnect, listTools, startConnect, teamsFor, ToolUnavailableError, updateConnection,
+  disconnect, finishConnect, listTools, startConnect, targetsFor, teamsFor, ToolUnavailableError, updateConnection,
 } from '../services/connectors/connections';
 import { isConnectorError } from '../services/connectors/types';
 
@@ -15,8 +15,9 @@ import { isConnectorError } from '../services/connectors/types';
  * GET    /api/connectors                       -> {tools, log}
  * POST   /api/connectors/:tool/connect         {back?: 'settings' | 'meeting:<id>'} -> {url} (+ browser-binding cookie)
  * GET    /api/connectors/oauth/:tool/callback  the tool sends the browser back (no sign-in: state + cookie)
- * GET    /api/connectors/linear/teams          -> {teams}
- * PATCH  /api/connectors/:tool                 {teamId?, autopilot?}
+ * GET    /api/connectors/:tool/targets         -> {targets: [{id, name, group?}]} (Linear teams, Jira projects, Asana projects, Notion pages and databases)
+ * GET    /api/connectors/linear/teams          -> {teams} (older name for Linear's targets)
+ * PATCH  /api/connectors/:tool                 {targetId?, teamId?, autopilot?}
  * DELETE /api/connectors/:tool                 revoke at the tool, then forget
  *
  * A tool without OAuth keys answers 503 code 'not-set-up'; one Cue cannot act
@@ -88,11 +89,20 @@ export const getLinearTeams = async (req: Request, res: Response): Promise<void>
   } catch (error) { fail(res, error, 'load Linear teams'); }
 };
 
+export const getTargets = async (req: Request, res: Response): Promise<void> => {
+  const tool = toolParam(req, res);
+  if (!tool) return;
+  try {
+    const targets = await targetsFor(userIdOf(req), tool);
+    res.json({ success: true, targets: targets.map((t) => ({ id: t.id, name: t.name, ...(t.group ? { group: t.group } : {}) })) });
+  } catch (error) { fail(res, error, 'load where actions can go'); }
+};
+
 export const patchTool = async (req: Request, res: Response): Promise<void> => {
   const tool = toolParam(req, res);
   if (!tool) return;
   try {
-    const b = (req.body ?? {}) as { teamId?: unknown; autopilot?: unknown };
+    const b = (req.body ?? {}) as { targetId?: unknown; teamId?: unknown; autopilot?: unknown };
     if (!(await updateConnection(userIdOf(req), tool, b))) { res.status(404).json({ success: false, message: 'That tool is not connected.' }); return; }
     res.json({ success: true, tools: await listTools(userIdOf(req)) });
   } catch (error) { fail(res, error, 'change the tool'); }

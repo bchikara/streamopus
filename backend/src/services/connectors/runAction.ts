@@ -3,7 +3,7 @@ import { AgentAction, type IAgentAction } from '../../models/AgentAction';
 import { logger } from '../../utils/logger';
 import { open } from '../../utils/secretBox';
 import { sendFollowUp } from '../meetingFollowUp';
-import { parseKey, toolName } from './catalogue';
+import { parseKey, TOOLS, toolName } from './catalogue';
 import { connectorConfig, type ConnectorConfig } from './config';
 import { agentView, followUpToSend, meetingRef, notesIn, type AgentMeeting } from './agentState';
 import { connectionWithSecrets, fetchHttp, withToken } from './connections';
@@ -12,7 +12,8 @@ import { issueDescription, recapMessage } from './messages';
 import { checkTitle, type Proposal } from './proposals';
 import { channelLink, postToWebhook } from './slackApi';
 import { logAgent } from './audit';
-import { ConnectorError, RECONNECT_MESSAGE, type Http } from './types';
+import { runAsana, runCalendar, runJira, runNotion, type Outcome, type RunCtx, type RunDeps } from './runners';
+import { ConnectorError, RECONNECT_MESSAGE } from './types';
 import { policyFor, toolAllowed } from '../meetingPolicy';
 import { POLICY_MESSAGES } from '../../utils/meetingPolicy';
 
@@ -21,17 +22,18 @@ import { POLICY_MESSAGES } from '../../utils/meetingPolicy';
  * claim: created 'running' (unique per meeting, person and key), or moved to
  * 'running' from 'failed'/'skipped' in one conditional update. A second
  * approve while it runs gets 'busy'; after it is done gets the result. A run
- * that crashed mid-way is taken over after 2 minutes: Linear safely (the
- * issue id is fixed, so the same issue is found or made), Slack not (a
- * webhook post cannot be checked), so it is marked failed and the person is
- * asked to look in Slack before trying again.
+ * that crashed mid-way is taken over after 2 minutes: Linear and Google
+ * Calendar safely (the issue or event id is fixed, so the same one is found
+ * or made), Jira, Asana and Notion after looking for what the earlier attempt
+ * made (runners.ts), Slack not (a webhook post cannot be checked), so it is
+ * marked failed and the person is asked to look in Slack before trying again.
  */
 
 export class AgentRefusal extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
 
-export interface RunDeps { http: Http; cfg: ConnectorConfig; now?: () => number }
+export type { RunDeps };
 const defaultDeps = (): RunDeps => ({ http: fetchHttp, cfg: connectorConfig() });
 const STALE_MS = 2 * 60_000;
 
@@ -61,7 +63,7 @@ async function claim(m: AgentMeeting, userId: string, p: Proposal, title: string
   return { row: taken as Row };
 }
 
-async function runTask(m: AgentMeeting, userId: string, row: Row, deps: RunDeps): Promise<{ url: string; label: string; externalId: string }> {
+async function runLinear({ m, userId, row, deps }: RunCtx): Promise<Outcome> {
   const conn = await connectionWithSecrets(userId, 'linear');
   if (!conn) throw new ConnectorError('reconnect', 'Linear is not connected. Connect it in Settings > Connected tools.');
   const teamId = conn.target?.id;
@@ -74,7 +76,7 @@ async function runTask(m: AgentMeeting, userId: string, row: Row, deps: RunDeps)
   return { url: issue.url, label: issue.identifier || 'Linear issue', externalId: issue.id };
 }
 
-async function runRecap(m: AgentMeeting, userId: string, deps: RunDeps): Promise<{ url: string; label: string }> {
+async function runSlack({ m, userId, deps }: RunCtx): Promise<Outcome> {
   const conn = await connectionWithSecrets(userId, 'slack');
   if (!conn?.webhookSealed) throw new ConnectorError('reconnect', 'Slack is not connected. Connect it in Settings > Connected tools.');
   if (conn.status === 'reconnect') throw new ConnectorError('reconnect', conn.lastError || RECONNECT_MESSAGE);
@@ -90,7 +92,7 @@ async function runRecap(m: AgentMeeting, userId: string, deps: RunDeps): Promise
   return { url: channelLink(conn.meta?.teamId, conn.target?.id), label: conn.target?.name ? `Posted in ${conn.target.name}` : 'Posted in Slack' };
 }
 
-async function runFollowUp(m: AgentMeeting): Promise<{ url: string; label: string }> {
+async function runFollowUp({ m }: RunCtx): Promise<Outcome> {
   const body = await followUpToSend(m);
   if (!body.to.length) throw new ConnectorError('fatal', 'Nobody in this meeting can be emailed.');
   const { results } = await sendFollowUp(m, body);
@@ -99,11 +101,15 @@ async function runFollowUp(m: AgentMeeting): Promise<{ url: string; label: strin
   return { url: '', label: `Emailed ${sent} ${sent === 1 ? 'person' : 'people'}` };
 }
 
-async function execute(m: AgentMeeting, userId: string, row: Row, deps: RunDeps): Promise<{ url: string; label: string; externalId?: string }> {
-  if (row.kind === 'task' && row.tool === 'linear') return runTask(m, userId, row, deps);
-  if (row.kind === 'recap' && row.tool === 'slack') return runRecap(m, userId, deps);
-  if (row.kind === 'followup') return runFollowUp(m);
-  throw new ConnectorError('fatal', `${toolName(row.tool as 'cue')} is not available yet.`);
+const RUNNERS: Record<string, (ctx: RunCtx) => Promise<Outcome>> = {
+  'task:linear': runLinear, 'task:jira': runJira, 'task:asana': runAsana,
+  'recap:slack': runSlack, 'recap:notion': runNotion, 'event:google-calendar': runCalendar, 'followup:cue': runFollowUp,
+};
+
+async function execute(m: AgentMeeting, userId: string, row: Row, deps: RunDeps, now: number): Promise<Outcome> {
+  const run = RUNNERS[`${row.kind}:${row.tool}`];
+  if (!run) throw new ConnectorError('fatal', `${toolName(row.tool as 'cue')} is not available yet.`);
+  return run({ m, userId, row, deps, now });
 }
 
 function proposalFor(view: Proposal[], key: string): Proposal {
@@ -121,6 +127,7 @@ export async function approve(m: AgentMeeting, userId: string, host: boolean, ke
   const { policy } = await policyFor(m);
   if (!toolAllowed(policy, parsed.tool)) throw new AgentRefusal(403, 'policy', POLICY_MESSAGES.toolOff(toolName(parsed.tool)));
   if (how === 'autopilot' && !policy.autopilot) throw new AgentRefusal(403, 'policy', 'An admin turned autopilot off for meetings in this workspace.');
+  if (how === 'autopilot' && (parsed.tool === 'cue' || !TOOLS[parsed.tool].autopilot)) throw new AgentRefusal(403, 'approve-only', `${toolName(parsed.tool)} always waits for your approval.`);
   const p = proposalFor((await agentView(m, userId, host, deps.cfg)).proposals, key);
   if (p.state === 'done') return p;
   // A row still 'running' goes on to claim(), which refuses it unless the run crashed (stale).
@@ -132,7 +139,7 @@ export async function approve(m: AgentMeeting, userId: string, host: boolean, ke
   const { row } = got;
   void logAgent({ userId, tool: row.tool, event: how === 'autopilot' ? 'autopilot' : 'approved', meetingId: m._id, key, detail: row.title });
   try {
-    const out = await execute(m, userId, row, deps);
+    const out = await execute(m, userId, row, deps, now);
     await AgentAction.updateOne({ _id: row._id }, { $set: { status: 'done', result: { url: out.url, label: out.label }, finishedAt: new Date(), ...(out.externalId ? { externalId: out.externalId } : {}) } });
     void logAgent({ userId, tool: row.tool, event: 'done', meetingId: m._id, key, detail: `${out.label}${out.url ? ` ${out.url}` : ''}` });
     return { ...p, title: row.title, state: 'done', how, result: { url: out.url, label: out.label }, detail: 'Done', editable: false };

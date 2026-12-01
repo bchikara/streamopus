@@ -12,7 +12,7 @@
  * (revoking at the tool).
  *
  *   run:   npx tsx src/services/connectors/__checks__/agent-actions-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e). Mail goes to a
+ *   needs: a local mongod on :27017 (database opus-e2e, or CHECK_MONGO_URI). Mail goes to a
  *          throwaway outbox folder. Uses throwaway users on example.test and
  *          removes everything it made.
  */
@@ -42,7 +42,8 @@ const HOOK = 'https://hooks.slack.com/services/T1/B1/secret';
 const issue = (id: string, n: number) => ({ status: 200, json: { data: { issueCreate: { success: true, issue: { id, identifier: `ENG-${n}`, url: `https://linear.app/acme/issue/ENG-${n}`, title: 't' } } } } });
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  // CHECK_MONGO_URI points the check at a throwaway database; the default is the local e2e one.
+  await mongoose.connect(process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017/opus-e2e');
   const { stubHttp } = await import('../../social/__checks__/stub');
   const User = (await import('../../../models/User')).default;
   const Meeting = (await import('../../../models/Meeting')).default;
@@ -57,6 +58,7 @@ async function main(): Promise<void> {
   const { purgeSessionData } = await import('../../sessionPurge');
   const { meetingReader } = await import('../../meetingReaders');
   const { readOutbox } = await import('../../emailOutbox');
+  await Promise.all([AgentAction.createIndexes(), Connection.createIndexes()]);
 
   const tag = Date.now().toString(36);
   const [host, sam, stranger] = await User.create([
