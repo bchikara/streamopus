@@ -7,7 +7,7 @@ How to read it:
 - **Unlocks** = what stays off or limited until it is done. Every feature without its key shows a calm "not set up on this server yet" line; nothing breaks.
 - **Tracked** = where the detail lives. `A3`, `B2` and so on are rows in `docs/LAUNCH_PLAN.md` section 2.
 - `<API>` = the API's public https address (`PUBLIC_API_URL`), for example `https://api.yourdomain.com`. `<APP>` = the web app's address (`FRONTEND_URL`).
-- "Branch, not merged" = built and checked, but not yet in `redesign-foundation`: `social-stack` (composer, scheduler, Engager, Meta/LinkedIn/X adapters), `publisher-autopilot`, `worktree-agent-a79a04b5d7364e7de` (post results), `keys-server-side` (stream keys stay on the server; no owner action).
+- Everything below is merged into `redesign-foundation` as of 2026-12-01 (3c4b45efa): the social engine (composer, scheduler, Engager, Publisher autopilot, post results, Meta/LinkedIn/X adapters) and keeping stream keys on the server. Branch names in older notes are history only.
 - Nothing below has been run against a real platform account. Approvals unlock the code; a real test still follows (section 5).
 
 ---
@@ -23,8 +23,8 @@ Most reviews ask for a live domain, public privacy and terms pages, and a screen
   - Redirect URI: `<API>/api/social/oauth/youtube/callback`
   - Scopes the code asks for (`backend/src/services/social/oauth.ts PURPOSE_SCOPES`):
     - `youtube.upload`, `youtube.readonly`: publish videos and clips.
-    - `youtube.force-ssl`: go live by signing in (creates and ends the broadcast); the Engager's comment inbox and replies (branch `social-stack`, not merged); replying in combined stream chat (not built yet, needs this scope).
-    - `yt-analytics.readonly`: watch time and shares in Library > Results (branch `worktree-agent-a79a04b5d7364e7de`, not merged). Existing connections must reconnect once it is added.
+    - `youtube.force-ssl`: go live by signing in (creates and ends the broadcast); the Engager's comment inbox and replies; replying in combined stream chat (not built yet, needs this scope).
+    - `yt-analytics.readonly`: watch time and shares in Library > Results. Existing connections must reconnect once it is added.
   - Submit all four scopes in one verification so users see one consent screen. Verification is about 3-5 business days per LAUNCH_PLAN A3; confirm on Google's side.
   - Unlocks: YouTube publishing, Publisher drafts to YouTube, sign-in go live, YouTube alert source (uses the same connected channel), stream chat from YouTube, Engager, Results. Tracked: A3; STATE 2026-11-30 `stream-oauth-connect`; branch STATE entries.
 
@@ -34,7 +34,7 @@ Most reviews ask for a live domain, public privacy and terms pages, and a screen
 
 - [ ] **1.4 TikTok developer app and Content Posting API audit.** Set `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`.
   - Redirect URI: `<API>/api/social/oauth/tiktok/callback`
-  - Scopes: `user.info.basic`, `video.upload`, `video.publish`; plus `video.list` for post results (branch `worktree-agent-a79a04b5d7364e7de`, needs app review).
+  - Scopes: `user.info.basic`, `video.upload`, `video.publish`; plus `video.list` for post results (needs app review).
   - Needs a demo video. Until the audit passes, posts go to the creator's TikTok inbox as drafts or "only me"; then set `TIKTOK_AUDITED=1`.
   - Lead time 2-6 weeks. Unlocks: TikTok posting, TikTok results. Tracked: A4.
 
@@ -45,7 +45,7 @@ Most reviews ask for a live domain, public privacy and terms pages, and a screen
   - Permissions to submit (`backend/src/services/social/metaOAuth.ts`, marked OWNER-CONFIRM):
     - Publishing, Instagram: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
     - Publishing, Facebook: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`
-    - Comments (Engager, branch `social-stack`): `instagram_manage_comments`; `pages_read_user_content`, `pages_manage_engagement`
+    - Comments (Engager): `instagram_manage_comments`; `pages_read_user_content`, `pages_manage_engagement`
   - Facebook Login for Business: if you create a configuration, put its id in `META_CONFIG_ID`, and the configuration must include every permission above, comments too (it replaces the scope list). Empty = the code sends the scopes itself.
   - Until review passes only people with a role on the app can connect; then set `META_APP_REVIEWED=1`.
   - Decide Instagram Login (no Page needed) or Facebook Login (Page link needed); the help guide hedges until you do (`frontend/lib/help/guidesAccounts.ts`).
@@ -162,9 +162,9 @@ Each line shows what is built today. "Yes" needs no build work.
 **Publishing**
 - [ ] **3.5 YouTube default visibility.** Built: the composer starts every post as Private; Unlisted and Public are greyed out until `YOUTUBE_AUDITED` (`ComposerFields.tsx`). The Publisher's YouTube drafts ask for Public (branch `publisher-autopilot`). Made-for-kids must be answered every time.
 - [ ] **3.6 TikTok default.** Built: before the audit, inbox drafts or "only me"; the Publisher always sends TikTok to the inbox, even after the audit (branch). Keep?
-- [ ] **3.7 Publisher worker defaults** (branch `publisher-autopilot`, backend/CLAUDE.md "Publisher worker"): off until turned on, then drafts for approval; clips scoring 60 or more; at most 3 per take per account; no posts between 22:00 and 08:00 (posting-time zone); at most 1 a day and 5 a week per account; the same clip never twice to one account.
+- [ ] **3.7 Publisher worker defaults** (backend/CLAUDE.md "Publisher worker"): off until turned on, then drafts for approval; clips scoring 60 or more; at most 3 per take per account; no posts between 22:00 and 08:00 (posting-time zone); at most 1 a day and 5 a week per account; the same clip never twice to one account.
 - [ ] **3.8 Publisher autopilot.** Built: opt-in per account, auto-approves drafts scoring 80 or more, re-checked at send time, Pause all; YouTube and TikTok only.
-- [ ] **3.9 Engager defaults** (branch `social-stack`, backend/CLAUDE.md "Engager"): comments kept 30 days (`ENGAGE_KEEP_DAYS`, YouTube's 30-day rule); checked every 15 minutes while a Cue post is under a week old (`ENGAGE_POLL_MIN`); autopilot off by default, praise only, a fixed thank-you with no name (never AI text), 20 a day by default (max 50); spam hidden in Cue only, abuse flagged to owners and admins. **Autopilot replies carry no "sent automatically" marker**: keep or add one (lawyer question 4.13).
+- [ ] **3.9 Engager defaults** (backend/CLAUDE.md "Engager"): comments kept 30 days (`ENGAGE_KEEP_DAYS`, YouTube's 30-day rule); checked every 15 minutes while a Cue post is under a week old (`ENGAGE_POLL_MIN`); autopilot off by default, praise only, a fixed thank-you with no name (never AI text), 20 a day by default (max 50); spam hidden in Cue only, abuse flagged to owners and admins. **Autopilot replies carry no "sent automatically" marker**: keep or add one (lawyer question 4.13).
 - [ ] **3.10 YouTube daily quota split** (all share one 10,000-unit day until 1.3 raises it):
   - Stream alerts from YouTube live chat: up to 3,000 units a day across all hosts, one read every 30 s at most (`ALERT_YOUTUBE_DAILY_UNITS`, `ALERT_YOUTUBE_POLL_MS`).
   - Combined stream chat: stops when fewer than 2 uploads' worth would remain (`services/streamChat/connections.ts`).
@@ -206,7 +206,7 @@ Send `docs/legal/OPEN_QUESTIONS.md` and the draft policies (`frontend/components
 - [ ] **4.10 Recording consent wording in the green room.** Specific enough for GDPR and two-party consent? Link Cue's policy too? Is pressing Join enough, or a checkbox? Also M8: the studio join page does not mention recording.
 - [ ] **4.11 Smaller points.** Support chats kept 180 days; staff notes left out of the export; podcast listener hashing; user agents and guest emails on participant rows; export completeness; Google "Limited Use" statement and Dropbox line before Drive/Dropbox import is switched on.
 - [ ] **4.12 Workspace meeting rules.** Who answers for consent; should Cue require "I agree" everywhere; can Cue say "not used to train AI" (needs 2.2's data-use settings); default retention; memory after turning it off; admins reading every meeting.
-- [ ] **4.13 Commenters' data in the Engager** (added on branch `social-stack`, not yet in this tree's OPEN_QUESTIONS). Creator's legitimate interest as basis; 30 days; following deletions on YouTube; "sensitive" labels and Art. 9; Anthropic as sub-processor for drafts; YouTube's stored-data rule; autopilot replies without a "sent automatically" marker (3.9).
+- [ ] **4.13 Commenters' data in the Engager** (OPEN_QUESTIONS). Creator's legitimate interest as basis; 30 days; following deletions on YouTube; "sensitive" labels and Art. 9; Anthropic as sub-processor for drafts; YouTube's stored-data rule; autopilot replies without a "sent automatically" marker (3.9).
 - [ ] **4.14 Sub-processor list.** Add each vendor before switching it on: Anthropic, PostHog, the chosen speech/translation/voice vendors (2.3-2.5), the email provider (2.7), Stripe, Sentry, LiveKit Cloud and the host (2.1), Auphonic if used (2.18). Tracked: docs/AI_PROVIDERS.md "Privacy note"; DATA_RETENTION.
 - [ ] **4.15 Retention gaps.** No automatic deletion of inactive full accounts; log and mailbox retention depend on hosting and email settings (DATA_RETENTION "Gaps" 1-2). Acceptable at launch?
 
