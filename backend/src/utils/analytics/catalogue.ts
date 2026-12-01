@@ -32,7 +32,7 @@ export const EVENTS = {
   recording_finished: { from: 'server', props: { minutes: 'number' }, about: 'A take finished assembling and is ready to edit (once per take).' },
   export_finished: { from: 'server', props: {}, about: 'An editor export finished.' },
   clip_rendered: { from: 'server', props: { formats: 'number' }, about: 'A clip file was made for the first time.' },
-  post_published: { from: 'server', props: { platform: ['youtube', 'tiktok'], inbox: 'boolean' }, about: 'A social post reached the platform (inbox: TikTok drafts).' },
+  post_published: { from: 'server', props: { platform: ['youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x'], inbox: 'boolean' }, about: 'A social post reached the platform (inbox: TikTok drafts).' },
   went_live: { from: 'server', props: {}, about: 'A stream to a platform started.' },
   invite_sent: { from: 'server', props: { people: 'number', role: INVITE_ROLES }, about: 'Invites were emailed for a session.' },
   guest_joined: { from: 'server', props: {}, about: 'A guest joined a session for the first time (credited to the host).' },

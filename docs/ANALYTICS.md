@@ -41,7 +41,7 @@ Tracker item `prod-product-analytics`. Built 2026-11-30. The goal is to know at 
 | `recording_finished` | server | `queues/takeAssemblyQueue announce` once the take is ready (show owner, once per take) | `minutes` |
 | `export_finished` | server | `services/export/exportStore endExport` ready (once per export) | none |
 | `clip_rendered` | server | `queues/clipRenderQueue finalizeRenderSuccess` (first render of a clip) | `formats` (count) |
-| `post_published` | server | `services/social/runPost` published or TikTok inbox (once per post) | `platform`: youtube or tiktok; `inbox` (yes/no) |
+| `post_published` | server | `services/social/runPost` published or TikTok inbox (once per post) | `platform`: youtube, tiktok, instagram, facebook, linkedin or x; `inbox` (yes/no) |
 | `went_live` | server | `services/usage openStreamRun` (once per stream output, so a 16:9 + 9:16 show counts 2) | none |
 | `invite_sent` | server | `inviteController.sendInvites` | `people` (count); `role`: guest or producer |
 | `guest_joined` | server | `sessionEntryController`, a guest's first join to a session (host credited) | none |
