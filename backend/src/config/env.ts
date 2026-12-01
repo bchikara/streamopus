@@ -127,6 +127,14 @@ interface Env {
   TIKTOK_CLIENT_SECRET: string;
   /** The TikTok app passed the Content Posting audit: direct posts may be public. Off: drafts to the inbox or only-me posts. */
   TIKTOK_AUDITED: boolean;
+  /** The Engager (services/engage/): days a pulled comment is kept after it was written. */
+  ENGAGE_KEEP_DAYS: number;
+  /** Share of YouTube's daily quota the Engager may spend on comments (0..1). */
+  ENGAGE_YT_SHARE: number;
+  /** Uploads (with thumbnail) that must still fit in the day after any comment call. */
+  ENGAGE_RESERVE_UPLOADS: number;
+  /** Minutes between polls of one account while it has a post from the last 7 days (else 4x longer). */
+  ENGAGE_POLL_MIN: number;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -313,6 +321,10 @@ export const env: Env = {
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
+  ENGAGE_KEEP_DAYS: num('ENGAGE_KEEP_DAYS', 30),
+  ENGAGE_YT_SHARE: num('ENGAGE_YT_SHARE', 0.2),
+  ENGAGE_RESERVE_UPLOADS: num('ENGAGE_RESERVE_UPLOADS', 2),
+  ENGAGE_POLL_MIN: num('ENGAGE_POLL_MIN', 15),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

@@ -13,6 +13,8 @@ export interface Category { id: string; name: string }
 export interface Account {
   id: string; platform: SocialPlatform; name: string; handle?: string; avatarUrl?: string;
   status: 'connected' | 'reconnect'; lastError?: string; connectedBy: string; mine: boolean; canDisconnect: boolean; connectedAt: string;
+  /** Beyond publishing: may read and answer comments (the Engager). */
+  can?: { engage: boolean };
 }
 
 export type PostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
@@ -55,8 +57,9 @@ export async function getAccounts(): Promise<Result<Account[]>> {
   return result(r, (x) => x.accounts, 'Could not load connected accounts.');
 }
 
-export async function connect(platform: SocialPlatform): Promise<Result<string>> {
-  const r = (await api.post(`/api/social/accounts/${platform}/connect`)) as Reply<{ url: string }>;
+/** Starts connecting. `purposes: ['engage']` also asks for reading and answering comments (the Engager). */
+export async function connect(platform: SocialPlatform, purposes: Array<'engage'> = []): Promise<Result<string>> {
+  const r = (await api.post(`/api/social/accounts/${platform}/connect`, purposes.length ? { purposes } : undefined)) as Reply<{ url: string }>;
   return result(r, (x) => x.url, 'Could not start connecting.');
 }
 

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { BTN_DANGER_SM, BTN_SECONDARY } from '../ui';
+import { BTN_DANGER_SM, BTN_SECONDARY, FOCUS } from '../ui';
 import { Group } from '../settings/parts';
 import { LinesSkeleton } from '../states/Skeleton';
 import { connect, disconnect, PLATFORM_NAME, type Account, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
@@ -35,6 +35,11 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  // The Engager asks for one more Google permission (youtube.force-ssl) only when the person wants it.
+  const allowComments = async () => {
+    const r = await connect('youtube', ['engage']);
+    if (r.ok) window.location.assign(r.value); else setProblem(r.message);
+  };
   const remove = async () => {
     setBusy(true);
     const r = await disconnect(a.id);
@@ -51,6 +56,9 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
         <span className="min-w-0">
           <span className="block truncate font-medium">{a.name}{a.handle ? <span className="ml-1.5 font-normal text-[#6B6F76]">{a.handle}</span> : null}</span>
           <span className="block text-[14px] text-[#6B6F76]">{a.status === 'reconnect' ? a.lastError || 'Cue lost access. Reconnect it.' : a.mine ? 'Connected by you' : `Connected by ${a.connectedBy}`}</span>
+          {a.platform === 'youtube' && a.can && (a.can.engage
+            ? <span className="block text-[14px] text-[#6B6F76]">Comments can be answered in Library &gt; Comments.</span>
+            : <button type="button" onClick={() => { void allowComments(); }} className={`mt-0.5 block text-left text-[14px] font-medium underline ${FOCUS}`}>Answer comments from Cue: allow it</button>)}
           {problem && <span className="block text-[14px] text-[#C42A14]">{problem}</span>}
         </span>
       </span>
@@ -111,7 +119,7 @@ export function ConnectedAccounts() {
       {(['youtube', 'tiktok'] as const).map((p) => (
         <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} onChange={() => { void reload(); }} />
       ))}
-      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them. Disconnecting tells the platform to forget Cue&apos;s access.</p>
+      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them. Disconnecting tells the platform to forget Cue&apos;s access and deletes the comments Cue pulled from it.</p>
     </div>
   );
 }

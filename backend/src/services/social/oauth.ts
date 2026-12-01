@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PlatformCreds } from './config';
-import { asNumber, asRecord, asString, jsonOf, SocialError, type Http, type SocialPlatform, type TokenSet } from './types';
+import { asNumber, asRecord, asString, jsonOf, SocialError, type ConnectPurpose, type Http, type SocialPlatform, type TokenSet } from './types';
 
 /**
  * OAuth for connecting a channel: the authorize address (with state, and
@@ -17,6 +17,11 @@ import { asNumber, asRecord, asString, jsonOf, SocialError, type Http, type Soci
  * web flow relies on state, bound to the browser by a cookie (accounts.ts).
  * Scopes: user.info.basic (name, picture), video.upload (drafts to the
  * inbox), video.publish (direct posts).
+ *
+ * Scopes come per purpose (scopesFor). Answering comments on YouTube
+ * ('engage') adds youtube.force-ssl (commentThreads.list on the channel,
+ * comments.insert, comments.setModerationStatus). TikTok has no comment API
+ * for apps like Cue, so it has no 'engage' purpose.
  */
 
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -26,10 +31,34 @@ export const TIKTOK_AUTH_URL = 'https://www.tiktok.com/v2/auth/authorize/';
 export const TIKTOK_TOKEN_URL = 'https://open.tiktokapis.com/v2/oauth/token/';
 export const TIKTOK_REVOKE_URL = 'https://open.tiktokapis.com/v2/oauth/revoke/';
 
-export const SCOPES: Record<SocialPlatform, string[]> = {
-  youtube: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'],
-  tiktok: ['user.info.basic', 'video.upload', 'video.publish'],
+const YT = 'https://www.googleapis.com/auth/';
+export const YT_FORCE_SSL = `${YT}youtube.force-ssl`;
+
+/** The scopes each purpose needs, per platform. A platform without a purpose cannot be connected for it. */
+export const PURPOSE_SCOPES: Record<SocialPlatform, Partial<Record<ConnectPurpose, string[]>>> = {
+  youtube: { publish: [`${YT}youtube.upload`, `${YT}youtube.readonly`], engage: [YT_FORCE_SSL] },
+  tiktok: { publish: ['user.info.basic', 'video.upload', 'video.publish'] },
 };
+
+export const supports = (platform: SocialPlatform, purpose: ConnectPurpose): boolean => Boolean(PURPOSE_SCOPES[platform][purpose]);
+
+/** Every scope the purposes need, once each. Publishing is always included: it is what a connected account is for. */
+export function scopesFor(platform: SocialPlatform, purposes: readonly ConnectPurpose[]): string[] {
+  const all: ConnectPurpose[] = ['publish', ...purposes];
+  return [...new Set(all.flatMap((p) => PURPOSE_SCOPES[platform][p] ?? []))];
+}
+
+/** Whether granted scopes cover a purpose (the full `youtube` scope covers comments too). */
+export function grants(platform: SocialPlatform, scopes: readonly string[], purpose: ConnectPurpose): boolean {
+  const need = PURPOSE_SCOPES[platform][purpose];
+  if (!need) return false;
+  if (platform === 'tiktok') return true;
+  const has = new Set(scopes);
+  if (purpose === 'engage' && has.has(`${YT}youtube`)) return true;
+  return need.filter((x) => !x.endsWith('youtube.readonly')).every((x) => has.has(x));
+}
+
+export const SCOPES: Record<SocialPlatform, string[]> = { youtube: scopesFor('youtube', []), tiktok: scopesFor('tiktok', []) };
 
 const b64url = (b: Buffer): string => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -45,18 +74,18 @@ export const pkceChallenge = (verifier: string): string => b64url(createHash('sh
 export const randomToken = (): string => b64url(randomBytes(32));
 export const hashToken = (t: string): string => createHash('sha256').update(t).digest('hex');
 
-export interface AuthUrlInput { creds: PlatformCreds; redirectUri: string; state: string; challenge?: string }
+export interface AuthUrlInput { creds: PlatformCreds; redirectUri: string; state: string; challenge?: string; scopes?: string[] }
 
 export function authUrl(platform: SocialPlatform, x: AuthUrlInput): string {
   if (platform === 'youtube') {
     const q = new URLSearchParams({
-      client_id: x.creds.clientId, redirect_uri: x.redirectUri, response_type: 'code', scope: SCOPES.youtube.join(' '),
+      client_id: x.creds.clientId, redirect_uri: x.redirectUri, response_type: 'code', scope: (x.scopes ?? SCOPES.youtube).join(' '),
       access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state: x.state,
       code_challenge: x.challenge ?? '', code_challenge_method: 'S256',
     });
     return `${GOOGLE_AUTH_URL}?${q.toString()}`;
   }
-  const q = new URLSearchParams({ client_key: x.creds.clientId, redirect_uri: x.redirectUri, response_type: 'code', scope: SCOPES.tiktok.join(','), state: x.state });
+  const q = new URLSearchParams({ client_key: x.creds.clientId, redirect_uri: x.redirectUri, response_type: 'code', scope: (x.scopes ?? SCOPES.tiktok).join(','), state: x.state });
   return `${TIKTOK_AUTH_URL}?${q.toString()}`;
 }
 

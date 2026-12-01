@@ -10,6 +10,15 @@ export const isSocialPlatform = (v: unknown): v is SocialPlatform => v === 'yout
 
 export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
 
+/**
+ * What a connection is for. Each purpose adds its own scopes (oauth.ts
+ * scopesFor): 'publish' uploads videos, 'engage' reads and answers comments
+ * (services/engage/). Same shape as the stream-oauth-connect branch's
+ * 'live' purpose, so the two merge into one union.
+ */
+export type ConnectPurpose = 'publish' | 'engage';
+export const isConnectPurpose = (v: unknown): v is ConnectPurpose => v === 'publish' || v === 'engage';
+
 export type Http = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Reads bytes [start, end] (inclusive) of the file being published. */

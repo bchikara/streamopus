@@ -7,11 +7,12 @@ import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { logger } from '../../utils/logger';
 import { seal, open } from '../../utils/secretBox';
 import { isSetUp, notSetUpMessage, redirectUri, socialConfig, type SocialConfig } from './config';
-import { authUrl, exchangeCode, hashToken, makePkce, randomToken, revokeToken } from './oauth';
+import { authUrl, exchangeCode, grants, hashToken, makePkce, randomToken, revokeToken, scopesFor, supports } from './oauth';
 import { openToken, sealTokens, type TokenDeps } from './tokens';
 import { youtubeChannel } from './youtubeApi';
+import { purgeEngageOfAccount } from '../engage/cleanup';
 import { tiktokProfile } from './tiktokApi';
-import { PLATFORM_NAME, SocialError, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
+import { isConnectPurpose, PLATFORM_NAME, SocialError, type ConnectPurpose, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
 
 /**
  * Connected accounts, per workspace: connecting (state + PKCE + a cookie
@@ -43,9 +44,11 @@ export interface AccountView {
   mine: boolean;
   canDisconnect: boolean;
   connectedAt: string;
+  /** What the granted scopes allow beyond publishing: answering comments (services/engage/). */
+  can: { engage: boolean };
 }
 
-type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt'> & { _id: Id };
+type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt' | 'scopes'> & { _id: Id };
 
 export const canDisconnect = (role: WorkspaceRole | null, connectedBy: string, userId: string): boolean => connectedBy === userId || can(role, 'members');
 
@@ -54,6 +57,7 @@ function view(a: AccountLean, userId: string, role: WorkspaceRole | null, names:
   return {
     id: String(a._id), platform: a.platform, name: a.name, handle: a.handle, avatarUrl: a.avatarUrl, status: a.status, lastError: a.lastError,
     connectedBy: names.get(by) ?? 'A teammate', mine: by === userId, canDisconnect: canDisconnect(role, by, userId), connectedAt: a.connectedAt.toISOString(),
+    can: { engage: grants(a.platform, a.scopes ?? [], 'engage') },
   };
 }
 
@@ -66,8 +70,14 @@ export async function listAccounts(userId: string): Promise<{ workspaceId: strin
   return { workspaceId: String(ws._id), accounts: rows.map((r) => view(r, userId, role, names)) };
 }
 
+/** Extra purposes a connect asks for (beyond publishing): the ones given that the platform has. */
+export function connectPurposes(platform: SocialPlatform, raw: unknown): ConnectPurpose[] {
+  const given = (Array.isArray(raw) ? raw : [raw]).filter(isConnectPurpose).filter((p) => p !== 'publish' && supports(platform, p));
+  return [...new Set(given)];
+}
+
 /** Starts a connect: the platform's sign-in address, and the value for the browser-binding cookie. */
-export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig()): Promise<{ url: string; bind: string }> {
+export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig(), purposes: ConnectPurpose[] = []): Promise<{ url: string; bind: string }> {
   if (!isSetUp(cfg, platform)) throw new NotSetUpError(platform);
   const { ws, role } = await currentWorkspace(userId);
   if (!can(role, 'edit')) throw new SocialError('fatal', 'Viewers cannot connect accounts. Ask an admin for Editor access.', 403);
@@ -79,7 +89,7 @@ export async function startConnect(userId: string, platform: SocialPlatform, req
     stateHash: hashToken(state), bindHash: hashToken(bind), platform, userId: oid(userId), workspaceId: ws._id,
     verifierSealed: pkce ? seal(pkce.verifier, 'platform-tokens') : undefined, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_TTL_MS),
   });
-  return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge }), bind };
+  return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge, scopes: scopesFor(platform, purposes) }), bind };
 }
 
 export const profileOf = (http: Http, platform: SocialPlatform, token: string): Promise<PlatformProfile> => (platform === 'youtube' ? youtubeChannel(http, token) : tiktokProfile(http, token));
@@ -162,6 +172,8 @@ async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig
     if (plain && !(await revokeToken(http, acc.platform, cfg[acc.platform], plain))) logger.warn('Platform did not confirm the revoke', { platform: acc.platform, accountId: String(acc._id) });
   }
   await SocialAccount.deleteOne({ _id: acc._id });
+  // Commenters' data pulled for the Engager goes with the account (services/engage/cleanup.ts).
+  await purgeEngageOfAccount(acc._id);
   await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) } });
 }
 

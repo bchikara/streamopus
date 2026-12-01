@@ -6,13 +6,15 @@ import mongoose, { Document, Schema } from 'mongoose';
  * a transcript or clip ideas are done, a guest came in by link, someone
  * @mentioned you, answered your review comment, commented on your work, asked
  * you to approve something or decided on your request, or someone's take
- * upload did not finish (services/uploadNotice.ts). Rows go by themselves
+ * upload did not finish (services/uploadNotice.ts), or a comment on a
+ * published post was flagged as abusive (services/engage/flag.ts). Rows go by themselves
  * after 90 days.
  */
 
 export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
   'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
+  'engage_flagged',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

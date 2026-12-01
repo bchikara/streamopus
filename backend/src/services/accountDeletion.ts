@@ -49,6 +49,7 @@ import RefreshToken from '../models/RefreshToken';
 import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
+import { forgetEngagerOf } from './engage/cleanup';
 import { deletePostsOf } from './social/posts';
 
 /**
@@ -144,6 +145,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
   await cancelForDeletion(userId, user.billing);
   // Connected YouTube and TikTok accounts: tokens revoked at the platform first, then removed (and their posts).
+  // Engager: logs of the channels they connected and their name on replies they approved (before the accounts go).
+  await forgetEngagerOf(userId);
   await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
 
   // Work made in other people's teams stays with them; teams this account owns pass on.

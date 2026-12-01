@@ -43,7 +43,7 @@ How to read this:
 - P0 ops: `prod-hosting-frontend`, `prod-hosting-backend`, `prod-python-services-hosting`, `prod-livekit-hosting`, `prod-data-stores`, `prod-domain-secrets`, `prod-soft-launch`.
 - P1 product: `viral-llm-scoring`, `ai-repurpose-text`, `ai-audio-enhance`, `social-account-model`, `social-youtube`, `social-tiktok`, `social-meta`, `mtg-notes-actions`, `mtg-live-assistant`, `mtg-memory`, `mtg-agent-actions`, `mtg-admin-privacy`, `show-events-alerts`, `help-how-to-connect`.
 - P1 ops: `prod-app-reviews`, `prod-load-test` (kit built, not run), `prod-product-analytics`, `prod-support`.
-- Mock: `prod-billing`, `stream-oauth-connect`, `social-composer`, `social-scheduler`, `social-publisher-autopilot`, `social-engager`, `social-analytics-dashboard`, podcast publishing.
+- Mock: `prod-billing`, `stream-oauth-connect`, `social-composer`, `social-scheduler`, `social-publisher-autopilot`, `social-analytics-dashboard` (`social-engager` built on a branch 2026-12-01: YouTube real, other platforms not available), podcast publishing.
 
 ### 1.3 Merge state
 
