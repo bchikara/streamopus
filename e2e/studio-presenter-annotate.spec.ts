@@ -136,8 +136,8 @@ test('a guest presents only after the host lets them advance slides', async ({ p
     await guest.waitForTimeout(1500);
     expect(slideIndex()).toBe('0');
 
-    // Host turns on Can advance slides for the guest in People.
-    await host.getByRole('button', { name: /People/ }).first().click();
+    // Host turns on Can advance slides for the guest in People (the studio rail's People tab).
+    await host.getByRole('tab', { name: 'People' }).click();
     await host.getByRole('switch', { name: 'Presenter Pat can advance slides' }).click();
     await expect.poll(() => mongo(`print((db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).presenters||[]).length)`), { timeout: 15_000 }).toBe('1');
 
