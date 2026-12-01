@@ -8,6 +8,7 @@ import { factsOf, itemsFor, mergePlan, seriesKey, type Family, type MemoryItem }
 import { getLlm, type LlmClient } from './llm';
 import { memoryFactsAi } from './meetingMemoryAi';
 import { notesOf } from './meetingNotesStore';
+import { meetingReader, type MeetingFacts } from './meetingReaders';
 
 /**
  * Meeting memory (tracker mtg-memory): what Cue keeps for a person across
@@ -22,7 +23,7 @@ import { notesOf } from './meetingNotesStore';
  * never a join-link guest. Each row is private to its owner.
  */
 
-type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'userId' | 'name' | 'status' | 'startedAt' | 'lines' | 'people' | 'notes' | 'memoryOff' | 'memoryOn'>;
+type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'userId' | 'name' | 'status' | 'startedAt' | 'endedAt' | 'lines' | 'people' | 'optedOut' | 'sharedWith' | 'notes' | 'memoryOff' | 'memoryOn'>;
 
 /** Whether the meeting is in this person's memory by its own lists (the account switch is checked apart). */
 export function remembers(m: { userId: unknown; memoryOff?: string[]; memoryOn?: string[] }, userId: string): boolean {
@@ -37,11 +38,26 @@ export async function memoryEnabled(userId: string): Promise<boolean> {
   return Boolean(u) && u?.provider !== 'guest' && !u?.meetingMemoryOff;
 }
 
+/** Whether the person may read the meeting now (services/meetingReaders.ts); the host always may. */
+async function mayRead(m: MeetingFacts, userId: string): Promise<boolean> {
+  return String(m.userId) === userId || Boolean(await meetingReader(m, userId));
+}
+
+/**
+ * Who keeps the meeting: the host and those who chose it, re-checked on every
+ * rebuild. Someone who chose it but may no longer read the meeting (taken off
+ * the share list, no longer a workspace admin) loses what they kept from it
+ * and is taken off `memoryOn`.
+ */
 async function ownersOf(m: MemoryMeeting): Promise<string[]> {
   const ids = [...new Set([String(m.userId), ...(m.memoryOn ?? [])])].filter((id) => remembers(m, id) && mongoose.Types.ObjectId.isValid(id));
   if (!ids.length) return [];
-  const users = await User.find({ _id: { $in: ids } }).select('provider meetingMemoryOff').lean<Array<{ _id: unknown; provider?: string; meetingMemoryOff?: boolean }>>();
-  return ids.filter((id) => users.some((u) => String(u._id) === id && u.provider !== 'guest' && !u.meetingMemoryOff));
+  const readers: string[] = [];
+  for (const id of ids) {
+    if (await mayRead(m, id)) readers.push(id); else await forgetMeetingFor(m._id, id);
+  }
+  const users = await User.find({ _id: { $in: readers } }).select('provider meetingMemoryOff').lean<Array<{ _id: unknown; provider?: string; meetingMemoryOff?: boolean }>>();
+  return readers.filter((id) => users.some((u) => String(u._id) === id && u.provider !== 'guest' && !u.meetingMemoryOff));
 }
 
 async function seriesOf(m: MemoryMeeting): Promise<string> {
@@ -100,7 +116,7 @@ async function aiFacts(m: MemoryMeeting, opts: SyncOptions): Promise<MemoryItem[
 /** Builds or updates the memory of an ended meeting for everyone who keeps it. Returns how many people it was kept for. */
 export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {}): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(meetingId)) return 0;
-  const m = await Meeting.findById(meetingId).select('sessionId userId name status startedAt lines people notes memoryOff memoryOn').lean<MemoryMeeting>();
+  const m = await Meeting.findById(meetingId).select('sessionId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn').lean<MemoryMeeting>();
   if (!m || m.status !== 'ended') return 0;
   const all = await ownersOf(m);
   const owners = opts.only ? all.filter((id) => id === opts.only) : all;
@@ -119,16 +135,22 @@ export function rememberLater(meetingId: unknown, opts: SyncOptions = {}): void 
   void syncMeetingMemory(String(meetingId), opts).catch((error: unknown) => logger.warn('Meeting memory not updated', { error: (error as Error).message }));
 }
 
-/** "Remember this meeting" on or off for one person. Off drops what was kept from it, at once. */
-export async function setRemember(m: Pick<IMeeting, '_id' | 'userId' | 'status'>, userId: string, remember: boolean): Promise<void> {
+/**
+ * "Remember this meeting" on or off for one person. Off drops what was kept
+ * from it, at once, for anyone. On only for someone who may read the meeting
+ * (services/meetingReaders.ts): false, and nothing changed, otherwise.
+ */
+export async function setRemember(m: MeetingFacts & Pick<IMeeting, '_id' | 'status'>, userId: string, remember: boolean): Promise<boolean> {
   const host = String(m.userId) === userId;
   if (!remember) {
     await Meeting.updateOne({ _id: m._id }, { $addToSet: { memoryOff: userId }, $pull: { memoryOn: userId } });
     await MeetingMemory.deleteMany({ userId: new mongoose.Types.ObjectId(userId), meetingId: m._id });
-    return;
+    return true;
   }
+  if (!mongoose.Types.ObjectId.isValid(userId) || !(await mayRead(m, userId))) return false;
   await Meeting.updateOne({ _id: m._id }, { $pull: { memoryOff: userId }, ...(host ? {} : { $addToSet: { memoryOn: userId } }) });
   if (m.status === 'ended') await syncMeetingMemory(String(m._id), { only: userId });
+  return true;
 }
 
 /** Someone lost access to a meeting (removed from its share list): what they kept from it goes. */

@@ -128,7 +128,7 @@ export const putMeetingMemory = async (req: Request, res: Response): Promise<voi
     if (remember === null) { res.status(400).json({ success: false, message: 'remember must be true or false' }); return; }
     const found = await readable(req, res);
     if (!found || !(await signedIn(req, res))) return;
-    await setRemember(found.m, caller(req), remember);
+    if (!(await setRemember(found.m, caller(req), remember))) { res.status(404).json({ success: false, message: 'Meeting not found' }); return; }
     const fresh = await Meeting.findById(found.m._id).select('userId memoryOff memoryOn').lean<{ _id: unknown; userId: unknown; memoryOff: string[]; memoryOn: string[] }>();
     res.json({ success: true, ...(await meetingMemoryState(fresh ?? found.m, caller(req))) });
   } catch (error) { fail(res, 'Change memory for this meeting', error); }
@@ -156,7 +156,11 @@ export const putSessionMemory = async (req: Request, res: Response): Promise<voi
     if (!access || !(await signedIn(req, res))) return;
     const live = await Meeting.findOne({ sessionId: access.session._id, status: 'live' });
     if (!live) { res.status(409).json({ success: false, message: 'The meeting has not started yet' }); return; }
-    await setRemember(live, caller(req), remember);
+    // Being on the session is not enough: only someone who may read this meeting keeps it (services/meetingReaders.ts).
+    if (!(await setRemember(live, caller(req), remember))) {
+      res.status(403).json({ success: false, code: 'not-in-meeting', message: 'Join the meeting to keep it in your memory' });
+      return;
+    }
     res.json({ success: true, remembered: remember });
   } catch (error) { fail(res, 'Change memory for this meeting', error); }
 };
