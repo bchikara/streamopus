@@ -7,12 +7,15 @@
 // guest projection (no other scenes, no Studio Mode), the crew the full state. Drawing ops are cleaned: points
 // clamped to the canvas, rounded, capped in count; unknown tools, colours, ids and ops are dropped; laser points
 // keep their time and never stay in the state. Strokes grow by id and the oldest go past the cap. A slide change
-// clears strokes (keeping the spotlight) unless keep is on. Page text splits into per-slide default notes.
+// clears strokes (keeping the spotlight) unless keep is on. The presentation stopping resets strokes, spotlight and
+// keep; the session ending forgets the store's copy (services/annotationStore.ts). Page text splits into per-slide
+// default notes.
 // Needs nothing running.
 
-import { applyOps, afterSlideChange, sanitizeOps, slideChangeOps, EMPTY_ANNOT, MAX_OPS_PER_BATCH, MAX_POINTS_PER_OP, MAX_STROKES, SPOT_MAX_R } from '../annotation';
-import { cleanNote, deckSrcs, findDeck, mayGrant, maySlide, splitPageText, MAX_NOTE_CHARS } from '../presenter';
+import { applyOps, afterSlideChange, resetOps, sanitizeOps, slideChangeOps, EMPTY_ANNOT, MAX_OPS_PER_BATCH, MAX_POINTS_PER_OP, MAX_STROKES, SPOT_MAX_R } from '../annotation';
+import { cleanNote, deckSrcs, findDeck, hasDeck, mayGrant, maySlide, splitPageText, MAX_NOTE_CHARS } from '../presenter';
 import { presenterView } from '../../services/presenterFeed';
+import { annotOf, endAnnotations, presentationStopped, recordOps, slideChanged } from '../../services/annotationStore';
 import type { Layer, Scene } from '../sceneSchema';
 import { DEFAULT_SHOW } from '../showState';
 import type { StageState } from '../../services/stageState';
@@ -90,11 +93,31 @@ const kept = applyOps(st, [{ t: 'keep', on: true }]);
 t('keep on: slide change leaves strokes', afterSlideChange(kept).op === null && slideChangeOps(kept).length === 0 && afterSlideChange(kept).state.strokes.length === 1);
 t('nothing drawn: no op', afterSlideChange(EMPTY_ANNOT).op === null);
 
+// Presentation stopped / session ended
+const reset = resetOps(kept);
+t('stop resets strokes, spotlight and keep', JSON.stringify(applyOps(kept, reset)) === JSON.stringify(EMPTY_ANNOT), JSON.stringify(reset));
+t('stop with nothing drawn: no op', resetOps(EMPTY_ANNOT).length === 0);
+t('stop with only keep on: keep off', JSON.stringify(resetOps({ ...EMPTY_ANNOT, keep: true })) === JSON.stringify([{ t: 'keep', on: false }]));
+
+// The store's copy (what a newly opened studio or presenter tab loads)
+const SID = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+recordOps(SID, [{ t: 'keep', on: true }, { t: 'stroke', id: 's1', tool: 'pen', color: 'lime', pts: [0.1, 0.1] }]);
+t('store keeps marks while kept', slideChanged(SID).length === 0 && annotOf(SID).strokes.length === 1 && annotOf(SID).keep);
+endAnnotations(SID);
+t('session end forgets marks and keep', annotOf(SID).strokes.length === 0 && !annotOf(SID).keep && annotOf(SID).spot === null);
+recordOps(SID, [{ t: 'keep', on: true }, { t: 'stroke', id: 's2', tool: 'pen', color: 'lime', pts: [0.2, 0.2] }]);
+const stopOps = presentationStopped(SID);
+t('presentation stop forgets marks and keep', stopOps.length === 2 && annotOf(SID).strokes.length === 0 && !annotOf(SID).keep);
+recordOps(SID, [{ t: 'stroke', id: 's3', tool: 'pen', color: 'lime', pts: [0.3, 0.3] }]);
+t('scene change without keep clears strokes', slideChanged(SID).length === 1 && annotOf(SID).strokes.length === 0);
+endAnnotations(SID);
+
 // Decks and notes
 const deck = { id: 'd1', type: 'slideshow', props: { advance: 'click', srcs: '/a.jpg|/b.jpg|' } } as unknown as Layer;
 const timed = { id: 'd2', type: 'slideshow', props: { advance: 'auto', srcs: '/c.jpg' } } as unknown as Layer;
 const scene = { id: 'sc', layers: [timed], nested: [{ id: 'n', layers: [deck] }] } as unknown as Scene;
 t('deck found in a nested scene', findDeck(scene, 'd1')?.id === 'd1');
+t('scene with a nested deck has a deck', hasDeck(scene) && !hasDeck({ id: 'x', layers: [timed] } as unknown as Scene) && !hasDeck(null));
 t('timed slideshow is not a deck', findDeck(scene, 'd2') === null && findDeck(null, 'd1') === null);
 t('deck pictures in order', JSON.stringify(deckSrcs(deck)) === JSON.stringify(['/a.jpg', '/b.jpg']));
 const pages = splitPageText('Title one   \n\n\n\nBody\fSecond\f', 3);

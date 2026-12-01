@@ -13,6 +13,12 @@
  * - clear: removes every stroke and the spotlight
  * - keep: whether strokes stay when the slide changes (off by default: a new slide starts clean)
  *
+ * Lifetime (Zoom annotate, Google Meet annotations, Teams PowerPoint Live
+ * inking all work this way): marks belong to what is on screen, so a new
+ * slide or a switch to another scene clears the strokes unless Keep is on;
+ * when the presentation stops (no deck on air any more) or the session ends,
+ * everything goes, Keep included, so nothing returns in the next show.
+ *
  * Pure: checked by utils/__checks__/annotation.check.ts.
  */
 
@@ -135,4 +141,12 @@ export function slideChangeOps(state: AnnotState): AnnotOp[] {
   const { op } = afterSlideChange(state);
   if (!op) return [];
   return state.spot ? [op, { t: 'spot', ...state.spot }] : [op];
+}
+
+/** The presentation stopped or the session ended: the ops that return everyone to a clean, Keep-off state (none when already there). */
+export function resetOps(state: AnnotState): AnnotOp[] {
+  const ops: AnnotOp[] = [];
+  if (state.strokes.length || state.spot) ops.push({ t: 'clear' });
+  if (state.keep) ops.push({ t: 'keep', on: false });
+  return ops;
 }

@@ -3,6 +3,7 @@ import Participant, { IParticipant } from '../models/Participant';
 import { logger } from '../utils/logger';
 import { persistInteract } from './interactStore';
 import { persistBoard } from './whiteboardStore';
+import { endAnnotations } from './annotationStore';
 
 const SESSION_EMPTY_GRACE_MS = 10 * 60 * 1000;
 
@@ -25,6 +26,8 @@ export class SessionStateService {
     if (status === 'ended') void persistInteract(sessionId);
     // The whiteboard's pages go to the Library with the session.
     if (status === 'ended') void persistBoard(sessionId);
+    // Drawn marks and the Keep setting end with the session, so they never reappear in the next show.
+    if (status === 'ended') endAnnotations(sessionId);
     // YouTube broadcasts Cue opened by signing in end with the session (loaded late: the social layer imports sessions).
     if (status === 'ended') {
       void import('./social/liveConnect')
