@@ -26,13 +26,11 @@ Authoritative scope docs: `docs/PRODUCT_VISION.md`, `docs/COMPLETE_PRODUCT_REQUI
 
 ## Honest build state (verify before asserting — code moves)
 
-- **BUILT & real:** Live studio (LiveKit WebRTC), distributed recording (local record → R2), enterprise-restructured + lint-clean codebase, transcribe/translate/TTS Python services.
-- **PLUMBING ONLY (UI shell or partial backend over mock data):** multi-platform streaming, the **AI engine's core** (viral detection / auto-clip / avatars — NOT built), text-based editing, social publishing (scheduling UI only; posting APIs deferred), cross-platform analytics.
-- **NOT STARTED:** collaboration, webinar, podcast tools, monetization, developer/API.
+- **BUILT & checked (as of 2026-12-01, local branch `redesign-foundation`):** live studio (LiveKit WebRTC, green room, roles, scenes/setups, go live by stream key or by signing in to YouTube/Twitch), distributed recording (local record -> R2, crash survival, lossless WAV), Library + full editor + export, transcribe/translate/TTS services, the **AI clip/social engine** (clip detection with AI moment scoring, composer + scheduler with six publish adapters: YouTube, TikTok, Instagram, Facebook, LinkedIn, X; Publisher autopilot; Engager comments inbox; post results), combined stream chat, alert sources, live viewer counts, webinar view-only audience, podcast RSS + directory distribution, the meetings stack (notes, live assistant, follow-ups, memory, Linear/Slack actions, admin policies), AI audio enhance, support inbox, product analytics. Checks, db checks and targeted e2e are green.
+- **NOT yet verified against real platforms:** every third-party integration has only run against stubbed APIs. Most ship "not set up on this server" until the owner's app registrations, reviews and keys land (`docs/OWNER_ACTIONS.md`). AI writing parts are rule-based until `ANTHROPIC_API_KEY` is set. Real-device tests (phones, real Safari, real egress ingest) are still to do.
+- **PARTIAL / NOT STARTED:** results readers only for YouTube/TikTok; Engager comments only YouTube/Instagram/Facebook; avatars; monetization beyond plans/usage (price and trial copy disagree with `config/plans.ts`); developer/API.
 
-**The critical gap:** capture + storage + basic AI plumbing is solid; the AI clip/social engine — the reason the product exists — is currently mock UI (`app/dashboard/grow/page.tsx`, `components/redesign/ClipRail.tsx`) with `rollout:'beta'` and fake virality scores. No detection/clipping/posting backend exists yet.
-
-Per `LAUNCH_READINESS.md`: even the built studio has had **zero end-to-end browser verification** since the LiveKit restructure — it type-checks but hasn't been run. 13 known call/recording reliability edge cases are listed there.
+**The critical gap now:** not code but reality. The engine exists end to end in code; it has never touched a real platform account, and launch is gated on owner long-lead items (platform reviews, keys, domain, legal sign-off). See `STATE.md` START HERE.
 
 ---
 
