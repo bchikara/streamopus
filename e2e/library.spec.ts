@@ -42,7 +42,8 @@ test('add a recording to a new show, rename, move and delete it', async ({ page 
     await sheet.getByRole('button', { name: /Add 1 file/ }).click();
     await sheet.getByRole('button', { name: 'Done' }).click({ timeout: 60_000 });
 
-    await page.getByText('short-clip.mp4').first().click();
+    // The row's link: the upload toast also says "short-clip.mp4" and is on the page before the list refreshes.
+    await page.getByRole('link', { name: /^short-clip\.mp4/ }).click();
     await page.waitForURL(/\/dashboard\/library\/rec-/);
     await page.getByRole('button', { name: 'Rename short-clip.mp4' }).click();
     await page.keyboard.press('ControlOrMeta+A');
