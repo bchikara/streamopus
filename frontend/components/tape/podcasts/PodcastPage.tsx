@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { ArrowLeft, Check, Copy, Plus } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
-import { BTN_PRIMARY, BTN_SECONDARY, CARD, LIST_CARD } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, LIST_CARD } from '../ui';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 import { EmptyState } from '../states/EmptyState';
 import { RowsSkeleton } from '../states/Skeleton';
 import { PodcastCover } from './PodcastsView';
@@ -13,6 +14,8 @@ import { PodcastDetails } from './PodcastDetails';
 import { EpisodeList } from './EpisodeList';
 import { EpisodeDialog } from './EpisodeDialog';
 import { DownloadsStrip } from './DownloadsStrip';
+import { DistributionTab } from './distribution/DistributionTab';
+import { PODCAST_TABS, type PodcastTab } from '@/lib/podcast/tabs';
 import { podcastApi, type Episode, type PodcastPageData } from '@/lib/podcast/api';
 
 /**
@@ -22,7 +25,8 @@ import { podcastApi, type Episode, type PodcastPageData } from '@/lib/podcast/ap
  * wizard), episodes carry their own state chip (Draft, Scheduled, Live,
  * Preparing, Failed) and download count in the row (Linear-style inline
  * status), and the 30-day downloads strip is small and below, not a dashboard.
- * Directory submission itself is out of scope: short steps instead.
+ * Tabs (Episodes, Distribution, Details) as in Transistor's show pages;
+ * `?tab=distribution` opens the directory checklist (distribution/).
  */
 
 const POLL_MS = 4000;
@@ -43,8 +47,9 @@ function CopyFeed({ url }: { url: string }) {
   );
 }
 
-function Readiness({ missing }: { missing: PodcastPageData['podcast']['missing'] }) {
-  if (missing.length === 0) return <p className="text-[15px] text-[#4A4E55]"><Check size={15} className="mr-1 inline text-black" aria-hidden />Ready to submit to Apple Podcasts and Spotify.</p>;
+function Readiness({ missing, onOpen }: { missing: PodcastPageData['podcast']['missing']; onOpen: () => void }) {
+  const open = <button type="button" onClick={onOpen} className={`ml-1 underline hover:no-underline ${FOCUS}`}>Open Distribution</button>;
+  if (missing.length === 0) return <p className="text-[15px] text-[#4A4E55]"><Check size={15} className="mr-1 inline text-black" aria-hidden />Ready to submit to podcast apps.{open}</p>;
   return (
     <div>
       <p className="text-[15px] font-medium">Before you submit the feed</p>
@@ -53,18 +58,14 @@ function Readiness({ missing }: { missing: PodcastPageData['podcast']['missing']
   );
 }
 
-function Distribution() {
+
+function Tabs({ tab, onTab }: { tab: PodcastTab; onTab: (t: PodcastTab) => void }) {
   return (
-    <section aria-labelledby="podcast-dist" className={`${CARD} p-5`}>
-      <h2 id="podcast-dist" className="font-tape-display text-[22px] font-medium">Get it into podcast apps</h2>
-      <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-[15px] text-[#4A4E55]">
-        <li>Copy the RSS feed link above.</li>
-        <li>Apple Podcasts: sign in to Apple Podcasts Connect, choose New Show, then Add a show with an RSS feed, and paste the link. Apple emails a code to the owner email.</li>
-        <li>Spotify: in Spotify for Creators choose Find an existing show, paste the link, and enter the code Spotify sends to the owner email.</li>
-        <li>Other apps (Pocket Casts, Overcast, Podcast Index) find the feed once it is on Apple, or take the same link directly.</li>
-      </ol>
-      <p className="mt-2 text-[14px] text-[#4A4E55]">Keep the link the same forever: apps follow it to get new episodes.</p>
-    </section>
+    <div role="tablist" aria-label="Podcast" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="mt-8 flex gap-1 overflow-x-auto border-b border-[#E3E5E8]">
+      {PODCAST_TABS.map((t) => (
+        <button key={t.id} type="button" role="tab" id={`podcast-tab-${t.id}`} aria-controls="podcast-panel" aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} onClick={() => onTab(t.id)} data-testid={`podcast-tab-${t.id}`} className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-[15px] font-medium ${tab === t.id ? 'border-black text-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>{t.label}</button>
+      ))}
+    </div>
   );
 }
 
@@ -85,8 +86,15 @@ function usePodcast(id: string) {
   return { data, error, load };
 }
 
-export function PodcastPage({ id }: { id: string }) {
+export function PodcastPage({ id, initialTab }: { id: string; initialTab?: PodcastTab }) {
   const { data, error, load } = usePodcast(id);
+  const [tab, setTabState] = useState<PodcastTab>(initialTab ?? 'episodes');
+  const setTab = (t: PodcastTab) => {
+    setTabState(t);
+    const url = new URL(window.location.href);
+    if (t === 'episodes') url.searchParams.delete('tab'); else url.searchParams.set('tab', t);
+    window.history.replaceState(null, '', url);
+  };
   const [editing, setEditing] = useState<Episode | 'new' | null>(null);
   const shell = (body: React.ReactNode) => (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
@@ -113,28 +121,31 @@ export function PodcastPage({ id }: { id: string }) {
             {podcast.author && <p className="mt-1 text-[16px] text-[#4A4E55]">{podcast.author}</p>}
           </div>
           <CopyFeed url={podcast.feedUrl} />
-          <Readiness missing={podcast.missing} />
+          <Readiness missing={podcast.missing} onOpen={() => setTab('distribution')} />
         </div>
       </header>
 
-      <section aria-labelledby="podcast-episodes" className="mt-10">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="podcast-episodes" className="font-tape-display text-[26px] font-medium">Episodes</h2>
-          <button type="button" onClick={() => setEditing('new')} className={BTN_SECONDARY}><Plus size={15} aria-hidden /> New episode</button>
-        </div>
-        {episodes.length === 0
-          ? <div className={`mt-3 ${LIST_CARD} p-6`}><EmptyState title="No episodes yet." body="Export an edit as Podcast (MP3), then publish it here. A take works too." action={<button type="button" onClick={() => setEditing('new')} className={BTN_PRIMARY}>New episode</button>} /></div>
-          : <EpisodeList podcastId={podcast.id} episodes={episodes} onEdit={setEditing} onChanged={() => void load()} />}
-      </section>
-
-      <section aria-labelledby="podcast-downloads" className="mt-10">
-        <h2 id="podcast-downloads" className="font-tape-display text-[26px] font-medium">Downloads</h2>
-        <DownloadsStrip total={stats.total} days={stats.days} />
-      </section>
-
-      <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <PodcastDetails podcast={podcast} onSaved={() => void load()} />
-        <Distribution />
+      <Tabs tab={tab} onTab={setTab} />
+      <div role="tabpanel" id="podcast-panel" aria-labelledby={`podcast-tab-${tab}`} className="mt-8">
+        {tab === 'episodes' && (
+          <>
+            <section aria-labelledby="podcast-episodes">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="podcast-episodes" className="font-tape-display text-[26px] font-medium">Episodes</h2>
+                <button type="button" onClick={() => setEditing('new')} className={BTN_SECONDARY}><Plus size={15} aria-hidden /> New episode</button>
+              </div>
+              {episodes.length === 0
+                ? <div className={`mt-3 ${LIST_CARD} p-6`}><EmptyState title="No episodes yet." body="Export an edit as Podcast (MP3), then publish it here. A take works too." action={<button type="button" onClick={() => setEditing('new')} className={BTN_PRIMARY}>New episode</button>} /></div>
+                : <EpisodeList podcastId={podcast.id} episodes={episodes} onEdit={setEditing} onChanged={() => void load()} />}
+            </section>
+            <section aria-labelledby="podcast-downloads" className="mt-10">
+              <h2 id="podcast-downloads" className="font-tape-display text-[26px] font-medium">Downloads</h2>
+              <DownloadsStrip total={stats.total} days={stats.days} />
+            </section>
+          </>
+        )}
+        {tab === 'distribution' && <DistributionTab podcastId={podcast.id} />}
+        {tab === 'details' && <div className="max-w-[720px]"><PodcastDetails podcast={podcast} onSaved={() => void load()} /></div>}
       </div>
 
       {editing && <EpisodeDialog podcastId={podcast.id} episode={editing === 'new' ? null : editing} nextNumber={episodes.reduce((n, e) => Math.max(n, e.episode ?? 0), 0) + 1} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}

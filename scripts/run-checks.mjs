@@ -297,6 +297,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/podcast/__checks__/podcast-schedule.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/podcast/__checks__/podcast-downloads.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/podcast/__checks__/podcast-cover.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/podcast/__checks__/podcast-distribution.check.ts']],
+  ['frontend', 'node', [...STRIP, 'lib/podcast/__checks__/distribution-state.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/streamHealth/__checks__/stream-status.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/streamHealth/__checks__/stream-alerts.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/stream-health.check.mjs']],

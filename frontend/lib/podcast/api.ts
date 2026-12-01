@@ -35,7 +35,7 @@ export type Answer<T> = { ok: true; status: number; body: T } | { ok: false; sta
 
 const NO_ANSWER = 'No connection to Cue. Check your internet and try again.';
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+export async function call<T>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
   try {
     const form = body instanceof FormData;
     const res = await fetch(`${API_BASE_URL}${path}`, {

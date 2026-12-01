@@ -7,7 +7,7 @@ import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { putFileStreamed, deleteObject } from '../services/r2Service';
 import { APPLE_CATEGORIES, PODCAST_LANGUAGES } from '../services/podcast/categories';
-import { checkCover } from '../services/podcast/cover';
+import { checkCover, coverColor } from '../services/podcast/cover';
 import { podcastFields } from '../services/podcast/fields';
 import { coverKey, ownedPodcast, podcastUrls, publicBase, type EpisodeRow, type PodcastRow } from '../services/podcast/access';
 import { deletePodcast, downloadSeries, episodeView, liveCount, podcastView, sourceOptions } from '../services/podcast/podcastStore';
@@ -114,7 +114,7 @@ export const uploadCover = async (req: Request, res: Response): Promise<void> =>
     fs.writeFileSync(tmp, req.file.buffer);
     const key = coverKey(String(p._id), check.info.type);
     await putFileStreamed(key, tmp, check.info.type);
-    const row = await Podcast.findOneAndUpdate({ _id: p._id }, { $set: { coverKey: key, coverType: check.info.type, coverSize: check.info.width } }, { new: true }).lean<PodcastRow>();
+    const row = await Podcast.findOneAndUpdate({ _id: p._id }, { $set: { coverKey: key, coverType: check.info.type, coverSize: check.info.width, coverColor: coverColor(req.file.buffer) } }, { new: true }).lean<PodcastRow>();
     if (p.coverKey) await deleteObject(p.coverKey);
     res.json({ success: true, recommended: check.recommended, size: check.info.width, podcast: row ? podcastView(row, publicBase(req), await liveCount(row._id)) : undefined });
   } catch (error) {
