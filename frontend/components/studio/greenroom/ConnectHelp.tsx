@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { BTN_SECONDARY, DIALOG, FOCUS, TAP, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { AudioClockState } from '@/lib/media/audioClock';
+import { guidePath } from '@/lib/help/connectGuideTypes';
 import { BROWSER_LABEL, BROWSER_STEPS, detectBrowser, type BrowserName } from './PermissionHelp';
 
 /**
@@ -96,12 +97,15 @@ export function ConnectHelp({ open, onClose, sound }: ConnectHelpProps) {
                 Without them, others can hear themselves echo through your speakers. Wired ones have the least delay.
               </Section>
               <Section title="Mic level not moving?"><SoundSteps sound={sound} /></Section>
+              <Section title="On a phone?">
+                Use Safari on an iPhone or Chrome on Android, not the browser inside Instagram or WhatsApp. <a href={guidePath('join-phone')} target="_blank" rel="noreferrer" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>Joining from a phone</a>
+              </Section>
               <Section title="Slow connection">
                 Close other tabs and apps using the internet (video calls, uploads, cloud sync), move closer to your Wi-Fi or plug in a cable, and turn your camera off if it still stutters. Your own recording is still saved in full quality.
               </Section>
             </div>
             <p className="border-t border-[#E3E5E8] px-6 py-4 text-[14px] text-[#4A4E55]">
-              Still stuck? <a href="/contact" target="_blank" rel="noreferrer" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>Contact us</a>
+              Connecting a platform? <a href="/help/connect" target="_blank" rel="noreferrer" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>All guides</a>. Still stuck? <a href="/contact" target="_blank" rel="noreferrer" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>Contact us</a>
             </p>
           </motion.div>
         </motion.div>

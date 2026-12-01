@@ -1,5 +1,6 @@
 'use client';
 
+import { HowToConnect } from '../help/HowToConnect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY, MENU_ITEM, ICON_BTN_SM } from '../ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
@@ -143,6 +144,7 @@ function Booked({ s, onDone, onInvite }: { s: Session; onDone: () => void; onInv
         <a href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" className={PILL}><CalendarPlus size={15} /> Add to Google Calendar</a>
         <button type="button" onClick={() => downloadIcs(s)} className={PILL}><CalendarPlus size={15} /> Download invite (.ics)</button>
       </div>
+      <HowToConnect guide="calendar" label="Help with calendars" className="mt-3" />
     </section>
   );
 }

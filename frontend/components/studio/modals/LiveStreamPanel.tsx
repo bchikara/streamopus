@@ -12,6 +12,8 @@ import { TestStream } from './TestStream';
 import { apiOrigin } from '@/lib/api-config';
 import { endedStreams, liveFromServer, runningStreams, type ServerRow, type ServerStream } from '@/lib/studio/liveState';
 import { useServerLive } from './useServerLive';
+import { HowToConnect } from '@/components/tape/help/HowToConnect';
+import { streamGuideId } from '@/lib/help/connectGuideTypes';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -448,7 +450,7 @@ function AddDestination({ value, onChange, onAdd, onCancel }: { value: NewDest; 
       </label>
       {custom && <input type="text" placeholder="Server URL (rtmp://…)" value={value.rtmpUrl} onChange={(e) => onChange({ ...value, rtmpUrl: e.target.value })} className={FIELD} />}
       <input type="password" placeholder="Stream key" value={value.streamKey} onChange={(e) => onChange({ ...value, streamKey: e.target.value })} className={FIELD} />
-      <p className="text-[12px] text-[#4A4E55]">{preset.keyHelp} Added here, it is used for this show only; add it to a setup to keep it.</p>
+      <p className="text-[12px] text-[#4A4E55]">{preset.keyHelp} Added here, it is used for this show only; add it to a setup to keep it. <HowToConnect guide={streamGuideId(value.platform)} className="!text-[12px]" /></p>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-[#F6F7F8]">Cancel</button>
         <button type="button" onClick={onAdd} disabled={!value.streamKey.trim() && value.platform !== 'custom'} className="rounded-full border-[1.5px] border-black bg-[#C7F000] px-4 py-1.5 text-[13px] font-semibold disabled:opacity-40">Add</button>
