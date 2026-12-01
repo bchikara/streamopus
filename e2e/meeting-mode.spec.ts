@@ -100,11 +100,15 @@ test('meeting: notice for everyone, no Record, live transcript with speakers, pa
   await expect(guest.getByTestId('meeting-chip')).toContainText(NOTICE);
 
   // The guest opts out: the host sees it on their tile and in the panel; then back in.
-  await guest.getByRole('button', { name: 'Transcribed' }).click();
-  await expect(guest.getByRole('button', { name: 'Not transcribed' })).toBeVisible();
+  // The dock toggle (MeetingDock) is named by its title; its visible label reads Transcribed / Not transcribed.
+  await guest.getByRole('button', { name: 'Stop transcribing my mic' }).click();
+  const optIn = guest.getByRole('button', { name: 'Transcribe my mic again' });
+  await expect(optIn).toHaveAttribute('aria-pressed', 'false');
+  await expect(guest.getByText('Not transcribed', { exact: true }).first()).toBeVisible();
   await expect(host.getByText('Not transcribed', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await expect(host.getByText(/Not transcribed:\s*Meeting Guest/)).toBeVisible();
-  await guest.getByRole('button', { name: 'Not transcribed' }).click();
+  await optIn.click();
+  await expect(guest.getByRole('button', { name: 'Stop transcribing my mic' })).toHaveAttribute('aria-pressed', 'true');
   await expect(host.getByText(/Not transcribed:/)).toHaveCount(0, { timeout: 20_000 });
 
   // End: the host lands on the meeting's page in the Library.
