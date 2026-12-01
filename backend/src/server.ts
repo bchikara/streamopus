@@ -117,8 +117,8 @@ import './queues/footageQueue';
 import './queues/cleanSoundQueue';
 import './queues/audioEnhanceQueue';
 import './queues/backupQueue';
-import './queues/webhookQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
+import { recoverWebhookDeliveries } from './queues/webhookQueue';
 import { recoverMeetingReminders } from './queues/meetingReminderQueue';
 import { recoverPublisher } from './queues/publisherQueue';
 import { startMetricsSweep } from './queues/socialMetricsQueue';
@@ -308,6 +308,7 @@ startServer()
     // Before anyone can start a meeting: duplicates from before the one-live index would block it.
     await settleDuplicateLiveMeetings();
     await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
+    await recoverWebhookDeliveries().catch((e: Error) => logger.error('Webhook delivery recovery failed', { error: e.message }));
     await recoverMeetingReminders().catch((e: Error) => logger.error('Meeting reminder recovery failed', { error: e.message }));
     await recoverPublisher().catch((e: Error) => logger.error('Publisher recovery failed', { error: e.message }));
     startInviteReminders();

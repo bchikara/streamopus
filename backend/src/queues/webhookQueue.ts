@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { attemptDelivery } from '../services/webhooks/attempt';
 import { MAX_ATTEMPTS, retryWaitMs } from '../utils/webhookRules';
+import { WebhookDelivery, type IDeliveryAttempt } from '../models/Webhook';
 
 /**
  * Outgoing webhook deliveries (services/webhooks/). One job per attempt: a
@@ -63,4 +64,41 @@ export async function enqueueResend(deliveryId: string, loggedAttempts: number):
   if (existing) await existing.remove().catch(() => undefined);
   await webhookQueue.add({ deliveryId, attempt: loggedAttempts + 1, manual: true }, { jobId, attempts: 1, removeOnComplete: 200, removeOnFail: 200 });
   return true;
+}
+
+/** What a delivery still waiting needs after a restart: its next automatic attempt and when. Pure. */
+export function nextTurn(d: { status: string; test: boolean; attempts: Array<Pick<IDeliveryAttempt, 'manual'>>; nextAttemptAt?: Date | null }, now: number): { attempt: number; delayMs: number } {
+  const attempt = d.attempts.filter((a) => !a.manual).length + 1;
+  const delayMs = d.status === 'retrying' && d.nextAttemptAt ? Math.max(0, new Date(d.nextAttemptAt).getTime() - now) : 0;
+  return { attempt, delayMs };
+}
+
+/**
+ * After a restart or a lost Redis (the recoverSocialPosts pattern): every
+ * delivery Mongo says is still on its way (pending or retrying) and that has
+ * no live job gets its next attempt back, at its own time; one with a job
+ * waiting or running is left alone, so nothing is sent twice by recovery.
+ * A finished job left behind under the same name is cleared first (Bull
+ * would otherwise ignore the add). Returns how many were queued.
+ */
+export async function recoverWebhookDeliveries(now = Date.now()): Promise<number> {
+  const rows = await WebhookDelivery.find({ status: { $in: ['pending', 'retrying'] }, purgeAt: { $gt: new Date(now) } })
+    .select('status test attempts nextAttemptAt').lean<Array<{ _id: unknown; status: string; test: boolean; attempts: IDeliveryAttempt[]; nextAttemptAt?: Date | null }>>();
+  let queued = 0;
+  for (const r of rows) {
+    const id = String(r._id);
+    const turn = nextTurn(r, now);
+    try {
+      const job = await webhookQueue.getJob(`${id}:${turn.attempt}`);
+      const state = job ? await job.getState().catch(() => 'unknown') : 'missing';
+      if (state !== 'missing' && state !== 'completed' && state !== 'failed') continue;
+      if (job) await job.remove().catch(() => undefined);
+      await addAttempt(id, turn.attempt, turn.delayMs, r.test);
+      queued++;
+    } catch (e) {
+      logger.warn('Webhook delivery recovery failed', { deliveryId: id, error: (e as Error).message });
+    }
+  }
+  if (queued) logger.info('Webhook deliveries re-queued after restart', { queued });
+  return queued;
 }

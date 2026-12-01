@@ -226,6 +226,41 @@ async function resend(ctx: Ctx, ep: { id: string }): Promise<void> {
   check(statusAfter('succeeded', false, true, true) === 'succeeded' && statusAfter('retrying', false, true, true) === 'retrying' && statusAfter('failed', true, true, true) === 'succeeded' && statusAfter('failed', false, true, true) === 'failed', 'resend: a failed resend never undoes a success or ends a waiting retry chain; a good one marks it delivered');
 }
 
+/**
+ * Redis lost: deliveries Mongo says are pending or retrying, with no job,
+ * are queued again at boot (once), each at its own time; ones with a live
+ * job, finished ones and test sends already done are left alone.
+ */
+async function bootRecovery(ctx: Ctx, ep: { id: string }): Promise<void> {
+  const { WebhookDelivery } = await import('../../../models/Webhook');
+  const { payloadOf } = await import('../emit');
+  const q = await import('../../../queues/webhookQueue');
+  const mk = (eventId: string, extra: Record<string, unknown>) => WebhookDelivery.create({
+    endpointId: ep.id, workspaceId: ctx.ws, eventId, eventType: 'post.failed', payload: payloadOf(eventId, 'post.failed', ctx.ws, { n: eventId }), purgeAt: new Date(Date.now() + 86_400_000), ...extra,
+  });
+  check(q.nextTurn({ status: 'retrying', test: false, attempts: [{}, { manual: true }, {}], nextAttemptAt: new Date(10_000) }, 4_000).attempt === 3 && q.nextTurn({ status: 'retrying', test: false, attempts: [{}], nextAttemptAt: new Date(10_000) }, 4_000).delayMs === 6_000, 'boot: the next automatic attempt (resends not counted) at its own time');
+  await q.webhookQueue.pause(true);
+  const lostPending = await mk('evt_boot_pending', {});
+  const lostRetry = await mk('evt_boot_retry', { status: 'retrying', attempts: [{ at: new Date(), status: 503, durationMs: 5 }], nextAttemptAt: new Date(Date.now() + 3600_000) });
+  const live = await mk('evt_boot_live', {});
+  await q.enqueueDelivery(String(live._id));
+  const done = await mk('evt_boot_done', { status: 'succeeded' });
+  await q.webhookQueue.obliterate({ force: true });
+  await q.enqueueDelivery(String(live._id));
+  const first = await q.recoverWebhookDeliveries();
+  const again = await q.recoverWebhookDeliveries();
+  const waiting = await q.webhookQueue.getJob(`${String(lostRetry._id)}:2`);
+  const delay = Number((waiting?.opts as { delay?: number } | undefined)?.delay ?? 0);
+  check(first === 2 && again === 0, 'boot: the two lost deliveries are queued again, once; the one with a live job and the delivered one are not', { first, again });
+  check(Boolean(await q.webhookQueue.getJob(`${String(lostPending._id)}:1`)) && delay > 3500_000 && delay <= 3600_000, 'boot: a pending one gets attempt 1 now, a retrying one its next attempt at its own time', { delay });
+  check(!(await q.webhookQueue.getJob(`${String(done._id)}:1`)), 'boot: a delivered one is not queued');
+  await q.webhookQueue.resume(true);
+  const n = hitsOn('/ok').length;
+  check(await until(async () => (await WebhookDelivery.findById(lostPending._id).lean<{ status: string }>())?.status === 'succeeded'), 'boot: the re-queued pending delivery goes out');
+  await new Promise((r) => setTimeout(r, 300));
+  check(hitsOn('/ok').length === n + 2, 'boot: the live one and the recovered one each go out once (the retrying one waits for its time)', hitsOn('/ok').length - n);
+}
+
 async function overApi(ctx: Ctx): Promise<void> {
   const { createKey } = await import('../../developer/apiKeys');
   const key = (await createKey(ctx.owner, { name: 'hooks', scopes: ['webhooks:manage'] })).secret;
@@ -299,6 +334,7 @@ async function main(): Promise<void> {
     await ssrf(ctx, ep);
     await rolling(ctx, ep);
     await resend(ctx, ep);
+    await bootRecovery(ctx, ep);
     await overApi(ctx);
     await activityLog(ctx, ep);
     await privacy(ctx);
