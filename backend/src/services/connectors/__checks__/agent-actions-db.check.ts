@@ -209,7 +209,7 @@ async function main(): Promise<void> {
     const all = stubHttp([{ status: 200, json: {} }]);
     check((await conns.revokeAllConnectionsOf(ids[0], all.http)) === 1 && all.sent[0]?.url.includes('linear.app/oauth/revoke') === true, 'account deletion revokes Linear');
     check((await AgentAction.countDocuments({ meetingId: m._id })) > 0, 'actions exist before the purge');
-    await purgeSessionData([session._id]);
+    await purgeSessionData([String(session._id)]);
     check((await AgentAction.countDocuments({ meetingId: m._id })) === 0 && (await AgentActionLog.countDocuments({ meetingId: m._id })) === 0, 'session purge removes the agent rows and their log lines');
   }
 }
