@@ -4,6 +4,8 @@ import User from '../../models/User';
 import Registrant from '../../models/Registrant';
 import Session from '../../models/Session';
 import type { UnsubscribeScope } from './unsubscribeToken';
+import { MEETING_EMAIL_KINDS } from './catalog';
+import { suppressKinds } from './suppression';
 
 /**
  * What a one-click unsubscribe turns off (the token says which one):
@@ -44,11 +46,17 @@ async function offInvitee(sessionId: string, email: string): Promise<Unsubscribe
   return { ok: true, message: 'Done. No more reminders for this session. If the time changes or it is cancelled, you will still hear.' };
 }
 
+async function offMeetingMail(email: string): Promise<UnsubscribeResult> {
+  await suppressKinds(email, MEETING_EMAIL_KINDS, 'unsubscribe-link');
+  return { ok: true, message: 'Done. You will get no more meeting follow-ups or action item reminders sent through Cue.' };
+}
+
 export function applyUnsubscribe(scope: UnsubscribeScope): Promise<UnsubscribeResult> {
   switch (scope.t) {
     case 'notification': return offNotification(scope.userId, scope.kind);
     case 'registrant': return offRegistrant(scope.registrantId);
     case 'invitee': return offInvitee(scope.sessionId, scope.email);
+    case 'meeting': return offMeetingMail(scope.email);
   }
 }
 
@@ -58,5 +66,6 @@ export function describeScope(scope: UnsubscribeScope): string {
     case 'notification': return 'Stop this kind of notification email from Cue?';
     case 'registrant': return 'Stop all emails about this event?';
     case 'invitee': return 'Stop reminders for this session?';
+    case 'meeting': return 'Stop meeting follow-ups and action item reminders?';
   }
 }

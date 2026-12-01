@@ -8,15 +8,16 @@ import { NOTIFICATION_KINDS, type NotificationKind } from '../../models/Notifica
  *   just asked for, a direct invite from a person). No List-Unsubscribe.
  * optional: has a one-click unsubscribe (List-Unsubscribe + -Post) mapped to
  *   `unsubscribe`: the person's notification settings, the registrant's
- *   "stop emails about this event", or an invitee's reminders for a booking.
+ *   "stop emails about this event", an invitee's reminders for a booking, or
+ *   meeting follow-ups and reminders for that address (EmailSuppression kinds).
  * automated: Auto-Submitted: auto-generated (no out-of-office loops). A
  *   reply the support team wrote by hand is not automated.
  * replyTo: who a reply reaches when it is not the From address.
  */
 
-export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee';
+export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting';
 export type ReplyTarget = 'support' | 'sender';
-export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support';
+export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support' | 'meetings';
 
 export interface EmailKindInfo {
   group: EmailGroup;
@@ -59,6 +60,8 @@ const BASE = {
   webinar_certificate: { group: 'webinar', label: 'Attendance certificate (PDF attached)', required: false, unsubscribe: 'registrant', automated: true },
   support_team: { group: 'support', label: 'Support message (to the Cue team)', required: true, unsubscribe: 'none', automated: true, replyTo: 'sender' },
   support_reply: { group: 'support', label: 'Support replied (to the person)', required: true, unsubscribe: 'none', automated: false, replyTo: 'support' },
+  meeting_followup: { group: 'meetings', label: "Meeting follow-up the host wrote and sent", required: false, unsubscribe: 'meeting', automated: false, replyTo: 'sender' },
+  meeting_reminder: { group: 'meetings', label: 'Action item due today (reminder the host turned on)', required: false, unsubscribe: 'meeting', automated: true, replyTo: 'sender' },
   contact_form: { group: 'support', label: 'Contact form message (to the Cue team)', required: true, unsubscribe: 'none', automated: true, replyTo: 'sender' },
 } as const satisfies Record<string, EmailKindInfo>;
 
@@ -91,3 +94,6 @@ export function notificationOf(kind: EmailKind): NotificationKind | null {
   const k = kind.slice('notify_'.length);
   return (NOTIFICATION_KINDS as readonly string[]).includes(k) ? (k as NotificationKind) : null;
 }
+
+/** The kinds a meeting unsubscribe link stops for that address. */
+export const MEETING_EMAIL_KINDS: readonly EmailKind[] = ['meeting_followup', 'meeting_reminder'];

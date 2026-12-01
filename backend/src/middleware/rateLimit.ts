@@ -359,6 +359,16 @@ export const meetingSearchLimiter = rateLimit({
   message: { success: false, message: 'Too many searches. Try again in a few minutes.' },
 });
 
+/** Sending a meeting follow-up: one send mails everyone ticked, so a handful per quarter hour is plenty. */
+export const meetingFollowUpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `mtgfu:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'You sent a lot of follow-ups just now. Try again in a few minutes.' },
+});
+
 /**
  * Questions to the live meeting assistant (typed or spoken): each may run the
  * language model and a voice one the transcription service, per signed-in person.

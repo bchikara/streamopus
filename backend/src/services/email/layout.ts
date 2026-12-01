@@ -51,6 +51,8 @@ export interface EmailSpec {
   /** A time that no longer holds (cancelled booking), shown struck through. */
   struck?: string;
   paragraphs?: string[];
+  /** A message a person wrote to the reader (a meeting follow-up), kept with its line breaks, not set off as a quote. */
+  letter?: string;
   /** Words someone wrote (a note, a comment, a support message), kept with its line breaks. */
   quote?: string;
   /** Label/value rows (diagnostics in the support email). */
@@ -73,6 +75,7 @@ function bodyHtml(s: EmailSpec): string {
   if (s.emphasis) parts.push(`<p style="margin:10px 0 0;font-size:16px;color:${INK}"><b>${esc(s.emphasis)}</b></p>`);
   if (s.struck) parts.push(`<p style="margin:10px 0 0;font-size:16px;color:${MUTED};text-decoration:line-through">${esc(s.struck)}</p>`);
   for (const line of s.paragraphs ?? []) parts.push(p(line));
+  if (s.letter) parts.push(`<p style="margin:16px 0 0;font-size:15px;line-height:1.55;color:${INK};white-space:pre-wrap">${esc(s.letter)}</p>`);
   if (s.quote) parts.push(`<p style="margin:16px 0 0;padding:12px 14px;background:${PANEL};border-left:4px solid ${INK};border-radius:8px;font-size:15px;color:${INK};white-space:pre-wrap">${esc(s.quote)}</p>`);
   if (s.facts?.length) {
     const rows = s.facts.map(([k, v]) => `<tr><td style="padding:3px 12px 3px 0;font-size:13px;color:${MUTED};vertical-align:top">${esc(k)}</td><td style="padding:3px 0;font-size:13px;color:${INK}">${esc(v)}</td></tr>`).join('');
@@ -126,6 +129,7 @@ export function renderText(s: EmailSpec): string {
   if (s.emphasis) lines.push(s.emphasis);
   if (s.struck) lines.push(`Was: ${s.struck}`);
   for (const para of s.paragraphs ?? []) lines.push('', para);
+  if (s.letter) lines.push('', s.letter);
   if (s.quote) lines.push('', ...s.quote.split('\n').map((l) => `> ${l}`));
   if (s.facts?.length) lines.push('', ...s.facts.map(([k, v]) => `${k}: ${v}`));
   if (s.button) lines.push('', `${s.button.label}: ${safeHref(s.button.href)}`, ...(s.linkNote ? [s.linkNote] : []));

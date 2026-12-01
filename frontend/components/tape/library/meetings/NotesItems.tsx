@@ -6,6 +6,7 @@ import { Check, Plus, X } from 'lucide-react';
 import { clock } from '@/lib/meeting/files';
 import { dueLabel, momentHref, newItemId, replaceItem, type ActionItem, type NoteItem } from '@/lib/meeting/notes';
 import { FOCUS } from '../../ui';
+import { ReminderBell, type ReminderControl } from './ReminderBell';
 
 /**
  * The editable pieces of the notes (Granola/Notion pattern: the text IS the
@@ -111,7 +112,9 @@ function OwnerPick({ a, people, onPick }: { a: ActionItem; people: Person[]; onP
   );
 }
 
-function ActionMeta({ a, people, canEdit, onChange }: { a: ActionItem; people: Person[]; canEdit: boolean; onChange: (patch: Partial<ActionItem>) => void }) {
+function ActionMeta({ a, people, canEdit, onChange, remind }: {
+  a: ActionItem; people: Person[]; canEdit: boolean; onChange: (patch: Partial<ActionItem>) => void; remind?: ReminderControl;
+}) {
   if (!canEdit) {
     return (
       <p className="mt-0.5 flex flex-wrap gap-x-3 text-[13px] text-[#4A4E55]">
@@ -130,13 +133,16 @@ function ActionMeta({ a, people, canEdit, onChange }: { a: ActionItem; people: P
           className={`rounded-full border-[1.5px] border-[#E3E5E8] bg-white px-2 py-0.5 text-[13px] text-black hover:border-black ${FOCUS}`} />
       </label>
       {a.dueText && <span className="text-[12px] text-[#6B6F76]">said “{a.dueText}”</span>}
+      {remind && <ReminderBell a={a} control={remind} />}
     </div>
   );
 }
 
-export function ActionList({ meetingId, items, people, canEdit, onChange, onTick }: {
+export function ActionList({ meetingId, items, people, canEdit, onChange, onTick, remind }: {
   meetingId: string; items: ActionItem[]; people: Person[]; canEdit: boolean;
   onChange: (next: ActionItem[]) => void; onTick: (id: string, done: boolean) => void;
+  /** The host's due-date reminders (ReminderBell.tsx); absent for readers. */
+  remind?: ReminderControl;
 }) {
   const open = items.filter((a) => !a.done).length;
   return (
@@ -154,7 +160,7 @@ export function ActionList({ meetingId, items, people, canEdit, onChange, onTick
                 <MomentLink meetingId={meetingId} startMs={a.startMs} lineId={a.lineId} />
                 {canEdit && <RemoveButton label="Remove action item" onClick={() => onChange(items.filter((x) => x.id !== a.id))} />}
               </div>
-              <ActionMeta a={a} people={people} canEdit={canEdit} onChange={(patch) => onChange(replaceItem(items, a.id, patch))} />
+              <ActionMeta a={a} people={people} canEdit={canEdit} remind={remind} onChange={(patch) => onChange(replaceItem(items, a.id, patch))} />
             </div>
           </li>
         ))}

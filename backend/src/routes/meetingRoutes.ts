@@ -1,6 +1,9 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { meetingAssistantLimiter, meetingChunkLimiter, meetingSearchLimiter } from '../middleware/rateLimit';
+import { meetingAssistantLimiter, meetingChunkLimiter, meetingFollowUpLimiter, meetingSearchLimiter } from '../middleware/rateLimit';
+import {
+  getActionsExport, getFollowUp, postDraft, postSend, putFollowUp, putReminder,
+} from '../controllers/meetingFollowUpController';
 import { deleteAsk, getAssistant, postAsk, postVoice, putAssistant } from '../controllers/meetingAssistantController';
 import { deleteMeeting, getLiveMeeting, getMeeting, listMeetings, postChunk, postOptOut, postPause } from '../controllers/meetingController';
 import {
@@ -48,6 +51,14 @@ router.get('/:id/notes', protect, getNotes);
 router.put('/:id/notes', protect, putNotes);
 router.patch('/:id/notes/actions/:actionId', protect, patchAction);
 router.post('/:id/notes/write', protect, meetingSearchLimiter, postWrite);
+
+// Follow-ups: the host's email (sent only on Send), due-date reminders, and the action items as files (any reader).
+router.get('/:id/follow-up', protect, getFollowUp);
+router.put('/:id/follow-up', protect, putFollowUp);
+router.post('/:id/follow-up/draft', protect, meetingSearchLimiter, postDraft);
+router.post('/:id/follow-up/send', protect, meetingFollowUpLimiter, postSend);
+router.put('/:id/reminders/:actionId', protect, putReminder);
+router.get('/:id/actions/export', protect, getActionsExport);
 
 // Share by link (no email): the host turns it on or off; a signed-in teammate who opens it becomes a reader.
 router.get('/:id/share', protect, getShare);

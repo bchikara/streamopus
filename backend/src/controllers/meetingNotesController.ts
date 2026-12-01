@@ -8,6 +8,7 @@ import { writeNotes } from '../utils/meetingNotes';
 import { checkEditedNotes } from '../utils/meetingNotesText';
 import { logger } from '../utils/logger';
 import { readable } from './meetingController';
+import { syncReminders } from '../services/meetingReminders';
 
 /**
  * A meeting's notes (summary, decisions, action items) and its share link.
@@ -52,6 +53,7 @@ export const putNotes = async (req: Request, res: Response): Promise<void> => {
     const edited = checkEditedNotes(req.body, m.people);
     if (typeof edited === 'string') { res.status(400).json({ success: false, message: edited }); return; }
     const notes = await storeNotes(m, edited, 'edited');
+    await syncReminders(m._id);
     res.json({ success: true, notes, saved: true });
   } catch (error) { fail(res, 'Save the notes', error); }
 };
@@ -64,6 +66,7 @@ export const patchAction = async (req: Request, res: Response): Promise<void> =>
     if (!found) return;
     const notes = await setActionDone(found.m, String(req.params.actionId), done);
     if (!notes) { res.status(404).json({ success: false, message: 'That action item is gone' }); return; }
+    await syncReminders(found.m._id);
     res.json({ success: true, notes, saved: true });
   } catch (error) { fail(res, 'Save the tick', error); }
 };
@@ -80,6 +83,7 @@ export const postWrite = async (req: Request, res: Response): Promise<void> => {
       ? await writeNotesAi(llm, caller(req), { lines: m.lines, people: m.people, startedAt: m.startedAt })
       : writeNotes(m.lines, m.people, m.startedAt);
     const notes = await storeNotes(m, written, how);
+    await syncReminders(m._id);
     res.json({ success: true, notes, saved: true });
   } catch (error) {
     if (error instanceof LlmError) {

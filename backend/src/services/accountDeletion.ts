@@ -121,6 +121,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), deleteWebinarsOf(mine),
     // Meetings others shared with them by link: their access goes.
     Meeting.updateMany({ sharedWith: String(uid) }, { $pull: { sharedWith: String(uid) } }),
+    // Due-date reminders other hosts set for them: no reminder goes to a deleted account.
+    Meeting.updateMany({ 'reminders.ownerUserId': String(uid) }, { $pull: { reminders: { ownerUserId: String(uid) } } }),
     Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
