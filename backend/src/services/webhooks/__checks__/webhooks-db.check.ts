@@ -14,7 +14,10 @@
  *   needs: a local mongod (a throwaway database, dropped at the end) and
  *          redis-server installed (a throwaway one on a free port).
  */
+import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import mongoose from 'mongoose';
 import { check, finish, freePort, request, throwawayMongo, throwawayRedis, until } from '../../publicApi/__checks__/harness';
 
@@ -25,6 +28,8 @@ process.env.SOCIAL_QUEUE_PREFIX = `cue-hook-check-${process.pid}`;
 process.env.WEBHOOK_ALLOW_PRIVATE = '1';
 process.env.WEBHOOK_BACKOFF_SCALE = '0.0005';
 process.env.EMAIL_MODE = 'outbox';
+const outbox = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-hook-outbox-'));
+process.env.EMAIL_OUTBOX_DIR = outbox;
 
 type Id = mongoose.Types.ObjectId;
 interface Hit { path: string; headers: http.IncomingHttpHeaders; body: string }
@@ -143,6 +148,36 @@ async function testAndDisable(ctx: Ctx, ep: { id: string }): Promise<void> {
   check((await WebhookDelivery.countDocuments({})) === before, 'disable: a turned-off endpoint gets no new events');
   const on = await eps.updateEndpoint(await actor(ctx.owner), ep.id, { enabled: true, url: at('/ok') });
   check(on.enabled && !on.disabledReason && !on.failingSince, 'enable: turning it back on clears the failure clock');
+}
+
+/** The auto turn-off tells the workspace owners once (inbox + email, on by default), host only; off in their settings = inbox only. */
+async function disabledNotice(ctx: Ctx, ep: { id: string; secret: string }): Promise<void> {
+  const { readOutbox } = await import('../../emailOutbox');
+  const { Notification } = await import('../../../models/Notification');
+  const User = (await import('../../../models/User')).default;
+  const { noticeEndpointDisabled } = await import('../disabledNotice');
+  const { WebhookEndpoint } = await import('../../../models/Webhook');
+  const ownerMail = `owner.hook.${process.pid}@example.test`;
+  const mails = () => readOutbox(outbox, ownerMail).filter((m) => m.kind === 'notify_webhook_disabled');
+  check(await until(async () => mails().length === 1), 'notice: the owner is emailed when Cue turns an endpoint off');
+  const m = mails()[0];
+  check(Boolean(m?.subject.includes('turned off a webhook endpoint')) && Boolean(m?.text?.includes(`127.0.0.1:${rx}`)) && !JSON.stringify(m).includes('/down') && !JSON.stringify(m).includes(ep.secret), 'notice: names the host, never the path or the secret', m?.subject);
+  check(readOutbox(outbox).filter((x) => x.kind === 'notify_webhook_disabled' && x.to !== ownerMail).length === 0, 'notice: only the owners, not admins or editors');
+  check((await Notification.countDocuments({ userId: new mongoose.Types.ObjectId(ctx.owner), kind: 'webhook_disabled' })) === 1, 'notice: one inbox line for the owner');
+  // The endpoint was turned back on since (its failing clock cleared): replay the notice for the turn-off that happened.
+  const line = await Notification.findOne({ userId: new mongoose.Types.ObjectId(ctx.owner), kind: 'webhook_disabled' }).lean<{ dedupeKey: string }>();
+  const since = Number(line?.dedupeKey.split(':').pop());
+  const found = await WebhookEndpoint.findById(ep.id).lean<{ _id: unknown; workspaceId: unknown; url: string }>();
+  const row = found ? { ...found, failingSince: new Date(since) } : null;
+  check(since > 0, 'notice: keyed by the endpoint and when it started failing', line?.dedupeKey);
+  if (row) await noticeEndpointDisabled(row);
+  await new Promise((r) => setTimeout(r, 200));
+  check(mails().length === 1, 'notice: the same turn-off never emails twice');
+  await User.updateOne({ _id: ctx.owner }, { $set: { 'notificationPrefs.emailOff': ['webhook_disabled'] } });
+  if (row) await noticeEndpointDisabled({ ...row, failingSince: new Date(Date.now() - 86_400_000) });
+  await new Promise((r) => setTimeout(r, 200));
+  check(mails().length === 1 && (await Notification.countDocuments({ userId: new mongoose.Types.ObjectId(ctx.owner), kind: 'webhook_disabled' })) === 2, 'notice: turned off in notification settings = inbox line only, no email');
+  await User.updateOne({ _id: ctx.owner }, { $unset: { 'notificationPrefs.emailOff': 1 } });
 }
 
 async function ssrf(ctx: Ctx, ep: { id: string }): Promise<void> {
@@ -331,6 +366,7 @@ async function main(): Promise<void> {
     await signing(ctx, ep);
     await retries(ctx, ep);
     await testAndDisable(ctx, ep);
+    await disabledNotice(ctx, ep);
     await ssrf(ctx, ep);
     await rolling(ctx, ep);
     await resend(ctx, ep);
@@ -348,6 +384,7 @@ async function main(): Promise<void> {
     await mongoose.connection.dropDatabase().catch(() => undefined);
     await mongoose.disconnect();
     redis.kill();
+    fs.rmSync(outbox, { recursive: true, force: true });
   }
   finish();
 }

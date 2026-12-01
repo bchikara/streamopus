@@ -75,6 +75,7 @@ const NOTIFY_LABEL: Record<NotificationKind, string> = {
   comment_new: 'New review comment on your work', approval_request: 'Asked to approve', approval_decision: 'Decision on your approval request',
   upload_unfinished: "Someone's take upload did not finish",
   engage_flagged: 'A comment on your post was flagged',
+  webhook_disabled: 'A webhook endpoint was turned off after failing (to workspace owners)',
 };
 
 export const notifyKind = (k: NotificationKind): NotifyEmailKind => `notify_${k}`;

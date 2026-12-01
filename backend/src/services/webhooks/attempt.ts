@@ -5,6 +5,7 @@ import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 import { recordActivity } from '../activity';
 import { endpointLogName } from '../../utils/activityRules';
+import { noticeEndpointDisabled } from './disabledNotice';
 import { DeliveryRefused, postSigned, strictPolicy, type DeliverPolicy } from './deliver';
 
 /**
@@ -45,7 +46,7 @@ async function noteEndpoint(endpointId: unknown, ok: boolean, status: number | n
   if (ep?.enabled && shouldDisable(ep.failingSince, now)) await turnOff(endpointId);
 }
 
-/** Turns a failing endpoint off; only the call that actually switched it logs it (attempts run in parallel). */
+/** Turns a failing endpoint off; only the call that actually switched it logs it and tells the owners (attempts run in parallel). */
 async function turnOff(endpointId: unknown): Promise<void> {
   const off = await WebhookEndpoint.findOneAndUpdate(
     { _id: endpointId, enabled: true },
@@ -57,7 +58,7 @@ async function turnOff(endpointId: unknown): Promise<void> {
   void recordActivity({
     actorId: null, actorName: 'Cue', action: 'webhook.disabled', target: { kind: 'webhook', id: off._id, name: endpointLogName(off.url) },
     where: { workspaceId: off.workspaceId }, detail: 'after 3 days of failed deliveries',
-  });
+  });  void noticeEndpointDisabled(off);
 }
 
 /**
