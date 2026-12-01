@@ -37,6 +37,7 @@ import MeetingMemory from '../models/MeetingMemory';
 import Registrant from '../models/Registrant';
 import Certificate from '../models/Certificate';
 import AudienceMessage from '../models/AudienceMessage';
+import { StreamChatMessage } from '../models/StreamChatMessage';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { QuoteCard } from '../models/QuoteCard';
 import { Asset, AssetFolder } from '../models/Asset';
@@ -188,6 +189,8 @@ const CORE: ExportSection[] = [
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
   // Chat lines from the view-only audience of webinars they host (hidden ones included, marked).
   { name: 'audienceChat', rows: (c) => cursor(AudienceMessage.find({ userId: c.uid }).sort({ createdAt: 1 })) },
+  // Viewer chat from YouTube, Twitch, Facebook and the watch page saved with the takes of sessions they host.
+  { name: 'streamChat', rows: (c) => cursor(StreamChatMessage.find({ userId: c.uid }).sort({ sessionId: 1, takeId: 1, takeMs: 1 })) },
   { name: 'aiWritingUsage', rows: (c) => cursor(LlmUsage.find({ userId: c.uid }).sort({ createdAt: -1 })) },
 ];
 

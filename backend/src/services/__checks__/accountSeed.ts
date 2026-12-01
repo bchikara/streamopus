@@ -9,7 +9,8 @@
 import mongoose from 'mongoose';
 import { S3Client } from '@aws-sdk/client-s3';
 
-export const E2E_DB = 'mongodb://localhost:27017/opus-e2e';
+/** CHECK_MONGO_URI points the checks at a throwaway mongod (as meeting-live-unique-db does). */
+export const E2E_DB = process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017/opus-e2e';
 
 export interface R2Stub { deleted: Set<string>; sent: number }
 

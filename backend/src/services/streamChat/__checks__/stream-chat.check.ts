@@ -14,7 +14,7 @@ import { YoutubeChatAdapter, MIN_POLL_MS, YT_CHAT_UNITS } from '../youtubeAdapte
 import { TwitchChatAdapter, readIrcLine, type IrcSocket } from '../twitchAdapter';
 import { parseStreamChatAction } from '../actions';
 import { actOnStreamChat, closeStreamChat, hubOf, pushStreamChat, setStreamChatDepsForChecks, unwatchStreamChat, watchStreamChat, IDLE_MS } from '../registry';
-import { notConnected, type AdapterStatus, type ChatAdapter, type IncomingChat, type StreamChatMessage } from '../types';
+import { NO_MOD, notConnected, type AdapterStatus, type ChatAdapter, type IncomingChat, type StreamChatMessage } from '../types';
 import { memoryQuotaStore, pacificDay } from '../../social/quota';
 import { memoryStore, setStudioStoreForChecks } from '../../studioStore';
 import { stubHttp, check, done } from '../../social/__checks__/stub';
@@ -182,7 +182,7 @@ async function registry(): Promise<void> {
   setStudioStoreForChecks(memoryStore());
   const t = fakeTimers();
   const replies: string[] = [];
-  const tw: ChatAdapter = { ...notConnected('twitch', 'x'), current: () => ({ platform: 'twitch', state: 'connected', reason: '', canReply: true, replyReason: '' }), send: async (text) => { replies.push(text); return { ok: true }; } };
+  const tw: ChatAdapter = { ...notConnected('twitch', 'x'), current: () => ({ platform: 'twitch', state: 'connected', reason: '', canReply: true, replyReason: '', mod: NO_MOD('x') }), send: async (text) => { replies.push(text); return { ok: true }; } };
   setStreamChatDepsForChecks({ build: async () => [tw, notConnected('youtube', 'Platform chat is not turned on for this server yet.')], timers: t });
   const emitted: Array<{ event: string; payload: unknown }> = [];
   const emit = (_room: string, event: string, payload: unknown) => { emitted.push({ event, payload }); };
@@ -222,6 +222,8 @@ async function registry(): Promise<void> {
     unwatchStreamChat(S, 'sock1');
     assert.ok(hubOf(S));
     t.run(IDLE_MS);
+    // The leader first asks whether the crew still watches on another instance (the mark ran out long ago).
+    await flushAsync(); await flushAsync();
     assert.equal(hubOf(S), null);
     assert.equal(pushStreamChat(S, [{ platform: 'cue', author: 'x', text: 'y' }]), 0, 'nobody watching: dropped');
     closeStreamChat(S);

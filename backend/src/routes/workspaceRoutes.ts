@@ -7,6 +7,7 @@ import {
   patchSettings, putMeetingPolicy, postAccept, renameTo, switchTo, transfer,
 } from '../controllers/workspaceController';
 import { getWorkspaceActivity } from '../controllers/activityController';
+import { getChatWords, putChatWords } from '../controllers/takeChatController';
 
 const router = Router();
 
@@ -24,6 +25,9 @@ router.get('/:id/activity', protect, getWorkspaceActivity);
 // Meeting rules (tracker mtg-admin-privacy): members read, owners and admins change; every change audited.
 router.get('/:id/meeting-policy', protect, getMeetingPolicy);
 router.put('/:id/meeting-policy', protect, fullAccountOnly, putMeetingPolicy);
+// Stream chat blocked words: members read, owners and admins change.
+router.get('/:id/chat-words', protect, getChatWords);
+router.put('/:id/chat-words', protect, fullAccountOnly, putChatWords);
 router.post('/:id/invites', protect, fullAccountOnly, workspaceInviteLimiter, createInvite);
 router.delete('/:id/invites/:inviteId', protect, deleteInvite);
 router.patch('/:id/members/:userId', protect, patchMember);

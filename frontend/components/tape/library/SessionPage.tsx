@@ -31,13 +31,14 @@ import { StreamReports } from './StreamReport';
 import { ViewerRecap } from './ViewerRecap';
 import { SessionMake, type MakeTarget } from './SessionMake';
 import { TakeEnhance } from './TakeEnhance';
+import { TakeStreamChat } from './TakeStreamChat';
 import { LoadFailed } from '../states/LoadFailed';
 import { SessionSkeleton } from '../states/Skeleton';
 
 /**
  * One session, opened. Modes on the same object rather than separate pages
  * (Lightroom's Library/Develop, Resolve's pages): Overview, Transcript, Files,
- * Moments, Review, History (the show's activity). The chosen take carries across modes.
+ * Moments, Review, Chat (viewer chat saved with the take, TakeStreamChat.tsx), History (the show's activity). The chosen take carries across modes.
  * Overview's side column also holds Sound (Enhance audio, TakeEnhance.tsx). `?tab=` opens a mode (old
  * show-page links land here through lib/nav/oldRoutes.ts). Translation and
  * AI voice sit in the Transcript mode; Add recordings brings files into this
@@ -46,7 +47,7 @@ import { SessionSkeleton } from '../states/Skeleton';
  * not shown. Research: docs/APP_STRUCTURE_RESEARCH.md.
  */
 
-type Mode = SessionTab | 'review' | 'history' | 'results';
+type Mode = SessionTab | 'review' | 'history' | 'results' | 'chat';
 
 function TakePicker({ item, takeId, onTake }: { item: SessionDetail; takeId: string; onTake: (id: string) => void }) {
   if (item.takes.length < 2) return null;
@@ -142,6 +143,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
     { id: 'overview', label: 'Overview' },
     { id: 'transcript', label: 'Transcript' },
     { id: 'files', label: 'Files' },
+    // Viewer chat from the stream, saved with the take it arrived in.
+    { id: 'chat', label: 'Chat' },
     { id: 'moments', label: waiting ? `Moments (${waiting})` : 'Moments' },
     { id: 'review', label: 'Review' },
     // How what was published from this take did (Grow stage; docs/APP_STRUCTURE_RESEARCH.md: a recap per session).
@@ -193,6 +196,12 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
                   <TakeReview key={take.id} take={take} focus={askedComment} />
+                </>
+              )}
+              {mode === 'chat' && take && (
+                <>
+                  <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
+                  <TakeStreamChat key={take.id} takeId={take.id} canDelete />
                 </>
               )}
               {mode === 'results' && take && (

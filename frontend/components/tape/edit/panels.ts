@@ -29,6 +29,8 @@ import { TEMPLATES_PANEL } from './templates/useTemplates';
 import { TemplatesPanel } from './templates/TemplatesPanel';
 import { MessageSquare } from 'lucide-react';
 import { COMMENTS_PANEL, CommentsPanel } from './comments/CommentsPanel';
+import { MessagesSquare } from 'lucide-react';
+import { CHAT_PANEL, ChatPanel } from './comments/ChatPanel';
 
 /**
  * The right-hand panels. To add one (Transcript, Captions, Music,
@@ -49,4 +51,6 @@ export const SIDE_PANELS: SidePanel[] = [
   { id: MARKS_PANEL, label: 'Chapters', Icon: ListOrdered, Panel: ChaptersPanel },
   { id: TEMPLATES_PANEL, label: 'Templates', Icon: LayoutTemplate, Panel: TemplatesPanel },
   { id: COMMENTS_PANEL, label: 'Comments', Icon: MessageSquare, Panel: CommentsPanel },
+  // Viewer chat saved with the take (services/streamChat/persist.ts), placed on the edit.
+  { id: CHAT_PANEL, label: 'Chat', Icon: MessagesSquare, Panel: ChatPanel },
 ];

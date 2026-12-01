@@ -1,5 +1,6 @@
 import { logger } from '../../utils/logger';
-import type { AdapterContext, AdapterStatus, ChatAdapter, IncomingChat } from './types';
+import { twitchBits, twitchNotice } from './highlights';
+import { NO_MOD, type AdapterContext, type AdapterStatus, type ChatAdapter, type IncomingChat, type ModAbility, type ModAction, type ModResult, type StreamChatMessage } from './types';
 
 /**
  * Twitch chat over IRC on WebSocket (wss://irc-ws.chat.twitch.tv). Reading
@@ -7,7 +8,10 @@ import type { AdapterContext, AdapterStatus, ChatAdapter, IncomingChat } from '.
  * Sending needs a user token with chat:edit; without one, replies stay off
  * with that reason. Tags (display name, badges, message id) come with
  * CAP REQ twitch.tv/tags. PING is answered with PONG; a dropped socket
- * reconnects with a growing wait.
+ * reconnects with a growing wait. Bits (the `bits` tag) and subs or gifts
+ * (USERNOTICE) become highlights (highlights.ts). Moderation goes over Helix
+ * with the broadcaster's connected Twitch account (twitchModeration.ts),
+ * never over IRC.
  */
 
 export const TWITCH_IRC = 'wss://irc-ws.chat.twitch.tv:443';
@@ -29,6 +33,14 @@ export interface TwitchChatDeps {
   token?: string;
   open?: (url: string) => IrcSocket;
   wait?: (ms: number, run: () => void) => () => void;
+  /** Delete, timeout and ban through Helix, or why not (twitchModeration.ts). */
+  mod?: TwitchModerator;
+}
+
+/** Moderation of one channel's chat, built from the connected account. */
+export interface TwitchModerator {
+  ability: ModAbility;
+  run(m: StreamChatMessage, action: ModAction, seconds?: number): Promise<ModResult>;
 }
 
 const REPLY_OFF = 'Replying on Twitch needs your Twitch account connected with chat permission.';
@@ -53,10 +65,25 @@ function readTags(raw: string): Record<string, string> {
 
 const BADGE_NAMES: Record<string, string> = { broadcaster: 'Owner', moderator: 'Mod', subscriber: 'Sub', vip: 'VIP' };
 
+/** A USERNOTICE (sub, resub, gift) with its highlight; the viewer's words when they wrote some, else the event. */
+function readNotice(line: string): IncomingChat | null {
+  const m = /^@(\S+) :\S+ USERNOTICE #\S+(?: :(.*))?$/.exec(line);
+  if (!m) return null;
+  const tags = readTags(m[1]);
+  const name = tags['display-name'] || tags.login || 'Viewer';
+  const highlight = twitchNotice(tags, name, m[2] ?? '');
+  if (!highlight) return null;
+  const at = Number(tags['tmi-sent-ts']);
+  return {
+    platform: 'twitch', externalId: tags.id || undefined, author: name, text: m[2] || highlight.label, at: Number.isFinite(at) && at > 0 ? at : undefined,
+    badges: [], highlight, ...(tags['user-id'] ? { authorId: tags['user-id'] } : {}),
+  };
+}
+
 /** One IRC line as a chat message; null for anything else (joins, notices, pings). */
 export function readIrcLine(line: string): IncomingChat | null {
   const m = /^(?:@(\S+) )?:([^!\s]+)!\S+ PRIVMSG #\S+ :(.*)$/.exec(line);
-  if (!m) return null;
+  if (!m) return readNotice(line);
   const tags = m[1] ? readTags(m[1]) : {};
   let text = m[3];
   // /me actions arrive wrapped in CTCP ACTION.
@@ -64,7 +91,12 @@ export function readIrcLine(line: string): IncomingChat | null {
   if (action) text = action[1];
   const badges = (tags.badges ?? '').split(',').map((b) => BADGE_NAMES[b.split('/')[0]]).filter((b): b is string => Boolean(b));
   const at = Number(tags['tmi-sent-ts']);
-  return { platform: 'twitch', externalId: tags.id || undefined, author: tags['display-name'] || m[2], text, at: Number.isFinite(at) && at > 0 ? at : undefined, badges };
+  const author = tags['display-name'] || m[2];
+  const highlight = twitchBits(tags, author, text);
+  return {
+    platform: 'twitch', externalId: tags.id || undefined, author, text, at: Number.isFinite(at) && at > 0 ? at : undefined, badges,
+    ...(tags['user-id'] ? { authorId: tags['user-id'] } : {}), ...(highlight ? { highlight } : {}),
+  };
 }
 
 /** A Twitch channel login: letters, digits, underscore, 3 to 25 characters (a few old ones are 3). */
@@ -89,7 +121,14 @@ export class TwitchChatAdapter implements ChatAdapter {
 
   private make(state: AdapterStatus['state'], reason: string): AdapterStatus {
     const canReply = state === 'connected' && this.writable();
-    return { platform: 'twitch', state, reason, canReply, replyReason: canReply ? '' : this.writable() ? reason || 'Not connected.' : REPLY_OFF };
+    return { platform: 'twitch', state, reason, canReply, replyReason: canReply ? '' : this.writable() ? reason || 'Not connected.' : REPLY_OFF, mod: this.modAbility(state, reason) };
+  }
+
+  private modAbility(state: AdapterStatus['state'], reason: string): ModAbility {
+    const mod = this.deps.mod;
+    if (!mod) return NO_MOD('Moderating Twitch chat needs your Twitch account connected.');
+    if (state !== 'connected' && (mod.ability.delete || mod.ability.ban)) return NO_MOD(reason || 'Not connected.');
+    return mod.ability;
   }
 
   private set(state: AdapterStatus['state'], reason: string): void {
@@ -158,5 +197,11 @@ export class TwitchChatAdapter implements ChatAdapter {
     if (!this.status.canReply || !this.sock) return { ok: false, message: this.status.replyReason || 'Not connected.' };
     this.sock.send(`PRIVMSG #${this.channel} :${text.replace(/[\r\n]+/g, ' ')}`);
     return { ok: true };
+  }
+
+  async moderate(m: StreamChatMessage, action: ModAction, seconds?: number): Promise<ModResult> {
+    const can = this.status.mod;
+    if (!can[action] || !this.deps.mod) return { ok: false, message: can.reason || 'Not available on Twitch.' };
+    return this.deps.mod.run(m, action, seconds);
   }
 }

@@ -20,7 +20,7 @@ type Id = mongoose.Types.ObjectId;
 const MUST_HOLD = [
   'podcasts', 'podcastEpisodes', 'quoteCards', 'assetLibrary', 'assetFolders', 'backgrounds', 'looks', 'workspaceMemberships',
   'pollsAndQa', 'whiteboards', 'supportThreads', 'markers', 'participants', 'sessionScripts', 'streamReports', 'viewerStats', 'usage', 'streamRuns',
-  'slideNotes', 'captionStyles', 'clipPresets', 'editTemplates', 'mediaBins', 'setups', 'sessions', 'chatMessages',
+  'slideNotes', 'captionStyles', 'clipPresets', 'editTemplates', 'mediaBins', 'setups', 'sessions', 'chatMessages', 'streamChat',
 ];
 
 async function seedAll(seed: Seeder, u: Id): Promise<void> {
@@ -57,6 +57,7 @@ async function seedAll(seed: Seeder, u: Id): Promise<void> {
   await seed.put((await import('../../models/MediaFolder')).MediaFolder, { userId: u, projectId: show, name: 'Bin' });
   await seed.put((await import('../../models/Setup')).default, { userId: u, name: 'Kit', destinations: [{ platform: 'youtube', keyCipher: 'SECRET-CIPHER', keyLast4: 'abcd' }] });
   await seed.put((await import('../../models/ChatMessage')).default, { sessionId: s, userId: u, message: 'hi' });
+  await seed.put((await import('../../models/StreamChatMessage')).StreamChatMessage, { sessionId: s, userId: u, takeId: 't', takeMs: 1, mid: `m-${String(id())}`, platform: 'youtube', author: 'Viewer', text: 'hi', at: new Date() });
 }
 
 async function run(userId: string): Promise<{ text: string; chunks: number; found: boolean }> {

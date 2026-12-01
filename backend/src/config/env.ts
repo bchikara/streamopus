@@ -188,6 +188,10 @@ interface Env {
   X_CLIENT_SECRET: string;
   /** Stream chat (services/streamChat/): read chat from YouTube and Twitch while live. Off: every platform shows "not connected", nothing calls out. */
   STREAM_CHAT_CONNECT: boolean;
+  /** Stream chat: also read Facebook Page live comments (polling the Graph API). Off until Meta App Review grants the Page comment permissions. */
+  STREAM_CHAT_FACEBOOK: boolean;
+  /** Stream chat saved with a take is deleted this many days after it was written, even while the take is kept (0 = kept with the take). */
+  STREAM_CHAT_KEEP_DAYS: number;
   /** Meeting agent actions (services/connectors/): Linear's OAuth app. Empty keeps Linear "not set up". */
   LINEAR_CLIENT_ID: string;
   LINEAR_CLIENT_SECRET: string;
@@ -429,6 +433,8 @@ export const env: Env = {
   X_CLIENT_ID: optional('X_CLIENT_ID', ''),
   X_CLIENT_SECRET: optional('X_CLIENT_SECRET', ''),
   STREAM_CHAT_CONNECT: bool('STREAM_CHAT_CONNECT', false),
+  STREAM_CHAT_FACEBOOK: bool('STREAM_CHAT_FACEBOOK', false),
+  STREAM_CHAT_KEEP_DAYS: num('STREAM_CHAT_KEEP_DAYS', 365),
   LINEAR_CLIENT_ID: optional('LINEAR_CLIENT_ID', ''),
   LINEAR_CLIENT_SECRET: optional('LINEAR_CLIENT_SECRET', ''),
   SLACK_CLIENT_ID: optional('SLACK_CLIENT_ID', ''),

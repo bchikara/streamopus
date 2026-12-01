@@ -63,6 +63,13 @@ import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type
  * include_granted_scopes, so a new token holds only what that connect asked
  * for; startConnect (accounts.ts) therefore re-asks for the purposes the
  * person's Twitch account already has, so adding alerts never drops live.
+ *
+ * Moderating the live chat ('moderate', services/streamChat/): YouTube
+ * youtube.force-ssl (liveChatMessages.delete, liveChatBans.insert; the same
+ * scope going live asks for, so an account connected for live already has
+ * it), Twitch moderator:manage:banned_users and moderator:manage:chat_messages
+ * (Helix Ban User and Delete Chat Messages). Asked for only when the host
+ * presses "Allow moderation" in the studio's Stream chat.
  */
 
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -80,16 +87,18 @@ export const YT_FORCE_SSL = `${YT}youtube.force-ssl`;
 export const YT_ANALYTICS = `${YT}yt-analytics.readonly`;
 /** Twitch alerts (EventSub): follows (v2, the broadcaster as their own moderator), subscriptions and gifts, cheers; raids need none. */
 export const TWITCH_ALERT_SCOPES = ['moderator:read:followers', 'channel:read:subscriptions', 'bits:read'];
+/** Twitch chat moderation (Helix Ban User, Delete Chat Messages). */
+export const TWITCH_MOD_SCOPES = ['moderator:manage:banned_users', 'moderator:manage:chat_messages'];
 
 /** The scopes each purpose needs, per platform. A platform without a purpose cannot be connected for it. */
 export const PURPOSE_SCOPES: Record<SocialPlatform, Partial<Record<ConnectPurpose, string[]>>> = {
-  youtube: { publish: [`${YT}youtube.upload`, `${YT}youtube.readonly`], live: [YT_FORCE_SSL], engage: [YT_FORCE_SSL], analytics: [YT_ANALYTICS] },
+  youtube: { publish: [`${YT}youtube.upload`, `${YT}youtube.readonly`], live: [YT_FORCE_SSL], engage: [YT_FORCE_SSL], analytics: [YT_ANALYTICS], moderate: [YT_FORCE_SSL] },
   tiktok: { publish: ['user.info.basic', 'video.upload', 'video.publish'], analytics: ['video.list'] },
   instagram: { publish: META_SCOPES.instagram, engage: META_ENGAGE_SCOPES.instagram, analytics: META_ANALYTICS_SCOPES.instagram },
   facebook: { publish: META_SCOPES.facebook, engage: META_ENGAGE_SCOPES.facebook, analytics: META_ANALYTICS_SCOPES.facebook },
   linkedin: { publish: LINKEDIN_SCOPES, analytics: LINKEDIN_ANALYTICS_SCOPES },
   x: { publish: X_SCOPES, analytics: ['tweet.read'] },
-  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'], alerts: TWITCH_ALERT_SCOPES },
+  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'], alerts: TWITCH_ALERT_SCOPES, moderate: TWITCH_MOD_SCOPES },
 };
 
 export const supports = (platform: SocialPlatform, purpose: ConnectPurpose): boolean => Boolean(PURPOSE_SCOPES[platform][purpose]);
@@ -121,7 +130,7 @@ export function grants(platform: SocialPlatform, scopes: readonly string[], purp
   // LinkedIn and X: their own rules for what may be left unticked (oauthLx.ts).
   if (isLx(platform)) return lxMissingScope(platform, [...scopes]) === null;
   const has = new Set(scopes);
-  if (platform === 'youtube' && (purpose === 'live' || purpose === 'engage') && has.has(`${YT}youtube`)) return true;
+  if (platform === 'youtube' && (purpose === 'live' || purpose === 'engage' || purpose === 'moderate') && has.has(`${YT}youtube`)) return true;
   return need.filter((x) => !x.endsWith('youtube.readonly')).every((x) => has.has(x));
 }
 

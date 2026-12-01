@@ -5,9 +5,11 @@ import type { Socket } from 'socket.io-client';
 import { ArrowDown, Loader2, Radio } from 'lucide-react';
 import { BTN_SECONDARY, FOCUS, SEGMENT } from '@/components/tape/ui';
 import { PLATFORM_LABEL, filterBy, statusLine, type ChatPlatform, type PlatformStatus, type StreamChatMessage } from '@/lib/studio/streamChat';
+import { startConnect } from '@/lib/social/socialApi';
 import { useStreamChat } from './useStreamChat';
 import { AudienceRow } from './AudienceRow';
 import { AudienceComposer } from './AudienceComposer';
+import { HighlightLane } from './HighlightLane';
 
 /**
  * The Stream chat tab of the studio chat: every destination's chat in one feed
@@ -20,7 +22,15 @@ import { AudienceComposer } from './AudienceComposer';
  *   "New messages" button takes you back down (it never yanks you away).
  * - Connection problems are one calm line per platform (Meet/Discord: the
  *   problem sits on the thing that has it, nothing blocks the panel).
+ * - YouTube Studio's Super Chat ticker: paid and member events in a lane above
+ *   the feed (HighlightLane.tsx); Twitch mod view / YouTube Studio: moderation
+ *   on the message (ModMenu.tsx).
  */
+
+/** Allow moderation: the platform's consent in a new tab (the show keeps running); Facebook's comment permission is its 'engage'. */
+function allowModeration(platform: 'youtube' | 'twitch' | 'facebook'): Promise<{ ok: boolean; message?: string }> {
+  return startConnect(platform, platform === 'facebook' ? ['publish', 'engage'] : 'moderate', true);
+}
 
 const NEAR_BOTTOM_PX = 120;
 
@@ -110,6 +120,10 @@ export function AudiencePane({ socket, sessionId }: { socket: Socket | null; ses
   }
   const problem = statusLine(state.statuses);
   const air = state.air;
+  const toggleAir = (m: StreamChatMessage) => void run(m.id, air?.id === m.id ? { type: 'air-off' } : { type: 'air', id: m.id });
+  const onAllow = (p: 'youtube' | 'twitch' | 'facebook') => {
+    void allowModeration(p).then((r) => setNotice(r.ok ? `Finish allowing moderation in the new tab, then try again here.` : r.message ?? 'Could not start connecting.'));
+  };
   return (
     <>
       <div className="flex-shrink-0 space-y-2 border-b border-[#E3E5E8] px-3 py-2.5">
@@ -120,13 +134,15 @@ export function AudiencePane({ socket, sessionId }: { socket: Socket | null; ses
           {air && <button type="button" className={`${BTN_SECONDARY} !px-3 !py-1 text-[13px]`} disabled={busy !== null} onClick={() => void run('air-off', { type: 'air-off' })}>Take off stream</button>}
         </div>
       </div>
+      <HighlightLane lane={state.highlights} mask={state.mask} air={air} busy={busy !== null} onShow={toggleAir} />
       <div className="relative min-h-0 flex-1">
         <div ref={box} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-2 pt-2">
           <ul className="flex min-h-full flex-col gap-1 pb-3" aria-label="Stream chat messages" aria-live="off">
             {shown.length === 0 && <Empty statuses={state.statuses} />}
             {shown.map((m) => (
               <AudienceRow key={m.id} m={m} mask={state.mask} onAir={air?.id === m.id} busy={busy === m.id}
-                onShow={() => void run(m.id, air?.id === m.id ? { type: 'air-off' } : { type: 'air', id: m.id })}
+                onShow={() => toggleAir(m)} statuses={state.statuses} onAllow={onAllow}
+                onMod={(action) => { if (replyTo?.id === m.id) setReplyTo(null); void run(m.id, { type: action, id: m.id }); }}
                 onHide={(hidden) => { if (hidden && replyTo?.id === m.id) setReplyTo(null); void run(m.id, { type: hidden ? 'hide' : 'unhide', id: m.id }); }}
                 onReply={() => setReplyTo(m)} />
             ))}

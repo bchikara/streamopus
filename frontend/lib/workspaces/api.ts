@@ -78,6 +78,16 @@ export async function saveMeetingPolicy(id: string, patch: Partial<MeetingPolicy
 export const transferOwnership = (id: string, userId: string) => send<unknown>('post', `${at(id)}/transfer`, { userId });
 export const acceptInvite = (token: string) => send<{ workspace: { workspaceId: string; name: string } }>('post', `/api/workspaces/invites/${encodeURIComponent(token)}/accept`);
 
+/** Stream chat blocked words (backend services/streamChat/blockedWords.ts): members read, owners and admins change. */
+export interface ChatWords { useDefaults: boolean; words: string[]; defaults: string[]; canChange: boolean }
+export const loadChatWords = (id: string): Promise<ChatWords> =>
+  getData(`${at(id)}/chat-words`, (b) => (Array.isArray(b.words) && Array.isArray(b.defaults) ? (b as unknown as ChatWords) : undefined));
+export async function saveChatWords(id: string, patch: { useDefaults?: boolean; words?: string[] }): Promise<Sent<ChatWords>> {
+  const r = await api.put<unknown>(`${at(id)}/chat-words`, patch);
+  if (r.success === false) return { ok: false, status: r.status ?? 0, message: r.message || 'That did not save. Try again.' };
+  return { ok: true, body: r as unknown as ChatWords };
+}
+
 /** After a switch every list on the page belongs to another workspace: start the page over. */
 export function reloadInto(path?: string): void {
   if (typeof window === 'undefined') return;

@@ -14,6 +14,7 @@ import { correctTranscriptWords, updateTranscriptSpeakers } from '../controllers
 import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
 import { getEnhanceAudio, getEnhancedFile, startEnhanceAudio } from '../controllers/audioEnhanceController';
+import { deleteTakeChatRoute, exportTakeChat, getTakeChat } from '../controllers/takeChatController';
 
 const router = Router();
 
@@ -40,6 +41,13 @@ router.patch('/:id/transcript/words', protect, editorLimiter, correctTranscriptW
 
 // PATCH /api/recordings/:id/transcript/speakers — name a speaker or merge two (words keep their labels)
 router.patch('/:id/transcript/speakers', protect, editorLimiter, updateTranscriptSpeakers);
+
+// GET /api/recordings/:id/stream-chat — viewer chat saved with the take, in take order (Library, editor)
+router.get('/:id/stream-chat', protect, getTakeChat);
+// GET /api/recordings/:id/stream-chat/export?format=csv|json — the same as a download
+router.get('/:id/stream-chat/export', protect, exportTakeChat);
+// DELETE /api/recordings/:id/stream-chat — delete the take's saved chat (editors)
+router.delete('/:id/stream-chat', protect, editorLimiter, deleteTakeChatRoute);
 
 // GET /api/recordings/:id/markers — moments marked during the take
 router.get('/:id/markers', protect, getRecordingMarkers);

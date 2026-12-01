@@ -14,6 +14,7 @@ import CaptionStyle from '../models/CaptionStyle';
 import { ClipPreset } from '../models/ClipPreset';
 import Background from '../models/Background';
 import ChatMessage from '../models/ChatMessage';
+import { StreamChatMessage } from '../models/StreamChatMessage';
 import Participant from '../models/Participant';
 import UserSessionScript from '../models/UserSessionScript';
 import { Clip } from '../models/Clip';
@@ -127,7 +128,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
   await purgeSessionData(sessionIds);
   await Promise.all([
     // Rows they made in other people's sessions.
-    ChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
+    ChatMessage.deleteMany(mine), StreamChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
     Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
     // The meeting agent: actions they approved and their audit log (connections are revoked before this).
     AgentAction.deleteMany(mine), AgentActionLog.deleteMany(mine),
