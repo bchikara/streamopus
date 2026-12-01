@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
-import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, signIn } from './support/helpers';
+import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, redisCli, resetSession, signIn } from './support/helpers';
 import { openMorePanel } from './support/studioPanels';
 
 /**
@@ -16,7 +16,7 @@ import { openMorePanel } from './support/studioPanels';
 
 /** The live board lives in Redis (services/whiteboardStore.ts): start each test from an empty one. */
 function resetBoard(): void {
-  try { execFileSync('redis-cli', ['DEL', `studio:board:${E2E.sessionId}`]); } catch { /* no redis-cli here: the test clears the page itself */ }
+  try { redisCli('DEL', `studio:board:${E2E.sessionId}`); } catch { /* no redis-cli here: the test clears the page itself */ }
   mongo(`db.whiteboards.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
 }
 
