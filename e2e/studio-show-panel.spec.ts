@@ -97,7 +97,8 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     await ppanel.getByRole('button', { name: 'Start' }).tap();
     await expect(egress.locator('[data-layer="show-countdown"]')).toContainText(/0[12]:\d\d/, { timeout: 10_000 });
     expect(showOf('countdown.phase')).toBe('"running"');
-    await ppanel.getByRole('button', { name: 'Pause' }).tap();
+    // The Countdown card's own Pause (the Alerts card has one too).
+    await ppanel.getByRole('region', { name: 'Countdown' }).getByRole('button', { name: 'Pause' }).tap();
     await expect.poll(() => showOf('countdown.phase')).toBe('"paused"');
     const frozen = await egress.locator('[data-layer="show-countdown"]').innerText();
     await egress.waitForTimeout(2_000);
