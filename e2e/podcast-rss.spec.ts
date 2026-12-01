@@ -103,6 +103,24 @@ async function checkEnclosure(app: APIRequestContext, url: string, length: numbe
   expect((await app.get(url, { headers: { Range: `bytes=${length + 10}-` } })).status()).toBe(416);
 }
 
+/** Distribution tab: checklist with no failures, Apple ready; hiding the owner email takes it out of the feed and blocks Spotify. */
+async function checkDistribution(page: Page, app: APIRequestContext, id: string, feedUrl: string) {
+  await page.getByTestId('podcast-tab-distribution').click();
+  await expect(page.getByTestId('podcast-distribution')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-testid="dist-checks"] li[data-state="fail"]')).toHaveCount(0);
+  await expect(page.getByTestId('dist-dir-apple')).toContainText('Ready to submit');
+  await page.getByRole('radio', { name: 'Hidden' }).click();
+  await expect(page.getByTestId('dist-email-line')).toContainText('Hidden from the feed');
+  await expect(page.getByTestId('dist-dir-spotify')).toContainText('Needs owner email');
+  expect(await (await app.get(feedUrl)).text()).not.toContain('owner@cue.invalid');
+  const back = await call(page, 'PUT', `/api/podcasts/${id}/distribution/email`, { mode: 'temporary', days: 3 });
+  expect(back.status).toBe(200);
+  expect(await (await app.get(feedUrl)).text()).toContain('owner@cue.invalid');
+  const live = await call(page, 'PUT', `/api/podcasts/${id}/distribution/directories/spotify`, { status: 'live', url: 'https://evil.invalid/x' });
+  expect(live.status).toBe(400);
+  await page.getByTestId('podcast-tab-episodes').click();
+}
+
 const downloadsOf = async (page: Page, id: string) => (await call(page, 'GET', `/api/podcasts/${id}`)).body?.episodes?.[0]?.downloads ?? -1;
 
 test('podcast hosting: create, publish from an export, public feed, ranges, download stats', async ({ page }) => {
@@ -119,14 +137,17 @@ test('podcast hosting: create, publish from an export, public feed, ranges, down
     const patched = await call(page, 'PATCH', `/api/podcasts/${id}`, { author: 'E2E Author', description: 'A test show & more', category: 'Technology', language: 'en', ownerEmail: 'owner@cue.invalid', ownerName: 'E2E Owner' });
     expect(patched.status).toBe(200);
     await page.reload();
+    await page.getByTestId('podcast-tab-details').click();
     await page.getByTestId('podcast-cover-input').setInputFiles(cover);
     await expect(page.getByText(/Cover saved at 1400 x 1400/)).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('podcast-tab-episodes').click();
 
     await publishFromExport(page);
     await page.reload();
-    await expect(page.getByText('Ready to submit to Apple Podcasts and Spotify.')).toBeVisible();
+    await expect(page.getByText('Ready to submit to podcast apps.')).toBeVisible();
     const feedUrl = await page.getByTestId('podcast-feed-url').innerText();
     expect(feedUrl.startsWith(API)).toBe(true);
+    await checkDistribution(page, app, id, feedUrl);
 
     // Signed out, as a podcast app.
     expect((await app.get(`${API}/api/podcasts/${id}`)).status()).toBe(401);

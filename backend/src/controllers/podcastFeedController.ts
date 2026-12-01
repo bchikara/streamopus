@@ -2,12 +2,14 @@ import { Request, Response } from 'express';
 import { createHash } from 'crypto';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { streamService, sendStream } from '../services/streamService';
-import { buildFeed, type FeedEpisode, type FeedShow } from '../services/podcast/feedXml';
+import { buildFeed } from '../services/podcast/feedXml';
+import { feedEpisode, feedShow, pubDateOf } from '../services/podcast/feedRows';
 import { countDownload } from '../services/podcast/downloads';
 import { isLive, liveFilter } from '../services/podcast/schedule';
 import { podcastChapters, PODCAST_CHAPTERS_TYPE } from '../services/export/podcastChapters';
 import { podcastUrls, publicBase, type EpisodeRow, type PodcastRow } from '../services/podcast/access';
 import { mongoDownloadStore } from '../services/podcast/podcastStore';
+import { emailHiddenAt } from '../services/podcast/emailExposure';
 import { logger } from '../utils/logger';
 import { podcastStatsSalt } from '../config/secrets';
 
@@ -55,31 +57,6 @@ function notModified(req: Request, res: Response, etag: string, lastModified: Da
   return Number.isFinite(since) && Math.floor(lastModified.getTime() / 1000) <= Math.floor(since / 1000);
 }
 
-const pubDateOf = (e: EpisodeRow): Date => e.publishedAt ?? e.publishAt ?? e.createdAt;
-
-function feedEpisode(e: EpisodeRow, urls: ReturnType<typeof podcastUrls>): FeedEpisode {
-  const t = e.transcript;
-  return {
-    guid: e.guid, title: e.title, notes: e.notes ?? '', season: e.season, episode: e.episode, explicit: e.explicit,
-    publishedAt: pubDateOf(e), enclosureUrl: urls.enclosure(e.guid, e.media.type), type: String(e.media.type),
-    sizeBytes: e.media.sizeBytes ?? 0, durationSec: e.media.durationSec ?? 0,
-    ...(e.chapters?.length ? { chaptersUrl: urls.chapters(e.guid) } : {}),
-    transcripts: [
-      ...(t?.vttKey ? [{ url: urls.transcript(e.guid, 'vtt'), type: 'text/vtt' as const, language: t.language }] : []),
-      ...(t?.srtKey ? [{ url: urls.transcript(e.guid, 'srt'), type: 'application/x-subrip' as const, language: t.language }] : []),
-    ],
-  };
-}
-
-function feedShow(p: PodcastRow, urls: ReturnType<typeof podcastUrls>, updatedAt: Date): FeedShow {
-  return {
-    title: p.title, author: p.author ?? '', description: p.description ?? '', language: p.language, explicit: Boolean(p.explicit),
-    category: p.category ?? '', subcategory: p.subcategory || undefined, ownerName: p.ownerName, ownerEmail: p.ownerEmail || undefined,
-    type: p.type, website: p.website || undefined, guid: p.guid, locked: p.locked !== false,
-    coverUrl: p.coverKey ? `${urls.cover(p.coverType)}?v=${new Date(p.updatedAt).getTime()}` : undefined, feedUrl: urls.feed, updatedAt,
-  };
-}
-
 /** GET /api/pod/:slug/feed.xml: RSS 2.0 with itunes and podcast namespaces, ETag and Last-Modified. */
 export const getFeed = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -88,9 +65,9 @@ export const getFeed = async (req: Request, res: Response): Promise<void> => {
     openHeaders(res);
     const now = new Date();
     const episodes = await PodcastEpisode.find({ podcastId: p._id, ...liveFilter(now) }).sort({ publishAt: -1 }).limit(3000).lean<EpisodeRow[]>();
-    const lastModified = new Date(Math.max(new Date(p.updatedAt).getTime(), ...episodes.map((e) => Math.max(new Date(e.updatedAt).getTime(), pubDateOf(e).getTime()))));
+    const lastModified = new Date(Math.max(new Date(p.updatedAt).getTime(), emailHiddenAt(p, now)?.getTime() ?? 0, ...episodes.map((e) => Math.max(new Date(e.updatedAt).getTime(), pubDateOf(e).getTime()))));
     const urls = podcastUrls(publicBase(req), p.slug);
-    const xml = buildFeed(feedShow(p, urls, lastModified), episodes.map((e) => feedEpisode(e, urls)));
+    const xml = buildFeed(feedShow(p, urls, lastModified, now), episodes.map((e) => feedEpisode(e, urls)));
     const etag = `"${createHash('sha1').update(xml).digest('hex').slice(0, 27)}"`;
     res.setHeader('Cache-Control', `public, max-age=${FEED_MAX_AGE}`);
     if (notModified(req, res, etag, lastModified)) { res.status(304).end(); return; }

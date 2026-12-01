@@ -7,7 +7,9 @@ import { notesHtml, notesPlain } from './showNotes';
  * __checks__/podcast-feed.check.ts against Apple's required tags.
  *
  * References: Apple Podcasts for Creators "RSS feed requirements",
- * podcastindex.org namespace 1.0 (guid, locked, chapters, transcript).
+ * podcastindex.org namespace 1.0 (guid, locked, funding, txt, chapters,
+ * transcript). The owner email is passed in only while the owner shows it
+ * (emailExposure.ts); itunes:owner and the locked owner attribute follow it.
  */
 
 export const NS = {
@@ -22,6 +24,9 @@ export interface FeedShow {
   category: string; subcategory?: string; ownerName?: string; ownerEmail?: string;
   type: 'episodic' | 'serial'; website?: string; guid: string; locked: boolean;
   coverUrl?: string; feedUrl: string; updatedAt: Date;
+  /** podcast:funding links and podcast:txt entries (Podcasting 2.0), checked on save (distributionFields.ts). */
+  funding?: ReadonlyArray<{ url: string; text: string }>;
+  txt?: ReadonlyArray<{ purpose?: string; value: string }>;
 }
 
 export interface FeedTranscript { url: string; type: 'text/vtt' | 'application/x-subrip'; language?: string }
@@ -81,6 +86,8 @@ function channelHead(show: FeedShow): string[] {
     el('itunes:type', show.type),
     el('podcast:guid', show.guid),
     `<podcast:locked${attrs({ owner: show.ownerEmail })}>${show.locked ? 'yes' : 'no'}</podcast:locked>`,
+    ...(show.funding ?? []).map((f) => `<podcast:funding${attrs({ url: f.url })}>${escapeXml(f.text)}</podcast:funding>`),
+    ...(show.txt ?? []).map((t) => `<podcast:txt${attrs({ purpose: t.purpose })}>${escapeXml(t.value)}</podcast:txt>`),
   ].filter(Boolean);
 }
 

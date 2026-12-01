@@ -36,6 +36,7 @@ export function readiness(p: ReadinessInput): Missing[] {
   return out;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const tagIn = (xml: string, tag: string) => new RegExp(`<${tag}[\\s>/]`).test(xml);
 const textOf = (xml: string, tag: string) => new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(xml)?.[1];
 
@@ -50,6 +51,15 @@ function channelProblems(channel: string): string[] {
   if (image !== undefined && !/^https?:\/\//.test(image)) out.push('channel: itunes:image href is not a web address');
   const locked = textOf(channel, 'podcast:locked');
   if (locked !== undefined && !['yes', 'no'].includes(locked)) out.push('channel: podcast:locked must be yes or no');
+  const guid = textOf(channel, 'podcast:guid');
+  if (guid !== undefined && !UUID.test(guid)) out.push('channel: podcast:guid is not a UUID');
+  for (const m of channel.matchAll(/<podcast:funding([^>]*)>([^<]*)<\/podcast:funding>/g)) {
+    if (!/\burl="https?:\/\/[^"]+"/.test(m[1])) out.push('channel: podcast:funding url is not a web address');
+    if (!m[2].trim() || m[2].length > 128) out.push('channel: podcast:funding text must be 1 to 128 characters');
+  }
+  for (const m of channel.matchAll(/<podcast:txt[^>]*>([^<]*)<\/podcast:txt>/g)) {
+    if (!m[1].trim() || m[1].length > 4000) out.push('channel: podcast:txt must be 1 to 4000 characters');
+  }
   return out;
 }
 

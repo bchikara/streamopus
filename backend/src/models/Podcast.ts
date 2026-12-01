@@ -14,6 +14,25 @@ import { env } from '../config/env';
 export const PODCAST_TYPES = ['episodic', 'serial'] as const;
 export type PodcastType = (typeof PODCAST_TYPES)[number];
 
+export const EMAIL_IN_FEED = ['always', 'temporary', 'hidden'] as const;
+export type EmailInFeed = (typeof EMAIL_IN_FEED)[number];
+export const DIRECTORY_STATUSES = ['not-submitted', 'submitted', 'live'] as const;
+export type DirectoryStatus = (typeof DIRECTORY_STATUSES)[number];
+
+/** Where the show stands in one podcast directory (services/podcast/directories.ts lists them). */
+export interface IDirectoryEntry {
+  id: string;
+  status: DirectoryStatus;
+  /** The show's public page in that directory, once live (host checked per directory). */
+  url?: string;
+  submittedAt?: Date;
+  liveAt?: Date;
+  updatedAt: Date;
+}
+
+export interface IPodcastFunding { url: string; text: string }
+export interface IPodcastTxt { purpose?: string; value: string }
+
 export interface IPodcast extends Document {
   userId: mongoose.Types.ObjectId;
   slug: string;
@@ -36,9 +55,33 @@ export interface IPodcast extends Document {
   website?: string;
   /** podcast:locked: other hosts may not import this feed without the owner. */
   locked: boolean;
+  /**
+   * Whether the owner email is in the feed: always (absent = always, as before),
+   * hidden, or temporary until `emailUntil` (directories email a code there;
+   * the feed stops showing it by itself after that, services/podcast/emailExposure.ts).
+   */
+  emailInFeed?: EmailInFeed;
+  emailUntil?: Date;
+  /** podcast:funding links (at most 4). */
+  funding: IPodcastFunding[];
+  /** podcast:txt entries, e.g. a directory's ownership token (at most 4). */
+  txt: IPodcastTxt[];
+  /** Colour model of the cover read from its bytes (rgb, gray, cmyk, palette, unknown). */
+  coverColor?: string;
+  /** Directory status and links, set by the owner (Distribution tab). */
+  directories: IDirectoryEntry[];
   createdAt: Date;
   updatedAt: Date;
 }
+
+const DirectorySchema = new Schema<IDirectoryEntry>({
+  id: { type: String, required: true, maxlength: 40 },
+  status: { type: String, enum: DIRECTORY_STATUSES, required: true },
+  url: { type: String, maxlength: 2000 },
+  submittedAt: { type: Date },
+  liveAt: { type: Date },
+  updatedAt: { type: Date, required: true },
+}, { _id: false });
 
 const PodcastSchema = new Schema<IPodcast>({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -59,6 +102,12 @@ const PodcastSchema = new Schema<IPodcast>({
   type: { type: String, enum: PODCAST_TYPES, default: 'episodic' },
   website: { type: String, maxlength: 2000 },
   locked: { type: Boolean, default: true },
+  emailInFeed: { type: String, enum: EMAIL_IN_FEED },
+  emailUntil: { type: Date },
+  funding: { type: [{ _id: false, url: { type: String, maxlength: 2000 }, text: { type: String, maxlength: 128 } }], default: [] },
+  txt: { type: [{ _id: false, purpose: { type: String, maxlength: 128 }, value: { type: String, maxlength: 4000 } }], default: [] },
+  coverColor: { type: String, maxlength: 16 },
+  directories: { type: [DirectorySchema], default: [] },
 }, { timestamps: true });
 
 export const EPISODE_STATUSES = ['draft', 'scheduled', 'published'] as const;

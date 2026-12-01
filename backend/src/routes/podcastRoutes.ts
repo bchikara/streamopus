@@ -5,6 +5,7 @@ import { editorLimiter, heavyWorkLimiter, publicFileLimiter } from '../middlewar
 import { createPodcast, getPodcast, listPodcasts, listSources, podcastMeta, removePodcast, updatePodcast, uploadCover } from '../controllers/podcastController';
 import { createEpisode, removeEpisode, retryEpisode, updateEpisode } from '../controllers/podcastEpisodeController';
 import { getChapters, getCover, getEnclosure, getFeed, getTranscript } from '../controllers/podcastFeedController';
+import { addToPodcastIndex, getDistribution, setDirectory, setExtras, setFeedEmail } from '../controllers/podcastDistributionController';
 import { COVER_MAX_BYTES } from '../services/podcast/cover';
 
 /** The owner's podcasts (/api/podcasts, signed in). */
@@ -28,6 +29,11 @@ podcastRouter.patch('/:id', updatePodcast);
 podcastRouter.delete('/:id', removePodcast);
 podcastRouter.put('/:id/cover', heavyWorkLimiter, coverUpload, uploadCover);
 podcastRouter.get('/:id/sources', listSources);
+podcastRouter.get('/:id/distribution', getDistribution);
+podcastRouter.put('/:id/distribution/email', setFeedEmail);
+podcastRouter.put('/:id/distribution/extras', setExtras);
+podcastRouter.put('/:id/distribution/directories/:dir', setDirectory);
+podcastRouter.post('/:id/distribution/podcastindex', heavyWorkLimiter, addToPodcastIndex);
 podcastRouter.post('/:id/episodes', heavyWorkLimiter, createEpisode);
 podcastRouter.patch('/:id/episodes/:episodeId', updateEpisode);
 podcastRouter.post('/:id/episodes/:episodeId/retry', heavyWorkLimiter, retryEpisode);

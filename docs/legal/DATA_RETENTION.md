@@ -110,9 +110,11 @@ The check `backend/src/utils/__checks__/data-retention-doc.check.ts` fails when 
 
 | Data | Purpose | Basis (draft) | Who sees it | Kept for | Deleted when / enforced by | Export |
 |---|---|---|---|---|---|---|
-| Hosted podcasts: show details, owner email, cover, episodes, chapters, transcripts (`models/Podcast.ts`) | Publish the podcast feed | Contract | Public (feed). Owner email only in `itunes:owner` and `podcast:locked` | Until the owner deletes the episode, the podcast or the account; the feed stops at once | `services/podcast/podcastStore.ts deleteEpisode, deletePodcast, deleteUserPodcasts` | Yes (cover and transcript files with links) |
+| Hosted podcasts: show details, owner email, cover (and its colour model), episodes, chapters, transcripts (`models/Podcast.ts`) | Publish the podcast feed | Contract | Public (feed). Owner email only in `itunes:owner` and `podcast:locked`, and only while the owner shows it (`emailInFeed`: always, for 1 to 30 days, or hidden; `services/podcast/emailExposure.ts`) | Until the owner deletes the episode, the podcast or the account; the feed stops at once | `services/podcast/podcastStore.ts deleteEpisode, deletePodcast, deleteUserPodcasts` | Yes (cover and transcript files with links) |
 | Download rows: episode, time, salted SHA-256 of listener IP + user agent cut to 32 hex characters; the address is never stored (`PodcastDownload`) | 24-hour dedupe and the 30-day chart | LI | Owner (totals and chart only) | **30 days** (`PODCAST_STATS_DAYS`, minimum 2) | TTL index; salt `PODCAST_STATS_SALT` (falls back to `JWT_SECRET`) | No (no listener identity) |
 | Download totals (a number per episode) | Stats | LI | Owner | As long as the episode | `PodcastEpisode.downloads` | No |
+| Distribution settings on the podcast: support links and verification text the owner adds to the feed (`podcast:funding`, `podcast:txt`), and per podcast directory the status, dates and the show's public link there (`Podcast.directories`) | Distribution tab | Contract | Public (funding and verification text are in the feed); owner (directory status) | As long as the podcast | `services/podcast/podcastStore.ts deletePodcast, deleteUserPodcasts` | Yes (on the podcast row) |
+| Feed address sent to Podcast Index when the owner presses Add to Podcast Index (only when `PODCASTINDEX_KEY` is set) | List the show in Podcast Index | Contract | Podcast Index (public directory) | Held by Podcast Index, not by Cue | Owner asks Podcast Index; Cue stores only the resulting status and link | No |
 
 ## 7. Collaboration
 

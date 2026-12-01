@@ -41,6 +41,34 @@ export function imageInfo(b: Buffer): ImageInfo | null {
   return pngInfo(b) ?? jpegInfo(b);
 }
 
+export type CoverColor = 'rgb' | 'gray' | 'cmyk' | 'palette' | 'unknown';
+
+const PNG_COLOR: Record<number, CoverColor> = { 0: 'gray', 2: 'rgb', 3: 'palette', 4: 'gray', 6: 'rgb' };
+const JPEG_COLOR: Record<number, CoverColor> = { 1: 'gray', 3: 'rgb', 4: 'cmyk' };
+
+/**
+ * The colour model from the bytes: PNG colour type (IHDR byte 25), JPEG
+ * component count in the start-of-frame (3 = YCbCr/RGB, 4 = CMYK). Apple asks
+ * for RGB; a CMYK or greyscale cover is the usual reason a feed is refused.
+ * Needs only the file's first bytes (the header, or up to the frame marker).
+ */
+export function coverColor(b: Buffer): CoverColor {
+  if (pngInfo(b)) return PNG_COLOR[b[25]] ?? 'unknown';
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return 'unknown';
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) return 'unknown';
+    const marker = b[i + 1];
+    if (marker === 0xff) { i += 1; continue; }
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { i += 2; continue; }
+    const len = b.readUInt16BE(i + 2);
+    if (len < 2) return 'unknown';
+    if (SOF.has(marker)) return JPEG_COLOR[b[i + 9]] ?? 'unknown';
+    i += 2 + len;
+  }
+  return 'unknown';
+}
+
 export type CoverCheck = { ok: true; info: ImageInfo; recommended: boolean } | { ok: false; message: string };
 
 /** Whether the bytes make a cover Apple accepts, with the reason in plain words when not. */

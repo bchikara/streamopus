@@ -1,6 +1,8 @@
 import { PodcastPage } from '@/components/tape/podcasts/PodcastPage';
+import { podcastTabOf } from '@/lib/podcast/tabs';
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string | string[] }> }) {
   const { id } = await params;
-  return <PodcastPage id={id} />;
+  const { tab } = await searchParams;
+  return <PodcastPage id={id} initialTab={podcastTabOf(Array.isArray(tab) ? tab[0] : tab)} />;
 }
