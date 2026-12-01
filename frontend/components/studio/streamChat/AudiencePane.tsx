@@ -51,8 +51,8 @@ function Filters({ statuses, value, onPick }: { statuses: PlatformStatus[]; valu
 function MaskSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className={`inline-flex items-center gap-2 rounded-full text-[13px] text-black ${FOCUS}`}>
-      <span className={`relative h-5 w-9 rounded-full border-[1.5px] border-black transition-colors ${on ? 'bg-[#C7F000]' : 'bg-white'}`}>
-        <span className={`absolute top-[1.5px] h-3.5 w-3.5 rounded-full bg-black transition-transform ${on ? 'translate-x-[17px]' : 'translate-x-[2px]'}`} />
+      <span aria-hidden className={`relative block h-5 w-9 shrink-0 rounded-full border-[1.5px] border-black transition-colors ${on ? 'bg-[#C7F000]' : 'bg-white'}`}>
+        <span className={`absolute left-0 top-[1.5px] h-3.5 w-3.5 rounded-full bg-black transition-transform ${on ? 'translate-x-[17px]' : 'translate-x-[2px]'}`} />
       </span>
       Mask rude words
     </button>
