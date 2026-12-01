@@ -27,6 +27,7 @@ import { useLocalDevices } from '@/hooks/useLocalDevices';
 import { useAutoRejoin } from '@/hooks/useAutoRejoin';
 import { useStageRouting } from '@/hooks/useStageRouting';
 import { identityDecision, IdentityChangedError, userIdOfToken, type StudioRemoval } from '@/lib/studio/identityGuard';
+import { cookieSessionUser } from '@/lib/auth/session';
 import { asCaptureQuality, defaultMetrics, deriveConnectionState, managerCallbacks, useManagerControls, useStudioAudio } from './studioProviderParts';
 import {
   StudioActionsContext, StudioStateContext, StudioStoresContext, useStableActions, useStudioActions, useStudioState,
@@ -211,7 +212,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
       // What they had on before the drop (the drop itself unpublished everything).
       const want = wantedDevices.current;
       let current: string | null = null;
-      try { current = userIdOfToken(localStorage.getItem('token')); } catch { /* storage blocked: the token endpoint still checks */ }
+      try { current = userIdOfToken(localStorage.getItem('token')) ?? cookieSessionUser(); } catch { current = cookieSessionUser(); }
       // Rejoining as whoever the browser holds now would kick the other tab: stop instead.
       if (u && current && identityDecision({ joinedUserId: u.userId, currentUserId: current }) !== 'rejoin') { stopStudio('identity-changed'); return; }
       if (u && sid) await joinSession(sid, u.userId, u.userName, u.role, { isCameraOn: want.camera, isMicOn: want.microphone });

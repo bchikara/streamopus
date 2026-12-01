@@ -16,7 +16,7 @@
 
 import assert from 'node:assert/strict';
 import { authUrl, exchangeCode, grants, refreshTokens, revokeToken, scopesFor, supports, TWITCH_REVOKE_URL, TWITCH_TOKEN_URL } from '../oauth';
-import { notSetUpMessage } from '../config';
+import { notSetUpMessage, platformStatus, socialConfig } from '../config';
 import { connectPurposes } from '../accounts';
 import { twitchCategories, twitchSetChannel, twitchStreamKey, twitchUser, TWITCH_TITLE_MAX } from '../twitchApi';
 import { completeBroadcast, createBroadcast, ensureStream, liveFailure, YT_ENABLE_LIVE_HELP } from '../youtubeLive';
@@ -64,6 +64,13 @@ async function scopes(): Promise<void> {
     assert.equal(notSetUpMessage('twitch'), 'Going live on Twitch by signing in is not set up on this server yet. A stream key still works.');
     assert.equal(notSetUpMessage('youtube'), 'Publishing to YouTube is not set up on this server yet.');
     assert.match(notSetUpMessage('youtube', 'live'), /^Going live on YouTube by signing in/);
+  });
+  await check('platform status carries the live wording for the Setups editor', () => {
+    const cfg = socialConfig();
+    const off = { ...cfg, youtube: { ...cfg.youtube, clientId: '', clientSecret: '' }, twitch: { ...creds } };
+    assert.equal(platformStatus(off, 'youtube').liveMessage, 'Going live on YouTube by signing in is not set up on this server yet. A stream key still works.');
+    assert.equal(platformStatus(off, 'youtube').message, 'Publishing to YouTube is not set up on this server yet.');
+    assert.equal(platformStatus(off, 'twitch').liveMessage, '');
   });
 }
 

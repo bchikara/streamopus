@@ -209,7 +209,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
         label: d.label || (account ? `${PLATFORMS[platform].label} · ${account.name}` : platform === 'custom' ? (OTHER_NAMES[d.platform] ?? 'Custom RTMP') : PLATFORMS[platform].label),
         ...(d.signedIn ? {} : { ref: d.ref }),
         status: 'idle' as StreamStatus,
-        enabled: true,
+        // Not set up on this server: shown off with the reason, so Go live does not fail on it.
+        enabled: !d.signedIn?.notSetUp,
       };
     }));
     setGlobalError(null);
@@ -327,6 +328,10 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     const dest = destinations.find(d => d.id === id);
     if (!dest || dest.fromServer) return;
 
+    if (dest.signedIn?.notSetUp) {
+      setGlobalError(dest.signedIn.notSetUp);
+      return;
+    }
     if (isStreaming && dest.signedIn && !dest.ref) {
       setGlobalError(`${dest.label} joins when you go live. End the stream and go live again to add it.`);
       return;
@@ -472,6 +477,7 @@ function rowStatus(dest: Destination, needsKey: boolean): React.ReactNode {
     return <span className="whitespace-normal text-[#C42A14]">{dest.error || 'Could not connect'}{help}</span>;
   }
   if (dest.signedIn) {
+    if (dest.signedIn.notSetUp) return <span className="whitespace-normal">{dest.signedIn.notSetUp}</span>;
     const acc = dest.signedIn.account;
     if (!acc) return 'This account was disconnected. Pick another in Setups.';
     if (acc.status === 'reconnect' || !acc.canLive) return <span>Needs reconnecting <a href="/dashboard/settings?s=connected" target="_blank" rel="noreferrer" className="font-medium text-black underline">Reconnect</a></span>;
@@ -493,11 +499,11 @@ function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAdd
           <button type="button" disabled={isStreaming} onClick={onFormat} title="Which picture this destination gets. Click to change."
             className="rounded-full border border-black/25 px-1.5 text-[11px] font-semibold text-[#4A4E55] hover:border-black hover:text-black disabled:opacity-60">{FORMAT_LABEL[dest.format]}</button>
         </p>
-        <p className={`${dest.status === 'error' || dest.note ? '' : 'truncate'} text-[12px] text-[#4A4E55]`}>{status}</p>
+        <p className={`${dest.status === 'error' || dest.note || dest.signedIn?.notSetUp ? '' : 'truncate'} text-[12px] text-[#4A4E55]`}>{status}</p>
       </div>
       {needsKey
         ? <button type="button" onClick={onAddKey} disabled={isStreaming} className="rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:opacity-40">Add key</button>
-        : <Switch on={dest.enabled} onClick={onToggle} disabled={dest.status === 'connecting' || dest.fromServer} label={`Stream to ${dest.label}`} />}
+        : <Switch on={dest.enabled} onClick={onToggle} disabled={dest.status === 'connecting' || dest.fromServer || Boolean(dest.signedIn?.notSetUp)} label={`Stream to ${dest.label}`} />}
       {!isStreaming && <button type="button" onClick={onRemove} aria-label={`Remove ${dest.label}`} className="grid h-8 w-8 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black"><Trash2 className="h-4 w-4" /></button>}
     </li>
   );

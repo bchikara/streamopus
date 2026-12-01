@@ -26,7 +26,8 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
     const token = extractToken(req);
 
     if (!token) {
-      res.status(401).json({ success: false, message: 'Not authorized. Please sign in.' });
+      // `code` tells the browser whether renewing could help (frontend lib/auth/sessionRules.ts).
+      res.status(401).json({ success: false, code: 'signed-out', message: 'Not authorized. Please sign in.' });
       return;
     }
 
@@ -35,7 +36,7 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
       if (!(await tokenStillValid(decoded.userId, decoded.tv))) throw new Error('Signed out');
       req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}) };
     } catch {
-      res.status(401).json({ success: false, message: 'Invalid or expired token. Please sign in again.' });
+      res.status(401).json({ success: false, code: 'token-expired', message: 'Invalid or expired token. Please sign in again.' });
       return;
     }
     next();

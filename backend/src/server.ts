@@ -23,6 +23,7 @@ import urlImportRoutes from './routes/urlImportRoutes';
 import uploadsFiles from './routes/uploadsFiles';
 import { secretWarnings } from './config/secrets';
 import { migrateWatchTokens } from './services/watchTokenMigration';
+import { settleDuplicateLiveMeetings } from './services/meetingLiveDedupe';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -298,6 +299,8 @@ startServer()
     for (const w of secretWarnings(env)) logger[w.level](w.message);
     // Before reminders: an email with a new-secret watch link must find its registrant.
     await migrateWatchTokens();
+    // Before anyone can start a meeting: duplicates from before the one-live index would block it.
+    await settleDuplicateLiveMeetings();
     await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
     await recoverMeetingReminders().catch((e: Error) => logger.error('Meeting reminder recovery failed', { error: e.message }));
     await recoverPublisher().catch((e: Error) => logger.error('Publisher recovery failed', { error: e.message }));

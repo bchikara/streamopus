@@ -159,5 +159,10 @@ MeetingSchema.index({ sharedWith: 1 });
 // The retention purge: a workspace's ended meetings by end time.
 MeetingSchema.index({ workspaceId: 1, endedAt: 1 });
 MeetingSchema.index({ shareToken: 1 }, { sparse: true });
+// At most one live meeting per session, across every backend instance (services/meetingLive.ts
+// handles the duplicate-key answer; services/meetingLiveDedupe.ts clears older duplicates at start-up).
+export const ONE_LIVE_INDEX = 'one_live_meeting_per_session';
+MeetingSchema.index({ sessionId: 1 }, { name: ONE_LIVE_INDEX, unique: true, partialFilterExpression: { status: 'live' } });
 
+export { MeetingSchema };
 export default mongoose.model<IMeeting>('Meeting', MeetingSchema);

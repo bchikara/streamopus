@@ -7,7 +7,7 @@ import { logger } from '../utils/logger';
 import { factsOf, itemsFor, mergePlan, seriesKey, type Family, type MemoryItem } from '../utils/meetingMemory';
 import { getLlm, type LlmClient } from './llm';
 import { memoryFactsAi } from './meetingMemoryAi';
-import { notesOf } from './meetingNotesStore';
+import { autoNotes, notesOf } from './meetingNotesStore';
 import { meetingReader, type MeetingFacts } from './meetingReaders';
 import { llmUnder, policyFor } from './meetingPolicy';
 
@@ -114,6 +114,22 @@ async function aiFacts(m: MemoryMeeting, lines: MemoryMeeting['lines'], aiWritin
   }
 }
 
+/**
+ * The notes memory keeps: read from the remembered lines only. Notes stored
+ * from the transcript (auto/AI) drop items taken from a quiet speaker's line,
+ * and their summary is read again without those lines; the host's own edited
+ * text is theirs and kept as written.
+ */
+function rememberedNotes(m: MemoryMeeting, lines: MemoryMeeting['lines']) {
+  if (lines.length === m.lines.length) return notesOf(m).notes;
+  const fromQuiet = new Set(m.lines.filter((l) => !lines.includes(l)).map((l) => l.id));
+  const stored = notesOf(m);
+  if (!stored.saved) return autoNotes({ ...m, lines });
+  const n = stored.notes;
+  const keep = <T extends { lineId?: string }>(items: T[]) => items.filter((i) => !i.lineId || !fromQuiet.has(i.lineId));
+  return { ...n, decisions: keep(n.decisions), actions: keep(n.actions), summary: n.source === 'edited' ? n.summary : autoNotes({ ...m, lines }).summary };
+}
+
 /** Builds or updates the memory of an ended meeting for everyone who keeps it. Returns how many people it was kept for. */
 export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {}): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(meetingId)) return 0;
@@ -125,10 +141,10 @@ export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {
   const all = await ownersOf(m);
   const owners = opts.only ? all.filter((id) => id === opts.only) : all;
   if (!owners.length) return 0;
-  const notes = notesOf(m).notes;
   // People who asked not to be remembered: their words and facts about them stay out.
   const quiet = new Set(m.unremembered ?? []);
   const lines = m.lines.filter((l) => !quiet.has(l.userId));
+  const notes = rememberedNotes(m, lines);
   const ai = await aiFacts(m, lines, policy.aiWriting, opts);
   const facts = [...factsOf(lines), ...(ai ?? [])].filter((f) => !f.about.some((p) => p.userId !== undefined && quiet.has(p.userId)));
   const families: Family[] = ai ? ['notes', 'rules', 'ai'] : ['notes', 'rules'];

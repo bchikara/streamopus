@@ -7,7 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useToast } from '@/contexts/ToastContext';
 import { authApi } from '@/lib/api';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
-import { rememberToken } from '@/lib/auth/rememberToken';
+import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Check, X } from 'lucide-react';
 import { AuthShell, authLink, authPrimaryBtn } from '@/components/tape/AuthShell';
 
@@ -15,6 +15,7 @@ export default function VerifyTokenPage() {
   const params = useParams();
   const router = useRouter();
   const { showToast } = useToast();
+  const { refetchUser } = useUserProfile();
   const [status, setStatus] = useState<Status>('verifying');
   const [attempt, setAttempt] = useState(0);
   const [, setMessage] = useState('');
@@ -34,10 +35,9 @@ export default function VerifyTokenPage() {
             setMessage('Your email is already verified!');
             showToast('info', 'Your email is already verified. You can sign in now.');
           } else {
-            // Verifying signs the person in (httpOnly cookie). Keep the token the way a password
-            // sign-in does, or the studio and the token renewal treat them as signed out.
-            const signedIn = (response.data as { accessToken?: unknown } | undefined)?.accessToken;
-            if (typeof signedIn === 'string' && signedIn) rememberToken(signedIn);
+            // Verifying signs the person in with the HTTP-only cookie only; the profile check counts
+            // that as signed in (lib/auth/sessionRules.ts), so ask it again now.
+            void refetchUser();
             setStatus('success');
             setMessage('Email verified successfully!');
             showToast('success', 'Email verified successfully! Redirecting to sign in...');
@@ -69,7 +69,7 @@ export default function VerifyTokenPage() {
       setStatus('verifying');
       verifyEmail();
     }
-  }, [params.token, router, showToast, attempt]);
+  }, [params.token, router, showToast, attempt, refetchUser]);
 
   const copy = {
     verifying: { title: 'Verifying your email', detail: 'This takes a second.' },

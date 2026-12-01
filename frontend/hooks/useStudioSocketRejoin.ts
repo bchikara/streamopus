@@ -5,6 +5,7 @@ import type { Socket } from 'socket.io-client';
 import { logger } from '@/lib/logger';
 import { socketRejoinDecision } from '@/lib/studio/socketRejoin';
 import { userIdOfToken } from '@/lib/studio/identityGuard';
+import { cookieSessionUser } from '@/lib/auth/session';
 import { STUDIO_RESYNCED_EVENT } from '@/hooks/useLiveStatus';
 import type { ConnectionQuality, ConnectionState } from '@/contexts/studioTypes';
 
@@ -22,7 +23,7 @@ interface Options {
 }
 
 function currentAccount(): string | null {
-  try { return userIdOfToken(localStorage.getItem('token')); } catch { return null; }
+  try { return userIdOfToken(localStorage.getItem('token')) ?? cookieSessionUser(); } catch { return cookieSessionUser(); }
 }
 
 /**
