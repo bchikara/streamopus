@@ -47,6 +47,8 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
   const stamp = Date.now();
   const email = `attendee-${stamp}@example.test`;
   const egressId = `e2e-audience-${stamp}`;
+  // Unique per run: the session's Q&A outlives the test (resetSession leaves it).
+  const question = `Will the slides be shared? ${stamp}`;
   resetSession();
   // The shared test session's own date may be past, which closes registration ("This event has happened").
   const oldDate = mongo(`print(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).date.toISOString())`);
@@ -95,11 +97,11 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
 
     // A question lands in the studio's Q&A queue.
     await v.getByRole('tab', { name: 'Q&A' }).click();
-    await v.getByLabel('Your question').fill('Will the slides be shared?');
+    await v.getByLabel('Your question').fill(question);
     await v.getByRole('button', { name: 'Ask', exact: true }).click();
     await openMorePanel(page, 'Polls and Q&A');
     await page.getByRole('tab', { name: /Q&A/ }).click();
-    await expect(page.getByText('Will the slides be shared?')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(question)).toBeVisible({ timeout: 30_000 });
 
     // Raise hand, the host invites to the stage, the attendee joins under their name.
     keepLive(egressId);
