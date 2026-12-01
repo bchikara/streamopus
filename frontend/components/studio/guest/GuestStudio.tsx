@@ -44,6 +44,11 @@ import { InteractPanel } from '@/components/studio/interact/InteractPanel';
 import { needsMe } from '@/lib/studio/interact';
 import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
 import { RehearsalBar } from '@/components/studio/attendee/Rehearsal';
+import { useWhiteboard } from '@/components/studio/whiteboard/useWhiteboard';
+import { WhiteboardStage } from '@/components/studio/whiteboard/WhiteboardStage';
+import { BoardContext } from '@/components/stage/BoardView';
+import { boardColors } from '@/lib/stage/whiteboardSync';
+import { PresenterEntry } from '@/components/studio/presenter/PresenterGrants';
 
 /**
  * The guest's studio (desktop and tablet first, still usable on a phone).
@@ -103,6 +108,8 @@ function useGuestRoom(sessionId: string, s: Session) {
     backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, myId, unread, leaveToHome,
     reactions: useReactions(s.socket),
     interact: useInteract(s.socket, sessionId),
+    // The shared whiteboard covers the stage for everyone while the host has it open; guests draw once allowed.
+    board: useWhiteboard({ socket: s.socket, sessionId, me: backstage.me, role: 'guest' }),
     speakers: useSpeakers(s.localStream),
     togglePanel: (next: GuestPanel) => setPanel((cur) => (cur === next ? null : next)),
     // A guest backstage is in the room but not being recorded.
@@ -117,6 +124,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
   const attendee = useAttendee({ socket: s.socket, sessionId });
   useHandSync({ socket: s.socket, sessionId, me: r.myId, up: s.hasRaisedHand, toggle: s.toggleRaiseHand, notify: (m) => s.showToast('info', m, 5000) });
   return (
+    <BoardContext.Provider value={r.board.doc}>
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio />
       <PlaybackAudio sessionId={sessionId} role="guest" />
@@ -142,6 +150,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
       />
       <GuestOverlays session={s} room={r} sessionId={sessionId} />
     </div>
+    </BoardContext.Provider>
   );
 }
 
@@ -172,6 +181,9 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} notice={consent} />
       {backstage.place === 'stage' && consent}
       <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
+      <WhiteboardStage board={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
+      {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air. */}
+      <PresenterEntry sessionId={sessionId} me={backstage.me} />
       {alone && (
         <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000]">
           You&apos;re the first one here. The others will show up as they join.

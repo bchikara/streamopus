@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession } from './support/helpers';
+import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, redisCli, resetSession } from './support/helpers';
 
 /**
  * Shared teleprompter (frontend components/studio/prompter, backend
@@ -30,7 +29,7 @@ function producerLink(): string {
 /** The test host's script for the test session, and a fresh shared state (Redis; ignored if redis-cli is missing). */
 function seedScript(): void {
   mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); db.usersessionscripts.updateOne({userId:s.userId,sessionId:s._id},{$set:{script:${JSON.stringify(SCRIPT)}}},{upsert:true})`);
-  try { execFileSync('redis-cli', ['DEL', `studio:prompter:${E2E.sessionId}`]); } catch { /* the state expires on its own */ }
+  try { redisCli('DEL', `studio:prompter:${E2E.sessionId}`); } catch { /* the state expires on its own */ }
 }
 
 async function openPrompter(page: Page, item: RegExp): Promise<void> {
