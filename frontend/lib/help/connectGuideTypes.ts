@@ -100,7 +100,7 @@ const STREAM_PLATFORM_GUIDES = ['youtube', 'twitch', 'facebook', 'linkedin', 'ki
 export const CONNECT_POINTS: ConnectPoint[] = [
   { where: 'Setups > a setup > destination (stream key)', file: 'components/tape/setups/SetupEditor.tsx', guides: STREAM_PLATFORM_GUIDES, wired: true, match: 'streamGuideId(d.platform)' },
   { where: 'Studio > Go live > add a destination by hand', file: 'components/studio/modals/LiveStreamPanel.tsx', guides: ['stream-youtube', 'stream-twitch', 'stream-facebook', 'stream-instagram', 'stream-tiktok', 'stream-custom'], wired: true, match: 'streamGuideId(' },
-  { where: 'Settings > Connected accounts (YouTube, TikTok)', file: 'components/tape/publish/ConnectedAccounts.tsx', guides: ['social-youtube', 'social-tiktok'], wired: true, match: 'socialGuideId(platform)' },
+  { where: 'Settings > Connected accounts (YouTube, TikTok, Twitch)', file: 'components/tape/publish/ConnectedAccounts.tsx', guides: ['social-youtube', 'social-tiktok', 'social-twitch'], wired: true, match: 'socialGuideId(platform)' },
   { where: 'Library > Add recordings > From a link', file: 'components/tape/library/LinkImportPanel.tsx', guides: ['import-google-drive', 'import-dropbox'], wired: true, match: 'guide="import-google-drive"' },
   { where: 'Library > Add recordings > From your phone', file: 'components/tape/library/PhonePanel.tsx', guides: ['import-phone'], wired: true, match: 'guide="import-phone"' },
   { where: 'Book > a session > Add to calendar', file: 'components/tape/schedule/SchedulePage.tsx', guides: ['calendar'], wired: true, match: 'guide="calendar"' },
