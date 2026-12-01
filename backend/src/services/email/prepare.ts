@@ -42,7 +42,7 @@ function replyToFor(input: SendInput, deps: PrepareDeps): string | undefined {
 export async function prepareMail(input: SendInput, deps: PrepareDeps): Promise<Prepared> {
   const info = EMAIL_KINDS[input.kind];
   const hit = await deps.lookup(input.to);
-  if (blocks(hit, info.required)) return { blocked: true, reason: hit?.reason ?? 'suppressed' };
+  if (blocks(hit, info.required, input.kind)) return { blocked: true, reason: hit?.reason ?? 'suppressed' };
   const unsubscribeUrl = !info.required && input.unsubscribe ? unsubscribeUrlOf(deps, input.unsubscribe) : undefined;
   const { messageId, headers } = mailHeaders({ kind: input.kind, messageIdDomain: deps.messageIdDomain, unsubscribeUrl });
   const { to, subject, html, text, icalEvent, attachments, kind } = input;

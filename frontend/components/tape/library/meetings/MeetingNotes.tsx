@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, CheckSquare, Copy, Download, ListChecks, RefreshCw, Sparkles } from 'lucide-react';
 import { notesFileName, notesMarkdown, sourceLine, type MeetingNotes as Notes } from '@/lib/meeting/notes';
 import { NotSetUp } from '../../states/NotSetUp';
@@ -12,6 +12,10 @@ import { download } from '../transcriptText';
 import { ActionList, AutoText, DecisionList, type Person } from './NotesItems';
 import { MeetingShare } from './MeetingShare';
 import { useMeetingNotes, type SaveState } from './useMeetingNotes';
+import { MeetingExport } from './MeetingExport';
+import { MeetingFollowUp } from './MeetingFollowUp';
+import { useFollowUp } from './useFollowUp';
+import { AgentActions } from './AgentActions';
 
 /**
  * The meeting's notes, first on the page (Granola and Claude Meetings lead
@@ -20,7 +24,11 @@ import { useMeetingNotes, type SaveState } from './useMeetingNotes';
  * (backend utils/meetingNotes.ts), so the page is useful without a key; the
  * AI button says calmly that it is not set up (TakeMetadata.tsx line). The
  * host edits in place with autosave; anyone who can read the meeting ticks.
- * Copy or download as Markdown; Share by link (MeetingShare.tsx).
+ * Copy or download as Markdown; Share by link (MeetingShare.tsx). The host's
+ * follow-up email and due-date reminders sit under the notes
+ * (MeetingFollowUp.tsx, ReminderBell.tsx); anyone exports the action items
+ * (MeetingExport.tsx). The agent's follow-up work (issues in Linear, a recap
+ * in Slack, the email) is approved one by one in AgentActions.tsx.
  */
 
 export interface MeetingNotesProps { meetingId: string; title: string; startedAt: string; people: Person[]; owner: boolean }
@@ -85,6 +93,12 @@ function WriteButtons({ aiAvailable, write }: { aiAvailable: boolean; write: (ho
 
 export function MeetingNotes({ meetingId, title, startedAt, people, owner }: MeetingNotesProps) {
   const q = useMeetingNotes(meetingId);
+  const f = useFollowUp(meetingId, owner);
+  const { refreshReminders } = f;
+  const hasReminders = Boolean(f.data?.reminders.length);
+  useEffect(() => {
+    if (owner && hasReminders && q.state === 'saved') void refreshReminders();
+  }, [owner, hasReminders, q.state, refreshReminders]);
   if (q.error && !q.data) return <LoadFailed error={q.error} what="the notes" onRetry={q.retry} />;
   if (!q.data) return <RowsSkeleton label="Loading the notes" rows={3} />;
   const { notes, saved, canEdit, aiAvailable } = q.data;
@@ -98,6 +112,7 @@ export function MeetingNotes({ meetingId, title, startedAt, people, owner }: Mee
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ExportButtons title={title} startedAt={startedAt} people={people} notes={notes} />
+          <MeetingExport meetingId={meetingId} title={title} items={notes.actions} />
           {owner && <MeetingShare meetingId={meetingId} />}
         </div>
       </div>
@@ -123,9 +138,12 @@ export function MeetingNotes({ meetingId, title, startedAt, people, owner }: Mee
         <div className={`${CARD} md:col-span-2`} data-testid="meeting-notes-actions">
           <h3 className="mb-1 flex items-center gap-2 text-[16px] font-semibold"><ListChecks size={16} aria-hidden /> Action items</h3>
           <ActionList meetingId={meetingId} items={notes.actions} people={people} canEdit={canEdit}
-            onChange={(actions) => edit({ actions })} onTick={(id, done) => void q.tick(id, done)} />
+            onChange={(actions) => edit({ actions })} onTick={(id, done) => void q.tick(id, done)}
+            remind={owner && f.data ? { list: f.data.reminders, onRemind: f.remind } : undefined} />
         </div>
       </div>
+      <div className="mt-3"><AgentActions meetingId={meetingId} /></div>
+      {owner && <div className="mt-3"><MeetingFollowUp meetingId={meetingId} f={f} /></div>}
     </section>
   );
 }

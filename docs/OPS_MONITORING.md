@@ -23,7 +23,7 @@ Signals are per instance. With several servers, scrape every instance and sum. Q
 
 ## What is covered
 
-Queues (all of `backend/src/queues/`, enforced by `health-aggregate.check.ts`): take assembly, clip render (clips and audiograms), quote-video, podcast (episode prepare and publish), backup copy, media prepare, clip detection, transcription, audio extraction, waveforms, audio translation, editor exports, footage, clean sound, multitrack sync, program recording, recording processing, link import, database backup.
+Queues (all of `backend/src/queues/`, enforced by `health-aggregate.check.ts`): take assembly, clip render (clips and audiograms), quote-video, podcast (episode prepare and publish), backup copy, media prepare, clip detection, transcription, audio extraction, waveforms, audio translation, editor exports, footage, clean sound, multitrack sync, program recording, recording processing, link import, meeting action item reminders (delayed until 9:00 on the due day), database backup.
 
 Timed workers: invite and webinar reminders tick (also issues certificates), unfinished-upload notice sweep, live stream health monitor (idle when no stream), stream usage meter, retention sweeps, export recovery, meeting live transcription (on demand).
 

@@ -3,6 +3,7 @@ import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
+import MeetingMemory from '../models/MeetingMemory';
 import User from '../models/User';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -52,6 +53,8 @@ import RefreshToken from '../models/RefreshToken';
 import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
+import { revokeAllConnectionsOf } from './connectors/connections';
+import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { deletePostsOf } from './social/posts';
 
 /**
@@ -120,9 +123,15 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
   await Promise.all([
     // Rows they made in other people's sessions.
     ChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
-    Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), deleteWebinarsOf(mine),
+    Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
+    // The meeting agent: actions they approved and their audit log (connections are revoked before this).
+    AgentAction.deleteMany(mine), AgentActionLog.deleteMany(mine),
     // Meetings others shared with them by link: their access goes.
     Meeting.updateMany({ sharedWith: String(uid) }, { $pull: { sharedWith: String(uid) } }),
+    // Their "remember this meeting" choices on others' meetings.
+    Meeting.updateMany({ $or: [{ memoryOn: String(uid) }, { memoryOff: String(uid) }] }, { $pull: { memoryOn: String(uid), memoryOff: String(uid) } }),
+    // Due-date reminders other hosts set for them: no reminder goes to a deleted account.
+    Meeting.updateMany({ 'reminders.ownerUserId': String(uid) }, { $pull: { reminders: { ownerUserId: String(uid) } } }),
     Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
@@ -150,6 +159,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   await cancelForDeletion(userId, user.billing);
   // Connected YouTube, TikTok, Instagram and Facebook accounts: access revoked at the platform first, then removed (and their posts).
   await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
+  await revokeAllConnectionsOf(userId).catch((e: Error) => logger.warn('Revoking connected tools failed', { error: e.message }));
 
   // Work made in other people's teams stays with them; teams this account owns pass on.
   await releaseWorkspaces(userId);

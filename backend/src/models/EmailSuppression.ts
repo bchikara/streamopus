@@ -5,9 +5,11 @@ import mongoose, { Document, Schema } from 'mongoose';
  * (the mailbox does not exist), a spam complaint, or added by hand. Written by
  * the provider's webhook (POST /api/email/events) and checked before every
  * send. One row per lowercased address; the latest event wins.
+ * 'unsubscribed' (a one-click link with no account behind it, such as a
+ * meeting follow-up to a guest) stops only the email kinds listed in `kinds`.
  */
 
-export const SUPPRESSION_REASONS = ['hard_bounce', 'complaint', 'manual'] as const;
+export const SUPPRESSION_REASONS = ['hard_bounce', 'complaint', 'manual', 'unsubscribed'] as const;
 export type SuppressionReason = (typeof SUPPRESSION_REASONS)[number];
 
 export interface IEmailSuppression extends Document {
@@ -17,6 +19,8 @@ export interface IEmailSuppression extends Document {
   source: string;
   /** Provider's short description (bounce code), never the message body. */
   detail?: string;
+  /** For 'unsubscribed': the email kinds this address turned off. */
+  kinds?: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,6 +31,7 @@ const schema = new Schema<IEmailSuppression>(
     reason: { type: String, enum: SUPPRESSION_REASONS, required: true },
     source: { type: String, required: true, maxlength: 60 },
     detail: { type: String, maxlength: 300 },
+    kinds: { type: [String], default: undefined },
   },
   { timestamps: true },
 );

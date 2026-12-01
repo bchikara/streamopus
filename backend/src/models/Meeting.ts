@@ -38,6 +38,30 @@ export interface IMeetingNotes {
   editedAt?: Date;
 }
 
+/** The host's follow-up email (services/meetingFollowUp.ts): a draft until sent; nothing leaves without the host pressing Send. */
+export interface IMeetingFollowUp {
+  subject: string;
+  body: string;
+  /** User ids the host ticked as recipients. */
+  to: string[];
+  source: 'template' | 'ai' | 'edited';
+  savedAt: Date;
+  sentAt?: Date;
+  /** User ids it went to on the last send. */
+  sentTo?: string[];
+}
+
+/** A reminder email to an action item's owner on the morning it is due (services/meetingReminders.ts). */
+export interface IMeetingReminder {
+  actionId: string;
+  ownerUserId: string;
+  /** The due day it was set for (yyyy-mm-dd); a changed date moves the reminder. */
+  due: string;
+  /** When it goes: 9:00 on the due day in the meeting's time zone. */
+  at: Date;
+  sentAt?: Date;
+}
+
 export interface IMeeting extends Document {
   sessionId: mongoose.Types.ObjectId;
   /** The session's host: the owner of the transcript. */
@@ -64,6 +88,12 @@ export interface IMeeting extends Document {
   shareToken?: string;
   /** The live assistant (utils/meetingAssistant.ts): on or off, and who may ask. Unset = on, everyone signed in. */
   assistant?: { enabled: boolean; who: 'host' | 'everyone' };
+  followUp?: IMeetingFollowUp;
+  reminders: IMeetingReminder[];
+  /** People who said "don't remember this meeting" (services/meetingMemory.ts); the host remembers it unless listed here. */
+  memoryOff: string[];
+  /** People other than the host who chose to keep this meeting in their own memory. */
+  memoryOn: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -103,6 +133,16 @@ const MeetingSchema = new Schema<IMeeting>(
     sharedWith: { type: [String], default: [] },
     shareToken: { type: String },
     assistant: { type: { _id: false, enabled: Boolean, who: { type: String, enum: ['host', 'everyone'] } }, default: undefined },
+    followUp: {
+      type: {
+        _id: false, subject: String, body: String, to: [String],
+        source: { type: String, enum: ['template', 'ai', 'edited'] }, savedAt: Date, sentAt: Date, sentTo: [String],
+      },
+      default: undefined,
+    },
+    reminders: { type: [{ _id: false, actionId: String, ownerUserId: String, due: String, at: Date, sentAt: Date }], default: [] },
+    memoryOff: { type: [String], default: [] },
+    memoryOn: { type: [String], default: [] },
   },
   { timestamps: true },
 );

@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (43 kinds)
+## Inventory (45 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -78,7 +78,14 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `support_reply` | the team answers in the staff inbox (or the key route) | the person's reply address | the signed per-thread inbound address when `SUPPORT_INBOUND_*` is set (the reply lands in the thread), else `SUPPORT_EMAIL` | no (a person wrote it) |
 | `contact_form` | public contact form | `CONTACT_INBOX` | the sender | yes |
 
-Not on this branch: meeting emails (the meeting mode branch `mtg-conversation-mode` sends none yet). When a new email is added: add its kind to `catalog.ts`, its sample to `samples.ts`, a row here, and send it with `sendEmail({ kind, ... })` (plus `unsubscribe` for optional kinds). The check fails until all four are done.
+### Meetings (unsubscribe = that address's "Stop meeting follow-ups and reminders", `EmailSuppression` reason `unsubscribed` with `kinds`)
+
+| Kind | Sent when | From the code | Required? |
+|---|---|---|---|
+| `meeting_followup` | the host presses Send on the follow-up they reviewed (never on its own); Reply-To the host | `services/meetingFollowUp.ts`, `controllers/meetingFollowUpController.ts` | optional |
+| `meeting_reminder` | 9:00 on an action item's due day in the meeting's time zone, only for items the host turned a reminder on for; to the item's owner, Reply-To the host | `services/meetingReminderSend.ts`, `queues/meetingReminderQueue.ts` | optional |
+
+When a new email is added: add its kind to `catalog.ts`, its sample to `samples.ts`, a row here, and send it with `sendEmail({ kind, ... })` (plus `unsubscribe` for optional kinds). The check fails until all four are done.
 
 ## One system
 
@@ -92,7 +99,7 @@ Not on this branch: meeting emails (the meeting mode branch `mtg-conversation-mo
 
 - `Message-ID: <time.random@EMAIL_MESSAGE_ID_DOMAIN>` (falls back to the From address's domain).
 - `Auto-Submitted: auto-generated` and `X-Auto-Response-Suppress: OOF, AutoReply` on automated mail (everything except the support team's hand-written replies).
-- `List-Unsubscribe: <https://API/api/email/unsubscribe/TOKEN>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058) on optional mail only. The token is HMAC-signed with `JWT_SECRET` and names exactly one thing (one notification kind of one account, one registrant, or one invitee of one booking). `GET` shows a confirm page (link scanners must not unsubscribe anyone), `POST` turns it off; mail apps POST `List-Unsubscribe=One-Click`.
+- `List-Unsubscribe: <https://API/api/email/unsubscribe/TOKEN>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058) on optional mail only. The token is HMAC-signed with `JWT_SECRET` and names exactly one thing (one notification kind of one account, one registrant, one invitee of one booking, or meeting mail to one address). `GET` shows a confirm page (link scanners must not unsubscribe anyone), `POST` turns it off; mail apps POST `List-Unsubscribe=One-Click`.
 - `Reply-To`: the person on `support_team` and `contact_form`, `SUPPORT_EMAIL` on `support_reply` and `email_changed`.
 - `X-Cue-Kind`: the kind, for provider tagging and the outbox.
 - The outbox JSON (`EMAIL_MODE=outbox`) stores `kind`, `headers` and `messageId` too.
@@ -100,6 +107,7 @@ Not on this branch: meeting emails (the meeting mode branch `mtg-conversation-mo
 ## Suppression list (`models/EmailSuppression.ts`, `services/email/suppression.ts`)
 
 - Checked before every send in `sendEmail`. A hard bounce or a manual entry stops all mail to that address; a spam complaint stops optional mail but still lets account-security mail through. A blocked send throws `EmailSuppressedError` (callers already log failures; invites show it as not sent).
+- A meeting unsubscribe link (no account behind the address) adds `reason: 'unsubscribed'` with `kinds: ['meeting_followup', 'meeting_reminder']`: only those kinds stop; a stronger entry already there (bounce, complaint, manual) keeps its reason and gains the kinds.
 - Webhook `POST /api/email/events` with header `X-Email-Webhook-Key: $EMAIL_WEBHOOK_SECRET` and body `{ "type": "bounce" | "complaint", "email": "...", "permanent": true, "detail": "550 5.1.1" }`. Soft bounces (`permanent: false`) are only logged. Without the secret the route is 404. Each provider's own webhook format needs a small adapter (or a provider rule) that posts this shape.
 - To lift a suppression by hand: delete the row for that address in the `emailsuppressions` collection (`unsuppress()` in the service).
 

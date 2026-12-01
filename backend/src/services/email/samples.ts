@@ -12,6 +12,7 @@ import { cancelEmail, inviteEmail } from '../inviteEmail';
 import { workspaceInviteEmail } from '../workspaceEmail';
 import { webinarMail } from '../webinarEmails';
 import { certificateMail } from '../certificateEmail';
+import { meetingFollowUpMail, meetingReminderMail } from './templates/meeting';
 
 /**
  * Every email kind rendered with sample data: the dev preview page
@@ -94,6 +95,11 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
     replyEmail: 'sam@cue.example', threadId: '6650f0c2a1b2c3d4e5f60718', inboxLink: link('/support/inbox?thread=6650f0c2a1b2c3d4e5f60718'),
   }),
   support_reply: (s) => supportReplyMail({ body: s.note, link: link('/dashboard?support=open'), inbound: true }),
+  meeting_followup: (s) => meetingFollowUpMail({
+    host: s.who, meeting: s.title, day: 'Wednesday, November 25', subject: `Notes from ${s.title}`,
+    body: `Hi everyone,\n\n${s.note}\n\nAction items\n- Send the budget (due Fri, Dec 4)`, stopLink: UNSUB,
+  }),
+  meeting_reminder: (s) => meetingReminderMail({ host: s.who, meeting: s.title, day: 'Wednesday, November 25', item: s.note, link: link('/dashboard/library/meeting/sample'), stopLink: UNSUB }),
   contact_form: (s) => contactFormMail({ name: s.who, email: 'sam@cue.example', topic: 'support', message: s.note }),
 };
 

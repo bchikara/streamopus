@@ -86,6 +86,7 @@ import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
 import socialRoutes from './routes/socialRoutes';
+import connectorRoutes from './routes/connectorRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -110,6 +111,7 @@ import './queues/cleanSoundQueue';
 import './queues/audioEnhanceQueue';
 import './queues/backupQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
+import { recoverMeetingReminders } from './queues/meetingReminderQueue';
 import { startExportRecovery } from './queues/editExportQueue';
 import { recoverTranscripts } from './services/transcriptRecovery';
 
@@ -265,6 +267,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/meetings', meetingRoutes);
   app.use('/api/social', socialRoutes);
   app.use('/api/stream-chat', streamChatRoutes);
+  app.use('/api/connectors', connectorRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.
@@ -288,6 +291,7 @@ startServer()
     // Before reminders: an email with a new-secret watch link must find its registrant.
     await migrateWatchTokens();
     await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
+    await recoverMeetingReminders().catch((e: Error) => logger.error('Meeting reminder recovery failed', { error: e.message }));
     startInviteReminders();
     // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
     startUploadWatch();

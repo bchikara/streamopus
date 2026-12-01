@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
+import { AgentAction, AgentActionLog } from '../models/AgentAction';
+import MeetingMemory from '../models/MeetingMemory';
 import { findSessionRole } from '../services/sessionAccess';
 import { addChunk, liveMeetingOf, meetingState, optOutOfMeeting, pauseMeeting } from '../services/meetingLive';
 import { TranscriberBusy, TranscriberDown } from '../services/meetingTranscribe';
@@ -145,7 +147,12 @@ export const deleteMeeting = async (req: Request, res: Response): Promise<void> 
     const found = await readable(req, res);
     if (!found) return;
     if (!found.owner) { res.status(403).json({ success: false, message: 'Only the host can delete this transcript' }); return; }
-    await Promise.all([Meeting.deleteOne({ _id: found.m._id }), MeetingAsk.deleteMany({ meetingId: found.m._id })]);
+    // Everyone's memory of it goes too (models/MeetingMemory.ts).
+    // Agent actions and their log lines go too (models/AgentAction.ts); what was made in Linear or Slack stays there.
+    await Promise.all([
+      Meeting.deleteOne({ _id: found.m._id }), MeetingAsk.deleteMany({ meetingId: found.m._id }), MeetingMemory.deleteMany({ meetingId: found.m._id }),
+      AgentAction.deleteMany({ meetingId: found.m._id }), AgentActionLog.deleteMany({ meetingId: found.m._id }),
+    ]);
     res.json({ success: true });
   } catch (error) {
     logger.error('Delete meeting failed', { error: (error as Error).message });

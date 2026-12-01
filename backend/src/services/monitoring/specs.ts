@@ -33,6 +33,8 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   'program-recording': { feature: 'program-recording', label: 'Program recording', maxWaitMin: 10, maxFailed15m: 2 },
   'recording-processing': { feature: 'recording-processing', label: 'Recording processing', maxWaitMin: 10, maxFailed15m: 3 },
   'url-import': { feature: 'url-import', label: 'Import from a link', maxWaitMin: 15, maxFailed15m: 5 },
+  // Reminders wait until 9:00 on the due day on purpose; only ready ones count as waiting.
+  'meeting-reminders': { feature: 'meeting-reminders', label: 'Meeting action item reminders', maxWaitMin: 15, maxFailed15m: 3 },
   'db-backup': { feature: 'db-backup', label: 'Database backup and restore drill', maxWaitMin: 60, maxFailed15m: 1 },
 };
 

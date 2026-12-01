@@ -25,6 +25,7 @@ export const COLLECT = (
     <li><strong>Notifications</strong> Cue shows you and your email choices for them.</li>
     <li><strong>Usage:</strong> storage, streaming and AI writing used, so plan limits work. For AI writing we record the tokens and estimated cost of each request, not a copy of your text.</li>
     <li><strong>Connected accounts:</strong> when you connect a platform such as YouTube, the access it grants so Cue can stream or post for you.</li>
+    <li><strong>Connected tools:</strong> when you connect a work tool such as Linear or Slack for the meeting agent, the access it grants (kept encrypted), your name and team there or the Slack channel you picked, and a log of what the agent did for you: what you approved, where it went and whether it worked.</li>
     <li><strong>Technical data:</strong> server logs (such as IP address and browser type) and, when error reporting is on, error reports with your user id only. Cue sets no analytics or advertising cookies and loads no tracking scripts.</li>
     <li><strong>Product usage</strong> (only when product analytics is switched on for Cue): which steps you reach, such as signing up, making a show, starting and finishing a recording, exporting, making a clip, publishing a post, going live, inviting a guest, a guest joining, changing plan and opening the app, with the time, your account id, and numbers or fixed choices such as the length in minutes or the platform. Never your name, email, IP address, titles, transcripts or links. Sent from Cue&apos;s servers, not your browser. Switch it off in Settings &gt; Privacy &amp; data (&ldquo;Share product usage&rdquo;); a browser sending Global Privacy Control is not counted. Kept up to 12 months.</li>
   </ul>
@@ -64,7 +65,7 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
 
 export const SHARE = (
   <>
-    <p>We do not sell or rent personal information, and we do not share it for advertising. We share it only with the companies below, which help us run Cue under contracts that limit what they may do with it, with the platforms you connect (they receive what you stream or post), and when the law requires it.</p>
+    <p>We do not sell or rent personal information, and we do not share it for advertising. We share it only with the companies below, which help us run Cue under contracts that limit what they may do with it, with the platforms and tools you connect (they receive what you stream or post, and the issues or meeting recaps you approve: an action item and its owner, or the meeting's summary, decisions and action items), and when the law requires it. Those platforms and tools are yours and work under their own terms; they are not Cue&apos;s sub-processors.</p>
     <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] border-collapse text-left text-[15px]">
         <thead><tr className="border-b border-black">
@@ -91,6 +92,7 @@ export const KEEP = (
       <li><strong>A guest&apos;s tile photo:</strong> removed a day after it was added, or sooner when the guest removes it.</li>
       <li><strong>Server backup copy of each person in a take:</strong> deleted 7 days after that person&apos;s own recording has fully arrived. If it was used, it stays with the recording.</li>
       <li><strong>Meetings:</strong> the text transcript stays until the host deletes it, the session, or their account. Microphone sound is deleted as soon as it has been turned into text.</li>
+      <li><strong>Connected tools and the meeting agent:</strong> a connection stays until you disconnect it or delete your account; both tell the tool to forget Cue&apos;s access first. What the agent did stays with the meeting it was for, and its log for 400 days. What it created in your tools stays there, under your account.</li>
       <li><strong>Polls, questions and the whiteboard:</strong> with the session, until the host deletes it or their account.</li>
       <li><strong>Webinar registrations:</strong> deleted 30 days after the show by default (the host can choose 1 to 365 days), or kept with the show if the host downloads the list; always deleted with the show or the host&apos;s account. How long you watched is deleted with your registration.</li>
       <li><strong>Attendance certificates:</strong> kept after the registration is deleted, so the certificate check keeps working for you, until the host revokes it, deletes the show or deletes their account.</li>

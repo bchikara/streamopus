@@ -13,6 +13,7 @@ import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
+import { ConnectedTools } from './ConnectedTools';
 import { TeamSection } from './TeamSection';
 import { ActivitySection } from './ActivitySection';
 import { NotificationSection } from './NotificationSection';
@@ -38,6 +39,7 @@ const SECTIONS = [
   { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
   { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.' },
   { id: 'connected', label: 'Connected accounts', intro: 'YouTube channels and TikTok accounts this workspace publishes to.' },
+  { id: 'tools', label: 'Connected tools', intro: 'Where the meeting agent creates issues and posts recaps for you, after you approve.' },
   { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
   { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.' },
@@ -84,6 +86,7 @@ function Section({ id }: { id: SectionId }) {
     case 'team': return <TeamSection />;
     case 'activity': return <ActivitySection />;
     case 'connected': return <ConnectedAccounts />;
+    case 'tools': return <ConnectedTools />;
     case 'plan': return <PlanSection />;
     case 'security': return (
       <Group>
@@ -112,7 +115,7 @@ function Section({ id }: { id: SectionId }) {
     case 'privacy': return (
       <Group>
         <UsageSharingRow />
-        <Row title="Download my data" hint="One file with your shows, recordings, transcripts, sessions, setups and clips, the agreements to be recorded you gave and the ones your guests gave you, with links to every file that work for 7 days. Stream keys are not included."><DownloadData /></Row>
+        <Row title="Download my data" hint="One file with your shows, recordings, transcripts, sessions, setups and clips, the agreements to be recorded you gave and the ones your guests gave you, what the meeting agent did for you and the tools you connected, with links to every file that work for 7 days. Stream keys and tool sign-ins are not included."><DownloadData /></Row>
         <Row stack title="Your terms for guests" hint="Optional. Guests see “This show is recorded. By joining the stage you agree to be recorded and to your use of the recording.” before they are recorded; add a link to your own terms and it shows under that line."><ProfileGate><TermsLinkField /></ProfileGate></Row>
         <Row stack title="Delete account" hint="Removes the account and everything in it, for good."><DeleteAccount /></Row>
       </Group>

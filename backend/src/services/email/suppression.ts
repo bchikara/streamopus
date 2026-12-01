@@ -15,12 +15,13 @@ import { logger } from '../../utils/logger';
  * provider fits behind a small adapter: { type, email, permanent?, detail? }.
  */
 
-export interface SuppressionHit { reason: SuppressionReason }
+export interface SuppressionHit { reason: SuppressionReason; kinds?: string[] }
 export type SuppressionLookup = (email: string) => Promise<SuppressionHit | null>;
 
-export function blocks(hit: SuppressionHit | null, required: boolean): boolean {
+export function blocks(hit: SuppressionHit | null, required: boolean, kind?: string): boolean {
   if (!hit) return false;
   if (hit.reason === 'complaint') return !required;
+  if (hit.reason === 'unsubscribed') return !required && Boolean(kind && hit.kinds?.includes(kind));
   return true;
 }
 
@@ -29,8 +30,8 @@ const norm = (v: string): string => v.trim().toLowerCase();
 /** The stored entry for an address. With no database connection (a standalone check) nothing is suppressed. */
 export const lookupSuppression: SuppressionLookup = async (email) => {
   if (mongoose.connection.readyState !== 1) return null;
-  const row = await EmailSuppression.findOne({ email: norm(email) }).select('reason').lean<{ reason: SuppressionReason }>();
-  return row ? { reason: row.reason } : null;
+  const row = await EmailSuppression.findOne({ email: norm(email) }).select('reason kinds').lean<{ reason: SuppressionReason; kinds?: string[] }>();
+  return row ? { reason: row.reason, ...(row.kinds?.length ? { kinds: row.kinds } : {}) } : null;
 };
 
 export async function suppress(email: string, reason: SuppressionReason, source: string, detail?: string): Promise<void> {
@@ -40,6 +41,20 @@ export async function suppress(email: string, reason: SuppressionReason, source:
     { upsert: true },
   );
   logger.info('Email address suppressed', { reason, source });
+}
+
+/**
+ * Turns off some kinds of optional mail for an address (a one-click
+ * unsubscribe with no account behind it). A stronger entry already there
+ * (bounce, complaint, manual) stays as it is; the kinds are added to it.
+ */
+export async function suppressKinds(email: string, kinds: readonly string[], source: string): Promise<void> {
+  await EmailSuppression.updateOne(
+    { email: norm(email) },
+    { $addToSet: { kinds: { $each: [...kinds] } }, $setOnInsert: { reason: 'unsubscribed', source: source.slice(0, 60) } },
+    { upsert: true },
+  );
+  logger.info('Email kinds unsubscribed', { kinds: kinds.join(','), source });
 }
 
 export async function unsuppress(email: string): Promise<boolean> {

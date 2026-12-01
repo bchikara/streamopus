@@ -2,20 +2,23 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FileText, Search } from 'lucide-react';
 import { EmptyState } from '../../states/EmptyState';
 import { LoadFailed } from '../../states/LoadFailed';
 import { RowsSkeleton } from '../../states/Skeleton';
-import { FOCUS } from '../../ui';
+import { FOCUS, SEGMENT, SEGMENTED } from '../../ui';
 import { meetingLength, useMeetings, type MeetingRow } from './data';
 import { MeetingsAsk } from './MeetingsAsk';
+import { MemoryView } from './MemoryView';
 
 /**
  * The Library's Meetings tab: every meeting you hosted, newest first, as a
  * dense list like the Sessions tab (Otter's "My conversations", Granola's
  * notes list). A meeting has no picture, so each row leads with a text mark.
  * Ask across meetings sits on top (MeetingsAsk.tsx); meetings a teammate
- * shared by link are listed too, marked Shared.
+ * shared by link are listed too, marked Shared. Memory (MemoryView.tsx) is
+ * the second view of the tab (`?view=memory`): what Cue keeps across them.
  */
 
 function Row({ m }: { m: MeetingRow }) {
@@ -39,7 +42,39 @@ function Row({ m }: { m: MeetingRow }) {
   );
 }
 
+type View = 'meetings' | 'memory';
+
+function ViewSwitch({ view }: { view: View }) {
+  const router = useRouter();
+  const path = usePathname();
+  const params = useSearchParams();
+  const go = (v: View) => {
+    const next = new URLSearchParams(params.toString());
+    if (v === 'memory') next.set('view', 'memory'); else next.delete('view');
+    router.replace(`${path}?${next.toString()}`, { scroll: false });
+  };
+  return (
+    <div role="radiogroup" aria-label="Meetings or memory" className={`${SEGMENTED} mb-6 w-fit`}>
+      {(['meetings', 'memory'] as const).map((v) => (
+        <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => go(v)} className={SEGMENT} data-testid={`meetings-view-${v}`}>
+          {v === 'meetings' ? 'Meetings' : 'Memory'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function MeetingsView() {
+  const view: View = useSearchParams().get('view') === 'memory' ? 'memory' : 'meetings';
+  return (
+    <section aria-label="Meetings" className="mt-10">
+      <ViewSwitch view={view} />
+      {view === 'memory' ? <MemoryView /> : <MeetingsList />}
+    </section>
+  );
+}
+
+function MeetingsList() {
   const q = useMeetings();
   const [needle, setNeedle] = useState('');
   const rows = useMemo(() => {
@@ -47,7 +82,7 @@ export function MeetingsView() {
     return (q.data ?? []).filter((m) => !n || `${m.name} ${m.people.join(' ')}`.toLowerCase().includes(n));
   }, [q.data, needle]);
   return (
-    <section aria-label="Meetings" className="mt-10">
+    <div>
       <MeetingsAsk />
       <label className="mb-4 flex max-w-[360px] items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000]">
         <Search size={16} className="text-[#6B6F76]" aria-hidden />
@@ -60,6 +95,6 @@ export function MeetingsView() {
               ? <EmptyState title="No meetings yet." body="Start a meeting from Today. It is transcribed live and nothing else is saved." />
               : <EmptyState title="Nothing matches that." body="Try another word." />
           ) : <ul className="-mx-2 space-y-1">{rows.map((m) => <Row key={m.id} m={m} />)}</ul>}
-    </section>
+    </div>
   );
 }

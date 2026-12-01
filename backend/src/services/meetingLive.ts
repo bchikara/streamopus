@@ -7,6 +7,8 @@ import { EMPTY_STITCH, flushStitch, lineOf, stitchChunk, type MeetWord, type Sti
 import { chunkVerdict, setOptOut, setPaused, speakerName, type ChunkVerdict } from '../utils/meetingRules';
 import { getIOSafe } from './socketService';
 import { transcribeChunk } from './meetingTranscribe';
+import { rememberLater } from './meetingMemory';
+import { autopilotLater } from './connectors/autopilot';
 
 /**
  * A meeting's live transcript (sessions of kind 'meeting'). Each browser sends
@@ -143,6 +145,8 @@ export async function endMeetingOf(sessionId: string): Promise<string | null> {
     }
     await Meeting.updateOne({ _id: meeting._id }, { $set: { status: 'ended', endedAt: new Date(), paused: false } });
     getIOSafe()?.to(room(sessionId)).emit('meeting:ended', { sessionId, meetingId: id });
+    rememberLater(id, { ai: true });
+    autopilotLater(id);
     return id;
   } catch (error) {
     logger.error('Could not end the meeting', { sessionId, error: (error as Error).message });

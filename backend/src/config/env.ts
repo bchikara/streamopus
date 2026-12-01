@@ -182,6 +182,12 @@ interface Env {
   X_CLIENT_SECRET: string;
   /** Stream chat (services/streamChat/): read chat from YouTube and Twitch while live. Off: every platform shows "not connected", nothing calls out. */
   STREAM_CHAT_CONNECT: boolean;
+  /** Meeting agent actions (services/connectors/): Linear's OAuth app. Empty keeps Linear "not set up". */
+  LINEAR_CLIENT_ID: string;
+  LINEAR_CLIENT_SECRET: string;
+  /** Meeting agent actions: the Slack app (OAuth v2, incoming-webhook scope). Empty keeps Slack "not set up". */
+  SLACK_CLIENT_ID: string;
+  SLACK_CLIENT_SECRET: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -397,6 +403,10 @@ export const env: Env = {
   X_CLIENT_ID: optional('X_CLIENT_ID', ''),
   X_CLIENT_SECRET: optional('X_CLIENT_SECRET', ''),
   STREAM_CHAT_CONNECT: bool('STREAM_CHAT_CONNECT', false),
+  LINEAR_CLIENT_ID: optional('LINEAR_CLIENT_ID', ''),
+  LINEAR_CLIENT_SECRET: optional('LINEAR_CLIENT_SECRET', ''),
+  SLACK_CLIENT_ID: optional('SLACK_CLIENT_ID', ''),
+  SLACK_CLIENT_SECRET: optional('SLACK_CLIENT_SECRET', ''),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

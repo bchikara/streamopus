@@ -36,6 +36,8 @@ export interface IUser extends Document {
   emailChangeExpires?: Date;
   /** Which notification kinds also arrive by email (models/Notification.ts); in-app always shows them. */
   notificationPrefs?: { email: string[]; emailOff?: string[] };
+  /** Meeting memory turned off (services/meetingMemory.ts): no new meetings are remembered. Unset = on. */
+  meetingMemoryOff?: boolean;
   useCase?: string;
   teamSize?: string;
   /** First-run questions (services/onboarding). `startedAt` is set only on accounts made since onboarding existed, so older accounts are never asked. */
@@ -168,6 +170,7 @@ const userSchema = new Schema<IUser>(
       email: { type: [String], default: [] },
       emailOff: { type: [String], default: undefined },
     },
+    meetingMemoryOff: { type: Boolean },
     useCase: {
       type: String,
       enum: ['podcasting', 'gaming', 'education', 'business', 'content', 'other'],

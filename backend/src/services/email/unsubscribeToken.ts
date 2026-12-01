@@ -13,7 +13,9 @@ import { NOTIFICATION_KINDS } from '../../models/Notification';
 export type UnsubscribeScope =
   | { t: 'notification'; userId: string; kind: NotificationKind }
   | { t: 'registrant'; registrantId: string }
-  | { t: 'invitee'; sessionId: string; email: string };
+  | { t: 'invitee'; sessionId: string; email: string }
+  /** Meeting follow-ups and action item reminders to this address, from any host. */
+  | { t: 'meeting'; email: string };
 
 const b64 = (v: string): string => Buffer.from(v, 'utf8').toString('base64url');
 const unb64 = (v: string): string => Buffer.from(v, 'base64url').toString('utf8');
@@ -25,6 +27,7 @@ function payloadOf(s: UnsubscribeScope): string {
     case 'notification': return `n|${s.userId}|${s.kind}`;
     case 'registrant': return `r|${s.registrantId}`;
     case 'invitee': return `i|${s.sessionId}|${s.email.trim().toLowerCase()}`;
+    case 'meeting': return `m|${s.email.trim().toLowerCase()}`;
   }
 }
 
@@ -33,6 +36,7 @@ function scopeOf(payload: string): UnsubscribeScope | null {
   if (t === 'n' && HEX_ID.test(a ?? '') && (NOTIFICATION_KINDS as readonly string[]).includes(b ?? '')) return { t: 'notification', userId: a, kind: b as NotificationKind };
   if (t === 'r' && HEX_ID.test(a ?? '') && b === undefined) return { t: 'registrant', registrantId: a };
   if (t === 'i' && HEX_ID.test(a ?? '') && b && b.includes('@') && b.length <= 254) return { t: 'invitee', sessionId: a, email: b };
+  if (t === 'm' && a && a.includes('@') && a.length <= 254 && b === undefined) return { t: 'meeting', email: a };
   return null;
 }
 
