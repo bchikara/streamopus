@@ -15,6 +15,7 @@ import { useMeetingNotes, type SaveState } from './useMeetingNotes';
 import { MeetingExport } from './MeetingExport';
 import { MeetingFollowUp } from './MeetingFollowUp';
 import { useFollowUp } from './useFollowUp';
+import { AgentActions } from './AgentActions';
 
 /**
  * The meeting's notes, first on the page (Granola and Claude Meetings lead
@@ -26,7 +27,8 @@ import { useFollowUp } from './useFollowUp';
  * Copy or download as Markdown; Share by link (MeetingShare.tsx). The host's
  * follow-up email and due-date reminders sit under the notes
  * (MeetingFollowUp.tsx, ReminderBell.tsx); anyone exports the action items
- * (MeetingExport.tsx).
+ * (MeetingExport.tsx). The agent's follow-up work (issues in Linear, a recap
+ * in Slack, the email) is approved one by one in AgentActions.tsx.
  */
 
 export interface MeetingNotesProps { meetingId: string; title: string; startedAt: string; people: Person[]; owner: boolean }
@@ -140,6 +142,7 @@ export function MeetingNotes({ meetingId, title, startedAt, people, owner }: Mee
             remind={owner && f.data ? { list: f.data.reminders, onRemind: f.remind } : undefined} />
         </div>
       </div>
+      <div className="mt-3"><AgentActions meetingId={meetingId} /></div>
       {owner && <div className="mt-3"><MeetingFollowUp meetingId={meetingId} f={f} /></div>}
     </section>
   );

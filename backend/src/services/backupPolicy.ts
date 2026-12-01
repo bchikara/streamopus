@@ -20,7 +20,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'footagejobs'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
-  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'socialaccounts', 'socialposts'],
+  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'socialaccounts', 'socialposts', 'connections', 'agentactions', 'agentactionlogs'],
   setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders'],
 };
 
@@ -32,6 +32,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   phoneuploads: 'short-lived: 30-minute phone upload links, worthless after a restore',
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',
   socialoauthstates: 'short-lived: 10-minute YouTube/TikTok connect handshakes, worthless after a restore',
+  connectionoauthstates: 'short-lived: 10-minute connected-tool (Linear, Slack) handshakes, worthless after a restore',
   apiquotas: 'cache: per-day YouTube quota counter, no personal data; starts again at zero',
 };
 

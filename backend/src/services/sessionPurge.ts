@@ -6,6 +6,7 @@ import Marker from '../models/Marker';
 import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
 import MeetingMemory from '../models/MeetingMemory';
+import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { StreamReport } from '../models/StreamReport';
 import { deleteInteract } from './interactStore';
 import { deleteBoards } from './whiteboardStore';
@@ -15,7 +16,7 @@ import { deleteWebinarsOf } from './webinarService';
  * Everything a session (booking) owns besides its own document: studio chat,
  * the participant rows (names, emails, devices), markers pressed during its
  * takes, everyone's personal scripts for it, polls and Q&A, whiteboards,
- * meeting transcripts, the registration page with its registrants and
+ * meeting transcripts with the agent's actions on them, the registration page with its registrants and
  * certificates, and stream health reports. Used when the host deletes one
  * session (controllers/sessionController.ts) and with the account
  * (services/accountDeletion.ts). Recordings made in the session live in the
@@ -25,6 +26,9 @@ export async function purgeSessionData(sessionIds: Array<string | mongoose.Types
   const ids = sessionIds.map(String).filter((id) => mongoose.Types.ObjectId.isValid(id));
   if (!ids.length) return;
   const oids = ids.map((id) => new mongoose.Types.ObjectId(id));
+  // The meeting agent's rows hang off the meetings, so they go first, while the meetings can still be found.
+  const meetingIds = (await Meeting.find({ sessionId: { $in: oids } }).select('_id').lean<Array<{ _id: mongoose.Types.ObjectId }>>()).map((m) => m._id);
+  if (meetingIds.length) await Promise.all([AgentAction.deleteMany({ meetingId: { $in: meetingIds } }), AgentActionLog.deleteMany({ meetingId: { $in: meetingIds } })]);
   await Promise.all([
     ChatMessage.deleteMany({ sessionId: { $in: oids } }),
     Participant.deleteMany({ sessionId: { $in: oids } }),

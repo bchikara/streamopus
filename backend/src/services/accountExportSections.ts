@@ -1,4 +1,6 @@
 import { SocialAccount } from '../models/SocialAccount';
+import { Connection } from '../models/Connection';
+import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { SocialPost } from '../models/SocialPost';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
@@ -164,6 +166,10 @@ const CORE: ExportSection[] = [
   { name: 'meetingAssistant', rows: (c) => cursor(MeetingAsk.find({ userId: c.uid }).sort({ createdAt: 1 })) },
   // What Cue remembers for them across meetings (forgotten rows hold no words and are left out).
   { name: 'meetingMemory', rows: (c) => cursor(MeetingMemory.find({ userId: c.uid, forgotten: false }).sort({ meetingAt: 1, createdAt: 1 })) },
+  // The meeting agent: connected tools (never their tokens or Slack's webhook address), what ran, and the audit log.
+  { name: 'connectedTools', rows: (c) => cursor(Connection.find({ userId: c.uid }).select('tool accountName scopes target autopilot status connectedAt')) },
+  { name: 'meetingAgentActions', rows: (c) => cursor(AgentAction.find({ userId: c.uid }).sort({ createdAt: 1 })) },
+  { name: 'meetingAgentLog', rows: (c) => cursor(AgentActionLog.find({ userId: c.uid }).sort({ at: 1 })) },
   { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash')) },
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
   { name: 'aiWritingUsage', rows: (c) => cursor(LlmUsage.find({ userId: c.uid }).sort({ createdAt: -1 })) },

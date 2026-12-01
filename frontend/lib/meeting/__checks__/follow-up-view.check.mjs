@@ -1,11 +1,10 @@
 // Run: node --experimental-strip-types lib/meeting/__checks__/follow-up-view.check.mjs
 // Meeting follow-ups on the page (lib/meeting/followUp.ts): the draft the editor opens with, ticking
 // recipients, what blocks Send, the one line after Send, the sent line, when a reminder cannot be set
-// and what the bell says, the Markdown checklist, the export paths, and the task tools shown as not
-// available (never as connected).
+// and what the bell says, the Markdown checklist, the export paths. The task tools' states are checked in agent-actions-view.check.mjs.
 import {
   checklistMarkdown, emptyExportLine, exportPath, reminderBlocker, reminderLabel, sendBlocker, sendLabel, sendSummary,
-  sentLine, startingDraft, TASK_TOOL_NOTE, TASK_TOOLS, todayIso, toggleRecipient,
+  sentLine, startingDraft, todayIso, toggleRecipient,
 } from '../followUp.ts';
 
 let pass = 0;
@@ -48,7 +47,6 @@ ok('empty checklist says so', checklistMarkdown('M', []).includes('_None recorde
 
 ok('export paths', exportPath('m1', 'csv') === '/api/meetings/m1/actions/export?format=csv' && exportPath('m1', 'ics-hold').endsWith('format=ics&calendar=hold') && exportPath('m1', 'ics-todo').endsWith('calendar=todo'));
 ok('empty calendar export explains due dates', emptyExportLine('ics-todo').includes('due date') && emptyExportLine('csv').includes('no action items'));
-ok('task tools listed as not available yet', TASK_TOOLS.join() === 'Linear,Asana,Notion,Jira' && TASK_TOOL_NOTE === 'Not available yet');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

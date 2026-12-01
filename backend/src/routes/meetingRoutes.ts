@@ -1,6 +1,7 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { meetingAssistantLimiter, meetingChunkLimiter, meetingFollowUpLimiter, meetingSearchLimiter } from '../middleware/rateLimit';
+import { getAgent, postRun, postSkip } from '../controllers/meetingAgentController';
+import { agentActionLimiter, meetingAssistantLimiter, meetingChunkLimiter, meetingFollowUpLimiter, meetingSearchLimiter } from '../middleware/rateLimit';
 import {
   getActionsExport, getFollowUp, postDraft, postSend, putFollowUp, putReminder,
 } from '../controllers/meetingFollowUpController';
@@ -74,6 +75,11 @@ router.post('/:id/follow-up/draft', protect, meetingSearchLimiter, postDraft);
 router.post('/:id/follow-up/send', protect, meetingFollowUpLimiter, postSend);
 router.put('/:id/reminders/:actionId', protect, putReminder);
 router.get('/:id/actions/export', protect, getActionsExport);
+
+// The agent's proposals (tasks in the caller's own tools; recap and follow-up for the host); nothing runs without an approve.
+router.get('/:id/agent', protect, getAgent);
+router.post('/:id/agent/run', protect, agentActionLimiter, postRun);
+router.post('/:id/agent/skip', protect, agentActionLimiter, postSkip);
 
 // Whether this meeting is in the caller's memory; any reader may keep it, anyone may forget it.
 router.get('/:id/memory', protect, getMeetingMemory);

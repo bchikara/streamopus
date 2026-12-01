@@ -83,6 +83,7 @@ import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
 import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
 import socialRoutes from './routes/socialRoutes';
+import connectorRoutes from './routes/connectorRoutes';
 
 // Queue initialisation — side-effect imports register Bull processors
 import './queues/audioExtractionQueue';
@@ -256,6 +257,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/pod', podcastFeedRouter);
   app.use('/api/meetings', meetingRoutes);
   app.use('/api/social', socialRoutes);
+  app.use('/api/connectors', connectorRoutes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.

@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, CalendarDays, ChevronDown, ClipboardList, Download, FileSpreadsheet } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
-  checklistMarkdown, emptyExportLine, exportPath, TASK_TOOL_NOTE, TASK_TOOLS, type ExportChoice, type RemindableItem,
+  checklistMarkdown, emptyExportLine, exportPath, type ExportChoice, type RemindableItem,
 } from '@/lib/meeting/followUp';
+import { connectTool, getTools } from '@/lib/connectors/api';
+import { taskMenu, type MenuEntry } from '@/lib/connectors/tools';
 import { BTN_SECONDARY, CHIP, MENU, MENU_ITEM } from '../../ui';
 import { download } from '../transcriptText';
 
@@ -14,9 +16,11 @@ import { download } from '../transcriptText';
  * menu: one button, a short menu of formats, each says what it is for).
  * Calendar to-dos for Apple Reminders and Outlook, all-day holds for Google
  * Calendar (it ignores to-dos), a CSV for spreadsheets and task-tool imports,
- * and a Markdown checklist to paste. Linear, Asana, Notion and Jira are
- * listed greyed with "Not available yet" (Linear's own integrations page
- * shows unconnected tools the same way) instead of pretending to sync.
+ * and a Markdown checklist to paste. Under "Send to a task tool", each tool
+ * says where it stands (Linear's integrations page pattern): connected tools
+ * jump to the agent's proposals below (each item approved there), others
+ * offer Connect, and tools without keys or not built say so, greyed, instead
+ * of pretending to sync.
  */
 
 interface ExportReply { fileName?: string; mimeType?: string; content?: string; count?: number; message?: string }
@@ -33,6 +37,41 @@ function useMenu() {
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
   return { open, setOpen, box };
+}
+
+/** The task tools as they stand for this person; loaded when the menu opens. */
+function TaskTools({ meetingId, onReview, onLine }: { meetingId: string; onReview: () => void; onLine: (s: string) => void }) {
+  const [rows, setRows] = useState<MenuEntry[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void getTools().then((r) => { if (alive) setRows(r.ok ? taskMenu(r.value.tools) : []); });
+    return () => { alive = false; };
+  }, []);
+  const pick = async (e: MenuEntry) => {
+    if (e.act === 'review') {
+      onReview();
+      document.getElementById('agent-actions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const r = await connectTool(e.tool, `meeting:${meetingId}`);
+    if (r.ok) window.location.assign(r.value); else onLine(r.message);
+  };
+  if (!rows) return <p className="px-3 py-1.5 text-[13px] text-[#6B6F76]">Loading…</p>;
+  return (
+    <>
+      {rows.map((e) => (e.act === 'none'
+        ? (
+          <div key={e.tool} role="menuitem" aria-disabled="true" className="flex items-center justify-between gap-2 px-3 py-1.5 text-[14px] text-[#6B6F76]" data-testid="meeting-export-tool" data-tool={e.tool}>
+            <span>{e.name}</span><span className={CHIP}>{e.note}</span>
+          </div>
+        )
+        : (
+          <button key={e.tool} type="button" role="menuitem" onClick={() => void pick(e)} className={`${MENU_ITEM} justify-between`} data-testid="meeting-export-tool" data-tool={e.tool}>
+            <span className="font-medium">{e.name}</span><span className={CHIP}>{e.note}</span>
+          </button>
+        )))}
+    </>
+  );
 }
 
 const FILES: Array<{ c: ExportChoice; label: string; hint: string; Icon: typeof CalendarCheck }> = [
@@ -74,11 +113,7 @@ export function MeetingExport({ meetingId, title, items }: { meetingId: string; 
             <span className="min-w-0"><span className="block font-medium">Copy checklist (Markdown)</span><span className="block text-[12px] text-[#4A4E55]">Notion, GitHub, Obsidian paste it as to-dos</span></span>
           </button>
           <p className="mx-3 mb-1 mt-2 border-t border-[#E3E5E8] pt-2 text-[12px] font-semibold text-[#4A4E55]">Send to a task tool</p>
-          {TASK_TOOLS.map((tool) => (
-            <div key={tool} role="menuitem" aria-disabled="true" className="flex items-center justify-between gap-2 px-3 py-1.5 text-[14px] text-[#6B6F76]" data-testid="meeting-export-tool">
-              <span>{tool}</span><span className={CHIP}>{TASK_TOOL_NOTE}</span>
-            </div>
-          ))}
+          <TaskTools meetingId={meetingId} onReview={() => setOpen(false)} onLine={setLine} />
           {line && <p role="status" className="mx-3 mb-1 mt-2 text-[13px] text-[#4A4E55]">{line}</p>}
         </div>
       )}

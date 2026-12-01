@@ -127,6 +127,12 @@ interface Env {
   TIKTOK_CLIENT_SECRET: string;
   /** The TikTok app passed the Content Posting audit: direct posts may be public. Off: drafts to the inbox or only-me posts. */
   TIKTOK_AUDITED: boolean;
+  /** Meeting agent actions (services/connectors/): Linear's OAuth app. Empty keeps Linear "not set up". */
+  LINEAR_CLIENT_ID: string;
+  LINEAR_CLIENT_SECRET: string;
+  /** Meeting agent actions: the Slack app (OAuth v2, incoming-webhook scope). Empty keeps Slack "not set up". */
+  SLACK_CLIENT_ID: string;
+  SLACK_CLIENT_SECRET: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -313,6 +319,10 @@ export const env: Env = {
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
+  LINEAR_CLIENT_ID: optional('LINEAR_CLIENT_ID', ''),
+  LINEAR_CLIENT_SECRET: optional('LINEAR_CLIENT_SECRET', ''),
+  SLACK_CLIENT_ID: optional('SLACK_CLIENT_ID', ''),
+  SLACK_CLIENT_SECRET: optional('SLACK_CLIENT_SECRET', ''),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

@@ -51,6 +51,8 @@ import RefreshToken from '../models/RefreshToken';
 import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
+import { revokeAllConnectionsOf } from './connectors/connections';
+import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { deletePostsOf } from './social/posts';
 
 /**
@@ -120,6 +122,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     // Rows they made in other people's sessions.
     ChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
     Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
+    // The meeting agent: actions they approved and their audit log (connections are revoked before this).
+    AgentAction.deleteMany(mine), AgentActionLog.deleteMany(mine),
     // Meetings others shared with them by link: their access goes.
     Meeting.updateMany({ sharedWith: String(uid) }, { $pull: { sharedWith: String(uid) } }),
     // Their "remember this meeting" choices on others' meetings.
@@ -153,6 +157,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   await cancelForDeletion(userId, user.billing);
   // Connected YouTube and TikTok accounts: tokens revoked at the platform first, then removed (and their posts).
   await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
+  await revokeAllConnectionsOf(userId).catch((e: Error) => logger.warn('Revoking connected tools failed', { error: e.message }));
 
   // Work made in other people's teams stays with them; teams this account owns pass on.
   await releaseWorkspaces(userId);

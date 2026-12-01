@@ -458,3 +458,16 @@ export const emailLinkLimiter = rateLimit({
   keyGenerator: (req) => `emaillink:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many requests. Try again in a few minutes.' },
 });
+
+/**
+ * Meeting agent actions and tool connects: each run calls a connected tool
+ * (Linear, Slack) as the person, so a busy meeting's worth per quarter hour.
+ */
+export const agentActionLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `agent:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of actions at once. Try again in a few minutes.' },
+});

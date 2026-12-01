@@ -97,13 +97,6 @@ export function checklistMarkdown(title: string, items: ReadonlyArray<Remindable
   return `## Action items: ${flat(title)}\n\n${lines.length ? lines.join('\n') : '_None recorded._'}\n`;
 }
 
-/**
- * Task tools designed but not connected on this server: the menu lists them
- * so people know they are coming, and none of them pretends to work.
- */
-export const TASK_TOOLS = ['Linear', 'Asana', 'Notion', 'Jira'] as const;
-export const TASK_TOOL_NOTE = 'Not available yet';
-
 export type ExportChoice = 'ics-todo' | 'ics-hold' | 'csv';
 
 export function exportPath(meetingId: string, c: ExportChoice): string {
