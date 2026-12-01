@@ -23,6 +23,7 @@ import { deleteVersions } from './editVersions';
 import { purgeReviewOf } from './review/reviewCleanup';
 import { purgeQuoteCards } from './quoteCardPurge';
 import ProcessingJob from '../models/ProcessingJob';
+import { deletePublisherOfRecording } from './publisher/privacy';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -110,6 +111,8 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
   await Promise.all([
     Track.deleteMany({ recordingId }),
     Clip.deleteMany({ recordingId }),
+    // Publisher drafts of its clips and their log lines.
+    deletePublisherOfRecording(recordingId),
     ChapterSet.deleteMany({ recordingId }),
     MetadataDraft.deleteMany({ recordingId }),
     // The video editor's edits of this take and its detailed waveforms.

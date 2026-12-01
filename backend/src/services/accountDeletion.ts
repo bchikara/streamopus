@@ -51,6 +51,7 @@ import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
 import { deletePostsOf } from './social/posts';
 import { deleteSchedulesOf } from './social/postingSchedule';
+import { forgetPublisherOf } from './publisher/privacy';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -134,6 +135,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetActivityOf(uid),
     deletePostsOf(uid),
     deleteSchedulesOf(uid),
+    forgetPublisherOf(uid),
   ]);
 }
 

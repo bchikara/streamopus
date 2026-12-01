@@ -31,6 +31,8 @@ export interface ISocialPost extends Document {
   queued?: boolean;
   /** The composer's key for one press of Publish: sending it again returns the same posts (no doubles). */
   requestKey?: string;
+  /** Made by the Publisher worker from a draft (services/publisher/); `held` while Pause all stops it. */
+  publisher?: { draftId: mongoose.Types.ObjectId; auto: boolean; held?: boolean };
   status: SocialPostStatus;
   /** 0..1 of the file sent. */
   progress: number;
@@ -69,6 +71,7 @@ const SocialPostSchema = new Schema<ISocialPost>(
     scheduledAt: { type: Date, default: null },
     queued: { type: Boolean, default: false },
     requestKey: { type: String },
+    publisher: { type: new Schema({ draftId: { type: Schema.Types.ObjectId, required: true }, auto: { type: Boolean, default: false }, held: { type: Boolean } }, { _id: false }) },
     status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },
     progress: { type: Number, default: 0 },
     error: { type: String },

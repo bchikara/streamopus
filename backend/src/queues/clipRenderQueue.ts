@@ -23,6 +23,7 @@ import { logger } from '../utils/logger';
 import type { ClipRenderJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step } from '../services/monitoring/context';
+import { clipFinished } from '../services/publisher/clipEvents';
 
 export type { ClipRenderJob } from '../types/jobs';
 
@@ -90,6 +91,8 @@ async function finalizeRenderSuccess(
   emitToUser(userId, 'clip-render-complete', {
     clipId, url: updated?.url, size: main.size, aspectRatio: main.aspect, aspects: renders.map((r) => r.aspect),
   });
+  // The Publisher's approved drafts of this clip can go into the queue now.
+  await clipFinished(clipId, true).catch((e: Error) => logger.warn('Clip-ready listener failed', { clipId, error: e.message }));
 }
 
 /** How often the share done is written to the clip for the sheet to show. */
@@ -218,6 +221,7 @@ async function handleRenderFailure(
   if (!isFinalAttempt) return;
   await Clip.findByIdAndUpdate(clipId, { $set: { status: 'error', error: message }, $unset: { renderProgress: '' } });
   emitToUser(userId, 'clip-render-failed', { clipId, error: message });
+  await clipFinished(clipId, false, message).catch((e: Error) => logger.warn('Clip-failed listener failed', { clipId, error: e.message }));
 }
 
 clipRenderQueue.process(watch(async (job) => {

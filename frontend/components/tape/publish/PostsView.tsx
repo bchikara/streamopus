@@ -15,6 +15,7 @@ import { PostRow } from './PostRow';
 import { CalendarView } from './CalendarView';
 import { NewPostDialog } from './NewPostDialog';
 import { PostingTimes } from './PostingTimes';
+import { PublisherPanel } from './PublisherPanel';
 
 /**
  * Library > Posts, the planner: every scheduled and published post of this
@@ -23,6 +24,8 @@ import { PostingTimes } from './PostingTimes';
  * its live status and Edit / Cancel / Try again in place. "New post" starts
  * the composer from any finished export or clip; "Posting times" sets the
  * queue (Buffer's posting schedule). Coming up first, then what went out.
+ * The Publisher worker (PublisherPanel) sits above: its drafts wait for
+ * approval there and land in this list once approved.
  */
 
 type View = 'list' | 'month';
@@ -49,6 +52,7 @@ export function PostsView() {
   const next = schedule?.next && schedule.timeZone ? `Next free posting time: ${formatInZone(new Date(schedule.next).getTime(), schedule.timeZone)}` : '';
   return (
     <div className="max-w-[1000px]">
+      <PublisherPanel />
       <Toolbar view={view} setView={setView} onNew={() => setComposing(true)} onTimes={() => setTimes(true)} next={next} ready={schedule !== null} />
       {view === 'month' ? <CalendarView /> : <PostsList />}
       {composing && <NewPostDialog open={composing} onClose={() => setComposing(false)} />}

@@ -10,6 +10,7 @@ import { getIO } from '../services/socketService';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { notifyClipsReady } from '../services/notifyEvents';
+import { addPublisherRun } from './publisherQueue';
 
 import type { ClipDetectionJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
@@ -165,6 +166,8 @@ clipDetectionQueue.process(watch(async (job) => {
   });
 
   await notifyClipsReady(String(recording._id), candidates.length, DETECTOR_VERSION);
+  // The Publisher drafts posts from these clips when it is on for the workspace (it checks).
+  await addPublisherRun(String(recording._id)).catch((e: Error) => logger.warn('Publisher run not queued', { recordingId, error: e.message }));
   return { success: true, clipsCreated: created, candidates: candidates.length };
 }));
 

@@ -6,6 +6,10 @@ import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getPlatforms, getPost, getPosts,
   getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
+import {
+  getPublisher, getPublisherDrafts, getPublisherLog, patchPublisherDraft, postApproveDraft, postPublisherPause, postPublisherRun, postRejectDraft,
+  putPublisher, putPublisherAccount,
+} from '../controllers/publisherController';
 
 /** Publishing to YouTube and TikTok (controllers/socialController.ts, services/social/). */
 const router = Router();
@@ -29,5 +33,16 @@ router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
 router.post('/posts/:id/retry', heavyWorkLimiter, postRetry);
+// The Publisher worker (controllers/publisherController.ts): settings, Pause all, approval list, decision log.
+router.get('/publisher', getPublisher);
+router.put('/publisher', putPublisher);
+router.put('/publisher/accounts/:id', putPublisherAccount);
+router.post('/publisher/pause', postPublisherPause);
+router.post('/publisher/run', fullAccountOnly, heavyWorkLimiter, postPublisherRun);
+router.get('/publisher/drafts', getPublisherDrafts);
+router.patch('/publisher/drafts/:id', patchPublisherDraft);
+router.post('/publisher/drafts/:id/approve', fullAccountOnly, heavyWorkLimiter, postApproveDraft);
+router.post('/publisher/drafts/:id/reject', postRejectDraft);
+router.get('/publisher/log', getPublisherLog);
 
 export default router;

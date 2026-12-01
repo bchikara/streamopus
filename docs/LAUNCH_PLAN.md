@@ -36,7 +36,7 @@ How to read this:
 | Plans and usage | Plans, usage counting, caps (`USAGE_ENFORCE`), Settings > Plan & usage | e2e of the screens | Stripe (billing is mock) |
 | Ops | Sentry (off until DSN), `/health/live` and `/health/ready`, alert table, daily backups with weekly restore drill, CI, smoke test, load kit | Backups proven on the dev bucket; smoke 10/11 locally | Sentry project; uptime monitor; staging to run the load kit; CI green on GitHub Actions not yet confirmed |
 | Legal | Privacy, terms, cookies, retention schedule; every text marked DRAFT | n/a | Lawyer review (`docs/legal/OPEN_QUESTIONS.md`, 11 questions) |
-| Social publishing | YouTube and TikTok posting is real code (off until app credentials); composer and scheduler real (queue slots, time zones, calendar, edit/retry); autopilot still mock | Stubbed-platform checks and a Mongo+Redis scheduling check; no browser run, no real platform | Every platform developer app and review |
+| Social publishing | YouTube and TikTok posting is real code (off until app credentials); composer and scheduler real (queue slots, time zones, calendar, edit/retry); Publisher worker real (drafts for approval, opt-in autopilot per account with caps, quiet hours, Pause all, decision log) | Stubbed-platform checks and a Mongo+Redis scheduling check; no browser run, no real platform | Every platform developer app and review |
 
 ### 1.2 Not started (P0 and P1, from the tracker)
 
@@ -44,7 +44,7 @@ How to read this:
 - P1 product: `viral-llm-scoring`, `ai-repurpose-text`, `ai-audio-enhance`, `social-account-model`, `social-youtube`, `social-tiktok`, `social-meta`, `mtg-notes-actions`, `mtg-live-assistant`, `mtg-memory`, `mtg-agent-actions`, `mtg-admin-privacy`, `show-events-alerts`, `help-how-to-connect`.
 - P1 ops: `prod-app-reviews`, `prod-load-test` (kit built, not run), `prod-product-analytics`, `prod-support`.
 - Built on a branch (2026-11-30, not merged): `social-composer`, `social-scheduler`.
-- Mock: `prod-billing`, `stream-oauth-connect`, `social-publisher-autopilot`, `social-engager`, `social-analytics-dashboard`, podcast publishing.
+- Mock: `prod-billing`, `stream-oauth-connect`, `social-engager`, `social-analytics-dashboard`, podcast publishing.
 
 ### 1.3 Merge state
 

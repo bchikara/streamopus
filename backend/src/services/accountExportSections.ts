@@ -1,6 +1,9 @@
 import { SocialAccount } from '../models/SocialAccount';
 import { SocialPost } from '../models/SocialPost';
 import { PostingSchedule } from '../models/PostingSchedule';
+import { PublisherDraft } from '../models/PublisherDraft';
+import { PublisherLog } from '../models/PublisherLog';
+import { PublisherSettings } from '../models/PublisherSettings';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -195,6 +198,10 @@ const MORE: ExportSection[] = [
   { name: 'socialPosts', rows: (c) => cursor(SocialPost.find({ userId: c.uid })) },
   // Queue posting times they last set (times and time zone only).
   { name: 'postingSchedules', rows: (c) => cursor(PostingSchedule.find({ userId: c.uid })) },
+  // Publisher drafts written for their clips, its decision log about them or by them, and settings they changed or autopilot they turned on.
+  { name: 'publisherDrafts', rows: (c) => cursor(PublisherDraft.find({ userId: c.uid })) },
+  { name: 'publisherLog', rows: (c) => cursor(PublisherLog.find({ userId: c.uid })) },
+  { name: 'publisherSettings', rows: (c) => cursor(PublisherSettings.find({ $or: [{ userId: c.uid }, { 'accounts.setBy': c.uid }] })) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];
