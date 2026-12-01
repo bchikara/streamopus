@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Inbox, LifeBuoy, LogOut, Search, Settings } from 'lucide-react';
+import { Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Settings, type LucideIcon } from 'lucide-react';
 import { SupportChat, openSupportChat } from '@/components/support';
 import { isSupportStaff } from '@/lib/support/inboxApi';
 import { useAuth } from '@/contexts/auth';
@@ -26,32 +26,67 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export type Place = 'today' | 'library' | 'setups';
 
+const PLACES: ReadonlyArray<{ place: Place; href: string; label: string; Icon: LucideIcon }> = [
+  { place: 'today', href: '/dashboard', label: 'Today', Icon: House },
+  { place: 'library', href: '/dashboard/library', label: 'Library', Icon: Library },
+  { place: 'setups', href: '/dashboard/setups', label: 'Setups', Icon: Clapperboard },
+];
+
 export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () => void }) {
-  const link = (place: Place, href: string, label: string) => (
-    <Link href={href} aria-current={current === place ? 'page' : undefined} className={`rounded ${current === place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{label}</Link>
-  );
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
-        <div className="flex min-w-0 items-center gap-3 sm:gap-6">
-          <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
-          <WorkspaceSwitcher />
-          <nav aria-label="Studio" className="flex min-w-0 items-center gap-3.5 overflow-x-auto whitespace-nowrap py-1 text-[14px] text-[#4A4E55] [scrollbar-width:none] sm:gap-6 sm:overflow-visible sm:text-[15px]">
-            {link('today', '/dashboard', 'Today')}
-            {link('library', '/dashboard/library', 'Library')}
-            {link('setups', '/dashboard/setups', 'Setups')}
-          </nav>
+    <>
+      <header className="sticky top-0 z-30 border-b border-[#E3E5E8] bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center justify-between gap-3 px-4 sm:gap-4 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-6">
+            <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
+            <WorkspaceSwitcher />
+            <nav aria-label="Studio" className="hidden items-center gap-6 whitespace-nowrap text-[15px] text-[#4A4E55] sm:flex">
+              {PLACES.map((p) => (
+                <Link key={p.place} href={p.href} aria-current={current === p.place ? 'page' : undefined} className={`rounded ${current === p.place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{p.label}</Link>
+              ))}
+            </nav>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton />}
+            <NotificationBell />
+            <AccountMenu />
+            <SupportChat page="other" trigger="none" />
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-{onSearch ? (
-          <SearchButton onClick={onSearch} />
-        ) : <GlobalSearchButton />}
-          <NotificationBell />
-          <AccountMenu />
-          <SupportChat page="other" trigger="none" />
-        </div>
-      </div>
-    </header>
+      </header>
+      <PhoneTabs current={current} />
+    </>
+  );
+}
+
+/**
+ * The three places at phone width, as a tab bar along the bottom: YouTube Studio
+ * (2021: Dashboard, Content, Analytics and Comments moved out of the top-left
+ * menu into a bottom bar), Linear Mobile (2025 redesign: a bottom toolbar for
+ * the main areas) and Notion's phone bar. The places stay one tap away and in
+ * thumb reach, each with a label under its icon; the top bar keeps the logo,
+ * search, alerts and account. A hamburger menu was rejected: it hides the
+ * places a phone user switches between most. Selected is the tape black pill.
+ * Each tab is a full third of the bar and 56 px tall (44 px minimum).
+ * `data-app-tabs` lets globals.css keep page ends and bottom notices clear.
+ */
+function PhoneTabs({ current }: { current?: Place }) {
+  return (
+    <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-black bg-white pb-[env(safe-area-inset-bottom)] sm:hidden">
+      <ul className="grid grid-cols-3">
+        {PLACES.map(({ place, href, label, Icon }) => {
+          const on = current === place;
+          return (
+            <li key={place}>
+              <Link href={href} aria-current={on ? 'page' : undefined} className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[12px] ${on ? 'font-semibold text-black' : 'text-[#4A4E55]'} ${FOCUS_INSET}`}>
+                <span aria-hidden className={`grid h-7 w-12 place-items-center rounded-full ${on ? 'bg-black text-white' : ''}`}><Icon size={18} strokeWidth={on ? 2.25 : 1.75} /></span>
+                {label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 

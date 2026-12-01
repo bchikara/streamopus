@@ -41,7 +41,7 @@ export function UploadTray() {
 
   return (
     <section aria-label="Uploads" data-testid="upload-tray"
-      className={`${tapeFontVars} fixed bottom-4 right-4 z-[95] w-[min(380px,calc(100vw-32px))] overflow-hidden font-tape text-black antialiased ${MENU} !p-0`}>
+      className={`${tapeFontVars} fixed bottom-[calc(1rem+var(--app-tabs,0px))] right-4 z-[95] w-[min(380px,calc(100vw-32px))] overflow-hidden font-tape text-black antialiased ${MENU} !p-0`}>
       <header className="flex items-center gap-2 px-4 py-3">
         <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold" aria-live="polite">{title}</h2>
         <button type="button" onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? 'Show uploads' : 'Hide uploads'} aria-expanded={!collapsed}

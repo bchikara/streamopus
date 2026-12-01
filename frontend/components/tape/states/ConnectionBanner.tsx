@@ -46,7 +46,7 @@ export function ConnectionBanner() {
 
   if (view === 'hidden' || OWN_MESSAGE.test(path)) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[90] flex justify-center px-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.25rem+var(--app-tabs,0px))] z-[90] flex justify-center px-4">
       <div role="status" aria-live="polite" data-testid="connection-banner" data-state={view} className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border-2 border-black bg-white py-2 pl-4 pr-2 text-[14px] text-black shadow-[0_4px_0_0_#000] motion-safe:animate-[cue-appear_200ms_ease-out_both]">
         {view === 'down' ? (
           <>
