@@ -14,6 +14,7 @@ import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { ConnectedTools } from './ConnectedTools';
+import { AlertSourcesSection } from './AlertSourcesSection';
 import { TeamSection } from './TeamSection';
 import { MeetingPolicySection } from './MeetingPolicySection';
 import { ActivitySection } from './ActivitySection';
@@ -42,6 +43,7 @@ const SECTIONS = [
   { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.' },
   { id: 'connected', label: 'Connected accounts', intro: 'YouTube channels and TikTok accounts this workspace publishes to.' },
   { id: 'tools', label: 'Connected tools', intro: 'Where the meeting agent creates issues and posts recaps for you, after you approve.' },
+  { id: 'alerts', label: 'Alert sources', intro: 'Where your on-stream alerts come from: Twitch, YouTube, Streamlabs, StreamElements and Ko-fi.' },
   { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
   { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.' },
@@ -90,6 +92,7 @@ function Section({ id }: { id: SectionId }) {
     case 'activity': return <ActivitySection />;
     case 'connected': return <ConnectedAccounts />;
     case 'tools': return <ConnectedTools />;
+    case 'alerts': return <AlertSourcesSection />;
     case 'plan': return <PlanSection />;
     case 'security': return (
       <Group>

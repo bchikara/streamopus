@@ -4,6 +4,7 @@ import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { MeetingPolicyAudit } from '../models/MeetingPolicyAudit';
 import { SocialPost } from '../models/SocialPost';
 import { LiveBroadcast } from '../models/LiveBroadcast';
+import { AlertSourceConnection } from '../models/AlertSourceConnection';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -217,6 +218,8 @@ const MORE: ExportSection[] = [
   { name: 'connectedAccounts', rows: (c) => cursor(SocialAccount.find({ userId: c.uid }).select('platform externalId name handle scopes status connectedAt workspaceId metaPageId organizations')) },
   { name: 'socialPosts', rows: (c) => cursor(SocialPost.find({ userId: c.uid })) },
   { name: 'liveBroadcasts', rows: (c) => cursor(LiveBroadcast.find({ userId: c.uid })) },
+  // Stream alert sources without their tokens or webhook id.
+  { name: 'alertSources', rows: (c) => cursor(AlertSourceConnection.find({ userId: c.uid }).select('platform name enabled status connectedAt')) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

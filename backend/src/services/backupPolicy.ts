@@ -21,7 +21,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
-  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits'],
+  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'alertsourceconnections', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits'],
   setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders'],
 };
 
@@ -34,6 +34,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',
   socialoauthstates: 'short-lived: 10-minute YouTube/TikTok/Meta/LinkedIn/X/Twitch connect handshakes, worthless after a restore',
   connectionoauthstates: 'short-lived: 10-minute connected-tool (Linear, Slack) handshakes, worthless after a restore',
+  alertoauthstates: 'short-lived: 10-minute Twitch connect handshakes for alert sources, worthless after a restore',
   apiquotas: 'cache: per-day YouTube quota counter, no personal data; starts again at zero',
 };
 

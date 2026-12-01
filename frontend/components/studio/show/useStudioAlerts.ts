@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { logger } from '@/lib/logger';
 import type { AlertKind } from '@/lib/stage/alerts';
 import { readLine, type AlertLine } from '@/lib/studio/alertLine';
+import { readLiveMap, type LiveStatus, type SourcePlatform } from '@/lib/alerts/sourceStatus';
 
 export type { AlertLine, AlertLineEvent } from '@/lib/studio/alertLine';
 
@@ -19,6 +20,8 @@ export type AlertControl = 'pause' | 'resume' | 'skip' | 'clear';
 
 export interface StudioAlerts {
   line: AlertLine;
+  /** What each connected platform source is doing while live (Settings > Alert sources). */
+  sources: Partial<Record<SourcePlatform, LiveStatus>>;
   busy: boolean;
   test: (kind: AlertKind) => Promise<boolean>;
   control: (action: AlertControl) => Promise<boolean>;
@@ -30,6 +33,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessionId: string; socket: Socket | null; enabled: boolean; notify: (message: string) => void }): StudioAlerts {
   const [line, setLine] = useState<AlertLine>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [sources, setSources] = useState<Partial<Record<SourcePlatform, LiveStatus>>>({});
   const notifyRef = useRef(notify);
   /** Counts socket states, so a REST reply older than the last pushed state does not overwrite it. */
   const pushed = useRef(0);
@@ -39,7 +43,11 @@ export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessio
     if (!enabled) return;
     let live = true;
     const seen = pushed.current;
-    void api.get<unknown>(`/api/sessions/${sessionId}/alerts`).then((r) => { const l = r.success ? readLine(r.data) : null; if (live && l && pushed.current === seen) setLine(l); });
+    void api.get<unknown>(`/api/sessions/${sessionId}/alerts`).then((r) => {
+      const l = r.success ? readLine(r.data) : null;
+      if (live && l && pushed.current === seen) setLine(l);
+      if (live && r.success && isObj(r.data)) setSources(readLiveMap(r.data.sources));
+    });
     return () => { live = false; };
   }, [sessionId, enabled]);
 
@@ -52,8 +60,12 @@ export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessio
       pushed.current += 1;
       setLine(l);
     };
+    const onSources = (raw: unknown) => {
+      if (isObj(raw) && raw.sessionId === sessionId) setSources(readLiveMap(raw.sources));
+    };
     socket.on('alerts:state', onState);
-    return () => { socket.off('alerts:state', onState); };
+    socket.on('alerts:sources', onSources);
+    return () => { socket.off('alerts:state', onState); socket.off('alerts:sources', onSources); };
   }, [socket, sessionId, enabled]);
 
   const send = useCallback(async (path: string, body: unknown) => {
@@ -74,5 +86,5 @@ export function useStudioAlerts({ sessionId, socket, enabled, notify }: { sessio
 
   const test = useCallback((kind: AlertKind) => send('test', { kind }), [send]);
   const control = useCallback((action: AlertControl) => send('control', { action }), [send]);
-  return { line, busy, test, control };
+  return { line, sources, busy, test, control };
 }

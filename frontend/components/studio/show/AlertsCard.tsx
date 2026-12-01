@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP } from '@/components/tape/ui';
+import { studioSourcesLine } from '@/lib/alerts/sourceStatus';
 import { ALERT_KINDS, ALERT_KIND_LABEL, formatAmount, type AlertKind } from '@/lib/stage/alerts';
 import type { Layer } from '@/lib/stage/scene';
 import { Card } from './ShowCards';
@@ -27,6 +28,7 @@ function describe(e: AlertLineEvent): string {
 export function AlertsCard({ alerts, layers }: { alerts: StudioAlerts; layers: Layer[] }) {
   const [kind, setKind] = useState<AlertKind>('follow');
   const { line, busy, test, control } = alerts;
+  const sourcesLine = studioSourcesLine(alerts.sources);
   const hasLayer = layers.some((l) => l.type === 'alerts' && l.visible);
   const status = line.paused ? 'Paused' : line.playing ? 'Playing' : 'Ready';
   return (
@@ -49,6 +51,7 @@ export function AlertsCard({ alerts, layers }: { alerts: StudioAlerts; layers: L
         <p data-alert-now>{line.playing ? <>On screen: <span className="font-medium">{describe(line.playing.event)}</span></> : <span className="text-[#4A4E55]">Nothing on screen</span>}</p>
         {line.waiting.length > 0 && <p className="text-[#4A4E55]">{line.waiting.length} waiting{line.paused ? ' until you resume' : ''}</p>}
       </div>
+      {sourcesLine && <p data-alert-sources className={`text-[13px] leading-snug ${sourcesLine.tone === 'fix' ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{sourcesLine.text}</p>}
       {!hasLayer && <p className="text-[13px] leading-snug text-[#4A4E55]">The on-air scene has no Alerts source, so viewers will not see these. Add one in Setups, Edit scenes, Add source, Alerts.</p>}
     </Card>
   );

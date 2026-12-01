@@ -188,9 +188,13 @@ interface Env {
   /** Meeting agent actions: the Slack app (OAuth v2, incoming-webhook scope). Empty keeps Slack "not set up". */
   SLACK_CLIENT_ID: string;
   SLACK_CLIENT_SECRET: string;
-  /** Going live on Twitch by signing in (services/social/twitchApi.ts): the Twitch developer app. Empty keeps it "not set up". */
+  /** The one Twitch developer app: going live by signing in (services/social/twitchApi.ts) and stream alerts (EventSub, services/alerts/sources/). Empty keeps both "not set up". */
   TWITCH_CLIENT_ID: string;
   TWITCH_CLIENT_SECRET: string;
+  /** YouTube units per Pacific day that live-chat alerts may spend, across every host (the rest stays for uploads). */
+  ALERT_YOUTUBE_DAILY_UNITS: number;
+  /** Shortest wait between two live-chat reads per stream, ms (YouTube's own pollingIntervalMillis wins when longer). */
+  ALERT_YOUTUBE_POLL_MS: number;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -412,6 +416,8 @@ export const env: Env = {
   SLACK_CLIENT_SECRET: optional('SLACK_CLIENT_SECRET', ''),
   TWITCH_CLIENT_ID: optional('TWITCH_CLIENT_ID', ''),
   TWITCH_CLIENT_SECRET: optional('TWITCH_CLIENT_SECRET', ''),
+  ALERT_YOUTUBE_DAILY_UNITS: num('ALERT_YOUTUBE_DAILY_UNITS', 3000),
+  ALERT_YOUTUBE_POLL_MS: num('ALERT_YOUTUBE_POLL_MS', 30_000),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),
