@@ -4,6 +4,7 @@ import Setup, { defaultFormat, type ISetup, type ISetupDestination } from '../mo
 import { targetHost } from '../services/liveView';
 import { accountsOf, buildDestinations, destinationView, setupWorkspaceId, type AccountBrief } from '../services/setupDestinations';
 import { logger } from '../utils/logger';
+import { isSetUp, notSetUpMessage, socialConfig } from '../services/social/config';
 import { deleteNotesOfSetup } from '../services/slideNotes';
 import { recordActivity } from '../services/activity';
 import Session from '../models/Session';
@@ -195,7 +196,10 @@ function useView(setup: ISetup, d: ISetupDestination, accounts: Map<string, Acco
   const ref = { setupId: String(setup._id), destinationId: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id) };
   const base = { ref, platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
   if (!d.accountId) return { ...base, host: targetHost(d.rtmpUrl), keyHint: d.keyLast4 ? `••••${d.keyLast4}` : '' };
-  return { ...base, host: '', keyHint: '', signedIn: { ...ref, account: accounts.get(String(d.accountId)) ?? null } };
+  // This server has no app keys for the platform: said up front, not only when Go live fails.
+  const live = d.platform === 'youtube' || d.platform === 'twitch' ? d.platform : null;
+  const notSetUp = live && !isSetUp(socialConfig(), live) ? notSetUpMessage(live, 'live') : null;
+  return { ...base, host: '', keyHint: '', signedIn: { ...ref, account: accounts.get(String(d.accountId)) ?? null, notSetUp } };
 }
 
 /** At go-live: the setup's destinations by reference, for someone who may edit it. No address or key. */

@@ -94,15 +94,25 @@ export function SignedInFields({ d, platform, pub, onChange }: { d: DestinationD
   const [problem, setProblem] = useState('');
   const status = pub.platforms?.[platform];
   const name = ACCOUNT_NAME[platform];
+  const saved = d.accountId ? d.savedAccount : undefined;
   if (!status?.setUp) {
+    // Live wording (status.message is about publishing); the saved channel stays visible.
     return (
-      <p className="text-[14px] text-[#4A4E55]">
-        {status?.message || `Going live on ${name} by signing in is not set up on this server yet.`}{' '}
-        <button type="button" onClick={() => onChange({ ...d, mode: 'key' })} className={`font-medium text-black underline ${FOCUS}`}>Use a stream key</button>
-      </p>
+      <div className="space-y-1">
+        {saved !== undefined && <p className="text-[14px] text-black">{saved ? `Saved channel: ${saved.name}` : 'The saved channel was disconnected.'}</p>}
+        <p className="text-[14px] text-[#4A4E55]">
+          {status?.liveMessage || `Going live on ${name} by signing in is not set up on this server yet. A stream key still works.`}{' '}
+          <button type="button" onClick={() => onChange({ ...d, mode: 'key' })} className={`font-medium text-black underline ${FOCUS}`}>Use a stream key</button>
+        </p>
+      </div>
     );
   }
-  const accounts = pub.accounts.filter((a) => a.platform === platform);
+  const listed = pub.accounts.filter((a) => a.platform === platform);
+  // A saved channel this list does not hold (another workspace's, or not loaded yet) is still shown as chosen.
+  const keep: Account[] = saved && !listed.some((a) => a.id === saved.id)
+    ? [{ id: saved.id, platform, name: `${saved.name} (saved)`, status: saved.status, connectedBy: '', mine: false, canDisconnect: false, connectedAt: '', can: { publish: false, live: saved.canLive } }]
+    : [];
+  const accounts = [...listed, ...keep];
   const chosen = accounts.find((a) => a.id === d.accountId);
   const needs = chosen && (chosen.status === 'reconnect' || chosen.can?.live === false);
   return (

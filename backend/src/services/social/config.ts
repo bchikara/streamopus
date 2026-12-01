@@ -78,11 +78,13 @@ export interface PlatformStatus {
   message: string;
   /** One calm line on what the review means for posts today. */
   reviewNote: string;
+  /** Going live by signing in (YouTube, Twitch): empty when set up, else the calm line that a stream key still works. */
+  liveMessage: string;
 }
 
 export function platformStatus(cfg: SocialConfig, p: SocialPlatform): PlatformStatus {
   const setUp = isSetUp(cfg, p);
   const audited = cfg[p].audited;
   const reviewNote = audited ? '' : REVIEW_NOTE[p];
-  return { setUp, audited, message: setUp ? '' : notSetUpMessage(p), reviewNote };
+  return { setUp, audited, message: setUp ? '' : notSetUpMessage(p), liveMessage: setUp ? '' : notSetUpMessage(p, 'live'), reviewNote };
 }

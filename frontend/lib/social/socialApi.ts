@@ -12,7 +12,7 @@ export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube
 export type ConnectPurpose = 'publish' | 'live';
 
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
-export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number; orgPosting?: boolean }
+export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; liveMessage?: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number; orgPosting?: boolean }
 export type Platforms = Record<SocialPlatform, PlatformStatus>;
 /** Meta's caption and video limits (backend metaRules.ts META_LIMITS). */
 export interface MetaLimits {

@@ -15,6 +15,8 @@ export interface SignedInRef {
   setupId: string;
   destinationId: string;
   account: { id: string; name: string; platform: string; status: 'connected' | 'reconnect'; canLive: boolean } | null;
+  /** Set when this server has no app keys for the platform: the calm line to show instead of "Signed in as". */
+  notSetUp?: string | null;
 }
 
 export type PrepareResult =

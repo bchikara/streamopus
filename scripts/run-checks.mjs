@@ -106,6 +106,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/invite-legacy.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/auth/__checks__/safe-redirect.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/auth/__checks__/session-rules.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'components/tape/setups/__checks__/signed-in-live.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/urlImport/__checks__/ssrf-guard.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/urlImport/__checks__/url-classify.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/urlImport/__checks__/cloud-import.check.ts']],

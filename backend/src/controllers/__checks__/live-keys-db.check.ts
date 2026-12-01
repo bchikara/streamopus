@@ -180,6 +180,24 @@ async function main(): Promise<void> {
     assert.equal((await call(setupCtl.useSetup as Handler, viewer, { params: { id: String(setup._id) } })).status, 404, 'a viewer may not use it');
   });
 
+  await check('a signed-in destination says up front when this server cannot go live on its platform', async () => {
+    const signed = (useBody.destinations ?? []).map((d) => d.signedIn as { notSetUp?: string | null } | undefined).filter(Boolean);
+    assert.ok(signed.length >= 2, 'the setup has signed-in destinations');
+    assert.ok(signed.every((x) => x?.notSetUp === null), 'set up here: no note');
+    const { env } = await import('../../config/env');
+    const saved = { id: env.TWITCH_CLIENT_ID, secret: env.TWITCH_CLIENT_SECRET };
+    Object.assign(env, { TWITCH_CLIENT_ID: '', TWITCH_CLIENT_SECRET: '' });
+    try {
+      const r = await call(setupCtl.useSetup as Handler, host, { params: { id: String(setup._id) } });
+      clean(r, 'setups/:id/use (Twitch not set up)');
+      const rows = (r.body as { destinations: Array<{ platform: string; signedIn?: { notSetUp?: string | null } }> }).destinations;
+      assert.equal(rows.find((d) => d.platform === 'twitch')?.signedIn?.notSetUp, 'Going live on Twitch by signing in is not set up on this server yet. A stream key still works.');
+      assert.equal(rows.find((d) => d.platform === 'youtube')?.signedIn?.notSetUp, null);
+    } finally {
+      Object.assign(env, { TWITCH_CLIENT_ID: saved.id, TWITCH_CLIENT_SECRET: saved.secret });
+    }
+  });
+
   let typed = '';
   await check('a key typed into the dialog comes back as a handle', async () => {
     const r = await call(registerDestination as Handler, host, { body: { roomName: room, platform: 'custom', url: 'rtmp://typed.example.net/live', streamKey: SENT.typed } });

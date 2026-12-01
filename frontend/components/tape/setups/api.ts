@@ -30,6 +30,8 @@ export interface DestinationDraft {
   /** 'account': go live by signing in with accountId; 'key': the pasted URL and key. */
   mode: 'key' | 'account';
   accountId?: string;
+  /** The saved account as the server listed it (null: disconnected), shown even when it is not in this workspace's list. */
+  savedAccount?: DestinationAccount | null;
   privacy: 'public' | 'unlisted' | 'private';
   madeForKids: boolean;
   categoryId?: string;
@@ -75,7 +77,7 @@ export function toDraft(s: Setup): SetupDraft {
     id: s.id, name: s.name, quality: s.quality,
     destinations: s.destinations.map((d) => ({
       id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.signedIn ? startUrl(d.platform) : d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4 || undefined, format: d.format ?? defaultFormat(d.platform),
-      mode: d.signedIn ? 'account' as const : 'key' as const, accountId: d.accountId,
+      mode: d.signedIn ? 'account' as const : 'key' as const, accountId: d.accountId, ...(d.signedIn ? { savedAccount: d.account ?? null } : {}),
       privacy: d.live?.privacy ?? 'public', madeForKids: d.live?.madeForKids ?? false, categoryId: d.live?.categoryId ?? undefined, categoryName: d.live?.categoryName ?? undefined,
     })),
   };
