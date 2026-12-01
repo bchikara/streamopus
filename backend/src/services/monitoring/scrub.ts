@@ -6,7 +6,8 @@ import { createHmac } from 'crypto';
  *
  * - Text anywhere in the event (message, exception values, breadcrumbs,
  *   extras, tags) has email addresses, bearer/JWT tokens, long secrets in
- *   query strings and IP addresses replaced.
+ *   query strings, IP addresses and the path of stream push addresses
+ *   (rtmp/rtmps/srt, where the stream key lives) replaced.
  * - Values under keys that name a person or a secret (email, name, token,
  *   password, ip, cookie, authorization...) are dropped whole.
  * - Request bodies, cookies, query strings and auth headers are removed; the
@@ -24,12 +25,15 @@ const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi;
 const SECRET_PARAM = /([?&;](?:token|access_token|refresh_token|key|secret|signature|sig|code|password|X-Amz-Signature|X-Amz-Credential)=)[^&\s#"']+/gi;
 const IPV4 = /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g;
 const IPV6 = /\b(?:[A-Fa-f0-9]{1,4}:){4,7}[A-Fa-f0-9]{1,4}\b/g;
+/** A stream push address (rtmp, rtmps, srt) keeps its host; the path and any credentials carry the stream key. */
+const STREAM_ADDRESS = /\b((?:rtmps?|srt):\/\/)(?:[^@\s/"'?#]*@)?([^\s/"'?#]+)[^\s"']*/gi;
 
 /** Keys whose value is personal or secret whatever it looks like. */
-const SECRET_KEY = /^(e-?mail|emails?|.*_email|.*Email|name|names|first_?name|last_?name|full_?name|display_?name|user_?name|userName|guestName|token|.*Token|.*_token|access_?token|password|pass(word)?Hash|secret|.*Secret|api_?key|apiKey|authorization|cookie|cookies|set-cookie|ip|ip_?address|ipAddress|x-forwarded-for|x-real-ip|phone|address|replyEmail|streamKey|stream_key)$/i;
+const SECRET_KEY = /^(e-?mail|emails?|.*_email|.*Email|name|names|first_?name|last_?name|full_?name|display_?name|user_?name|userName|guestName|token|.*Token|.*_token|access_?token|password|pass(word)?Hash|secret|.*Secret|api_?key|apiKey|authorization|cookie|cookies|set-cookie|ip|ip_?address|ipAddress|x-forwarded-for|x-real-ip|phone|address|replyEmail|streamKey|stream_key|keyCipher|addUrls|removeUrls)$/i;
 
 export function scrubText(s: string): string {
   return s
+    .replace(STREAM_ADDRESS, `$1$2/${REDACTED}`)
     .replace(JWT, REDACTED)
     .replace(BEARER, `$1 ${REDACTED}`)
     .replace(SECRET_PARAM, `$1${REDACTED}`)

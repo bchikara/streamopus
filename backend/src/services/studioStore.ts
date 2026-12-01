@@ -43,20 +43,36 @@ function redis(): Redis {
   return client;
 }
 
+/**
+ * A connection still opening (the first use after boot) refuses commands
+ * without the offline queue; wait for it briefly so the first write does not
+ * land only in this process's memory while later reads come from Redis.
+ */
+async function ready(): Promise<Redis> {
+  const c = redis();
+  if (c.status === 'ready' || c.status === 'end') return c;
+  await new Promise<void>((resolve) => {
+    const t = setTimeout(done, 1000);
+    function done(): void { clearTimeout(t); c.off('ready', done); resolve(); }
+    c.once('ready', done);
+  });
+  return c;
+}
+
 function redisStore(): StudioStore {
   const fallback = memoryStore();
   const warn = (op: string, key: string, error: unknown) => logger.warn('Studio store: Redis failed, using memory', { op, key, error: (error as Error).message });
   return {
     async get(key) {
-      try { return await redis().get(key); } catch (error) { warn('get', key, error); return fallback.get(key); }
+      try { return await (await ready()).get(key); } catch (error) { warn('get', key, error); return fallback.get(key); }
     },
     async set(key, value, ttlSeconds) {
       await fallback.set(key, value, ttlSeconds);
-      try { await redis().set(key, value, 'EX', ttlSeconds); } catch (error) { warn('set', key, error); }
+      try { await (await ready()).set(key, value, 'EX', ttlSeconds); } catch (error) { warn('set', key, error); }
     },
     async del(key) {
       await fallback.del(key);
-      try { await redis().del(key); } catch (error) { warn('del', key, error); }
+      try { await (await ready()).del(key); } catch (error) { warn('del', key, error); }
     },
   };
 }

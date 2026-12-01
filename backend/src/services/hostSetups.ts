@@ -3,6 +3,7 @@ import Setup, { defaultFormat } from '../models/Setup';
 import { open } from '../utils/secretBox';
 import { prepareSetupDestinations } from './social/liveSession';
 import type { LiveDeps } from './social/liveConnect';
+import { refKey } from './liveTargets';
 
 /**
  * The host's saved setups, read for a session's Go-live panel (owner decision
@@ -22,8 +23,11 @@ export interface HostSetupSummary {
   destinations: Array<{ platform: string; label: string | null; format: Canvas; signedIn: boolean }>;
 }
 
-/** `quality` is the setup's 720p/1080p choice; it sets the landscape canvas size (utils/egressEncoding.ts). */
-export interface CanvasGroup { format: Canvas; destinations: Array<{ url: string; streamKey: string }>; quality?: '720p' | '1080p' }
+/**
+ * `quality` is the setup's 720p/1080p choice; it sets the landscape canvas size (utils/egressEncoding.ts).
+ * `refs` names each destination (services/liveTargets.ts refKey), in order, so the egress remembers them.
+ */
+export interface CanvasGroup { format: Canvas; destinations: Array<{ url: string; streamKey: string }>; refs: string[]; quality?: '720p' | '1080p' }
 
 export async function listHostSetups(hostId: string): Promise<HostSetupSummary[]> {
   const setups = await Setup.find({ userId: hostId }).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
@@ -54,16 +58,18 @@ export async function hostSetupGroups(hostId: string, setupId: string, live: GoL
   const problems: string[] = [];
   for (const d of setup.destinations) {
     let target: { url: string; streamKey: string };
+    const destinationId = String((d as typeof d & { _id: unknown })._id);
     if (d.accountId) {
-      const r = prepared.get(String((d as typeof d & { _id: unknown })._id));
+      const r = prepared.get(destinationId);
       if (!r || !r.ok) { problems.push(r && !r.ok ? r.message : 'A signed-in destination could not be set up.'); continue; }
       target = { url: r.url, streamKey: r.streamKey };
     } else {
       target = { url: d.rtmpUrl, streamKey: open(d.keyCipher) };
     }
     const format = d.format ?? defaultFormat(d.platform);
-    const g = groups.get(format) ?? { format, destinations: [], quality: setup.quality };
+    const g = groups.get(format) ?? { format, destinations: [], refs: [], quality: setup.quality };
     g.destinations.push(target);
+    g.refs.push(refKey({ setupId: String(setup._id), destinationId }));
     groups.set(format, g);
   }
   return { groups: Array.from(groups.values()), problems };

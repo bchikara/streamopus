@@ -31,6 +31,7 @@ import { pushRefresh } from '../services/audience/push';
 import { withAudienceTarget } from '../utils/audienceRules';
 import { LIVEKIT_TOKEN_TTL_SECONDS, wasRemoved } from '../services/livekitKick';
 import { endBroadcastsOf } from '../services/social/liveConnect';
+import { forgetTargets, parseRefs, rememberTargets, resolveTargets, targetsOnEgress } from '../services/liveTargets';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -102,8 +103,15 @@ export async function startCanvasEgress(room: string, format: Canvas, streamUrls
   return { egressId: info.egressId, status: info.status };
 }
 
-/** Typed destinations (host) or one of the host's saved setups (host or producer), as push targets per canvas. */
-async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown; audienceOnly?: unknown }, hostId: string, live: GoLiveWith): Promise<CanvasGroup[] | string> {
+type StartBody = { roomName?: string; targets?: unknown; format?: string; setupId?: unknown; quality?: unknown; audienceOnly?: unknown };
+
+/**
+ * Destinations named by reference (host: setup destinations, handles from
+ * the Go live dialog; services/liveTargets.ts) or one of the host's saved
+ * setups (host or producer), as push targets per canvas. Addresses and keys
+ * are only ever read here, on the server.
+ */
+async function canvasGroups(body: StartBody, hostId: string, live: GoLiveWith): Promise<CanvasGroup[] | string> {
   // Only the webinar watch page (services/audience/feed.ts adds it below).
   if (body.audienceOnly === true) return [];
   if (typeof body.setupId === 'string' && body.setupId) {
@@ -114,9 +122,15 @@ async function canvasGroups(body: { destinations?: unknown; format?: string; set
     if (found.problems.length) logger.warn('Some signed-in destinations left out', { room: live.sessionId, problems: found.problems.length });
     return found.groups;
   }
-  if (!Array.isArray(body.destinations) || body.destinations.length === 0) return 'roomName and destinations are required';
+  const refs = parseRefs(body.targets);
+  if (!refs) return 'Pick up to 10 destinations to go live on.';
+  const resolved = await resolveTargets(live.userId, live.sessionId, refs);
+  if (typeof resolved === 'string') return resolved;
   const format: Canvas = body.format === 'portrait' || body.format === 'square' ? body.format : 'landscape';
-  return [{ format, destinations: body.destinations as CanvasGroup['destinations'], ...(isStreamQuality(body.quality) ? { quality: body.quality } : {}) }];
+  return [{
+    format, destinations: resolved.map((r) => ({ url: r.url, streamKey: '' })), refs: resolved.map((r) => r.ref),
+    ...(isStreamQuality(body.quality) ? { quality: body.quality } : {}),
+  }];
 }
 
 /** Going live and ending, in the activity log of the show's workspace (or the host's own when the session has no show). */
@@ -127,8 +141,8 @@ function logLive(userId: string | undefined, action: 'live.started' | 'live.ende
 
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const body = req.body as { roomName?: string; destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown; audienceOnly?: unknown };
-    if (!body.roomName) { res.status(400).json({ error: 'roomName and destinations are required' }); return; }
+    const body = req.body as StartBody;
+    if (!body.roomName) { res.status(400).json({ error: 'roomName and targets are required' }); return; }
     if (parseBreakoutRoomName(body.roomName)) { res.status(403).json({ error: 'Breakout rooms are never streamed.' }); return; }
     const access = await findSessionRole(String(body.roomName), req.user?.userId);
     const role = access?.role ?? null;
@@ -145,18 +159,22 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 
     const groups = await canvasGroups(body, hostId, { sessionId: room, userId: String(req.user?.userId), title: access.session.name });
     if (typeof groups === 'string') { res.status(400).json({ error: groups }); return; }
-    const typed = groups.map((g) => ({ format: g.format, quality: g.quality, urls: streamTargets(g.destinations) }));
+    const typed = groups.map((g) => ({ format: g.format, quality: g.quality, refs: g.refs, urls: streamTargets(g.destinations) }));
     if (typed.some((t) => !t.urls)) {
       res.status(400).json({ error: 'Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).' });
       return;
     }
     // A webinar's view-only audience watches the same program on its watch page (Cue's own media server).
-    const targets = withAudienceTarget(typed, await audiencePushFor(room), (url) => ({ format: 'landscape' as Canvas, quality: undefined, urls: [url] }));
+    const targets = withAudienceTarget(typed, await audiencePushFor(room), (url) => ({ format: 'landscape' as Canvas, quality: undefined, refs: [] as string[], urls: [url] }));
     if (!targets.length) { res.status(400).json({ error: 'The watch page feed is off for this session.' }); return; }
 
     await syncStageToRoom(room);
     const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
-    for (const t of targets) started.push({ format: t.format, ...(await startCanvasEgress(room, t.format, t.urls as string[], hostId, t.quality)) });
+    for (const t of targets) {
+      const one = await startCanvasEgress(room, t.format, t.urls as string[], hostId, t.quality);
+      started.push({ format: t.format, ...one });
+      await rememberTargets(one.egressId, t.refs.map((ref, i) => ({ ref, url: (t.urls as string[])[i] })));
+    }
     // Go live from a rehearsal: the run-through ends and the real show starts in the same room (utils/rehearsal.ts).
     await endRehearsalFor(room);
     // Stream health watches each destination from here on (services/streamHealth/monitor.ts).
@@ -250,31 +268,41 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
   }
 };
 
+/**
+ * POST /api/livekit/egress/update {egressId, add?: refs, remove?: refs}: a
+ * destination switched on or off while live, named by reference
+ * (services/liveTargets.ts). The server finds its address: never the browser.
+ */
 export const updateEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { EgressClient } = await import('livekit-server-sdk');
-    const { egressId, addUrls = [], removeUrls = [] } = req.body as {
-      egressId: string;
-      addUrls?: string[];
-      removeUrls?: string[];
-    };
-    const room = await egressYouRun(egressId, req.user?.userId);
+    const body = req.body as { egressId?: unknown; add?: unknown; remove?: unknown };
+    const userId = String(req.user?.userId);
+    const room = await egressYouRun(body.egressId, userId);
     if (!room) {
       res.status(403).json({ error: 'Only the host or a producer of this session can change its stream' });
       return;
     }
-
-    if (!Array.isArray(addUrls) || !Array.isArray(removeUrls) || addUrls.length + removeUrls.length > 10 || !addUrls.every((u) => acceptableStreamUrl(u)) || !removeUrls.every((u) => typeof u === 'string')) {
-      res.status(400).json({ error: 'Stream addresses must be rtmp, rtmps or srt links' });
+    const egressId = String(body.egressId);
+    const addRefs = parseRefs(body.add ?? [], true);
+    const removeRefs = parseRefs(body.remove ?? [], true);
+    if (!addRefs || !removeRefs || addRefs.length + removeRefs.length === 0 || addRefs.length + removeRefs.length > 10) {
+      res.status(400).json({ error: 'Say which destinations to add or remove (up to 10).' });
       return;
     }
+    const added = await resolveTargets(userId, room, addRefs);
+    const removed = typeof added === 'string' ? added : await targetsOnEgress(egressId, userId, room, removeRefs);
+    if (typeof added === 'string' || typeof removed === 'string') { res.status(400).json({ error: typeof added === 'string' ? added : removed }); return; }
+    const addUrls = added.map((r) => r.url);
+    const removeUrls = removed.map((r) => r.url);
+    if (!addUrls.every((u) => acceptableStreamUrl(u))) { res.status(400).json({ error: 'Stream addresses must be rtmp, rtmps or srt links' }); return; }
 
+    const { EgressClient } = await import('livekit-server-sdk');
     const { apiKey, apiSecret, host } = livekitConfig();
-    const egressClient = new EgressClient(host, apiKey, apiSecret);
-
-    const info = await egressClient.updateStream(egressId, addUrls, removeUrls);
+    const info = await new EgressClient(host, apiKey, apiSecret).updateStream(egressId, addUrls, removeUrls);
     logger.info('LiveKit egress updated', { egressId, added: addUrls.length, removed: removeUrls.length });
     noteStreamUpdate(egressId, addUrls, removeUrls);
+    await rememberTargets(egressId, added);
+    await forgetTargets(egressId, removed.map((r) => r.ref));
     pushLive(room);
     res.json({ egressId: info.egressId, status: info.status });
   } catch (error) {
