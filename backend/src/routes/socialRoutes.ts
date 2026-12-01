@@ -6,6 +6,7 @@ import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getPlatforms, getPost, getPosts,
   oauthCallback, patchPost, postPosts, postRetry,
 } from '../controllers/socialController';
+import { getInsights, getPostInsights, getRecordingInsights, getScoringInsights } from '../controllers/socialInsightsController';
 
 /** Publishing to YouTube and TikTok (controllers/socialController.ts, services/social/). */
 const router = Router();
@@ -26,5 +27,10 @@ router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
 router.post('/posts/:id/retry', heavyWorkLimiter, postRetry);
+// Results of published posts (controllers/socialInsightsController.ts).
+router.get('/insights', getInsights);
+router.get('/insights/scoring', getScoringInsights);
+router.get('/insights/posts/:id', getPostInsights);
+router.get('/insights/recordings/:id', getRecordingInsights);
 
 export default router;

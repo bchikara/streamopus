@@ -54,7 +54,7 @@ async function poll(post: ISocialPost, http: Http): Promise<number | null> {
   if (!acc) return fail(post, 'The account was disconnected before the platform finished. Check the video on the platform.');
   const r = await pollPost(post, acc, { http, tokens: tokenDepsFor(acc, http) });
   if (r.state === 'published') {
-    await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}) }));
+    await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}), ...(r.postId ? { platformPostId: r.postId } : {}) }));
     return null;
   }
   if (r.state === 'inbox') {

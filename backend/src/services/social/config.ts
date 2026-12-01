@@ -11,7 +11,8 @@ import { PLATFORM_NAME, type SocialPlatform } from './types';
 export interface PlatformCreds { clientId: string; clientSecret: string; audited: boolean }
 
 export interface SocialConfig {
-  youtube: PlatformCreds & { dailyQuota: number; uploadUnits: number };
+  /** metricsReserve: units kept for uploads; results fetching never spends into them. */
+  youtube: PlatformCreds & { dailyQuota: number; uploadUnits: number; metricsReserve: number };
   tiktok: PlatformCreds;
   /** The API's public address, for redirect URIs (empty: taken from the request). */
   publicApiUrl: string;
@@ -23,7 +24,7 @@ export function socialConfig(): SocialConfig {
   return {
     youtube: {
       clientId: env.YOUTUBE_CLIENT_ID, clientSecret: env.YOUTUBE_CLIENT_SECRET, audited: env.YOUTUBE_AUDITED,
-      dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS,
+      dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS, metricsReserve: env.YOUTUBE_METRICS_RESERVE,
     },
     tiktok: { clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, audited: env.TIKTOK_AUDITED },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),

@@ -4,7 +4,7 @@
 //
 // Asserts: the Google authorize address carries PKCE S256, state, offline
 // access and the upload scope; the PKCE challenge matches RFC 7636's example;
-// TikTok's carries client_key, state and its three scopes; the code exchange
+// TikTok's carries client_key, state and its four scopes; the code exchange
 // sends the verifier; a token close to running out is refreshed (and saved
 // sealed) while a fresh one is not; a dead refresh token marks the account
 // "reconnect"; a 401 refreshes once and repeats the call; revoke posts the
@@ -21,7 +21,7 @@ import { SocialError } from '../types';
 import { check, done, stubHttp } from './stub';
 
 const creds = { clientId: 'cid', clientSecret: 'csecret', audited: false };
-const cfg: SocialConfig = { youtube: { ...creds, dailyQuota: 10000, uploadUnits: 1600 }, tiktok: { clientId: 'ckey', clientSecret: 'tsecret', audited: false }, publicApiUrl: '', frontendUrl: 'https://app.test' };
+const cfg: SocialConfig = { youtube: { ...creds, dailyQuota: 10000, uploadUnits: 1600, metricsReserve: 3400 }, tiktok: { clientId: 'ckey', clientSecret: 'tsecret', audited: false }, publicApiUrl: '', frontendUrl: 'https://app.test' };
 const NOW = Date.UTC(2026, 10, 27, 12);
 
 function holder(expiresInMs: number, refresh = true): TokenHolder {
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
     const q = new URL(authUrl('tiktok', { creds: cfg.tiktok, redirectUri: 'https://api.test/cb', state: 's2' })).searchParams;
     assert.equal(q.get('client_key'), 'ckey');
     assert.equal(q.get('state'), 's2');
-    assert.deepEqual(q.get('scope')?.split(','), ['user.info.basic', 'video.upload', 'video.publish']);
+    assert.deepEqual(q.get('scope')?.split(','), ['user.info.basic', 'video.upload', 'video.publish', 'video.list']);
   });
 
   await check('code exchange sends the verifier', async () => {

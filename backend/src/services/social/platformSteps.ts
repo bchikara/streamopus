@@ -103,17 +103,18 @@ export async function uploadTiktok(post: Post, acc: Account, src: PublishSource,
   await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'processing', progress: 1, processingAt: new Date() }, $unset: { error: 1 } });
 }
 
-export type PollResult = { state: 'processing' } | { state: 'published'; url?: string } | { state: 'inbox' } | { state: 'failed'; message: string };
+/** `postId`: the platform's id of the posted video, for reading its results later. */
+export type PollResult = { state: 'processing' } | { state: 'published'; url?: string; postId?: string } | { state: 'inbox' } | { state: 'failed'; message: string };
 
 export async function pollPost(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
   const id = post.remoteId ?? '';
   if (post.platform === 'youtube') {
     const r = await withToken(acc, deps.tokens, (t) => youtubeProcessing(deps.http, t, id));
     await mongoQuotaStore.add(pacificDay(Date.now()), YT_UNITS.videosList);
-    if (r.state === 'done') return { state: 'published', url: post.url };
+    if (r.state === 'done') return { state: 'published', url: post.url, postId: id };
     return r.state === 'failed' ? { state: 'failed', message: r.message } : { state: 'processing' };
   }
   const r = await withToken(acc, deps.tokens, (t) => publishStatus(deps.http, t, id));
-  if (r.state === 'published') return { state: 'published', url: r.postId && acc.handle ? `https://www.tiktok.com/@${acc.handle}/video/${r.postId}` : undefined };
+  if (r.state === 'published') return { state: 'published', url: r.postId && acc.handle ? `https://www.tiktok.com/@${acc.handle}/video/${r.postId}` : undefined, postId: r.postId };
   return r;
 }

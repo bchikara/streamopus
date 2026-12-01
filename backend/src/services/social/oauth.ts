@@ -9,14 +9,22 @@ import { asNumber, asRecord, asString, jsonOf, SocialError, type Http, type Soci
  *
  * Google (YouTube): authorization code + PKCE S256, offline access so a
  * refresh token comes back, prompt=consent so it comes back on a reconnect.
- * Scopes: youtube.upload (videos.insert, thumbnails.set) and youtube.readonly
- * (the channel's name, and a video's processing status).
+ * Scopes by purpose (SCOPE_PURPOSES): publish = youtube.upload (videos.insert,
+ * thumbnails.set) and youtube.readonly (the channel's name, a video's
+ * processing status and its public counts); analytics = yt-analytics.readonly
+ * (watch time, average view duration, shares, subscribers gained per video).
  *
  * TikTok (Login Kit for Web): authorization code with state. TikTok's PKCE is
  * for its desktop and mobile kits (and hashes to hex, not base64url), so the
  * web flow relies on state, bound to the browser by a cookie (accounts.ts).
- * Scopes: user.info.basic (name, picture), video.upload (drafts to the
- * inbox), video.publish (direct posts).
+ * Scopes: publish = user.info.basic (name, picture), video.upload (drafts to
+ * the inbox), video.publish (direct posts); analytics = video.list (a posted
+ * video's views, likes, comments and shares).
+ *
+ * Every purpose is asked for on connect. Google lets a person untick a
+ * scope, and accounts connected before a purpose existed lack it, so what
+ * was granted is read per purpose (hasPurpose) and a missing one is a calm
+ * "reconnect to allow", never an error.
  */
 
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -26,10 +34,29 @@ export const TIKTOK_AUTH_URL = 'https://www.tiktok.com/v2/auth/authorize/';
 export const TIKTOK_TOKEN_URL = 'https://open.tiktokapis.com/v2/oauth/token/';
 export const TIKTOK_REVOKE_URL = 'https://open.tiktokapis.com/v2/oauth/revoke/';
 
-export const SCOPES: Record<SocialPlatform, string[]> = {
-  youtube: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'],
-  tiktok: ['user.info.basic', 'video.upload', 'video.publish'],
+export type ScopePurpose = 'publish' | 'analytics';
+
+export const SCOPE_PURPOSES: Record<SocialPlatform, Record<ScopePurpose, string[]>> = {
+  youtube: {
+    publish: ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly'],
+    analytics: ['https://www.googleapis.com/auth/yt-analytics.readonly'],
+  },
+  tiktok: {
+    publish: ['user.info.basic', 'video.upload', 'video.publish'],
+    analytics: ['video.list'],
+  },
 };
+
+const allOf = (p: SocialPlatform): string[] => [...new Set(Object.values(SCOPE_PURPOSES[p]).flat())];
+
+/** Everything asked for on connect. */
+export const SCOPES: Record<SocialPlatform, string[]> = { youtube: allOf('youtube'), tiktok: allOf('tiktok') };
+
+/** Whether the granted scopes cover a purpose (Google answers full URLs, TikTok bare names). */
+export function hasPurpose(platform: SocialPlatform, granted: readonly string[], purpose: ScopePurpose): boolean {
+  const have = new Set(granted.map((g) => g.trim()));
+  return SCOPE_PURPOSES[platform][purpose].every((s) => have.has(s));
+}
 
 const b64url = (b: Buffer): string => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 

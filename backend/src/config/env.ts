@@ -122,6 +122,10 @@ interface Env {
   YOUTUBE_DAILY_QUOTA: number;
   /** Units one videos.insert costs on Google's quota calculator. */
   YOUTUBE_UPLOAD_UNITS: number;
+  /** YouTube units kept for uploads: results fetching waits for the next day when fewer than this would remain. */
+  YOUTUBE_METRICS_RESERVE: number;
+  /** Post results fetching (services/social/metrics): on unless set to false. */
+  SOCIAL_METRICS_ENABLED: boolean;
   /** Publishing to TikTok: the TikTok for Developers app (Login Kit + Content Posting API). Empty keeps it "not set up". */
   TIKTOK_CLIENT_KEY: string;
   TIKTOK_CLIENT_SECRET: string;
@@ -310,6 +314,8 @@ export const env: Env = {
   YOUTUBE_AUDITED: bool('YOUTUBE_AUDITED', false),
   YOUTUBE_DAILY_QUOTA: num('YOUTUBE_DAILY_QUOTA', 10_000),
   YOUTUBE_UPLOAD_UNITS: num('YOUTUBE_UPLOAD_UNITS', 1600),
+  YOUTUBE_METRICS_RESERVE: num('YOUTUBE_METRICS_RESERVE', 3400),
+  SOCIAL_METRICS_ENABLED: bool('SOCIAL_METRICS_ENABLED', true),
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),

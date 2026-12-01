@@ -4,6 +4,8 @@ import { dropPostJob, enqueuePost } from '../../queues/socialPublishQueue';
 import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
 import { workspaceIdOfDoc } from '../activity';
 import { Project } from '../../models/Project';
+import { Clip } from '../../models/Clip';
+import { deleteMetricsOf } from './metrics/cleanup';
 import { can } from '../../utils/workspaceRoles';
 import { accountForPublish } from './accounts';
 import { isSetUp, notSetUpMessage, socialConfig } from './config';
@@ -55,6 +57,11 @@ export function postView(p: ISocialPost, userId: string): PostView {
 
 interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown }
 
+async function clipScoreOf(clipId: string): Promise<number | undefined> {
+  const c = await Clip.findById(clipId).select('score').lean<{ score?: number }>();
+  return typeof c?.score === 'number' ? c.score : undefined;
+}
+
 async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, at: Date | null): Promise<{ doc: Record<string, unknown>; notes: string[] }> {
   const acc = await accountForPublish(userId, t.accountId);
   if (!acc) throw new PostError(404, 'That account is not connected to this workspace.');
@@ -62,7 +69,12 @@ async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target
   const cfg = socialConfig();
   if (!isSetUp(cfg, acc.platform)) throw new PostError(503, notSetUpMessage(acc.platform), 'not-set-up');
   if (acc.status === 'reconnect') throw new PostError(409, `Reconnect ${acc.name} in Settings > Connected accounts first.`);
-  const base = { workspaceId: wsId, userId: new mongoose.Types.ObjectId(userId), accountId: acc._id, platform: acc.platform, accountName: acc.name, projectId: src.projectId, source: { kind: src.kind, id: new mongoose.Types.ObjectId(src.id), aspect: src.aspect, name: src.name }, scheduledAt: at };
+  const base = {
+    workspaceId: wsId, userId: new mongoose.Types.ObjectId(userId), accountId: acc._id, platform: acc.platform, accountName: acc.name, projectId: src.projectId,
+    source: { kind: src.kind, id: new mongoose.Types.ObjectId(src.id), aspect: src.aspect, name: src.name }, scheduledAt: at,
+    // For results: the take it came from, and a clip's moment score at posting (the prediction it is judged against).
+    recordingId: src.recordingId, ...(src.kind === 'clip' ? { clipScore: await clipScoreOf(src.id) } : {}),
+  };
   if (acc.platform === 'youtube') {
     const c = checkYoutube(t.youtube, cfg.youtube.audited);
     if (!c.ok) throw new PostError(400, c.errors.join(' '));
@@ -137,6 +149,7 @@ export async function removePost(userId: string, id: string): Promise<'cancelled
     return 'cancelled';
   }
   await SocialPost.deleteOne({ _id: post._id });
+  await deleteMetricsOf({ postIds: [post._id] });
   return 'removed';
 }
 
@@ -164,7 +177,8 @@ export async function retryPost(userId: string, id: string): Promise<PostView> {
   return postView((await SocialPost.findById(post._id)) as ISocialPost, userId);
 }
 
-/** Account deletion: their posts go (the videos stay on the platforms). */
+/** Account deletion: their posts go with their results (the videos stay on the platforms). */
 export async function deletePostsOf(userId: Id): Promise<void> {
   await SocialPost.deleteMany({ userId });
+  await deleteMetricsOf({ userId });
 }
