@@ -68,7 +68,7 @@ export const getWebhookEndpoints = handle(async (c) => {
 
 export const postWebhookEndpoint = handle(async (c, req) => {
   const made = await createEndpoint(actorOf(c), req.body);
-  return { status: 201, body: { ...endpointOut(made.endpoint), secret: made.secret } };
+  return { status: 201, body: { ...endpointOut(made.endpoint), secret: made.secret, secret_shown: true } };
 });
 
 export const deleteWebhookEndpoint = handle(async (c, req) => {

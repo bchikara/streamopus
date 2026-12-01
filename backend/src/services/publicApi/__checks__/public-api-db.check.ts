@@ -28,6 +28,7 @@ process.env.R2_ACCESS_KEY_ID = 'check';
 process.env.R2_SECRET_ACCESS_KEY = 'check';
 process.env.EMAIL_MODE = 'outbox';
 process.env.ANTHROPIC_API_KEY = '';
+process.env.WEBHOOK_ALLOW_PRIVATE = '1';
 
 type Id = mongoose.Types.ObjectId;
 interface Side { owner: string; ws: Id; show: Id; session: Id; rec: Id; bare: Id; clip: Id; acc: string; post: Id }
@@ -227,6 +228,28 @@ async function posting(ctx: Ctx): Promise<void> {
   check((await call(readOnly, 'POST', '/posts', body, { 'Idempotency-Key': 'post-5' })).body.error?.code === 'missing_scope', 'post: posts:read cannot post');
 }
 
+/** An Idempotency-Key replay of a webhook endpoint create never returns or stores the signing secret. */
+async function secretReplay(ctx: Ctx): Promise<void> {
+  const { ApiIdempotency } = await import('../../../models/ApiKey');
+  const { holdsSecret } = await import('../../../utils/idempotencyRedact');
+  const key = (await newKey(ctx.a.owner, ['webhooks:manage'])).secret;
+  const body = { url: 'http://127.0.0.1:1/hook', events: ['recording.ready'] };
+  const first = await call(key, 'POST', '/webhook_endpoints', body, { 'Idempotency-Key': 'hook-1' });
+  const secret = String(first.body.secret ?? '');
+  check(first.status === 201 && /^whsec_/.test(secret) && first.body.secret_shown === true, 'secret replay: the first answer carries the secret once', first.body);
+  const again = await call(key, 'POST', '/webhook_endpoints', body, { 'Idempotency-Key': 'hook-1' });
+  check(again.status === 201 && again.headers['idempotent-replayed'] === 'true' && again.body.id === first.body.id, 'secret replay: the same key returns the same endpoint', again.body);
+  check(again.body.secret === null && again.body.secret_shown === false && typeof again.body.secret_note === 'string' && !JSON.stringify(again.body).includes(secret.slice(6)), 'secret replay: the replay never carries the secret', again.body);
+  const raw = await ApiIdempotency.collection.find({ idemKey: 'hook-1' }).toArray();
+  const text = JSON.stringify(raw);
+  check(raw.length === 1 && !text.includes(secret.slice(6)) && !holdsSecret(text), 'secret replay: the stored record holds no secret (raw Mongo doc)', text.slice(0, 400));
+  const ttl = (await ApiIdempotency.collection.indexes()).find((i) => i.key && 'expiresAt' in i.key);
+  const left = raw[0] ? new Date(raw[0].expiresAt as Date).getTime() - Date.now() : 0;
+  check(ttl?.expireAfterSeconds === 0 && left > 23.9 * 3600_000 && left <= 24 * 3600_000, 'secret replay: replay records expire after 24 hours (TTL index)', { ttl, left });
+  const { leftOutCollections } = await import('../../backupPolicy');
+  check(leftOutCollections().includes(ApiIdempotency.collection.collectionName), 'secret replay: replay records are left out of backups');
+}
+
 async function audit(ctx: Ctx): Promise<void> {
   const { ApiKey } = await import('../../../models/ApiKey');
   const { listKeys } = await import('../../developer/apiKeys');
@@ -281,6 +304,7 @@ async function main(): Promise<void> {
     await limits(ctx);
     await paging(ctx);
     await posting(ctx);
+    await secretReplay(ctx);
     await audit(ctx);
     await privacy(ctx);
   } catch (e) {

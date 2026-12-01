@@ -48,6 +48,21 @@ async function main(): Promise<void> {
         check(params.includes(r.idempotencyRequired ? 'idempotency_key"' : 'idempotency_key_optional'), `POST ${r.path} documents its Idempotency-Key rule`);
       }
     }
+    // A POST whose answer carries a `secret` property declares it, so an Idempotency-Key replay never stores it.
+    const schemas = ((OPENAPI.components as Json)?.schemas ?? {}) as Json;
+    const expand = (node: unknown, depth = 0): string => {
+      const text = JSON.stringify(node ?? null);
+      if (depth > 3) return text;
+      const refs = [...text.matchAll(/#\/components\/schemas\/(\w+)/g)].map((m) => m[1]);
+      return text + refs.map((n) => expand(schemas[n], depth + 1)).join('');
+    };
+    for (const r of V1_ROUTES.filter((x) => x.method === 'post')) {
+      const answer = expand(paths[specPath(r.path)]?.post?.responses);
+      if (answer.includes('"secret":')) {
+        check((r.secretFields ?? []).includes('secret') && answer.includes('"secret_shown":'), `POST ${r.path} declares its secret field and documents secret_shown`, r.secretFields);
+      }
+    }
+    check(V1_ROUTES.some((r) => (r.secretFields ?? []).length > 0), 'at least one route declares secret fields (the webhook endpoint create)');
     const routeKeys = new Set(V1_ROUTES.map((r) => `${r.method} ${specPath(r.path)}`));
     for (const [p, ops] of Object.entries(paths)) {
       for (const m of Object.keys(ops).filter((k) => METHODS.includes(k))) check(routeKeys.has(`${m} ${p}`), `spec ${m.toUpperCase()} ${p} is a route`);

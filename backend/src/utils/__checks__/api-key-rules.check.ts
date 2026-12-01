@@ -15,6 +15,7 @@ import {
   countryOf, effectiveRole, hashKey, keyFromHeader, keyRoleCeiling, keyState, looksLikeKey, makeKey, readCreate, scopeVerdict, shouldTouch, KEY_PREFIX,
 } from '../apiKeyRules';
 import { afterCursor, decodeCursor, encodeCursor, pageOf, readLimit } from '../apiPagination';
+import { holdsSecret, REDACTED, SECRET_SHOWN_ONCE_NOTE, storableAnswer } from '../idempotencyRedact';
 import { MAX_ATTEMPTS, readEndpointUrl, readEvents, retryWaitMs, shouldDisable, signatureHeader, verifySignature, delivered, clipResponse } from '../webhookRules';
 
 let failed = 0;
@@ -113,7 +114,19 @@ function webhooks(): void {
   check(readEvents(['post.failed', 'recording.ready'])?.join() === 'recording.ready,post.failed' && readEvents(['nope']) === null && readEvents([]) === null, 'events: known ones, at least one');
 }
 
+function replays(): void {
+  const secret = `whsec_${'a'.repeat(43)}`;
+  const kept = JSON.parse(storableAnswer({ id: 'we_1', object: 'webhook_endpoint', secret, secret_shown: true }, ['secret'])) as Record<string, unknown>;
+  check(kept.id === 'we_1' && kept.secret === null && kept.secret_shown === false && kept.secret_note === SECRET_SHOWN_ONCE_NOTE, 'replay: a declared secret field is replaced by null + secret_shown false + a note', kept);
+  const stray = storableAnswer({ id: 'x', nested: { token: `cue_live_${'B'.repeat(43)}` }, list: [secret] });
+  check(!holdsSecret(stray) && stray.split(REDACTED).length === 3, 'replay: an undeclared secret-looking string is masked anywhere in the body', stray);
+  const plain = storableAnswer({ id: 'p_1', title: 'whsec is a word', n: 3 });
+  check(plain === JSON.stringify({ id: 'p_1', title: 'whsec is a word', n: 3 }), 'replay: an answer without secrets is kept as it was');
+  check(!('secret_shown' in (JSON.parse(storableAnswer({ id: 'y' }, ['secret'])) as object)), 'replay: no marker added when the field is absent (an error answer)');
+}
+
 keys();
+replays();
 creating();
 using();
 paging();

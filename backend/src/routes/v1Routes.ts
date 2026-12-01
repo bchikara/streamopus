@@ -16,7 +16,10 @@ import * as c from '../controllers/publicApiController';
  * and the spec disagree.
  */
 
-export interface V1Route { method: 'get' | 'post' | 'delete'; path: string; scope: ApiScope | null; handler: RequestHandler; idempotencyRequired?: boolean }
+/** `secretFields`: answer fields shown once (never kept for an Idempotency-Key replay; utils/idempotencyRedact.ts). */
+export interface V1Route {
+  method: 'get' | 'post' | 'delete'; path: string; scope: ApiScope | null; handler: RequestHandler; idempotencyRequired?: boolean; secretFields?: readonly string[];
+}
 
 export const V1_ROUTES: readonly V1Route[] = [
   { method: 'get', path: '/me', scope: null, handler: c.getMe },
@@ -34,7 +37,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   { method: 'get', path: '/posts/:id', scope: 'posts:read', handler: c.getPost },
   { method: 'post', path: '/posts', scope: 'posts:write', handler: c.postPost, idempotencyRequired: true },
   { method: 'get', path: '/webhook_endpoints', scope: 'webhooks:manage', handler: c.getWebhookEndpoints },
-  { method: 'post', path: '/webhook_endpoints', scope: 'webhooks:manage', handler: c.postWebhookEndpoint },
+  { method: 'post', path: '/webhook_endpoints', scope: 'webhooks:manage', handler: c.postWebhookEndpoint, secretFields: ['secret'] },
   { method: 'delete', path: '/webhook_endpoints/:id', scope: 'webhooks:manage', handler: c.deleteWebhookEndpoint },
 ];
 
@@ -47,7 +50,7 @@ router.use(apiKeyAuth);
 for (const r of V1_ROUTES) {
   const chain: RequestHandler[] = [];
   if (r.scope) chain.push(requireScope(r.scope));
-  if (r.method === 'post') chain.push(idempotency({ required: Boolean(r.idempotencyRequired) }));
+  if (r.method === 'post') chain.push(idempotency({ required: Boolean(r.idempotencyRequired), secretFields: r.secretFields ?? [] }));
   router[r.method](r.path, ...chain, r.handler);
 }
 

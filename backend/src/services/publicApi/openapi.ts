@@ -62,7 +62,8 @@ const PATHS: Json = {
       'x-scope': 'webhooks:manage',
       parameters: [{ $ref: '#/components/parameters/idempotency_key_optional' }],
       requestBody: { required: true, content: { 'application/json': { schema: ref('CreateWebhookEndpoint') } } },
-      responses: { 201: json({ allOf: [ref('WebhookEndpoint'), { type: 'object', properties: { secret: { type: 'string', description: 'whsec_..., shown once' } } }] }, 'Created'), ...errors(400, 401, 403, 409, 429) },
+      description: 'The signing secret is in this answer only. A retry with the same Idempotency-Key returns the same endpoint with `secret: null`, `secret_shown: false` and `secret_note`: Cue never stores the secret for replays. Lost it? Roll the secret in Settings > Developer.',
+      responses: { 201: json(ref('CreatedWebhookEndpoint'), 'Created (or replayed)'), ...errors(400, 401, 403, 409, 429) },
     },
   },
   '/webhook_endpoints/{id}': {
@@ -134,6 +135,15 @@ const SCHEMAS: Json = {
       id: { type: 'string' }, object: { const: 'webhook_endpoint' }, url: { type: 'string', format: 'uri' }, description: { type: 'string' }, events: { type: 'array', items: { enum: [...WEBHOOK_EVENTS] } },
       enabled: { type: 'boolean' }, disabled_reason: nullable('string'), created_at: time,
     },
+  },
+  CreatedWebhookEndpoint: {
+    allOf: [ref('WebhookEndpoint'), {
+      type: 'object', required: ['secret', 'secret_shown'], properties: {
+        secret: { type: ['string', 'null'], description: 'whsec_..., in the first answer only; null when the answer is an Idempotency-Key replay' },
+        secret_shown: { type: 'boolean', description: 'true in the first answer; false in a replay, which never carries the secret' },
+        secret_note: { type: 'string', description: 'Only in a replay: the secret was shown once and can be rolled' },
+      },
+    }],
   },
   CreateWebhookEndpoint: { type: 'object', required: ['url', 'events'], properties: { url: { type: 'string', format: 'uri', description: 'https on port 443, a public address' }, events: { type: 'array', items: { enum: [...WEBHOOK_EVENTS] } }, description: { type: 'string' } } },
   Error: {

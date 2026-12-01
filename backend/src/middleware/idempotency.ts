@@ -4,6 +4,7 @@ import { ApiIdempotency } from '../models/ApiKey';
 import { apiContext } from './apiKeyAuth';
 import { sendError } from '../services/publicApi/errors';
 import { logger } from '../utils/logger';
+import { storableAnswer } from '../utils/idempotencyRedact';
 
 /**
  * Idempotency-Key on public API POSTs (Stripe's rules): the first request
@@ -12,6 +13,10 @@ import { logger } from '../utils/logger';
  * the same key with a different request is refused (422); while the first
  * is still running a repeat gets 409. Server errors are not kept, so the
  * client may retry them. Keys are per API key, never shared across keys.
+ * A secret in the answer (a webhook signing secret) is never kept: the
+ * route names its secret fields and utils/idempotencyRedact.ts replaces them
+ * (and masks any secret-looking string) before saving, so a replay returns
+ * the same object with `secret: null, secret_shown: false`.
  */
 
 const KEEP_MS = 24 * 3600_000;
@@ -20,11 +25,12 @@ const KEY_RE = /^[\x21-\x7E]{1,255}$/;
 export const fingerprintOf = (method: string, path: string, body: unknown): string =>
   createHash('sha256').update(`${method} ${path}\n${JSON.stringify(body ?? null)}`).digest('hex');
 
-function capture(res: Response): () => string | undefined {
-  let sent: string | undefined;
+/** Keeps only the storable form of the answer: the raw body (and any secret in it) is never held past res.json. */
+function capture(res: Response, secretFields: readonly string[]): () => string | undefined {
+  let kept: string | undefined;
   const json = res.json.bind(res);
-  res.json = (b: unknown) => { sent = JSON.stringify(b); return json(b); };
-  return () => sent;
+  res.json = (b: unknown) => { kept = storableAnswer(b, secretFields); return json(b); };
+  return () => kept;
 }
 
 async function replay(req: Request, res: Response, keyId: unknown, idemKey: string, fingerprint: string): Promise<void> {
@@ -36,7 +42,7 @@ async function replay(req: Request, res: Response, keyId: unknown, idemKey: stri
   res.status(prior.status ?? 200).type('application/json').send(prior.body ?? '{}');
 }
 
-export function idempotency(opts: { required: boolean }) {
+export function idempotency(opts: { required: boolean; secretFields?: readonly string[] }) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const raw = req.headers['idempotency-key'];
     const idemKey = Array.isArray(raw) ? raw[0] : raw;
@@ -56,7 +62,7 @@ export function idempotency(opts: { required: boolean }) {
       sendError(req, res, 500, 'internal_error', 'Something went wrong on our side. Try again.');
       return;
     }
-    const body = capture(res);
+    const body = capture(res, opts.secretFields ?? []);
     res.on('finish', () => {
       const done = res.statusCode < 500
         ? ApiIdempotency.updateOne({ keyId: ctx.keyId, idemKey }, { $set: { state: 'done', status: res.statusCode, body: body() ?? '{}' } })
