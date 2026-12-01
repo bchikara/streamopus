@@ -15,6 +15,7 @@ import { useServerLive } from './useServerLive';
 import { endSignedIn, LiveDetails, prepareSignedIn, type SignedInRef } from './signedInLive';
 import { AddDestination, emptyDraft, registerDestination, type NewDest } from './AddDestination';
 import type { TargetRef } from '@/lib/studio/liveTargets';
+import { guidePath, streamGuideId } from '@/lib/help/connectGuideTypes';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -259,7 +260,8 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       if (!res) { ready.push(d); continue; }
       const next: Destination = res.ok
         ? { ...d, ref: { handle: res.handle }, watchUrl: res.watchUrl, note: res.note, help: undefined }
-        : { ...d, status: 'error', error: res.message, help: res.help ?? (res.reconnect ? '/dashboard/settings?s=connected' : undefined) };
+        // The server names the platform's own help page; Cue's guide for the platform covers the same fix in Cue's words.
+        : { ...d, status: 'error', error: res.message, help: res.help ? guidePath(streamGuideId(d.platform)) : res.reconnect ? '/dashboard/settings?s=connected' : undefined };
       setDestinations((prev) => prev.map((x) => (x.id === d.id ? next : x)));
       if (res.ok) ready.push(next);
     }
@@ -459,14 +461,14 @@ function Switch({ on, onClick, disabled, label }: { on: boolean; onClick: () => 
   );
 }
 
-/** A row's one status line; a signed-in destination's error links to the fix (YouTube's help page, or Settings to reconnect). */
+/** A row's one status line; a signed-in destination's error links to the fix (the platform's How to connect guide, or Settings to reconnect). */
 function rowStatus(dest: Destination, needsKey: boolean): React.ReactNode {
   if (dest.status === 'connecting') return <span className="inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> {dest.signedIn && !dest.ref ? 'Setting up on the platform' : 'Connecting'}</span>;
   if (dest.status === 'live') {
     return <span><span className="font-semibold text-[#C42A14]">Live</span>{dest.watchUrl && <> · <a href={dest.watchUrl} target="_blank" rel="noreferrer" className="underline">Watch</a></>}{dest.note && <span className="block whitespace-normal">{dest.note}</span>}</span>;
   }
   if (dest.status === 'error') {
-    const help = dest.help ? <> <a href={dest.help} target="_blank" rel="noreferrer" className="font-medium text-black underline">{dest.help.startsWith('/') ? 'Reconnect' : 'How to turn it on'}</a></> : null;
+    const help = dest.help ? <> <a href={dest.help} target="_blank" rel="noreferrer" className="font-medium text-black underline">{dest.help.startsWith('/dashboard/') ? 'Reconnect' : 'How to turn it on'}</a></> : null;
     return <span className="whitespace-normal text-[#C42A14]">{dest.error || 'Could not connect'}{help}</span>;
   }
   if (dest.signedIn) {

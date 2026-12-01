@@ -16,6 +16,7 @@ import '../../../app/studio/script-editor.css';
 import { HostStage } from './HostStage';
 import { HostPanels } from './HostPanels';
 import { HostDialogs } from './HostDialogs';
+import { StageNotices } from '../StageNotices';
 import { HostDock } from './HostDock';
 import { JoinFailed } from './hostViewParts';
 import { useHostControls, useHostCore, useHostLayout } from './useHostView';
@@ -156,7 +157,8 @@ function HostScreen({ sessionId, role, core, controls, layout, view }: ScreenPro
       {/* Stage column (stage, backstage, dock), then the open panel (docked, nothing covered), then the rail.
           Phones stack the rail above the stage; landscape phones keep clear of the notch (safe-area insets). */}
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 pb-2 max-sm:flex-col max-sm:gap-1.5 sm:pb-4 sm:pl-[max(env(safe-area-inset-left),16px)] sm:pr-[max(env(safe-area-inset-right),12px)] [@media(max-height:480px)]:pb-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <StageNotices />
           <HostStage
             sessionId={sessionId} role={role} socket={s.socket} sessionName={sessionName} myName={view.myName} backstage={backstage}
             stageView={layout.stageView} setStageView={layout.setStageView}

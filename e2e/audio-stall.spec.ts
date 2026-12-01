@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { E2E, signIn } from './support/helpers';
+import { E2E, hostEntersStudio, signIn } from './support/helpers';
 
 /**
  * The computer's sound is paused (a Mac with the lid closed and its own
@@ -45,4 +45,23 @@ test('a working audio clock shows no sound warning', async ({ page }) => {
   // Long enough for the 1.5 s check to finish.
   await page.waitForTimeout(4000);
   await expect(page.getByText('Sound is paused', { exact: true })).toHaveCount(0);
+});
+
+test('in the studio the sound notice sits over the stage, never over the open Chat panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(FREEZE_AUDIO_CLOCK);
+  await hostEntersStudio(page);
+  const notice = page.getByRole('status').filter({ hasText: /sound is paused/ });
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole('tab', { name: 'Chat' }).first().click();
+  const streamChat = page.getByRole('tab', { name: 'Stream chat' });
+  await streamChat.click();
+  const chat = page.getByRole('complementary').filter({ has: streamChat });
+  await expect(chat).toBeVisible();
+
+  const n = await notice.boundingBox();
+  const c = await chat.boundingBox();
+  expect(n && c).toBeTruthy();
+  if (n && c) expect(n.x + n.width).toBeLessThanOrEqual(c.x);
 });

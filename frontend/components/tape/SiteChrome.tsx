@@ -1,6 +1,7 @@
 import Link from 'next/link';
+import { SiteFooterAction, SiteNavAccount } from './SiteAccount';
 
-/** Landing nav and footer: quiet on purpose, the tape is the loud part. */
+/** Landing nav and footer: quiet on purpose, the tape is the loud part. Signed-in visitors get "Open Cue" (SiteAccount.tsx). */
 
 const NAV = [
   { label: 'Studio', href: '/#studio' },
@@ -32,12 +33,7 @@ export function SiteNav() {
           <a key={n.label} href={n.href} className={`rounded transition-colors hover:text-black ${FOCUS}`}>{n.label}</a>
         ))}
       </nav>
-      <div className="flex items-center gap-7 text-[15px] sm:text-[16px]">
-        <Link href="/signin" className={`hidden rounded text-[#4A4E55] transition-colors hover:text-black sm:block ${FOCUS}`}>Sign in</Link>
-        <Link href="/signup" className={`rounded-full border-2 border-black bg-[#C7F000] px-5 py-2.5 font-semibold text-black sm:px-6 sm:py-3 shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>
-          Start free
-        </Link>
-      </div>
+      <SiteNavAccount />
     </header>
   );
 }
@@ -57,9 +53,7 @@ export function SiteFooter() {
           <p className="mt-5 max-w-[36ch] text-[17px] [text-wrap:balance] leading-relaxed text-[#4A4E55]">
             The recording studio that does the cutting too.
           </p>
-          <Link href="/signup" className={`mt-8 inline-block rounded-full border-2 border-black bg-[#C7F000] px-6 py-3 text-[16px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] ${FOCUS}`}>
-            Start free
-          </Link>
+          <SiteFooterAction />
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-10 sm:grid-cols-3">
           {FOOTER_COLUMNS.map((col) => (

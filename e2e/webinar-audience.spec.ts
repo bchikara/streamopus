@@ -7,7 +7,7 @@ import { openMorePanel } from './support/studioPanels';
 /**
  * Webinar view-only audience (tracker web-audience-mode): an attendee on the
  * watch page chats, asks a question and raises a hand; the host, in a
- * separate browser context in the studio, sees the chat in the Audience
+ * separate browser context in the studio, sees the chat in the Attendees
  * panel and hides a line, sees the question in Polls and Q&A, and invites
  * the attendee to the stage, who then joins as a named guest.
  *
@@ -78,9 +78,9 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
     const view = await v.evaluate(async ({ api, token }) => (await fetch(`${api}/api/webinars/watch/${token}`)).json() as Promise<{ watch?: { audience?: { on?: boolean } } }>, { api: API, token });
     test.skip(!view.watch?.audience?.on, 'AUDIENCE_RTMP_URL / AUDIENCE_HLS_URL are not set on this backend.');
 
-    // Host in the studio, Audience panel open.
+    // Host in the studio, Attendees panel open.
     await hostEntersStudio(page);
-    await openMorePanel(page, 'Audience');
+    await openMorePanel(page, 'Attendees');
 
     // Attendee: the watch page shows the live layout with chat, Q&A, polls and Raise hand.
     keepLive(egressId);
@@ -107,7 +107,7 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
     keepLive(egressId);
     await v.getByRole('button', { name: 'Raise hand' }).click();
     await expect(v.getByRole('button', { name: 'Lower hand' })).toBeVisible();
-    await openMorePanel(page, 'Audience');
+    await openMorePanel(page, 'Attendees');
     await page.getByRole('tab', { name: /Hands/ }).click();
     await expect(page.getByText('Ada Attendee')).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: 'Invite to stage' }).click();

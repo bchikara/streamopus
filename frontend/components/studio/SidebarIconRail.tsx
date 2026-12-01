@@ -44,8 +44,10 @@ const MORE: ReadonlyArray<Tab> = [
   { id: 'media', label: 'Sounds', Icon: Music, runOnly: true },
   // Polls and Q&A (components/studio/interact).
   { id: 'interact', label: 'Polls and Q&A', Icon: Vote },
-  // The webinar's view-only audience on the watch page: chat, hands, stage invites (components/studio/audience).
-  { id: 'audience', label: 'Audience', Icon: Tv, runOnly: true },
+  // The webinar's view-only people on the watch page: chat, hands, stage invites (components/studio/audience).
+  // Named "Attendees" after Zoom Webinars' Attendees tab (kept apart from Panelists), so it is not confused with
+  // the viewers' comments from every destination, which live in Chat > Stream chat (StreamYard "Comments", Restream "Chat").
+  { id: 'audience', label: 'Attendees', Icon: Tv, runOnly: true },
   // The shared whiteboard's controls (components/studio/whiteboard); the board itself opens on the stage.
   { id: 'board', label: 'Whiteboard', Icon: PenLine, runOnly: true },
   // Destinations, output and guests' connections (components/studio/health).

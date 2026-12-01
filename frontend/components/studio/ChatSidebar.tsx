@@ -32,7 +32,7 @@ interface ChatSidebarProps {
   cueOffer?: (input: string, clear: () => void) => React.ReactNode;
   /**
    * Host and producers: the viewers' chat from every destination
-   * (studio/streamChat/AudiencePane), a second tab beside this backstage chat.
+   * (studio/streamChat/AudiencePane), a second tab, "Stream chat", beside this backstage chat.
    * Kept apart as docs/setups/04-live-chat-audience.md recommends (Restream
    * and StreamYard keep studio chat and viewer comments in separate lists), so
    * a cue to a guest is never mistaken for a viewer's message.
@@ -45,13 +45,18 @@ const MESSAGES_PER_PAGE = 20;
 /** One-tap messages people send while running a live show (backstage cues). */
 const QUICK = ['Can you hear me?', 'Starting in 1 minute', "You're on next", 'Please mute', 'Be right back'];
 
-/** Backstage (the studio's own chat) and Audience (viewers, every destination): the selected one filled black. */
+/**
+ * Backstage (the studio's own chat) and Stream chat (viewers, every destination): the selected one filled black.
+ * Named after Restream Studio's "Private chat" / "Chat" split and StreamYard's "Private chat" / "Comments";
+ * "Stream chat" rather than "Comments" because Library > Comments is the Engager's inbox, and not "Audience"
+ * because the webinar's watch-page people are More > Attendees (Zoom Webinars' Attendees tab).
+ */
 function ChatTabs({ tab, onTab }: { tab: 'backstage' | 'audience'; onTab: (t: 'backstage' | 'audience') => void }) {
   return (
     <div role="tablist" aria-label="Chat" className={`ml-auto mr-2 ${SEGMENTED} !p-0.5`}>
       {(['backstage', 'audience'] as const).map((t) => (
         <button key={t} type="button" role="tab" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => onTab(t)} className={`${SEGMENT} !px-3 !py-1 text-[13px]`}>
-          {t === 'backstage' ? 'Backstage' : 'Audience'}
+          {t === 'backstage' ? 'Backstage' : 'Stream chat'}
         </button>
       ))}
     </div>

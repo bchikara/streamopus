@@ -25,7 +25,8 @@ const COPY = {
   },
 } as const;
 
-export function DeviceNotice() {
+/** `stacked`: inside StageNotices (top of the stage, beside an open panel, never over it); else fixed at the top of the window. */
+export function DeviceNotice({ stacked = false }: { stacked?: boolean }) {
   const { retryDevice, dismissDeviceNotice } = useStudioActions();
   const { deviceNotice } = useStudioState();
   if (!deviceNotice) return null;
@@ -34,7 +35,7 @@ export function DeviceNotice() {
   // iOS stops the camera while the tab is in the background (another app, the lock screen): say so, and the fix is one tap.
   const background = deviceNotice.reason === 'lost' && wasHiddenWithin(30_000);
   return (
-    <div role="alert" className="fixed left-1/2 top-[7.5rem] z-50 flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-[16px] border-2 border-black bg-white px-4 py-3 text-[14px] text-black shadow-[0_4px_0_0_#000]">
+    <div role="alert" className={`flex items-center gap-3 rounded-[16px] border-2 border-black bg-white px-4 py-3 text-[14px] text-black shadow-[0_4px_0_0_#000] ${stacked ? 'w-full max-w-[560px]' : 'fixed left-1/2 top-[7.5rem] z-50 w-[min(560px,calc(100vw-32px))] -translate-x-1/2'}`}>
       <Icon className="h-4 w-4 shrink-0 text-[#C42A14]" aria-hidden="true" />
       <p className="flex-1">{background ? `Your ${deviceNotice.device === 'camera' ? 'camera' : 'mic'} stopped while Cue was in the background.` : deviceNotice.reason === 'lost' ? copy.lost : copy.blocked}</p>
       <button

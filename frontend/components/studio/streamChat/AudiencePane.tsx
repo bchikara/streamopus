@@ -10,7 +10,7 @@ import { AudienceRow } from './AudienceRow';
 import { AudienceComposer } from './AudienceComposer';
 
 /**
- * The Audience tab of the studio chat: every destination's chat in one feed
+ * The Stream chat tab of the studio chat: every destination's chat in one feed
  * for the host and producers. Patterns, from docs/setups/04-live-chat-audience.md:
  * - Restream Chat / Ecamm Comments: one merged feed, the platform on every
  *   message, a per-platform filter.
@@ -122,7 +122,7 @@ export function AudiencePane({ socket, sessionId }: { socket: Socket | null; ses
       </div>
       <div className="relative min-h-0 flex-1">
         <div ref={box} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden px-2 pt-2">
-          <ul className="flex min-h-full flex-col gap-1 pb-3" aria-label="Audience messages" aria-live="off">
+          <ul className="flex min-h-full flex-col gap-1 pb-3" aria-label="Stream chat messages" aria-live="off">
             {shown.length === 0 && <Empty statuses={state.statuses} />}
             {shown.map((m) => (
               <AudienceRow key={m.id} m={m} mask={state.mask} onAir={air?.id === m.id} busy={busy === m.id}
