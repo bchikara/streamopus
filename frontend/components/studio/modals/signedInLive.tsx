@@ -5,9 +5,10 @@ import { api } from '@/lib/api';
 /**
  * Go live by signing in (stream-oauth-connect): just before the stream
  * starts, the server makes the YouTube broadcast or reads the Twitch key for
- * each signed-in destination (POST /api/social/live/prepare) and hands back
- * an address and key, which then stream like a pasted key. A destination
- * that cannot go live says why on its own row; the others still go.
+ * each signed-in destination (POST /api/social/live/prepare) and keeps the
+ * address and key itself; the dialog gets a handle to go live with
+ * (lib/studio/liveTargets.ts). A destination that cannot go live says why
+ * on its own row; the others still go.
  */
 
 export interface SignedInRef {
@@ -17,7 +18,7 @@ export interface SignedInRef {
 }
 
 export type PrepareResult =
-  | { destinationId: string; ok: true; url: string; streamKey: string; watchUrl?: string; note?: string }
+  | { destinationId: string; ok: true; handle: string; watchUrl?: string; note?: string }
   | { destinationId: string; ok: false; message: string; help?: string; reconnect?: boolean };
 
 type Reply = { success?: boolean; message?: string; status?: number; results?: PrepareResult[] };

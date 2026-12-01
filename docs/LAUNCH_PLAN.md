@@ -38,13 +38,12 @@ How to read this:
 | Legal | Privacy, terms, cookies, retention schedule; every text marked DRAFT | n/a | Lawyer review (`docs/legal/OPEN_QUESTIONS.md`, 11 questions) |
 | Social publishing | YouTube and TikTok posting is real code (off until app credentials); composer and scheduler real (queue slots, time zones, calendar, edit/retry); Publisher worker real (drafts for approval, opt-in autopilot per account with caps, quiet hours, Pause all, decision log) | Stubbed-platform checks and a Mongo+Redis scheduling check; no browser run, no real platform | Every platform developer app and review |
 
-### 1.2 Not started (P0 and P1, from the tracker)
+### 1.2 Not started (P0 and P1, from the tracker; updated 2026-12-01)
 
 - P0 ops: `prod-hosting-frontend`, `prod-hosting-backend`, `prod-python-services-hosting`, `prod-livekit-hosting`, `prod-data-stores`, `prod-domain-secrets`, `prod-soft-launch`.
-- P1 product: `viral-llm-scoring`, `ai-repurpose-text`, `ai-audio-enhance`, `social-account-model`, `social-youtube`, `social-tiktok`, `social-meta`, `mtg-notes-actions`, `mtg-live-assistant`, `mtg-memory`, `mtg-agent-actions`, `mtg-admin-privacy`, `show-events-alerts`, `help-how-to-connect`.
-- P1 ops: `prod-app-reviews`, `prod-load-test` (kit built, not run), `prod-product-analytics`. `prod-support` built 2026-11-30 on a branch (staff inbox, reply by email, status page); owner decisions B9 and the env above.
-- Built on a branch (not merged): `social-composer`, `social-scheduler` (2026-11-30), `social-publisher-autopilot` (2026-12-01), `social-engager` (2026-12-01: YouTube, Instagram, Facebook comments; TikTok/LinkedIn/X not available).
-- Mock: `prod-billing`, `social-analytics-dashboard`, podcast publishing.
+- P1 product: none left; all built since 2026-11-27 and merged into `redesign-foundation`, checked with stubbed platforms only, off until their keys (owner list: `docs/OWNER_ACTIONS.md`): `viral-llm-scoring` (a2f8bb673), `ai-repurpose-text` (835ecb456), `ai-audio-enhance` (91fb88dd7), `social-account-model` + `social-youtube` + `social-tiktok` (9322f245f), `social-meta` (15476febc), `mtg-notes-actions` (1bc77931a), `mtg-live-assistant` (8eadebbb3), `mtg-memory` (b9b6fe90f), `mtg-agent-actions` (551d51915), `mtg-admin-privacy` (25584ce78), `show-events-alerts` (ec65a9a6e; alert sources 31f19bc94), `help-how-to-connect` (a2bd724bb).
+- P1 ops: `prod-app-reviews` (owner), `prod-load-test` (kit built, not run). Built and merged: `prod-product-analytics` (1e5bb4e1e), `prod-support` (4ef27bb81).
+- No longer mock: `prod-billing` (Stripe behind config, 96b170b32, merged); podcast directory distribution (462192592, merged). Built and integrated on branch `social-stack` (not merged): `social-composer` + `social-scheduler` (6b5a9e620; every publish platform an adapter: YouTube, TikTok, Instagram, Facebook, LinkedIn, X), `social-engager` (4f53ca207; YouTube, Instagram, Facebook comments), `social-publisher-autopilot` (7e947a37c), `social-analytics-dashboard` (021678cb3); Twitch alerts moved onto the shared Twitch connect (purpose `alerts`).
 
 ### 1.3 Merge state
 

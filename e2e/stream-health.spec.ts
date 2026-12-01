@@ -45,12 +45,23 @@ test('the Health panel follows a real stream and the report lands in the Library
   const bad = await host.request.post(`${API}/api/livekit/egress/health`, { data: { token: 'not-a-token', fps: 30, kbps: 1, levelDb: -10, dropped: 0 } });
   expect(bad.status()).toBe(401);
 
+  // Destinations are named by handle: the key stays on the server (backend services/liveTargets.ts).
   const key = `health-${Date.now()}`;
+  const handleFor = async (url: string): Promise<string> => {
+    const r = await host.request.post(`${API}/api/livekit/destinations`, { headers: await bearer(host), data: { roomName: E2E.sessionId, platform: 'custom', url, streamKey: key } });
+    expect(r.status()).toBe(201);
+    const text = await r.text();
+    expect(text).not.toContain(key);
+    return (JSON.parse(text) as { destination: { handle: string } }).destination.handle;
+  };
+  const good = await handleFor(RTMP);
+  const unreachable = await handleFor(UNREACHABLE);
   const start = await host.request.post(`${API}/api/livekit/egress/start`, {
     headers: await bearer(host),
-    data: { roomName: E2E.sessionId, destinations: [{ url: RTMP, streamKey: key }] },
+    data: { roomName: E2E.sessionId, targets: [{ handle: good }] },
   });
   expect(start.ok()).toBeTruthy();
+  expect(await start.text()).not.toContain(key);
   const { egressId } = (await start.json()) as { egressId: string };
 
   try {
@@ -67,7 +78,7 @@ test('the Health panel follows a real stream and the report lands in the Library
     await expect(output.getByRole('img', { name: 'Frame rate, last 5 minutes' })).toBeVisible();
 
     // A second destination nobody can reach: reconnecting or failed, in plain words, with Retry once it failed.
-    const add = await host.request.post(`${API}/api/livekit/egress/update`, { headers: await bearer(host), data: { egressId, addUrls: [`${UNREACHABLE}/${key}`] } });
+    const add = await host.request.post(`${API}/api/livekit/egress/update`, { headers: await bearer(host), data: { egressId, add: [{ handle: unreachable }] } });
     expect(add.ok()).toBeTruthy();
     await expect(dests).toContainText('cue-nowhere.invalid', { timeout: 30_000 });
     await expect(dests).toContainText(/Reconnecting|Failed/, { timeout: 120_000 });
@@ -76,7 +87,7 @@ test('the Health panel follows a real stream and the report lands in the Library
     // The good destination stays live, and only the failure is red in the status line.
     await expect(dests.locator('li', { hasText: 'cue-rtmp' })).toContainText('Live');
 
-    await host.request.post(`${API}/api/livekit/egress/update`, { headers: await bearer(host), data: { egressId, removeUrls: [`${UNREACHABLE}/${key}`] } });
+    await host.request.post(`${API}/api/livekit/egress/update`, { headers: await bearer(host), data: { egressId, remove: [{ handle: unreachable }] } });
   } finally {
     await stopAll(host);
   }

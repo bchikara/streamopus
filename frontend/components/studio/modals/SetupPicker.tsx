@@ -8,14 +8,17 @@ import { failureOfResponse } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '@/components/tape/states/LoadFailed';
 import type { SignedInRef } from './signedInLive';
+import type { TargetRef } from '@/lib/studio/liveTargets';
 
 /**
  * Go live with a saved setup instead of retyping stream keys (the OBS profile
  * idea; docs/APP_STRUCTURE_RESEARCH.md). Lists your setups; picking one loads
- * its destinations, real keys included, into the live panel.
+ * its destinations into the live panel, named by reference: the keys stay on
+ * the server (lib/studio/liveTargets.ts).
  */
 
-export interface SetupDestinationFull { platform: string; label: string | null; url: string; streamKey: string; format?: 'landscape' | 'portrait' | 'square'; signedIn?: SignedInRef }
+/** A setup destination at go-live: `ref` to stream it by, the ingest host and a masked key hint to show. */
+export interface SetupDestinationFull { ref: Extract<TargetRef, { setupId: string }>; platform: string; label: string | null; host: string; keyHint: string; format?: 'landscape' | 'portrait' | 'square'; signedIn?: SignedInRef }
 interface SetupSummary { id: string; name: string; isDefault: boolean; destinations: Array<{ platform: string }> }
 
 const headers = (): HeadersInit => {
@@ -26,7 +29,7 @@ const headers = (): HeadersInit => {
 export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (name: string, d: SetupDestinationFull[], quality?: '720p' | '1080p') => void; preferId?: string; active?: string | null }) {
   // A failed load is not "no setups": it says so with Try again (components/tape/states).
   const q = useApiData<SetupSummary[]>('studio-setups', async () => {
-    const r = await fetch(`${API_BASE_URL}/api/setups`, { credentials: 'include', headers: headers() });
+    const r = await fetch(`${API_BASE_URL}/api/setups?brief=1`, { credentials: 'include', headers: headers() });
     if (!r.ok) throw failureOfResponse(r);
     return ((await r.json()) as { setups?: SetupSummary[] }).setups ?? [];
   }, { refreshOnReconnect: false });

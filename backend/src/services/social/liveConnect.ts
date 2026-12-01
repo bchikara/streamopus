@@ -25,8 +25,8 @@ import { completeBroadcast, createBroadcast, ensureStream, LIVE_UNITS, YT_ENABLE
  *   show's stream stops or the session ends (endBroadcastsOf).
  * - Twitch: the channel's stream key, and its title and category set.
  *
- * The result is a plain url + key, so the existing egress pipeline streams
- * it like a pasted key. A destination that cannot go live says why in plain
+ * The result is a plain url + key, kept on the server (the host's browser
+ * gets a handle for it), so the egress streams it like a pasted key. A destination that cannot go live says why in plain
  * words (with YouTube's help page where one exists) and the others still go.
  */
 
@@ -57,10 +57,11 @@ function failed(destinationId: string, error: unknown, what: string): PrepareRes
 
 /**
  * `userId` is who goes live (recorded on the broadcast). `rightsOf` is whose
- * rights on the account are checked: the caller when the address and key go
- * back to their browser (POST /api/social/live/prepare), the setup's owner
- * only when they stay on the server (a producer going live with the host's
- * setup, services/hostSetups.ts), like the host's pasted keys on that path.
+ * rights on the account are checked: the caller when they go live with it
+ * themselves (POST /api/social/live/prepare, which hands their browser a
+ * handle, services/liveTargets.ts), the setup's owner when a producer goes
+ * live with the host's setup (services/hostSetups.ts). Either way the
+ * address and key stay on the server.
  */
 export interface Ctx { setup: ISetup; sessionId: string; userId: string; rightsOf: string; meta: LiveMeta }
 

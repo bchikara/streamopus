@@ -11,6 +11,8 @@ t('email removed', !text.includes('sam@x.io'), text);
 t('IP removed', !text.includes('10.1.2.3'), text);
 t('bearer and JWT removed', !text.includes('abc.def') && !text.includes('eyJhbGci'), text);
 t('token param removed, others kept', !text.includes('zzz') && text.includes('a=1'), text);
+const push = S.scrubText('egress: rtmp://a.rtmp.youtube.com/live2/SENTINEL-1 rtmps://u:p@ingest.example.net:443/app/SENTINEL-2');
+t('stream push addresses keep only the host', !push.includes('SENTINEL') && !push.includes('u:p@') && push.includes('rtmp://a.rtmp.youtube.com/'), push);
 t('URL loses its query and fragment', S.scrubUrl('https://cue.app/studio/abc?token=1#k=2') === 'https://cue.app/studio/abc');
 
 const e = S.scrubEvent({

@@ -211,7 +211,7 @@ export function healthSnapshot(room: string): StreamHealthSnapshot {
   return snapshotOf(getRoom(room), room, Date.now());
 }
 
-export type RetryOutcome = { ok: true } | { ok: false; status: number; message: string } | { ok: 'restart'; url: string; format: StreamFormat; quality?: '720p' | '1080p' };
+export type RetryOutcome = { ok: true } | { ok: false; status: number; message: string } | { ok: 'restart'; url: string; fromEgressId: string; format: StreamFormat; quality?: '720p' | '1080p' };
 
 /** The host pressed "Retry this destination". A stopped egress needs a new one, which the caller starts. */
 export async function retryDestination(room: string, destId: string): Promise<RetryOutcome> {
@@ -224,7 +224,7 @@ export async function retryDestination(room: string, destId: string): Promise<Re
   const eg = r.egresses.get(d.egressId);
   if (eg?.done) {
     setDestState(d, 'ended', now);
-    return { ok: 'restart', url: d.url, format: d.format, ...(eg.quality ? { quality: eg.quality } : {}) };
+    return { ok: 'restart', url: d.url, fromEgressId: d.egressId, format: d.format, ...(eg.quality ? { quality: eg.quality } : {}) };
   }
   setDestState(d, 'reconnecting', now, undefined, 'Trying again now.');
   const ok = await retryOnEgress(d.egressId, d.url);
