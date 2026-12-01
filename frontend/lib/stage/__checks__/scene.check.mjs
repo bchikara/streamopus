@@ -1,5 +1,8 @@
 // Run: node --experimental-strip-types lib/stage/__checks__/scene.check.mjs
-import { placePeople, cropBox, newLayer } from '../scene.ts';
+// scene.ts imports './alerts' without an extension (Next resolves it); add .ts here.
+import { registerHooks } from 'node:module';
+registerHooks({ resolve(spec, ctx, next) { try { return next(spec, ctx); } catch (e) { if (spec.startsWith('.') && !spec.endsWith('.ts')) return next(`${spec}.ts`, ctx); throw e; } } });
+const { placePeople, cropBox, newLayer } = await import('../scene.ts');
 let fail = 0;
 const t = (n, ok, x = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + n + (x ? '  ' + x : '')); };
 const H = { key: 'h', name: 'Host', host: true }, A = { key: 'a', name: 'Ann' }, B = { key: 'b', name: 'Bo', speaking: true }, C = { key: 'c', name: 'Cy' };
