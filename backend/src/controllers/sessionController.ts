@@ -103,7 +103,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       return;
     }
     const session = await Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] }).select(
-      'name date startTime endTime timezone status projectId audioOnly producerToken userId crew'
+      'name date startTime endTime timezone status projectId audioOnly kind producerToken userId crew'
     );
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
