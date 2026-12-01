@@ -3,6 +3,7 @@ import Setup, { type ISetup, type ISetupDestination } from '../../models/Setup';
 import { LiveBroadcast } from '../../models/LiveBroadcast';
 import { logger } from '../../utils/logger';
 import { accountById, accountForPublish, fetchHttp, tokenDepsFor } from './accounts';
+import { setupWorkspaceId } from '../setupDestinations';
 import { isSetUp, notSetUpMessage, socialConfig, type SocialConfig } from './config';
 import { grants } from './oauth';
 import { canAfford, pacificDay, type QuotaStore } from './quota';
@@ -54,7 +55,14 @@ function failed(destinationId: string, error: unknown, what: string): PrepareRes
   return { destinationId, ok: false, message: `${what} could not be set up. Try again, or use a stream key.` };
 }
 
-interface Ctx { setup: ISetup; sessionId: string; userId: string; meta: LiveMeta }
+/**
+ * `userId` is who goes live (recorded on the broadcast). `rightsOf` is whose
+ * rights on the account are checked: the caller when the address and key go
+ * back to their browser (POST /api/social/live/prepare), the setup's owner
+ * only when they stay on the server (a producer going live with the host's
+ * setup, services/hostSetups.ts), like the host's pasted keys on that path.
+ */
+export interface Ctx { setup: ISetup; sessionId: string; userId: string; rightsOf: string; meta: LiveMeta }
 
 async function prepareYoutube(ctx: Ctx, d: Dest, acc: NonNullable<Awaited<ReturnType<typeof accountById>>>, deps: LiveDeps): Promise<PrepareResult> {
   const id = destId(d);
@@ -112,9 +120,12 @@ export async function prepareDestination(ctx: Ctx, d: ISetupDestination, deps: L
   if (!d.accountId || !isLivePlatform(platform)) return { destinationId: id, ok: false, message: 'This destination uses a stream key.' };
   const name = PLATFORM_NAME[platform];
   if (!isSetUp(deps.cfg, platform)) return { destinationId: id, ok: false, message: notSetUpMessage(platform, 'live') };
-  // The setup owner's rights on the account (also when a producer goes live with the host's setup).
-  const acc = await accountForPublish(String(ctx.setup.userId), String(d.accountId));
-  if (!acc || acc.platform !== platform) return { destinationId: id, ok: false, message: `The ${name} account in this setup is no longer connected. Pick one again in Setups.` };
+  const acc = await accountForPublish(ctx.rightsOf, String(d.accountId));
+  if (!acc || acc.platform !== platform) return { destinationId: id, ok: false, message: `The ${name} account in this setup is no longer connected, or you may not use it. Pick one again in Setups.` };
+  // The account must be connected to the setup's own workspace (a setup copied or moved elsewhere must not stream through it).
+  if (String(acc.workspaceId) !== (await setupWorkspaceId(ctx.setup))) {
+    return { destinationId: id, ok: false, message: `The ${name} account in this setup belongs to another workspace. Pick one connected to this workspace in Setups.` };
+  }
   if (acc.status === 'reconnect') return { destinationId: id, ok: false, message: acc.lastError || `Reconnect ${acc.name} in Settings > Connected accounts.`, reconnect: true };
   if (!grants(platform, acc.scopes ?? [], 'live')) {
     return { destinationId: id, ok: false, message: `Cue may not go live on ${acc.name} yet. Reconnect it and allow live streaming.`, reconnect: true };

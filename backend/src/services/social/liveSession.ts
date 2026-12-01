@@ -50,18 +50,23 @@ export async function prepareForSession(userId: string, body: unknown, deps: Liv
     const setup = setups.get(it.setupId);
     const dest = setup ? findDest(setup, it.destinationId) : undefined;
     if (!setup || !dest) { results.push({ destinationId: it.destinationId, ok: false, message: 'That destination is not in your setup any more.' }); continue; }
-    results.push(await prepareDestination({ setup, sessionId: String(access.session._id), userId, meta }, dest, deps));
+    // The address and key go back to this browser: the caller's own rights on the account are checked.
+    results.push(await prepareDestination({ setup, sessionId: String(access.session._id), userId, rightsOf: userId, meta }, dest, deps));
   }
   return { status: 200, results };
 }
 
-/** A producer (or the host) going live with a saved setup on the server: its signed-in destinations, prepared. */
+/**
+ * A producer (or the host) going live with the host's saved setup on the
+ * server: its signed-in destinations, prepared with the setup owner's rights.
+ * The address and key never leave the server on this path.
+ */
 export async function prepareSetupDestinations(setup: ISetup, sessionId: string, userId: string, title: string, deps: LiveDeps = liveDeps()): Promise<Map<string, PrepareResult>> {
   const meta = liveMeta({}, title);
   const out = new Map<string, PrepareResult>();
   for (const d of setup.destinations) {
     if (!d.accountId) continue;
-    const r = await prepareDestination({ setup, sessionId, userId, meta }, d, deps);
+    const r = await prepareDestination({ setup, sessionId, userId, rightsOf: String(setup.userId), meta }, d, deps);
     out.set(r.destinationId, r);
   }
   return out;

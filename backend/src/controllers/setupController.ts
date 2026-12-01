@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Setup, { defaultFormat, type ISetup, type ISetupDestination } from '../models/Setup';
 import { open } from '../utils/secretBox';
-import { accountsOf, buildDestinations, destinationView, type AccountBrief } from '../services/setupDestinations';
+import { accountsOf, buildDestinations, destinationView, setupWorkspaceId, type AccountBrief } from '../services/setupDestinations';
 import { logger } from '../utils/logger';
 import { deleteNotesOfSetup } from '../services/slideNotes';
 import { recordActivity } from '../services/activity';
@@ -76,13 +76,13 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
   try {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     if (!name) { res.status(400).json({ success: false, message: 'Give the setup a name.' }); return; }
+    const scope = await workspaceScope(String(req.user?.userId));
+    if (!can(scope.role, 'edit')) { res.status(403).json({ success: false, message: VIEW_ONLY_MESSAGE }); return; }
     // A setup can start from scenes alone (a template); destinations can be added before going live.
-    const destinations = req.body?.destinations === undefined ? [] : await buildDestinations(req.body.destinations, String(req.user?.userId));
+    const destinations = req.body?.destinations === undefined ? [] : await buildDestinations(req.body.destinations, String(req.user?.userId), String(scope.ws._id));
     if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
     const scenes = req.body?.scenes === undefined ? undefined : sanitizeScenes(req.body.scenes);
     if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
-    const scope = await workspaceScope(String(req.user?.userId));
-    if (!can(scope.role, 'edit')) { res.status(403).json({ success: false, message: VIEW_ONLY_MESSAGE }); return; }
     const first = (await Setup.countDocuments(scope.filter)) === 0;
     const setup = await Setup.create({
       ...scope.fields, name, destinations, isDefault: first,
@@ -141,7 +141,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       setup.markModified('scenes');
     }
     if (req.body?.destinations !== undefined) {
-      const destinations = await buildDestinations(req.body.destinations, String(req.user?.userId), setup.destinations);
+      const destinations = await buildDestinations(req.body.destinations, String(req.user?.userId), await setupWorkspaceId(setup), setup.destinations);
       if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
       setup.set('destinations', destinations);
     }

@@ -9,7 +9,11 @@
  * that the upload-only channel needs reconnecting; a second go-live reuses
  * the stream; a stranger is refused; a producer's server-side go-live (the
  * host's setup) groups the pasted key with the prepared ones and lists the
- * one left out; ending transitions every open broadcast once.
+ * one left out; ending transitions every open broadcast once. Security
+ * review 2026-11-30: an account from another workspace is refused at save
+ * and at go-live, and nobody without rights on the setup and its account
+ * ever gets a raw address or key back (a viewer of the team, a stranger);
+ * a team editor going live with the team's setup still does.
  *
  *   run:   npx tsx src/services/social/__checks__/stream-connect-db.check.ts
  *   needs: a local mongod on :27017. Uses its own throwaway database and drops it.
@@ -66,13 +70,13 @@ async function main(): Promise<void> {
     { platform: 'kick', rtmpUrl: 'rtmps://fa723fc1b171.global-contribute.live-video.net/app', streamKey: 'sk_kick_1234' },
   ];
   await check('setup saves signed-in destinations without a key, refuses another account', async () => {
-    assert.match(String(await buildDestinations([{ platform: 'twitch', accountId: String(theirs._id) }], String(host))), /Pick a connected Twitch account/);
-    assert.match(String(await buildDestinations([{ platform: 'kick', accountId: String(yt._id) }], String(host))), /not available for kick/);
-    assert.match(String(await buildDestinations([{ platform: 'twitch', accountId: String(yt._id) }], String(host))), /Pick a connected Twitch/);
+    assert.match(String(await buildDestinations([{ platform: 'twitch', accountId: String(theirs._id) }], String(host), String(ws._id))), /Pick a connected Twitch account/);
+    assert.match(String(await buildDestinations([{ platform: 'kick', accountId: String(yt._id) }], String(host), String(ws._id))), /not available for kick/);
+    assert.match(String(await buildDestinations([{ platform: 'twitch', accountId: String(yt._id) }], String(host), String(ws._id))), /Pick a connected Twitch/);
   });
-  const built = await buildDestinations(input, String(host));
+  const built = await buildDestinations(input, String(host), String(ws._id));
   assert.ok(Array.isArray(built));
-  const setup = await Setup.create({ userId: host, name: 'Kit', destinations: built });
+  const setup = await Setup.create({ userId: host, workspaceId: ws._id, name: 'Kit', destinations: built });
   const ids = setup.destinations.map((d) => String((d as typeof d & { _id: unknown })._id));
   await check('listed: account shown, no key', async () => {
     const accounts = await accountsOf([setup]);
@@ -153,9 +157,81 @@ async function main(): Promise<void> {
     assert.ok(r.results && !r.results[0].ok && /no longer connected/.test(r.results[0].message));
   });
 
+  await crossWorkspace({ Setup, Session, Workspace, SocialAccount, buildDestinations, prepareForSession, hostSetupGroups, deps, host, ws, acct });
+
   await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
   done();
+}
+
+type Mods = {
+  Setup: typeof import('../../../models/Setup').default;
+  Session: typeof import('../../../models/Session').default;
+  Workspace: typeof import('../../../models/Workspace').Workspace;
+  SocialAccount: typeof import('../../../models/SocialAccount').SocialAccount;
+  buildDestinations: typeof import('../../setupDestinations').buildDestinations;
+  prepareForSession: typeof import('../liveSession').prepareForSession;
+  hostSetupGroups: typeof import('../../hostSetups').hostSetupGroups;
+  deps: (r: Reply[]) => { s: ReturnType<typeof stubHttp>; d: LiveDeps };
+  host: mongoose.Types.ObjectId;
+  ws: { _id: unknown };
+  acct: (platform: string, externalId: string, scopes: string[], owner?: mongoose.Types.ObjectId, wsId?: unknown) => Promise<{ _id: unknown }>;
+};
+
+const TW_SCOPES = ['channel:read:stream_key', 'channel:manage:broadcast'];
+const hasKey = (r: { results?: Array<{ ok: boolean } & Record<string, unknown>> }): boolean => (r.results ?? []).some((x) => x.ok || 'streamKey' in x || 'url' in x);
+
+/** Security review follow-up: workspaces must match, and keys only go to people with rights on the setup and account. */
+async function crossWorkspace(m: Mods): Promise<void> {
+  const teamOwner = new mongoose.Types.ObjectId();
+  const editor = new mongoose.Types.ObjectId();
+  const viewer = new mongoose.Types.ObjectId();
+  const outsider = new mongoose.Types.ObjectId();
+  const team = await m.Workspace.create({ name: 'Team', ownerId: teamOwner, members: [{ userId: m.host, role: 'editor' }, { userId: editor, role: 'editor' }, { userId: viewer, role: 'viewer' }] });
+  const teamTwitch = await m.acct('twitch', 'T1', TW_SCOPES, teamOwner, team._id);
+  const hostTeamTwitch = await m.acct('twitch', 'T2', TW_SCOPES, m.host, team._id);
+  const mySession = async (who: mongoose.Types.ObjectId) => String((await m.Session.create({ userId: who, name: 'Their show', date: new Date(NOW), startTime: '18:00', endTime: '19:00' }))._id);
+
+  await check('cross-workspace account refused at save', async () => {
+    // The host may use hostTeamTwitch (editor in Team), but not in a setup of their personal workspace.
+    assert.match(String(await m.buildDestinations([{ platform: 'twitch', accountId: String(hostTeamTwitch._id) }], String(m.host), String(m.ws._id))), /another workspace/);
+    const personalYt = await m.acct('youtube', 'UC9', [`${YT}youtube.force-ssl`]);
+    assert.match(String(await m.buildDestinations([{ platform: 'youtube', accountId: String(personalYt._id) }], String(m.host), String(team._id))), /another workspace/);
+    const ok = await m.buildDestinations([{ platform: 'twitch', accountId: String(hostTeamTwitch._id) }], String(m.host), String(team._id));
+    assert.ok(Array.isArray(ok));
+  });
+
+  await check('cross-workspace account refused at go-live, no key back', async () => {
+    // Stored directly (as an old or moved setup could be): personal setup naming a Team account.
+    const stray = await m.Setup.create({ userId: m.host, workspaceId: m.ws._id, name: 'Stray', destinations: [{ platform: 'twitch', accountId: hostTeamTwitch._id, rtmpUrl: '', keyCipher: '', keyLast4: '' }] });
+    const destinationId = String((stray.destinations[0] as typeof stray.destinations[0] & { _id: unknown })._id);
+    const { s, d } = m.deps([]);
+    const r = await m.prepareForSession(String(m.host), { sessionId: await mySession(m.host), items: [{ setupId: String(stray._id), destinationId }] }, d);
+    assert.equal(hasKey(r), false);
+    assert.match(String(r.results?.[0] && !r.results[0].ok ? r.results[0].message : ''), /another workspace/);
+    assert.equal(s.sent.length, 0, 'the platform is never asked');
+    const g = await m.hostSetupGroups(String(m.host), String(stray._id), { sessionId: 'x', userId: String(m.host), title: 't' }, d);
+    assert.deepEqual([g?.groups.length, g?.problems.length], [0, 1]);
+  });
+
+  const teamSetup = await m.Setup.create({ userId: teamOwner, workspaceId: team._id, name: 'Team kit', destinations: [{ platform: 'twitch', accountId: teamTwitch._id, rtmpUrl: '', keyCipher: '', keyLast4: '' }] });
+  const teamItems = [{ setupId: String(teamSetup._id), destinationId: String((teamSetup.destinations[0] as typeof teamSetup.destinations[0] & { _id: unknown })._id) }];
+
+  await check('no raw key for a team viewer or an outsider hosting their own show', async () => {
+    const { s, d } = m.deps([]);
+    for (const who of [viewer, outsider]) {
+      const r = await m.prepareForSession(String(who), { sessionId: await mySession(who), items: teamItems }, d);
+      assert.equal(r.status, 200);
+      assert.equal(hasKey(r), false, `no key for ${String(who)}`);
+    }
+    assert.equal(s.sent.length, 0);
+  });
+
+  await check('a team editor going live with the team setup gets the key', async () => {
+    const { d } = m.deps([{ status: 200, json: { data: [{ stream_key: 'live_T1' }] } }, { status: 204 }]);
+    const r = await m.prepareForSession(String(editor), { sessionId: await mySession(editor), items: teamItems }, d);
+    assert.ok(r.results?.[0].ok && r.results[0].streamKey === 'live_T1');
+  });
 }
 
 main().catch(async (e) => {

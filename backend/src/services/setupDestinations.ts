@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { PLATFORMS, defaultFormat, type IDestinationLive, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
 import { SocialAccount } from '../models/SocialAccount';
 import { seal } from '../utils/secretBox';
+import { docHome } from '../utils/workspaceRoles';
+import { personalWorkspace } from './workspaceAccess';
 import { accountForPublish } from './social/accounts';
 import { grants } from './social/oauth';
 import { isLivePlatform, PLATFORM_NAME, type SocialPlatform } from './social/types';
@@ -11,7 +13,17 @@ import { isLivePlatform, PLATFORM_NAME, type SocialPlatform } from './social/typ
  * list shows. A destination either has a stream URL and key (sealed, only
  * the last four ever shown) or names a connected account to go live with by
  * signing in (YouTube, Twitch), with that platform's go-live settings.
+ * That account must belong to the setup's own workspace, and the person
+ * saving it must be allowed to use it (security review 2026-11-30).
  */
+
+/** The workspace a setup lives in: its own, or (made before workspaces) its maker's personal one. */
+export async function setupWorkspaceId(doc: { userId?: unknown; workspaceId?: unknown }): Promise<string | null> {
+  const home = docHome(doc as Parameters<typeof docHome>[0]);
+  if (home.kind === 'workspace') return home.id;
+  if (home.kind === 'personal') return String((await personalWorkspace(home.ownerId))._id);
+  return null;
+}
 
 /** Platforms whose ingest address is fixed. The others give one per stream or region, so the user pastes it. */
 export const KNOWN_INGEST: Partial<Record<Platform, string>> = {
@@ -40,11 +52,12 @@ function liveSettings(platform: Platform, raw: DestinationInput['live'], prior?:
   return { ...(categoryId ? { categoryId, categoryName } : {}) };
 }
 
-/** A signed-in destination: the account must be one the person may use, on the same platform. */
-async function signedIn(raw: DestinationInput, platform: Platform, userId: string, prior?: ISetupDestination): Promise<ISetupDestination | string> {
+/** A signed-in destination: an account the person may use, on the same platform, in the setup's workspace. */
+async function signedIn(raw: DestinationInput, platform: Platform, userId: string, home: string | null, prior?: ISetupDestination): Promise<ISetupDestination | string> {
   if (!isLivePlatform(platform)) return `Signing in is not available for ${platform}; paste a stream key.`;
   const acc = await accountForPublish(userId, raw.accountId);
   if (!acc || acc.platform !== platform) return `Pick a connected ${PLATFORM_NAME[platform]} account, or connect one in Settings > Connected accounts.`;
+  if (!home || String(acc.workspaceId) !== home) return `That ${PLATFORM_NAME[platform]} account is connected to another workspace. Connect it in this workspace's Settings > Connected accounts.`;
   const sameAccount = prior?.accountId && String(prior.accountId) === String(acc._id);
   return {
     platform, label: raw.label?.trim() || undefined, rtmpUrl: '', keyCipher: '', keyLast4: '', accountId: acc._id as mongoose.Types.ObjectId,
@@ -52,8 +65,12 @@ async function signedIn(raw: DestinationInput, platform: Platform, userId: strin
   };
 }
 
-/** Validate and build destinations; an existing destination keeps its key unless a new one is given. */
-export async function buildDestinations(input: unknown, userId: string, existing: ISetupDestination[] = []): Promise<ISetupDestination[] | string> {
+/**
+ * Validate and build destinations; an existing destination keeps its key
+ * unless a new one is given. `home` is the setup's workspace id: a
+ * signed-in destination's account must be connected there.
+ */
+export async function buildDestinations(input: unknown, userId: string, home: string | null, existing: ISetupDestination[] = []): Promise<ISetupDestination[] | string> {
   if (!Array.isArray(input)) return 'Add at least one destination.';
   const out: ISetupDestination[] = [];
   for (const raw of input as DestinationInput[]) {
@@ -61,7 +78,7 @@ export async function buildDestinations(input: unknown, userId: string, existing
     if (!PLATFORMS.includes(platform)) return 'Pick a platform for each destination.';
     const prior = raw.id ? existing.find((d) => idOf(d) === raw.id) : undefined;
     if (raw.accountId) {
-      const d = await signedIn(raw, platform, userId, prior);
+      const d = await signedIn(raw, platform, userId, home, prior);
       if (typeof d === 'string') return d;
       out.push(d);
       continue;
