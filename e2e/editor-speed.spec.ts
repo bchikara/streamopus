@@ -70,19 +70,37 @@ async function showAt(page: Page, t: number): Promise<void> {
   await page.waitForTimeout(250);
 }
 
-/** Every frame for `ms`: the clock, and the playing video elements' rate, pitch setting, pause state and time. */
-const watch = (page: Page, ms: number) => page.evaluate(async (span) => {
+/**
+ * Every frame until the clock passes `until` (at most `ms`; the clock holds while an element buffers): the clock, and
+ * the playing video element's rate, pitch setting and pause state. `shown`: each picture a visible element presented
+ * (requestVideoFrameCallback), with the clock and the frame's media time. A reversed clip is drawn by seeking a paused
+ * element; the player sends the next seek in its own frame callback as soon as the last one lands, so a sampler running
+ * after it in the same frame always finds the element mid-seek (readyState 1), headless or headed. The presented frames
+ * are what the viewer sees.
+ */
+const watch = (page: Page, until: number, ms: number) => page.evaluate(async ([end, span]) => {
   const p = (window as unknown as { __cuePlayer: Player }).__cuePlayer;
-  const out: Array<{ t: number; rate: number; pitch: boolean; paused: boolean; at: number }> = [];
+  const out: Array<{ t: number; rate: number; pitch: boolean; paused: boolean }> = [];
+  const shown: Array<{ t: number; media: number; paused: boolean }> = [];
+  let done = false;
+  for (const el of document.querySelectorAll('video')) {
+    const on = (_now: number, frame: { mediaTime: number }) => {
+      if (done) return;
+      if (el.style.visibility !== 'hidden' && el.style.opacity !== '0') shown.push({ t: p.time, media: frame.mediaTime, paused: el.paused });
+      el.requestVideoFrameCallback(on);
+    };
+    el.requestVideoFrameCallback(on);
+  }
   const t0 = performance.now();
-  while (performance.now() - t0 < span) {
+  while (p.time < end && performance.now() - t0 < span) {
     // The element on screen: the player swaps each file's two elements by opacity (lib/edit/player/channel.ts).
     const v = [...document.querySelectorAll('video')].find((x) => x.style.visibility !== 'hidden' && x.style.opacity !== '0' && x.readyState >= 2) as (HTMLVideoElement & { preservesPitch?: boolean }) | undefined;
-    out.push({ t: p.time, rate: v?.playbackRate ?? 0, pitch: v?.preservesPitch !== false, paused: v?.paused ?? true, at: v?.currentTime ?? -1 });
+    out.push({ t: p.time, rate: v?.playbackRate ?? 0, pitch: v?.preservesPitch !== false, paused: v?.paused ?? true });
     await new Promise((r) => requestAnimationFrame(r));
   }
-  return out;
-}, ms);
+  done = true;
+  return { run: out, shown };
+}, [until, ms] as const);
 
 test('speed, reverse and freeze frames: set from the panel, undo, play, reload, export 720p, preview against export, sound', async ({ page }) => {
   test.setTimeout(900_000);
@@ -143,20 +161,21 @@ test('speed, reverse and freeze frames: set from the panel, undo, play, reload, 
     await seek(page, 0.1);
     await page.waitForTimeout(800);
     await page.keyboard.press('Space');
-    const run = await watch(page, 5200);
+    const { run, shown } = await watch(page, 5.05, 15_000);
     await page.keyboard.press('Space');
     const fast = run.filter((s) => s.t > 0.3 && s.t < 0.9 && !s.paused);
     const frozen = run.filter((s) => s.t > 1.2 && s.t < 2.8);
-    // Reverse is drawn by seeking a paused element; a sample taken mid-seek finds no ready element (at -1).
-    const back = run.filter((s) => s.t > 4.3 && s.t < 5 && s.at >= 0);
-    process.stdout.write(`\n[play] reached ${run[run.length - 1].t.toFixed(2)} s; 2x rates ${[...new Set(fast.map((s) => s.rate.toFixed(2)))].join(',')}; freeze paused ${frozen.filter((s) => s.paused).length}/${frozen.length}; reversed times ${back.slice(0, 5).map((s) => s.at.toFixed(2)).join(',')}\n`);
+    // Reverse: the pictures shown while the clock is in the reversed clip, from paused elements, going back through the take.
+    const back = shown.filter((s) => s.t > 4.3 && s.t < 5);
+    process.stdout.write(`\n[play] reached ${run[run.length - 1].t.toFixed(2)} s; 2x rates ${[...new Set(fast.map((s) => s.rate.toFixed(2)))].join(',')}; freeze paused ${frozen.filter((s) => s.paused).length}/${frozen.length}; reversed frames ${back.slice(0, 8).map((s) => s.media.toFixed(2)).join(',')}\n`);
     expect(run[run.length - 1].t).toBeGreaterThan(4.8);
     expect(fast.length).toBeGreaterThan(5);
     // 2x, plus the player's sync steering (up to 12% on a silent camera, lib/edit/playback.ts steer).
     expect(fast.every((s) => s.rate >= 2 * 0.88 - 0.005 && s.rate <= 2 * 1.12 + 0.005 && s.pitch)).toBe(true);
     expect(frozen.filter((s) => s.paused).length).toBeGreaterThanOrEqual(frozen.length - 2);
     expect(back.length).toBeGreaterThan(3);
-    expect(back[back.length - 1].at).toBeLessThan(back[0].at);
+    expect(back.every((s) => s.paused && s.media > 6 - 0.1 && s.media < 9 + 0.1)).toBe(true);
+    expect(back[back.length - 1].media).toBeLessThan(back[0].media);
 
     // Reload: all kept.
     await page.reload();
