@@ -91,10 +91,9 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   }),
   support_team: (s) => supportTeamMail({
     who: s.who, role: 'guest', isNew: true, body: s.note, diagnostics: ['Page: green room', 'Browser: Chrome 131 on macOS', 'Camera: allowed'],
-    replyEmail: 'sam@cue.example', threadId: '6650f0c2a1b2c3d4e5f60718', threadLink: 'https://api.cue.example/api/support/internal/threads/6650f0c2a1b2c3d4e5f60718',
-    replyCommand: "curl -X POST https://api.cue.example/api/support/internal/threads/6650f0c2a1b2c3d4e5f60718/replies -H 'X-Support-Key: $SUPPORT_REPLY_KEY'",
+    replyEmail: 'sam@cue.example', threadId: '6650f0c2a1b2c3d4e5f60718', inboxLink: link('/support/inbox?thread=6650f0c2a1b2c3d4e5f60718'),
   }),
-  support_reply: (s) => supportReplyMail({ body: s.note }),
+  support_reply: (s) => supportReplyMail({ body: s.note, link: link('/dashboard?support=open'), inbound: true }),
   contact_form: (s) => contactFormMail({ name: s.who, email: 'sam@cue.example', topic: 'support', message: s.note }),
 };
 

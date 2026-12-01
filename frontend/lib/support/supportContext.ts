@@ -18,6 +18,9 @@ export interface SupportChecks {
   permission?: 'granted' | 'prompt' | 'denied' | 'unknown';
 }
 
+/** A scrubbed browser error (lib/support/recentErrors.ts). */
+export interface SupportError { message: string; at: string; where?: string }
+
 export interface SupportContext {
   page?: SupportPage;
   sessionId?: string;
@@ -29,6 +32,7 @@ export interface SupportContext {
   language?: string;
   online?: boolean;
   checks?: SupportChecks;
+  errors?: SupportError[];
 }
 
 export interface BrowserFacts {
@@ -70,6 +74,7 @@ export function buildSupportContext(input: {
   sessionId?: string;
   role?: SupportRole | null;
   checks?: SupportChecks;
+  errors?: SupportError[];
 }): SupportContext {
   const { facts } = input;
   const ua = parseUserAgent(facts.userAgent, facts.touchPoints);
@@ -83,6 +88,7 @@ export function buildSupportContext(input: {
     ...(facts.language ? { language: facts.language } : {}),
     ...(facts.online !== undefined ? { online: facts.online } : {}),
     ...(checks && Object.keys(checks).length ? { checks } : {}),
+    ...(input.errors?.length ? { errors: input.errors.slice(-5) } : {}),
   };
 }
 
@@ -110,6 +116,7 @@ export function diagnosticLines(c: SupportContext): Array<{ label: string; value
     if (typeof k.uplinkMbps === 'number') add('Upload speed', `${Math.round(k.uplinkMbps * 10) / 10} Mbps`);
     add('Camera/mic permission', k.permission);
   }
+  (c.errors ?? []).forEach((e, i) => add(`Recent error ${i + 1}`, `${e.message}${e.where ? ` (${e.where})` : ''}, ${e.at.slice(11, 16)} UTC`));
   return rows;
 }
 

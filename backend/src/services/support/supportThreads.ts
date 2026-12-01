@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { SupportThread, type ISupportThread, type SupportAuthor, type SupportContext, type SupportStatus } from '../../models/SupportThread';
 import { SUPPORT_MAX_MESSAGES, type CreateInput } from './supportRules';
+import { personState, type PersonState } from './staffRules';
 
 /**
  * Support threads in Mongo. Every read and write by the person is scoped to
@@ -13,6 +14,8 @@ export interface SupportMessageView { id: string; from: SupportAuthor; body: str
 export interface SupportThreadView {
   id: string;
   status: SupportStatus;
+  /** waiting (for the team), answered, closed: what the person's panel says. */
+  state: PersonState;
   sessionId?: string;
   replyEmail?: string;
   context?: SupportContext;
@@ -22,12 +25,14 @@ export interface SupportThreadView {
 }
 
 const LIST_LIMIT = 5;
-const isId = (v: string): boolean => mongoose.Types.ObjectId.isValid(v) && /^[a-f0-9]{24}$/i.test(v);
+export const isId = (v: string): boolean => mongoose.Types.ObjectId.isValid(v) && /^[a-f0-9]{24}$/i.test(v);
 
+/** What the person sees. Internal notes, assignee and which staff member wrote a reply are never in it. */
 export function threadView(t: ISupportThread): SupportThreadView {
   return {
     id: String(t._id),
     status: t.status,
+    state: personState(t),
     ...(t.sessionId ? { sessionId: String(t.sessionId) } : {}),
     ...(t.replyEmail ? { replyEmail: t.replyEmail } : {}),
     ...(t.context ? { context: t.context } : {}),
@@ -39,14 +44,16 @@ export function threadView(t: ISupportThread): SupportThreadView {
 
 export async function createThread(userId: string, input: CreateInput & { replyEmail?: string }): Promise<ISupportThread> {
   const sessionId = input.context?.sessionId;
+  const now = new Date();
   return SupportThread.create({
     userId: new mongoose.Types.ObjectId(userId),
     ...(sessionId ? { sessionId: new mongoose.Types.ObjectId(sessionId) } : {}),
     role: input.context?.role ?? 'other',
     ...(input.replyEmail ? { replyEmail: input.replyEmail } : {}),
     ...(input.context ? { context: input.context } : {}),
-    messages: [{ from: 'person', body: input.body, createdAt: new Date() }],
+    messages: [{ from: 'person', body: input.body, createdAt: now, via: 'app' }],
     status: 'open',
+    waitingSince: now,
   });
 }
 
@@ -67,26 +74,43 @@ export type AppendResult = { thread: ISupportThread } | { refused: 'not-found' |
  * Adds the person's message in one atomic update: only their own thread, only
  * while it is under the message cap. Writing to a closed thread reopens it.
  */
-export async function appendPersonMessage(userId: string, threadId: string, body: string, replyEmail?: string): Promise<AppendResult> {
+export async function appendPersonMessage(
+  userId: string, threadId: string, body: string, replyEmail?: string, via: 'app' | 'email' = 'app',
+): Promise<AppendResult> {
   if (!isId(threadId) || !isId(userId)) return { refused: 'not-found' };
+  const now = new Date();
   const thread = await SupportThread.findOneAndUpdate(
     { _id: threadId, userId, [`messages.${SUPPORT_MAX_MESSAGES - 1}`]: { $exists: false } },
-    { $push: { messages: { from: 'person', body, createdAt: new Date() } }, $set: { status: 'open', ...(replyEmail ? { replyEmail } : {}) } },
+    { $push: { messages: { from: 'person', body, createdAt: now, via } }, $set: { status: 'open', ...(replyEmail ? { replyEmail } : {}) } },
     { new: true },
   );
-  if (thread) return { thread };
+  if (thread) {
+    // The clock starts at the first unanswered message, so a follow-up never resets it.
+    if (!thread.waitingSince) {
+      await SupportThread.updateOne({ _id: thread._id, waitingSince: { $in: [null] } }, { $set: { waitingSince: now } });
+      thread.waitingSince = now;
+    }
+    return { thread };
+  }
   const exists = await SupportThread.exists({ _id: threadId, userId });
   return { refused: exists ? 'too-many' : 'not-found' };
 }
 
-/** The team's reply (internal route). Not scoped to a user: the caller already proved the support key. */
-export async function addTeamReply(threadId: string, body: string, close: boolean): Promise<ISupportThread | null> {
+/** The team's reply (staff inbox or the key route). Not scoped to a user: the caller already proved staff or the key. */
+export async function addTeamReply(threadId: string, body: string, close: boolean, staffId?: string): Promise<ISupportThread | null> {
   if (!isId(threadId)) return null;
-  return SupportThread.findOneAndUpdate(
+  const now = new Date();
+  const message = { from: 'team', body, createdAt: now, via: 'app', ...(staffId && isId(staffId) ? { staffId: new mongoose.Types.ObjectId(staffId) } : {}) };
+  const thread = await SupportThread.findOneAndUpdate(
     { _id: threadId },
-    { $push: { messages: { from: 'team', body, createdAt: new Date() } }, $set: { status: close ? 'closed' : 'open' } },
+    { $push: { messages: message }, $set: { status: close ? 'closed' : 'open', waitingSince: null } },
     { new: true },
   );
+  if (thread && !thread.firstReplyAt) {
+    await SupportThread.updateOne({ _id: thread._id, firstReplyAt: { $exists: false } }, { $set: { firstReplyAt: now } });
+    thread.firstReplyAt = now;
+  }
+  return thread;
 }
 
 export async function findThreadForTeam(threadId: string): Promise<ISupportThread | null> {

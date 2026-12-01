@@ -7,6 +7,8 @@ export interface SupportMessage { id: string; from: 'person' | 'team'; body: str
 export interface SupportThread {
   id: string;
   status: 'open' | 'closed';
+  /** waiting (for the team), answered, closed. Older servers leave it out. */
+  state?: 'waiting' | 'answered' | 'closed';
   sessionId?: string;
   replyEmail?: string;
   context?: SupportContext;
@@ -37,8 +39,18 @@ async function call<T>(method: 'GET' | 'POST', path: string, pick: (b: Record<st
 
 const thread = (b: Record<string, unknown>) => b.thread as SupportThread;
 
-export function listSupportThreads(): Promise<SupportResult<{ threads: SupportThread[]; accountEmail: string | null }>> {
-  return call('GET', '/threads', (b) => ({ threads: (b.threads as SupportThread[]) ?? [], accountEmail: (b.accountEmail as string | null) ?? null }));
+/** The team's status notice (also on /status). */
+export interface SupportNotice { level: 'maintenance' | 'degraded' | 'outage'; body: string; startedAt: string }
+
+export interface SupportList { threads: SupportThread[]; accountEmail: string | null; replyPromise: string | null; notice: SupportNotice | null }
+
+export function listSupportThreads(): Promise<SupportResult<SupportList>> {
+  return call('GET', '/threads', (b) => ({
+    threads: (b.threads as SupportThread[]) ?? [],
+    accountEmail: (b.accountEmail as string | null) ?? null,
+    replyPromise: typeof b.replyPromise === 'string' ? b.replyPromise : null,
+    notice: (b.notice as SupportNotice | null) ?? null,
+  }));
 }
 
 export function createSupportThread(input: { body: string; context?: SupportContext; replyEmail?: string }): Promise<SupportResult<SupportThread>> {

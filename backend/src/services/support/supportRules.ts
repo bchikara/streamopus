@@ -1,4 +1,5 @@
-import type { SupportChecks, SupportContext, SupportRole } from '../../models/SupportThread';
+import type { SupportChecks, SupportClientError, SupportContext, SupportRole } from '../../models/SupportThread';
+import { scrubText } from '../monitoring/scrub';
 
 /**
  * Pure rules for support chat: what a message and its diagnostics may
@@ -62,6 +63,24 @@ function sanitizeChecks(raw: unknown): SupportChecks | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+export const SUPPORT_MAX_ERRORS = 5;
+
+/** Up to 5 recent browser errors: message and page path only, scrubbed again here (the browser already did). */
+function sanitizeErrors(raw: unknown): SupportClientError[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: SupportClientError[] = [];
+  for (const e of raw.slice(-SUPPORT_MAX_ERRORS)) {
+    if (typeof e !== 'object' || e === null) continue;
+    const r = e as Record<string, unknown>;
+    const message = text(r.message, 200);
+    const at = typeof r.at === 'string' && !Number.isNaN(Date.parse(r.at)) ? new Date(r.at).toISOString() : undefined;
+    if (!message || !at) continue;
+    const where = text(r.where, 80);
+    out.push({ message: scrubText(message), at, ...(where ? { where: scrubText(where.split(/[?#]/)[0]) } : {}) });
+  }
+  return out.length ? out : undefined;
+}
+
 /** Keeps only the known diagnostic fields, each short and typed; anything else the browser sends is dropped. */
 export function sanitizeContext(raw: unknown): SupportContext | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
@@ -79,6 +98,8 @@ export function sanitizeContext(raw: unknown): SupportContext | undefined {
   if (typeof c.online === 'boolean') out.online = c.online;
   const checks = sanitizeChecks(c.checks);
   if (checks) out.checks = checks;
+  const errors = sanitizeErrors(c.errors);
+  if (errors) out.errors = errors;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -137,5 +158,6 @@ export function contextLines(c: SupportContext | undefined): string[] {
     if (typeof k.uplinkMbps === 'number') lines.push(`Upload speed: ${k.uplinkMbps} Mbps`);
     if (k.permission) lines.push(`Camera/mic permission: ${k.permission}`);
   }
+  for (const e of c.errors ?? []) lines.push(`Browser error: ${e.message}${e.where ? ` on ${e.where}` : ''} at ${e.at.slice(11, 19)} UTC`);
   return lines;
 }

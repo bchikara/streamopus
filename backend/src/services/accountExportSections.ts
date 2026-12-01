@@ -176,7 +176,7 @@ const MORE: ExportSection[] = [
   // Polls and Q&A, and whiteboards, of the sessions they host.
   { name: 'pollsAndQa', rows: (c) => cursor(Interaction.find({ sessionId: { $in: c.sessionIds } })) },
   { name: 'whiteboards', rows: (c) => cursor(Whiteboard.find({ sessionId: { $in: c.sessionIds } })) },
-  { name: 'supportThreads', rows: (c) => cursor(SupportThread.find({ userId: c.uid }).select('-teamNotifiedAt')) },
+  { name: 'supportThreads', rows: (c) => cursor(SupportThread.find({ userId: c.uid }).select('-teamNotifiedAt -notes -assigneeId -messages.staffId')) },
   { name: 'markers', rows: (c) => cursor(Marker.find(mineOrIn(c))) },
   // Their own seats in any session, and everyone's in the sessions they host.
   { name: 'participants', rows: (c) => cursor(Participant.find(mineOrIn(c))) },

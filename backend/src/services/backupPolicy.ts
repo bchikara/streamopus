@@ -15,6 +15,7 @@
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   accounts: ['users', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'emailsuppressions'],
+  support: ['supportaudits', 'statusnotices'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
   shows: ['projects', 'sessions', 'participants', 'chatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'streamreports'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts'],

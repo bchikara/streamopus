@@ -99,3 +99,9 @@ The database backup holds no media. Recordings, exports, clips, podcast audio, c
 - A scraper or uptime monitor on `/health/live` and `/health/ready` of each instance, with the alert table above.
 - `BACKUP_ENABLED=true` on exactly one worker host that has `mongodump`/`mongorestore` and room for a second copy of the database.
 - R2 bucket lock and lifecycle rules as above; an off-account copy if wanted.
+
+## Status page and incident notices (prod-support)
+
+- Public `/status` reads `GET /api/status`: five plain components (website and saving; recording and uploads; live studio; transcripts, edits and clips; publishing) worked out from `/health/ready` (`services/support/statusRules.ts`), cached 30 s. No hosts, queue names, counts or error text are shown.
+- During an incident a staff member posts one sentence from the support inbox (Status notice): it raises the overall line, shows on `/status` and as a "Known issue" line in support chat. Mark resolved when done; resolved notices stay 90 days as history.
+- An outside status page (Instatus, Better Stack) can replace it: set `NEXT_PUBLIC_STATUS_PAGE_URL` and `/status` redirects there. The uptime monitor (B6) should still watch `/health/ready` directly.

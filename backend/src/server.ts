@@ -46,6 +46,7 @@ import userRoutes from './routes/userRoutes';
 import contactRoutes from './routes/contactRoutes';
 import emailRoutes, { emailPreviewRouter } from './routes/emailRoutes';
 import supportRoutes from './routes/supportRoutes';
+import { getStatus } from './controllers/statusController';
 import sessionRoutes from './routes/sessionRoutes';
 import streamRoutes from './routes/streamRoutes';
 import uploadRoutes from './routes/uploadRoutes';
@@ -210,6 +211,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   // Preview of every email with sample data (docs/EMAILS.md); never in production.
   if (env.NODE_ENV !== 'production') app.use('/api/dev', emailPreviewRouter);
   app.use('/api/support', supportRoutes);
+  // Public status page (frontend /status): plain component states and the team's notice.
+  app.get('/api/status', getStatus);
   app.use('/api/sessions', sessionRoutes);
   app.use('/api/stream', streamRoutes);
   app.use('/api/upload', uploadRoutes);

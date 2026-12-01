@@ -66,7 +66,8 @@ Owner decisions already made (please confirm or push back): the host consents by
 
 ## 11. Smaller points
 
-- Support chats (diagnostics, reply address) are kept 180 days and not deleted with the account today (code fix planned, see DATA_RETENTION M2). Is 180 days reasonable?
+- Support chats (diagnostics, reply address) are kept 180 days and deleted with the account (M2 fixed 2026-11-27). Is 180 days reasonable?
+- Staff-only internal notes on a support thread are left out of the person's data export (they still go with the account and after 180 days). Must they be included in a subject access request, and if so, in the automated export or only on request? The support access log (who on the team opened which thread) is kept 1 year: reasonable?
 - Podcast listener hashing: salted SHA-256 of IP + user agent, cut to 32 hex characters, kept 30 days. Is this pseudonymous personal data (we assume yes) and is legitimate interest enough?
 - Participant rows keep the browser's user agent and the guest's email when known; is a notice in the green room needed?
 - The account export does not yet include everything (DATA_RETENTION M5); until fixed the policy offers the rest on request. Is that acceptable for Art. 15/20 within one month?

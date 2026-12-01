@@ -16,8 +16,11 @@ export interface SupportTeamInput {
   diagnostics: string[];
   replyEmail?: string;
   threadId: string;
-  threadLink: string;
-  replyCommand: string;
+  /** Staff inbox link (SUPPORT_STAFF_IDS set). */
+  inboxLink?: string;
+  /** Without the inbox: the key route and its curl command. */
+  threadLink?: string;
+  replyCommand?: string;
 }
 
 export function supportTeamMail(o: SupportTeamInput): RenderedEmail {
@@ -30,18 +33,23 @@ export function supportTeamMail(o: SupportTeamInput): RenderedEmail {
       const i = line.indexOf(':');
       return i > 0 ? [line.slice(0, i), line.slice(i + 1).trim()] : ['Note', line];
     }),
-    paragraphs: [reply, `Thread ${o.threadId} (needs the X-Support-Key header): ${o.threadLink}`, 'Reply so it shows live in their tab:'],
-    code: o.replyCommand,
+    ...(o.inboxLink
+      ? { paragraphs: [reply, 'Answer in the support inbox so the reply shows live in their tab:'], button: { label: 'Open in the inbox', href: o.inboxLink } }
+      : { paragraphs: [reply, `Thread ${o.threadId} (needs the X-Support-Key header): ${o.threadLink ?? ''}`, 'Reply so it shows live in their tab:'], code: o.replyCommand }),
     footer: { why: "You got this because this address is Cue's support inbox (SUPPORT_EMAIL)." },
   });
 }
 
-export function supportReplyMail(o: { body: string }): RenderedEmail {
+export function supportReplyMail(o: { body: string; closed?: boolean; link?: string; inbound?: boolean }): RenderedEmail {
   return renderEmail('Cue support replied', {
     preheader: o.body.slice(0, 120),
     heading: 'The Cue team replied',
     quote: o.body,
-    paragraphs: ['Open Cue and choose "Chat with support" to see the conversation or answer. You can also reply to this email.'],
+    paragraphs: [
+      o.inbound ? 'Reply to this email to answer; it lands in the same conversation.' : 'Open Cue and choose "Chat with support" to answer, or reply to this email.',
+      o.closed ? 'We marked this as solved. Writing again opens it back up.' : 'Your conversation stays open until it is solved.',
+    ],
+    ...(o.link ? { button: { label: 'See the conversation', href: o.link } } : {}),
     footer: { why: 'You got this because you asked Cue support for help and left this address for replies.' },
   });
 }
