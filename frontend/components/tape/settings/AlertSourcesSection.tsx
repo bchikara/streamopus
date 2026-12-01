@@ -6,6 +6,7 @@ import { Check, Copy, Loader2 } from 'lucide-react';
 import { BTN_DANGER_SM, BTN_PRIMARY_SM, BTN_SECONDARY, INPUT } from '../ui';
 import { Group, Switch } from './parts';
 import { LinesSkeleton } from '../states/Skeleton';
+import { HowToConnect } from '../help/HowToConnect';
 import { SOURCE_LABEL, TOKEN_HELP, sourceLine, takesToken, type SourcePlatform, type SourceView } from '@/lib/alerts/sourceStatus';
 import {
   connectTwitch, disconnectSource, linkYouTubeChannel, loadSources, saveSourceToken, setSourceEnabled, type SourcesResult,
@@ -184,6 +185,7 @@ export function AlertSourcesSection() {
       <div className="space-y-1 text-[14px] text-[#4A4E55]">
         {(Object.keys(HINT) as SourcePlatform[]).map((p) => <p key={p}><span className="font-medium text-black">{SOURCE_LABEL[p]}:</span> {HINT[p]}</p>)}
         <p className="pt-2">Sources listen only while you are live, and show on stream through the Alerts source in your scene. The same event from two sources shows once.</p>
+        <HowToConnect guide="alerts-direct" className="mt-1" />
       </div>
     </div>
   );

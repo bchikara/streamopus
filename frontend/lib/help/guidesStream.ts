@@ -2,15 +2,17 @@ import type { ConnectGuide } from './connectGuideTypes';
 
 /**
  * Go live guides: one per stream platform a setup can send to
- * (components/tape/setups/platforms.ts), plus X through Custom RTMP and the
- * sign-in connect that does not exist yet. Cue streams with a stream key you
- * paste; signing in to a channel is mock (`stream-oauth-connect`), so no guide
- * here promises it.
+ * (components/tape/setups/platforms.ts), plus X through Custom RTMP and going
+ * live by signing in. A pasted stream key works everywhere; YouTube and
+ * Twitch can also go live by signing in (backend services/social/liveConnect.ts,
+ * Setups > destination > Sign in with ...), which works once this server has
+ * the platform's app keys, so those guides say "needs setting up".
  */
 
 const ADD_DESTINATION = 'In Cue, open Setups, open your setup and press Add destination.';
 const SAVE_AND_GO = 'Save the setup. When you press Go live, Cue starts sending to this destination.';
-const SIGN_IN_LATER = 'Signing in with your account instead of pasting a key is not available yet.';
+const KEY_ONLY = 'Cue goes live here with a pasted stream key. Signing in instead of pasting a key works for YouTube and Twitch.';
+const signInToo = (name: string): string => `You can also go live on ${name} by signing in instead of pasting a key, once this Cue server is set up for it: see Connect a channel by signing in.`;
 
 export const STREAM_GUIDES: ConnectGuide[] = [
   {
@@ -19,7 +21,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to YouTube',
     summary: 'Paste your YouTube stream key into a setup.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: signInToo('YouTube'),
     where: 'Setups > your setup > Add destination > YouTube',
     before: [
       'Live streaming turned on for your channel. The first time you ask, YouTube can take up to 24 hours to turn it on.',
@@ -37,6 +39,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     ],
     fixes: [
       { see: 'Live streaming is not available right now / is not enabled on this channel', fix: 'Turn it on at youtube.com/features and verify your phone number. The first time, YouTube can take up to 24 hours.' },
+      { see: 'Live streaming is not turned on for this YouTube channel. Turn it on in YouTube Studio; the first time can take up to 24 hours.', fix: 'Cue says this when you go live by signing in. Turn live streaming on at youtube.com/features (YouTube help: support.google.com/youtube/answer/2474026), wait until YouTube Studio lets you go live, then press Go live in Cue again.' },
       { see: 'YouTube Studio says it is waiting for your stream ("No data")', fix: 'The key is wrong or Cue is not sending yet. Paste the key again, save, and check Stream health in the studio.' },
       { see: 'The stream worked yesterday and stopped today', fix: 'If you made a new stream key in YouTube, the old one stops working. Paste the new key into your setup.' },
       { see: 'The YouTube phone app says you need more subscribers', fix: 'That rule is for streaming from the phone app. Streaming from Cue uses a stream key, which has no subscriber minimum.' },
@@ -45,7 +48,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
       'Up to 24 hours to enable live streaming the first time (YouTube help "Get started with live streaming").',
       'No subscriber minimum for encoder (stream key) streaming; the 50-subscriber rule is mobile only.',
     ],
-    related: ['stream-custom'],
+    related: ['stream-account-sign-in', 'stream-custom'],
   },
   {
     id: 'stream-twitch',
@@ -53,7 +56,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to Twitch',
     summary: 'Paste your Twitch primary stream key into a setup.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: signInToo('Twitch'),
     where: 'Setups > your setup > Add destination > Twitch',
     before: ['A Twitch account with a verified email address.'],
     steps: [
@@ -70,6 +73,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
       { see: 'Your stream key was shown on screen', fix: 'Press Reset in Twitch so nobody else can stream to your channel, then paste the new key.' },
     ],
     ownerConfirm: ['Twitch requires a verified email before you can stream.'],
+    related: ['stream-account-sign-in'],
   },
   {
     id: 'stream-facebook',
@@ -77,7 +81,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to Facebook',
     summary: 'Use a persistent stream key from Facebook Live Producer.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: KEY_ONLY,
     where: 'Setups > your setup > Add destination > Facebook',
     before: [
       'A Facebook profile, or a Page where you can create content.',
@@ -106,7 +110,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to LinkedIn',
     summary: 'Create a LinkedIn Live event and paste its URL and key.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: KEY_ONLY,
     where: 'Setups > your setup > Add destination > LinkedIn',
     before: [
       'LinkedIn Live access on your profile or Page. LinkedIn grants it to accounts that meet its criteria, such as follower count and good standing.',
@@ -132,7 +136,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to Kick',
     summary: 'Copy the stream URL and key from your Kick dashboard.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: KEY_ONLY,
     where: 'Setups > your setup > Add destination > Kick',
     before: ['A Kick account. If Kick asks you to verify the account first, do that before copying the key.'],
     steps: [
@@ -154,7 +158,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to TikTok',
     summary: 'Only TikTok accounts with stream key access can do this.',
     status: 'works',
-    statusNote: `TikTok gives stream keys to some accounts only. ${SIGN_IN_LATER}`,
+    statusNote: `TikTok gives stream keys to some accounts only. ${KEY_ONLY}`,
     where: 'Setups > your setup > Add destination > TikTok',
     before: [
       'TikTok LIVE access. TikTok requires you to be 18 or older and usually a minimum number of followers.',
@@ -179,7 +183,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to Instagram',
     summary: 'Use Instagram Live Producer on the web.',
     status: 'works',
-    statusNote: `Instagram Live from streaming software is not on every account. ${SIGN_IN_LATER}`,
+    statusNote: `Instagram Live from streaming software is not on every account. ${KEY_ONLY}`,
     where: 'Setups > your setup > Add destination > Instagram',
     before: ['An Instagram account that shows Live video under Create on instagram.com.'],
     steps: [
@@ -204,7 +208,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to Rumble',
     summary: 'Rumble gives a server URL and key for each live stream.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: KEY_ONLY,
     where: 'Setups > your setup > Add destination > Rumble',
     before: ['A Rumble channel.'],
     steps: [
@@ -223,7 +227,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to Trovo',
     summary: 'Copy your stream key from Trovo Creator Studio.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: KEY_ONLY,
     where: 'Setups > your setup > Add destination > Trovo',
     before: ['A Trovo account.'],
     steps: [
@@ -242,7 +246,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Stream to DLive',
     summary: 'Copy your stream key from the DLive dashboard.',
     status: 'works',
-    statusNote: SIGN_IN_LATER,
+    statusNote: KEY_ONLY,
     where: 'Setups > your setup > Add destination > DLive',
     before: ['A DLive account.'],
     steps: [
@@ -300,13 +304,32 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     id: 'stream-account-sign-in',
     group: 'stream',
     title: 'Connect a channel by signing in',
-    summary: 'Sign in to YouTube, Twitch or others instead of pasting a key.',
-    status: 'not-yet',
-    statusNote: 'Not available yet. Today Cue streams with a stream key you paste, which works on every platform above.',
-    where: 'Setups > your setup > Add destination',
-    before: [],
-    steps: ['Pick your platform and follow its stream key guide.'],
-    fixes: [],
-    related: ['stream-youtube', 'stream-twitch', 'stream-facebook', 'stream-kick', 'stream-linkedin'],
+    summary: 'Go live on YouTube or Twitch by signing in instead of pasting a key.',
+    status: 'server-setup',
+    statusNote: 'Works for YouTube and Twitch once this Cue server is set up for them (their app keys). Until then, and for every other platform, paste a stream key.',
+    where: 'Setups > your setup > Add destination > YouTube or Twitch > Sign in with ...',
+    before: [
+      'YouTube: a channel with live streaming turned on (youtube.com/features). The first time, YouTube can take up to 24 hours.',
+      'Twitch: a Twitch account with a verified email address.',
+      'Editor access in the workspace: connected channels belong to the workspace.',
+    ],
+    steps: [
+      ADD_DESTINATION,
+      'Choose YouTube or Twitch, then Sign in with YouTube (or Twitch).',
+      'Press Connect YouTube (or Connect Twitch). It opens in a new tab: sign in, allow every permission Cue asks for, then come back to the setup tab.',
+      'Pick the channel. For YouTube, choose who can watch and whether it is made for kids; for Twitch, search for the category.',
+      'Save the setup. When you press Go live, give the show a title: Cue makes the YouTube stream (or sets the Twitch title) and starts sending.',
+      'You can also connect the channel first in Settings > Connected accounts. A YouTube channel connected for uploads needs Allow live streaming once.',
+    ],
+    fixes: [
+      { see: 'Going live on YouTube by signing in is not set up on this server yet. A stream key still works.', fix: 'This Cue server does not have the app keys for it yet. Tell whoever runs Cue for your team, and choose Stream key meanwhile.' },
+      { see: 'This channel was connected for uploads only.', fix: 'Press Allow live streaming and allow it when Google asks.' },
+      { see: 'Allow Cue to manage your YouTube live streams when Google asks, then connect again.', fix: 'A permission box was left unticked. Connect again and tick every box.' },
+      { see: 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.', fix: 'Connect again and press Authorize on Twitch’s screen.' },
+      { see: 'Live streaming is not turned on for this YouTube channel. Turn it on in YouTube Studio; the first time can take up to 24 hours.', fix: 'Turn it on at youtube.com/features, then press Go live again.' },
+      { see: "YouTube's daily limit for Cue is used up. Use a stream key for YouTube today.", fix: 'Switch the destination to Stream key for today; signing in works again after midnight Pacific time.' },
+      { see: 'Needs reconnecting', fix: 'Cue lost access to the channel. Press Reconnect, or reconnect it in Settings > Connected accounts.' },
+    ],
+    related: ['stream-youtube', 'stream-twitch', 'social-youtube', 'social-twitch'],
   },
 ];

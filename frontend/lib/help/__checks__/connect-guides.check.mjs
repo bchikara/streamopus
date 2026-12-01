@@ -7,7 +7,9 @@
 // related id exists; every setup stream platform, every Go live platform and
 // every publishing platform has its guide; publishing guides never say
 // "works" (they need server keys) and platforms Cue cannot post to are "not
-// yet"; every connect point names real guides and every wired one shows a How
+// yet"; no guide says "not available" about a platform the backend can
+// already connect (a registered publish adapter in platformRegistry.ts, going
+// live by signing in in social/types.ts, or an alert source); every connect point names real guides and every wired one shows a How
 // to connect link in its file; every guide id used in code exists; every guide
 // is reachable from some connect point.
 import fs from 'node:fs';
@@ -61,7 +63,30 @@ t('publishing guides do not say "works today" (they need server keys)', overclai
 // Connectable but not for posting (Twitch: live and alerts) is not "not yet".
 const notYet = guides.filter((g) => g.group === 'social' && !connectable.includes(g.id.replace(/^social-/, '')) && g.status !== 'not-yet');
 t('platforms Cue cannot post to are "not available yet"', notYet.length === 0, notYet.map((g) => g.id));
-t('signing in to a stream channel is not claimed', guides.find((g) => g.id === 'stream-account-sign-in')?.status === 'not-yet');
+
+// What the backend can connect today, read from its source so a guide cannot fall behind it.
+const backendSrc = (rel) => fs.readFileSync(path.join(fe, '../backend/src', rel), 'utf8');
+const registry = backendSrc('services/social/platformRegistry.ts').match(/createRegistry\(\[([^\]]+)\]\)/);
+const publishAdapters = registry ? registry[1].split(',').map((x) => x.trim()).filter(Boolean) : [];
+const liveFn = backendSrc('services/social/types.ts').match(/export const isLivePlatform = [^;]+;/);
+const liveConnect = liveFn ? [...liveFn[0].matchAll(/'([a-z]+)'/g)].map((m) => m[1]) : [];
+const alertList = read('lib/alerts/sourceStatus.ts').match(/SOURCE_PLATFORMS = \[([^\]]+)\]/);
+const alertSources = alertList ? [...alertList[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]) : [];
+t(`backend lists read (${publishAdapters.length} publish adapters, ${liveConnect.length} live connects, ${alertSources.length} alert sources)`,
+  publishAdapters.length > 0 && liveConnect.length > 0 && alertSources.length > 0, { publishAdapters, liveConnect, alertSources });
+const NOT_AVAILABLE = /not available|not-yet|when it arrives|cannot post to/i;
+const said = (g) => [g.summary, g.statusNote ?? '', g.where].join(' ');
+// Guide -> platforms it is about, for each thing the backend can connect.
+const about = [
+  ...publishAdapters.map((p) => [socialGuideId(p), p]),
+  ...liveConnect.flatMap((p) => [[socialGuideId(p), p], [streamGuideId(p), p], ['stream-account-sign-in', p]]),
+  ...alertSources.filter((p) => p === 'twitch' || p === 'youtube').map((p) => ['alerts-direct', p]),
+];
+const stale = about.filter(([id]) => {
+  const g = guides.find((x) => x.id === id);
+  return !g || g.status === 'not-yet' || NOT_AVAILABLE.test(said(g));
+}).map(([id, p]) => `${id} (${p})`);
+t('no guide says "not available" for a platform the backend can connect', stale.length === 0, [...new Set(stale)]);
 
 const unknownPointGuides = CONNECT_POINTS.flatMap((p) => p.guides.filter((g) => !ids.has(g)).map((g) => `${p.where}: ${g}`));
 t('every connect point names real guides', unknownPointGuides.length === 0, unknownPointGuides);
