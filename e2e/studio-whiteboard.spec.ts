@@ -20,8 +20,8 @@ function resetBoard(): void {
   mongo(`db.whiteboards.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
 }
 
-/** A sticky note wraps at 15 characters into one tspan per line (components/stage/BoardView.tsx), so its text reads without the space at the break. */
-const NOTE_TEXT = /Ask about\s*pricing/;
+/** A sticky note wraps at 15 characters into one tspan per row (components/stage/BoardView.tsx); each row ends with the space it wrapped at, so the text reads as typed. */
+const NOTE_TEXT = 'Ask about pricing';
 
 const items = (page: Page): Locator => page.getByTestId('whiteboard-stage').getByTestId('board-view');
 const count = async (page: Page): Promise<number> => Number(await items(page).getAttribute('data-items'));

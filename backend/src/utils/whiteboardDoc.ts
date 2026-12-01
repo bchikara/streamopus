@@ -190,18 +190,32 @@ const moveItem = (it: Item, dx: number, dy: number): Item => {
 };
 
 /** A note's or text's lines: the author's line breaks, long lines wrapped at about `chars` characters. */
-export function wrapLines(text: string, chars: number): string[] {
-  const out: string[] = [];
+/**
+ * A row of wrapped text and what joined it to the next row in the original:
+ * a space (a soft wrap at a space, or a line break) or nothing (a word longer
+ * than a row, cut). Drawn as one SVG tspan per row, `text + join` keeps the
+ * words apart for copying and assistive technology, which read the rows as
+ * one run.
+ */
+export interface WrapRow { text: string; join: '' | ' ' }
+
+export function wrapRows(text: string, chars: number): WrapRow[] {
+  const out: WrapRow[] = [];
   for (const para of text.split('\n')) {
     let line = '';
     for (const word of para.split(' ')) {
       const next = line ? `${line} ${word}` : word;
-      if (next.length > chars && line) { out.push(line); line = word; } else line = next;
-      while (line.length > chars) { out.push(line.slice(0, chars)); line = line.slice(chars); }
+      if (next.length > chars && line) { out.push({ text: line, join: ' ' }); line = word; } else line = next;
+      while (line.length > chars) { out.push({ text: line.slice(0, chars), join: '' }); line = line.slice(chars); }
     }
-    out.push(line);
+    out.push({ text: line, join: ' ' });
   }
+  if (out.length) out[out.length - 1] = { ...out[out.length - 1], join: '' };
   return out;
+}
+
+export function wrapLines(text: string, chars: number): string[] {
+  return wrapRows(text, chars).map((r) => r.text);
 }
 
 export const NOTE_CHARS = 15;
