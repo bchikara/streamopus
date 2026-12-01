@@ -70,7 +70,8 @@ test('a guest in the green room asks support for help, with diagnostics', async 
   await panel.getByLabel('Your message').fill(message);
   await panel.getByRole('button', { name: 'Send' }).click();
   await expect(panel.getByText(message)).toBeVisible({ timeout: 30_000 });
-  await expect(panel.getByText(/We usually reply within a few hours/)).toBeVisible();
+  // The promise follows the server's SUPPORT_REPLY_HOURS (default 24: "a day").
+  await expect(panel.getByText(/We usually reply within (a few hours|\d+ hours|a day|\d+ days)\./)).toBeVisible();
 
   if (SUPPORT_EMAIL) {
     await expect.poll(() => outbox(SUPPORT_EMAIL).length, { timeout: 30_000, message: `support email in ${OUTBOX}` }).toBeGreaterThan(before);

@@ -1,6 +1,6 @@
 import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { test, expect, type Page } from './support/test';
-import { E2E, E2E_PRODUCER, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT } from './support/helpers';
+import { E2E, E2E_PRODUCER, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT, LIVEKIT_WS, LIVEKIT_HTTP } from './support/helpers';
 import { rendererToken } from './support/scenes';
 
 /**
@@ -30,7 +30,7 @@ const hears = (page: Page, userId: string) => page.evaluate((id) => {
   return Boolean(stream && stream.getAudioTracks().some((t) => t.readyState === 'live'));
 }, userId);
 
-const rooms = () => new RoomServiceClient(process.env.LIVEKIT_HTTP_URL ?? 'http://localhost:7880', process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
+const rooms = () => new RoomServiceClient(LIVEKIT_HTTP, process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
 
 test.beforeEach(() => resetSession());
 test.afterAll(() => resetSession());
@@ -48,7 +48,7 @@ test('producer talks only to the guest they pick, is listed Not recorded, and ke
   // The renderer, joined like egress: only people on stage, never a producer.
   const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
   const egress = await rctx.newPage();
-  await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+  await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
 
   // No camera: the producer publishes only a (muted) microphone.
   await expect.poll(async () => {

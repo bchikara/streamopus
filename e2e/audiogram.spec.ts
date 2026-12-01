@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, autoTranscriptSettled, mongo, signIn } from './support/helpers';
+import { E2E, autoTranscriptSettled, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * Audiograms (backend utils/audiogram, services/audiogramShapes; frontend
@@ -36,10 +36,10 @@ type Row = { status: string; kind: string | null; captionStyle: string | null; a
 const audiograms = (recId: string) => JSON.parse(mongo(`print(JSON.stringify(db.clips.find({recordingId:ObjectId("${recId}"),kind:"audiogram"}).sort({createdAt:1}).toArray().map(c=>({id:c._id.toString(),status:c.status,kind:c.kind??null,captionStyle:c.captionStyle??null,audiogram:c.audiogram??null,renders:(c.renders||[]).map(r=>({aspect:r.aspect,look:r.look??null}))}))))`)) as Array<Row & { id: string }>;
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 async function cleanUp(page: Page) {

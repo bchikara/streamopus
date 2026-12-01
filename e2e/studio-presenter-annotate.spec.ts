@@ -65,6 +65,8 @@ test.beforeEach(() => resetSession());
 test('host presents from the presenter window and draws on the program', async ({ page: host }) => {
   let setupId = '';
   try {
+    // The scene change below goes through window.__cueSocket, which a production build exposes only with this flag.
+    await host.addInitScript(() => { try { localStorage.setItem('cue:e2e-hooks', '1'); } catch { /* no storage */ } });
     await signIn(host);
     setupId = await makeDeckSetup(host);
     await hostEntersStudio(host);

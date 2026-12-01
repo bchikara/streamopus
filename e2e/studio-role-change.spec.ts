@@ -1,6 +1,6 @@
 import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { test, expect, type Page } from './support/test';
-import { E2E, E2E_PRODUCER, ensureProducerAccount, guestLeavesGreenRoom, hostEntersStudio, mongo, newPerson, resetSession } from './support/helpers';
+import { E2E, E2E_PRODUCER, ensureProducerAccount, guestLeavesGreenRoom, hostEntersStudio, mongo, newPerson, resetSession, LIVEKIT_HTTP } from './support/helpers';
 
 /**
  * The host changes a person's seat mid-session (backend services/roleChange.ts,
@@ -10,7 +10,7 @@ import { E2E, E2E_PRODUCER, ensureProducerAccount, guestLeavesGreenRoom, hostEnt
  */
 
 const API = process.env.E2E_API_URL ?? 'https://localhost:8000';
-const rooms = () => new RoomServiceClient(process.env.LIVEKIT_HTTP_URL ?? 'http://localhost:7880', process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
+const rooms = () => new RoomServiceClient(LIVEKIT_HTTP, process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
 const producerId = (): string => mongo(`print(String(db.users.findOne({email:"${E2E_PRODUCER.email}"})._id))`);
 const crewRole = (id: string): string => mongo(`const c=(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).crew||[]).find(x=>String(x.userId)==="${id}"); print(c ? c.role : "none")`);
 const onStage = (id: string): string => mongo(`print((db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).stage||[]).map(String).includes("${id}"))`);

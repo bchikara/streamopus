@@ -21,7 +21,8 @@ import { api, editorUp, removeEditsNamed, saved, seek, selectRange } from './sup
  */
 
 const NAME = 'E2E voiceover';
-const TAKE = '6afe346c08a40795a0b28e2e';
+// An audio-only take of the test account: CI's (E2E_AUDIO_TAKE, made by audio-only.spec), else the owner's local one.
+const TAKE = process.env.E2E_AUDIO_TAKE ?? '6afe346c08a40795a0b28e2e';
 type Sound = { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; kind?: string; replace?: boolean; duck?: boolean };
 type Doc = { sounds: Sound[] };
 
@@ -141,17 +142,18 @@ test('voiceover: record at the playhead, retake, replace a selection, failed upl
     await expect.poll(async () => (await voices(page, id)).length, { timeout: 60_000 }).toBe(3);
 
     // The microphone goes away mid-take: what was recorded is kept, and the card says so calmly.
-    await seek(page, 12);
+    // At the start (0-1.5 s is free before the first take): CI's audio take is about 11 s, too short for one after 11 s.
+    await seek(page, 0.1);
     await page.getByTestId('edit-voiceover-record').click();
     await expect(page.getByTestId('edit-voiceover-live')).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(1500);
     await page.evaluate(() => { for (const s of (window as unknown as { __voStreams: MediaStream[] }).__voStreams) for (const t of s.getAudioTracks()) t.dispatchEvent(new Event('ended')); });
     await expect(page.getByTestId('edit-voiceover-problem')).toHaveAttribute('data-kind', 'lost', { timeout: 30_000 });
     await expect.poll(async () => (await voices(page, id)).length, { timeout: 60_000 }).toBe(4);
 
     // Reload mid-take: the take is offered back and lands where it was recorded.
     await page.getByTestId('edit-voiceover-start').click();
-    // The test take is 13 s long; 6.2-8.7 s is free between the earlier takes.
+    // 6.2-8.7 s is free between the earlier takes.
     await seek(page, 6.2);
     await page.getByTestId('edit-voiceover-record').click();
     await expect(page.getByTestId('edit-voiceover-live')).toBeVisible({ timeout: 10_000 });

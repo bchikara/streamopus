@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
+import { E2E, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn, LIVEKIT_WS } from './support/helpers';
 import { API } from './support/editor';
 import { dropSetups, makeSetup, rendererToken } from './support/scenes';
 
@@ -78,7 +78,7 @@ test('graphics animate in and out on the stream, and the handles widget cycles',
     await streamView(host);
     const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
     const egress = await rctx.newPage();
-    await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+    await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
     await expect(egress.locator('[data-layer="logo"]')).toContainText('CUE LIVE', { timeout: 60_000 });
 
     // Social handles: drawn marks (no logo files), cleaned handles, and the shown one changes on the clock.

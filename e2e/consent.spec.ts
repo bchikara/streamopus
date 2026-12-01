@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { E2E, bringOn, guestJoins, guestLeavesGreenRoom, hostEntersStudio, mongo, newPerson, resetSession } from './support/helpers';
+import { E2E, bringOn, guestJoins, guestLeavesGreenRoom, hostEntersStudio, mongo, newPerson, resetSession, API_URL } from './support/helpers';
 
 /**
  * Recording consent (backend utils/recordingConsent.ts, docs/legal/DATA_RETENTION.md):
@@ -11,7 +11,7 @@ import { E2E, bringOn, guestJoins, guestLeavesGreenRoom, hostEntersStudio, mongo
  */
 
 const SESSION = `ObjectId("${E2E.sessionId}")`;
-const API = 'https://localhost:8000';
+const API = API_URL;
 const forget = (name: string) => mongo(`db.consents.deleteMany({sessionId:${SESSION}, role:"guest", name:"${name}"})`);
 const consents = (name: string) => mongo(`print(db.consents.countDocuments({sessionId:${SESSION}, role:"guest", name:"${name}"}))`);
 

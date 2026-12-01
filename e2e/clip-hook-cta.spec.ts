@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * Clip extras: a hook title (typed, or picked from the clip's own sentences;
@@ -31,10 +31,10 @@ const showId = () => mongo(`const p=db.projects.findOne({userId:${user()},name:"
 const clipRow = (id: string) => JSON.parse(mongo(`const c=db.clips.findOne({_id:ObjectId("${id}")}); print(JSON.stringify({extras:c.extras??null,renders:(c.renders||[]).map(r=>({aspect:r.aspect,extras:r.extras??null}))}))`)) as { extras: Record<string, unknown> | null; renders: Array<{ aspect: string; extras: string | null }> };
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 async function cleanUp(page: Page) {
@@ -51,13 +51,13 @@ async function cleanUp(page: Page) {
 async function uploadBed(page: Page) {
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=1000:sample_rate=48000:duration=8', MUSIC]);
   const bytes = execFileSync('base64', ['-i', MUSIC]).toString().trim();
-  await page.evaluate(async ({ bytes }) => {
+  await page.evaluate(async ({ bytes, api }) => {
     const bin = Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0));
     const form = new FormData();
     form.append('file', new Blob([bin], { type: 'audio/wav' }), 'bed.wav');
     form.append('name', 'E2E hook bed');
-    await fetch(`${location.protocol}//${location.hostname}:8000/api/edit-sounds`, { method: 'POST', credentials: 'include', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }, body: form });
-  }, { bytes });
+    await fetch(`${api}/api/edit-sounds`, { method: 'POST', credentials: 'include', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }, body: form });
+  }, { bytes, api: API_URL });
 }
 
 async function seed(page: Page): Promise<{ recId: string; clipId: string }> {

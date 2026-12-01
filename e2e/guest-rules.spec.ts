@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './support/test';
 import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
-import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession } from './support/helpers';
+import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, LIVEKIT_HTTP } from './support/helpers';
 
 /**
  * What guests may do (backend services/guestPermissions.ts): the host's
@@ -10,7 +10,7 @@ import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSess
  */
 
 const GUEST = 'Rules Guest';
-const rooms = new RoomServiceClient('http://localhost:7880', process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
+const rooms = new RoomServiceClient(LIVEKIT_HTTP, process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
 
 test.beforeEach(() => resetSession());
 test.afterAll(() => resetSession());

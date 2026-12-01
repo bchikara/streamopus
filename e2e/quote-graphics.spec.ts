@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, autoTranscriptSettled, mongo, signIn } from './support/helpers';
+import { E2E, autoTranscriptSettled, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * Quote cards (backend utils/quoteScore, quoteCard, quoteGraph,
@@ -43,10 +43,10 @@ const user = () => `db.users.findOne({email:"${E2E.email}"})._id`;
 const showId = () => mongo(`const p=db.projects.findOne({userId:${user()},name:"${SHOW}"}); print(p?p._id.toString():"")`);
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 async function cleanUp(page: Page) {

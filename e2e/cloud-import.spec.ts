@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * Add recordings > Cloud or link: Google Drive and Dropbox (tracker upload-cloud-import).
@@ -34,10 +34,10 @@ const on = (v: string | undefined) => v === '1' || v === 'true';
 const ready = Boolean(process.env.DROPBOX_APP_KEY) && on(process.env.URL_IMPORT_ALLOW_PRIVATE);
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 async function dropShow(page: Page) {

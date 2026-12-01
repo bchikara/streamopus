@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, guestJoins, hostEntersStudio, producerJoins, mongo, resetSession, SIGNED_OUT, signIn } from './support/helpers';
+import { E2E, guestJoins, hostEntersStudio, producerJoins, mongo, resetSession, SIGNED_OUT, signIn, LIVEKIT_WS } from './support/helpers';
 import { API } from './support/editor';
 import { dropSetups, layersOf, makeSetup, rendererToken } from './support/scenes';
 
@@ -56,7 +56,7 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     // The stream renderer, joined like egress.
     const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
     const egress = await rctx.newPage();
-    await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+    await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
     await expect(egress.locator('[data-layer="logo"]')).toContainText('CUE LIVE', { timeout: 60_000 });
 
     // Host: lower third for 5 s, on the program and the stream at once, then gone by itself.

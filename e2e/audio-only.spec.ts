@@ -91,9 +91,11 @@ test('audio only: switch, what the guest is told, a take with no video, and the 
   // The Library: the take plays as audio, one row per person, and the files say what they are.
   await host.goto(`/dashboard/library/${E2E.sessionId}`);
   // The shared session holds earlier takes too: pick this one (the newest) when there is a picker.
-  const takeButtons = host.getByRole('list', { name: 'Takes' }).getByRole('button');
-  await takeButtons.last().click({ timeout: 60_000 });
+  // A fresh database (CI) has only this take, and the Library shows no picker for a single take.
+  const picker = host.getByRole('list', { name: 'Takes' });
   const player = host.getByRole('region', { name: 'Audio take' });
+  await expect(picker.or(player).first()).toBeVisible({ timeout: 60_000 });
+  if (await picker.isVisible()) await picker.getByRole('button').last().click();
   await expect(player).toBeVisible({ timeout: 60_000 });
   await expect(player.getByRole('listitem')).toHaveCount(2);
   await expect(player.getByText('E2E Test Host')).toBeVisible();

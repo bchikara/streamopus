@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { E2E, mongo, signIn, API_URL } from './support/helpers';
 
 /**
  * Animated captions on a clip: choose a style in the review, see it drawn
@@ -30,10 +30,10 @@ const showId = () => mongo(`const p=db.projects.findOne({userId:${user()},name:"
 const clip = (id: string) => JSON.parse(mongo(`const c=db.clips.findOne({_id:ObjectId("${id}")}); print(JSON.stringify({status:c.status,captionStyle:c.captionStyle??null,renders:(c.renders||[]).map(r=>({aspect:r.aspect,captions:r.captions??null}))}))`)) as { status: string; captionStyle: string | null; renders: Array<{ aspect: string; captions: string | null }> };
 
 async function api(page: Page, method: string, url: string, body?: unknown) {
-  return page.evaluate(async ({ method, url, body }) => {
-    const r = await fetch(`${location.protocol}//${location.hostname}:8000${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
+  return page.evaluate(async ({ method, url, body, api }) => {
+    const r = await fetch(`${api}${url}`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: body ? JSON.stringify(body) : undefined });
     return r.json();
-  }, { method, url, body });
+  }, { method, url, body, api: API_URL });
 }
 
 async function cleanUp(page: Page) {

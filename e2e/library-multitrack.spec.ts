@@ -81,7 +81,10 @@ test('multitrack: a mic and a camera of one moment become one take, synced by so
     // are placed on, so it has no nudge buttons.)
     const row = list.getByRole('listitem').filter({ hasText: 'Alice' });
     await row.getByRole('button', { name: 'One frame later' }).click();
+    // Wait for the server to take the nudge: polled before that, the state is still the earlier 'ready'.
+    const nudged = page.waitForResponse((r) => r.url().includes(`/api/recordings/${takeId}/multitrack/nudge`) && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Apply and check again' }).click();
+    expect((await nudged).ok()).toBe(true);
     await expect.poll(async () => (await syncOf(page, takeId)).state, { timeout: 300_000 }).toBe('ready');
     const after = (await syncOf(page, takeId)).files.find((f) => f.person === 'Alice')!;
     process.stdout.write(`[nudge] mic moved ${after.nudgeMs} ms; by its sound ${after.checkMs} ms off\n`);

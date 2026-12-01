@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, bringOn, guestJoins, hostEntersStudio, newPerson, resetSession, signIn } from './support/helpers';
+import { E2E, bringOn, guestJoins, hostEntersStudio, newPerson, resetSession, signIn, LIVEKIT_WS } from './support/helpers';
 import { rendererToken } from './support/scenes';
 import { openMorePanel } from './support/studioPanels';
 
@@ -88,7 +88,7 @@ test('music bed settings, pad keys, stop all, and the board reaching room and st
   await bringOn(host, 'Board Guest');
   const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 } });
   const egress = await rctx.newPage();
-  await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+  await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
   const before = await egressStreams(egress);
 
   await host.getByRole('button', { name: /Background Beat/ }).click();

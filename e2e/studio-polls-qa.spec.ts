@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT, signIn } from './support/helpers';
+import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT, signIn, LIVEKIT_WS } from './support/helpers';
 import { dropSetups, makeSetup, rendererToken } from './support/scenes';
 import { openMorePanel } from './support/studioPanels';
 
@@ -65,7 +65,7 @@ test('poll votes move live, Q&A is asked, upvoted, answered, and both go on the 
 
     const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
     const egress = await rctx.newPage();
-    await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+    await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
 
     // Host writes and launches a poll.
     await openInteract(host);

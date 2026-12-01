@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { mongo, signIn, E2E } from './support/helpers';
+import { api, findVideoTake, removeEditsNamed } from './support/editor';
 
 /**
  * Loading, empty, failed, offline and recovery states on the main screens
@@ -53,8 +54,23 @@ async function expectLoaded(page: Page, s: Screen): Promise<void> {
   await expect(failed(page, s.what)).toBeHidden();
 }
 
+const EDIT_NAME = 'E2E app states edit';
+
 test.describe('app states', () => {
-  test.beforeEach(async ({ page }) => { await signIn(page); });
+  test.beforeEach(async ({ page }) => {
+    await signIn(page);
+    // A fresh database (CI) has no edit yet: the Editor rows open one made here.
+    if (test.info().title.startsWith('Editor:') && !latestEditId()) {
+      await page.goto('/dashboard');
+      await api(page, 'POST', '/api/edits', { recordingId: findVideoTake(), name: EDIT_NAME });
+    }
+  });
+  test.afterEach(async ({ page }) => {
+    if (!test.info().title.startsWith('Editor:')) return;
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.goto('/dashboard');
+    await removeEditsNamed(page, findVideoTake(), EDIT_NAME);
+  });
 
   for (const s of SCREENS) {
     test(`${s.name}: slow load shows a shaped placeholder, then the content`, async ({ page }) => {

@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { E2E, SIGNED_OUT, mongo, signIn } from './support/helpers';
+import { API_URL, E2E, SIGNED_OUT, mongo, signIn } from './support/helpers';
 
 test('old pages redirect to the three places and Settings', async ({ page }) => {
   await signIn(page);
@@ -33,7 +33,7 @@ test('delete account removes the account and what it owns', async ({ browser }) 
   const email = `delete-me-${Date.now()}@test.local`;
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, storageState: SIGNED_OUT });
   const page = await ctx.newPage();
-  const signup = await page.request.post('https://localhost:8000/api/auth/signup', { data: { name: 'Delete Me', email, password: 'TestPass123' } });
+  const signup = await page.request.post(`${API_URL}/api/auth/signup`, { data: { name: 'Delete Me', email, password: 'TestPass123' } });
   expect(signup.ok()).toBeTruthy();
   mongo(`db.users.updateOne({email:"${email}"},{$set:{emailVerified:true}})`);
   const id = mongo(`print(db.users.findOne({email:"${email}"})._id.toString())`);

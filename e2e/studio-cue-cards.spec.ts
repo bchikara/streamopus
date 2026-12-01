@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT } from './support/helpers';
+import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, SIGNED_OUT, LIVEKIT_WS } from './support/helpers';
 import { rendererToken } from './support/scenes';
 
 /**
@@ -31,7 +31,7 @@ test('producer cues one guest: only they see it, never the host or the stream, a
 
   const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
   const egress = await rctx.newPage();
-  await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+  await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
 
   // From the producer's People row for Grace.
   await p.page.getByRole('tab', { name: 'People' }).first().click();

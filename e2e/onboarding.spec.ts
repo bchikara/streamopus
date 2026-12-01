@@ -6,10 +6,10 @@
  * bringing the list back. Uses a throwaway account, never the test host.
  */
 import { test, expect } from './support/test';
-import { SIGNED_OUT, mongo } from './support/helpers';
+import { SIGNED_OUT, mongo, API_URL } from './support/helpers';
 import type { Browser, Page } from '@playwright/test';
 
-const API = 'https://localhost:8000';
+const API = API_URL;
 
 async function newAccount(browser: Browser, tag: string): Promise<{ page: Page; id: string; email: string; close: () => Promise<void> }> {
   const email = `onboard-${tag}-${Date.now()}@test.local`;

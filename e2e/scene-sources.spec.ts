@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Page } from './support/test';
-import { E2E, hostEntersStudio, mongo, resetSession, signIn } from './support/helpers';
+import { E2E, hostEntersStudio, mongo, resetSession, signIn, LIVEKIT_WS } from './support/helpers';
 import { sceneMedia, type SceneMedia } from './support/sceneMedia';
 import { addSource, dropSetups, layersOf, makeSetup, mediaState, openEditor, pick, props, rendererToken, saved, sources, uploadFile, type SLayer } from './support/scenes';
 
@@ -411,7 +411,7 @@ test('Live: the studio program and the stream renderer draw the sources, play th
     // The stream renderer (the page LiveKit egress records) shows the same slide and plays the same sound.
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: { cookies: [], origins: [] } });
     const egress = await ctx.newPage();
-    await egress.goto(`/egress?url=${encodeURIComponent('ws://localhost:7880')}&token=${await rendererToken(E2E.sessionId)}`);
+    await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
     await expect(egress.locator('[data-layer="title"]')).toContainText('Live from E2E', { timeout: 60_000 });
     await expect(egress.locator('[data-layer="deck"] img')).toHaveAttribute('src', new RegExp(slides[2].split('/').pop()!));
     await expect.poll(async () => (await mediaState(egress.locator('main'))).filter((m) => !m.paused && !m.muted).map((m) => m.tag).sort().join(','), { timeout: 30_000 }).toBe('audio,video');

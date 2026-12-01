@@ -1,6 +1,6 @@
 import { test, expect, type Page } from './support/test';
 import { RoomServiceClient } from 'livekit-server-sdk';
-import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession } from './support/helpers';
+import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, LIVEKIT_HTTP } from './support/helpers';
 
 /**
  * Guests get only what they need (tracker studio-guest-data-polish, backend
@@ -13,7 +13,7 @@ import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSess
 
 interface Seen { talks: Array<{ by: string; with: string }>; scene: { scenes: unknown[]; setupName: string; pending?: boolean } | null; mayUnmute: string[]; show: { ticker: { text: string } } }
 
-const rooms = new RoomServiceClient('http://localhost:7880', process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
+const rooms = new RoomServiceClient(LIVEKIT_HTTP, process.env.LIVEKIT_API_KEY ?? 'devkey', process.env.LIVEKIT_API_SECRET ?? 'secret');
 
 /** Lets the test read the socket (contexts/SocketContext.tsx exposeForTests). */
 const withSocketHook = (page: Page) => page.addInitScript(() => { try { localStorage.setItem('cue:e2e-hooks', '1'); } catch { /* no storage */ } });
