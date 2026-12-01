@@ -82,7 +82,9 @@ export function useBoardPointer({ page, tool, color, queue, onEdit }: Args) {
   const onDown = (e: ReactPointerEvent<HTMLElement>) => {
     if (!page || e.button > 0) return;
     const [x, y] = toPage(e);
-    if (tool === 'text' || tool === 'note') return editAt(x, y);
+    // The editor opens under the pointer and focuses itself; without this the mousedown that follows
+    // moves focus back to the surface, the editor blurs at once and the text or note is never made.
+    if (tool === 'text' || tool === 'note') { e.preventDefault(); return editAt(x, y); }
     e.currentTarget.setPointerCapture(e.pointerId);
     const start = startGesture(tool, x, y, page, color);
     gesture.current = start.g;
