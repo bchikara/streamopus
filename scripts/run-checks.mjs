@@ -383,6 +383,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-folders.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/workspace-access.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/approvals/__checks__/approvals-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-live-unique-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],

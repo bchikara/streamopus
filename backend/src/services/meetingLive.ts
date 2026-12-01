@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { Model, Types } from 'mongoose';
 import Meeting, { MAX_MEETING_LINES, type IMeeting, type IMeetingLine } from '../models/Meeting';
 import type { ISession } from '../models/Session';
 import User from '../models/User';
@@ -59,7 +60,27 @@ async function findOrStartMeeting(session: ISession): Promise<IMeeting> {
   if (found) return found;
   // The workspace whose meeting policy governs it, fixed now (services/meetingPolicy.ts).
   const wsId = await workspaceIdOfSession(session._id);
-  return Meeting.create({ sessionId: session._id, userId: session.userId, name: session.name, startedAt: new Date(), ...(wsId ? { workspaceId: wsId } : {}) });
+  return createLiveMeeting(Meeting, { sessionId: session._id as Types.ObjectId, userId: session.userId, name: session.name, ...(wsId ? { workspaceId: wsId } : {}) });
+}
+
+export interface LiveMeetingFields { sessionId: Types.ObjectId; userId: Types.ObjectId; name: string; workspaceId?: Types.ObjectId | string }
+
+const isDuplicateKey = (e: unknown): boolean => typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 11000;
+
+/**
+ * Starts the session's live meeting, or returns the one another instance just
+ * started: the unique partial index (models/Meeting.ts ONE_LIVE_INDEX) refuses a
+ * second live meeting, and that refusal means "use theirs".
+ */
+export async function createLiveMeeting(M: Model<IMeeting>, f: LiveMeetingFields): Promise<IMeeting> {
+  try {
+    return await M.create({ ...f, startedAt: new Date() });
+  } catch (e) {
+    if (!isDuplicateKey(e)) throw e;
+    const theirs = await M.findOne({ sessionId: f.sessionId, status: 'live' });
+    // Ended between their insert and this read: start ours now that the slot is free.
+    return theirs ?? M.create({ ...f, startedAt: new Date() });
+  }
 }
 
 async function saveLines(meeting: IMeeting, userId: string, name: string, words: MeetWord[]): Promise<void> {
