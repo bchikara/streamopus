@@ -57,6 +57,8 @@ async function opensAndRestores(page: Page, opener: Locator, popup: Locator): Pr
 
 /** Tab and Shift+Tab never leave an open modal dialog. */
 async function trapsFocus(page: Page, dialog: Locator, presses = 25): Promise<void> {
+  // A dialog moves focus in after it paints (an effect): wait for that before the first Tab.
+  await expect.poll(() => dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   for (let i = 0; i < presses; i++) {
     await page.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab');
     expect(await dialog.evaluate((el) => el.contains(document.activeElement)), `focus left the dialog after ${i + 1} presses`).toBe(true);
@@ -79,6 +81,8 @@ test.describe('keyboard: home, library, settings', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Chat with support' })).toBeFocused();
+    await page.keyboard.press('End');
     await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
     await page.keyboard.press('Escape');
 
