@@ -102,7 +102,8 @@ export function MeetingDock(p: MeetingDockProps) {
         )}
         <DockButton label={p.hand.up ? 'Lower hand' : 'Raise hand'} active={p.hand.up} pressed={p.hand.up} onClick={p.hand.toggle} icon={<Hand size={19} />} />
         <DockButton label={p.transcribed.on ? 'Transcribed' : 'Not transcribed'} active={p.transcribed.on} pressed={p.transcribed.on} onClick={p.transcribed.toggle}
-          title={p.transcribed.on ? 'Stop transcribing my mic' : 'Transcribe my mic again'} icon={<FileText size={19} />} />
+          title={p.transcribed.on ? 'Stop transcribing my mic' : 'Transcribe my mic again'}
+          name={p.transcribed.on ? 'Transcribed, stop transcribing my mic' : 'Not transcribed, transcribe my mic again'} icon={<FileText size={19} />} />
         <MeetingTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} />
         <span className="mx-0.5 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden />
         <LeaveMeeting isHost={p.isHost} onLeave={p.onLeave} onEnd={p.onEnd} />

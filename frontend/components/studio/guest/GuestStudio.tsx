@@ -85,11 +85,6 @@ function JoinFailed({ message }: { message: string }) {
   );
 }
 
-function useGuestBoard(s: Session, sessionId: string, me: string): BoardHandle {
-  const [store] = useState(createBoardStore);
-  return useMemo<BoardHandle>(() => ({ store, socket: s.socket, sessionId, me, role: 'guest' }), [store, s.socket, sessionId, me]);
-}
-
 function useGuestRoom(sessionId: string, s: Session) {
   const router = useRouter();
   const backstage = useBackstage({
@@ -107,13 +102,15 @@ function useGuestRoom(sessionId: string, s: Session) {
   const myId = resolveUserId(s.user) || '';
   const unread = useChatUnread(s.socket, panel === 'chat', myId);
   const leaveToHome = () => { s.leaveSession(); router.push('/dashboard'); };
+  // The shared whiteboard covers the stage for everyone while the host has it open; guests draw once allowed.
+  // Its strokes live in a store read by the board's own components (as in the host's studio, views/useHostView.ts).
+  const [boardStore] = useState(createBoardStore);
+  const board = useMemo<BoardHandle>(() => ({ store: boardStore, socket: s.socket, sessionId, me: backstage.me, role: 'guest' }), [boardStore, s.socket, sessionId, backstage.me]);
   return {
     backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, myId, unread, leaveToHome,
     reactions: useReactions(s.socket),
     interact: useInteract(s.socket, sessionId),
-    // The shared whiteboard covers the stage for everyone while the host has it open; guests draw once allowed.
-    // Strokes live in their own store (useWhiteboard.ts), read only by the board's components.
-    board: useGuestBoard(s, sessionId, backstage.me),
+    board,
     speakers: useSpeakers(s.localStream),
     togglePanel: (next: GuestPanel) => setPanel((cur) => (cur === next ? null : next)),
     // A guest backstage is in the room but not being recorded.
@@ -188,8 +185,9 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       {backstage.place === 'stage' && consent}
       <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
       <WhiteboardStage handle={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
-      {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air. */}
-      <PresenterEntry sessionId={sessionId} me={backstage.me} />
+      {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air.
+          Phones: the panel tabs hold the top right corner, so it sits in their row, just left of them. */}
+      <PresenterEntry sessionId={sessionId} me={backstage.me} phoneRow />
       {alone && (
         <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000]">
           You&apos;re the first one here. The others will show up as they join.

@@ -20,8 +20,8 @@ function resetBoard(): void {
   mongo(`db.whiteboards.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
 }
 
-/** A sticky note wraps at 15 characters into one tspan per line (components/stage/BoardView.tsx), so its text reads without the space at the break. */
-const NOTE_TEXT = /Ask about\s*pricing/;
+/** A sticky note wraps at 15 characters into one tspan per row (components/stage/BoardView.tsx); each row ends with the space it wrapped at, so the text reads as typed. */
+const NOTE_TEXT = 'Ask about pricing';
 
 const items = (page: Page): Locator => page.getByTestId('whiteboard-stage').getByTestId('board-view');
 const count = async (page: Page): Promise<number> => Number(await items(page).getAttribute('data-items'));
@@ -142,5 +142,26 @@ test('pages, downloads, the stream and the Library', async ({ page: host }) => {
     expect((await libPdf).suggestedFilename()).toMatch(/whiteboard\.pdf$/);
   } finally {
     resetBoard();
+  }
+});
+
+test('a session with only a whiteboard is in the Library', async ({ page: host }) => {
+  // A throwaway session in the test session's show: no takes, a saved board with a sticky note.
+  const sid = mongo(`const s = db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); const id = new ObjectId(); db.sessions.insertOne({_id:id, projectId:s.projectId, userId:s.userId, name:"E2E board only", kind:"show", status:"ended", startedAt:new Date(), shareToken:"e2eb-"+id.toString(), producerToken:"e2ep-"+id.toString()}); print(id.toString())`);
+  mongo(`db.whiteboards.insertOne({sessionId:ObjectId("${sid}"), savedAt:new Date(), pages:[{id:"p1", items:[{id:"n1", by:"x", k:"note", c:"#FFE45C", x:200, y:200, text:"${NOTE_TEXT}"}]}]})`);
+  try {
+    await signIn(host);
+    await host.goto('/dashboard/library');
+    const row = host.getByRole('link', { name: /E2E board only/ }).first();
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row).toContainText('Whiteboard · 1 page');
+    await row.click();
+    await host.waitForURL(new RegExp(`/dashboard/library/${sid}`));
+    await expect(host.getByTestId('session-board-only')).toContainText('Nothing was recorded in this session');
+    await expect(host.getByTestId('library-whiteboard').getByTestId('board-view')).toHaveCount(1, { timeout: 30_000 });
+    await expect(host.getByTestId('library-whiteboard').getByText(NOTE_TEXT)).toBeAttached();
+    await expect(host.getByRole('tab', { name: 'Transcript' })).toHaveCount(0);
+  } finally {
+    mongo(`db.whiteboards.deleteMany({sessionId:ObjectId("${sid}")}); db.sessions.deleteOne({_id:ObjectId("${sid}")})`);
   }
 });

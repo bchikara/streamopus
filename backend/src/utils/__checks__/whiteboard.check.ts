@@ -11,7 +11,7 @@
 // only once allowed, only the host clears, nobody sends `restore`. Needs nothing running.
 
 import {
-  applyOp, emptyState, hitItem, itemsAt, mayDraw, mayOp, mayRun, pageOf, sanitizeOps, wrapLines,
+  applyOp, emptyState, hitItem, itemsAt, mayDraw, mayOp, mayRun, pageOf, sanitizeOps, wrapLines, wrapRows,
   MAX_LOG, MAX_OPS_PER_BATCH, MAX_POINTS_PER_OP, PAGE_H, PAGE_W,
   type BoardOp, type BoardState, type Item,
 } from '../whiteboardDoc';
@@ -124,6 +124,10 @@ t('note hit inside', hitItem(it({ k: 'note', x: 500, y: 500, text: '' }), 600, 6
 const page = { id: 'p1', items: [it({ id: 'under', k: 'note', x: 0, y: 0, text: '' }), it({ id: 'over', k: 'pen', pts: [0, 50, 300, 50] })] };
 t('topmost first', itemsAt(page, 100, 50, 4).join() === 'over,under');
 t('note text wraps', JSON.stringify(wrapLines('one two three four', 9)) === '["one two","three","four"]');
+const joined = (text: string, chars: number) => wrapRows(text, chars).map((r) => r.text + r.join).join('');
+t('wrapped rows read as the words typed', joined('Ask about pricing', 15) === 'Ask about pricing' && wrapRows('Ask about pricing', 15).length === 2);
+t('a line break reads as a space', joined('first\nsecond', 15) === 'first second');
+t('a word cut across rows gets no space', joined('abcdefghijklmnopqrs', 15) === 'abcdefghijklmnopqrs' && wrapRows('abcdefghijklmnopqrs', 15).length === 2);
 
 // Permissions
 const doc = { ...emptyState().doc, drawers: [B] };

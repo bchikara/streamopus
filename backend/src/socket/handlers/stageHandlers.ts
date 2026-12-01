@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Session from '../../models/Session';
 import Setup from '../../models/Setup';
 import { logger } from '../../utils/logger';
-import { MAX_SLIDES } from '../../utils/sceneSchema';
+import { MAX_SLIDES, withNested } from '../../utils/sceneSchema';
 import { findSessionRole } from '../../services/sessionAccess';
 import { broadcastStage, endTalksOf, presentUserIds, readStageState, startTalk } from '../../services/stageState';
 import { sendStage } from '../../services/stageView';
@@ -11,8 +11,8 @@ import { handOver, staleSeatFor } from '../../utils/seatHandoff';
 import { splitForStage } from '../../utils/recordingConsent';
 import { consentedAmong } from '../../services/recordingConsent';
 import { ensureBackupCopy } from '../../services/backupCopy';
-import { maySlide } from '../../utils/presenter';
-import { slideChanged } from '../../services/annotationStore';
+import { hasDeck, maySlide } from '../../utils/presenter';
+import { presentationStopped, slideChanged } from '../../services/annotationStore';
 import { sendAnnotation } from './presenterHandlers';
 
 /**
@@ -175,9 +175,14 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       const setup = ownerSetup && mongoose.Types.ObjectId.isValid(ownerSetup)
         ? await Setup.findOne({ _id: ownerSetup, userId: access.session.userId }).select('scenes')
         : await Setup.findOne({ userId: access.session.userId, isDefault: true }).select('scenes');
-      if (!setup || !setup.scenes.some((x) => x.id === sceneId)) return deny(socket, 'That scene is not in this setup.');
+      const next = setup?.scenes.find((x) => x.id === sceneId);
+      if (!setup || !next) return deny(socket, 'That scene is not in this setup.');
+      const before = access.session.live?.sceneId;
       await Session.updateOne({ _id: sessionId }, { $set: { live: { setupId: setup._id, sceneId, at: Date.now() } } });
       await broadcastStage(io, sessionId);
+      // Marks belong to what was on screen (services/annotationStore.ts): a new scene clears them unless
+      // kept; a scene with no deck means the presentation stopped, so everything resets.
+      if (before !== sceneId) sendAnnotation(io, null, sessionId, hasDeck(withNested(next, setup.scenes)) ? slideChanged(sessionId) : presentationStopped(sessionId));
     } catch (error) {
       logger.error('scene:set failed', { sessionId, error: (error as Error).message });
     }

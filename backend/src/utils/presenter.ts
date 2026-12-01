@@ -30,6 +30,12 @@ export function findDeck(scene: Scene | null | undefined, layerId: string): Laye
   return all.find((l) => l.id === layerId && isDeck(l)) ?? null;
 }
 
+/** Whether a scene (or a scene shown inside it) has a deck: a switch to one without is the presentation stopping. */
+export function hasDeck(scene: Scene | null | undefined): boolean {
+  if (!scene) return false;
+  return [scene, ...(scene.nested ?? [])].some((s) => s.layers.some(isDeck));
+}
+
 export const deckSrcs = (l: Layer): string[] => String(l.props.srcs ?? '').split('|').filter(Boolean);
 
 export const MAX_NOTE_CHARS = 4000;

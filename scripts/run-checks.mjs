@@ -392,6 +392,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/account-export.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-folders.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/workspace-access.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/library-boards-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/approvals/__checks__/approvals-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/social-schedule-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/engage/__checks__/engage-db.check.ts'], 'db'],

@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, memo, useContext } from 'react';
-import { NOTE_CHARS, NOTE_FILL, NOTE_SIZE, NOTE_TEXT_SIZE, PAGE_H, PAGE_W, isShape, isStroke, pageOf, wrapLines, type BoardDoc, type Box, type Item, type Page } from '@/lib/stage/whiteboardDoc';
+import { NOTE_CHARS, NOTE_FILL, NOTE_SIZE, NOTE_TEXT_SIZE, PAGE_H, PAGE_W, isShape, isStroke, pageOf, wrapRows, type BoardDoc, type Box, type Item, type Page } from '@/lib/stage/whiteboardDoc';
 import { arrowHead, HL_ALPHA } from '@/lib/stage/whiteboardRender';
 import { pathOf } from '@/lib/stage/annotation';
 
@@ -38,7 +38,8 @@ const ItemView = memo(function ItemView({ it }: { it: Item }) {
   if (it.k === 'text') {
     return (
       <text x={it.x} y={it.y} fill={it.c} fontSize={it.s} fontWeight={600} fontFamily="Inter, system-ui, sans-serif" dominantBaseline="hanging">
-        {it.text.split('\n').map((line, i) => <tspan key={i} x={it.x} dy={i ? it.s * 1.25 : 0}>{line || ' '}</tspan>)}
+        {/* A space after each row but the last, so the rows read as the words typed (not "Ask aboutpricing"). */}
+        {it.text.split('\n').map((line, i, all) => <tspan key={i} x={it.x} dy={i ? it.s * 1.25 : 0}>{(line || ' ') + (i < all.length - 1 ? ' ' : '')}</tspan>)}
       </text>
     );
   }
@@ -47,7 +48,7 @@ const ItemView = memo(function ItemView({ it }: { it: Item }) {
       <rect x={it.x} y={it.y + 4} width={NOTE_SIZE} height={NOTE_SIZE} fill="rgba(0,0,0,0.12)" />
       <rect x={it.x} y={it.y} width={NOTE_SIZE} height={NOTE_SIZE} fill={NOTE_FILL} />
       <text x={it.x + 16} y={it.y + 16} fill="#000000" fontSize={NOTE_TEXT_SIZE} fontWeight={500} fontFamily="Inter, system-ui, sans-serif" dominantBaseline="hanging">
-        {wrapLines(it.text, NOTE_CHARS).slice(0, 7).map((line, i) => <tspan key={i} x={it.x + 16} dy={i ? NOTE_TEXT_SIZE * 1.25 : 0}>{line || ' '}</tspan>)}
+        {wrapRows(it.text, NOTE_CHARS).slice(0, 7).map((row, i) => <tspan key={i} x={it.x + 16} dy={i ? NOTE_TEXT_SIZE * 1.25 : 0}>{(row.text || ' ') + row.join}</tspan>)}
       </text>
     </g>
   );

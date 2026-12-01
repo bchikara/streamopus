@@ -1,7 +1,7 @@
 import { DataPacket_Kind, RoomServiceClient } from 'livekit-server-sdk';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
-import { applyOps, afterSlideChange, slideChangeOps, EMPTY_ANNOT, type AnnotOp, type AnnotState } from '../utils/annotation';
+import { applyOps, afterSlideChange, resetOps, slideChangeOps, EMPTY_ANNOT, type AnnotOp, type AnnotState } from '../utils/annotation';
 
 /**
  * Marks drawn on the program right now, per session, and their way to the
@@ -10,9 +10,14 @@ import { applyOps, afterSlideChange, slideChangeOps, EMPTY_ANNOT, type AnnotOp, 
  * account, so batches reach it as LiveKit data messages on topic `annotate`,
  * coalesced to at most one message per RELAY_MS per session.
  *
- * Kept in memory: marks are momentary (a slide change clears them) and a
- * backend restart losing them is acceptable. With several API servers this
- * moves to the Redis studio store like talks (services/talkStore.ts).
+ * Kept in memory only, never in Redis: marks are momentary (a slide or scene
+ * change clears them) and a backend restart losing them is acceptable, so
+ * nothing can come back after a restart either. Lifetime (utils/annotation.ts):
+ * slide or scene change clears strokes unless Keep; the presentation stopping
+ * (presentationStopped) or the session ending (endAnnotations, from
+ * SessionStateService) drops everything, Keep included. With several API
+ * servers this moves to the Redis studio store like talks
+ * (services/talkStore.ts), which must then delete the key at the same points.
  */
 
 export const ANNOTATE_TOPIC = 'annotate';
@@ -65,4 +70,21 @@ export function slideChanged(sessionId: string): AnnotOp[] {
   states.set(sessionId, afterSlideChange(before).state);
   relay(sessionId, ops);
   return ops;
+}
+
+/** The on-air scene switched to one without a deck: the presentation stopped, so marks and Keep reset for everyone. */
+export function presentationStopped(sessionId: string): AnnotOp[] {
+  const ops = resetOps(annotOf(sessionId));
+  states.delete(sessionId);
+  relay(sessionId, ops);
+  return ops;
+}
+
+/** The session ended: forget its marks, Keep and any batch not yet relayed, so the next show starts clean. */
+export function endAnnotations(sessionId: string): void {
+  states.delete(sessionId);
+  pending.delete(sessionId);
+  const timer = timers.get(sessionId);
+  if (timer) clearTimeout(timer);
+  timers.delete(sessionId);
 }

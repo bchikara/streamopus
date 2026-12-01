@@ -7,7 +7,7 @@ import { E2E, guestJoins, hostEntersStudio, mongo, newPerson, resetSession, sign
  * the host opens /studio/<id>/presenter, sees current and next slide and the
  * notes taken from the PDF text, moves with the clicker keys, edits a note,
  * draws on the program (marks show in the studio, a slide change clears
- * them), and hands the slides to a guest with "Can advance slides".
+ * them, a switch to a scene without the deck resets marks and Keep), and hands the slides to a guest with "Can advance slides".
  *
  * The deck is written straight into a throwaway setup (no PDF render needed);
  * its pictures need not load for these checks. Passing 2026-12-01.
@@ -124,6 +124,18 @@ test('host presents from the presenter window and draws on the program', async (
     await expect(host.getByTestId('annotation-spotlight')).toBeVisible({ timeout: 10_000 });
     await pv.getByRole('button', { name: 'Clear marks' }).click();
     await expect(host.getByTestId('annotation-layer')).toHaveCount(0, { timeout: 10_000 });
+
+    // The presentation stops (a scene with no deck goes on air): marks and Keep reset for the next one.
+    await pv.getByRole('button', { name: 'Pen', exact: true }).click();
+    await drawLine(pv);
+    await expect(host.getByTestId('annotation-layer').locator('path')).toHaveCount(1, { timeout: 10_000 });
+    // A second scene without the deck, added to the throwaway setup.
+    const plain = 'e2eplain';
+    mongo(`db.setups.updateOne({_id:ObjectId("${setupId}")},{$push:{scenes:{id:"${plain}",name:"Plain",layers:[]}}})`);
+    await host.evaluate(([id, setup, scene]) => (window as unknown as { __cueSocket?: { emit: (e: string, d: unknown) => void } }).__cueSocket?.emit('scene:set', { sessionId: id, setupId: setup, sceneId: scene }), [E2E.sessionId, setupId, plain]);
+    await expect(host.getByTestId('annotation-layer')).toHaveCount(0, { timeout: 10_000 });
+    const left = await host.evaluate((id) => new Promise<unknown>((done) => (window as unknown as { __cueSocket?: { emit: (e: string, d: unknown, cb: (a: unknown) => void) => void } }).__cueSocket?.emit('annotate:get', { sessionId: id }, done)), E2E.sessionId);
+    expect(left).toMatchObject({ strokes: [], spot: null, keep: false });
     await pv.close();
   } finally {
     cleanUp(setupId);
@@ -154,6 +166,16 @@ test('a guest presents only after the host lets them advance slides', async ({ p
 
     // The guest's studio offers the presenter window, and the open window turns into the presenter view and moves the slides.
     await expect(guest.getByTestId('presenter-open')).toBeVisible({ timeout: 30_000 });
+    // On a phone the button sits in the panel tabs' row, left of them, not under them.
+    const desk = guest.viewportSize();
+    await guest.setViewportSize({ width: 390, height: 844 });
+    const tabs = await guest.getByRole('tablist', { name: 'Studio panels' }).filter({ visible: true }).boundingBox();
+    const entry = await guest.getByTestId('presenter-open').boundingBox();
+    expect(tabs && entry && entry.x + entry.width <= tabs.x && entry.x >= 0 && entry.width >= 44 && entry.height >= 44, JSON.stringify({ tabs, entry })).toBe(true);
+    await expect(guest.getByRole('button', { name: 'You present: open presenter view' })).toBeVisible();
+    await guest.getByTestId('presenter-open').click({ trial: true });
+    await guest.screenshot({ path: test.info().outputPath('guest-phone.png') });
+    if (desk) await guest.setViewportSize(desk);
     await expect(pv.getByTestId('presenter-view')).toBeVisible({ timeout: 30_000 });
     await pv.getByRole('button', { name: 'Next slide' }).click();
     await expect.poll(slideIndex, { timeout: 15_000 }).toBe('1');
