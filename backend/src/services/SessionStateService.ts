@@ -5,8 +5,6 @@ import { persistInteract } from './interactStore';
 import { persistBoard } from './whiteboardStore';
 import { endAnnotations } from './annotationStore';
 
-const SESSION_EMPTY_GRACE_MS = 10 * 60 * 1000;
-
 export class SessionStateService {
   async updateSessionStatus(
     sessionId: string,
@@ -183,18 +181,6 @@ export class SessionStateService {
 
   async getActiveParticipants(sessionId: string): Promise<IParticipant[]> {
     return Participant.find({ sessionId, status: { $in: ['connected', 'waiting_room'] } });
-  }
-
-  async cleanupIfEmpty(sessionId: string): Promise<void> {
-    const activeParticipants = await this.getActiveParticipants(sessionId);
-    if (activeParticipants.length === 0) {
-      setTimeout(async () => {
-        const stillActive = await this.getActiveParticipants(sessionId);
-        if (stillActive.length === 0) {
-          await this.updateSessionStatus(sessionId, 'ended');
-        }
-      }, SESSION_EMPTY_GRACE_MS);
-    }
   }
 
   async updateMediaState(
