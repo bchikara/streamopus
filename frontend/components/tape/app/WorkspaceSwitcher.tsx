@@ -89,7 +89,7 @@ export function WorkspaceSwitcher() {
   };
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid="workspace-switcher"
         aria-label={`Workspace: ${current.name}`} className={`flex max-w-[200px] items-center gap-2 rounded-full border-[1.5px] border-black bg-white py-1 pl-1 pr-2.5 text-[14px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>
         <Badge name={current.name} />
