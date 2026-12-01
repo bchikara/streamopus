@@ -112,7 +112,8 @@ test('timeline export: FCPXML of a two-cut edit, with the media list, and Premie
     expect(list).toContain('Final Cut Pro');
     const named = [...list.matchAll(/^- (.+)$/gm)].map((m) => m[1]);
     expect(named.length).toBe(assets.size);
-    expect((list.match(/^ {2}https:\/\//gm) ?? []).length).toBe(assets.size);
+    // Signed links: https on R2, http on the MinIO that CI and a local spare stack stand in with.
+    expect((list.match(/^ {2}https?:\/\//gm) ?? []).length).toBe(assets.size);
     await page.screenshot({ path: test.info().outputPath('timeline-export.png') });
     await page.keyboard.press('Escape');
 
