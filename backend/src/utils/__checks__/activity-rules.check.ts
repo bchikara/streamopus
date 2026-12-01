@@ -10,7 +10,7 @@
 
 import {
   ACTIVITY_ACTIONS, ACTIVITY_TTL_SECONDS, ACTIVITY_TYPES, actionsOfType, activityFilter, DEBOUNCED, foldsInto, MAX_PAGE_SIZE,
-  PAGE_SIZE, endpointLogName, parseActivityQuery, SESSION_GAP_MS, typeOf, visibleTargetName, type ActivityAction,
+  PAGE_SIZE, endpointLogName, parseActivityQuery, visibleEntry, SESSION_GAP_MS, typeOf, visibleTargetName, type ActivityAction,
 } from '../activityRules';
 
 let failed = 0;
@@ -70,6 +70,15 @@ t('owners and admins see the address', visibleTargetName('member.invited', 'a@b.
 t('other names show to everyone', visibleTargetName('member.joined', 'Ann', false) === 'Ann');
 t('keys and webhooks are under developer', actionsOfType('developer').length === 7 && typeOf('api_key.rolled') === 'developer' && typeOf('webhook.disabled') === 'developer');
 t('an endpoint\'s host is hidden from members who do not manage people', visibleTargetName('webhook.created', 'hooks.example.com', false) === 'an endpoint' && visibleTargetName('webhook.created', 'hooks.example.com', true) === 'hooks.example.com');
+const keyLine = { action: 'api_key.created' as ActivityAction, name: 'Zapier prod', detail: 'personal key: posts:write', actorId: 'u2' };
+const member = { userId: 'u1', managesPeople: false };
+const seen = visibleEntry(keyLine, member);
+t('a plain member does not see another member\'s key name or permissions', seen.name === 'an API key' && seen.detail === undefined);
+t('a plain member sees their own key line in full', visibleEntry(keyLine, { userId: 'u2', managesPeople: false }).name === 'Zapier prod' && visibleEntry(keyLine, { userId: 'u2', managesPeople: false }).detail === 'personal key: posts:write');
+t('an owner or admin sees every key line in full', visibleEntry(keyLine, { userId: 'u9', managesPeople: true }).detail === 'personal key: posts:write');
+const hookLine = visibleEntry({ action: 'webhook.created', name: 'hooks.example.com', detail: 'post.failed', actorId: 'u1' }, member);
+t('a plain member sees webhook lines without host or detail, even their own', hookLine.name === 'an endpoint' && hookLine.detail === undefined);
+t('other lines keep their detail for everyone', visibleEntry({ action: 'show.renamed', name: 'Ep 2', detail: 'from Ep 1', actorId: 'u2' }, member).detail === 'from Ep 1');
 t('an endpoint is logged by host only, never its path or query (receivers put secrets there)', endpointLogName('https://hooks.zapier.com/hooks/catch/123/abcSECRET/?token=xyz') === 'hooks.zapier.com' && endpointLogName('nope') === 'an endpoint');
 t('entries are kept one year', ACTIVITY_TTL_SECONDS === 365 * 24 * 3600);
 

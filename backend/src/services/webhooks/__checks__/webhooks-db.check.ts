@@ -209,6 +209,13 @@ async function activityLog(ctx: Ctx, ep: { secret: string }): Promise<void> {
   check(off.length === 1 && off[0].actorId === null && off[0].actorName === 'Cue', 'activity: the auto turn-off is logged once, by Cue', off);
   const lines = JSON.stringify(await Activity.find({ workspaceId: ctx.ws, action: /^webhook\./ }).lean());
   check(!lines.includes('whsec_') && !lines.includes(ep.secret.slice(6)) && !lines.includes('/ok') && !lines.includes('/down') && lines.includes(`127.0.0.1:${rx}`), 'activity: endpoint lines name the host only, never a secret or the path');
+  const { listActivity } = await import('../../activity');
+  const { parseActivityQuery } = await import('../../../utils/activityRules');
+  const as = async (userId: string, managesPeople: boolean) => JSON.stringify((await listActivity({ workspaceId: ctx.ws }, parseActivityQuery({ type: 'developer' }), { userId, managesPeople })).entries);
+  const plain = await as(ctx.editor, false);
+  check(plain.includes('an endpoint') && !plain.includes('127.0.0.1') && !plain.includes('recording.ready'), 'activity: a plain member sees webhook lines without host or events', plain.slice(0, 300));
+  const owner = await as(ctx.owner, true);
+  check(owner.includes(`127.0.0.1:${rx}`) && owner.includes('recording.ready'), 'activity: an owner sees the host and events');
 }
 
 async function privacy(ctx: Ctx): Promise<void> {

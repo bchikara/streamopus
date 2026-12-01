@@ -95,13 +95,13 @@ async function activityLog(p: People, workspaceId: string, showId: string, other
   await act.recordActivity({ actorId: p.ana, action: 'take.created', target: { kind: 'take', id: 't1', name: 'Take' }, where: { projectId: showId } });
   check(await Activity.countDocuments({ workspaceId, action: 'take.created', 'target.id': 't1' }) === 1, 'a take is created once, however many uploads say so');
   const { parseActivityQuery } = await import('../../../utils/activityRules');
-  const page = await act.listActivity({ workspaceId: new mongoose.Types.ObjectId(workspaceId) }, parseActivityQuery({}), true);
+  const page = await act.listActivity({ workspaceId: new mongoose.Types.ObjectId(workspaceId) }, parseActivityQuery({}), { userId: '', managesPeople: true });
   check(page.entries.some((e) => e.action === 'approval.approved') && page.entries.some((e) => e.action === 'approval.requested'), 'approvals are in the log');
-  const other = await act.listActivity({ workspaceId: new mongoose.Types.ObjectId(otherWs) }, parseActivityQuery({}), true);
+  const other = await act.listActivity({ workspaceId: new mongoose.Types.ObjectId(otherWs) }, parseActivityQuery({}), { userId: '', managesPeople: true });
   check(other.entries.length === 0, 'another workspace sees none of it');
-  const byBen = await act.listActivity({ workspaceId: new mongoose.Types.ObjectId(workspaceId) }, parseActivityQuery({ actor: p.ben, type: 'edit' }), true);
+  const byBen = await act.listActivity({ workspaceId: new mongoose.Types.ObjectId(workspaceId) }, parseActivityQuery({ actor: p.ben, type: 'edit' }), { userId: '', managesPeople: true });
   check(byBen.entries.length === 1 && byBen.entries[0].actor.name === 'Ben Check', 'filters by person and type');
-  const show = await act.listActivity({ projectId: new mongoose.Types.ObjectId(showId) }, parseActivityQuery({}), false);
+  const show = await act.listActivity({ projectId: new mongoose.Types.ObjectId(showId) }, parseActivityQuery({}), { userId: '', managesPeople: false });
   check(show.entries.length > 0 && show.entries.every((e) => e.projectId === showId), 'the show history holds only that show');
 }
 

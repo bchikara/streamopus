@@ -5,8 +5,8 @@ import { Workspace } from '../models/Workspace';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 import {
-  activityFilter, DEBOUNCED, foldsInto, ONCE, SESSION_GAP_MS, typeOf, visibleTargetName,
-  type ActivityAction, type ActivityQuery, type ActivityType,
+  activityFilter, DEBOUNCED, foldsInto, ONCE, SESSION_GAP_MS, typeOf, visibleEntry,
+  type ActivityAction, type ActivityQuery, type ActivityType, type Viewer,
 } from '../utils/activityRules';
 import { docHome, type OwnedDoc } from '../utils/workspaceRoles';
 import { personalWorkspace } from './workspaceAccess';
@@ -116,25 +116,27 @@ async function namesOf(rows: Row[]): Promise<Map<string, string>> {
   return new Map(users.map((u) => [String(u._id), u.name || 'Someone']));
 }
 
-export function viewActivity(r: Row, names: Map<string, string>, managesPeople: boolean): ActivityView {
+export function viewActivity(r: Row, names: Map<string, string>, viewer: Viewer): ActivityView {
   const actorId = r.actorId ? String(r.actorId) : null;
+  const shown = visibleEntry({ action: r.action, name: r.target.name, detail: r.detail, actorId }, viewer);
+  const hidden = shown.name !== r.target.name;
   return {
     id: String(r._id), action: r.action, type: typeOf(r.action),
     actor: { id: actorId, name: (actorId && names.get(actorId)) || r.actorName || 'Someone' },
-    target: { kind: r.target.kind, id: r.target.id, name: visibleTargetName(r.action, r.target.name, managesPeople) },
-    ...(r.detail ? { detail: r.detail } : {}), count: r.count ?? 1,
+    target: { kind: r.target.kind, id: hidden ? '' : r.target.id, name: shown.name },
+    ...(shown.detail ? { detail: shown.detail } : {}), count: r.count ?? 1,
     at: new Date(r.at).toISOString(), lastAt: new Date(r.lastAt ?? r.at).toISOString(), ...(r.projectId ? { projectId: String(r.projectId) } : {}),
   };
 }
 
 export interface ActivityPage { entries: ActivityView[]; next: string | null }
 
-/** A page of the log for one workspace or one show, newest first. The scope must come from an access check. */
-export async function listActivity(scope: { workspaceId: Id } | { projectId: Id }, q: ActivityQuery, managesPeople: boolean): Promise<ActivityPage> {
+/** A page of the log for one workspace or one show, newest first. The scope must come from an access check; `viewer` decides what each line shows (utils/activityRules.ts visibleEntry). */
+export async function listActivity(scope: { workspaceId: Id } | { projectId: Id }, q: ActivityQuery, viewer: Viewer): Promise<ActivityPage> {
   const rows = await Activity.find(activityFilter(scope, q, oid)).sort({ _id: -1 }).limit(q.limit + 1).lean<Row[]>();
   const page = rows.slice(0, q.limit);
   const names = await namesOf(page);
-  return { entries: page.map((r) => viewActivity(r, names, managesPeople)), next: rows.length > q.limit ? String(page[page.length - 1]._id) : null };
+  return { entries: page.map((r) => viewActivity(r, names, viewer)), next: rows.length > q.limit ? String(page[page.length - 1]._id) : null };
 }
 
 /** The people who appear in a workspace's log, for the person filter. */

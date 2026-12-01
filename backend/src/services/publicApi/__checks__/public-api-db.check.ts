@@ -269,6 +269,15 @@ async function rollingKeys(ctx: Ctx): Promise<void> {
   const lines = JSON.stringify(await Activity.find({ workspaceId: ctx.a.ws, action: /^api_key\./ }).lean());
   const material = [k.secret, rolled.secret].flatMap((x) => [x, x.slice(9), x.slice(0, 13)]);
   check(!lines.includes('cue_live_') && material.every((m) => !lines.includes(m)), 'activity: key lines carry the name and permissions only, never the key or its prefix');
+  const { listActivity } = await import('../../activity');
+  const { parseActivityQuery } = await import('../../../utils/activityRules');
+  const as = async (userId: string, managesPeople: boolean) => JSON.stringify((await listActivity({ workspaceId: ctx.a.ws }, parseActivityQuery({ type: 'developer' }), { userId, managesPeople })).entries);
+  const plain = (JSON.parse(await as(ctx.viewer, false)) as Array<{ action: string; actor: { id: string }; target: { name: string }; detail?: string }>).filter((e) => e.action.startsWith('api_key.') && e.actor.id !== ctx.viewer);
+  check(plain.length > 0 && plain.every((e) => e.target.name === 'an API key' && e.detail === undefined), 'activity: a plain member cannot see another member\'s key name or permissions (read through the log API)', plain.filter((e) => e.target.name !== 'an API key' || e.detail !== undefined));
+  const own = await as(ctx.editor, false);
+  check(own.includes('Roll me') && own.includes('shows:read'), 'activity: the key\'s maker sees their own key lines');
+  const owner = await as(ctx.a.owner, true);
+  check(owner.includes('Roll me') && owner.includes('personal key: shows:read, posts:read'), 'activity: an owner sees every key line in full');
 }
 
 async function audit(ctx: Ctx): Promise<void> {

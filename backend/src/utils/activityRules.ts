@@ -138,6 +138,23 @@ export function visibleTargetName(action: ActivityAction, name: string, managesP
   return name;
 }
 
+export interface Viewer { userId: string; managesPeople: boolean }
+
+/**
+ * What a viewer may see of an entry's name and detail. Owners and admins see
+ * everything. Everyone else: invites say "someone"; another person's API key
+ * entry says "an API key" with no detail (its name and permissions are that
+ * person's business); webhook entries say "an endpoint" with no detail
+ * (only owners and admins manage webhooks). Key material and full endpoint
+ * addresses are never written into a line in the first place.
+ */
+export function visibleEntry(e: { action: ActivityAction; name: string; detail?: string; actorId: string | null }, viewer: Viewer): { name: string; detail?: string } {
+  if (viewer.managesPeople) return { name: e.name, ...(e.detail ? { detail: e.detail } : {}) };
+  if (e.action.startsWith('api_key.') && e.actorId !== viewer.userId) return { name: 'an API key' };
+  if (e.action.startsWith('webhook.')) return { name: 'an endpoint' };
+  return { name: visibleTargetName(e.action, e.name, false), ...(e.detail ? { detail: e.detail } : {}) };
+}
+
 /**
  * The name a webhook endpoint goes by in the log: its host only. The path
  * and query of a receiver's address often carry its own secret (Zapier,
