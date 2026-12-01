@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { Export, Project, type IExportFile } from '../../models/Project';
 import { getIOSafe } from '../socketService';
 import { logger } from '../../utils/logger';
+import { track } from '../analytics/track';
 import { noteActivation } from '../onboarding/activation';
 import { deleteExportFiles } from './storage';
 import { notifyExportEnded } from '../notifyEvents';
@@ -151,7 +152,10 @@ export async function endExport(exportId: string, status: 'ready' | 'error' | 'c
     { new: true },
   ).select('-doc').lean<ExportRow>();
   if (row) emitExport(row);
-  if (row && status === 'ready') noteActivation(row.userId, 'firstExportAt');
+  if (row && status === 'ready') {
+    noteActivation(row.userId, 'firstExportAt');
+    track(row.userId, 'export_finished', {}, { dedupeKey: String(row._id) });
+  }
   // The inbox hears once the row says so; a cancel is the person's own doing and says nothing.
   if (row && status !== 'cancelled') void notifyExportEnded(row, status, row.error);
   return row;

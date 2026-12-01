@@ -350,6 +350,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/health/__checks__/health-aggregate.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-staff.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/monitoring/__checks__/sentry-scrub.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/analytics/__checks__/analytics-catalogue.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/backup-collections.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/monitoring/__checks__/scrub.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],

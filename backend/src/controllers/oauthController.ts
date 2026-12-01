@@ -11,6 +11,7 @@ import { canonicalEmail, stateMatches, type SocialProvider } from '../utils/auth
 import { googleTokenVerdict, socialDecision } from '../utils/identityRules';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { track } from '../services/analytics/track';
 
 interface GithubEmail {
   email: string;
@@ -37,13 +38,15 @@ class OAuthRefusal extends Error {
 }
 
 /** A new account for a Google/GitHub identity: verified (the provider vouched), first-run questions on. */
-function createSocialAccount(p: SocialProfile, email: string): Promise<IUser> {
-  return User.create({
+async function createSocialAccount(p: SocialProfile, email: string): Promise<IUser> {
+  const user = await User.create({
     name: p.name || (p.provider === 'google' ? 'Google User' : 'GitHub User'), email, picture: p.picture,
     provider: p.provider, emailVerified: true,
     identities: [{ provider: p.provider, providerId: p.providerId, email, linkedAt: new Date() }],
     onboarding: { startedAt: new Date() },
   });
+  track(user._id, 'signed_up', { method: p.provider });
+  return user;
 }
 
 /**

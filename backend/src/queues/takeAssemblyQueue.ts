@@ -17,6 +17,7 @@ import { notifyTakeReady } from '../services/notifyEvents';
 import { applyUploadNotice } from '../services/uploadNotice';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { trackForShow } from '../services/analytics/track';
 
 import type { TakeAssemblyJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
@@ -167,8 +168,10 @@ async function assembleStream(
  */
 async function announce(data: TakeAssemblyJob, recordingId: string, upload: 'complete' | 'gaps' | 'failed', gaps = 0): Promise<void> {
   await applyUploadNotice(data.recordingClientId, data.userId, upload, gaps);
-  const take = await Recording.findById(recordingId).select('status').lean<{ status?: string }>().catch(() => null);
-  if (take?.status === 'ready') await notifyTakeReady(recordingId);
+  const take = await Recording.findById(recordingId).select('status duration').lean<{ status?: string; duration?: number }>().catch(() => null);
+  if (take?.status !== 'ready') return;
+  await notifyTakeReady(recordingId);
+  trackForShow(data.projectId, 'recording_finished', { minutes: Math.round((take.duration ?? 0) / 6) / 10 }, { dedupeKey: recordingId });
 }
 
 takeAssemblyQueue.process(watch(async (job) => {

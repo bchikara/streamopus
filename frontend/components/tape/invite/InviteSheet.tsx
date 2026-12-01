@@ -14,6 +14,7 @@ import { HowToConnect } from '../help/HowToConnect';
 import { clock, dayLabel, slotOf } from '../schedule/time';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
+import { track } from '@/lib/analytics/track';
 
 /**
  * Invite people to a session, from wherever you are (home, Bookings, the
@@ -42,10 +43,10 @@ function useLinks(sessionId: string) {
   });
 }
 
-function CopyButton({ text, label }: { text: string | null; label: string }) {
+function CopyButton({ text, label, onCopied }: { text: string | null; label: string; onCopied?: () => void }) {
   const [done, setDone] = useState(false);
   return (
-    <button type="button" disabled={!text} onClick={() => { if (text) void navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 2000); }); }} className={BTN_SECONDARY}>
+    <button type="button" disabled={!text} onClick={() => { if (text) void navigator.clipboard.writeText(text).then(() => { onCopied?.(); setDone(true); window.setTimeout(() => setDone(false), 2000); }); }} className={BTN_SECONDARY}>
       {done ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />} <span aria-live="polite">{done ? 'Copied' : label}</span>
     </button>
   );
@@ -177,8 +178,8 @@ export function InviteBody({ session, onChanged }: { session: Session; onChanged
           <p className="text-[15px] font-semibold">Or send it yourself</p>
           <p className="text-[13px] text-[#4A4E55]">For a text, WhatsApp or a DM: a ready message with the {role} link, or just the link. <HowToConnect guide="join-phone" label="Joining from a phone" /></p>
           <div className="flex flex-wrap gap-2">
-            <CopyButton text={message} label="Copy invite message" />
-            <CopyButton text={link} label={`Copy ${role} link`} />
+            <CopyButton text={message} label="Copy invite message" onCopied={() => track('invite_link_copied', { role })} />
+            <CopyButton text={link} label={`Copy ${role} link`} onCopied={() => track('invite_link_copied', { role })} />
           </div>
           {!links && linksQ.error && <LoadFailed error={linksQ.error} what="the invite links" onRetry={linksQ.retry} compact />}
         </section>
