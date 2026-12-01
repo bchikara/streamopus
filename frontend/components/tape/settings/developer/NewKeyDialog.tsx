@@ -6,6 +6,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, INPUT, SEGMENT, SEGMENTED } from '../../ui'
 import { createKey, type KeyList } from '@/lib/developer/api';
 import { EXPIRY_LABEL, SCOPE_GROUPS, scopeAllowed } from '@/lib/developer/view';
 import { SecretOnce } from './SecretOnce';
+import { ConfirmIdentity, useSudo } from './ConfirmIdentity';
 
 /**
  * New API key: name, who it is for, permissions, expiry; then the key once.
@@ -13,6 +14,8 @@ import { SecretOnce } from './SecretOnce';
  * ticked that the person may not give) and Vercel's token form (expiry picked
  * up front, 90 days by default). The key appears in the same dialog after
  * creating and is never shown again; the list only ever has prefix + last four.
+ * Making a key needs sudo mode (ConfirmIdentity: GitHub's pattern, asked in
+ * place only when the server wants it).
  */
 
 type Expiry = number | 'never';
@@ -50,11 +53,13 @@ function Form({ me, onMade }: { me: KeyList; onMade: (secret: string) => void })
   const [expiry, setExpiry] = useState<Expiry>(me.defaultExpiryDays);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const sudo = useSudo();
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const submit = async () => {
     setBusy(true); setProblem('');
-    const r = await createKey({ name: name.trim(), kind, scopes: picked, expiresInDays: expiry });
+    const r = await sudo.run((password) => createKey({ name: name.trim(), kind, scopes: picked, expiresInDays: expiry }, password));
     setBusy(false);
+    if (!r) return;
     if (r.ok) onMade(r.value.secret); else setProblem(r.message);
   };
   return (
@@ -81,9 +86,10 @@ function Form({ me, onMade }: { me: KeyList; onMade: (secret: string) => void })
           {[...me.expiryDays, 'never' as const].map((d) => <option key={String(d)} value={String(d)}>{EXPIRY_LABEL(d)}</option>)}
         </select>
       </label>
+      <ConfirmIdentity sudo={sudo} />
       {problem && <p role="alert" className="text-[14px] text-[#FF3B1F]">{problem}</p>}
       <div className="flex justify-end">
-        <button type="submit" className={BTN_PRIMARY} disabled={busy || !name.trim() || !picked.length}>{busy ? 'Making…' : 'Make key'}</button>
+        <button type="submit" className={BTN_PRIMARY} disabled={busy || !name.trim() || !picked.length || sudo.need === 'recent-sign-in' || (sudo.need !== null && !sudo.password)}>{busy ? 'Making…' : sudo.need ? 'Confirm and make key' : 'Make key'}</button>
       </div>
     </form>
   );

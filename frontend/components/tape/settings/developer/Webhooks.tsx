@@ -10,13 +10,14 @@ import { deleteEndpoint, getDeliveries, getWebhooks, patchEndpoint, rollEndpoint
 import { deliveryLine, endpointLine, EVENT_LABEL, type DeliveryView, type EndpointView } from '@/lib/developer/view';
 import { EndpointDialog } from './EndpointDialog';
 import { SecretOnce } from './SecretOnce';
+import { ConfirmIdentity, useSudo } from './ConfirmIdentity';
 
 /**
  * Webhook endpoints. Stripe's webhooks page: one row per endpoint with its
  * health in one calm line (red only when it is actually failing), opened in
  * place to show its events, the delivery log with each attempt's answer,
  * Send test event (the result lands in the log, no dialog), roll the secret
- * (shown once), turn off or on, and Remove asked once inline. Only owners and
+ * (shown once, after sudo mode: ConfirmIdentity), turn off or on, and Remove asked once inline. Only owners and
  * admins manage webhooks; everyone else gets one line saying so.
  */
 
@@ -51,15 +52,24 @@ function Log({ endpointId, version }: { endpointId: string; version: number }) {
 function Actions({ e, onChanged, onSecret, onTested }: { e: EndpointView; onChanged: () => void; onSecret: (s: string) => void; onTested: () => void }) {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState('');
+  const [rolling, setRolling] = useState(false);
+  const sudo = useSudo();
   const run = async (p: Promise<{ ok: boolean; message?: string }>, after: () => void) => {
     const r = await p;
     if (r.ok) { setProblem(''); after(); } else setProblem(r.message ?? 'That did not work. Try again.');
+  };
+  const roll = async () => {
+    setRolling(true);
+    const r = await sudo.run((password) => rollEndpointSecret(e.id, password));
+    setRolling(false);
+    if (!r) return;
+    if (r.ok) { setProblem(''); onSecret(r.value.secret); onChanged(); } else setProblem(r.message);
   };
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={BTN_SECONDARY} onClick={() => { void run(sendTestEvent(e.id), onTested); }}>Send test event</button>
-        <button type="button" className={BTN_SECONDARY} onClick={() => { void rollEndpointSecret(e.id).then((r) => { if (r.ok) { onSecret(r.value.secret); onChanged(); } else setProblem(r.message); }); }}>New signing secret</button>
+        <button type="button" className={BTN_SECONDARY} disabled={rolling} onClick={() => { void roll(); }}>New signing secret</button>
         {asking ? (
           <span className="flex items-center gap-2">
             <span className="text-[14px]">Remove?</span>
@@ -68,6 +78,7 @@ function Actions({ e, onChanged, onSecret, onTested }: { e: EndpointView; onChan
           </span>
         ) : <button type="button" className={BTN_SECONDARY} onClick={() => setAsking(true)}>Remove</button>}
       </div>
+      <ConfirmIdentity sudo={sudo} busy={rolling} onConfirm={() => { void roll(); }} />
       {problem && <p role="alert" className="text-[13px] text-[#FF3B1F]">{problem}</p>}
     </div>
   );

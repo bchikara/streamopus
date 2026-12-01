@@ -463,6 +463,17 @@ export const accountSecurityLimiter = rateLimit({
   message: { success: false, error: 'Too many attempts. Try again later.' },
 });
 
+/** Password tries in Settings > Developer sudo mode (middleware/requireSudo.ts): only requests that carry a password count. */
+export const sudoPasswordLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skip: (req) => typeof (req.body as { password?: unknown } | undefined)?.password !== 'string',
+  keyGenerator: (req) => `sudo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many password tries. Try again in an hour.' },
+});
+
 /** Unsubscribe pages and one-click posts per connection (each link is a signed token; this only stops floods). */
 export const emailLinkLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,

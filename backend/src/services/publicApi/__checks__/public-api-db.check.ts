@@ -280,6 +280,50 @@ async function rollingKeys(ctx: Ctx): Promise<void> {
   check(owner.includes('Roll me') && owner.includes('personal key: shows:read, posts:read'), 'activity: an owner sees every key line in full');
 }
 
+/** Sudo mode on Settings > Developer, enforced by the server over HTTP: password, fresh sign-in, the 10-minute pass, OAuth-only accounts. */
+async function sudoMode(ctx: Ctx): Promise<void> {
+  const User = (await import('../../../models/User')).default;
+  const { generateAccessToken } = await import('../../../utils/jwt');
+  const owner = await User.findById(ctx.a.owner).select('+password');
+  if (!owner) { check(false, 'sudo: fixture owner missing'); return; }
+  owner.password = 'Correct-horse-battery-9';
+  await owner.save();
+  const viewer = await User.findById(ctx.viewer);
+  const token = (u: typeof owner, minutesAgo: number) => generateAccessToken(u, new Date(Date.now() - minutesAgo * 60_000));
+  const dev = (tok: string, method: string, path: string, body: unknown, extra = '') =>
+    request(port, method, `/api/developer${path}`, { headers: { Cookie: `accessToken=${tok}${extra}` }, body });
+  const keyBody = { name: 'Sudo key', scopes: ['shows:read'], expiresInDays: 30 };
+  const stale = token(owner, 120);
+  const ask = await dev(stale, 'POST', '/keys', keyBody);
+  check(ask.status === 403 && ask.body.reauth === 'password-needed' && ask.body.code === 'reauth', 'sudo: making a key with an old sign-in asks for the password', ask.body);
+  const wrong = await dev(stale, 'POST', '/keys', { ...keyBody, password: 'nope' });
+  check(wrong.status === 403 && wrong.body.reauth === 'password', 'sudo: a wrong password is refused', wrong.body);
+  const right = await dev(stale, 'POST', '/keys', { ...keyBody, password: 'Correct-horse-battery-9' });
+  const setCookie = String(right.headers['set-cookie'] ?? '');
+  const pass = /cue_sudo=([^;]+)/.exec(setCookie)?.[1] ?? '';
+  check(right.status === 201 && typeof right.body.secret === 'string' && Boolean(pass) && /Path=\/api\/developer/.test(setCookie) && /HttpOnly/i.test(setCookie), 'sudo: the right password makes the key and sets a 10-minute pass on /api/developer only', { s: right.status, setCookie });
+  const again = await dev(stale, 'POST', '/keys', keyBody, `; cue_sudo=${pass}`);
+  check(again.status === 201, 'sudo: within the pass, no second ask', again.body);
+  const rolled = await dev(stale, 'POST', `/keys/${String((right.body.key as { id: string }).id)}/roll`, {});
+  check(rolled.status === 403 && rolled.body.reauth === 'password-needed', 'sudo: rolling a key needs it too');
+  const hook = await dev(stale, 'POST', '/webhooks', { url: 'http://127.0.0.1:1/sudo', events: ['post.failed'] });
+  check(hook.status === 403 && hook.body.reauth === 'password-needed', 'sudo: adding a webhook endpoint (its secret) needs it too');
+  const fresh = await dev(token(owner, 2), 'POST', '/webhooks', { url: 'http://127.0.0.1:1/sudo', events: ['post.failed'] });
+  check(fresh.status === 201 && /^whsec_/.test(String(fresh.body.secret)), 'sudo: a sign-in within 10 minutes passes without a password', fresh.body);
+  const rollSecret = await dev(stale, 'POST', `/webhooks/${String((fresh.body.endpoint as { id: string }).id)}/roll-secret`, {});
+  check(rollSecret.status === 403, 'sudo: a new signing secret needs it too');
+  if (viewer) {
+    const vPass = `; cue_sudo=${pass}`;
+    const stolen = await dev(token(viewer, 120), 'POST', '/keys', keyBody, vPass);
+    check(stolen.status === 403 && stolen.body.reauth === 'recent-sign-in', 'sudo: another account\'s pass does not work; an account without a password is asked to sign in again', stolen.body);
+    const typed = await dev(token(viewer, 120), 'POST', '/keys', { ...keyBody, password: 'anything' });
+    check(typed.status === 403 && typed.body.reauth === 'recent-sign-in', 'sudo: an account without a password cannot pass by typing one');
+    check((await dev(token(viewer, 3), 'POST', '/keys', keyBody)).status === 201, 'sudo: an account without a password passes after a fresh sign-in');
+  }
+  const { ApiKey } = await import('../../../models/ApiKey');
+  check(!JSON.stringify(await ApiKey.find({ name: 'Sudo key' }).lean()).includes('Correct-horse'), 'sudo: the password never reaches what is stored');
+}
+
 async function audit(ctx: Ctx): Promise<void> {
   const { ApiKey } = await import('../../../models/ApiKey');
   const { listKeys } = await import('../../developer/apiKeys');
@@ -323,7 +367,9 @@ async function main(): Promise<void> {
   const social = await import('../../../queues/socialPublishQueue');
   const app = express();
   app.use(express.json());
+  app.use((await import('cookie-parser')).default());
   app.use('/api/v1', v1);
+  app.use('/api/developer', (await import('../../../routes/developerRoutes')).default);
   port = await freePort();
   const server: Server = await new Promise((r) => { const s = app.listen(port, '127.0.0.1', () => r(s)); });
   try {
@@ -336,6 +382,7 @@ async function main(): Promise<void> {
     await posting(ctx);
     await secretReplay(ctx);
     await rollingKeys(ctx);
+    await sudoMode(ctx);
     await audit(ctx);
     await privacy(ctx);
   } catch (e) {

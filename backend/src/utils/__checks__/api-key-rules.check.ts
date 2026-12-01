@@ -15,6 +15,7 @@ import {
   countryOf, effectiveRole, hashKey, keyFromHeader, keyRoleCeiling, keyState, looksLikeKey, makeKey, readCreate, scopeVerdict, shouldTouch, KEY_PREFIX,
 } from '../apiKeyRules';
 import { afterCursor, decodeCursor, encodeCursor, pageOf, readLimit } from '../apiPagination';
+import { sudoPass, sudoPassValid, sudoVerdict, SUDO_WINDOW_MS } from '../sudoRules';
 import { holdsSecret, REDACTED, SECRET_SHOWN_ONCE_NOTE, storableAnswer } from '../idempotencyRedact';
 import { MAX_ATTEMPTS, readEndpointUrl, readEvents, retryWaitMs, shouldDisable, signatureHeader, verifySignature, delivered, clipResponse } from '../webhookRules';
 
@@ -125,7 +126,25 @@ function replays(): void {
   check(!('secret_shown' in (JSON.parse(storableAnswer({ id: 'y' }, ['secret'])) as object)), 'replay: no marker added when the field is absent (an error answer)');
 }
 
+function sudo(): void {
+  const base = { hasPassword: true, passwordGiven: false, passwordOk: false, passValid: false, now: NOW };
+  check(sudoVerdict(base).ok === false && (sudoVerdict(base) as { reason: string }).reason === 'password-needed', 'sudo: an old sign-in with a password account asks for it');
+  check(JSON.stringify(sudoVerdict({ ...base, passwordGiven: true, passwordOk: true })) === '{"ok":true,"grant":true}', 'sudo: the right password passes and grants a pass');
+  check((sudoVerdict({ ...base, passwordGiven: true }) as { reason: string }).reason === 'password', 'sudo: a wrong password is refused, even with a fresh sign-in', sudoVerdict({ ...base, passwordGiven: true, authAtMs: NOW }));
+  check(sudoVerdict({ ...base, authAtMs: NOW - 9 * 60_000 }).ok && !sudoVerdict({ ...base, authAtMs: NOW - 11 * 60_000 }).ok, 'sudo: a sign-in within 10 minutes passes, after that it does not');
+  check(!sudoVerdict({ ...base, authAtMs: NOW + 5 * 60_000 }).ok, 'sudo: a sign-in time in the future is not trusted');
+  const oauth = { ...base, hasPassword: false };
+  check((sudoVerdict(oauth) as { reason: string }).reason === 'recent-sign-in' && (sudoVerdict({ ...oauth, passwordGiven: true }) as { reason: string }).reason === 'recent-sign-in', 'sudo: Google/GitHub-only accounts are asked to sign in again, typing a password does nothing');
+  check(sudoVerdict({ ...oauth, authAtMs: NOW - 60_000 }).ok, 'sudo: and pass after a fresh sign-in');
+  const p = sudoPass('u1', NOW, 'k');
+  check(sudoPassValid(p, 'u1', NOW + 60_000, 'k') && sudoVerdict({ ...base, passValid: true }).ok, 'sudo: a pass works for its account in its window');
+  check(!sudoPassValid(p, 'u2', NOW, 'k') && !sudoPassValid(p, 'u1', NOW + SUDO_WINDOW_MS + 1, 'k') && !sudoPassValid(p, 'u1', NOW, 'other'), 'sudo: not for another account, after the window, or under another secret');
+  const [uid, , sig] = p.split('.');
+  check(!sudoPassValid(`${uid}.${NOW + 3600_000}.${sig}`, 'u1', NOW, 'k') && !sudoPassValid(`${uid}.${NOW + SUDO_WINDOW_MS}.x`, 'u1', NOW, 'k') && !sudoPassValid(undefined, 'u1', NOW, 'k'), 'sudo: a stretched or forged pass is refused');
+}
+
 keys();
+sudo();
 replays();
 creating();
 using();

@@ -6,11 +6,13 @@ import { BTN_PRIMARY, BTN_SECONDARY, INPUT } from '../../ui';
 import { addEndpoint } from '@/lib/developer/api';
 import { EVENT_LABEL } from '@/lib/developer/view';
 import { SecretOnce } from './SecretOnce';
+import { ConfirmIdentity, useSudo } from './ConfirmIdentity';
 
 /**
  * Add a webhook endpoint (Stripe's "Add endpoint": the address, which events,
  * then the signing secret once). The address must be https on a public
- * host; Cue checks it now and again before every delivery.
+ * host; Cue checks it now and again before every delivery. The signing
+ * secret is made here, so adding needs sudo mode (ConfirmIdentity).
  */
 
 function Form({ events, onMade }: { events: string[]; onMade: (secret: string) => void }) {
@@ -19,11 +21,13 @@ function Form({ events, onMade }: { events: string[]; onMade: (secret: string) =
   const [picked, setPicked] = useState<string[]>(events);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const sudo = useSudo();
   const toggle = (e: string) => setPicked((p) => (p.includes(e) ? p.filter((x) => x !== e) : [...p, e]));
   const submit = async () => {
     setBusy(true); setProblem('');
-    const r = await addEndpoint({ url: url.trim(), events: picked, description });
+    const r = await sudo.run((password) => addEndpoint({ url: url.trim(), events: picked, description }, password));
     setBusy(false);
+    if (!r) return;
     if (r.ok) onMade(r.value.secret); else setProblem(r.message);
   };
   return (
@@ -46,9 +50,10 @@ function Form({ events, onMade }: { events: string[]; onMade: (secret: string) =
           </label>
         ))}
       </fieldset>
+      <ConfirmIdentity sudo={sudo} />
       {problem && <p role="alert" className="text-[14px] text-[#FF3B1F]">{problem}</p>}
       <div className="flex justify-end">
-        <button type="submit" className={BTN_PRIMARY} disabled={busy || !url.trim() || !picked.length}>{busy ? 'Checking…' : 'Add endpoint'}</button>
+        <button type="submit" className={BTN_PRIMARY} disabled={busy || !url.trim() || !picked.length || sudo.need === 'recent-sign-in' || (sudo.need !== null && !sudo.password)}>{busy ? 'Checking…' : sudo.need ? 'Confirm and add' : 'Add endpoint'}</button>
       </div>
     </form>
   );
