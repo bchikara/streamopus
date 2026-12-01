@@ -20,9 +20,8 @@ import ChatSidebar from '@/components/studio/ChatSidebar';
 import { ParticipantAudioControls } from '@/components/studio/ParticipantAudioControl';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
-import { DeviceNotice } from '@/components/studio/DeviceNotice';
 import { StudioPhoneCare } from '@/components/studio/ResumeCamera';
-import { SoundPausedNotice } from '@/components/studio/SoundPausedNotice';
+import { StageNotices } from '@/components/studio/StageNotices';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
@@ -169,6 +168,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const consent = showConsentPrompt(state, r.myId) ? <ConsentPrompt sessionId={sessionId} asked={askedToJoin(state, r.myId)} /> : null;
   return (
     <section aria-label="Stage" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
+      <StageNotices />
       <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} notice={consent} />
       {backstage.place === 'stage' && consent}
       <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
@@ -232,9 +232,7 @@ function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; r
   return (
     <>
       <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
-      <DeviceNotice />
       <StudioPhoneCare stream={s.localStream} cameraOn={s.isCameraOn} />
-      <SoundPausedNotice />
       <TalkbackChip me={r.myId} participants={s.participants} />
       <CueCardLayer cue={cue} />
       <GuestPrompter socket={s.socket} sessionId={sessionId} />

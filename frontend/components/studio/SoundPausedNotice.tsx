@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { VolumeX, X } from 'lucide-react';
-import { useStudioState } from '@/contexts/studioStores';
 import { useAudioClock } from '@/hooks/useAudioClock';
 import { recordingOrchestrator, type PerStreamProgress } from '@/lib/recording/RecordingOrchestrator';
 import { LOSSLESS_LOST_MESSAGE, SOUND_PAUSED_MESSAGE, soundNotice } from '@/lib/media/audioClock';
@@ -11,9 +10,11 @@ import { BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 /**
  * The computer's sound is paused (lid closed with the built-in speakers as
  * the output, lib/media/audioClock), so mic meters and the lossless WAV
- * recorder get nothing. Same placement and shape as DeviceNotice (Google
- * Meet's device notice): one line, the fix, a "Check again". Calm while
- * nothing is lost; red only while a lossless take is missing its WAV.
+ * recorder get nothing. Same shape as DeviceNotice (Google Meet's device
+ * notice): one line, the fix, a "Check again". Calm while nothing is lost;
+ * red only while a lossless take is missing its WAV. It sits in StageNotices
+ * at the top of the stage, so it never covers an open side panel (Meet keeps
+ * its notices over the call, never over the chat or people panel).
  */
 
 const losslessRunning = (entries: PerStreamProgress[]): boolean =>
@@ -37,7 +38,6 @@ function useLosslessTake(onStart: () => void): boolean {
 }
 
 export function SoundPausedNotice() {
-  const { deviceNotice } = useStudioState();
   const clock = useAudioClock(true);
   const lossless = useLosslessTake(clock.recheck);
   const notice = soundNotice(clock.state, lossless);
@@ -48,7 +48,7 @@ export function SoundPausedNotice() {
   return (
     <div
       role={loud ? 'alert' : 'status'}
-      className={`fixed left-1/2 z-50 flex w-[min(620px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-[16px] border-2 border-black bg-white px-4 py-3 text-[14px] text-black shadow-[0_4px_0_0_#000] max-sm:flex-wrap ${deviceNotice ? 'top-[12rem]' : 'top-[7.5rem]'}`}
+      className="flex w-full max-w-[620px] items-center gap-3 rounded-[16px] border-2 border-black bg-white px-4 py-3 text-[14px] text-black shadow-[0_4px_0_0_#000] max-sm:flex-wrap"
     >
       <VolumeX className={`h-4 w-4 shrink-0 ${loud ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`} aria-hidden="true" />
       <p className="min-w-0 flex-1">{loud ? LOSSLESS_LOST_MESSAGE : SOUND_PAUSED_MESSAGE}</p>

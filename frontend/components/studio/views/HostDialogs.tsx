@@ -5,9 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Socket } from 'socket.io-client';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
-import { DeviceNotice } from '@/components/studio/DeviceNotice';
 import { StudioPhoneCare } from '@/components/studio/ResumeCamera';
-import { SoundPausedNotice } from '@/components/studio/SoundPausedNotice';
 import { ErrorRecoveryModal } from '@/components/studio/modals/ErrorRecoveryModal';
 import { StudioShortcuts } from '@/components/studio/StudioShortcuts';
 import { SHOW_KEY_ROWS } from '@/components/studio/show/useShowKeys';
@@ -100,9 +98,7 @@ export const HostDialogs = memo(function HostDialogs(p: HostDialogsProps) {
       <StudioSettings isOpen={p.settings} onClose={closeSettings} offStage={isProducer} />
       <GoLive {...p} />
 
-      <DeviceNotice />
       <StudioPhoneCare stream={p.localStream} cameraOn={p.isCameraOn} />
-      <SoundPausedNotice />
       <StudioShortcuts
         isMicOn={isProducer ? tb.talking : p.isMicOn} toggleMic={isProducer ? (tb.talking ? tb.stop : tb.start) : p.toggleMic}
         toggleCamera={p.toggleCamera} pushToTalkOnly={isProducer}
