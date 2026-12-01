@@ -7,6 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useToast } from '@/contexts/ToastContext';
 import { authApi } from '@/lib/api';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
+import { rememberToken } from '@/lib/auth/rememberToken';
 import { Check, X } from 'lucide-react';
 import { AuthShell, authLink, authPrimaryBtn } from '@/components/tape/AuthShell';
 
@@ -33,6 +34,10 @@ export default function VerifyTokenPage() {
             setMessage('Your email is already verified!');
             showToast('info', 'Your email is already verified. You can sign in now.');
           } else {
+            // Verifying signs the person in (httpOnly cookie). Keep the token the way a password
+            // sign-in does, or the studio and the token renewal treat them as signed out.
+            const signedIn = (response.data as { accessToken?: unknown } | undefined)?.accessToken;
+            if (typeof signedIn === 'string' && signedIn) rememberToken(signedIn);
             setStatus('success');
             setMessage('Email verified successfully!');
             showToast('success', 'Email verified successfully! Redirecting to sign in...');
