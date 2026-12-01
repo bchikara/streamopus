@@ -3,15 +3,17 @@
 import { useState } from 'react';
 import { FOCUS, LIST_CARD } from '../ui';
 import { PlatformMark } from './PlatformMark';
-import { METRIC_LABEL, TILE_ORDER, metricValue, stateLine, type MetricKey } from '@/lib/social/insightsFormat';
+import { METRIC_LABEL, TILE_ORDER, allowLine, headlineKey, metricValue, notGivenLine, stateLine, type MetricKey } from '@/lib/social/insightsFormat';
 import type { PlatformInfo, PlatformTotals, TopPost } from '@/lib/social/insightsApi';
-import { startConnect, type SocialPlatform } from '@/lib/social/socialApi';
+import { PLATFORM_NAME, startConnect, type SocialPlatform } from '@/lib/social/socialApi';
 import { SERIES_COLOR } from './ResultsCharts';
 
 /**
  * Pieces of Library > Results. Buffer and Metricool keep each network in its
  * own block because their numbers mean different things; a metric the
- * network does not give is said in words, never shown as 0. Top posts are
+ * network does not give is said in words, never shown as 0 (one line per
+ * network listing them, so six networks do not fill the page with "does not
+ * give" tiles; Metricool's per-network metric sets). Top posts are
  * a plain list with a thin bar behind the number (Plausible's top pages).
  */
 
@@ -29,7 +31,7 @@ export function PlatformBlock({ info, totals }: { info: PlatformInfo; totals?: P
         <span className="text-[14px] text-[#4A4E55]">{totals?.posts ?? 0} post{totals?.posts === 1 ? '' : 's'} with results in this range</span>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {TILE_ORDER.map((k) => {
+        {TILE_ORDER.filter((k) => info.metrics[k] !== 'not-given').map((k) => {
           const state = info.metrics[k];
           const v = value(k);
           const shown = state === 'available' && v !== null;
@@ -43,7 +45,8 @@ export function PlatformBlock({ info, totals }: { info: PlatformInfo; totals?: P
           );
         })}
       </dl>
-      {info.viewDefinition && <p className="mt-3 text-[13px] text-[#4A4E55]">{info.viewDefinition}{info.platform === 'youtube' ? ' Watch time, shares and subscribers arrive from YouTube about two days late. Avg. view is weighted by each post’s views.' : ''}</p>}
+      {info.viewDefinition && <p className="mt-3 text-[13px] text-[#4A4E55]">{info.viewDefinition}{info.platform === 'youtube' ? ' Watch time, shares and subscribers arrive from YouTube about two days late. Avg. view is weighted by each post’s views.' : ''} {notGivenLine(info.name, info.metrics)}</p>}
+      {info.note && <p className="mt-1 text-[13px] text-[#4A4E55]" data-testid="results-platform-note">{info.note}</p>}
       {(totals?.partial ?? 0) > 0 && <p className="mt-1 text-[13px] text-[#4A4E55]">{totals?.partial} post{totals?.partial === 1 ? ' was' : 's were'} first read inside this range, so {totals?.partial === 1 ? 'it counts' : 'they count'} from that first reading.</p>}
       {info.reconnect.length > 0 && <AllowResults info={info} />}
     </section>
@@ -63,7 +66,7 @@ function AllowResults({ info }: { info: PlatformInfo }) {
   };
   return (
     <p className="mt-1 text-[13px] text-[#2B2E33]">
-      {info.reconnect.join(', ')}: {info.platform === 'tiktok' ? 'Cue needs one more permission to read results.' : 'watch time, shares and subscribers need one more permission.'}{' '}
+      {info.reconnect.join(', ')}: {allowLine(info.metrics)}{' '}
       <button type="button" onClick={() => { void allow(); }} className={`font-medium underline ${FOCUS}`} data-testid="allow-results">Allow results</button>
       {problem && <span className="ml-2 text-[#C42A14]">{problem}</span>}
     </p>
@@ -82,15 +85,16 @@ export function NotYet({ platforms }: { platforms: PlatformInfo[] }) {
 export function TopPosts({ posts, onOpen }: { posts: TopPost[]; onOpen: (id: string) => void }) {
   if (!posts.length) return null;
   const maxBy = new Map<string, number>();
-  for (const p of posts) maxBy.set(p.platform, Math.max(maxBy.get(p.platform) ?? 0, p.gain.views ?? 0));
+  for (const p of posts) maxBy.set(p.platform, Math.max(maxBy.get(p.platform) ?? 0, p.gain[headlineKey(p.gain)] ?? 0));
   return (
     <section aria-labelledby="top-posts">
       <h2 id="top-posts" className="font-tape-display text-[24px] font-medium">Top posts</h2>
-      <p className="mt-1 text-[14px] text-[#4A4E55]">By views gained in this range. Each number is its own platform’s view count.</p>
+      <p className="mt-1 text-[14px] text-[#4A4E55]">By views gained in this range (impressions on LinkedIn, which gives no views). Each number is its own platform’s count.</p>
       <ul className={`mt-4 ${LIST_CARD}`}>
         {posts.map((p) => {
           const max = maxBy.get(p.platform) || 1;
-          const pct = Math.round(((p.gain.views ?? 0) / max) * 100);
+          const key = headlineKey(p.gain);
+          const pct = Math.round(((p.gain[key] ?? 0) / max) * 100);
           return (
             <li key={p.id}>
               <button type="button" onClick={() => onOpen(p.id)} className={`relative flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[#F6F7F8] ${FOCUS}`} data-testid="top-post">
@@ -101,8 +105,8 @@ export function TopPosts({ posts, onOpen }: { posts: TopPost[]; onOpen: (id: str
                   <span aria-hidden className="mt-1.5 block h-1 rounded-full bg-[#E3E5E8]"><span className="block h-1 rounded-full" style={{ width: `${pct}%`, background: SERIES_COLOR[p.platform] }} /></span>
                 </span>
                 <span className="shrink-0 text-right">
-                  <span className="block font-semibold">{metricValue('views', p.gain.views)}</span>
-                  <span className="block text-[12px] text-[#6B6F76]">{p.platform === 'youtube' ? 'YouTube' : 'TikTok'} views</span>
+                  <span className="block font-semibold">{metricValue(key, p.gain[key])}</span>
+                  <span className="block text-[12px] text-[#6B6F76]">{PLATFORM_NAME[p.platform]} {key}</span>
                 </span>
               </button>
             </li>

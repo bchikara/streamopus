@@ -62,8 +62,13 @@ export async function uploadX(post: Post, acc: Account, src: PublishSource, deps
   await uploaded(post._id);
 }
 
+/** The post id saved with the link (older posts: read back from the link), so a retry still hands runPost the id for results. */
+const savedId = (post: Post, from: RegExp): string | undefined => post.platformPostId || from.exec(post.url ?? '')?.[1] || undefined;
+const LI_URN_IN_URL = /\/feed\/update\/(urn:li:(?:share|ugcPost):\d+)/;
+const X_ID_IN_URL = /\/status\/(\d+)/;
+
 export async function pollLinkedin(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
-  if (post.url) return { state: 'published', url: post.url };
+  if (post.url) return { state: 'published', url: post.url, postId: savedId(post, LI_URN_IN_URL) };
   const version = socialConfig().linkedin.apiVersion;
   const video = post.remoteId ?? '';
   const v = await withToken(acc, deps.tokens, (t) => videoStatus(deps.http, t, version, video));
@@ -71,7 +76,7 @@ export async function pollLinkedin(post: Post, acc: Account, deps: StepDeps): Pr
   const fields = post.linkedin as LinkedinFields;
   const urn = await withToken(acc, deps.tokens, (t) => createPost(deps.http, t, version, { author: authorOf(fields, acc), commentary: fields.commentary, video, title: fields.title }));
   const url = linkedinPostUrl(urn);
-  await SocialPost.updateOne({ _id: post._id }, { $set: { url } });
+  await SocialPost.updateOne({ _id: post._id }, { $set: { url, platformPostId: urn } });
   return { state: 'published', url, postId: urn };
 }
 
@@ -89,14 +94,14 @@ async function postThread(post: Post, acc: Account, deps: StepDeps, firstId: str
 }
 
 export async function pollX(post: Post, acc: Account, deps: StepDeps): Promise<PollResult> {
-  if (post.url) return { state: 'published', url: post.url };
+  if (post.url) return { state: 'published', url: post.url, postId: savedId(post, X_ID_IN_URL) };
   const mediaId = post.remoteId ?? '';
   const m = await withToken(acc, deps.tokens, (t) => mediaStatus(deps.http, t, mediaId));
   if (m.state !== 'ready') return m.state === 'failed' ? m : { state: 'processing' };
   const fields = post.x as XFields;
   const id = await withToken(acc, deps.tokens, (t) => createTweet(deps.http, t, { text: fields.text, mediaId }));
   const url = xPostUrl(acc.handle, id);
-  await SocialPost.updateOne({ _id: post._id }, { $set: { url } });
+  await SocialPost.updateOne({ _id: post._id }, { $set: { url, platformPostId: id } });
   if (fields.thread?.length) await postThread(post, acc, deps, id, fields.thread);
   return { state: 'published', url, postId: id };
 }

@@ -19,7 +19,7 @@ export interface SocialConfig {
   facebook: PlatformCreds;
   /** Facebook Login for Business configuration id; empty sends scopes. */
   metaConfigId: string;
-  linkedin: PlatformCreds & { orgPosting: boolean; apiVersion: string };
+  linkedin: PlatformCreds & { orgPosting: boolean; apiVersion: string; postAnalytics?: boolean };
   x: PlatformCreds;
   /** Going live on Twitch by signing in (no review: a developer app is enough). */
   twitch: PlatformCreds;
@@ -41,7 +41,7 @@ export function socialConfig(): SocialConfig {
     facebook: meta,
     metaConfigId: env.META_CONFIG_ID,
     // No posting review for either: LinkedIn's "Share on LinkedIn" and X's OAuth 2.0 are self-serve (OWNER-CONFIRM in the app dashboards).
-    linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET, audited: true, orgPosting: env.LINKEDIN_ORG_POSTING, apiVersion: env.LINKEDIN_API_VERSION },
+    linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET, audited: true, orgPosting: env.LINKEDIN_ORG_POSTING, apiVersion: env.LINKEDIN_API_VERSION, postAnalytics: env.LINKEDIN_POST_ANALYTICS },
     x: { clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET, audited: true },
     twitch: { clientId: env.TWITCH_CLIENT_ID, clientSecret: env.TWITCH_CLIENT_SECRET, audited: true },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
@@ -53,7 +53,9 @@ export const isSetUp = (cfg: SocialConfig, p: SocialPlatform): boolean => Boolea
 
 export const notSetUpMessage = (p: SocialPlatform, purpose: ConnectPurpose = p === 'twitch' ? 'live' : 'publish'): string => (purpose === 'live'
   ? `Going live on ${PLATFORM_NAME[p]} by signing in is not set up on this server yet. A stream key still works.`
-  : `Publishing to ${PLATFORM_NAME[p]} is not set up on this server yet.`);
+  : purpose === 'analytics' && p === 'linkedin'
+    ? 'Reading LinkedIn results waits for LinkedIn to approve Cue for post analytics on this server.'
+    : `Publishing to ${PLATFORM_NAME[p]} is not set up on this server yet.`);
 
 export function redirectUri(cfg: SocialConfig, p: SocialPlatform, requestBase: string): string {
   const base = cfg.publicApiUrl || requestBase.replace(/\/+$/, '');

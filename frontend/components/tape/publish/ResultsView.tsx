@@ -6,6 +6,7 @@ import { FOCUS, SEGMENT, SEGMENTED, BTN_SECONDARY } from '../ui';
 import { useApiData, type ApiData } from '@/lib/net/useApiData';
 import { loadOverview, type Overview } from '@/lib/social/insightsApi';
 import { rangeStart, readAgo, shortDay, todayUtc, compact } from '@/lib/social/insightsFormat';
+import { PLATFORM_NAME } from '@/lib/social/socialApi';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { Legend, LineChart } from './ResultsCharts';
@@ -61,8 +62,8 @@ function Body({ q, onOpen }: { q: ApiData<Overview>; onOpen: (id: string) => voi
     return (
       <div data-testid="results-empty" className="space-y-3 rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">
         {!setUp
-          ? <p>Publishing to YouTube and TikTok is not set up on this server yet, so there are no results to show.</p>
-          : <p>Nothing published yet. Once a post is live on YouTube or TikTok, Cue reads its views, likes and comments every hour for the first two days, then less often.</p>}
+          ? <p>Publishing is not set up on this server yet, so there are no results to show.</p>
+          : <p>Nothing published yet. Once a post is live, Cue reads its numbers from each platform every hour for the first two days, then less often.</p>}
         {setUp && <Link href="/dashboard/library?tab=posts" className={`inline-block font-medium underline ${FOCUS}`}>Go to Posts</Link>}
         <NotYet platforms={o.platforms} />
       </div>
@@ -86,14 +87,14 @@ function DailyViews({ o }: { o: Overview }) {
   const [table, setTable] = useState(false);
   const withData = o.series.filter((s) => s.days.some((d) => d.views !== null));
   if (!withData.length) return null;
-  const names: Record<string, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
+  const names: Record<string, string> = PLATFORM_NAME;
   const series = withData.map((s) => ({ id: s.platform, label: names[s.platform], points: s.days.map((d) => ({ x: d.day, y: d.views })) }));
   return (
     <section aria-labelledby="daily-views">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="daily-views" className="font-tape-display text-[24px] font-medium">Views per day</h2>
-          <p className="mt-1 text-[14px] text-[#4A4E55]">Each platform counts views its own way, so the lines are not added together. Days between two readings share the gain evenly.</p>
+          <p className="mt-1 text-[14px] text-[#4A4E55]">Each platform counts views its own way, so the lines are not added together (LinkedIn gives no views). Days between two readings share the gain evenly.</p>
         </div>
         <button type="button" onClick={() => setTable((t) => !t)} className={BTN_SECONDARY} aria-pressed={table}>{table ? 'Show chart' : 'Show as table'}</button>
       </div>

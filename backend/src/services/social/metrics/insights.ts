@@ -9,7 +9,7 @@ import { outcomesForScoring } from './outcomes';
 import {
   addDays, dailyGains, dayList, MIN_CLIPS_FOR_VERDICT, rangeGain, spearman, sumValues, utcDay, verdict, weightedAvgViewSec, type Snap,
 } from './snapshotMath';
-import { availability } from './types';
+import { ANALYTICS_PLATFORMS, availability } from './types';
 import { grants } from '../oauth';
 import { SocialAccount } from '../../../models/SocialAccount';
 
@@ -21,7 +21,7 @@ import { SocialAccount } from '../../../models/SocialAccount';
  */
 
 type Id = mongoose.Types.ObjectId;
-const PLATFORMS: SocialPlatform[] = ['youtube', 'tiktok'];
+const PLATFORMS: SocialPlatform[] = [...ANALYTICS_PLATFORMS];
 const MAX_RANGE_DAYS = 365;
 
 export class InsightError extends Error {
@@ -96,6 +96,9 @@ function seriesFor(platform: SocialPlatform, posts: ISocialPost[], snaps: Map<st
   return { platform, days: days.map((day) => ({ day, views: !any || !first || day < first ? null : Math.round(perDay.get(day) ?? 0) })) };
 }
 
+/** The number a post is ranked by: its views, or impressions where the platform gives no views (LinkedIn). */
+const headline = (v: MetricValues): number => v.views ?? v.impressions ?? -1;
+
 export async function overview(userId: string, q: { from?: unknown; to?: unknown }): Promise<Overview> {
   const { ws } = await currentWorkspace(userId);
   const range = parseRange(q);
@@ -106,7 +109,7 @@ export async function overview(userId: string, q: { from?: unknown; to?: unknown
   const last = posts.map((p) => p.metrics?.lastAt?.getTime() ?? 0).reduce((a, b) => Math.max(a, b), 0);
   return {
     range, platforms: await platformInfo(ws._id), totals, series: PLATFORMS.map((p) => seriesFor(p, posts, snaps, days)),
-    top: tops.sort((a, b) => (b.gain.views ?? -1) - (a.gain.views ?? -1)).slice(0, 20),
+    top: tops.sort((a, b) => headline(b.gain) - headline(a.gain)).slice(0, 20),
     postCount: posts.length, lastReadAt: last ? new Date(last).toISOString() : null,
   };
 }

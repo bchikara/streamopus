@@ -48,6 +48,7 @@ export async function outcomesForScoring(workspaceId: Id): Promise<OutcomeRow[]>
   const rows = await ClipOutcome.find({ workspaceId }).sort({ publishedAt: -1 }).limit(2000).lean<IClipOutcome[]>();
   return rows.map((r) => ({
     postId: String(r._id), clipId: String(r.clipId), platform: r.platform, predictedScore: r.predictedScore,
-    views7d: r.at7d?.views, viewsLatest: r.latest?.views, publishedAt: r.publishedAt.toISOString(),
+    // LinkedIn gives no views: its impressions stand in, compared only with other LinkedIn posts.
+    views7d: r.at7d?.views ?? r.at7d?.impressions, viewsLatest: r.latest?.views ?? r.latest?.impressions, publishedAt: r.publishedAt.toISOString(),
   }));
 }

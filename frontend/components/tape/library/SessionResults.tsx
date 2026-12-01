@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { FOCUS, LIST_CARD } from '../ui';
 import { useApiData } from '@/lib/net/useApiData';
 import { loadRecordingRollup, type RecordingRollup } from '@/lib/social/insightsApi';
-import { METRIC_LABEL, metricValue, rollupSentence, type MetricKey } from '@/lib/social/insightsFormat';
+import { METRIC_LABEL, headlineKey, metricValue, rollupSentence, type MetricKey } from '@/lib/social/insightsFormat';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { PlatformMark } from '../publish/PlatformMark';
@@ -21,7 +21,7 @@ import { PLATFORM_NAME } from '@/lib/social/socialApi';
  */
 
 const NAME = PLATFORM_NAME;
-const SHOWN: MetricKey[] = ['views', 'likes', 'comments', 'shares', 'watchMinutes', 'subscribersGained'];
+const SHOWN: MetricKey[] = ['views', 'impressions', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'watchMinutes', 'subscribersGained'];
 
 export function SessionResults({ takeId }: { takeId: string }) {
   const q = useApiData<RecordingRollup>(`insights:rec:${takeId}`, () => loadRecordingRollup(takeId));
@@ -54,7 +54,7 @@ export function SessionResults({ takeId }: { takeId: string }) {
                   <span className="block truncate font-medium">{p.title || p.sourceName}</span>
                   <span className="block text-[13px] text-[#6B6F76]">{p.kind === 'clip' ? `Clip${p.clipScore !== undefined ? ` · score ${p.clipScore}` : ''}` : 'Video'}{p.note ? ` · ${p.note}` : ''}</span>
                 </span>
-                <span className="shrink-0 text-right"><span className="block font-semibold">{metricValue('views', p.latest.views)}</span><span className="block text-[12px] text-[#6B6F76]">{NAME[p.platform]} views</span></span>
+                <span className="shrink-0 text-right"><span className="block font-semibold">{metricValue(headlineKey(p.latest), p.latest[headlineKey(p.latest)])}</span><span className="block text-[12px] text-[#6B6F76]">{NAME[p.platform]} {headlineKey(p.latest)}</span></span>
               </button>
             </li>
           ))}

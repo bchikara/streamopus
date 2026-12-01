@@ -8,13 +8,13 @@ import { compact, niceTicks, shortDay } from '@/lib/social/insightsFormat';
  * thin 2px lines, faint grid, a crosshair with one tooltip for every series
  * on hover, names written at the end of each line (and a legend), no dots on
  * every point. Days without a reading are gaps, not zeros. Platform colours
- * are categorical slots 1 and 3 (blue, aqua; validated for colour-blind
- * separation); TikTok's line is also dashed so colour is never the only cue,
- * and every chart has a table view next to it.
+ * are categorical slots (YouTube blue, TikTok aqua, then magenta, violet,
+ * amber, graphite); every line but YouTube's also has its own dash so colour
+ * is never the only cue, and every chart has a table view next to it.
  */
 
-export const SERIES_COLOR: Record<string, string> = { youtube: '#257de0', tiktok: '#00b894' };
-export const SERIES_DASH: Record<string, string | undefined> = { youtube: undefined, tiktok: '6 4' };
+export const SERIES_COLOR: Record<string, string> = { youtube: '#257de0', tiktok: '#00b894', instagram: '#d6457b', facebook: '#7b61d9', linkedin: '#c97a12', x: '#4a4e55' };
+export const SERIES_DASH: Record<string, string | undefined> = { youtube: undefined, tiktok: '6 4', instagram: '2 3', facebook: '10 4', linkedin: '6 2 2 2', x: '1 3' };
 
 function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null);

@@ -46,23 +46,27 @@ Most reviews ask for a live domain, public privacy and terms pages, and a screen
     - Publishing, Instagram: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
     - Publishing, Facebook: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`
     - Comments (Engager): `instagram_manage_comments`; `pages_read_user_content`, `pages_manage_engagement`
-  - Facebook Login for Business: if you create a configuration, put its id in `META_CONFIG_ID`, and the configuration must include every permission above, comments too (it replaces the scope list). Empty = the code sends the scopes itself.
+    - Post results (Library > Results, asked only when someone presses Allow results; `metaOAuth.ts META_ANALYTICS_SCOPES`): `instagram_manage_insights` (Reel views, reach, shares, saves, watch time); `read_insights` (Facebook video/Reel views, reach, watch time, shares). Likes and comments are read with the publishing permissions and show without these.
+  - Facebook Login for Business: if you create a configuration, put its id in `META_CONFIG_ID`, and the configuration must include every permission above, comments and insights too (it replaces the scope list). Empty = the code sends the scopes itself.
+  - Results facts not verified live (OWNER-CONFIRM in `services/social/metrics/instagramMetrics.ts`, `facebookMetrics.ts`): the Instagram `views` metric name on Graph v23 (it replaced `plays`), and the Facebook `video_insights` names for feed videos and Reels. Check them against a real account before launch.
   - Until review passes only people with a role on the app can connect; then set `META_APP_REVIEWED=1`.
   - Decide Instagram Login (no Page needed) or Facebook Login (Page link needed); the help guide hedges until you do (`frontend/lib/help/guidesAccounts.ts`).
   - Need a Business or Creator Instagram test account. Facebook Live by sign-in is not built, so `publish_video` is not needed yet (LAUNCH_PLAN A5 lists it; confirm).
-  - Lead time 2-6 weeks plus verification; likely after launch. Unlocks: Instagram and Facebook posting and comments. Tracked: A5; backend/CLAUDE.md "Engager".
+  - Lead time 2-6 weeks plus verification; likely after launch. Unlocks: Instagram and Facebook posting, comments and post results. Tracked: A5; backend/CLAUDE.md "Engager", "Post results".
 
 - [ ] **1.7 LinkedIn app and Community Management API.** Products: Share on LinkedIn and Sign In with LinkedIn using OpenID Connect (self-serve per `services/social/config.ts`, OWNER-CONFIRM). Set `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`.
   - Redirect URI: `<API>/api/social/oauth/linkedin/callback`
   - Scopes: `openid`, `profile`, `w_member_social` (personal profile). With Company Pages: also `w_organization_social`, `r_organization_admin`, which need Community Management API approval; then set `LINKEDIN_ORG_POSTING=1`.
   - Check `LINKEDIN_API_VERSION` (202510) is still supported when you create the app.
-  - Lead time weeks to months, may be refused. Post-launch is acceptable. Unlocks: LinkedIn posting (profile now, Company Pages after approval). Tracked: A6.
+  - Post results also need the Community Management API: `r_member_postAnalytics` (your own posts: impressions, members reached, reactions, comments, reposts) and, with Company Pages, `r_organization_social` (page post statistics incl. clicks). LinkedIn gives no video views. Once approved set `LINKEDIN_POST_ANALYTICS=1`; until then Results says LinkedIn results wait for that approval and never asks for the scopes (LinkedIn would refuse the whole sign-in).
+  - Lead time weeks to months, may be refused. Post-launch is acceptable. Unlocks: LinkedIn posting (profile now, Company Pages after approval) and LinkedIn results (after approval). Tracked: A6.
 
 - [ ] **1.8 X developer app and a paid API plan.** OAuth 2.0 confidential client; set `X_CLIENT_ID`, `X_CLIENT_SECRET`.
   - Redirect URI: `<API>/api/social/oauth/x/callback`
   - Scopes: `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`
   - Posting with media needs a paid or pay-per-use plan (LAUNCH_PLAN B8 estimates about $200 a month or more; confirm current pricing). Money decision; post-launch is acceptable.
-  - Unlocks: X posting. Tracked: B8.
+  - Post results read `GET /2/tweets` with the same scopes (public metrics, video views, and link/profile clicks for posts under 30 days). The free plan cannot read posts: Results then says a paid X API plan is needed and shows no X numbers. Check the plan's read limits per 15 minutes (Cue waits for `x-rate-limit-reset`).
+  - Unlocks: X posting and X results. Tracked: B8.
 
 - [ ] **1.9 Twitch developer app.** Set `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`. Minutes of work.
   - Redirect URIs today (two; a follow-up will merge them into one, STATE 2026-11-30 `show-event-sources`):
@@ -145,7 +149,7 @@ Each line: what to create, the env vars, and what stays off without it.
 
 - [ ] **2.18 Auphonic (optional).** `ENHANCE_PROVIDER=auphonic` + `AUPHONIC_API_KEY`. Local enhance is the default and fine for launch. Before switching it on, add Auphonic to the privacy policy's sub-processors with a DPA. Tracked: docs/AI_PROVIDERS.md; DATA_RETENTION "Enhanced audio" row.
 
-- [ ] **2.19 Switches to flip when approvals land.** `YOUTUBE_AUDITED=1` (1.3), `TIKTOK_AUDITED=1` (1.4), `META_APP_REVIEWED=1` (1.6), `LINKEDIN_ORG_POSTING=1` (1.7), raised `YOUTUBE_DAILY_QUOTA` (1.3). Per-platform launch decision on Fri 2027-01-22 (LAUNCH_PLAN week 8).
+- [ ] **2.19 Switches to flip when approvals land.** `YOUTUBE_AUDITED=1` (1.3), `TIKTOK_AUDITED=1` (1.4), `META_APP_REVIEWED=1` (1.6), `LINKEDIN_ORG_POSTING=1` (1.7), `LINKEDIN_POST_ANALYTICS=1` (1.7), raised `YOUTUBE_DAILY_QUOTA` (1.3). Per-platform launch decision on Fri 2027-01-22 (LAUNCH_PLAN week 8).
 
 ---
 

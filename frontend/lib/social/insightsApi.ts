@@ -3,9 +3,10 @@ import type { SocialPlatform } from './socialApi';
 
 /** Results of published posts (backend services/social/metrics, REST /api/social/insights). */
 
-export type MetricKey = 'views' | 'watchMinutes' | 'avgViewSec' | 'likes' | 'comments' | 'shares' | 'subscribersGained';
+import type { MetricKey, MetricState } from './insightsFormat';
+
+export type { MetricKey, MetricState };
 export type MetricValues = Partial<Record<MetricKey, number>>;
-export type MetricState = 'available' | 'needs-reconnect' | 'not-given';
 export type AnalyticsPlatform = SocialPlatform | 'instagram' | 'facebook' | 'linkedin' | 'x';
 
 export interface PlatformInfo {

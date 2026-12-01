@@ -44,7 +44,8 @@ function refreshed(acc: TokenHolder, deps: TokenDeps, refresh: string, now: numb
     if (!acc.metaPageId) throw new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.');
     return refreshMeta(deps.http, creds, refresh, acc.metaPageId, now).then((t) => ({ ...t, scopes: acc.scopes }));
   }
-  return refreshTokens(deps.http, acc.platform, creds, refresh, now);
+  // A refresh that names no scopes keeps the ones the account had.
+  return refreshTokens(deps.http, acc.platform, creds, refresh, now).then((t) => (t.scopes.length ? t : { ...t, scopes: acc.scopes }));
 }
 
 export interface TokenDeps {

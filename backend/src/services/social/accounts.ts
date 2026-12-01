@@ -19,7 +19,7 @@ import { revokeMeta } from './metaOAuth';
 import { linkedinProfile } from './linkedinApi';
 import { xProfile } from './xApi';
 import { twitchUser } from './twitchApi';
-import { isLx, lxMissingScope, usesPkce } from './oauthLx';
+import { isLx, liPostAnalytics, lxMissingScope, usesPkce } from './oauthLx';
 import { isConnectPurpose, isMetaPlatform, PLATFORM_NAME, SocialError, type ConnectPurpose, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
 
 /**
@@ -91,21 +91,25 @@ export function connectPurposes(platform: SocialPlatform, raw: unknown): Connect
 }
 
 /**
- * Twitch hands out a token with only the scopes asked for (no incremental
- * consent like Google's include_granted_scopes), so a connect for one purpose
- * also asks again for the purposes this person's Twitch account here already
- * has: allowing alerts keeps going live, and the other way round.
+ * Only Google merges a new consent with the old one (include_granted_scopes).
+ * Every other platform hands out a token with only the scopes asked for (and
+ * Cue records a Meta account's scopes as asked), so a connect for one purpose
+ * also asks again for the purposes this person's account here already has:
+ * allowing alerts keeps going live, a plain reconnect keeps results and
+ * comments, and the other way round.
  */
 async function keepGranted(platform: SocialPlatform, userId: string, wsId: Id, purposes: ConnectPurpose[]): Promise<ConnectPurpose[]> {
-  if (platform !== 'twitch') return purposes;
+  if (platform === 'youtube') return purposes;
   const mine = await SocialAccount.find({ workspaceId: wsId, userId: oid(userId), platform }).select('scopes').lean<Array<{ scopes?: string[] }>>();
-  const had = (Object.keys(PURPOSE_SCOPES.twitch) as ConnectPurpose[]).filter((p) => mine.some((a) => grants(platform, a.scopes ?? [], p)));
+  const had = (Object.keys(PURPOSE_SCOPES[platform]) as ConnectPurpose[]).filter((p) => mine.some((a) => grants(platform, a.scopes ?? [], p)));
   return [...new Set([...purposes, ...had])];
 }
 
 /** Starts a connect: the platform's sign-in address, and the value for the browser-binding cookie. */
 export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig(), purposes: ConnectPurpose[] = [defaultPurpose(platform)]): Promise<{ url: string; bind: string }> {
   if (!isSetUp(cfg, platform)) throw new NotSetUpError(platform, purposes[0]);
+  // LinkedIn results need LinkedIn's approval of the app first; asking for those scopes before would fail the whole sign-in.
+  if (platform === 'linkedin' && purposes.includes('analytics') && !liPostAnalytics(cfg.linkedin)) throw new NotSetUpError(platform, 'analytics');
   const { ws, role } = await currentWorkspace(userId);
   if (!can(role, 'edit')) throw new SocialError('fatal', 'Viewers cannot connect accounts. Ask an admin for Editor access.', 403);
   purposes = await keepGranted(platform, userId, ws._id as Id, purposes);
@@ -135,6 +139,8 @@ const ALLOW: Record<string, string> = {
   'twitch:live': 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.',
   'youtube:engage': 'Allow Cue to see, edit and delete your YouTube comments when Google asks, then connect again.',
   'youtube:analytics': 'Allow Cue to view YouTube Analytics reports when Google asks, then connect again.',
+  'linkedin:analytics': 'Allow Cue to read your post analytics when LinkedIn asks, then connect again.',
+  'x:analytics': 'Allow Cue to read your posts when X asks, then connect again.',
   'twitch:alerts': 'Allow Cue to read your followers, subscriptions and Bits when Twitch asks, then connect again.',
 };
 

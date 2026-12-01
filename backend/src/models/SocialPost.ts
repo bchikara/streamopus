@@ -73,7 +73,7 @@ export interface ISocialPost extends Document {
   recordingId?: mongoose.Types.ObjectId;
   /** A clip's moment score (0-100) when it was posted: the prediction its results are judged against. */
   clipScore?: number;
-  /** The platform's id of the posted video: the YouTube video id, or TikTok's public post id (not the publish id). */
+  /** The platform's id of the post: YouTube video id, TikTok public post id (not the publish id), Instagram media id, Facebook video id, LinkedIn post urn, X post id. */
   platformPostId?: string;
   /** Results fetching (services/social/metrics): when last and next, failures in a row, the latest totals. */
   metrics?: PostMetricsState;

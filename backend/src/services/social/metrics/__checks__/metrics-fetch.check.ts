@@ -9,8 +9,9 @@
 // call; the Analytics report read by column name, a video with no row = 0,
 // a 403 for permission keeps the basic numbers, a quota 403 stops; videos
 // YouTube no longer returns are "gone"; TikTok video query 20 ids per call,
-// no call without video.list; metric availability per platform; the
-// platforms on other branches say "not available yet" and have no reader.
+// no call without video.list; metric availability per platform; every
+// platform has a reader (Instagram, Facebook, LinkedIn and X are pinned in
+// metrics-readers.check.ts).
 
 import assert from 'node:assert/strict';
 import { check, done, stubHttp, type Reply } from '../../__checks__/stub';
@@ -149,7 +150,10 @@ async function tiktok(): Promise<void> {
 
 async function availabilityChecks(): Promise<void> {
   await check('availability per platform', () => {
-    assert.deepEqual(availability('youtube', true), { views: 'available', watchMinutes: 'available', avgViewSec: 'available', likes: 'available', comments: 'available', shares: 'available', subscribersGained: 'available' });
+    assert.deepEqual(availability('youtube', true), {
+      views: 'available', impressions: 'not-given', reach: 'not-given', watchMinutes: 'available', avgViewSec: 'available', likes: 'available',
+      comments: 'available', shares: 'available', saves: 'not-given', clicks: 'not-given', subscribersGained: 'available',
+    });
     const basic = availability('youtube', false);
     assert.equal(basic.views, 'available');
     assert.equal(basic.watchMinutes, 'needs-reconnect');
@@ -159,11 +163,10 @@ async function availabilityChecks(): Promise<void> {
     assert.equal(tt.subscribersGained, 'not-given');
     assert.equal(availability('tiktok', false).views, 'needs-reconnect');
   });
-  await check('platforms on other branches: not available yet, no reader', () => {
-    for (const p of ['instagram', 'facebook', 'linkedin', 'x'] as const) {
-      assert.equal(FETCHERS[p].ready, false);
-      assert.equal(FETCHERS[p].fetch, undefined);
-      assert.match(FETCHERS[p].note ?? '', /not available in Cue yet/);
+  await check('every platform has a ready reader', () => {
+    for (const p of ['youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x'] as const) {
+      assert.equal(FETCHERS[p].ready, true);
+      assert.equal(typeof FETCHERS[p].fetch, 'function');
     }
   });
 }

@@ -197,7 +197,7 @@ async function readBack(uid: string, P: Record<string, Id>, recordingId: Id, cli
   // The export: 300 now minus 100 on 11-25 = 200. The clip (8 days old, first read today) counts from that reading: 0, partial.
   check(yt?.values.views === 200 && yt.partial === 2 && tt?.values.views === 5000 && tt.partial === 0, 'overview: per-platform views, never summed together; partial counted', o.totals);
   check(yt?.values.watchMinutes === 100 && tt?.values.watchMinutes === undefined, 'tiktok watch time absent, not zero');
-  check(o.platforms.find((p) => p.platform === 'instagram')?.ready === false && o.platforms.find((p) => p.platform === 'tiktok')?.reconnect.includes('sam.old') === true, 'other platforms not ready; reconnect named');
+  check(o.platforms.every((p) => p.ready) && o.platforms.find((p) => p.platform === 'tiktok')?.reconnect.includes('sam.old') === true, 'every platform has a reader; reconnect named');
   check(o.top[0]?.platform === 'tiktok' && o.top[0].gain.views === 5000, 'top posts ranked by views gained', o.top.map((t) => [t.title, t.gain.views]));
   const ytSeries = o.series.find((s) => s.platform === 'youtube');
   check(ytSeries?.days.length === 6 && ytSeries.days[5].views !== null, 'daily views series per platform over the range', ytSeries?.days);

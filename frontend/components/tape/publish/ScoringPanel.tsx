@@ -2,18 +2,21 @@
 
 import { useApiData } from '@/lib/net/useApiData';
 import { loadScoring, type ScoringInsight } from '@/lib/social/insightsApi';
+import { PLATFORM_NAME } from '@/lib/social/socialApi';
 import { ScoreScatter, SERIES_COLOR } from './ResultsCharts';
 
 /**
  * Did the moment score pick the clips that did well? Linear insights'
  * shape: one chart and the sentence it supports. Clips are compared at the
- * same age (views a week after posting), on each platform separately. The
+ * same age (views a week after posting; LinkedIn's impressions, as it
+ * gives no views), on each platform separately. The
  * sentence holds back until enough clips have a week of results, so a
  * couple of lucky posts never read as a verdict. Hidden until a clip has
  * been posted; quiet when loading fails (the overview above says the rest).
  */
 
-const NAME: Record<string, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
+const NAME: Record<string, string> = PLATFORM_NAME;
+const measure = (platform: string): string => (platform === 'linkedin' ? 'impressions' : 'views');
 
 export function ScoringPanel({ onOpen }: { onOpen: (id: string) => void }) {
   const q = useApiData<ScoringInsight>('insights:scoring', loadScoring);
@@ -34,8 +37,8 @@ export function ScoringPanel({ onOpen }: { onOpen: (id: string) => void }) {
             {p.points.length > 0 && (
               <div className="mt-3">
                 <ScoreScatter points={p.points.map((x) => ({ id: x.postId, x: x.score, y: x.views7d, title: x.title }))} color={SERIES_COLOR[p.platform]} onPick={onOpen}
-                  label={`${NAME[p.platform]} clips: moment score against views a week in, log scale`} />
-                <p className="mt-1 text-[12px] text-[#6B6F76]">Views on a log scale, so one big hit does not flatten the rest.</p>
+                  label={`${NAME[p.platform]} clips: moment score against ${measure(p.platform)} a week in, log scale`} />
+                <p className="mt-1 text-[12px] text-[#6B6F76]">{measure(p.platform) === 'views' ? 'Views' : 'Impressions'} on a log scale, so one big hit does not flatten the rest.</p>
               </div>
             )}
           </div>

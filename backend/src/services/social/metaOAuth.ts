@@ -35,8 +35,23 @@ export const META_ENGAGE_SCOPES: Record<MetaPlatform, string[]> = {
   facebook: ['pages_read_user_content', 'pages_manage_engagement'],
 };
 
-/** What a Meta connect asks for: publishing, plus the comment permissions when it is for answering comments. */
-export const metaScopes = (platform: MetaPlatform, purposes: readonly ConnectPurpose[] = []): string[] => (purposes.includes('engage') ? [...META_SCOPES[platform], ...META_ENGAGE_SCOPES[platform]] : META_SCOPES[platform]);
+/**
+ * Post results (services/social/metrics/instagramMetrics.ts, facebookMetrics.ts),
+ * asked for only when the connect is for 'analytics'. Both need Meta App
+ * Review (Advanced Access) before people outside the app's roles can grant them.
+ * OWNER-CONFIRM: with META_CONFIG_ID, the Login for Business configuration must list these too.
+ */
+export const META_ANALYTICS_SCOPES: Record<MetaPlatform, string[]> = {
+  instagram: ['instagram_manage_insights'],
+  facebook: ['read_insights'],
+};
+
+/** What a Meta connect asks for: publishing, plus comment permissions for 'engage' and insights for 'analytics'. */
+export const metaScopes = (platform: MetaPlatform, purposes: readonly ConnectPurpose[] = []): string[] => [
+  ...META_SCOPES[platform],
+  ...(purposes.includes('engage') ? META_ENGAGE_SCOPES[platform] : []),
+  ...(purposes.includes('analytics') ? META_ANALYTICS_SCOPES[platform] : []),
+];
 
 /** A Page token taken from a long-lived user token has no end date; stored with a far one so it is never refreshed early. */
 export const PAGE_TOKEN_TTL_MS = 10 * 365 * 86_400_000;

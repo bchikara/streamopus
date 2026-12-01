@@ -10,12 +10,12 @@ import { grants } from '../oauth';
 import { canAfford, nextReset, pacificDay, type QuotaStore } from '../quota';
 import { countCall, mongoQuotaStore } from '../quotaStore';
 import { withToken } from '../tokens';
-import { isSocialError, type Http, type SocialPlatform } from '../types';
+import { isSocialError, type Http } from '../types';
 import { FETCHERS } from './fetchers';
 import { failureDelay, nextFetchDelay, utcDay } from './snapshotMath';
 import { recordOutcome } from './outcomes';
 import { rankScoreOf } from '../../momentScore/rankScore';
-import type { AnalyticsPlatform, FetchTarget } from './types';
+import { ANALYTICS_NAME, ANALYTICS_PLATFORMS, type AnalyticsPlatform, type FetchTarget } from './types';
 
 /**
  * One pass of the results sweep (queues/socialMetricsQueue.ts): published
@@ -48,8 +48,24 @@ export const useSweepDeps = (deps: Partial<SweepDeps>): void => { testDeps = dep
 
 const defaults = (): SweepDeps => ({ http: fetchHttp, now: Date.now(), cfg: socialConfig(), quota: mongoQuotaStore, limit: 500, ...testDeps });
 
-/** The platform's id of the posted video, or '' when Cue does not know it (a TikTok draft, an only-me post). */
-export const videoIdOf = (p: Pick<ISocialPost, 'platform' | 'remoteId' | 'platformPostId'>): string => (p.platform === 'youtube' ? p.platformPostId || p.remoteId || '' : p.platformPostId || '');
+/**
+ * The platform's id of the post, or '' when Cue does not know it (a TikTok
+ * draft, an only-me post). Posts made before platformPostId was stored: the
+ * YouTube video id and the Instagram media / Facebook video id are the
+ * remoteId once published; the LinkedIn urn and the X post id are in the
+ * saved link.
+ */
+export function videoIdOf(p: Pick<ISocialPost, 'platform' | 'remoteId' | 'platformPostId' | 'url'>): string {
+  if (p.platformPostId) return p.platformPostId;
+  if (p.platform === 'youtube' || p.platform === 'instagram' || p.platform === 'facebook') return p.remoteId || '';
+  if (p.platform === 'linkedin') return /\/feed\/update\/(urn:li:(?:share|ugcPost):\d+)/.exec(p.url ?? '')?.[1] ?? '';
+  if (p.platform === 'x') return /\/status\/(\d+)/.exec(p.url ?? '')?.[1] ?? '';
+  return '';
+}
+
+const NO_ID: Partial<Record<string, string>> = {
+  tiktok: 'TikTok did not give this post a public id, so its results cannot be read (drafts and only-me posts).',
+};
 
 async function plan(postIds: unknown[], set: Record<string, unknown>, unset: Record<string, 1> = {}): Promise<void> {
   if (!postIds.length) return;
@@ -91,7 +107,14 @@ async function saveReading(p: ISocialPost, values: MetricValues, now: number): P
 async function failAll(posts: ISocialPost[], error: unknown, deps: SweepDeps): Promise<number> {
   const e = isSocialError(error) ? error : null;
   if (e?.kind === 'quota') {
-    await plan(posts.map((p) => p._id), { 'metrics.nextAt': new Date(nextReset(deps.now).getTime() + 5 * 60_000), 'metrics.error': e.message });
+    // The platform's own wait (X reset, LinkedIn midnight UTC, Meta's regain time), else YouTube's Pacific reset.
+    const at = (e as { retryAt?: Date }).retryAt ?? new Date(nextReset(deps.now).getTime() + 5 * 60_000);
+    await plan(posts.map((p) => p._id), { 'metrics.nextAt': at, 'metrics.error': e.message });
+    return 0;
+  }
+  if (e?.reason === 'plan') {
+    // A plan or approval the server owner must change: asked again in a week, not every day.
+    await skip(posts, e.message, deps);
     return 0;
   }
   if (e?.kind === 'reconnect') {
@@ -120,36 +143,55 @@ async function youtubeAllows(posts: ISocialPost[], units: number, deps: SweepDep
   return false;
 }
 
+/** One post as its platform's reader needs it. */
+const targetOf = (p: ISocialPost): FetchTarget => {
+  const author = (p.linkedin as { author?: unknown } | undefined)?.author;
+  return {
+    postId: String(p._id), videoId: videoIdOf(p), publishedAt: p.publishedAt ?? p.createdAt, latest: p.metrics?.latest,
+    ...(typeof author === 'string' && author !== 'member' ? { author } : {}),
+  };
+};
+
+/** Posts this account cannot be read for right now (blocked, not allowed, no id) are said once; the rest go on to the reader. */
+async function readable(acc: { name: string }, platform: AnalyticsPlatform, posts: ISocialPost[], analytics: boolean, deps: SweepDeps): Promise<ISocialPost[]> {
+  const fetcher = FETCHERS[platform];
+  const name = ANALYTICS_NAME[platform];
+  const blocked = !fetcher.fetch ? 'Cue does not read results for this platform yet.' : fetcher.blocked?.(deps.cfg);
+  if (blocked) { await skip(posts, blocked, deps); return []; }
+  if (fetcher.needsAnalytics && !analytics) { await skip(posts, `Reconnect ${acc.name} in Settings to let Cue read its ${name} results.`, deps); return []; }
+  await skip(posts.filter((p) => !videoIdOf(p)), NO_ID[platform] ?? `${name} did not give this post an id, so its results cannot be read.`, deps);
+  return posts.filter((p) => videoIdOf(p));
+}
+
 async function readAccount(accountId: string, posts: ISocialPost[], deps: SweepDeps): Promise<SweepResult> {
   const r: SweepResult = { read: 0, failed: 0, deferred: 0 };
   const acc = await accountById(accountId);
   if (!acc) { await skip(posts, 'The account was disconnected, so its results are no longer read.', deps); return { ...r, deferred: posts.length }; }
-  const platform = acc.platform as SocialPlatform;
+  const platform = acc.platform as AnalyticsPlatform;
+  const fetcher = FETCHERS[platform];
+  if (!fetcher?.fetch) { await skip(posts, 'Cue does not read results for this platform yet.', deps); return { ...r, deferred: posts.length }; }
+  const fetch = fetcher.fetch;
   const analytics = grants(platform, acc.scopes ?? [], 'analytics');
-  if (platform === 'tiktok' && !analytics) { await skip(posts, `Reconnect ${acc.name} in Settings to let Cue read its TikTok results.`, deps); return { ...r, deferred: posts.length }; }
-  const withId = posts.filter((p) => videoIdOf(p));
-  await skip(posts.filter((p) => !videoIdOf(p)), platform === 'tiktok' ? 'TikTok did not give this post a public id, so its results cannot be read (drafts and only-me posts).' : 'YouTube did not give this video an id.', deps);
+  const withId = await readable(acc, platform, posts, analytics, deps);
   r.deferred += posts.length - withId.length;
   if (!withId.length) return r;
-  const fetcher = FETCHERS[platform as AnalyticsPlatform];
-  if (!fetcher?.fetch) { await skip(withId, 'Cue does not read results for this platform yet.', deps); return { ...r, deferred: r.deferred + withId.length }; }
-  const fetch = fetcher.fetch;
   const units = fetcher.units?.(withId.length) ?? 0;
   if (platform === 'youtube' && !(await youtubeAllows(withId, units, deps))) return { ...r, deferred: r.deferred + withId.length };
-  const targets: FetchTarget[] = withId.map((p) => ({ postId: String(p._id), videoId: videoIdOf(p), publishedAt: p.publishedAt ?? p.createdAt }));
   try {
     const got = await withToken(acc, tokenDepsFor(acc, deps.http, deps.cfg), (token) => fetch({
-      http: deps.http, token, analytics, now: deps.now,
+      http: deps.http, token, analytics, now: deps.now, apiVersion: deps.cfg.linkedin.apiVersion,
       spend: (n) => deps.quota.add(pacificDay(deps.now), n),
       call: (api) => countCall(api, pacificDay(deps.now)),
-    }, targets));
+    }, withId.map(targetOf)));
     for (const p of withId) {
       const v = got.values.get(videoIdOf(p));
       if (v) { await saveReading(p, v, deps.now); r.read++; }
     }
     const gone = withId.filter((p) => got.gone.includes(videoIdOf(p)));
-    await skip(gone, `The video is no longer on ${platform === 'youtube' ? 'YouTube' : 'TikTok'}, or is not public.`, deps);
-    r.deferred += gone.length;
+    await skip(gone, `The post is no longer on ${ANALYTICS_NAME[platform]}, or is not public.`, deps);
+    const later = got.later ? withId.filter((p) => got.later?.ids.includes(videoIdOf(p))) : [];
+    if (got.later && later.length) await plan(later.map((p) => p._id), { 'metrics.nextAt': got.later.at, 'metrics.error': got.later.message });
+    r.deferred += gone.length + later.length;
   } catch (error) {
     r.failed += await failAll(withId, error, deps);
   }
@@ -159,7 +201,7 @@ async function readAccount(accountId: string, posts: ISocialPost[], deps: SweepD
 /** One pass: due posts of platforms set up on this server, grouped per account. */
 export async function sweepMetrics(over: Partial<SweepDeps> = {}): Promise<SweepResult> {
   const deps = { ...defaults(), ...over };
-  const platforms = (['youtube', 'tiktok'] as const).filter((p) => isSetUp(deps.cfg, p));
+  const platforms = ANALYTICS_PLATFORMS.filter((p) => isSetUp(deps.cfg, p));
   const total: SweepResult = { read: 0, failed: 0, deferred: 0 };
   if (!platforms.length) return total;
   const due = await SocialPost.find({
