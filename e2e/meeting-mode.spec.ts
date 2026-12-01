@@ -66,10 +66,12 @@ test('meeting: notice for everyone, no Record, live transcript with speakers, pa
   await expect(host.getByRole('button', { name: /Go live/ })).toHaveCount(0);
   await expect(host.getByText('Scenes', { exact: true })).toHaveCount(0);
 
-  // The guest: a separate Chrome whose fake mic speaks.
+  // The guest: a separate Chrome whose fake mic speaks. It needs the fake audio output too (as in
+  // playwright.config.ts): without it Chrome's audio clock can stall, the mic level meter reads 0
+  // and lib/meeting/recorder.ts drops every window as silence, so nothing is ever sent.
   guestBrowser = await chromium.launch({
     channel: 'chrome',
-    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${speechWav(test.info().outputDir)}`, '--autoplay-policy=no-user-gesture-required'],
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${speechWav(test.info().outputDir)}`, '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'],
   });
   const ctx = await guestBrowser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, storageState: SIGNED_OUT, baseURL: test.info().project.use.baseURL });
   const guest = await ctx.newPage();
