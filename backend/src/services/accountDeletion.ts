@@ -50,6 +50,7 @@ import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
 import { deletePostsOf } from './social/posts';
+import { deleteSchedulesOf } from './social/postingSchedule';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -132,6 +133,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     // Activity lines they wrote stay with their teams as "Deleted account".
     forgetActivityOf(uid),
     deletePostsOf(uid),
+    deleteSchedulesOf(uid),
   ]);
 }
 

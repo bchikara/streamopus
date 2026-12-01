@@ -127,6 +127,8 @@ interface Env {
   TIKTOK_CLIENT_SECRET: string;
   /** The TikTok app passed the Content Posting audit: direct posts may be public. Off: drafts to the inbox or only-me posts. */
   TIKTOK_AUDITED: boolean;
+  /** Redis key prefix of the publish queue (default 'bull', Bull's own). Checks set a throwaway one so they never take real jobs. */
+  SOCIAL_QUEUE_PREFIX: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -313,6 +315,7 @@ export const env: Env = {
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
+  SOCIAL_QUEUE_PREFIX: optional('SOCIAL_QUEUE_PREFIX', 'bull'),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

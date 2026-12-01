@@ -1,5 +1,6 @@
 import { SocialAccount } from '../models/SocialAccount';
 import { SocialPost } from '../models/SocialPost';
+import { PostingSchedule } from '../models/PostingSchedule';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -192,6 +193,8 @@ const MORE: ExportSection[] = [
   // Connected YouTube/TikTok accounts without their tokens, and the posts made to them.
   { name: 'connectedAccounts', rows: (c) => cursor(SocialAccount.find({ userId: c.uid }).select('platform name handle scopes status connectedAt workspaceId')) },
   { name: 'socialPosts', rows: (c) => cursor(SocialPost.find({ userId: c.uid })) },
+  // Queue posting times they last set (times and time zone only).
+  { name: 'postingSchedules', rows: (c) => cursor(PostingSchedule.find({ userId: c.uid })) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

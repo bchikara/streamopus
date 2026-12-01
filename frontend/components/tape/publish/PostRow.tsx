@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import { BTN_SECONDARY, FOCUS } from '../ui';
+import { BTN_SECONDARY, CHIP as CHIP_QUIET, FOCUS } from '../ui';
+import { EditPostDialog } from './EditPostDialog';
 import { cancelPost, retryPost, type Post } from '@/lib/social/socialApi';
 import { statusWords, type Tone } from '@/lib/social/postStatus';
 import { PlatformMark } from './PlatformMark';
@@ -32,6 +33,8 @@ export function PostRow({ post, onChange, compact = false }: { post: Post; onCha
     onChange();
   };
   const canCancel = post.status === 'scheduled' || post.status === 'waiting' || post.status === 'uploading';
+  const [editing, setEditing] = useState(false);
+  const canEdit = Boolean(post.fields) && (post.status === 'scheduled' || post.status === 'waiting' || post.status === 'failed');
   return (
     <li data-testid="post-row" data-status={post.status} className="flex flex-wrap items-start justify-between gap-3 py-3">
       <span className="flex min-w-0 items-start gap-3">
@@ -41,6 +44,7 @@ export function PostRow({ post, onChange, compact = false }: { post: Post; onCha
           <span className="block text-[14px] text-[#6B6F76]">{post.accountName}{compact ? '' : ` · from ${post.source.name}`}</span>
           <span className="mt-1 flex flex-wrap items-center gap-2 text-[14px]">
             <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-medium ${CHIP[w.tone]}`}>{w.label}</span>
+            {post.queued && post.status === 'scheduled' && <span className={CHIP_QUIET}>Queue</span>}
             <span className={w.tone === 'failed' ? 'text-[#C42A14]' : 'text-[#4A4E55]'} aria-live="polite">{w.line}</span>
           </span>
           {post.status === 'uploading' && (
@@ -56,6 +60,8 @@ export function PostRow({ post, onChange, compact = false }: { post: Post; onCha
         {post.url && (post.status === 'published' || post.status === 'processing') && (
           <a href={post.url} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[14px] font-medium underline ${FOCUS}`}>Open <ExternalLink size={13} aria-hidden /></a>
         )}
+        {canEdit && <button type="button" disabled={busy} onClick={() => setEditing(true)} className={BTN_SECONDARY} data-testid="post-edit">Edit</button>}
+        {editing && <EditPostDialog post={post} open={editing} onClose={() => setEditing(false)} onSaved={onChange} />}
         {post.status === 'failed' && <button type="button" disabled={busy} onClick={() => { void run(() => retryPost(post.id)); }} className={BTN_SECONDARY}>{busy && <Loader2 size={14} className="animate-spin" aria-hidden />}Try again</button>}
         {canCancel && <button type="button" disabled={busy} onClick={() => { void run(() => cancelPost(post.id)); }} className={BTN_SECONDARY}>Cancel</button>}
       </span>

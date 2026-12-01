@@ -4,29 +4,34 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
-import { createPosts, getCompose, PLATFORM_NAME, type Account, type ComposeDraft, type ComposeSource, type SourceRef, type Target, type TiktokInput, type YoutubeInput } from '@/lib/social/socialApi';
-import { usePosts, usePublishing } from '@/lib/social/usePublishing';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
+import { createPosts, getCompose, PLATFORM_NAME, type Account, type ComposeDraft, type ComposeSource, type PlatformInfo, type SourceRef, type Target, type TiktokInput, type YoutubeInput } from '@/lib/social/socialApi';
+import { usePosts, usePublishing, useSchedule } from '@/lib/social/usePublishing';
 import { TiktokFields, tiktokStart, YoutubeFields, youtubeStart } from './ComposerFields';
+import { OtherPlatforms, TargetChecks, targetCheck } from './ComposerChecks';
 import { PlatformMark } from './PlatformMark';
 import { PostRow } from './PostRow';
+import { startDraft, toWhen, WhenPicker, type WhenDraft } from './WhenPicker';
 
 /**
  * Publish an export or clip: Buffer's and Later's composer (pick accounts at
- * the top, each platform's own fields below, one schedule for all) with
- * YouTube Studio's required details, and Descript's publish panel after
- * sending: the dialog turns into the live status of each post (uploading,
- * processing, published with a link, or the reason it failed), which also
- * stays in Library > Posts. Nothing is sent until Publish is pressed.
+ * the top, each platform's own fields below with its limits checked as you
+ * type, one time for all: now, the queue's next free time, or a picked time
+ * in a named zone) with YouTube Studio's required details, and Descript's
+ * publish panel after sending: the dialog turns into the live status of each
+ * post (uploading, processing, published with a link, or the reason it
+ * failed), which also stays in Library > Posts. Nothing is sent until
+ * Publish is pressed; pressing it twice never posts twice (request key).
+ * Platforms this server cannot post to yet are named, not offered.
  */
 
-type When = 'now' | 'later';
+function newKey(): string {
+  try { return crypto.randomUUID(); } catch { return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`; }
+}
 
-function inAnHour(): string {
-  const d = new Date(Date.now() + 3600_000);
-  d.setMinutes(0, 0, 0);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+function fieldsOf(id: string, yt: Record<string, YoutubeInput>, tt: Record<string, TiktokInput>): Record<string, unknown> | undefined {
+  const f = yt[id] ?? tt[id];
+  return f ? { ...f } : undefined;
 }
 
 function Preview({ source, title }: { source: ComposeSource; title: string }) {
@@ -86,11 +91,16 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
   const [picked, setPicked] = useState<string[]>([]);
   const [yt, setYt] = useState<Record<string, YoutubeInput>>({});
   const [tt, setTt] = useState<Record<string, TiktokInput>>({});
-  const [when, setWhen] = useState<When>('now');
-  const [at, setAt] = useState(inAnHour);
+  const { schedule } = useSchedule();
+  const [when, setWhen] = useState<WhenDraft>(() => startDraft());
+  const [requestKey] = useState(newKey);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [sent, setSent] = useState(false);
+  const blocked = useMemo(() => (data ? picked.some((id) => {
+    const a = usable.find((x) => x.id === id);
+    return targetCheck(pub.available.find((p) => p.id === a?.platform), data.source, fieldsOf(id, yt, tt)).errors.length > 0;
+  }) : false), [data, picked, usable, pub.available, yt, tt]);
 
   const toggle = (id: string) => {
     const a = usable.find((x) => x.id === id);
@@ -105,8 +115,11 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
     const targets: Target[] = picked.map((id) => ({ accountId: id, ...(yt[id] ? { youtube: yt[id] } : {}), ...(tt[id] ? { tiktok: tt[id] } : {}) }));
     const kids = targets.find((t) => t.youtube && t.youtube.madeForKids === null);
     if (kids) { setProblem('Say whether the video is made for kids. YouTube requires it.'); return; }
+    if (blocked) { setProblem('Fix the lines marked under each account first.'); return; }
+    const w = toWhen(when, schedule);
+    if (!w.ok) { setProblem(w.error); return; }
     setBusy(true); setProblem('');
-    const r = await createPosts(source, targets, when === 'later' ? new Date(at).toISOString() : null);
+    const r = await createPosts(source, targets, w.when, requestKey);
     setBusy(false);
     if (r.ok) setSent(true); else setProblem(r.message);
   };
@@ -118,8 +131,8 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
       <div className="flex flex-wrap items-center justify-end gap-3">
         {problem && <p role="alert" className="mr-auto text-[14px] text-[#C42A14]">{problem}</p>}
         <button type="button" onClick={onClose} className={BTN_SECONDARY}>Cancel</button>
-        <button type="button" data-testid="publish-send" disabled={!picked.length || busy || !data} onClick={() => { void send(); }} className={BTN_PRIMARY}>
-          {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{when === 'later' ? 'Schedule' : 'Publish'}
+        <button type="button" data-testid="publish-send" disabled={!picked.length || busy || !data || blocked} onClick={() => { void send(); }} className={BTN_PRIMARY}>
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}{when.mode === 'queue' ? 'Add to queue' : when.mode === 'at' ? 'Schedule' : 'Publish'}
         </button>
       </div>
     );
@@ -128,7 +141,7 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
     <Modal open={open} onClose={onClose} title={sent ? 'On its way' : 'Publish'} maxWidth="max-w-4xl" footer={footer}>
       {sent ? <Sent sourceId={source.id} /> : (
         <ComposerBody pub={pub} data={data} error={error} usable={usable} picked={picked} toggle={toggle} yt={yt} setYt={setYt} tt={tt} setTt={setTt}
-          when={when} setWhen={setWhen} at={at} setAt={setAt} previewTitle={firstYt?.title ?? data?.draft.youtube.title ?? ''} />
+          when={when} setWhen={setWhen} schedule={schedule} previewTitle={firstYt?.title ?? data?.draft.youtube.title ?? ''} />
       )}
     </Modal>
   );
@@ -145,10 +158,9 @@ interface BodyProps {
   setYt: (f: (m: Record<string, YoutubeInput>) => Record<string, YoutubeInput>) => void;
   tt: Record<string, TiktokInput>;
   setTt: (f: (m: Record<string, TiktokInput>) => Record<string, TiktokInput>) => void;
-  when: When;
-  setWhen: (w: When) => void;
-  at: string;
-  setAt: (v: string) => void;
+  when: WhenDraft;
+  setWhen: (w: WhenDraft) => void;
+  schedule: ReturnType<typeof useSchedule>['schedule'];
   previewTitle: string;
 }
 
@@ -171,24 +183,24 @@ function ComposerBody(b: BodyProps) {
       <Preview source={source} title={b.previewTitle} />
       <div className="min-w-0 space-y-5">
         {b.usable.length ? <AccountPicker accounts={b.usable} picked={b.picked} onToggle={b.toggle} /> : <NotReady pub={b.pub} />}
+        <OtherPlatforms available={b.pub.available} />
         {b.picked.map((id) => {
           const a = b.usable.find((x) => x.id === id);
           if (!a) return null;
+          const info: PlatformInfo | undefined = b.pub.available.find((p) => p.id === a.platform);
+          const checks = targetCheck(info, source, fieldsOf(id, b.yt, b.tt));
           return (
             <section key={id} aria-label={`${PLATFORM_NAME[a.platform]}: ${a.name}`} className="rounded-[16px] border-[1.5px] border-black p-4">
               <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><PlatformMark platform={a.platform} size={24} />{a.name}</h3>
               {a.platform === 'youtube' && b.yt[id] && <YoutubeFields value={b.yt[id]} onChange={(v) => b.setYt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.youtube.audited ?? false} categories={b.pub.categories} source={source} chapterText={draft.chapterText} />}
               {a.platform === 'tiktok' && b.tt[id] && <TiktokFields value={b.tt[id]} onChange={(v) => b.setTt((m) => ({ ...m, [id]: v }))} audited={b.pub.platforms?.tiktok.audited ?? false} account={a} />}
+              <TargetChecks errors={checks.errors} notes={checks.notes} />
             </section>
           );
         })}
         {b.picked.length > 0 && (
           <div className="space-y-2">
-            <div role="radiogroup" aria-label="When" className={`inline-flex ${SEGMENTED}`}>
-              <button type="button" role="radio" aria-checked={b.when === 'now'} onClick={() => b.setWhen('now')} className={SEGMENT}>Now</button>
-              <button type="button" role="radio" aria-checked={b.when === 'later'} onClick={() => b.setWhen('later')} className={SEGMENT}>Later</button>
-            </div>
-            {b.when === 'later' && <input type="datetime-local" aria-label="Publish time" value={b.at} onChange={(e) => b.setAt(e.target.value)} className={`max-w-[260px] ${INPUT}`} />}
+            <WhenPicker value={b.when} onChange={b.setWhen} schedule={b.schedule} />
             {quota && b.picked.some((id) => b.yt[id]) && <p className="text-[13px] text-[#6B6F76]">About {quota.uploadsLeft} more YouTube upload{quota.uploadsLeft === 1 ? '' : 's'} fit in today&apos;s limit for this server; past it, uploads wait until midnight Pacific time.</p>}
           </div>
         )}

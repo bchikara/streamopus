@@ -4,7 +4,7 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getPlatforms, getPost, getPosts,
-  oauthCallback, patchPost, postPosts, postRetry,
+  getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 
 /** Publishing to YouTube and TikTok (controllers/socialController.ts, services/social/). */
@@ -20,6 +20,9 @@ router.post('/accounts/:platform/connect', fullAccountOnly, heavyWorkLimiter, co
 router.delete('/accounts/:id', deleteAccount);
 router.get('/accounts/:id/creator-info', getCreatorInfo);
 router.get('/compose', getCompose);
+router.get('/sources', getSources);
+router.get('/schedule', getPostingSchedule);
+router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 router.post('/posts', fullAccountOnly, heavyWorkLimiter, postPosts);
 router.get('/posts/:id', getPost);

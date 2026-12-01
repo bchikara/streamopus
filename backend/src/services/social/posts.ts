@@ -7,9 +7,12 @@ import { Project } from '../../models/Project';
 import { can } from '../../utils/workspaceRoles';
 import { accountForPublish } from './accounts';
 import { isSetUp, notSetUpMessage, socialConfig } from './config';
-import { checkSchedule, checkTiktok, checkYoutube, youtubePublishAt } from './postRules';
+import { checkSchedule } from './postRules';
 import { resolveSource, type PublishSource } from './sources';
 import { PLATFORM_NAME } from './types';
+import { startDelayMs, type Built } from './adapters';
+import { platforms } from './platformRegistry';
+import { nextQueueTime } from './postingSchedule';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -25,12 +28,14 @@ export class PostError extends Error {
 
 export interface PostView {
   id: string;
-  platform: 'youtube' | 'tiktok';
+  platform: ISocialPost['platform'];
   accountId: string;
   accountName: string;
   source: { kind: 'export' | 'clip'; id: string; name: string };
   title: string;
   scheduledAt: string | null;
+  /** The time came from the queue's posting times. */
+  queued: boolean;
   status: SocialPostStatus;
   progress: number;
   error?: string;
@@ -40,59 +45,101 @@ export interface PostView {
   publishedAt?: string;
   createdAt: string;
   mine: boolean;
+  /** The platform's fields as the composer sends them; only while the post can still be edited. */
+  fields?: Record<string, unknown>;
 }
 
+const EDITABLE: SocialPostStatus[] = ['scheduled', 'waiting', 'failed'];
+
 export function postView(p: ISocialPost, userId: string): PostView {
-  const privacy = p.platform === 'youtube' ? p.youtube?.privacy ?? 'private' : p.tiktok?.mode === 'inbox' ? 'draft' : p.tiktok?.privacy ?? '';
+  const sum = platforms.get(p.platform)?.summary(p) ?? { title: p.source.name, privacy: '', fields: {} };
   return {
     id: String(p._id), platform: p.platform, accountId: String(p.accountId), accountName: p.accountName,
     source: { kind: p.source.kind, id: String(p.source.id), name: p.source.name },
-    title: p.platform === 'youtube' ? p.youtube?.title ?? p.source.name : (p.tiktok?.caption || p.source.name).slice(0, 120),
-    scheduledAt: p.scheduledAt ? p.scheduledAt.toISOString() : null, status: p.status, progress: p.progress, error: p.error, notes: p.notes ?? [],
-    url: p.url, privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
+    title: sum.title, scheduledAt: p.scheduledAt ? p.scheduledAt.toISOString() : null, queued: Boolean(p.queued),
+    status: p.status, progress: p.progress, error: p.error, notes: p.notes ?? [],
+    url: p.url, privacy: sum.privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
+    ...(EDITABLE.includes(p.status) ? { fields: sum.fields } : {}),
   };
 }
 
-interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown }
+type Target = Record<string, unknown> & { accountId?: unknown };
 
-async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, at: Date | null): Promise<{ doc: Record<string, unknown>; notes: string[] }> {
+interface When { at: Date | null; queued: boolean }
+
+/** Now, a chosen time, or the next free queue time ({when: 'now'|'at'|'queue', scheduledAt}). Without `when`, scheduledAt decides. */
+async function resolveWhen(b: { when?: unknown; scheduledAt?: unknown }, wsId: Id): Promise<When> {
+  if (b.when === 'queue') {
+    const at = await nextQueueTime(wsId);
+    if (!at) throw new PostError(409, 'There is no free posting time. Add posting times in Library > Posts > Posting times, or pick a time.', 'no-slot');
+    return { at, queued: true };
+  }
+  if (b.when === 'now') return { at: null, queued: false };
+  const c = checkSchedule(b.scheduledAt);
+  if (!c.ok) throw new PostError(400, c.error);
+  return { at: c.at, queued: false };
+}
+
+/** One target checked by its platform's adapter (fields, file limits, review state). */
+function buildFields(platform: string, t: Target, src: PublishSource, at: Date | null): Built {
+  const adapter = platforms.get(platform);
+  if (!adapter) throw new PostError(409, `Publishing to ${platform} is not available yet.`, 'not-available');
+  const c = adapter.build(t[platform], { src, at, cfg: socialConfig() });
+  if (!c.ok) throw new PostError(400, c.errors.join(' '));
+  return c.value;
+}
+
+async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, when: When, requestKey?: string): Promise<Record<string, unknown>> {
   const acc = await accountForPublish(userId, t.accountId);
   if (!acc) throw new PostError(404, 'That account is not connected to this workspace.');
   if (String(acc.workspaceId) !== String(wsId)) throw new PostError(409, 'Publish to an account connected to the workspace this video is in.');
-  const cfg = socialConfig();
-  if (!isSetUp(cfg, acc.platform)) throw new PostError(503, notSetUpMessage(acc.platform), 'not-set-up');
+  if (!isSetUp(socialConfig(), acc.platform)) throw new PostError(503, notSetUpMessage(acc.platform), 'not-set-up');
   if (acc.status === 'reconnect') throw new PostError(409, `Reconnect ${acc.name} in Settings > Connected accounts first.`);
-  const base = { workspaceId: wsId, userId: new mongoose.Types.ObjectId(userId), accountId: acc._id, platform: acc.platform, accountName: acc.name, projectId: src.projectId, source: { kind: src.kind, id: new mongoose.Types.ObjectId(src.id), aspect: src.aspect, name: src.name }, scheduledAt: at };
-  if (acc.platform === 'youtube') {
-    const c = checkYoutube(t.youtube, cfg.youtube.audited);
-    if (!c.ok) throw new PostError(400, c.errors.join(' '));
-    return { doc: { ...base, youtube: { ...c.value, publishAt: youtubePublishAt(c.value, cfg.youtube.audited, at) }, notes: c.notes }, notes: c.notes };
-  }
-  const c = checkTiktok(t.tiktok, cfg.tiktok.audited);
-  if (!c.ok) throw new PostError(400, c.errors.join(' '));
-  const notes = c.value.mode === 'inbox' ? ['Goes to your TikTok inbox as a draft. Open TikTok to finish and post it.'] : [];
-  return { doc: { ...base, tiktok: c.value, notes }, notes };
+  const built = buildFields(acc.platform, t, src, when.at);
+  return {
+    workspaceId: wsId, userId: new mongoose.Types.ObjectId(userId), accountId: acc._id, platform: acc.platform, accountName: acc.name, projectId: src.projectId,
+    source: { kind: src.kind, id: new mongoose.Types.ObjectId(src.id), aspect: src.aspect, name: src.name }, scheduledAt: when.at, queued: when.queued,
+    ...(requestKey ? { requestKey } : {}), ...built.doc, notes: built.notes,
+  };
 }
 
-/** POST /api/social/posts {source, scheduledAt?, targets: [{accountId, youtube|tiktok}]}. */
+async function enqueueStart(p: ISocialPost): Promise<void> {
+  await enqueuePost(String(p._id), startDelayMs(p, platforms.get(p.platform)));
+}
+
+const validKey = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v);
+
+/** Posts already made by an earlier press of the same Publish (a resent request). */
+async function earlier(userId: string, key: string | undefined): Promise<ISocialPost[]> {
+  return key ? SocialPost.find({ userId: new mongoose.Types.ObjectId(userId), requestKey: key }) : [];
+}
+
+const isDuplicate = (e: unknown): boolean => (e as { code?: number }).code === 11000;
+
+/** POST /api/social/posts {source, when?, scheduledAt?, requestKey?, targets: [{accountId, youtube|tiktok|...}]}. */
 export async function createPosts(userId: string, body: unknown): Promise<PostView[]> {
-  const b = (body && typeof body === 'object' ? body : {}) as { source?: unknown; scheduledAt?: unknown; targets?: unknown };
+  const b = (body && typeof body === 'object' ? body : {}) as { source?: unknown; when?: unknown; scheduledAt?: unknown; targets?: unknown; requestKey?: unknown };
+  const key = validKey(b.requestKey) ? b.requestKey : undefined;
+  const again = await earlier(userId, key);
+  if (again.length) return again.map((p) => postView(p, userId));
   const found = await resolveSource(userId, b.source);
   if (!found.ok) throw new PostError(found.status, found.message);
-  const when = checkSchedule(b.scheduledAt);
-  if (!when.ok) throw new PostError(400, when.error);
   const targets = Array.isArray(b.targets) ? (b.targets as Target[]).slice(0, 10) : [];
   if (!targets.length) throw new PostError(400, 'Pick at least one account to publish to.');
   const show = await Project.findById(found.src.projectId).select('userId workspaceId').lean<{ userId?: Id; workspaceId?: Id }>();
   const wsId = show ? await workspaceIdOfDoc(show) : null;
   if (!wsId) throw new PostError(404, 'That video was not found.');
-  const built: Array<{ doc: Record<string, unknown>; notes: string[] }> = [];
-  for (const t of targets) built.push(await buildPost(userId, found.src, wsId, t, when.at));
-  const made = (await SocialPost.insertMany(built.map((x) => x.doc))) as unknown as ISocialPost[];
-  for (const p of made) {
-    const delay = p.scheduledAt && !p.youtube?.publishAt ? Math.max(0, p.scheduledAt.getTime() - Date.now()) : 0;
-    await enqueuePost(String(p._id), delay);
+  const when = await resolveWhen(b, wsId);
+  const docs: Array<Record<string, unknown>> = [];
+  for (const t of targets) docs.push(await buildPost(userId, found.src, wsId, t, when, key));
+  let made: ISocialPost[];
+  try {
+    made = (await SocialPost.insertMany(docs)) as unknown as ISocialPost[];
+  } catch (e) {
+    if (isDuplicate(e)) return (await earlier(userId, key)).map((p) => postView(p, userId));
+    throw e;
   }
+  for (const p of made) await enqueueStart(p);
   return made.map((p) => postView(p, userId));
 }
 
@@ -140,26 +187,38 @@ export async function removePost(userId: string, id: string): Promise<'cancelled
   return 'removed';
 }
 
-/** Moves a waiting post to another time (or now). */
-export async function reschedulePost(userId: string, id: string, raw: unknown): Promise<PostView> {
+/**
+ * PATCH /api/social/posts/:id {fields?, when?, scheduledAt?}: changes a post
+ * that has not started (its words, its time, or both), checked again by its
+ * platform. A failed post can have its words changed; it goes out on Try again.
+ */
+export async function editPost(userId: string, id: string, body: unknown): Promise<PostView> {
   const post = await postFor(userId, id, true);
-  if (!WAITING.includes(post.status)) throw new PostError(409, 'Only a post that has not started can be moved.');
-  const when = checkSchedule(raw);
-  if (!when.ok) throw new PostError(400, when.error);
-  const cfg = socialConfig();
-  const publishAt = post.youtube ? youtubePublishAt(post.youtube, cfg.youtube.audited, when.at) : undefined;
-  await dropPostJob(id, post.jobSeq);
-  await SocialPost.updateOne({ _id: post._id }, { $set: { scheduledAt: when.at, status: 'scheduled', ...(post.youtube ? { 'youtube.publishAt': publishAt } : {}) } });
-  const delay = when.at && !publishAt ? Math.max(0, when.at.getTime() - Date.now()) : 0;
-  await enqueuePost(id, delay);
-  return postView((await SocialPost.findById(post._id)) as ISocialPost, userId);
+  if (!EDITABLE.includes(post.status)) throw new PostError(409, 'Only a post that has not started can be changed.');
+  const b = (body && typeof body === 'object' ? body : {}) as { fields?: unknown; when?: unknown; scheduledAt?: unknown };
+  const adapter = platforms.get(post.platform);
+  if (!adapter) throw new PostError(409, `Publishing to ${post.platform} is not available yet.`, 'not-available');
+  const timed = b.when !== undefined || b.scheduledAt !== undefined;
+  if (timed && post.status === 'failed') throw new PostError(409, 'Press Try again to send a failed post.');
+  const when: When = timed ? await resolveWhen(b, post.workspaceId) : { at: post.scheduledAt ?? null, queued: Boolean(post.queued) };
+  const found = await resolveSource(userId, { kind: post.source.kind, id: String(post.source.id), aspect: post.source.aspect });
+  if (!found.ok) throw new PostError(found.status, found.message);
+  const fields = b.fields && typeof b.fields === 'object' ? b.fields : adapter.summary(post).fields;
+  const built = buildFields(post.platform, { [post.platform]: fields }, found.src, when.at);
+  const waiting = post.status !== 'failed';
+  if (waiting) await dropPostJob(id, post.jobSeq);
+  const set: Record<string, unknown> = { ...built.doc, notes: built.notes, scheduledAt: when.at, queued: when.queued, ...(waiting ? { status: 'scheduled' } : {}) };
+  const updated = await SocialPost.findOneAndUpdate({ _id: post._id, status: post.status }, { $set: set }, { new: true });
+  if (!updated) throw new PostError(409, 'It started sending meanwhile, so it was not changed.');
+  if (waiting) await enqueueStart(updated);
+  return postView(updated, userId);
 }
 
 /** Sends a failed post once more (a YouTube upload goes on from where it stopped when its session is still open). */
 export async function retryPost(userId: string, id: string): Promise<PostView> {
   const post = await postFor(userId, id, true);
   if (post.status !== 'failed') throw new PostError(409, 'Only a failed post can be tried again.');
-  await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'scheduled', attempts: 0, progress: 0, scheduledAt: null }, $unset: { error: 1, purgeAt: 1, remoteId: 1, url: 1, processingAt: 1 } });
+  await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'scheduled', attempts: 0, progress: 0, scheduledAt: null, queued: false }, $unset: { error: 1, purgeAt: 1, remoteId: 1, url: 1, processingAt: 1 } });
   await enqueuePost(id, 0);
   return postView((await SocialPost.findById(post._id)) as ISocialPost, userId);
 }

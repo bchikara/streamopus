@@ -4,7 +4,8 @@ import { pacificDay } from './quota';
 import { mongoQuotaStore } from './quotaStore';
 import { resolveSource } from './sources';
 import { accountById, fetchHttp, tokenDepsFor } from './accounts';
-import { pollPost, uploadTiktok, uploadYoutube } from './platformSteps';
+import { platforms } from './platformRegistry';
+import { startDelayMs } from './adapters';
 import type { Http } from './types';
 import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
@@ -30,11 +31,8 @@ async function fail(post: ISocialPost, message: string): Promise<null> {
   return null;
 }
 
-/** When the upload should start: now, or the chosen time (unless YouTube publishes it at that time itself). */
-function waitMs(post: ISocialPost, now: number): number {
-  if (!post.scheduledAt || post.youtube?.publishAt) return 0;
-  return Math.max(0, post.scheduledAt.getTime() - now);
-}
+/** When the upload should start: now, or the chosen time (unless the platform publishes it at that time itself). */
+const waitMs = (post: ISocialPost, now: number): number => startDelayMs(post, platforms.get(post.platform), now);
 
 async function upload(post: ISocialPost, http: Http, userId: string): Promise<number | null> {
   const acc = await accountById(post.accountId);
@@ -43,16 +41,14 @@ async function upload(post: ISocialPost, http: Http, userId: string): Promise<nu
   if (!found.ok) return fail(post, found.message);
   const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 } }, { new: true });
   if (!claimed) return null;
-  const stepDeps = { http, tokens: tokenDepsFor(acc, http) };
-  if (post.platform === 'youtube') await uploadYoutube(claimed, acc, found.src, stepDeps);
-  else await uploadTiktok(claimed, acc, found.src, stepDeps);
+  await platforms.require(post.platform).upload(claimed, acc, found.src, { http, tokens: tokenDepsFor(acc, http) });
   return 15_000;
 }
 
 async function poll(post: ISocialPost, http: Http): Promise<number | null> {
   const acc = await accountById(post.accountId);
   if (!acc) return fail(post, 'The account was disconnected before the platform finished. Check the video on the platform.');
-  const r = await pollPost(post, acc, { http, tokens: tokenDepsFor(acc, http) });
+  const r = await platforms.require(post.platform).poll(post, acc, { http, tokens: tokenDepsFor(acc, http) });
   if (r.state === 'published') {
     await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}) }));
     return null;
@@ -88,6 +84,7 @@ async function onFailure(post: ISocialPost, error: unknown): Promise<number | nu
 export async function runPost(postId: string, http: Http = fetchHttp): Promise<number | null> {
   const post = await SocialPost.findById(postId);
   if (!post || !['scheduled', 'waiting', 'uploading', 'processing'].includes(post.status)) return null;
+  if (!platforms.get(post.platform)) return fail(post, `Publishing to ${post.platform} is not available on this server.`);
   const now = Date.now();
   const wait = post.status === 'processing' ? 0 : waitMs(post, now);
   if (wait > 0) return wait;

@@ -27,6 +27,10 @@ export interface ISocialPost extends Document {
   tiktok?: TiktokFields;
   /** When it should go out; null: as soon as possible. */
   scheduledAt?: Date | null;
+  /** The time came from the workspace's queue posting times (services/social/postingSchedule.ts). */
+  queued?: boolean;
+  /** The composer's key for one press of Publish: sending it again returns the same posts (no doubles). */
+  requestKey?: string;
   status: SocialPostStatus;
   /** 0..1 of the file sent. */
   progress: number;
@@ -63,6 +67,8 @@ const SocialPostSchema = new Schema<ISocialPost>(
     youtube: { type: Schema.Types.Mixed },
     tiktok: { type: Schema.Types.Mixed },
     scheduledAt: { type: Date, default: null },
+    queued: { type: Boolean, default: false },
+    requestKey: { type: String },
     status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },
     progress: { type: Number, default: 0 },
     error: { type: String },
@@ -82,6 +88,7 @@ const SocialPostSchema = new Schema<ISocialPost>(
 
 SocialPostSchema.index({ workspaceId: 1, scheduledAt: -1, createdAt: -1 });
 SocialPostSchema.index({ status: 1 });
+SocialPostSchema.index({ userId: 1, requestKey: 1, accountId: 1 }, { unique: true, partialFilterExpression: { requestKey: { $type: 'string' } } });
 SocialPostSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 
 export const SocialPost = mongoose.model<ISocialPost>('SocialPost', SocialPostSchema);

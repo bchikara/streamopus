@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import type { PlatformRules } from './limits';
 
 /** Publishing to YouTube and TikTok (backend services/social/, REST /api/social). */
 
@@ -8,6 +9,8 @@ export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
 export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null }
 export interface Platforms { youtube: PlatformStatus; tiktok: PlatformStatus }
+/** Every platform with its state on this server: ready, built but without credentials, or not available yet (no adapter). */
+export interface PlatformInfo { id: string; name: string; state: 'ready' | 'not-set-up' | 'not-available'; needs?: 'video' | 'text-or-video'; rules?: PlatformRules }
 export interface Category { id: string; name: string }
 
 export interface Account {
@@ -21,7 +24,17 @@ export interface Post {
   source: { kind: 'export' | 'clip'; id: string; name: string };
   title: string; scheduledAt: string | null; status: PostStatus; progress: number; error?: string; notes: string[];
   url?: string; privacy: string; publishedAt?: string; createdAt: string; mine: boolean;
+  /** The time came from the queue's posting times. */
+  queued: boolean;
+  /** The platform's fields as sent, while the post can still be edited. */
+  fields?: Record<string, unknown>;
 }
+
+/** Now, a picked time, or the next free posting time. */
+export type When = { mode: 'now' } | { mode: 'at'; at: string } | { mode: 'queue' };
+export interface Slot { day: number; minute: number }
+export interface Schedule { timeZone: string | null; slots: Slot[]; canEdit: boolean; next: string | null }
+export interface SourceItem { kind: 'export' | 'clip'; id: string; name: string; showName: string; aspect?: string; durationSec?: number; at: string }
 
 export interface SourceRef { kind: 'export' | 'clip'; id: string; aspect?: string }
 export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean }
@@ -45,9 +58,9 @@ function result<B, T>(r: Reply<B>, pick: (r: Reply<B>) => T | undefined, fallbac
   return { ok: false, message: r.status === 0 ? 'Cue could not be reached. Check your connection.' : r.message || fallback, code: r.code };
 }
 
-export async function getPlatforms(): Promise<Result<{ platforms: Platforms; categories: Category[] }>> {
-  const r = (await api.get('/api/social/platforms')) as Reply<{ platforms: Platforms; categories: Category[] }>;
-  return result(r, (x) => (x.platforms ? { platforms: x.platforms, categories: x.categories ?? [] } : undefined), 'Could not load publishing.');
+export async function getPlatforms(): Promise<Result<{ platforms: Platforms; categories: Category[]; available: PlatformInfo[] }>> {
+  const r = (await api.get('/api/social/platforms')) as Reply<{ platforms: Platforms; categories: Category[]; available: PlatformInfo[] }>;
+  return result(r, (x) => (x.platforms ? { platforms: x.platforms, categories: x.categories ?? [], available: x.available ?? [] } : undefined), 'Could not load publishing.');
 }
 
 export async function getAccounts(): Promise<Result<Account[]>> {
@@ -76,14 +89,39 @@ export async function getCompose(src: SourceRef): Promise<Result<{ source: Compo
   return result(r, (x) => (x.source && x.draft ? { source: x.source, draft: x.draft } : undefined), 'Could not open the composer.');
 }
 
-export async function createPosts(src: SourceRef, targets: Target[], scheduledAt: string | null): Promise<Result<Post[]>> {
-  const r = (await api.post('/api/social/posts', { source: src, targets, scheduledAt })) as Reply<{ posts: Post[] }>;
+const whenBody = (w: When) => (w.mode === 'at' ? { when: 'at', scheduledAt: w.at } : { when: w.mode });
+
+/** `requestKey` is made once per composer: pressing Publish again after a lost answer returns the same posts. */
+export async function createPosts(src: SourceRef, targets: Target[], when: When, requestKey: string): Promise<Result<Post[]>> {
+  const r = (await api.post('/api/social/posts', { source: src, targets, requestKey, ...whenBody(when) })) as Reply<{ posts: Post[] }>;
   return result(r, (x) => x.posts, 'Could not publish it.');
 }
 
-export async function listPosts(params: { source?: string } = {}): Promise<Result<Post[]>> {
-  const q = params.source ? `?source=${encodeURIComponent(params.source)}` : '';
-  const r = (await api.get(`/api/social/posts${q}`)) as Reply<{ posts: Post[] }>;
+/** Changes a post that has not started: its words, its time, or both. */
+export async function editPost(id: string, change: { fields?: Record<string, unknown>; when?: When }): Promise<Result<Post>> {
+  const body = { ...(change.fields ? { fields: change.fields } : {}), ...(change.when ? whenBody(change.when) : {}) };
+  const r = (await api.patch(`/api/social/posts/${encodeURIComponent(id)}`, body)) as Reply<{ post: Post }>;
+  return result(r, (x) => x.post, 'Could not change it.');
+}
+
+export async function getSchedule(): Promise<Result<Schedule>> {
+  const r = (await api.get('/api/social/schedule')) as Reply<{ schedule: Schedule }>;
+  return result(r, (x) => x.schedule, 'Could not load posting times.');
+}
+
+export async function saveSchedule(timeZone: string, slots: Slot[]): Promise<Result<Schedule>> {
+  const r = (await api.put('/api/social/schedule', { timeZone, slots })) as Reply<{ schedule: Schedule }>;
+  return result(r, (x) => x.schedule, 'Could not save posting times.');
+}
+
+export async function listSources(): Promise<Result<SourceItem[]>> {
+  const r = (await api.get('/api/social/sources')) as Reply<{ sources: SourceItem[] }>;
+  return result(r, (x) => x.sources, 'Could not load your videos.');
+}
+
+export async function listPosts(params: { source?: string; from?: string; to?: string } = {}): Promise<Result<Post[]>> {
+  const q = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => Boolean(e[1]))).toString();
+  const r = (await api.get(`/api/social/posts${q ? `?${q}` : ''}`)) as Reply<{ posts: Post[] }>;
   return result(r, (x) => x.posts, 'Could not load posts.');
 }
 
@@ -98,6 +136,5 @@ export async function retryPost(id: string): Promise<Result<Post>> {
 }
 
 export async function reschedulePost(id: string, scheduledAt: string | null): Promise<Result<Post>> {
-  const r = (await api.patch(`/api/social/posts/${encodeURIComponent(id)}`, { scheduledAt })) as Reply<{ post: Post }>;
-  return result(r, (x) => x.post, 'Could not move it.');
+  return editPost(id, { when: scheduledAt ? { mode: 'at', at: scheduledAt } : { mode: 'now' } });
 }
