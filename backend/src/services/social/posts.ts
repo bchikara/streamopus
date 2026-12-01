@@ -10,6 +10,7 @@ import { isSetUp, notSetUpMessage, socialConfig } from './config';
 import { checkSchedule, checkTiktok, checkYoutube, youtubePublishAt } from './postRules';
 import { resolveSource, type PublishSource } from './sources';
 import { PLATFORM_NAME } from './types';
+import { grants } from './oauth';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -58,6 +59,8 @@ interface Target { accountId?: unknown; youtube?: unknown; tiktok?: unknown }
 async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, at: Date | null): Promise<{ doc: Record<string, unknown>; notes: string[] }> {
   const acc = await accountForPublish(userId, t.accountId);
   if (!acc) throw new PostError(404, 'That account is not connected to this workspace.');
+  if (acc.platform !== 'youtube' && acc.platform !== 'tiktok') throw new PostError(400, `Videos cannot be posted to ${PLATFORM_NAME[acc.platform]}; it is connected for going live.`);
+  if (!grants(acc.platform, acc.scopes ?? [], 'publish')) throw new PostError(409, `Cue may not upload to ${acc.name} yet. Connect it again in Settings > Connected accounts and allow uploads.`);
   if (String(acc.workspaceId) !== String(wsId)) throw new PostError(409, 'Publish to an account connected to the workspace this video is in.');
   const cfg = socialConfig();
   if (!isSetUp(cfg, acc.platform)) throw new PostError(503, notSetUpMessage(acc.platform), 'not-set-up');

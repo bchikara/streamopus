@@ -127,6 +127,9 @@ interface Env {
   TIKTOK_CLIENT_SECRET: string;
   /** The TikTok app passed the Content Posting audit: direct posts may be public. Off: drafts to the inbox or only-me posts. */
   TIKTOK_AUDITED: boolean;
+  /** Going live on Twitch by signing in (services/social/twitchApi.ts): the Twitch developer app. Empty keeps it "not set up". */
+  TWITCH_CLIENT_ID: string;
+  TWITCH_CLIENT_SECRET: string;
 
   GOOGLE_CLIENT_ID: string;
   GITHUB_CLIENT_ID: string;
@@ -313,6 +316,8 @@ export const env: Env = {
   TIKTOK_CLIENT_KEY: optional('TIKTOK_CLIENT_KEY', ''),
   TIKTOK_CLIENT_SECRET: optional('TIKTOK_CLIENT_SECRET', ''),
   TIKTOK_AUDITED: bool('TIKTOK_AUDITED', false),
+  TWITCH_CLIENT_ID: optional('TWITCH_CLIENT_ID', ''),
+  TWITCH_CLIENT_SECRET: optional('TWITCH_CLIENT_SECRET', ''),
 
   GOOGLE_CLIENT_ID: IS_PROD ? required('GOOGLE_CLIENT_ID') : optional('GOOGLE_CLIENT_ID', ''),
   GITHUB_CLIENT_ID: optional('GITHUB_CLIENT_ID', ''),

@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import Setup, { PLATFORMS, defaultFormat, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
-import { open, seal } from '../utils/secretBox';
+import Setup, { defaultFormat, type ISetup, type ISetupDestination } from '../models/Setup';
+import { open } from '../utils/secretBox';
+import { accountsOf, buildDestinations, destinationView, type AccountBrief } from '../services/setupDestinations';
 import { logger } from '../utils/logger';
 import { deleteNotesOfSetup } from '../services/slideNotes';
 import { recordActivity } from '../services/activity';
@@ -17,53 +18,24 @@ import { can } from '../utils/workspaceRoles';
 /**
  * Setups: saved go-live kits (destinations + quality). Keys are encrypted at
  * rest and only ever listed as their last four characters; the full key is
- * returned only by `use`, to its owner, at the moment of going live.
+ * returned only by `use`, to its owner, at the moment of going live. A
+ * signed-in destination (services/setupDestinations.ts) has no key: the Go
+ * live dialog asks the server to set it up on the platform
+ * (POST /api/social/live/prepare).
  */
 
-/** Platforms whose ingest address is fixed. The others give one per stream or region, so the user pastes it. */
-const KNOWN_INGEST: Partial<Record<Platform, string>> = {
-  youtube: 'rtmp://a.rtmp.youtube.com/live2',
-  twitch: 'rtmp://live.twitch.tv/app',
-  facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
-};
-
-interface DestinationInput { id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string; format?: string }
-
-function listed(s: ISetup) {
+function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map()) {
   return {
     id: String(s._id), name: s.name, isDefault: s.isDefault, quality: s.quality,
     lastUsedAt: s.lastUsedAt ?? null,
     scenes: Array.isArray(s.scenes) && s.scenes.length ? s.scenes : defaultScenes(),
     scenesRev: s.scenesRev ?? 0,
     brandId: s.brandId ? String(s.brandId) : null,
-    destinations: s.destinations.map((d) => ({
-      id: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id),
-      platform: d.platform, label: d.label ?? null, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4, format: d.format ?? defaultFormat(d.platform),
-    })),
+    destinations: s.destinations.map((d) => destinationView(d, accounts)),
   };
 }
 
-/** Validate and build destinations; an existing destination keeps its key unless a new one is given. */
-function buildDestinations(input: unknown, existing: ISetupDestination[] = []): ISetupDestination[] | string {
-  if (!Array.isArray(input)) return 'Add at least one destination.';
-  const out: ISetupDestination[] = [];
-  for (const raw of input as DestinationInput[]) {
-    const platform = raw.platform as Platform;
-    if (!PLATFORMS.includes(platform)) return 'Pick a platform for each destination.';
-    const rtmpUrl = (raw.rtmpUrl?.trim() || KNOWN_INGEST[platform] || '');
-    if (!/^rtmps?:\/\/\S+$/i.test(rtmpUrl)) return `Paste the stream URL for ${platform} (it starts with rtmp:// or rtmps://).`;
-    const prior = raw.id ? existing.find((d) => String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id) === raw.id) : undefined;
-    const key = raw.streamKey?.trim();
-    if (!key && !prior) return `Add the stream key for ${platform}.`;
-    out.push({
-      platform, label: raw.label?.trim() || undefined, rtmpUrl,
-      keyCipher: key ? seal(key) : prior!.keyCipher,
-      keyLast4: key ? key.slice(-4) : prior!.keyLast4,
-      format: raw.format === 'portrait' || raw.format === 'landscape' || raw.format === 'square' ? raw.format : defaultFormat(platform),
-    });
-  }
-  return out;
-}
+const listedWithAccounts = async (s: ISetup) => listed(s, await accountsOf([s]));
 
 /** Scenes edited while live: sessions showing this setup pick up the change at once. */
 export async function refreshLiveSessions(setupId: string, userId: string, isDefault: boolean): Promise<void> {
@@ -96,7 +68,8 @@ async function owned(req: Request): Promise<ISetup | null> {
 export const listSetups = async (req: Request, res: Response): Promise<void> => {
   const { filter } = await workspaceScope(String(req.user?.userId));
   const setups = await Setup.find(filter).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
-  res.json({ success: true, setups: setups.map(listed) });
+  const accounts = await accountsOf(setups);
+  res.json({ success: true, setups: setups.map((s) => listed(s, accounts)) });
 };
 
 export const createSetup = async (req: Request, res: Response): Promise<void> => {
@@ -104,7 +77,7 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     if (!name) { res.status(400).json({ success: false, message: 'Give the setup a name.' }); return; }
     // A setup can start from scenes alone (a template); destinations can be added before going live.
-    const destinations = req.body?.destinations === undefined ? [] : buildDestinations(req.body.destinations);
+    const destinations = req.body?.destinations === undefined ? [] : await buildDestinations(req.body.destinations, String(req.user?.userId));
     if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
     const scenes = req.body?.scenes === undefined ? undefined : sanitizeScenes(req.body.scenes);
     if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
@@ -117,7 +90,7 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
       ...(scenes ? { scenes } : {}),
     });
     logSetup(req, 'setup.created', setup);
-    res.status(201).json({ success: true, setup: listed(setup) });
+    res.status(201).json({ success: true, setup: await listedWithAccounts(setup) });
   } catch (error) {
     logger.error('Create setup failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the setup' });
@@ -131,11 +104,11 @@ export const duplicateSetup = async (req: Request, res: Response): Promise<void>
     if (!src) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
     const copy = await Setup.create({
       userId: req.user?.userId, ...(src.workspaceId ? { workspaceId: src.workspaceId } : {}), name: `${src.name} copy`.slice(0, 60), isDefault: false, quality: src.quality,
-      destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4, format: d.format })),
+      destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4, format: d.format, accountId: d.accountId, live: d.live })),
       scenes: src.scenes,
     });
     logSetup(req, 'setup.created', copy, `copy of ${src.name}`);
-    res.status(201).json({ success: true, setup: listed(copy) });
+    res.status(201).json({ success: true, setup: await listedWithAccounts(copy) });
   } catch (error) {
     logger.error('Duplicate setup failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not duplicate the setup' });
@@ -168,7 +141,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       setup.markModified('scenes');
     }
     if (req.body?.destinations !== undefined) {
-      const destinations = buildDestinations(req.body.destinations, setup.destinations);
+      const destinations = await buildDestinations(req.body.destinations, String(req.user?.userId), setup.destinations);
       if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
       setup.set('destinations', destinations);
     }
@@ -178,7 +151,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       if (setup.overlayHash) await refreshOverlay(String(setup._id));
     }
     logSetup(req, 'setup.changed', setup);
-    res.json({ success: true, setup: listed(setup) });
+    res.json({ success: true, setup: await listedWithAccounts(setup) });
   } catch (error) {
     logger.error('Update setup failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the setup' });
@@ -207,6 +180,14 @@ export const makeDefault = async (req: Request, res: Response): Promise<void> =>
   res.json({ success: true });
 };
 
+/** A destination at go-live: its real key, or for a signed-in one which setup/destination to prepare and the account. */
+function useView(setup: ISetup, d: ISetupDestination, accounts: Map<string, AccountBrief>) {
+  const base = { platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
+  if (!d.accountId) return { ...base, url: d.rtmpUrl, streamKey: open(d.keyCipher) };
+  const destinationId = String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id);
+  return { ...base, url: '', streamKey: '', signedIn: { setupId: String(setup._id), destinationId, account: accounts.get(String(d.accountId)) ?? null } };
+}
+
 /** At go-live: the setup's destinations with their real keys, for its owner only. */
 export const useSetup = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -214,10 +195,11 @@ export const useSetup = async (req: Request, res: Response): Promise<void> => {
     if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
     setup.lastUsedAt = new Date();
     await setup.save();
+    const accounts = await accountsOf([setup]);
     res.json({
       success: true,
       quality: setup.quality,
-      destinations: setup.destinations.map((d) => ({ platform: d.platform, label: d.label ?? null, url: d.rtmpUrl, streamKey: open(d.keyCipher), format: d.format ?? defaultFormat(d.platform) })),
+      destinations: setup.destinations.map((d) => useView(setup, d, accounts)),
     });
   } catch (error) {
     logger.error('Use setup failed', error as Error);

@@ -1,23 +1,27 @@
 import { api } from '@/lib/api';
 
-/** Publishing to YouTube and TikTok (backend services/social/, REST /api/social). */
+/** Connected accounts: publishing to YouTube and TikTok, going live on YouTube and Twitch by signing in (backend services/social/, REST /api/social). */
 
-export type SocialPlatform = 'youtube' | 'tiktok';
-export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
+export type SocialPlatform = 'youtube' | 'tiktok' | 'twitch';
+export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', twitch: 'Twitch' };
+/** What a connection is for: each adds its own permissions on the platform. */
+export type ConnectPurpose = 'publish' | 'live';
 
 export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
 export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; quota?: Quota | null }
-export interface Platforms { youtube: PlatformStatus; tiktok: PlatformStatus }
+export interface Platforms { youtube: PlatformStatus; tiktok: PlatformStatus; twitch?: PlatformStatus }
 export interface Category { id: string; name: string }
 
 export interface Account {
   id: string; platform: SocialPlatform; name: string; handle?: string; avatarUrl?: string;
   status: 'connected' | 'reconnect'; lastError?: string; connectedBy: string; mine: boolean; canDisconnect: boolean; connectedAt: string;
+  /** What its permissions allow (older servers send none: treat as publishing only). */
+  can?: { publish: boolean; live: boolean };
 }
 
 export type PostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
 export interface Post {
-  id: string; platform: SocialPlatform; accountId: string; accountName: string;
+  id: string; platform: 'youtube' | 'tiktok'; accountId: string; accountName: string;
   source: { kind: 'export' | 'clip'; id: string; name: string };
   title: string; scheduledAt: string | null; status: PostStatus; progress: number; error?: string; notes: string[];
   url?: string; privacy: string; publishedAt?: string; createdAt: string; mine: boolean;
@@ -55,9 +59,30 @@ export async function getAccounts(): Promise<Result<Account[]>> {
   return result(r, (x) => x.accounts, 'Could not load connected accounts.');
 }
 
-export async function connect(platform: SocialPlatform): Promise<Result<string>> {
-  const r = (await api.post(`/api/social/accounts/${platform}/connect`)) as Reply<{ url: string }>;
+export async function connect(platform: SocialPlatform, purpose?: ConnectPurpose | ConnectPurpose[]): Promise<Result<string>> {
+  const r = (await api.post(`/api/social/accounts/${platform}/connect`, purpose ? { purpose } : undefined)) as Reply<{ url: string }>;
   return result(r, (x) => x.url, 'Could not start connecting.');
+}
+
+/**
+ * Sends this tab to the platform's sign-in, or with `newTab` opens it in a
+ * new tab (so a half-edited setup is kept). The new tab is opened before
+ * asking the server, or the browser would block it.
+ */
+export async function startConnect(platform: SocialPlatform, purpose: ConnectPurpose | ConnectPurpose[] | undefined, newTab: boolean): Promise<Result<true>> {
+  const tab = newTab ? window.open('about:blank', '_blank') : null;
+  if (tab) tab.opener = null;
+  const r = await connect(platform, purpose);
+  if (!r.ok) { tab?.close(); return r; }
+  if (tab) tab.location.href = r.value; else window.location.assign(r.value);
+  return { ok: true, value: true };
+}
+
+export interface TwitchCategory { id: string; name: string }
+
+export async function twitchCategories(accountId: string, q: string): Promise<Result<TwitchCategory[]>> {
+  const r = (await api.get(`/api/social/accounts/${encodeURIComponent(accountId)}/twitch-categories?q=${encodeURIComponent(q)}`)) as Reply<{ categories: TwitchCategory[] }>;
+  return result(r, (x) => x.categories, 'Could not search Twitch categories.');
 }
 
 export async function disconnect(id: string): Promise<Result<true>> {

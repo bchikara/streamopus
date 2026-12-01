@@ -3,7 +3,7 @@ import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { isSetUp, platformStatus, socialConfig } from '../services/social/config';
 import {
-  accountForPublish, disconnectAccount, fetchHttp, finishConnect, listAccounts, NotSetUpError, startConnect, tokenDepsFor,
+  accountForPublish, connectPurposes, disconnectAccount, fetchHttp, finishConnect, listAccounts, NotSetUpError, startConnect, tokenDepsFor,
 } from '../services/social/accounts';
 import { createPosts, listPosts, postFor, postView, PostError, removePost, reschedulePost, retryPost } from '../services/social/posts';
 import { draftFor, isShort, resolveSource } from '../services/social/sources';
@@ -43,7 +43,7 @@ export const getPlatforms = async (_req: Request, res: Response): Promise<void> 
   try {
     const cfg = socialConfig();
     const quota = isSetUp(cfg, 'youtube') ? await youtubeQuota() : null;
-    res.json({ success: true, platforms: { youtube: { ...platformStatus(cfg, 'youtube'), quota }, tiktok: platformStatus(cfg, 'tiktok') }, categories: YT_CATEGORIES });
+    res.json({ success: true, platforms: { youtube: { ...platformStatus(cfg, 'youtube'), quota }, tiktok: platformStatus(cfg, 'tiktok'), twitch: platformStatus(cfg, 'twitch') }, categories: YT_CATEGORIES });
   } catch (error) { fail(res, error, 'load publishing'); }
 };
 
@@ -53,12 +53,13 @@ export const getAccounts = async (req: Request, res: Response): Promise<void> =>
   } catch (error) { fail(res, error, 'load connected accounts'); }
 };
 
-/** POST /api/social/accounts/:platform/connect -> {url}; the browser goes there. */
+/** POST /api/social/accounts/:platform/connect {purpose?: 'publish'|'live'|[...]} -> {url}; the browser goes there. */
 export const connectAccount = async (req: Request, res: Response): Promise<void> => {
   const platform = platformParam(req, res);
   if (!platform) return;
   try {
-    const { url, bind } = await startConnect(userIdOf(req), platform, `${req.protocol}://${req.get('host') ?? ''}`);
+    const purposes = connectPurposes(platform, (req.body as { purpose?: unknown } | undefined)?.purpose);
+    const { url, bind } = await startConnect(userIdOf(req), platform, `${req.protocol}://${req.get('host') ?? ''}`, socialConfig(), purposes);
     // Lax: the cookie must come back on the platform's top-level redirect to the API.
     res.cookie(BIND_COOKIE, bind, { httpOnly: true, secure: true, sameSite: env.NODE_ENV === 'production' ? 'lax' : 'none', maxAge: 10 * 60_000, path: BIND_PATH });
     res.json({ success: true, url });

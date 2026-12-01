@@ -1,5 +1,6 @@
 import { SocialAccount } from '../models/SocialAccount';
 import { SocialPost } from '../models/SocialPost';
+import { LiveBroadcast } from '../models/LiveBroadcast';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -189,9 +190,10 @@ const MORE: ExportSection[] = [
   { name: 'clipPresets', rows: (c) => cursor(ClipPreset.find({ userId: c.uid })) },
   { name: 'editTemplates', rows: (c) => cursor(EditTemplate.find({ userId: c.uid })) },
   { name: 'mediaBins', rows: (c) => cursor(MediaFolder.find({ userId: c.uid })) },
-  // Connected YouTube/TikTok accounts without their tokens, and the posts made to them.
+  // Connected YouTube/TikTok/Twitch accounts without their tokens, the posts made to them, and broadcasts made by signing in.
   { name: 'connectedAccounts', rows: (c) => cursor(SocialAccount.find({ userId: c.uid }).select('platform name handle scopes status connectedAt workspaceId')) },
   { name: 'socialPosts', rows: (c) => cursor(SocialPost.find({ userId: c.uid })) },
+  { name: 'liveBroadcasts', rows: (c) => cursor(LiveBroadcast.find({ userId: c.uid })) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

@@ -7,6 +7,7 @@ import { logger } from '@/lib/logger';
 import { failureOfResponse } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '@/components/tape/states/LoadFailed';
+import type { SignedInRef } from './signedInLive';
 
 /**
  * Go live with a saved setup instead of retyping stream keys (the OBS profile
@@ -14,7 +15,7 @@ import { LoadFailed } from '@/components/tape/states/LoadFailed';
  * its destinations, real keys included, into the live panel.
  */
 
-export interface SetupDestinationFull { platform: string; label: string | null; url: string; streamKey: string; format?: 'landscape' | 'portrait' | 'square' }
+export interface SetupDestinationFull { platform: string; label: string | null; url: string; streamKey: string; format?: 'landscape' | 'portrait' | 'square'; signedIn?: SignedInRef }
 interface SetupSummary { id: string; name: string; isDefault: boolean; destinations: Array<{ platform: string }> }
 
 const headers = (): HeadersInit => {

@@ -7,11 +7,12 @@ import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { logger } from '../../utils/logger';
 import { seal, open } from '../../utils/secretBox';
 import { isSetUp, notSetUpMessage, redirectUri, socialConfig, type SocialConfig } from './config';
-import { authUrl, exchangeCode, hashToken, makePkce, randomToken, revokeToken } from './oauth';
+import { authUrl, defaultPurpose, exchangeCode, grants, hashToken, makePkce, randomToken, revokeToken, scopesFor, supports } from './oauth';
 import { openToken, sealTokens, type TokenDeps } from './tokens';
 import { youtubeChannel } from './youtubeApi';
 import { tiktokProfile } from './tiktokApi';
-import { PLATFORM_NAME, SocialError, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
+import { twitchUser } from './twitchApi';
+import { isConnectPurpose, PLATFORM_NAME, SocialError, type ConnectPurpose, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
 
 /**
  * Connected accounts, per workspace: connecting (state + PKCE + a cookie
@@ -28,7 +29,7 @@ const STATE_TTL_MS = 10 * 60_000;
 export const fetchHttp: Http = (url, init) => fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(60_000) });
 
 export class NotSetUpError extends Error {
-  constructor(public platform: SocialPlatform) { super(notSetUpMessage(platform)); }
+  constructor(public platform: SocialPlatform, purpose?: ConnectPurpose) { super(notSetUpMessage(platform, purpose)); }
 }
 
 export interface AccountView {
@@ -43,9 +44,11 @@ export interface AccountView {
   mine: boolean;
   canDisconnect: boolean;
   connectedAt: string;
+  /** What the granted scopes allow: publishing videos, going live by signing in. */
+  can: { publish: boolean; live: boolean };
 }
 
-type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt'> & { _id: Id };
+type AccountLean = Pick<ISocialAccount, 'workspaceId' | 'userId' | 'platform' | 'name' | 'handle' | 'avatarUrl' | 'status' | 'lastError' | 'connectedAt' | 'scopes'> & { _id: Id };
 
 export const canDisconnect = (role: WorkspaceRole | null, connectedBy: string, userId: string): boolean => connectedBy === userId || can(role, 'members');
 
@@ -54,6 +57,7 @@ function view(a: AccountLean, userId: string, role: WorkspaceRole | null, names:
   return {
     id: String(a._id), platform: a.platform, name: a.name, handle: a.handle, avatarUrl: a.avatarUrl, status: a.status, lastError: a.lastError,
     connectedBy: names.get(by) ?? 'A teammate', mine: by === userId, canDisconnect: canDisconnect(role, by, userId), connectedAt: a.connectedAt.toISOString(),
+    can: { publish: grants(a.platform, a.scopes ?? [], 'publish'), live: grants(a.platform, a.scopes ?? [], 'live') },
   };
 }
 
@@ -66,9 +70,15 @@ export async function listAccounts(userId: string): Promise<{ workspaceId: strin
   return { workspaceId: String(ws._id), accounts: rows.map((r) => view(r, userId, role, names)) };
 }
 
+/** The purposes a connect asks for: the ones given that the platform has, else its default one. */
+export function connectPurposes(platform: SocialPlatform, raw: unknown): ConnectPurpose[] {
+  const given = (Array.isArray(raw) ? raw : [raw]).filter(isConnectPurpose).filter((p) => supports(platform, p));
+  return given.length ? [...new Set(given)] : [defaultPurpose(platform)];
+}
+
 /** Starts a connect: the platform's sign-in address, and the value for the browser-binding cookie. */
-export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig()): Promise<{ url: string; bind: string }> {
-  if (!isSetUp(cfg, platform)) throw new NotSetUpError(platform);
+export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig(), purposes: ConnectPurpose[] = [defaultPurpose(platform)]): Promise<{ url: string; bind: string }> {
+  if (!isSetUp(cfg, platform)) throw new NotSetUpError(platform, purposes[0]);
   const { ws, role } = await currentWorkspace(userId);
   if (!can(role, 'edit')) throw new SocialError('fatal', 'Viewers cannot connect accounts. Ask an admin for Editor access.', 403);
   const state = randomToken();
@@ -76,13 +86,30 @@ export async function startConnect(userId: string, platform: SocialPlatform, req
   const pkce = platform === 'youtube' ? makePkce() : null;
   const uri = redirectUri(cfg, platform, requestBase);
   await SocialOAuthState.create({
-    stateHash: hashToken(state), bindHash: hashToken(bind), platform, userId: oid(userId), workspaceId: ws._id,
+    stateHash: hashToken(state), bindHash: hashToken(bind), platform, userId: oid(userId), workspaceId: ws._id, purposes,
     verifierSealed: pkce ? seal(pkce.verifier, 'platform-tokens') : undefined, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_TTL_MS),
   });
-  return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge }), bind };
+  return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge, scopes: scopesFor(platform, purposes) }), bind };
 }
 
-export const profileOf = (http: Http, platform: SocialPlatform, token: string): Promise<PlatformProfile> => (platform === 'youtube' ? youtubeChannel(http, token) : tiktokProfile(http, token));
+export function profileOf(http: Http, platform: SocialPlatform, token: string, cfg: SocialConfig = socialConfig()): Promise<PlatformProfile> {
+  if (platform === 'youtube') return youtubeChannel(http, token);
+  if (platform === 'twitch') return twitchUser(http, cfg.twitch.clientId, token);
+  return tiktokProfile(http, token);
+}
+
+/** What to say when the person unticked a permission the connect needs. */
+const ALLOW: Record<string, string> = {
+  'youtube:publish': 'Allow Cue to upload videos when Google asks, then connect again.',
+  'youtube:live': 'Allow Cue to manage your YouTube live streams when Google asks, then connect again.',
+  'twitch:live': 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.',
+};
+
+function missingGrant(platform: SocialPlatform, purposes: ConnectPurpose[], scopes: string[]): string | null {
+  if (platform === 'tiktok') return null;
+  const lacking = purposes.find((p) => !grants(platform, scopes, p));
+  return lacking ? ALLOW[`${platform}:${lacking}`] ?? 'Allow every permission Cue asks for, then connect again.' : null;
+}
 
 export interface CallbackQuery { code?: string; state?: string; error?: string }
 export type CallbackResult = { ok: true; name: string } | { ok: false; message: string };
@@ -114,10 +141,11 @@ export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, 
   if (q.error) return { ok: false, message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
   if (!q.code) return { ok: false, message: `${name} did not send a sign-in code. Try connecting again.` };
   try {
-    const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code: q.code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined });
-    const missing = platform === 'youtube' && !tokens.scopes.some((s) => s.endsWith('youtube.upload'));
-    if (missing) return { ok: false, message: 'Allow Cue to upload videos when Google asks, then connect again.' };
-    const profile = await profileOf(http, platform, tokens.accessToken);
+    const purposes = connectPurposes(platform, st.purposes);
+    const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code: q.code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined, scopes: scopesFor(platform, purposes) });
+    const missing = missingGrant(platform, purposes, tokens.scopes);
+    if (missing) return { ok: false, message: missing };
+    const profile = await profileOf(http, platform, tokens.accessToken, cfg);
     await saveAccount({ userId: st.userId, workspaceId: st.workspaceId, platform }, tokens, profile);
     return { ok: true, name: profile.name };
   } catch (error) {

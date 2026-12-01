@@ -1,0 +1,106 @@
+import mongoose from 'mongoose';
+import { PLATFORMS, defaultFormat, type IDestinationLive, type ISetup, type ISetupDestination, type Platform } from '../models/Setup';
+import { SocialAccount } from '../models/SocialAccount';
+import { seal } from '../utils/secretBox';
+import { accountForPublish } from './social/accounts';
+import { grants } from './social/oauth';
+import { isLivePlatform, PLATFORM_NAME, type SocialPlatform } from './social/types';
+
+/**
+ * A setup's destinations: validating what the editor sends and what the
+ * list shows. A destination either has a stream URL and key (sealed, only
+ * the last four ever shown) or names a connected account to go live with by
+ * signing in (YouTube, Twitch), with that platform's go-live settings.
+ */
+
+/** Platforms whose ingest address is fixed. The others give one per stream or region, so the user pastes it. */
+export const KNOWN_INGEST: Partial<Record<Platform, string>> = {
+  youtube: 'rtmp://a.rtmp.youtube.com/live2',
+  twitch: 'rtmp://live.twitch.tv/app',
+  facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
+};
+
+export interface DestinationInput {
+  id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string; format?: string;
+  accountId?: string | null; live?: { privacy?: unknown; madeForKids?: unknown; categoryId?: unknown; categoryName?: unknown };
+}
+
+type Dest = ISetupDestination & { _id: mongoose.Types.ObjectId };
+const idOf = (d: ISetupDestination): string => String((d as Dest)._id);
+const formatOf = (raw: unknown, platform: Platform): 'landscape' | 'portrait' | 'square' => (raw === 'portrait' || raw === 'landscape' || raw === 'square' ? raw : defaultFormat(platform));
+
+function liveSettings(platform: Platform, raw: DestinationInput['live'], prior?: IDestinationLive): IDestinationLive {
+  const r = raw ?? {};
+  if (platform === 'youtube') {
+    const privacy = r.privacy === 'public' || r.privacy === 'unlisted' || r.privacy === 'private' ? r.privacy : 'public';
+    return { privacy, madeForKids: r.madeForKids === true, ...(prior?.ytStreamId ? { ytStreamId: prior.ytStreamId } : {}) };
+  }
+  const categoryId = typeof r.categoryId === 'string' && /^\d{1,20}$/.test(r.categoryId) ? r.categoryId : undefined;
+  const categoryName = categoryId && typeof r.categoryName === 'string' ? r.categoryName.trim().slice(0, 140) : undefined;
+  return { ...(categoryId ? { categoryId, categoryName } : {}) };
+}
+
+/** A signed-in destination: the account must be one the person may use, on the same platform. */
+async function signedIn(raw: DestinationInput, platform: Platform, userId: string, prior?: ISetupDestination): Promise<ISetupDestination | string> {
+  if (!isLivePlatform(platform)) return `Signing in is not available for ${platform}; paste a stream key.`;
+  const acc = await accountForPublish(userId, raw.accountId);
+  if (!acc || acc.platform !== platform) return `Pick a connected ${PLATFORM_NAME[platform]} account, or connect one in Settings > Connected accounts.`;
+  const sameAccount = prior?.accountId && String(prior.accountId) === String(acc._id);
+  return {
+    platform, label: raw.label?.trim() || undefined, rtmpUrl: '', keyCipher: '', keyLast4: '', accountId: acc._id as mongoose.Types.ObjectId,
+    live: liveSettings(platform, raw.live, sameAccount ? prior?.live : undefined), format: formatOf(raw.format, platform),
+  };
+}
+
+/** Validate and build destinations; an existing destination keeps its key unless a new one is given. */
+export async function buildDestinations(input: unknown, userId: string, existing: ISetupDestination[] = []): Promise<ISetupDestination[] | string> {
+  if (!Array.isArray(input)) return 'Add at least one destination.';
+  const out: ISetupDestination[] = [];
+  for (const raw of input as DestinationInput[]) {
+    const platform = raw.platform as Platform;
+    if (!PLATFORMS.includes(platform)) return 'Pick a platform for each destination.';
+    const prior = raw.id ? existing.find((d) => idOf(d) === raw.id) : undefined;
+    if (raw.accountId) {
+      const d = await signedIn(raw, platform, userId, prior);
+      if (typeof d === 'string') return d;
+      out.push(d);
+      continue;
+    }
+    const rtmpUrl = (raw.rtmpUrl?.trim() || KNOWN_INGEST[platform] || '');
+    if (!/^rtmps?:\/\/\S+$/i.test(rtmpUrl)) return `Paste the stream URL for ${platform} (it starts with rtmp:// or rtmps://).`;
+    const key = raw.streamKey?.trim();
+    // A destination switched from signing in to a key has no saved key to keep.
+    const priorKey = prior && !prior.accountId && prior.keyCipher ? prior : undefined;
+    if (!key && !priorKey) return `Add the stream key for ${platform}.`;
+    out.push({
+      platform, label: raw.label?.trim() || undefined, rtmpUrl,
+      keyCipher: key ? seal(key) : priorKey!.keyCipher,
+      keyLast4: key ? key.slice(-4) : priorKey!.keyLast4,
+      format: formatOf(raw.format, platform),
+    });
+  }
+  return out;
+}
+
+export interface AccountBrief { id: string; platform: SocialPlatform; name: string; status: 'connected' | 'reconnect'; canLive: boolean }
+
+/** The connected accounts named by these setups, by id (one query). */
+export async function accountsOf(setups: ISetup[]): Promise<Map<string, AccountBrief>> {
+  const ids = setups.flatMap((s) => s.destinations.map((d) => d.accountId).filter((x): x is mongoose.Types.ObjectId => Boolean(x)));
+  if (!ids.length) return new Map();
+  const rows = await SocialAccount.find({ _id: { $in: ids } }).select('platform name status scopes').lean<Array<{ _id: mongoose.Types.ObjectId; platform: SocialPlatform; name: string; status: 'connected' | 'reconnect'; scopes?: string[] }>>();
+  return new Map(rows.map((r) => [String(r._id), { id: String(r._id), platform: r.platform, name: r.name, status: r.status, canLive: grants(r.platform, r.scopes ?? [], 'live') }]));
+}
+
+/** How a destination is listed: never a key, only its last four; a signed-in one shows its account (null when it was disconnected). */
+export function destinationView(d: ISetupDestination, accounts: Map<string, AccountBrief>) {
+  const base = { id: idOf(d), platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
+  if (d.accountId) {
+    const live = d.live ?? {};
+    return {
+      ...base, rtmpUrl: '', keyLast4: '', signedIn: true, account: accounts.get(String(d.accountId)) ?? null, accountId: String(d.accountId),
+      live: { privacy: live.privacy ?? null, madeForKids: live.madeForKids ?? false, categoryId: live.categoryId ?? null, categoryName: live.categoryName ?? null },
+    };
+  }
+  return { ...base, rtmpUrl: d.rtmpUrl, keyLast4: d.keyLast4, signedIn: false };
+}

@@ -1,14 +1,30 @@
 /**
- * Shared shapes for publishing to YouTube and TikTok (services/social/).
+ * Shared shapes for connected platform accounts (services/social/): publishing
+ * to YouTube and TikTok, and going live by signing in (YouTube, Twitch).
  * Every call to a platform goes through an injected `Http` (fetch in the
  * server, a stub in the checks), so nothing here needs the network to test.
  */
 
-export type SocialPlatform = 'youtube' | 'tiktok';
-export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok'];
-export const isSocialPlatform = (v: unknown): v is SocialPlatform => v === 'youtube' || v === 'tiktok';
+export type SocialPlatform = 'youtube' | 'tiktok' | 'twitch';
+export const SOCIAL_PLATFORMS: readonly SocialPlatform[] = ['youtube', 'tiktok', 'twitch'];
+export const isSocialPlatform = (v: unknown): v is SocialPlatform => v === 'youtube' || v === 'tiktok' || v === 'twitch';
 
-export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok' };
+/** Where videos can be posted (the composer); Twitch is for going live only. */
+export type PublishPlatform = 'youtube' | 'tiktok';
+export const isPublishPlatform = (v: unknown): v is PublishPlatform => v === 'youtube' || v === 'tiktok';
+/** Where Cue can go live by signing in (services/social/liveConnect.ts). */
+export type LivePlatform = 'youtube' | 'twitch';
+export const isLivePlatform = (v: unknown): v is LivePlatform => v === 'youtube' || v === 'twitch';
+
+/**
+ * What a connection is for. Each purpose adds its own scopes (oauth.ts
+ * scopesFor), so another feature (alerts, chat) adds a purpose instead of a
+ * second token store.
+ */
+export type ConnectPurpose = 'publish' | 'live';
+export const isConnectPurpose = (v: unknown): v is ConnectPurpose => v === 'publish' || v === 'live';
+
+export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube', tiktok: 'TikTok', twitch: 'Twitch' };
 
 export type Http = (url: string, init?: RequestInit) => Promise<Response>;
 

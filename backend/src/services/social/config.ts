@@ -1,5 +1,5 @@
 import { env } from '../../config/env';
-import { PLATFORM_NAME, type SocialPlatform } from './types';
+import { PLATFORM_NAME, type ConnectPurpose, type SocialPlatform } from './types';
 
 /**
  * Whether each platform is set up on this server and how far its review has
@@ -13,6 +13,8 @@ export interface PlatformCreds { clientId: string; clientSecret: string; audited
 export interface SocialConfig {
   youtube: PlatformCreds & { dailyQuota: number; uploadUnits: number };
   tiktok: PlatformCreds;
+  /** Going live on Twitch by signing in (no review: a developer app is enough). */
+  twitch: PlatformCreds;
   /** The API's public address, for redirect URIs (empty: taken from the request). */
   publicApiUrl: string;
   /** Where the person lands after connecting. */
@@ -26,6 +28,7 @@ export function socialConfig(): SocialConfig {
       dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS,
     },
     tiktok: { clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, audited: env.TIKTOK_AUDITED },
+    twitch: { clientId: env.TWITCH_CLIENT_ID, clientSecret: env.TWITCH_CLIENT_SECRET, audited: true },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
     frontendUrl: (env.FRONTEND_URL.split(',')[0] ?? '').trim().replace(/\/+$/, ''),
   };
@@ -33,7 +36,9 @@ export function socialConfig(): SocialConfig {
 
 export const isSetUp = (cfg: SocialConfig, p: SocialPlatform): boolean => Boolean(cfg[p].clientId && cfg[p].clientSecret);
 
-export const notSetUpMessage = (p: SocialPlatform): string => `Publishing to ${PLATFORM_NAME[p]} is not set up on this server yet.`;
+export const notSetUpMessage = (p: SocialPlatform, purpose: ConnectPurpose = p === 'twitch' ? 'live' : 'publish'): string => (purpose === 'live'
+  ? `Going live on ${PLATFORM_NAME[p]} by signing in is not set up on this server yet. A stream key still works.`
+  : `Publishing to ${PLATFORM_NAME[p]} is not set up on this server yet.`);
 
 export function redirectUri(cfg: SocialConfig, p: SocialPlatform, requestBase: string): string {
   const base = cfg.publicApiUrl || requestBase.replace(/\/+$/, '');
@@ -52,7 +57,7 @@ export interface PlatformStatus {
 export function platformStatus(cfg: SocialConfig, p: SocialPlatform): PlatformStatus {
   const setUp = isSetUp(cfg, p);
   const audited = cfg[p].audited;
-  const reviewNote = audited ? ''
+  const reviewNote = audited || p === 'twitch' ? ''
     : p === 'youtube' ? 'Uploads stay private until YouTube approves Cue. You can make them public in YouTube Studio.'
       : 'Videos go to your TikTok inbox as drafts until TikTok approves Cue. Finish and post them in the TikTok app.';
   return { setUp, audited, message: setUp ? '' : notSetUpMessage(p), reviewNote };

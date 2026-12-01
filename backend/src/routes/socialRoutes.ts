@@ -6,8 +6,9 @@ import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getPlatforms, getPost, getPosts,
   oauthCallback, patchPost, postPosts, postRetry,
 } from '../controllers/socialController';
+import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
 
-/** Publishing to YouTube and TikTok (controllers/socialController.ts, services/social/). */
+/** Connected accounts: publishing to YouTube and TikTok, going live by signing in (controllers/socialController.ts, socialLiveController.ts, services/social/). */
 const router = Router();
 
 // The platform sends the browser back here; no sign-in header on that redirect (state + cookie say who it is).
@@ -19,6 +20,9 @@ router.get('/accounts', getAccounts);
 router.post('/accounts/:platform/connect', fullAccountOnly, heavyWorkLimiter, connectAccount);
 router.delete('/accounts/:id', deleteAccount);
 router.get('/accounts/:id/creator-info', getCreatorInfo);
+router.get('/accounts/:id/twitch-categories', getTwitchCategories);
+router.post('/live/prepare', heavyWorkLimiter, postLivePrepare);
+router.post('/live/end', postLiveEnd);
 router.get('/compose', getCompose);
 router.get('/posts', getPosts);
 router.post('/posts', fullAccountOnly, heavyWorkLimiter, postPosts);

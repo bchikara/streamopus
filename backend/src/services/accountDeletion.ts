@@ -35,6 +35,7 @@ import { MetadataDraft } from '../models/MetadataDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
 import { BillingEvent } from '../models/BillingEvent';
+import { LiveBroadcast } from '../models/LiveBroadcast';
 import { cancelForDeletion } from './billing/billingAccount';
 import { forgetConsentsOf } from './recordingConsent';
 import { forgetReviewOf } from './review/reviewCleanup';
@@ -124,7 +125,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine),
     Usage.deleteMany(mine), StreamRun.deleteMany(mine), BillingEvent.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
-    UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
+    UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), LiveBroadcast.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
     // Review comments and links: on their work they go; written on others' work they stay as "Former member".
@@ -143,7 +144,7 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
   await cancelForDeletion(userId, user.billing);
-  // Connected YouTube and TikTok accounts: tokens revoked at the platform first, then removed (and their posts).
+  // Connected YouTube, TikTok and Twitch accounts: tokens revoked at the platform first, then removed (and their posts).
   await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
 
   // Work made in other people's teams stays with them; teams this account owns pass on.

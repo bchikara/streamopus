@@ -15,7 +15,7 @@ import { endRehearsalFor } from '../services/attendeeState';
 import { guestCanOf } from '../services/stageState';
 import { guestLiveView } from '../services/liveView';
 import { hostConnected } from '../services/hostPresence';
-import { hostSetupGroups, type CanvasGroup } from '../services/hostSetups';
+import { hostSetupGroups, type CanvasGroup, type GoLiveWith } from '../services/hostSetups';
 import { mayStartStream } from '../utils/producerControl';
 import { listLiveStreams, pushLiveState } from '../services/liveStreams';
 import User from '../models/User';
@@ -25,6 +25,7 @@ import { tokenRoom } from '../services/breakouts';
 import { parseBreakoutRoomName } from '../utils/breakouts';
 import { canvasEncoding, isStreamQuality, type StreamCanvas, type StreamQuality } from '../utils/egressEncoding';
 import { LIVEKIT_TOKEN_TTL_SECONDS, wasRemoved } from '../services/livekitKick';
+import { endBroadcastsOf } from '../services/social/liveConnect';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -97,9 +98,14 @@ export async function startCanvasEgress(room: string, format: Canvas, streamUrls
 }
 
 /** Typed destinations (host) or one of the host's saved setups (host or producer), as push targets per canvas. */
-async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown }, hostId: string): Promise<CanvasGroup[] | string> {
+async function canvasGroups(body: { destinations?: unknown; format?: string; setupId?: unknown; quality?: unknown }, hostId: string, live: GoLiveWith): Promise<CanvasGroup[] | string> {
   if (typeof body.setupId === 'string' && body.setupId) {
-    return (await hostSetupGroups(hostId, body.setupId)) ?? 'That setup has no destinations, or it is not the host’s.';
+    const found = await hostSetupGroups(hostId, body.setupId, live);
+    if (!found) return 'That setup has no destinations, or it is not the host’s.';
+    // Signed-in destinations that cannot go live are left out; with none left, say why.
+    if (found.groups.length === 0) return found.problems[0] ?? 'That setup has no destinations that can go live.';
+    if (found.problems.length) logger.warn('Some signed-in destinations left out', { room: live.sessionId, problems: found.problems.length });
+    return found.groups;
   }
   if (!Array.isArray(body.destinations) || body.destinations.length === 0) return 'roomName and destinations are required';
   const format: Canvas = body.format === 'portrait' || body.format === 'square' ? body.format : 'landscape';
@@ -130,7 +136,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
     const refused = await refuseStream(hostId);
     if (refused) { res.status(402).json({ error: refused, limit: 'stream' }); return; }
 
-    const groups = await canvasGroups(body, hostId);
+    const groups = await canvasGroups(body, hostId, { sessionId: room, userId: String(req.user?.userId), title: access.session.name });
     if (typeof groups === 'string') { res.status(400).json({ error: groups }); return; }
     const targets = groups.map((g) => ({ format: g.format, quality: g.quality, urls: streamTargets(g.destinations) }));
     if (targets.some((t) => !t.urls)) {
@@ -184,6 +190,22 @@ function pushLive(room: string): void {
   if (io) void pushLiveState(io, room);
 }
 
+/**
+ * Nothing left going out from the room: end the YouTube broadcasts Cue opened
+ * for it (services/social/liveConnect.ts). Checked a few seconds later, so
+ * stopping several canvases at once is seen as one stop, not each seeing the
+ * others still running.
+ */
+async function endBroadcastsWhenOff(room: string): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  try {
+    const left = (await listLiveStreams(room)).filter((s) => s.active || s.starting);
+    if (left.length === 0) await endBroadcastsOf(room);
+  } catch (error) {
+    logger.warn('Signed-in broadcasts not ended after the stream stopped', { room, error: (error as Error).message });
+  }
+}
+
 export const stopEgress = async (req: Request, res: Response): Promise<void> => {
   try {
     const { EgressClient } = await import('livekit-server-sdk');
@@ -201,6 +223,7 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     void settleStreams().catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
     pushLive(room);
+    void endBroadcastsWhenOff(room);
     const ended = await findSessionRole(room, req.user?.userId);
     if (ended) logLive(req.user?.userId, 'live.ended', ended.session);
     res.json({ egressId: info.egressId, status: info.status });
