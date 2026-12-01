@@ -12,8 +12,6 @@ import { TestStream } from './TestStream';
 import { apiOrigin } from '@/lib/api-config';
 import { endedStreams, liveFromServer, runningStreams, type ServerRow, type ServerStream } from '@/lib/studio/liveState';
 import { useServerLive } from './useServerLive';
-import { HowToConnect } from '@/components/tape/help/HowToConnect';
-import { streamGuideId } from '@/lib/help/connectGuideTypes';
 import { endSignedIn, LiveDetails, prepareSignedIn, type SignedInRef } from './signedInLive';
 import { AddDestination, emptyDraft, registerDestination, type NewDest } from './AddDestination';
 import type { TargetRef } from '@/lib/studio/liveTargets';
