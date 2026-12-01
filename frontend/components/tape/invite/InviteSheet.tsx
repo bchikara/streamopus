@@ -10,6 +10,7 @@ import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
 import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { HowToConnect } from '../help/HowToConnect';
 import { clock, dayLabel, slotOf } from '../schedule/time';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
@@ -174,7 +175,7 @@ export function InviteBody({ session, onChanged }: { session: Session; onChanged
 
         <section className="space-y-2">
           <p className="text-[15px] font-semibold">Or send it yourself</p>
-          <p className="text-[13px] text-[#4A4E55]">For a text, WhatsApp or a DM: a ready message with the {role} link, or just the link.</p>
+          <p className="text-[13px] text-[#4A4E55]">For a text, WhatsApp or a DM: a ready message with the {role} link, or just the link. <HowToConnect guide="join-phone" label="Joining from a phone" /></p>
           <div className="flex flex-wrap gap-2">
             <CopyButton text={message} label="Copy invite message" />
             <CopyButton text={link} label={`Copy ${role} link`} />

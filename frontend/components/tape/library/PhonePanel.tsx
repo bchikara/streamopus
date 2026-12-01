@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { sizeText } from '@/lib/upload/addFiles';
 import { QrCode } from './QrCode';
 import { BTN_SECONDARY, FOCUS } from '../ui';
+import { HowToConnect } from '../help/HowToConnect';
 
 /**
  * Add recordings > From your phone. A QR code and a short link (the
@@ -126,6 +127,7 @@ export function PhonePanel({ projectId, ensureShow, onFileIn }: { projectId: str
         <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
           <p className="text-[15px] font-semibold">Scan with your phone&apos;s camera</p>
           <p className="text-[14px] text-[#4A4E55]">Pick videos or audio from your camera roll. No sign-in on the phone; the link adds files to this show only.</p>
+          <HowToConnect guide="import-phone" label="Help sending from a phone" />
           {open && link && (
             <>
               <p className="break-all font-mono text-[13px]" data-testid="phone-link">{short}</p>

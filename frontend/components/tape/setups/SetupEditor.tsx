@@ -5,6 +5,8 @@ import { BTN_PRIMARY, SEGMENT, SEGMENTED } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import { PlatformMark } from './PlatformMark';
+import { HowToConnect } from '../help/HowToConnect';
+import { streamGuideId } from '@/lib/help/connectGuideTypes';
 import { FIXED_URL, KEY_HELP, SUGGESTED_URL, defaultFormat, limitText, limitWarning, outputOf, startUrl, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
 
 /**
@@ -49,7 +51,7 @@ function DestinationRow({ d, quality, onChange, onRemove }: { d: DestinationDraf
           <input type="password" autoComplete="off" value={d.streamKey} onChange={(e) => onChange({ ...d, streamKey: e.target.value })} placeholder={d.keyLast4 ? `Saved, ends in ${d.keyLast4}. Paste to replace.` : 'Paste your stream key'} className={`${FIELD} mt-1`} />
         </label>
       </div>
-      <p className="mt-2 text-[13px] text-[#6B6F76]">{KEY_HELP[d.platform]}{limit ? ` ${limit}` : ''}</p>
+      <p className="mt-2 text-[13px] text-[#6B6F76]">{KEY_HELP[d.platform]}{limit ? ` ${limit}` : ''} <HowToConnect guide={streamGuideId(d.platform)} className="ml-1 align-baseline" /></p>
       {warning && (
         <p role="status" data-testid="platform-limit-warning" className="mt-2 flex items-start gap-2 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">
           <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />{warning}

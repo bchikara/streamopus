@@ -1,5 +1,6 @@
 'use client';
 
+import { HowToConnect } from '../help/HowToConnect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Link2, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -94,6 +95,7 @@ export function LinkImportPanel({ ensureShow, onFileIn }: { ensureShow: () => Pr
           <button type="submit" disabled={busy} className={BTN_SECONDARY}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} aria-hidden />} Import</button>
         </div>
         <p className="text-[13px] text-[#6B6F76]">MP4, MOV, WebM, MP3, WAV or M4A. Dropbox and Google Drive share links work when the file is shared with anyone who has the link. YouTube and Vimeo page links cannot be imported.</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1"><HowToConnect guide="import-google-drive" label="Google Drive links" /><HowToConnect guide="import-dropbox" label="Dropbox links" /></p>
         {error && <p role="alert" className="text-[14px] text-[#C42A14]">{error}</p>}
       </form>
       {items.length > 0 && (

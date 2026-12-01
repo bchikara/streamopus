@@ -9,6 +9,8 @@ import { LinesSkeleton } from '../states/Skeleton';
 import { connect, disconnect, PLATFORM_NAME, type Account, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
 import { usePublishing } from '@/lib/social/usePublishing';
 import { PlatformMark } from './PlatformMark';
+import { HowToConnect } from '../help/HowToConnect';
+import { socialGuideId } from '@/lib/help/connectGuideTypes';
 
 /**
  * Settings > Connected accounts. Pattern from Buffer's and Later's channel
@@ -90,6 +92,7 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
             <p className="text-[14px] leading-snug text-[#4A4E55]">{setUp ? HINT[platform] : status?.message || `Publishing to ${PLATFORM_NAME[platform]} is not set up on this server yet.`}</p>
             {setUp && status?.reviewNote && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{status.reviewNote}</p>}
             {problem && <p role="alert" className="mt-1 text-[14px] text-[#C42A14]">{problem}</p>}
+            <HowToConnect guide={socialGuideId(platform)} className="mt-1.5" />
           </div>
         </div>
         {setUp && <button type="button" onClick={() => { void start(); }} disabled={busy} className={BTN_SECONDARY}>
