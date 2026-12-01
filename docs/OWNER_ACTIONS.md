@@ -1,0 +1,227 @@
+# Owner actions before launch (2027-01-31)
+
+Written 2026-12-01. One list of everything only the owner can do, decide or ask the lawyer before Cue launches. It pulls together the "owner" notes that each feature branch left in `STATE.md`, `docs/LAUNCH_PLAN.md`, `backend/CLAUDE.md`, `backend/.env.example`, the legal docs and the code's `OWNER-CONFIRM` comments.
+
+How to read it:
+- Sections run from the longest wait to the shortest. Start section 1 first; most of it waits on other companies.
+- **Unlocks** = what stays off or limited until it is done. Every feature without its key shows a calm "not set up on this server yet" line; nothing breaks.
+- **Tracked** = where the detail lives. `A3`, `B2` and so on are rows in `docs/LAUNCH_PLAN.md` section 2.
+- `<API>` = the API's public https address (`PUBLIC_API_URL`), for example `https://api.yourdomain.com`. `<APP>` = the web app's address (`FRONTEND_URL`).
+- "Branch, not merged" = built and checked, but not yet in `redesign-foundation`: `social-stack` (composer, scheduler, Engager, Meta/LinkedIn/X adapters), `publisher-autopilot`, `worktree-agent-a79a04b5d7364e7de` (post results), `keys-server-side` (stream keys stay on the server; no owner action).
+- Nothing below has been run against a real platform account. Approvals unlock the code; a real test still follows (section 5).
+
+---
+
+## 1. Platform app registrations and reviews (weeks)
+
+Most reviews ask for a live domain, public privacy and terms pages, and a screen recording of the feature working. Do the first item before submitting any review.
+
+- [ ] **1.1 Domain, DNS and public legal pages.** Buy the domain, put DNS on Cloudflare, plan names (app, api, lk, turn, media, staging). Privacy and terms pages must be live on it (still DRAFT until the lawyer signs off, section 4).
+  - Unlocks: every review below; Google consent screen URLs. Tracked: A1, A2.
+
+- [ ] **1.2 Google Cloud project for YouTube: OAuth client, consent screen, sensitive-scope verification.** Enable YouTube Data API v3 (and YouTube Analytics API for post results). Create a web OAuth client; set `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`.
+  - Redirect URI: `<API>/api/social/oauth/youtube/callback`
+  - Scopes the code asks for (`backend/src/services/social/oauth.ts PURPOSE_SCOPES`):
+    - `youtube.upload`, `youtube.readonly`: publish videos and clips.
+    - `youtube.force-ssl`: go live by signing in (creates and ends the broadcast); the Engager's comment inbox and replies (branch `social-stack`, not merged); replying in combined stream chat (not built yet, needs this scope).
+    - `yt-analytics.readonly`: watch time and shares in Library > Results (branch `worktree-agent-a79a04b5d7364e7de`, not merged). Existing connections must reconnect once it is added.
+  - Submit all four scopes in one verification so users see one consent screen. Verification is about 3-5 business days per LAUNCH_PLAN A3; confirm on Google's side.
+  - Unlocks: YouTube publishing, Publisher drafts to YouTube, sign-in go live, YouTube alert source (uses the same connected channel), stream chat from YouTube, Engager, Results. Tracked: A3; STATE 2026-11-30 `stream-oauth-connect`; branch STATE entries.
+
+- [ ] **1.3 YouTube API compliance audit and quota increase.** Until the audit passes, every upload is private (the code forces it). The default quota is 10,000 units a day for the whole server, and one upload costs about 1,660 (1,600 + thumbnail + overhead, `services/social/quota.ts`), so roughly six uploads a day across all users before alerts, chat, comments and results take their share (see 3.10). Ask for an increase in the same audit.
+  - Then set `YOUTUBE_AUDITED=1` and raise `YOUTUBE_DAILY_QUOTA` to the granted number.
+  - Lead time 2-6 weeks. Unlocks: public and unlisted YouTube posts, scheduled public posts (`publishAt`), more than a handful of uploads a day. Tracked: A3.
+
+- [ ] **1.4 TikTok developer app and Content Posting API audit.** Set `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`.
+  - Redirect URI: `<API>/api/social/oauth/tiktok/callback`
+  - Scopes: `user.info.basic`, `video.upload`, `video.publish`; plus `video.list` for post results (branch `worktree-agent-a79a04b5d7364e7de`, needs app review).
+  - Needs a demo video. Until the audit passes, posts go to the creator's TikTok inbox as drafts or "only me"; then set `TIKTOK_AUDITED=1`.
+  - Lead time 2-6 weeks. Unlocks: TikTok posting, TikTok results. Tracked: A4.
+
+- [ ] **1.5 Meta Business Verification.** Start now; App Review cannot finish without it. Days to weeks. Tracked: A5.
+
+- [ ] **1.6 Meta app and App Review (Instagram Reels, Facebook Pages).** One Meta app for both; set `META_APP_ID`, `META_APP_SECRET`.
+  - Redirect URIs: `<API>/api/social/oauth/instagram/callback` and `<API>/api/social/oauth/facebook/callback`
+  - Permissions to submit (`backend/src/services/social/metaOAuth.ts`, marked OWNER-CONFIRM):
+    - Publishing, Instagram: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
+    - Publishing, Facebook: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`
+    - Comments (Engager, branch `social-stack`): `instagram_manage_comments`; `pages_read_user_content`, `pages_manage_engagement`
+  - Facebook Login for Business: if you create a configuration, put its id in `META_CONFIG_ID`, and the configuration must include every permission above, comments too (it replaces the scope list). Empty = the code sends the scopes itself.
+  - Until review passes only people with a role on the app can connect; then set `META_APP_REVIEWED=1`.
+  - Decide Instagram Login (no Page needed) or Facebook Login (Page link needed); the help guide hedges until you do (`frontend/lib/help/guidesAccounts.ts`).
+  - Need a Business or Creator Instagram test account. Facebook Live by sign-in is not built, so `publish_video` is not needed yet (LAUNCH_PLAN A5 lists it; confirm).
+  - Lead time 2-6 weeks plus verification; likely after launch. Unlocks: Instagram and Facebook posting and comments. Tracked: A5; backend/CLAUDE.md "Engager".
+
+- [ ] **1.7 LinkedIn app and Community Management API.** Products: Share on LinkedIn and Sign In with LinkedIn using OpenID Connect (self-serve per `services/social/config.ts`, OWNER-CONFIRM). Set `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`.
+  - Redirect URI: `<API>/api/social/oauth/linkedin/callback`
+  - Scopes: `openid`, `profile`, `w_member_social` (personal profile). With Company Pages: also `w_organization_social`, `r_organization_admin`, which need Community Management API approval; then set `LINKEDIN_ORG_POSTING=1`.
+  - Check `LINKEDIN_API_VERSION` (202510) is still supported when you create the app.
+  - Lead time weeks to months, may be refused. Post-launch is acceptable. Unlocks: LinkedIn posting (profile now, Company Pages after approval). Tracked: A6.
+
+- [ ] **1.8 X developer app and a paid API plan.** OAuth 2.0 confidential client; set `X_CLIENT_ID`, `X_CLIENT_SECRET`.
+  - Redirect URI: `<API>/api/social/oauth/x/callback`
+  - Scopes: `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access`
+  - Posting with media needs a paid or pay-per-use plan (LAUNCH_PLAN B8 estimates about $200 a month or more; confirm current pricing). Money decision; post-launch is acceptable.
+  - Unlocks: X posting. Tracked: B8.
+
+- [ ] **1.9 Twitch developer app.** Set `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`. Minutes of work.
+  - Redirect URIs today (two; a follow-up will merge them into one, STATE 2026-11-30 `show-event-sources`):
+    - `<API>/api/social/oauth/twitch/callback` (go live by signing in: `channel:read:stream_key`, `channel:manage:broadcast`)
+    - `<API>/api/alert-sources/oauth/twitch/callback` (alerts: `moderator:read:followers`, `channel:read:subscriptions`, `bits:read`)
+  - Unlocks: going live on Twitch without pasting a key; follows, subs and bits on the alert line. Stream chat reads Twitch anonymously; replies would need a `chat:edit` login (not built). Tracked: B7.
+
+- [ ] **1.10 Linear OAuth app.** Set `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`.
+  - Redirect URI: `<API>/api/connectors/oauth/linear/callback`. Scopes: `read`, `write`.
+  - Unlocks: meeting follow-up work makes Linear issues. Tracked: STATE 2026-11-30 `mtg-agent-actions`.
+
+- [ ] **1.11 Slack app.** Set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`.
+  - Redirect URI: `<API>/api/connectors/oauth/slack/callback`. Scope: `incoming-webhook` only (the person picks one channel).
+  - So that other companies' workspaces can install it, the app must be distributed publicly; decide whether to also list it in the Slack Marketplace (its own review; confirm Slack's current rules).
+  - Unlocks: meeting recap to Slack. Tracked: STATE 2026-11-30 `mtg-agent-actions`.
+
+- [ ] **1.12 Google sign-in (production client) and Drive import.** Production web client on the real domain with basic scopes and brand verification; `GOOGLE_CLIENT_ID` (backend, required in production) and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (frontend). It uses Google Identity Services in the page, so register `<APP>` as an authorized JavaScript origin (confirm in `frontend` sign-in code).
+  - Drive import: add `drive.file` to this consent screen and create a browser API key restricted to your site and the Picker API (`GOOGLE_PICKER_API_KEY`).
+  - Days. Unlocks: Google sign-in (production start fails without the id), import from Google Drive. Tracked: A7; OPEN_QUESTIONS 11 (Limited Use statement).
+
+- [ ] **1.13 GitHub OAuth app (only if GitHub sign-in is offered).** Callback `<APP>/oauth/github/callback`; `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`. Tracked: LAUNCH_PLAN 2.5.
+
+- [ ] **1.14 Dropbox app (Chooser).** Add your site under Chooser/Saver domains; `DROPBOX_APP_KEY`. Unlocks: import from Dropbox. Tracked: backend/.env.example.
+
+---
+
+## 2. Keys and accounts (days)
+
+Each line: what to create, the env vars, and what stays off without it.
+
+- [ ] **2.1 Hosting choice and accounts.** One decision, then accounts: frontend, API (2 instances), workers, LiveKit Cloud (or self-host), MediaMTX, Mongo Atlas, managed Redis with `noeviction`. Default recommendation in LAUNCH_PLAN 2.4. Decide with 3.18 (EU residency).
+  - Env: `MONGODB_URI`, `REDIS_HOST`/`REDIS_PORT` (+ password/TLS), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_WS_URL`, `EGRESS_TEMPLATE_URL`, `PUBLIC_API_URL`, `FRONTEND_URL`, `TRUST_PROXY`, `NEXT_PUBLIC_API_URL`.
+  - Unlocks: staging (Wed 2026-12-16) and everything after. Tracked: B1.
+
+- [ ] **2.2 Anthropic API key with a monthly spend limit.** `ANTHROPIC_API_KEY`. Also confirm the account's data-use settings and DPA (needed for the "not used to train AI" line, OPEN_QUESTIONS 12).
+  - Without it: AI writing (titles, descriptions, tags, hooks, chapters), AI moment scoring, show notes/blog/newsletter/threads, meeting notes "Write with AI", assistant AI answers, memory facts by AI, follow-up drafts, Engager reply drafts (branch) and Publisher post words (branch) fall back to rules or say "not set up". Minutes of work. Tracked: B3.
+
+- [ ] **2.3 Speech-to-text provider.** CPU Whisper `small` is too weak for launch. Recommended: Deepgram (`TRANSCRIBE_PROVIDER=deepgram`, `DEEPGRAM_API_KEY`); alternatives AssemblyAI, OpenAI, or Whisper `large-v3` on a GPU host. Turn off vendor-side retention/training where offered.
+  - Without it: transcripts, clips, captions and every AI feature built on them run on the weak local model. Tracked: B2; docs/AI_PROVIDERS.md.
+
+- [ ] **2.4 Translation provider.** `TRANSLATE_PROVIDER=deepl` + `DEEPL_API_KEY` (recommended) or `google-cloud` + `GOOGLE_CLOUD_API_KEY`.
+  - Without it in production: translation is off (the dev endpoint is refused). Tracked: B2.
+
+- [ ] **2.5 AI voice provider.** `TTS_PROVIDER=azure` + `AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION` (recommended), or `elevenlabs` + `ELEVENLABS_API_KEY`; optional `TTS_VOICE_FEMALE`/`TTS_VOICE_MALE`.
+  - Without it in production: AI voices and dubbing are off (Coqui is non-commercial and refused). Tracked: B2.
+
+- [ ] **2.6 Stripe activation, Stripe Tax and prices.** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_{CREATOR,PRO,BUSINESS}_{MONTHLY,YEARLY}`, optional `STRIPE_PORTAL_CONFIG`, `STRIPE_TRIAL_DAYS`, `BILLING_GRACE_DAYS`. Point the Stripe webhook at `<API>/api/billing/webhook` (`backend/src/server.ts`).
+  - Without it: "Payments are not set up"; everyone stays on their plan. Test mode by Mon 2026-12-14, live by Fri 2027-01-08. Tracked: A9; decisions 3.1-3.2.
+
+- [ ] **2.7 Email sending provider and DNS.** Postmark recommended (or SES, Resend). `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_USER`, `EMAIL_APP_PASSWORD`, `EMAIL_FROM`, `EMAIL_MESSAGE_ID_DOMAIN`, `EMAIL_WEBHOOK_SECRET` (bounces/complaints to `<API>/api/email/events`). DNS: SPF, DKIM, return-path, DMARC `p=none` first. Remove `EMAIL_MODE=outbox`.
+  - Real mailboxes for `SUPPORT_EMAIL` and `CONTACT_INBOX` (empty contact inbox = the contact form says "not set up").
+  - Without it: sign-up verification, invites and reminders go through Gmail (about 500 a day, no DKIM) or not at all. Reputation needs 2-4 weeks of warm-up. Tracked: A8; docs/EMAILS.md "Production setup".
+
+- [ ] **2.8 Inbound email for support replies (Postmark inbound).** `SUPPORT_INBOUND_ADDRESS`, `SUPPORT_INBOUND_SECRET`; the provider posts to `<API>/api/support/inbound`.
+  - Without it: people answer support only in the app, not by replying to the email. Tracked: B9.
+
+- [ ] **2.9 Support staff list.** `SUPPORT_STAFF_IDS` (user ids, comma-separated) and `ADMIN_USER_ID` (also opens Bull Board). Optional outside help desk: `SUPPORT_HELPDESK_WEBHOOK_URL`, `SUPPORT_HELPDESK_SECRET`.
+  - Without it: `/support/inbox` answers 404 for everyone. Tracked: B9.
+
+- [ ] **2.10 PostHog project (region).** EU cloud is the default (`ANALYTICS_HOST=https://eu.i.posthog.com`); US or self-hosted also work. `ANALYTICS_KEY`. In PostHog: data retention 12 months or less, session replay and autocapture off.
+  - Without it: no product analytics (activation and retention numbers). Tracked: LAUNCH_PLAN 2.3; docs/ANALYTICS.md "Owner decisions".
+
+- [ ] **2.11 Sentry.** Organisation, backend and frontend projects; `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`; alert rules for new issues and spikes.
+  - Without it: errors are only in logs. Tracked: B5; docs/OPS_MONITORING.md.
+
+- [ ] **2.12 Uptime monitor and status page.** Watch `/health/live` and `/health/ready` per instance with the alert table in docs/OPS_MONITORING.md; route "page" alerts to your phone. Built-in `/status` works; an outside one (Instatus, Better Stack) via `NEXT_PUBLIC_STATUS_PAGE_URL`. Tracked: B6.
+
+- [ ] **2.13 R2 buckets for production, staging and load test.** `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, optional `CDN_URL`. Lifecycle: abort incomplete multipart uploads after 8 days or more (not less), expire `backups/mongo/` after 35 days; bucket lock about 7 days on `uploads/`, `recordings/`, `exports/`; separate keys for the backup writer.
+  - Without it: production does not start. Tracked: B4; docs/OPS_MONITORING.md "Media in R2".
+
+- [ ] **2.14 Media server for test streams and the webinar watch page.** `TEST_STREAM_RTMP_URL`, `TEST_STREAM_PLAYER_URL`, `AUDIENCE_RTMP_URL`, `AUDIENCE_HLS_URL`; turn on MediaMTX `hlsVariant: lowLatency`.
+  - Without it: no private test stream, no view-only webinar audience. Tracked: STATE 2026-11-27 `web-audience-mode`.
+
+- [ ] **2.15 Server secrets, each generated separately.** `JWT_SECRET`, `JWT_REFRESH_SECRET`, `STREAM_KEY_SECRET`, `SOCIAL_TOKEN_SECRET` (platform tokens; else it reuses `STREAM_KEY_SECRET`), `WATCH_TOKEN_SECRET`, `PODCAST_STATS_SALT`, `TRANSCRIPTION_WEBHOOK_SECRET`, `SUPPORT_REPLY_KEY`. Store in the host's secret manager. `BACKUP_ENABLED=true` on exactly one worker. Unset `URL_IMPORT_ALLOW_PRIVATE` and `DEBUG`. Full list: LAUNCH_PLAN 2.5.
+
+- [ ] **2.16 Podcast Index key.** Free at api.podcastindex.org/signup; `PODCASTINDEX_KEY`, `PODCASTINDEX_SECRET`.
+  - Without it: the Distribution tab links to podcastindex.org/add instead of adding the feed in one click. Tracked: STATE 2026-11-30 podcast distribution.
+
+- [ ] **2.17 Podcast directory accounts.** Apple Podcasts Connect and Spotify for Creators, for real submission tests. Post-launch acceptable. Tracked: B12.
+
+- [ ] **2.18 Auphonic (optional).** `ENHANCE_PROVIDER=auphonic` + `AUPHONIC_API_KEY`. Local enhance is the default and fine for launch. Before switching it on, add Auphonic to the privacy policy's sub-processors with a DPA. Tracked: docs/AI_PROVIDERS.md; DATA_RETENTION "Enhanced audio" row.
+
+- [ ] **2.19 Switches to flip when approvals land.** `YOUTUBE_AUDITED=1` (1.3), `TIKTOK_AUDITED=1` (1.4), `META_APP_REVIEWED=1` (1.6), `LINKEDIN_ORG_POSTING=1` (1.7), raised `YOUTUBE_DAILY_QUOTA` (1.3). Per-platform launch decision on Fri 2027-01-22 (LAUNCH_PLAN week 8).
+
+---
+
+## 3. Product decisions (say yes, or change the default)
+
+Each line shows what is built today. "Yes" needs no build work.
+
+**Money**
+- [ ] **3.1 Prices.** Built: Creator $29, Pro $59, Business $99 (`backend/src/config/plans.ts`). The public pricing page says Creator $29, Pro $79, Enterprise from $299 (`frontend/app/pricing/page.tsx`). Pick one set; the Stripe prices (2.6) must match.
+- [ ] **3.2 Free trial and refunds.** Built: `STRIPE_TRIAL_DAYS=0` (no trial), `BILLING_GRACE_DAYS=7` before a past-due account drops to Free. The pricing page promises a 14-day free trial and a 30-day refund. Set 14 or change the page.
+- [ ] **3.3 Paid plans on at launch.** Recommended yes (LAUNCH_PLAN 4); fallback is Free only with caps on. Plan caps are enforced in production by default (`USAGE_ENFORCE`); amounts per plan in `config/plans.ts` (AI hours, stream hours, storage, AI writing dollars, seats).
+- [ ] **3.4 Audio enhance limits.** Built: no plan limit or usage count found in `backend/src/services/audioEnhance/` (confirm). Decide whether it counts against a plan's AI hours, and whether Free gets it.
+
+**Publishing**
+- [ ] **3.5 YouTube default visibility.** Built: the composer starts every post as Private; Unlisted and Public are greyed out until `YOUTUBE_AUDITED` (`ComposerFields.tsx`). The Publisher's YouTube drafts ask for Public (branch `publisher-autopilot`). Made-for-kids must be answered every time.
+- [ ] **3.6 TikTok default.** Built: before the audit, inbox drafts or "only me"; the Publisher always sends TikTok to the inbox, even after the audit (branch). Keep?
+- [ ] **3.7 Publisher worker defaults** (branch `publisher-autopilot`, backend/CLAUDE.md "Publisher worker"): off until turned on, then drafts for approval; clips scoring 60 or more; at most 3 per take per account; no posts between 22:00 and 08:00 (posting-time zone); at most 1 a day and 5 a week per account; the same clip never twice to one account.
+- [ ] **3.8 Publisher autopilot.** Built: opt-in per account, auto-approves drafts scoring 80 or more, re-checked at send time, Pause all; YouTube and TikTok only.
+- [ ] **3.9 Engager defaults** (branch `social-stack`, backend/CLAUDE.md "Engager"): comments kept 30 days (`ENGAGE_KEEP_DAYS`, YouTube's 30-day rule); checked every 15 minutes while a Cue post is under a week old (`ENGAGE_POLL_MIN`); autopilot off by default, praise only, a fixed thank-you with no name (never AI text), 20 a day by default (max 50); spam hidden in Cue only, abuse flagged to owners and admins. **Autopilot replies carry no "sent automatically" marker**: keep or add one (lawyer question 4.13).
+- [ ] **3.10 YouTube daily quota split** (all share one 10,000-unit day until 1.3 raises it):
+  - Stream alerts from YouTube live chat: up to 3,000 units a day across all hosts, one read every 30 s at most (`ALERT_YOUTUBE_DAILY_UNITS`, `ALERT_YOUTUBE_POLL_MS`).
+  - Combined stream chat: stops when fewer than 2 uploads' worth would remain (`services/streamChat/connections.ts`).
+  - Engager comments: at most 20% of the day and never below 2 uploads' worth left (`ENGAGE_YT_SHARE`, `ENGAGE_RESERVE_UPLOADS`; branch).
+  - Post results: waits for the next day when fewer than 3,400 units would remain (`YOUTUBE_METRICS_RESERVE`; branch).
+  - Go live by sign-in: about 4 units per broadcast.
+  - Decide the order of priority (recommended: uploads first) and confirm these numbers, or wait for the quota increase.
+- [ ] **3.11 Combined stream chat on.** Built: off (`STREAM_CHAT_CONNECT=0`); 1 reads YouTube and Twitch chat while live. Turn on at launch?
+
+**Meetings**
+- [ ] **3.12 Workspace meeting rules defaults.** Built: everything on (transcription, guests from outside the workspace transcribed, assistant for anyone, AI writing, memory, Linear, Slack, autopilot, share by link) and meetings kept until deleted (`backend/src/utils/meetingPolicy.ts`). Options include a default retention such as 365 days, or business plans starting with some of it off. Ask the lawyer first (4.12).
+- [ ] **3.13 Meeting memory opt-in.** Built: on by default for the host; everyone else who can read the meeting opts in with "Remember this meeting".
+- [ ] **3.14 Meeting follow-ups.** Built: due-date reminder emails off per item until switched on; agent-action autopilot off per tool; the follow-up email is never sent automatically.
+
+**Other**
+- [ ] **3.15 Podcast owner email in the feed.** Built: always shown when nothing is chosen (`models/Podcast.ts emailInFeed`); options are temporary (1-30 days, for directory verification codes) or hidden. Change the default to temporary?
+- [ ] **3.16 Product analytics consent.** Built: on, with an opt-out in Settings > Privacy & data; browser "Global Privacy Control" honoured. Switch to opt-in for EU/UK if the lawyer says so (4.8).
+- [ ] **3.17 Support reply promise.** Built: 24 hours (`SUPPORT_REPLY_HOURS`), shown to people and used for the inbox's late markers. Also: built-in status page or an outside one; outside help desk or not.
+- [ ] **3.18 EU data residency at launch or later.** Affects Mongo, R2 and LiveKit regions, so decide with 2.1. Lawyer question 4.9.
+- [ ] **3.19 Webinar audience capacity.** Built: 1,000 per webinar by default, with a "you are next" waiting slate past that. Keep?
+- [ ] **3.20 Launch mechanics.** Recommended: final production build Wed 2027-01-27; the 31st (a Sunday) is a switch (sign-up open, announcement), not a deploy. Beta list of 20-50 creators by Mon 2026-12-14, invites Fri 2027-01-08 (B10).
+
+---
+
+## 4. Questions for the lawyer
+
+Send `docs/legal/OPEN_QUESTIONS.md` and the draft policies (`frontend/components/tape/legal-privacy.tsx`, `legal-privacy-detail.tsx`, `legal-content.tsx`). Answers wanted by Fri 2027-01-08, signed-off texts by Fri 2027-01-15 (A2). Numbers match OPEN_QUESTIONS.
+
+- [ ] **4.0 Owner decisions already made** (top of OPEN_QUESTIONS): host consents by pressing Record; consent records kept with the host's account; name-only guests deleted after 90 days unused; Gmail and LiveKit named as processors. Confirm or push back.
+- [ ] **4.1 Face positions.** Is auto-framing's face position detection "biometric" under BIPA, Texas, Washington or GDPR Art. 9?
+- [ ] **4.2 Meeting transcription consent.** Is notice plus opt-out enough in all-party consent states, Germany and Canada, or is an explicit "I agree" needed?
+- [ ] **4.3 Guests in a host's recording.** Host as controller, Cue as processor? Can Cue answer a guest's erasure request with "ask the host"? Guest photos in quote cards?
+- [ ] **4.4 Webinar certificates kept after registrants are purged.** Lawful basis, self-deletion, public verification page. Also fix M7 and M9: the registration consent text does not mention watch time, certificates or the viewer count (DATA_RETENTION "Mismatches").
+- [ ] **4.5 Reviewer names.** Host as controller; is a notice needed on the review page; one-year activity log.
+- [ ] **4.6 Minors.** COPPA (guests need no account), EU age of consent, UK Children's Code; age statement or parent consent?
+- [ ] **4.7 DPA template for business customers.** Supply or approve one; processor record of processing.
+- [ ] **4.8 Product analytics and activation dates.** Legitimate interest with opt-out, or opt-in for EU/UK? No cookie banner since nothing is stored on the device? PostHog EU as sub-processor? Deleted accounts' events are removed from PostHog by hand today (DATA_RETENTION Gap 3).
+- [ ] **4.9 Data residency and translation.** EU residency needed, or SCCs plus the Data Privacy Framework? The unofficial Google translation endpoint must go (2.4).
+- [ ] **4.10 Recording consent wording in the green room.** Specific enough for GDPR and two-party consent? Link Cue's policy too? Is pressing Join enough, or a checkbox? Also M8: the studio join page does not mention recording.
+- [ ] **4.11 Smaller points.** Support chats kept 180 days; staff notes left out of the export; podcast listener hashing; user agents and guest emails on participant rows; export completeness; Google "Limited Use" statement and Dropbox line before Drive/Dropbox import is switched on.
+- [ ] **4.12 Workspace meeting rules.** Who answers for consent; should Cue require "I agree" everywhere; can Cue say "not used to train AI" (needs 2.2's data-use settings); default retention; memory after turning it off; admins reading every meeting.
+- [ ] **4.13 Commenters' data in the Engager** (added on branch `social-stack`, not yet in this tree's OPEN_QUESTIONS). Creator's legitimate interest as basis; 30 days; following deletions on YouTube; "sensitive" labels and Art. 9; Anthropic as sub-processor for drafts; YouTube's stored-data rule; autopilot replies without a "sent automatically" marker (3.9).
+- [ ] **4.14 Sub-processor list.** Add each vendor before switching it on: Anthropic, PostHog, the chosen speech/translation/voice vendors (2.3-2.5), the email provider (2.7), Stripe, Sentry, LiveKit Cloud and the host (2.1), Auphonic if used (2.18). Tracked: docs/AI_PROVIDERS.md "Privacy note"; DATA_RETENTION.
+- [ ] **4.15 Retention gaps.** No automatic deletion of inactive full accounts; log and mailbox retention depend on hosting and email settings (DATA_RETENTION "Gaps" 1-2). Acceptable at launch?
+
+---
+
+## 5. Things only a person can test
+
+The code is checked with fake devices and stubbed platforms only (LAUNCH_PLAN 1.1). Device passes are planned for weeks 4 and 6 (B11: an iPhone, an Android phone, a Mac with Safari, a Windows laptop, a USB mic, an external camera, or a device cloud).
+
+- [ ] **5.1 Join from a real phone** (iPhone Safari and Android Chrome): guest join, camera and mic, switching apps mid-take, the recording still arrives. Settings path in the phone guide is marked OWNER-CONFIRM (`frontend/lib/help/guidesAccounts.ts`).
+- [ ] **5.2 Safari and iPhone hold-to-talk.** The meeting assistant opens a second mic capture while held; Safari or iPhone may end the room mic. Check the room mic survives (STATE 2026-11-30 `merge-prep`).
+- [ ] **5.3 Real network drop and a one-hour session** on real hardware; the connection-lost screen has never been seen live.
+- [ ] **5.4 Real YouTube and Twitch ingest.** Pasted key and sign-in go live, to a test channel on each; the YouTube broadcast starts and ends by itself; Twitch title and category change. Also the webinar watch page over real egress and HLS.
+- [ ] **5.5 Ear test of Enhance audio** on a real two-person take (different mics and rooms): Podcast and Video targets, Original/Enhanced switch, the FLAC download. Optionally against Auphonic.
+- [ ] **5.6 First real post per platform** to a test account once each app exists: YouTube (private, then public after audit), TikTok (inbox draft), Instagram, Facebook, LinkedIn, X; a scheduled post; Results numbers appear (branch).
+- [ ] **5.7 Real connects:** Linear issue and Slack recap from a meeting; Twitch, Streamlabs, StreamElements and Ko-fi alert sources while live (Ko-fi needs `<API>` reachable from the internet).
+- [ ] **5.8 Real submit and verification flows:** each platform review submission with its demo video (1.2-1.8); Apple Podcasts and Spotify feed submission (2.17); Stripe checkout, portal and a failed payment in test mode (2.6); each email kind to mail-tester.com, Gmail and Outlook with SPF, DKIM and DMARC passing (docs/EMAILS.md step 8).
+- [ ] **5.9 Check the platform facts marked OWNER-CONFIRM** against the real developer dashboards when each app is created: Meta permissions, limits and Graph version (`backend/src/services/social/meta*.ts`); LinkedIn and X (`linkedinApi.ts`, `xApi.ts`, `oauthLx.ts`, `config.ts`); alert sources (`backend/src/services/alerts/sources/`); podcast directories (`backend/src/services/podcast/directories.ts`, `podcastIndex.ts`); streaming platforms' menus and bitrates (`frontend/components/tape/setups/platforms.ts`); help guides (`ownerConfirm` in `frontend/lib/help/guides*.ts`).
