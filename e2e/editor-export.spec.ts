@@ -100,10 +100,11 @@ test('export: cut, video 720p with real progress, reload mid-render, download, e
     await expect(row.getByTestId('export-status')).toHaveText(/Waiting|Rendering \d+%/);
     const seen = new Set<number>();
     // The bar moves: three different numbers, or two when a fast machine finishes this short take between reads.
+    // Reads are bounded: the bar goes away once the row is Ready, and an unbounded read waits for it until the test times out.
     await expect.poll(async () => {
-      const v = await row.getByTestId('export-bar').getAttribute('aria-valuenow').catch(() => null);
+      const v = await row.getByTestId('export-bar').getAttribute('aria-valuenow', { timeout: 1000 }).catch(() => null);
       if (v) seen.add(Number(v));
-      const finished = (await row.getAttribute('data-status').catch(() => null)) === 'ready';
+      const finished = (await row.getAttribute('data-status', { timeout: 1000 }).catch(() => null)) === 'ready';
       return seen.size >= 3 || (finished && seen.size >= 2);
     }, { timeout: RENDER_MS, intervals: [200] }).toBe(true);
     await page.screenshot({ path: test.info().outputPath('export-rendering.png') });
