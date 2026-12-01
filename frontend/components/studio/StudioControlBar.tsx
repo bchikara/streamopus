@@ -37,15 +37,17 @@ import { canPickSpeaker } from '@/lib/media/speaker';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
-export function DockButton({ label, icon, onClick, active, danger, title, disabled, pressed, children, level = 0 }: {
+export function DockButton({ label, icon, onClick, active, danger, title, name, disabled, pressed, children, level = 0 }: {
   label: string; icon: ReactNode; onClick?: () => void; active?: boolean; danger?: boolean; title?: string; disabled?: boolean; pressed?: boolean; children?: ReactNode;
+  /** Accessible name when the title says more than the caption; it must start with `label` (WCAG 2.5.3 label in name). */
+  name?: string;
   /** 0..1: a lime ring grows while you talk (Meet's speaking mic). */
   level?: number;
 }) {
   const tone = danger ? 'border-black bg-[#FF3B1F] text-white' : active ? 'border-black bg-[#C7F000] text-black' : 'border-black/15 bg-white text-black hover:border-black';
   return (
     <div className="relative flex flex-col items-center gap-1">
-      <button type="button" onClick={onClick} title={title ?? label} aria-pressed={pressed} disabled={disabled}
+      <button type="button" onClick={onClick} title={title ?? label} aria-label={name} aria-pressed={pressed} disabled={disabled}
         style={level > 0.04 ? { boxShadow: `0 0 0 ${Math.round(2 + Math.min(1, level) * 5)}px #C7F000` } : undefined}
         className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] transition-[colors,box-shadow] duration-75 disabled:opacity-40 ${tone} ${FOCUS}`}>
         {icon}
