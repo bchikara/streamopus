@@ -6,7 +6,8 @@ import { Modal } from '@/components/cue/Modal';
 import { FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { useApiData } from '@/lib/net/useApiData';
 import { loadPostDetail, type MetricKey, type PostDetail } from '@/lib/social/insightsApi';
-import { METRIC_LABEL, TILE_ORDER, metricValue, readAgo, stateLine, compact } from '@/lib/social/insightsFormat';
+import { METRIC_LABEL, TILE_ORDER, metricValue, notGivenLine, readAgo, stateLine, compact } from '@/lib/social/insightsFormat';
+import { PLATFORM_NAME } from '@/lib/social/socialApi';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { LineChart } from './ResultsCharts';
@@ -19,7 +20,7 @@ import { LineChart } from './ResultsCharts';
  * are not (a draft, a reconnect).
  */
 
-const CHARTABLE: MetricKey[] = ['views', 'likes', 'comments', 'shares', 'watchMinutes', 'subscribersGained'];
+const CHARTABLE: MetricKey[] = ['views', 'impressions', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'watchMinutes', 'subscribersGained'];
 
 export function PostResults({ postId, onClose }: { postId: string; onClose: () => void }) {
   const q = useApiData<PostDetail>(`insights:post:${postId}`, () => loadPostDetail(postId));
@@ -36,7 +37,7 @@ export function PostResults({ postId, onClose }: { postId: string; onClose: () =
 function Detail({ d }: { d: PostDetail }) {
   const [metric, setMetric] = useState<MetricKey>('views');
   const [mode, setMode] = useState<'total' | 'gain'>('total');
-  const name = d.post.platform === 'youtube' ? 'YouTube' : 'TikTok';
+  const name = PLATFORM_NAME[d.post.platform];
   const options = CHARTABLE.filter((k) => d.metrics[k] === 'available' && d.trend.some((t) => t.total[k] !== undefined));
   const pick = options.includes(metric) ? metric : options[0];
   const now = Date.now();
@@ -47,7 +48,7 @@ function Detail({ d }: { d: PostDetail }) {
         {d.post.url && <> · <a href={d.post.url} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 font-medium underline ${FOCUS}`}>Open on {name} <ExternalLink size={12} aria-hidden /></a></>}
       </p>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {TILE_ORDER.map((k) => {
+        {TILE_ORDER.filter((k) => d.metrics[k] !== 'not-given').map((k) => {
           const v = d.post.latest[k];
           const ok = d.metrics[k] === 'available' && v !== undefined;
           return (
@@ -61,6 +62,7 @@ function Detail({ d }: { d: PostDetail }) {
       <p className="text-[13px] text-[#4A4E55]">
         {readAgo(d.post.lastReadAt, now)}{d.post.nextReadAt ? ` · next reading ${new Date(d.post.nextReadAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
         {d.post.note ? ` · ${d.post.note}` : ''}
+        {notGivenLine(name, d.metrics) ? ` · ${notGivenLine(name, d.metrics)}` : ''}
       </p>
       {pick && d.trend.length > 1 ? (
         <div className="rounded-[20px] border-[1.5px] border-black bg-white p-4">

@@ -61,4 +61,4 @@ async function fetchTiktok(ctx: FetchContext, targets: FetchTarget[]): Promise<F
   return { values, gone };
 }
 
-export const tiktokFetcher: MetricsFetcher = { platform: 'tiktok', ready: true, units: () => 0, fetch: fetchTiktok };
+export const tiktokFetcher: MetricsFetcher = { platform: 'tiktok', ready: true, units: () => 0, needsAnalytics: true, fetch: fetchTiktok };

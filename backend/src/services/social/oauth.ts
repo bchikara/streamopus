@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'crypto';
 import type { PlatformCreds } from './config';
-import { META_ENGAGE_SCOPES, META_SCOPES, metaAuthUrl, metaExchangeCode } from './metaOAuth';
-import { isLx, LINKEDIN_SCOPES, lxAuthUrl, lxExchangeCode, lxMissingScope, lxRefresh, lxRevoke, X_SCOPES } from './oauthLx';
+import { META_ANALYTICS_SCOPES, META_ENGAGE_SCOPES, META_SCOPES, metaAuthUrl, metaExchangeCode } from './metaOAuth';
+import { isLx, LINKEDIN_ANALYTICS_SCOPES, LINKEDIN_SCOPES, lxAuthUrl, lxExchangeCode, lxGrantsAnalytics, lxMissingScope, lxRefresh, lxRevoke, X_SCOPES } from './oauthLx';
 import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type ConnectPurpose, type Http, type SocialPlatform, type TokenSet } from './types';
 
 /**
@@ -47,7 +47,13 @@ import { asNumber, asRecord, asString, isMetaPlatform, jsonOf, SocialError, type
  * publishing: YouTube yt-analytics.readonly (watch time, average view
  * duration, shares, subscribers gained per video; views, likes and comments
  * come with youtube.readonly), TikTok video.list (a posted video's views,
- * likes, comments and shares). Consent is per purpose: a connect asks only
+ * likes, comments and shares), Instagram instagram_manage_insights (a
+ * Reel's views, reach, shares, saves and watch time; likes and comments
+ * come with publishing), a Facebook Page read_insights (video insights),
+ * LinkedIn r_member_postAnalytics (+ r_organization_social for Company Page
+ * posts; both need LinkedIn's approval, LINKEDIN_POST_ANALYTICS, oauthLx.ts),
+ * X tweet.read (already part of publishing; what X returns depends on the
+ * server's X API plan). Consent is per purpose: a connect asks only
  * for the purposes chosen (publishing by default), and Results offers a calm
  * "Allow results" link that asks for 'analytics' then. Accounts connected
  * before a purpose existed simply lack it (grants() is false), never an error.
@@ -79,10 +85,10 @@ export const TWITCH_ALERT_SCOPES = ['moderator:read:followers', 'channel:read:su
 export const PURPOSE_SCOPES: Record<SocialPlatform, Partial<Record<ConnectPurpose, string[]>>> = {
   youtube: { publish: [`${YT}youtube.upload`, `${YT}youtube.readonly`], live: [YT_FORCE_SSL], engage: [YT_FORCE_SSL], analytics: [YT_ANALYTICS] },
   tiktok: { publish: ['user.info.basic', 'video.upload', 'video.publish'], analytics: ['video.list'] },
-  instagram: { publish: META_SCOPES.instagram, engage: META_ENGAGE_SCOPES.instagram },
-  facebook: { publish: META_SCOPES.facebook, engage: META_ENGAGE_SCOPES.facebook },
-  linkedin: { publish: LINKEDIN_SCOPES },
-  x: { publish: X_SCOPES },
+  instagram: { publish: META_SCOPES.instagram, engage: META_ENGAGE_SCOPES.instagram, analytics: META_ANALYTICS_SCOPES.instagram },
+  facebook: { publish: META_SCOPES.facebook, engage: META_ENGAGE_SCOPES.facebook, analytics: META_ANALYTICS_SCOPES.facebook },
+  linkedin: { publish: LINKEDIN_SCOPES, analytics: LINKEDIN_ANALYTICS_SCOPES },
+  x: { publish: X_SCOPES, analytics: ['tweet.read'] },
   twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'], alerts: TWITCH_ALERT_SCOPES },
 };
 
@@ -105,7 +111,9 @@ export function grants(platform: SocialPlatform, scopes: readonly string[], purp
   const need = PURPOSE_SCOPES[platform][purpose];
   if (!need) return false;
   // Meta comments: only when the connect asked for them (the account's scopes list what was asked, metaOAuth.ts destinationTokens).
-  if (isMetaPlatform(platform) && purpose === 'engage') return need.every((x) => scopes.includes(x));
+  if (isMetaPlatform(platform) && (purpose === 'engage' || purpose === 'analytics')) return need.every((x) => scopes.includes(x));
+  // LinkedIn results: either analytics scope (member or Company Page); X: tweet.read.
+  if (isLx(platform) && purpose === 'analytics') return lxGrantsAnalytics(platform, scopes);
   // TikTok results need video.list granted.
   if (platform === 'tiktok' && purpose === 'analytics') return need.every((x) => scopes.includes(x));
   // TikTok lets the person untick video.publish and still post drafts; its rules (postRules.ts) handle that.

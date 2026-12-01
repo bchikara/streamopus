@@ -72,6 +72,11 @@ export async function uploadFacebook(post: Post, acc: Account, src: PublishSourc
 const LIMIT_WAIT_MS = 3600_000;
 
 export async function pollInstagram(post: Post, acc: Account, deps: MetaStepDeps): Promise<MetaPoll> {
+  // Published in an earlier turn that failed before the link was read: only the permalink is left.
+  if (post.platformPostId) {
+    const mediaId = post.platformPostId;
+    return { state: 'published', url: await withToken(acc, deps.tokens, (t) => igPermalink(deps.http, t, mediaId)), postId: mediaId };
+  }
   const containerId = post.remoteId ?? '';
   const c = await withToken(acc, deps.tokens, (t) => igContainerStatus(deps.http, t, containerId));
   if (c.state === 'processing') return { state: 'processing' };
@@ -80,7 +85,8 @@ export async function pollInstagram(post: Post, acc: Account, deps: MetaStepDeps
   const room = igLimitPlan(await withToken(acc, deps.tokens, (t) => igPublishingLimit(deps.http, t, acc.externalId)));
   if (!room.ok) return { state: 'processing', retryInMs: LIMIT_WAIT_MS, note: room.error.message };
   const mediaId = await withToken(acc, deps.tokens, (t) => igPublish(deps.http, t, acc.externalId, containerId));
-  await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: mediaId } });
+  // The media id is kept the moment it exists, so a retry reads the link instead of polling the spent container.
+  await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: mediaId, platformPostId: mediaId } });
   const url = await withToken(acc, deps.tokens, (t) => igPermalink(deps.http, t, mediaId));
   return { state: 'published', url, postId: mediaId };
 }

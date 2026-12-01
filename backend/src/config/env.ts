@@ -179,6 +179,8 @@ interface Env {
   LINKEDIN_CLIENT_SECRET: string;
   /** The app was approved for the Community Management API: posting to Company Pages the member administers. */
   LINKEDIN_ORG_POSTING: boolean;
+  /** LinkedIn approved the app for post analytics (Community Management API: r_member_postAnalytics, r_organization_social). Off: LinkedIn results say they wait for that approval. */
+  LINKEDIN_POST_ANALYTICS: boolean;
   /** LinkedIn-Version header for the versioned /rest API (YYYYMM). */
   LINKEDIN_API_VERSION: string;
   /** Publishing to X: the X developer app's OAuth 2.0 client (confidential). Empty keeps it "not set up". */
@@ -422,6 +424,7 @@ export const env: Env = {
   LINKEDIN_CLIENT_ID: optional('LINKEDIN_CLIENT_ID', ''),
   LINKEDIN_CLIENT_SECRET: optional('LINKEDIN_CLIENT_SECRET', ''),
   LINKEDIN_ORG_POSTING: bool('LINKEDIN_ORG_POSTING', false),
+  LINKEDIN_POST_ANALYTICS: bool('LINKEDIN_POST_ANALYTICS', false),
   LINKEDIN_API_VERSION: optional('LINKEDIN_API_VERSION', '202510'),
   X_CLIENT_ID: optional('X_CLIENT_ID', ''),
   X_CLIENT_SECRET: optional('X_CLIENT_SECRET', ''),

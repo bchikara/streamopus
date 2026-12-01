@@ -69,7 +69,7 @@ const SOCIAL: ConnectGuide[] = [
     title: 'Publish to Instagram',
     summary: 'Connect an Instagram professional account so Cue can post your clips as Reels.',
     status: 'server-setup',
-    statusNote: `Works once this Cue server is set up for Meta (one Meta app covers Instagram and Facebook). ${META_REVIEW} Post results for Instagram are not shown in Cue yet.`,
+    statusNote: `Works once this Cue server is set up for Meta (one Meta app covers Instagram and Facebook). ${META_REVIEW} Post results: likes and comments come with posting; views, reach, shares, saves and watch time need Allow results on Library > Results (Meta must approve that permission too).`,
     where: 'Settings > Connected accounts > Instagram',
     before: [
       'A professional Instagram account (Business or Creator). No app can post to a personal account.',
@@ -98,7 +98,7 @@ const SOCIAL: ConnectGuide[] = [
     title: 'Publish to Facebook',
     summary: 'Connect a Facebook Page so Cue can post videos and Reels to it.',
     status: 'server-setup',
-    statusNote: `Works once this Cue server is set up for Meta. ${META_REVIEW} Post results for Facebook are not shown in Cue yet.`,
+    statusNote: `Works once this Cue server is set up for Meta. ${META_REVIEW} Post results: likes and comments come with posting; views, reach, shares and watch time need Allow results on Library > Results (Meta must approve that permission too).`,
     where: 'Settings > Connected accounts > Facebook',
     before: [
       'A Facebook Page where you can create content. Facebook does not let apps post to personal profiles or groups.',
@@ -124,7 +124,7 @@ const SOCIAL: ConnectGuide[] = [
     title: 'Publish to LinkedIn',
     summary: 'Connect your LinkedIn profile so Cue can post your exports and clips with your text.',
     status: 'server-setup',
-    statusNote: 'Works once this Cue server is set up for LinkedIn. Posting as a Company Page also needs LinkedIn’s approval for this server; posting as yourself does not. Post results for LinkedIn are not shown in Cue yet.',
+    statusNote: 'Works once this Cue server is set up for LinkedIn. Posting as a Company Page also needs LinkedIn’s approval for this server; posting as yourself does not. Post results (impressions, reach, reactions, comments, reposts; LinkedIn gives no video views) need LinkedIn’s approval of post analytics for this server, then Allow results on Library > Results.',
     where: 'Settings > Connected accounts > LinkedIn',
     before: ['Your LinkedIn profile. To post as a Company Page, you must be an admin of that Page.'],
     steps: [
@@ -148,7 +148,7 @@ const SOCIAL: ConnectGuide[] = [
     title: 'Publish to X',
     summary: 'Connect an X account so Cue can post your clips with your text.',
     status: 'server-setup',
-    statusNote: 'Works once this Cue server is set up for X. How many posts it can make depends on this server’s X developer plan. Post results for X are not shown in Cue yet.',
+    statusNote: 'Works once this Cue server is set up for X. How many posts it can make depends on this server’s X developer plan. Post results (impressions, likes, replies, reposts, bookmarks, video views) come with the connection but need a paid X API plan on this server.',
     where: 'Settings > Connected accounts > X',
     before: ['An X account. Clips up to 140 seconds; text up to 280 characters (longer if you pay for X).'],
     steps: [

@@ -15,7 +15,7 @@ import type { MetricKey } from './types';
  * lower a count (removed spam views); a drop never shows as a negative gain.
  */
 
-export const ADDITIVE: readonly MetricKey[] = ['views', 'watchMinutes', 'likes', 'comments', 'shares', 'subscribersGained'];
+export const ADDITIVE: readonly MetricKey[] = ['views', 'impressions', 'reach', 'watchMinutes', 'likes', 'comments', 'shares', 'saves', 'clicks', 'subscribersGained'];
 
 export interface Snap { day: string; values: MetricValues }
 

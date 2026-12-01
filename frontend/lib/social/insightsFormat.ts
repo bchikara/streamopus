@@ -5,15 +5,41 @@
  * words instead of showing 0.
  */
 
-export type MetricKey = 'views' | 'watchMinutes' | 'avgViewSec' | 'likes' | 'comments' | 'shares' | 'subscribersGained';
+export type MetricKey = 'views' | 'impressions' | 'reach' | 'watchMinutes' | 'avgViewSec' | 'likes' | 'comments' | 'shares' | 'saves' | 'clicks' | 'subscribersGained';
 export type MetricState = 'available' | 'needs-reconnect' | 'not-given';
 
 export const METRIC_LABEL: Record<MetricKey, string> = {
-  views: 'Views', watchMinutes: 'Watch time', avgViewSec: 'Avg. view', likes: 'Likes', comments: 'Comments', shares: 'Shares', subscribersGained: 'Subscribers gained',
+  views: 'Views', impressions: 'Impressions', reach: 'Reach', watchMinutes: 'Watch time', avgViewSec: 'Avg. view', likes: 'Likes',
+  comments: 'Comments', shares: 'Shares', saves: 'Saves', clicks: 'Clicks', subscribersGained: 'Subscribers gained',
 };
 
 /** The tiles shown per platform, in order. */
-export const TILE_ORDER: MetricKey[] = ['views', 'watchMinutes', 'avgViewSec', 'likes', 'comments', 'shares', 'subscribersGained'];
+export const TILE_ORDER: MetricKey[] = ['views', 'impressions', 'reach', 'watchMinutes', 'avgViewSec', 'likes', 'comments', 'shares', 'saves', 'clicks', 'subscribersGained'];
+
+/** The metric a post is ranked and shown by: views, or impressions where the platform gives no views (LinkedIn). */
+export function headlineKey(v: Partial<Record<MetricKey, number>>): 'views' | 'impressions' {
+  return v.views === undefined && v.impressions !== undefined ? 'impressions' : 'views';
+}
+
+/** "a, b and c" */
+export function andList(items: string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] ?? '';
+}
+
+/** One quiet line for the metrics a platform does not give at all (instead of a tile each): "LinkedIn does not give views, watch time and saves." */
+export function notGivenLine(platformName: string, states: Record<MetricKey, MetricState>): string {
+  const keys = TILE_ORDER.filter((k) => states[k] === 'not-given');
+  return keys.length ? `${platformName} does not give ${andList(keys.map((k) => METRIC_LABEL[k].toLowerCase()))}.` : '';
+}
+
+/** What "Allow results" unlocks, in words: every metric, or the ones that wait for the permission. */
+export function allowLine(states: Record<MetricKey, MetricState>): string {
+  const need = TILE_ORDER.filter((k) => states[k] === 'needs-reconnect');
+  const given = TILE_ORDER.filter((k) => states[k] !== 'not-given');
+  if (!need.length || need.length === given.length) return 'Cue needs one more permission to read results.';
+  const words = andList(need.map((k) => METRIC_LABEL[k].toLowerCase()));
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} need${need.length === 1 ? 's' : ''} one more permission.`;
+}
 
 /** 950 -> "950", 1234 -> "1.2K", 1_250_000 -> "1.3M". */
 export function compact(n: number): string {

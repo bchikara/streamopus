@@ -187,6 +187,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/social/metrics/__checks__/metrics-fetch.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/social/metrics/__checks__/metrics-math.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/social/metrics/__checks__/metrics-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/social/metrics/__checks__/metrics-readers.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/social/metrics/__checks__/metrics-readers-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/show-state.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/alert-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/alerts/__checks__/alert-queue.check.ts']],

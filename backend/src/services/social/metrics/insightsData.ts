@@ -87,14 +87,17 @@ export async function platformInfo(workspaceId: Id): Promise<PlatformInfo[]> {
   return ANALYTICS_PLATFORMS.map((platform) => {
     const f = FETCHERS[platform];
     const name = ANALYTICS_NAME[platform];
-    if (!f.ready || (platform !== 'youtube' && platform !== 'tiktok')) {
+    if (!f.ready || !f.fetch) {
       return { platform, name, ready: false, setUp: false, connected: 0, note: f.note, metrics: noneAvailable(), reconnect: [] };
     }
     const mine = accounts.filter((a) => a.platform === platform);
     const lacking = mine.filter((a) => !grants(platform, a.scopes ?? [], 'analytics'));
+    // An approval not switched on on this server: said once, and no "Allow results" (the connect would be refused).
+    const blocked = f.blocked?.(cfg);
     return {
       platform, name, ready: true, setUp: isSetUp(cfg, platform), connected: mine.length, viewDefinition: VIEW_DEFINITION[platform],
-      metrics: availability(platform, mine.length > 0 && lacking.length < mine.length), reconnect: lacking.map((a) => a.name),
+      note: blocked ?? f.limits?.(cfg),
+      metrics: availability(platform, mine.length > 0 && lacking.length < mine.length), reconnect: blocked ? [] : lacking.map((a) => a.name),
     };
   });
 }

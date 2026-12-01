@@ -18,7 +18,13 @@ import mongoose, { Schema } from 'mongoose';
  * expire with the post (`expiresAt` = the post's purge time).
  */
 
-export type MetricValues = Partial<Record<'views' | 'watchMinutes' | 'avgViewSec' | 'likes' | 'comments' | 'shares' | 'subscribersGained', number>>;
+/**
+ * views: plays as the platform counts them; impressions: times shown in a
+ * feed (LinkedIn, X); reach: accounts that saw it, per post; saves:
+ * Instagram saves and X bookmarks; clicks: link and profile clicks
+ * (LinkedIn Company Pages, X while the post is under 30 days old).
+ */
+export type MetricValues = Partial<Record<'views' | 'watchMinutes' | 'avgViewSec' | 'likes' | 'comments' | 'shares' | 'subscribersGained' | 'impressions' | 'reach' | 'saves' | 'clicks', number>>;
 
 export interface IPostMetricSnapshot {
   _id: mongoose.Types.ObjectId;
