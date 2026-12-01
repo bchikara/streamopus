@@ -166,6 +166,16 @@ test('a guest presents only after the host lets them advance slides', async ({ p
 
     // The guest's studio offers the presenter window, and the open window turns into the presenter view and moves the slides.
     await expect(guest.getByTestId('presenter-open')).toBeVisible({ timeout: 30_000 });
+    // On a phone the button sits in the panel tabs' row, left of them, not under them.
+    const desk = guest.viewportSize();
+    await guest.setViewportSize({ width: 390, height: 844 });
+    const tabs = await guest.getByRole('tablist', { name: 'Studio panels' }).filter({ visible: true }).boundingBox();
+    const entry = await guest.getByTestId('presenter-open').boundingBox();
+    expect(tabs && entry && entry.x + entry.width <= tabs.x && entry.x >= 0 && entry.width >= 44 && entry.height >= 44, JSON.stringify({ tabs, entry })).toBe(true);
+    await expect(guest.getByRole('button', { name: 'You present: open presenter view' })).toBeVisible();
+    await guest.getByTestId('presenter-open').click({ trial: true });
+    await guest.screenshot({ path: test.info().outputPath('guest-phone.png') });
+    if (desk) await guest.setViewportSize(desk);
     await expect(pv.getByTestId('presenter-view')).toBeVisible({ timeout: 30_000 });
     await pv.getByRole('button', { name: 'Next slide' }).click();
     await expect.poll(slideIndex, { timeout: 15_000 }).toBe('1');

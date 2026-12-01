@@ -40,14 +40,20 @@ export function PresenterGrants({ socket, sessionId, participants }: { socket: S
   );
 }
 
-/** A guest named presenter: one button to open the presenter window, shown while a deck is on air. */
-export function PresenterEntry({ sessionId, me }: { sessionId: string; me: string }) {
+/**
+ * A guest named presenter: one button to open the presenter window, shown while a deck is on air.
+ * `phoneRow`: on phones it joins the row of round panel tabs at the top right (GuestStudio), as a
+ * round icon button just left of them with its words kept for screen readers, the way Meet's mobile
+ * lines up its corner controls instead of stacking one over another or over the stage.
+ */
+export function PresenterEntry({ sessionId, me, phoneRow = false }: { sessionId: string; me: string; phoneRow?: boolean }) {
   const state = useStageState();
   if (!maySlide(state, me) || me === state?.hostId || !decksOf(state?.scene?.active).length) return null;
+  const phone = phoneRow ? 'max-sm:!h-11 max-sm:!w-11 max-sm:justify-center max-sm:!p-0' : '';
   return (
-    <div className="absolute right-3 top-3 z-20">
-      <button type="button" onClick={() => openPresenterWindow(sessionId)} data-testid="presenter-open" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px]`}>
-        <MonitorPlay size={14} /> You present: open presenter view
+    <div className={`absolute right-3 top-3 z-20 ${phoneRow ? 'max-sm:right-[160px] max-sm:top-2' : ''}`}>
+      <button type="button" onClick={() => openPresenterWindow(sessionId)} data-testid="presenter-open" title="Open presenter view" className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] ${phone}`}>
+        <MonitorPlay size={phoneRow ? 18 : 14} className={phoneRow ? 'sm:h-3.5 sm:w-3.5' : ''} aria-hidden /> <span className={phoneRow ? 'max-sm:sr-only' : ''}>You present: open presenter view</span>
       </button>
     </div>
   );

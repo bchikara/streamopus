@@ -185,8 +185,9 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       {backstage.place === 'stage' && consent}
       <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
       <WhiteboardStage handle={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
-      {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air. */}
-      <PresenterEntry sessionId={sessionId} me={backstage.me} />
+      {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air.
+          Phones: the panel tabs hold the top right corner, so it sits in their row, just left of them. */}
+      <PresenterEntry sessionId={sessionId} me={backstage.me} phoneRow />
       {alone && (
         <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000]">
           You&apos;re the first one here. The others will show up as they join.
