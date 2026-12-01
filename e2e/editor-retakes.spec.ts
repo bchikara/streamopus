@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { mongo, signIn } from './support/helpers';
+import { autoTranscriptSettled, mongo, signIn } from './support/helpers';
 import { API, api, editorUp, saved, undo } from './support/editor';
 
 /**
@@ -97,6 +97,8 @@ test('find retakes and tighten: accept, use another, keep both, accept all, slow
     await upload(page, makeClip(), showId);
     await expect.poll(async () => (await takeOf(page, showId))?.prep?.editable ?? false, { timeout: 180_000 }).toBe(true);
     takeId = (await takeOf(page, showId))!.id;
+    // The upload's own automatic transcript would replace the seeded one; let it finish first.
+    await autoTranscriptSettled(takeId);
     writeTranscript(takeId);
     const edit = await api(page, 'POST', '/api/edits', { recordingId: takeId, name: 'E2E retakes' });
     expect(edit.status).toBe(201);

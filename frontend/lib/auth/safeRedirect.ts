@@ -18,6 +18,8 @@ export function safeRedirect(raw: string | null | undefined, fallback: string = 
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return fallback;
   if (!raw.startsWith('/') || raw.startsWith('//')) return fallback;
   if (/[\\\u0000-\u001f\u007f\s]/.test(raw)) return fallback;
+  // The same characters percent-encoded (`/%09/host`): a later decode would turn them back into the trick.
+  if (/%(?:[01][0-9a-f]|7f|5c)/i.test(raw)) return fallback;
   let url: URL;
   try {
     url = new URL(raw, BASE);

@@ -229,10 +229,18 @@ test('the page asked for survives sign up, the verification link and sign in', a
   await ctx.clearCookies();
   await page.goto(verifyPath);
   await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible({ timeout: 30_000 });
-  await page.waitForURL((u) => u.pathname === '/signin' && u.searchParams.get('redirect') === target, { timeout: 30_000 });
-  await page.getByPlaceholder('you@example.com').fill(email);
-  await page.getByPlaceholder('Enter your password').fill(PASSWORD);
-  await page.getByPlaceholder('Enter your password').press('Enter');
+  // The link also signs this browser in (backend verifyEmail), so /signin may pass straight on to the page.
+  const atTarget = (u: URL) => u.pathname === '/dashboard/settings' && u.searchParams.get('s') === 'security';
+  await page.waitForURL((u) => atTarget(u) || (u.pathname === '/signin' && u.searchParams.get('redirect') === target), { timeout: 30_000 });
+  if (!atTarget(new URL(page.url()))) {
+    const field = page.getByPlaceholder('you@example.com');
+    await Promise.race([field.waitFor({ timeout: 15_000 }), page.waitForURL(atTarget, { timeout: 15_000 })]).catch(() => undefined);
+    if (!atTarget(new URL(page.url()))) {
+      await field.fill(email);
+      await page.getByPlaceholder('Enter your password').fill(PASSWORD);
+      await page.getByPlaceholder('Enter your password').press('Enter');
+    }
+  }
   await page.waitForURL((u) => u.pathname === '/dashboard/settings' && u.searchParams.get('s') === 'security', { timeout: 60_000 });
   await ctx.close();
 });
@@ -304,7 +312,8 @@ test('provider buttons follow the server keys; the Google nonce lives in an HTTP
 
   const nonce = await callApi(page, 'GET', '/api/oauth/google/nonce');
   expect(nonce.status).toBe(providers.google ? 200 : 503);
-  const cookies = await ctx.cookies(API);
+  // The nonce cookie is scoped to /api/oauth.
+  const cookies = await ctx.cookies(`${API}/api/oauth/google`);
   expect(cookies.some((c) => c.name === 'gNonce' && c.httpOnly)).toBe(providers.google);
   await ctx.close();
 });
