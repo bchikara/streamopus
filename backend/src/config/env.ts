@@ -287,6 +287,16 @@ interface Env {
   STRIPE_TRIAL_DAYS: number;
   /** Days a past-due subscription keeps its plan before the account drops to Free. */
   BILLING_GRACE_DAYS: number;
+  /**
+   * Creators selling webinar tickets (config/payments.ts): signing secret of
+   * the Connect webhook endpoint (events from connected accounts). With
+   * STRIPE_SECRET_KEY, selling is "set up"; without either it is off.
+   */
+  STRIPE_CONNECT_WEBHOOK_SECRET: string;
+  /** Cue's fee on each ticket, in percent (owner decision; PRODUCT_VISION says 5). */
+  TICKET_FEE_PERCENT: number;
+  /** Stripe-Version sent on the v2 Accounts calls (v1 calls use the account's pinned version). */
+  STRIPE_API_VERSION: string;
 
   ADMIN_USER_ID: string;
   CHUNK_RETENTION_DAYS: number;
@@ -514,6 +524,9 @@ export const env: Env = {
   STRIPE_PORTAL_CONFIG: optional('STRIPE_PORTAL_CONFIG', ''),
   STRIPE_TRIAL_DAYS: Math.max(0, Math.floor(num('STRIPE_TRIAL_DAYS', 0))),
   BILLING_GRACE_DAYS: Math.max(0, num('BILLING_GRACE_DAYS', 7)),
+  STRIPE_CONNECT_WEBHOOK_SECRET: optional('STRIPE_CONNECT_WEBHOOK_SECRET', ''),
+  TICKET_FEE_PERCENT: Math.min(50, Math.max(0, num('TICKET_FEE_PERCENT', 5))),
+  STRIPE_API_VERSION: optional('STRIPE_API_VERSION', '2026-11-18.endive'),
 
   ADMIN_USER_ID: optional('ADMIN_USER_ID', ''),
   CHUNK_RETENTION_DAYS: num('CHUNK_RETENTION_DAYS', 30),

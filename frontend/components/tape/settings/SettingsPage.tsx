@@ -12,6 +12,7 @@ import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEve
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
+import { PayoutsSection } from './PayoutsSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { ConnectedTools } from './ConnectedTools';
 import { AlertSourcesSection } from './AlertSourcesSection';
@@ -45,6 +46,7 @@ const SECTIONS = [
   { id: 'tools', label: 'Connected tools', intro: 'Where the meeting agent creates issues and posts recaps for you, after you approve.' },
   { id: 'alerts', label: 'Alert sources', intro: 'Where your on-stream alerts come from: Twitch, YouTube, Streamlabs, StreamElements and Ko-fi.' },
   { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.' },
+  { id: 'payouts', label: 'Get paid', intro: 'Sell webinar tickets and replays. Money goes straight to your own Stripe account.' },
   { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
   { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.' },
   { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.' },
@@ -94,6 +96,7 @@ function Section({ id }: { id: SectionId }) {
     case 'tools': return <ConnectedTools />;
     case 'alerts': return <AlertSourcesSection />;
     case 'plan': return <PlanSection />;
+    case 'payouts': return <PayoutsSection />;
     case 'security': return (
       <Group>
         <Row title="Password" hint="We email you a link to set a new one."><Password /></Row>

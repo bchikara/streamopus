@@ -8,6 +8,7 @@ import {
   getAttendanceCsv, getCertificates, getHostPdf, postIssue, postIssueOne, postPreview, postResend, postRevoke, putDesign,
 } from '../controllers/certificateHostController';
 import { getPublicPdf, getVerify, postHeartbeat } from '../controllers/certificatePublicController';
+import { getCheckoutState, postRefund, postRefundAll } from '../controllers/paymentsController';
 import { getPublicIcs, getPublicPage, getReplay, getWatch, getWatchIcs, postRegister, postSubscription } from '../controllers/webinarPublicController';
 
 /** Webinar registration, reminders, watch and replay (services/webinar*.ts). */
@@ -17,6 +18,7 @@ const router = express.Router();
 router.get('/public/:publicId', watchLimiter, getPublicPage);
 router.get('/public/:publicId/event.ics', watchLimiter, getPublicIcs);
 router.post('/public/:publicId/register', registerLimiter, registerEmailLimiter, postRegister);
+router.post('/public/:publicId/checkout/:checkoutId', watchLimiter, getCheckoutState);
 router.get('/watch/:token', watchLimiter, getWatch);
 router.get('/watch/:token/event.ics', watchLimiter, getWatchIcs);
 router.get('/watch/:token/replay', watchLimiter, getReplay);
@@ -35,6 +37,8 @@ router.put('/session/:sessionId', protect, putWebinar);
 router.get('/session/:sessionId/registrants', protect, getRegistrants);
 router.get('/session/:sessionId/registrants.csv', protect, getRegistrantsCsv);
 router.delete('/session/:sessionId/registrants/:id', protect, deleteRegistrant);
+router.post('/session/:sessionId/registrants/:id/refund', protect, postRefund);
+router.post('/session/:sessionId/refunds', protect, postRefundAll);
 router.get('/session/:sessionId/certificates', protect, getCertificates);
 router.put('/session/:sessionId/certificates/design', protect, putDesign);
 router.post('/session/:sessionId/certificates/preview', protect, postPreview);

@@ -14,7 +14,7 @@
  */
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
-  accounts: ['users', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'emailsuppressions'],
+  accounts: ['users', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'emailsuppressions'],
   support: ['supportaudits', 'statusnotices'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
   shows: ['projects', 'sessions', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],

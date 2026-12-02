@@ -169,6 +169,9 @@ Each line: what to create, the env vars, and what stays off without it.
 
 - [ ] **2.18 Auphonic (optional).** `ENHANCE_PROVIDER=auphonic` + `AUPHONIC_API_KEY`. Local enhance is the default and fine for launch. Before switching it on, add Auphonic to the privacy policy's sub-processors with a DPA. Tracked: docs/AI_PROVIDERS.md; DATA_RETENTION "Enhanced audio" row.
 
+- [ ] **2.20 Stripe Connect for creators selling tickets.** In the Stripe Dashboard: activate Connect, fill the platform profile (SaaS, creators sell to their own audience), branding, and add a Connect webhook endpoint `<API>/api/payments/webhook` listening to "Events on connected accounts": `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated`. Env: `STRIPE_CONNECT_WEBHOOK_SECRET` (with the existing `STRIPE_SECRET_KEY`; a restricted key is recommended), `TICKET_FEE_PERCENT` (3.21), `STRIPE_API_VERSION` (pin the version the account uses; check `account_links` still takes the body in `services/payments/stripeConnect.ts`). Test in a Stripe sandbox first (5.8).
+  - Unlocks: Settings > Get paid, paid webinar tickets and paid replays. Tracked: backend/CLAUDE.md "Selling tickets".
+
 - [ ] **2.19 Switches to flip when approvals land.** `YOUTUBE_AUDITED=1` (1.3), `TIKTOK_AUDITED=1` (1.4), `META_APP_REVIEWED=1` (1.6), `LINKEDIN_ORG_POSTING=1` (1.7), `LINKEDIN_POST_ANALYTICS=1` (1.7), raised `YOUTUBE_DAILY_QUOTA` (1.3). Per-platform launch decision on Fri 2027-01-22 (LAUNCH_PLAN week 8).
 
 ---
@@ -207,6 +210,7 @@ Each line shows what is built today. "Yes" needs no build work.
 - [ ] **3.15 Podcast owner email in the feed.** Built: always shown when nothing is chosen (`models/Podcast.ts emailInFeed`); options are temporary (1-30 days, for directory verification codes) or hidden. Change the default to temporary?
 - [ ] **3.16 Product analytics consent.** Built: on, with an opt-out in Settings > Privacy & data; browser "Global Privacy Control" honoured. Switch to opt-in for EU/UK if the lawyer says so (4.8).
 - [ ] **3.17 Support reply promise.** Built: 24 hours (`SUPPORT_REPLY_HOURS`), shown to people and used for the inbox's late markers. Also: built-in status page or an outside one; outside help desk or not.
+- [ ] **3.21 Ticket fee, account setup and refunds.** Built: Cue keeps **5%** of each ticket (PRODUCT_VISION; Crowdcast Lite/Pro and Luma Free also take 5%), Stripe's card fee is paid by the creator on top. Connected accounts: Accounts v2, full Stripe Dashboard, Stripe collects its fees from the creator and carries negative balances (direct charges; Stripe's recommendation for SaaS platforms whose users run their own business). The alternative, an Express-style dashboard with Stripe still carrying losses, is a Stripe public preview (lighter onboarding for small creators); revisit when it is GA. Refunds: the creator picks the rule shown to buyers (default "Buyers ask me, I decide"); a host refund returns Cue's fee; "Refund everyone" for a cancelled event is a button, not automatic. Per Cue account, not per workspace. Keep all of this?
 - [ ] **3.18 EU data residency at launch or later.** Affects Mongo, R2 and LiveKit regions, so decide with 2.1. Lawyer question 4.9.
 - [ ] **3.19 Webinar audience capacity.** Built: 1,000 per webinar by default, with a "you are next" waiting slate past that. Keep?
 - [ ] **3.20 Launch mechanics.** Recommended: final production build Wed 2027-01-27; the 31st (a Sunday) is a switch (sign-up open, announcement), not a deploy. Beta list of 20-50 creators by Mon 2026-12-14, invites Fri 2027-01-08 (B10).
@@ -232,6 +236,7 @@ Send `docs/legal/OPEN_QUESTIONS.md` and the draft policies (`frontend/components
 - [ ] **4.12 Workspace meeting rules.** Who answers for consent; should Cue require "I agree" everywhere; can Cue say "not used to train AI" (needs 2.2's data-use settings); default retention; memory after turning it off; admins reading every meeting.
 - [ ] **4.13 Commenters' data in the Engager** (OPEN_QUESTIONS). Creator's legitimate interest as basis; 30 days; following deletions on YouTube; "sensitive" labels and Art. 9; Anthropic as sub-processor for drafts; YouTube's stored-data rule; autopilot replies without a "sent automatically" marker (3.9).
 - [ ] **4.14 Sub-processor list.** Add each vendor before switching it on: Anthropic, PostHog, the chosen speech/translation/voice vendors (2.3-2.5), the email provider (2.7), Stripe, Sentry, LiveKit Cloud and the host (2.1), Auphonic if used (2.18). Tracked: docs/AI_PROVIDERS.md "Privacy note"; DATA_RETENTION.
+- [ ] **4.16 Selling tickets: marketplace facilitator tax, EU deemed supplier, refunds law, creator seller terms.** OPEN_QUESTIONS 15. Needed before 2.20 goes live.
 - [ ] **4.15 Retention gaps.** No automatic deletion of inactive full accounts; log and mailbox retention depend on hosting and email settings (DATA_RETENTION "Gaps" 1-2). Acceptable at launch?
 
 ---

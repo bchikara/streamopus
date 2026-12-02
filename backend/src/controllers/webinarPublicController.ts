@@ -49,6 +49,7 @@ export const postRegister = async (req: Request, res: Response): Promise<void> =
     }
     const r = await register(String(req.params.publicId).slice(0, 64), body);
     if (r.kind === 'refused') { res.status(r.status).json({ success: false, message: r.message, ...(r.fieldId ? { field: r.fieldId } : {}) }); return; }
+    if (r.kind === 'checkout') { res.status(201).json({ success: true, kind: 'checkout', checkoutUrl: r.url, checkoutKey: r.key }); return; }
     res.status(r.kind === 'new' ? 201 : 200).json({ success: true, kind: r.kind, ...(r.kind === 'new' ? { watchUrl: r.watchLink } : {}) });
   } catch (e) { fail(res, 'Webinar registration failed')(e); }
 };

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { BTN_PRIMARY, FOCUS, INPUT } from '../ui';
+import { checkoutKeyFor, rememberCheckoutKey } from './ticketApi';
 import { sendRegistration, visitorZone, type PublicPage, type RegisterAnswer, type WebinarField } from './api';
 
 /**
@@ -10,6 +11,8 @@ import { sendRegistration, visitorZone, type PublicPage, type RegisterAnswer, ty
  * host's own questions, one consent box, one button). Errors sit under the
  * field they belong to; the page never jumps to a dialog. `website` is a
  * honeypot hidden from people (and from screen readers and tab order).
+ * A paid page says the price on the button ("Pay $20.00", Gumroad and Luma)
+ * with the refund rule under it, then hands over to Stripe Checkout.
  */
 
 type Values = Record<string, string | boolean>;
@@ -41,7 +44,7 @@ function FieldInput({ f, value, onChange, error }: { f: WebinarField; value: str
   );
 }
 
-export function RegisterForm({ publicId, page, onDone }: { publicId: string; page: PublicPage; onDone: (a: Extract<RegisterAnswer, { ok: true }>) => void }) {
+export function RegisterForm({ publicId, page, onDone }: { publicId: string; page: PublicPage; onDone: (a: Extract<RegisterAnswer, { ok: true; kind: 'new' | 'again' }>) => void }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [consent, setConsent] = useState(false);
@@ -54,7 +57,8 @@ export function RegisterForm({ publicId, page, onDone }: { publicId: string; pag
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      const a = await sendRegistration(publicId, { name, email, answers: values, consent, timezone: visitorZone(), website });
+      const a = await sendRegistration(publicId, { name, email, answers: values, consent, timezone: visitorZone(), website, ...(page.ticket ? { checkoutKey: checkoutKeyFor(publicId) ?? '' } : {}) });
+      if (a.ok && a.kind === 'checkout') { rememberCheckoutKey(publicId, a.checkoutKey); window.location.assign(a.checkoutUrl); return; }
       if (a.ok) onDone(a); else setError({ message: a.message, field: a.field });
     } catch {
       setError({ message: 'Could not reach Cue. Check your connection and try again.' });
@@ -85,7 +89,8 @@ export function RegisterForm({ publicId, page, onDone }: { publicId: string; pag
       </label>
       {error && !error.field && <p role="alert" className="text-[15px] text-[#C42A14]">{error.message}</p>}
       {error?.field && <p role="alert" className="sr-only">{error.message}</p>}
-      <button type="submit" disabled={busy} className={`w-full sm:w-auto ${BTN_PRIMARY}`}>{busy && <Loader2 size={16} className="animate-spin" />} Register</button>
+      <button type="submit" disabled={busy} className={`w-full sm:w-auto ${BTN_PRIMARY}`}>{busy && <Loader2 size={16} className="animate-spin" />} {page.ticket ? `Pay ${page.ticket.priceText}` : 'Register'}</button>
+      {page.ticket && <p className="text-[14px] text-[#4A4E55]">{page.ticket.refundLine} You pay on Stripe&apos;s secure page; Cue never sees your card.</p>}
     </form>
   );
 }

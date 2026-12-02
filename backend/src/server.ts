@@ -18,6 +18,8 @@ import aiProviderRoutes from './routes/aiProviderRoutes';
 import { logAiProviders } from './services/aiProviders';
 import billingRoutes from './routes/billingRoutes';
 import { stripeWebhook } from './controllers/billingController';
+import { connectWebhook } from './controllers/paymentsController';
+import payoutRoutes from './routes/payoutRoutes';
 import multipartRoutes from './routes/multipartRoutes';
 import phoneUploadRoutes from './routes/phoneUploadRoutes';
 import urlImportRoutes from './routes/urlImportRoutes';
@@ -178,6 +180,7 @@ app.use(cors({
 
 // Stripe signs the exact bytes it sends, so its webhook reads the raw body, before the JSON parser.
 app.post('/api/billing/webhook', express.raw({ type: '*/*', limit: '1mb' }), (req, res, next) => { stripeWebhook(req, res).catch(next); });
+app.post('/api/payments/webhook', express.raw({ type: '*/*', limit: '1mb' }), (req, res, next) => { connectWebhook(req, res).catch(next); });
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
@@ -246,6 +249,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/ai-providers', aiProviderRoutes);
   app.use('/api/ai-avatars', aiAvatarRoutes);
   app.use('/api/billing', billingRoutes);
+  app.use('/api/payouts', payoutRoutes);
   app.use('/api/uploads/multipart', multipartRoutes);
   app.use('/api/phone-uploads', phoneUploadRoutes);
   app.use('/api/imports', urlImportRoutes);
