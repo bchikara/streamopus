@@ -18,6 +18,9 @@ const VERB: Record<string, string> = {
   'live.started': 'went live in', 'live.ended': 'ended the stream in',
   'approval.requested': 'asked for approval on', 'approval.approved': 'approved', 'approval.changes_requested': 'asked for changes on',
   'approval.withdrawn': 'withdrew the approval request on', 'approval.reopened': 'reopened the approved',
+  'api_key.created': 'made the API key', 'api_key.revoked': 'revoked the API key', 'api_key.rolled': 'rolled the API key',
+  'webhook.created': 'added the webhook endpoint', 'webhook.deleted': 'removed the webhook endpoint',
+  'webhook.secret_rolled': 'rolled the signing secret of', 'webhook.disabled': 'turned off the webhook endpoint',
 };
 
 /** Actions whose target is the person themselves: no name after the verb. */

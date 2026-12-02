@@ -1,6 +1,7 @@
 import { Project, Recording } from '../models/Project';
 import { notify } from './notify';
 import { logger } from '../utils/logger';
+import { emitRecordingEvent } from './webhooks/emit';
 
 /**
  * The events that reach a person's inbox, in their words, each with the page
@@ -29,7 +30,9 @@ async function aboutTake(recordingId: string, run: (t: TakeInfo) => Promise<void
   }
 }
 
-export function notifyTakeReady(recordingId: string): Promise<void> {
+/** The inbox line, plus the public API's webhooks (services/webhooks/emit.ts) for the take's workspace. */
+export async function notifyTakeReady(recordingId: string): Promise<void> {
+  await emitRecordingEvent('recording.ready', recordingId, 'ready');
   return aboutTake(recordingId, (t) => notify(t.userId, 'take_ready', {
     title: `${t.name} is ready to edit`, link: t.link, dedupeKey: `take_ready:${recordingId}`,
   }));
@@ -42,13 +45,15 @@ export function notifyUploadFailed(recordingId: string, message: string): Promis
 }
 
 /** `version` tells a new transcript (written again later) from a retry of the same one. */
-export function notifyTranscriptReady(recordingId: string, version: number): Promise<void> {
+export async function notifyTranscriptReady(recordingId: string, version: number): Promise<void> {
+  await emitRecordingEvent('transcript.ready', recordingId, String(version));
   return aboutTake(recordingId, (t) => notify(t.userId, 'transcript_ready', {
     title: `The transcript of ${t.name} is ready`, link: t.link, dedupeKey: `transcript_ready:${recordingId}:${version}`,
   }));
 }
 
-export function notifyClipsReady(recordingId: string, count: number, detector: string): Promise<void> {
+export async function notifyClipsReady(recordingId: string, count: number, detector: string): Promise<void> {
+  await emitRecordingEvent('clips.ready', recordingId, detector, { clip_count: count });
   return aboutTake(recordingId, (t) => notify(t.userId, 'clips_ready', {
     title: `${count} clip ${count === 1 ? 'idea' : 'ideas'} found in ${t.name}`, link: t.link, dedupeKey: `clips_ready:${recordingId}:${detector}`,
   }));

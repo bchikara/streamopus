@@ -22,6 +22,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
   publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs'],
+  developer: ['webhookendpoints'],
   setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders'],
 };
 
@@ -36,6 +37,9 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   connectionoauthstates: 'short-lived: 10-minute connected-tool (Linear, Slack, Jira, Asana, Notion, Google Calendar) handshakes, worthless after a restore',
   engagecomments: 'short-lived: third-party data kept out of backups on purpose, commenters\' handles and words, short-lived (ENGAGE_KEEP_DAYS) and still on the platform; after a restore only comments newer than the last poll come back',
   apiquotas: 'cache: per-day YouTube quota counter, no personal data; starts again at zero',
+  apikeys: 'sign-ins: API keys; restoring could revive API keys revoked since the backup; owners make new keys after a restore (Settings > Developer)',
+  apiidempotencies: 'short-lived: 24-hour replay answers for retried API requests, worthless after a restore',
+  webhookdeliveries: 'short-lived: 30-day webhook delivery log; its bodies are copies of data kept in other collections',
 };
 
 export const keptCollections = (): string[] => Object.values(KEPT_COLLECTIONS).flat();

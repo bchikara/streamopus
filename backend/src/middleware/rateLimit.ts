@@ -463,6 +463,17 @@ export const accountSecurityLimiter = rateLimit({
   message: { success: false, error: 'Too many attempts. Try again later.' },
 });
 
+/** Password tries in Settings > Developer sudo mode (middleware/requireSudo.ts): only requests that carry a password count. */
+export const sudoPasswordLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  skip: (req) => typeof (req.body as { password?: unknown } | undefined)?.password !== 'string',
+  keyGenerator: (req) => `sudo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many password tries. Try again in an hour.' },
+});
+
 /** Unsubscribe pages and one-click posts per connection (each link is a signed token; this only stops floods). */
 export const emailLinkLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
@@ -517,4 +528,14 @@ export const alertHookLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => `hook:${String(req.params.hookId ?? '')}`,
   message: { success: false, message: 'Too many deliveries.' },
+});
+
+/** Settings > Developer changes (make or revoke keys, add endpoints, test sends): per signed-in person. Kept last so the other limiters keep their Redis names. */
+export const developerLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 120,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
+  message: { success: false, message: 'That is a lot of changes in one hour. Try again a little later.' },
 });

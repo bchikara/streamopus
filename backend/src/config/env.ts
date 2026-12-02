@@ -215,6 +215,14 @@ interface Env {
   TWITCH_CLIENT_SECRET: string;
   /** Redis key prefix of the publish queue (default 'bull', Bull's own). Checks set a throwaway one so they never take real jobs. */
   SOCIAL_QUEUE_PREFIX: string;
+  /** Public API (/api/v1): requests per minute per API key. */
+  API_RATE_PER_MIN: number;
+  /** Request header the edge sets with the visitor's two-letter country (Cloudflare: cf-ipcountry); the only location kept about an API key's use. */
+  API_COUNTRY_HEADER: string;
+  /** TEST ONLY: let webhook endpoints be private or loopback addresses on any port (the checks run a local receiver). Never honoured in production. */
+  WEBHOOK_ALLOW_PRIVATE: boolean;
+  /** TEST ONLY: multiplies the webhook retry waits (checks use a tiny value). Always 1 in production. */
+  WEBHOOK_BACKOFF_SCALE: number;
   /** The Engager (services/engage/): days a pulled comment is kept after it was written. */
   ENGAGE_KEEP_DAYS: number;
   /** Share of YouTube's daily quota the Engager may spend on comments (0..1). */
@@ -462,6 +470,10 @@ export const env: Env = {
   TWITCH_CLIENT_ID: optional('TWITCH_CLIENT_ID', ''),
   TWITCH_CLIENT_SECRET: optional('TWITCH_CLIENT_SECRET', ''),
   SOCIAL_QUEUE_PREFIX: optional('SOCIAL_QUEUE_PREFIX', 'bull'),
+  API_RATE_PER_MIN: Math.max(1, num('API_RATE_PER_MIN', 120)),
+  API_COUNTRY_HEADER: optional('API_COUNTRY_HEADER', 'cf-ipcountry').toLowerCase(),
+  WEBHOOK_ALLOW_PRIVATE: !IS_PROD && bool('WEBHOOK_ALLOW_PRIVATE', false),
+  WEBHOOK_BACKOFF_SCALE: IS_PROD ? 1 : Math.max(0, num('WEBHOOK_BACKOFF_SCALE', 1)),
   ENGAGE_KEEP_DAYS: num('ENGAGE_KEEP_DAYS', 30),
   ENGAGE_YT_SHARE: num('ENGAGE_YT_SHARE', 0.2),
   ENGAGE_RESERVE_UPLOADS: num('ENGAGE_RESERVE_UPLOADS', 2),
