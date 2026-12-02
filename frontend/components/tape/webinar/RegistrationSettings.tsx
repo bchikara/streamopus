@@ -6,6 +6,7 @@ import { BTN_PRIMARY, INPUT, LIST_CARD } from '../ui';
 import { FieldsEditor } from './FieldsEditor';
 import { RemindersEditor } from './RemindersEditor';
 import { AudienceSettingsRow, audienceDraftOf, audiencePatchOf, type AudienceDraft } from './AudienceSettingsRow';
+import { TicketsRow, ticketsDraftOf, ticketsPatchOf, type TicketsDraft } from './TicketsRow';
 import { saveSettings, type Choices, type WebinarField, type WebinarSettings } from './api';
 
 /**
@@ -15,7 +16,7 @@ import { saveSettings, type Choices, type WebinarField, type WebinarSettings } f
  * effect at once.
  */
 
-interface Draft extends AudienceDraft {
+interface Draft extends AudienceDraft, TicketsDraft {
   capacity: string; fields: WebinarField[]; reminderOffsets: number[]; liveEmail: boolean; watchUrl: string;
   replayEnabled: boolean; exportId: string; expiresDays: string; brandId: string; retentionDays: string;
 }
@@ -23,7 +24,7 @@ interface Draft extends AudienceDraft {
 const draftOf = (w: WebinarSettings): Draft => ({
   capacity: w.capacity ? String(w.capacity) : '', fields: w.fields, reminderOffsets: w.reminderOffsets, liveEmail: w.liveEmail, watchUrl: w.watchUrl,
   replayEnabled: w.replay.enabled, exportId: w.replay.exportId ?? '', expiresDays: w.replay.expiresDays ? String(w.replay.expiresDays) : '',
-  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience),
+  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience), ...ticketsDraftOf(w.tickets),
 });
 
 const num = (v: string): number | null => (v.trim() && Number(v) >= 1 ? Math.floor(Number(v)) : null);
@@ -32,7 +33,7 @@ function patchOf(d: Draft): Record<string, unknown> {
   return {
     capacity: num(d.capacity), fields: d.fields, reminderOffsets: d.reminderOffsets, liveEmail: d.liveEmail, watchUrl: d.watchUrl.trim(),
     replay: { enabled: d.replayEnabled, exportId: d.exportId || null, expiresDays: num(d.expiresDays) },
-    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d),
+    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d), ...ticketsPatchOf(d),
   };
 }
 
@@ -81,6 +82,7 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
   return (
     <div className="space-y-4">
       <div className={LIST_CARD}>
+        <TicketsRow d={d} set={set} />
         <Row title="Questions" hint="Name, email and the email consent box are always asked."><FieldsEditor fields={d.fields} onChange={(fields) => set({ fields })} /></Row>
         <Row title="Capacity" hint="Registration shows Full once this many people signed up. Empty means no limit.">
           <input type="number" min={1} aria-label="Capacity" value={d.capacity} onChange={(e) => set({ capacity: e.target.value })} className={`${INPUT} max-w-[180px]`} placeholder="No limit" />

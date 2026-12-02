@@ -14,6 +14,9 @@ import {
 } from '../utils/webinarRules';
 import { sanitizeWatchUrl } from '../utils/watchEmbed';
 import { logger } from '../utils/logger';
+import { holdsSeat, sanitizeTickets, TICKET_DEFAULTS, type PaymentStatus, type TicketSettings } from '../utils/payments/ticketRules';
+import { paymentsConfig, SELLING_NOT_SET_UP } from '../config/payments';
+import PayoutAccount from '../models/PayoutAccount';
 
 /**
  * The host's side of registration: settings (fields, capacity, reminders,
@@ -41,6 +44,7 @@ function settingsOf(w: IWebinar, session: ISession) {
     liveEmail: w.liveEmail, replay: { enabled: w.replay.enabled, exportId: w.replay.exportId ? String(w.replay.exportId) : null, expiresDays: w.replay.expiresDays ?? null },
     retentionDays: w.retentionDays, exportedAt: w.exportedAt ?? null, purgedAt: w.purgedAt ?? null,
     audience: audienceOf(w.audience),
+    tickets: w.tickets ?? TICKET_DEFAULTS,
   };
 }
 
@@ -75,6 +79,11 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
   if (typeof body.liveEmail === 'boolean') set.liveEmail = body.liveEmail;
   if ('retentionDays' in body) set.retentionDays = sanitizeRetentionDays(body.retentionDays);
   Object.assign(set, audiencePatch(body.audience));
+  if ('tickets' in body) {
+    const t = await ticketsPatch(body.tickets, session);
+    if (typeof t === 'string') return t;
+    set.tickets = t;
+  }
   if ('brandId' in body) {
     const id = typeof body.brandId === 'string' && mongoose.Types.ObjectId.isValid(body.brandId) ? body.brandId : null;
     if (id && !(await Brand.exists({ _id: id, userId: session.userId }))) return 'That brand kit is not yours.';
@@ -91,6 +100,16 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
     }
   }
   return set;
+}
+
+/** Paid tickets need selling set up on this server and the host's payout account connected (Settings > Get paid). */
+async function ticketsPatch(input: unknown, session: ISession): Promise<TicketSettings | string> {
+  const prev = (await Webinar.findOne({ sessionId: session._id }).select('tickets').lean<{ tickets?: TicketSettings }>())?.tickets ?? TICKET_DEFAULTS;
+  const t = sanitizeTickets(input, { ...TICKET_DEFAULTS, ...prev });
+  if (typeof t === 'string' || !t.enabled || prev.enabled) return t;
+  if (!(await paymentsConfig()).configured) return `${SELLING_NOT_SET_UP}.`;
+  if (!(await PayoutAccount.exists({ userId: session.userId }))) return 'Connect Stripe in Settings > Get paid before selling tickets.';
+  return t;
 }
 
 /** PUT /api/webinars/session/:sessionId — creates the registration page on first save. */
@@ -117,10 +136,11 @@ export const getRegistrants = async (req: Request, res: Response): Promise<void>
     const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
     if (!session || !w) { notFound(res); return; }
     const rows = await Registrant.find({ webinarId: w._id }).sort({ createdAt: -1 }).limit(5000)
-      .select('name email answers createdAt unsubscribedAt lastWatchedAt').lean<Array<{ _id: unknown; name: string; email: string; answers: unknown[]; createdAt: Date; unsubscribedAt?: Date; lastWatchedAt?: Date }>>();
+      .select('name email answers createdAt unsubscribedAt lastWatchedAt payment.status payment.amount payment.currency payment.mode')
+      .lean<Array<{ _id: unknown; name: string; email: string; answers: unknown[]; createdAt: Date; unsubscribedAt?: Date; lastWatchedAt?: Date; payment?: { status: PaymentStatus; amount: number; currency: string; mode: string } }>>();
     res.json({
       success: true, fields: w.fields,
-      registrants: rows.map((r) => ({ id: String(r._id), name: r.name, email: r.email, answers: r.answers, registeredAt: r.createdAt, unsubscribed: Boolean(r.unsubscribedAt), watched: Boolean(r.lastWatchedAt) })),
+      registrants: rows.map((r) => ({ id: String(r._id), name: r.name, email: r.email, answers: r.answers, registeredAt: r.createdAt, unsubscribed: Boolean(r.unsubscribedAt), watched: Boolean(r.lastWatchedAt), payment: r.payment ?? null })),
     });
   } catch (e) { fail(res, 'Registrants read failed')(e); }
 };
@@ -148,9 +168,12 @@ export const deleteRegistrant = async (req: Request, res: Response): Promise<voi
     const session = await ownSession(req);
     const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
     if (!session || !w || !mongoose.Types.ObjectId.isValid(String(req.params.id))) { notFound(res); return; }
+    const row = await Registrant.findOne({ _id: req.params.id, webinarId: w._id }).select('payment.status payment.mode').lean<{ payment?: { status: PaymentStatus; mode: string } }>();
     const r = await Registrant.deleteOne({ _id: req.params.id, webinarId: w._id });
     if (r.deletedCount) await AudienceMessage.deleteMany({ registrantId: req.params.id, webinarId: w._id });
-    if (r.deletedCount) await Webinar.updateOne({ _id: w._id, registered: { $gt: 0 } }, { $inc: { registered: -1 } });
+    // Removing someone never refunds them (that is the Refund button); only a row holding a live seat frees one.
+    const heldSeat = !row?.payment || (row.payment.mode === 'live' && holdsSeat(row.payment.status));
+    if (r.deletedCount && heldSeat) await Webinar.updateOne({ _id: w._id, registered: { $gt: 0 } }, { $inc: { registered: -1 } });
     res.json({ success: true, removed: r.deletedCount === 1 });
   } catch (e) { fail(res, 'Registrant removal failed')(e); }
 };

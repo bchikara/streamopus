@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import type { FieldAnswer } from '../utils/webinarRules';
+import type { PaymentStatus } from '../utils/payments/ticketRules';
 
 /**
  * One person registered for a webinar. Their watch link is never stored: only
@@ -37,6 +38,26 @@ export interface IRegistrant extends Document {
    * Deleted with the registrant.
    */
   audience?: { mutedAt?: Date | null; handAt?: Date | null; invitedAt?: Date | null; joinedAt?: Date | null };
+  /**
+   * A paid registration (utils/payments/ticketRules.ts). Absent = free. Stripe
+   * ids, amounts and the state only; card and billing details stay at Stripe.
+   * The watch link works only while `status` is 'paid'.
+   */
+  payment?: {
+    status: PaymentStatus;
+    mode: 'live' | 'replay';
+    /** The host's connected account the money went to. Events from any other account are ignored. */
+    accountId: string;
+    checkoutSessionId: string;
+    checkoutUrl?: string;
+    expiresAt: Date;
+    paymentIntentId?: string;
+    amount: number;
+    currency: string;
+    fee: number;
+    paidAt?: Date;
+    endedAt?: Date;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -67,9 +88,29 @@ const RegistrantSchema = new Schema<IRegistrant>({
     invitedAt: { type: Date, default: null },
     joinedAt: { type: Date, default: null },
   },
+  payment: {
+    type: new Schema({
+      status: { type: String, enum: ['pending', 'paid', 'expired', 'failed', 'refunded', 'disputed'], required: true },
+      mode: { type: String, enum: ['live', 'replay'], default: 'live' },
+      accountId: { type: String, required: true },
+      checkoutSessionId: { type: String, required: true },
+      checkoutUrl: { type: String },
+      expiresAt: { type: Date, required: true },
+      paymentIntentId: { type: String },
+      amount: { type: Number, required: true },
+      currency: { type: String, required: true },
+      fee: { type: Number, required: true },
+      paidAt: { type: Date },
+      endedAt: { type: Date },
+    }, { _id: false }),
+    default: undefined,
+  },
 }, { timestamps: true });
 
 RegistrantSchema.index({ webinarId: 1, email: 1 }, { unique: true });
 RegistrantSchema.index({ webinarId: 1, createdAt: 1 });
+RegistrantSchema.index({ 'payment.checkoutSessionId': 1 }, { unique: true, sparse: true });
+RegistrantSchema.index({ 'payment.paymentIntentId': 1 }, { sparse: true });
+RegistrantSchema.index({ 'payment.status': 1, 'payment.expiresAt': 1 }, { sparse: true });
 
 export default mongoose.model<IRegistrant>('Registrant', RegistrantSchema);

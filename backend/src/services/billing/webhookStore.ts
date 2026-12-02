@@ -20,7 +20,8 @@ const DAY = 86_400_000;
 
 export const billingLink = (): string => `${env.FRONTEND_URL.split(',')[0].trim()}/dashboard/settings?s=plan`;
 
-async function claim(e: StripeEvent): Promise<boolean> {
+/** Exported for the Connect webhook too (services/payments/connectWebhook.ts): one idempotency table for every Stripe event. */
+export async function claim(e: Pick<StripeEvent, 'id' | 'type' | 'created'>): Promise<boolean> {
   const now = new Date();
   try {
     await BillingEvent.create({ eventId: e.id, type: e.type, state: 'processing', claimedAt: now, stripeCreated: new Date(e.created * 1000), purgeAt: new Date(now.getTime() + BILLING_EVENT_TTL_DAYS * DAY) });
@@ -33,12 +34,12 @@ async function claim(e: StripeEvent): Promise<boolean> {
   }
 }
 
-async function finish(e: StripeEvent, r: EventRecord): Promise<void> {
+export async function finish(e: Pick<StripeEvent, 'id'>, r: EventRecord): Promise<void> {
   const userId = r.userId && mongoose.Types.ObjectId.isValid(r.userId) ? new mongoose.Types.ObjectId(r.userId) : undefined;
   await BillingEvent.updateOne({ eventId: e.id }, { $set: { state: r.state, summary: r.summary.slice(0, 300), ...(userId ? { userId } : {}), ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.subscriptionId ? { subscriptionId: r.subscriptionId } : {}) } });
 }
 
-async function release(eventId: string): Promise<void> {
+export async function release(eventId: string): Promise<void> {
   await BillingEvent.deleteOne({ eventId, state: 'processing' });
 }
 

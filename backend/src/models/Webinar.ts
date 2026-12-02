@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { DEFAULT_OFFSETS, DEFAULT_RETENTION_DAYS, type WebinarField } from '../utils/webinarRules';
 import { AUDIENCE_DEFAULTS } from '../utils/audienceRules';
 import { DEFAULT_DESIGN, type CertificateDesign } from '../utils/certificateRules';
+import { REFUND_POLICIES, TICKET_CURRENCIES, TICKET_DEFAULTS, type TicketSettings } from '../utils/payments/ticketRules';
 
 /**
  * Audience registration for one booked session (a webinar or live show): the
@@ -45,6 +46,8 @@ export interface IWebinar extends Document {
    * page, only to an admitted watcher as part of the player address.
    */
   audience: { enabled: boolean; capacity: number; chat: boolean; streamKey?: string };
+  /** Paid tickets and paid replays (utils/payments/ticketRules.ts), sold on the host's Stripe account. */
+  tickets: TicketSettings;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -99,6 +102,13 @@ const WebinarSchema = new Schema<IWebinar>({
     chat: { type: Boolean, default: AUDIENCE_DEFAULTS.chat },
     // Set once by services/audience/feed.ts streamKeyOf (no default: a default on read would differ each time).
     streamKey: { type: String },
+  },
+  tickets: {
+    enabled: { type: Boolean, default: TICKET_DEFAULTS.enabled },
+    price: { type: Number, default: TICKET_DEFAULTS.price },
+    currency: { type: String, enum: [...TICKET_CURRENCIES], default: TICKET_DEFAULTS.currency },
+    refundPolicy: { type: String, enum: [...REFUND_POLICIES], default: TICKET_DEFAULTS.refundPolicy },
+    replaySales: { type: Boolean, default: TICKET_DEFAULTS.replaySales },
   },
 }, { timestamps: true, minimize: false });
 

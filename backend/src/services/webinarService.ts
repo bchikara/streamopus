@@ -78,17 +78,23 @@ export async function publicPage(publicId: string) {
   const session = await Session.findById(w.sessionId);
   if (!session) return null;
   const slot = slotOf(session);
-  const state = stateOf(w, session);
-  const left = w.capacity ? Math.max(0, w.capacity - w.registered) : null;
+  const base = stateOf(w, session);
+  const { ticketOffer } = await import('./payments/ticketSales');
+  const ticket = await ticketOffer(w, session, base);
+  // A paid replay keeps the page open after the show.
+  const state = ticket?.onSale && ticket.mode === 'replay' ? 'open' : base;
+  const left = w.capacity && ticket?.mode !== 'replay' ? Math.max(0, w.capacity - w.registered) : null;
   return {
     title: session.name, description: session.description ?? '', host: await hostNameOf(w.userId),
     start: slot.start, end: slot.end, timezone: session.timezone, state, spotsLeft: left,
-    fields: w.fields, brand: await brandOf(w, session), consentText: CONSENT_TEXT,
+    fields: w.fields, brand: await brandOf(w, session), consentText: CONSENT_TEXT, ticket,
   };
 }
 
 export type RegisterResult =
   | { kind: 'new'; watchLink: string }
+  /** A paid page: pay at this Stripe Checkout address; the watch link comes once paid (services/payments/ticketSales.ts). */
+  | { kind: 'checkout'; url: string }
   | { kind: 'again' }
   | { kind: 'refused'; status: number; message: string; fieldId?: string };
 
@@ -108,7 +114,9 @@ export async function register(publicId: string, body: Record<string, unknown>):
   const session = w ? await Session.findById(w.sessionId) : null;
   if (!w || !session) return { kind: 'refused', status: 404, message: 'This registration page does not exist.' };
   const state = stateOf(w, session);
-  if (state !== 'open') return { kind: 'refused', status: 409, message: REFUSED[state] };
+  const paid = w.tickets?.enabled ? await import('./payments/ticketSales') : null;
+  const mode = paid ? await paid.saleModeOf(w, session, state) : null;
+  if (state !== 'open' && !mode) return { kind: 'refused', status: 409, message: REFUSED[state] };
   const email = normalEmail(body.email);
   if (!email) return { kind: 'refused', status: 400, message: 'Enter a valid email address.', fieldId: 'email' };
   const name = typeof body.name === 'string' ? body.name.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, NAME_MAX) : '';
@@ -117,6 +125,10 @@ export async function register(publicId: string, body: Record<string, unknown>):
   const checked = validateAnswers(w.fields, body.answers);
   if (!checked.ok) return { kind: 'refused', status: 400, message: checked.error, fieldId: checked.fieldId };
 
+  if (paid) {
+    if (!mode) return { kind: 'refused', status: 409, message: REFUSED.closed };
+    return paid.startPaidRegistration(w, session, publicId, mode, { email, name, answers: checked.answers, timezone: validZone(body.timezone) });
+  }
   const existing = await Registrant.findOne({ webinarId: w._id, email });
   if (existing) {
     // Never shows the link on screen to whoever typed this address: it goes to the mailbox again.

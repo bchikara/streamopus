@@ -35,6 +35,7 @@ import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
 import MeetingMemory from '../models/MeetingMemory';
 import Registrant from '../models/Registrant';
+import PayoutAccount from '../models/PayoutAccount';
 import Certificate from '../models/Certificate';
 import AudienceMessage from '../models/AudienceMessage';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
@@ -184,7 +185,9 @@ const CORE: ExportSection[] = [
   { name: 'meetingAgentLog', rows: (c) => cursor(AgentActionLog.find({ userId: c.uid }).sort({ at: 1 })) },
   // Meeting rule changes this person made as an owner or admin (models/MeetingPolicyAudit.ts).
   { name: 'meetingPolicyChanges', rows: (c) => cursor(MeetingPolicyAudit.find({ actorId: c.uid }).sort({ createdAt: 1 })) },
-  { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash')) },
+  // Paid registrations carry Stripe ids and amounts only (no card or billing details; the checkout address is left out).
+  { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash -payment.checkoutUrl')) },
+  { name: 'payoutAccount', rows: (c) => cursor(PayoutAccount.find({ userId: c.uid })) },
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
   // Chat lines from the view-only audience of webinars they host (hidden ones included, marked).
   { name: 'audienceChat', rows: (c) => cursor(AudienceMessage.find({ userId: c.uid }).sort({ createdAt: 1 })) },

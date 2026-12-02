@@ -12,6 +12,7 @@ import { hashWatchToken, looksLikeToken } from '../utils/watchToken';
 import { replayAccess, watchState, type WatchState } from '../utils/webinarRules';
 import { liveView, type LiveView } from '../utils/watchEmbed';
 import { audienceFeedConfigured, audienceSettingsOf } from './audience/feed';
+import { hasAccess } from '../utils/payments/ticketRules';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -30,7 +31,8 @@ export async function openByToken(token: unknown): Promise<Opened | null> {
   const h = hashWatchToken(token);
   // Either secret during a WATCH_TOKEN_SECRET transition (services/watchTokenMigration.ts).
   const r = await Registrant.findOne({ $or: [{ tokenHash: h }, { tokenHashAlt: h }] });
-  if (!r) return null;
+  // A paid ticket opens nothing until paid, and nothing again once refunded or disputed.
+  if (!r || !hasAccess(r.payment)) return null;
   const [w, session] = await Promise.all([Webinar.findById(r.webinarId), Session.findById(r.sessionId)]);
   return w && session ? { w, session, r } : null;
 }
