@@ -64,10 +64,19 @@ export interface StitchedTake {
 }
 
 /**
- * A pause between two segments shorter than this is recorder start-up jitter,
- * not lost media, and is not padded.
+ * How far a segment may sit from its real place on the take's clock before
+ * the hole in front of it is filled. Below this the difference is timestamp
+ * noise (recorder start-up, container rounding). Segments are placed against
+ * the take's clock, not against each other, so what is left unfilled never
+ * adds up (see gapsBetween).
  */
-export const MIN_GAP_SEC = 0.5;
+export const SYNC_TOLERANCE_SEC = 0.02;
+/**
+ * A hole between segments shorter than this is a segment rotation (the
+ * recorder flushing one segment before the next opens): the last picture is
+ * held over it. A longer one is lost media and shows black.
+ */
+export const HOLD_PICTURE_MAX_SEC = 0.5;
 /** ffprobe / ffmpeg processes run at once while measuring segments. */
 const PROBE_CONCURRENCY = 4;
 
@@ -195,21 +204,40 @@ async function stitchByCopy(probes: SegmentProbe[], workDir: string, soundOnly =
   return { outputPath, mimeType };
 }
 
+/** Frames a second of the stitched picture, or undefined for sound only. */
+function pictureFps(probes: SegmentProbe[]): number | undefined {
+  return probes.some((p) => p.video) ? outputFps(probes.map((p) => (p.video ? p.fps : undefined))) : undefined;
+}
+
 /**
- * Seconds of lost media before each segment: where it started (from the
- * recorder's clock) minus where the previous one ended. Padding these keeps a
- * participant's track as long as the take, so after a reconnect they stay in
- * sync with everyone else instead of running early. Before the first segment
- * the gap is its own start: someone who joined or came back (page refresh)
- * after the take began starts at their real place on the take's timeline.
+ * Seconds of lost media before each segment, so each one lands at its real
+ * place on the take's clock (`startsMs`, from the take's start). Padding keeps
+ * a participant's track as long as the take, so after a reconnect they stay
+ * in sync with everyone else instead of running early. Before the first
+ * segment the gap is its own start: someone who joined or came back (page
+ * refresh) after the take began starts at their real place on the timeline.
+ *
+ * Each gap is measured from where the output has reached so far, not from the
+ * previous segment's start, so a hole too small to fill is carried into the
+ * next one instead of lost: a guest whose camera rotated segments 100 ms apart
+ * used to lose 100 ms per rotation (holes under half a second were dropped)
+ * and drift out of sync over a long take. With a picture, gaps are whole
+ * frames, so picture and sound get the same filler length.
  */
 export function gapsBetween(probes: SegmentProbe[], startsMs?: number[]): number[] {
   if (!startsMs || startsMs.length !== probes.length || startsMs.some((v) => !Number.isFinite(v))) return probes.map(() => 0);
-  return probes.map((_, i) => {
-    const gap = i === 0 ? startsMs[0] / 1000 : (startsMs[i] - startsMs[i - 1]) / 1000 - probes[i - 1].durationSec;
-    return gap >= MIN_GAP_SEC ? Math.round(gap * 1000) / 1000 : 0;
+  const fps = pictureFps(probes);
+  let at = 0;
+  return probes.map((p, i) => {
+    const behind = startsMs[i] / 1000 - at;
+    const gap = behind > SYNC_TOLERANCE_SEC ? (fps ? Math.round(behind * fps) / fps : Math.round(behind * 1000) / 1000) : 0;
+    at += gap + p.durationSec;
+    return gap;
   });
 }
+
+/** Whether the hole before segment `i` holds the previous picture (a rotation) rather than black. */
+const holdsPicture = (gaps: number[], i: number): boolean => i > 0 && (gaps[i] ?? 0) > 0 && (gaps[i] ?? 0) < HOLD_PICTURE_MAX_SEC;
 
 /**
  * Builds the concat filtergraph for segments whose parameters differ or that
@@ -219,6 +247,8 @@ export function gapsBetween(probes: SegmentProbe[], startsMs?: number[]): number
  * audio and video timelines stay the length of the take. The frame rate is the
  * take's own (media/frameRate.ts outputFps): a 60 fps take stays 60 fps, and
  * the picture is never scaled below the first segment's size (4K stays 4K).
+ * A short hole between segments (a rotation) holds the previous segment's
+ * last picture with silence under it instead of flashing black.
  */
 export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = []): { filter: string; hasVideo: boolean; hasAudio: boolean } {
   const target = probes.find((p) => p.video)?.video;
@@ -231,24 +261,30 @@ export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = [])
 
   probes.forEach((p, i) => {
     const gap = gaps[i] ?? 0;
-    if (gap > 0) {
+    if (gap > 0 && !holdsPicture(gaps, i)) {
       if (hasVideo && target) { parts.push(`color=c=black:s=${target.width}x${target.height}:r=${fps}:d=${gap}[gv${i}]`); labels.push(`[gv${i}]`); }
       if (hasAudio) { parts.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${gap}[ga${i}]`); labels.push(`[ga${i}]`); }
       pieces++;
     }
     pieces++;
+    // The hole after this segment, when it is a rotation: this segment runs on over it.
+    const hold = holdsPicture(gaps, i + 1) ? gaps[i + 1] : 0;
     if (hasVideo && target) {
       const fit = `scale=${target.width}:${target.height}:force_original_aspect_ratio=decrease`;
       const pad = `pad=${target.width}:${target.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}`;
+      const held = hold > 0 ? `,tpad=stop_mode=clone:stop=${Math.round(hold * fps)}` : '';
       parts.push(p.video
-        ? `[${i}:v]${fit},${pad}[v${i}]`
-        : `color=c=black:s=${target.width}x${target.height}:r=${fps}:d=${p.durationSec}[v${i}]`);
+        ? `[${i}:v]${fit},${pad}${held}[v${i}]`
+        : `color=c=black:s=${target.width}x${target.height}:r=${fps}:d=${p.durationSec + hold}[v${i}]`);
       labels.push(`[v${i}]`);
     }
     if (hasAudio) {
+      // Exactly the measured length (plus any hold): a decoded Opus segment runs a few ms short of
+      // its container's end, which would otherwise pull every later segment early.
+      const length = p.durationSec + hold;
       parts.push(p.audio
-        ? `[${i}:a]aresample=48000,aformat=channel_layouts=stereo[a${i}]`
-        : `anullsrc=r=48000:cl=stereo,atrim=duration=${p.durationSec}[a${i}]`);
+        ? `[${i}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${length},atrim=duration=${length}[a${i}]`
+        : `anullsrc=r=48000:cl=stereo,atrim=duration=${length}[a${i}]`);
       labels.push(`[a${i}]`);
     }
   });

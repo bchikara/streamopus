@@ -15,18 +15,18 @@
  *    both consumers get every page, the other takes over without a replay.
  *
  *   run:   npx tsx src/services/youtubeChat/__checks__/yt-chat-shared-db.check.ts
- *   needs: a mongod (CHECK_MONGO_URI, default mongodb://localhost:27017/opus-e2e-yt-chat-shared;
+ *   needs: a mongod (CHECK_MONGO_URI's server, default localhost:27017, on a database of
+ *   its own per run: utils/__checks__/checkDb.ts;
  *          the database is dropped at the end) and redis-server installed: it starts its own
  *          throwaway redis-server on a free port and never touches another Redis.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
-import mongoose from 'mongoose';
 import Redis from 'ioredis';
+import { checkDbUri, closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import type { QuotaStore } from '../../social/quota';
 
-const URI = process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017/opus-e2e-yt-chat-shared';
-process.env.MONGODB_URI = URI;
+process.env.MONGODB_URI = checkDbUri('yt-chat-shared');
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 
@@ -295,16 +295,14 @@ async function twoInstances(p: Parts): Promise<void> {
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
   try {
-    await mongoose.connect(URI);
-    await mongoose.connection.dropDatabase();
+    await openCheckDb('yt-chat-shared');
     const p = await loadParts();
     await sharedPoll(p);
     await alertsFirst(p);
     await budgets(p);
     await twoInstances(p);
   } finally {
-    await mongoose.connection.dropDatabase().catch(() => undefined);
-    await mongoose.disconnect();
+    await closeCheckDb();
     redis.child.kill();
   }
   process.stdout.write(`\n${failed ? `${failed} failed, ` : ''}${passed} passed\n`);

@@ -12,18 +12,18 @@
  *    over after the TTL.
  *
  *   run:   npx tsx src/services/streamChat/__checks__/stream-chat-db.check.ts
- *   needs: a mongod (CHECK_MONGO_URI, default mongodb://localhost:27017/opus-e2e-stream-chat;
- *          everything it makes is removed) and redis-server installed: it starts its own
+ *   needs: a mongod (CHECK_MONGO_URI's server, default localhost:27017; a
+ *          database of its own, dropped at the end) and redis-server installed: it starts its own
  *          throwaway redis-server on a free port and never touches another Redis.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import mongoose from 'mongoose';
+import { checkDbUri, closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import Redis from 'ioredis';
 import type { Request, Response } from 'express';
 
-const URI = process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017/opus-e2e-stream-chat';
-process.env.MONGODB_URI = URI;
+process.env.MONGODB_URI = checkDbUri('stream-chat');
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 
@@ -188,7 +188,7 @@ async function leaseStep(port: number): Promise<void> {
 
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
-  await mongoose.connect(URI);
+  await openCheckDb('stream-chat');
   // Build the unique (sessionId, mid) index before the first write: on a fresh database under load the
   // background build can lag the re-sent batch, which then lands twice.
   const { StreamChatMessage: Model } = await import('../../../models/StreamChatMessage');
@@ -207,7 +207,7 @@ async function main(): Promise<void> {
     const { StreamChatMessage } = await import('../../../models/StreamChatMessage');
     await StreamChatMessage.deleteMany({ sessionId: session });
     for (const name of ['sessions', 'users', 'workspaces', 'projects', 'recordings']) await mongoose.connection.collection(name).deleteMany({ _id: { $in: made.ids } });
-    await mongoose.disconnect();
+    await closeCheckDb();
     redis.child.kill();
   }
   process.stdout.write(`${failed ? 'FAILED' : 'ALL PASS'}: ${passed} passed, ${failed} failed\n`);

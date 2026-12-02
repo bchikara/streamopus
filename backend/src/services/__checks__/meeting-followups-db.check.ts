@@ -8,7 +8,7 @@
  * it, an edit moving it, and the send going once, only for an open item.
  *
  *   run:   npx tsx src/services/__checks__/meeting-followups-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e) and Redis. Mail goes
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb) and Redis. Mail goes
  *          to a throwaway outbox folder (EMAIL_MODE=outbox), never sent. Uses
  *          throwaway users on example.test and removes everything it made.
  */
@@ -23,6 +23,7 @@ process.env.EMAIL_OUTBOX_DIR = outbox;
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -36,7 +37,7 @@ const DAY = 86400_000;
 const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('meeting-followups');
   const User = (await import('../../models/User')).default;
   const Meeting = (await import('../../models/Meeting')).default;
   const { EmailSuppression } = await import('../../models/EmailSuppression');
@@ -125,7 +126,7 @@ async function main(): Promise<void> {
     await User.deleteMany({ _id: { $in: ids } });
     await EmailSuppression.deleteMany({ email: { $in: [host.email, sam.email].map((e) => e.toLowerCase()) } });
     await q.meetingReminderQueue.close();
-    await mongoose.disconnect();
+    await closeCheckDb();
     fs.rmSync(outbox, { recursive: true, force: true });
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);

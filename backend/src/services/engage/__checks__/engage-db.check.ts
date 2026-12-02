@@ -10,11 +10,12 @@
  * remove commenters' data.
  *
  *   run:   npx tsx src/services/engage/__checks__/engage-db.check.ts
- *   needs: a local mongod on :27017 (opus-e2e database). Uses throwaway ids and removes its rows at the end.
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb). Uses throwaway ids and removes its rows at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import { stubHttp, type Reply } from '../../social/__checks__/stub';
 
 let failed = 0;
@@ -36,7 +37,7 @@ function thread(cid: string, video: string, author: string, text: string, minute
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('engage');
   const { EngageComment, EngageLog, EngageSettings } = await import('../../../models/EngageComment');
   const { SocialAccount } = await import('../../../models/SocialAccount');
   const { SocialPost } = await import('../../../models/SocialPost');
@@ -192,10 +193,10 @@ async function main(): Promise<void> {
     check(await EngageLog.countDocuments({ accountId: acc._id }) === 0, 'account deletion removes the log of their channel');
   } finally {
     await Promise.all([EngageComment.deleteMany({ workspaceId: ws }), EngageLog.deleteMany({ workspaceId: ws }), EngageSettings.deleteMany({ workspaceId: ws }), SocialAccount.deleteMany({ workspaceId: ws }), SocialPost.deleteMany({ workspaceId: ws })]);
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`${passed} passed${failed ? `, ${failed} failed` : ''}\n`);
   process.exit(failed ? 1 : 0);
 }
 
-main().catch(async (e) => { process.stderr.write(`${(e as Error).stack ?? String(e)}\n`); await mongoose.disconnect().catch(() => undefined); process.exit(1); });
+main().catch(async (e) => { process.stderr.write(`${(e as Error).stack ?? String(e)}\n`); await closeCheckDb(); process.exit(1); });

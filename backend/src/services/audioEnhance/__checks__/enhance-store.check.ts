@@ -2,7 +2,7 @@
  * Audio enhance through the real store (../store.ts) and HTTP handlers (controllers/audioEnhanceController.ts).
  *
  *   run:  npx tsx src/services/audioEnhance/__checks__/enhance-store.check.ts
- *   needs: local mongod on :27017 (the throwaway `opus-e2e` db), ffmpeg, and the R2
+ *   needs: local mongod on :27017 (a database of its own, utils/__checks__/checkDb), ffmpeg, and the R2
  *          credentials in .env. Every row and R2 object it writes is removed at the end.
  *
  * A two-person take (a loud host mic, a quiet noisy guest in WebM) is put in R2 and on
@@ -18,6 +18,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import type { Request, Response } from 'express';
 
 let pass = 0;
@@ -56,7 +57,7 @@ function fakeRes() {
 }
 
 async function run(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('enhance-store');
   const { Project, Recording } = await import('../../../models/Project');
   const { Track } = await import('../../../models/Track');
   const { AudioEnhance } = await import('../../../models/AudioEnhance');
@@ -137,7 +138,7 @@ async function run(): Promise<void> {
     await Recording.deleteOne({ _id: recording._id });
     await Project.deleteOne({ _id: project._id });
     fs.rmSync(dir, { recursive: true, force: true });
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
 }
 

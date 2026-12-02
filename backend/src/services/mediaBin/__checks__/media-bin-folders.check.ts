@@ -5,11 +5,12 @@
  * another account's).
  *
  *   run:   npx tsx src/services/mediaBin/__checks__/media-bin-folders.check.ts
- *   needs: a local mongod on :27017 (opus-e2e database). Uses throwaway ids and removes what it made at the end.
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb). Uses throwaway ids and removes what it made at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -114,7 +115,7 @@ async function sourceChecks(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('media-bin-folders');
   const { Project, Recording, Edit } = await import('../../../models/Project');
   const { MediaFolder } = await import('../../../models/MediaFolder');
   try {
@@ -129,7 +130,7 @@ async function main(): Promise<void> {
       Edit.deleteMany({ _id: { $in: [editMain, editUsing] } }),
       MediaFolder.deleteMany({ projectId: { $in: [showA, showB, showC] } }),
     ]);
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
 }
 

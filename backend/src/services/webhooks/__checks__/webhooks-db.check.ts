@@ -20,7 +20,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import mongoose from 'mongoose';
-import { check, finish, freePort, request, throwawayMongo, throwawayRedis, until } from '../../publicApi/__checks__/harness';
+import { check, finish, freePort, request, throwawayRedis, until } from '../../publicApi/__checks__/harness';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
@@ -382,8 +383,7 @@ async function privacy(ctx: Ctx): Promise<void> {
 
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
-  throwawayMongo('hooks');
-  await mongoose.connect(process.env.MONGODB_URI ?? '');
+  process.env.MONGODB_URI = await openCheckDb('webhooks');
   rx = await freePort();
   const rxServer = receiver().listen(rx, '127.0.0.1');
   const express = (await import('express')).default;
@@ -417,8 +417,7 @@ async function main(): Promise<void> {
     apiServer.close();
     await q.webhookQueue.obliterate({ force: true }).catch(() => undefined);
     await q.webhookQueue.close().catch(() => undefined);
-    await mongoose.connection.dropDatabase().catch(() => undefined);
-    await mongoose.disconnect();
+    await closeCheckDb();
     redis.kill();
     fs.rmSync(outbox, { recursive: true, force: true });
   }

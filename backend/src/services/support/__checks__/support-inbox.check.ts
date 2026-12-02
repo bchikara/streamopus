@@ -6,12 +6,13 @@
  * status notices (one active, history after resolve). Sends nothing.
  *
  *   run:   npx tsx src/services/support/__checks__/support-inbox.check.ts
- *   needs: a local mongod on :27017 (opus-e2e database). Uses throwaway ids
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb). Uses throwaway ids
  *          and removes its rows at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -24,7 +25,7 @@ function check(ok: boolean, name: string, detail?: unknown): void {
 const oid = (): string => String(new mongoose.Types.ObjectId());
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('support-inbox');
   const { SupportThread } = await import('../../../models/SupportThread');
   const { SupportAudit } = await import('../../../models/SupportAudit');
   const { StatusNotice } = await import('../../../models/StatusNotice');
@@ -108,7 +109,7 @@ async function main(): Promise<void> {
     await SupportAudit.deleteMany({ actorId: { $in: [staffA, staffB] } });
     await StatusNotice.deleteMany({ createdBy: { $in: [staffA, staffB] } });
     if (before) await StatusNotice.updateOne({ _id: before._id }, { $set: { resolvedAt: null, purgeAt: null } });
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);
   if (failed) process.exit(1);

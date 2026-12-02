@@ -14,9 +14,10 @@
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
 async function main() {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('clip-render-enqueue');
   const { Clip } = await import('../../models/Clip');
   const queueMod = await import('../../queues/clipRenderQueue');
   const controller = await import('../clipController');
@@ -81,7 +82,7 @@ async function main() {
 
   await Clip.deleteMany({ detectorVersion: 'e2e-stuck' });
   await queueMod.clipRenderQueue.close();
-  await mongoose.disconnect();
+  await closeCheckDb();
   console.log(failures === 0 ? '\nSTUCK-PATH ALL PASS\n' : `\nFAILURES: ${failures}\n`);
   process.exit(failures === 0 ? 0 : 1);
 }

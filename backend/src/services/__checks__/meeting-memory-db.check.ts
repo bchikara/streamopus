@@ -8,7 +8,7 @@
  * forget everything; the account export section; deleting the session.
  *
  *   run:   npx tsx src/services/__checks__/meeting-memory-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e) and Redis (the
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb) and Redis (the
  *          reminder queue is loaded). Uses throwaway users on example.test
  *          and removes everything it made. Also: someone who may not read
  *          the meeting cannot opt in, and a reader taken off the share list
@@ -17,6 +17,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 import type { LlmClient } from '../llm';
 import type { JsonCall, JsonResult } from '../llm/types';
 import type { ISession } from '../../models/Session';
@@ -37,7 +38,7 @@ const fakeLlm: LlmClient = {
 };
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('meeting-memory');
   const User = (await import('../../models/User')).default;
   const Meeting = (await import('../../models/Meeting')).default;
   const MeetingMemory = (await import('../../models/MeetingMemory')).default;
@@ -160,7 +161,7 @@ async function main(): Promise<void> {
     await MeetingMemory.deleteMany({ userId: { $in: [H, S, A, Z] } });
     await User.deleteMany({ _id: { $in: [H, S, A, Z] } });
     await q.meetingReminderQueue.close();
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);

@@ -4,13 +4,10 @@
  * (no Redis), and a raw-row writer that remembers every row it made so the
  * check can remove leftovers whatever happens. Rows are written straight to
  * the collection (no validation): the checks are about which rows exist, not
- * their shape. Only ever used against the throwaway opus-e2e database.
+ * their shape. Only ever used against a check run's own database (utils/__checks__/checkDb).
  */
 import mongoose from 'mongoose';
 import { S3Client } from '@aws-sdk/client-s3';
-
-/** CHECK_MONGO_URI points the checks at a throwaway mongod (as meeting-live-unique-db does). */
-export const E2E_DB = process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017/opus-e2e';
 
 export interface R2Stub { deleted: Set<string>; sent: number }
 

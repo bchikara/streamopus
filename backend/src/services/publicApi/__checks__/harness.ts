@@ -1,8 +1,8 @@
 /**
  * Shared by the public API checks: pass/fail counting, waiting, a throwaway
  * redis-server on a random high port (never the shared Redis: REDIS_HOST and
- * REDIS_PORT are overridden before any app module loads), a throwaway Mongo
- * database name, and a small HTTP client for an Express app on a free port.
+ * REDIS_PORT are overridden before any app module loads; the database comes
+ * from utils/__checks__/checkDb.ts), and a small HTTP client for an Express app on a free port.
  * Not a check itself.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -51,14 +51,6 @@ export async function throwawayRedis(): Promise<ChildProcess> {
   const up = await until(async () => new Promise<boolean>((r) => { const s = net.connect(port, '127.0.0.1', () => { s.end(); r(true); }); s.on('error', () => r(false)); }), 5000);
   if (!up) { process.stdout.write('FAIL throwaway redis-server did not start\n'); process.exit(1); }
   return child;
-}
-
-/** The configured Mongo server with a database of our own, dropped at the end. */
-export function throwawayMongo(tag: string): string {
-  const u = new URL(process.env.MONGODB_URI || 'mongodb://localhost:27017/x');
-  u.pathname = `/cue-${tag}-check-${process.pid}`;
-  process.env.MONGODB_URI = u.toString();
-  return u.toString();
 }
 
 export interface Answer { status: number; headers: http.IncomingHttpHeaders; body: Record<string, unknown> & { error?: { code?: string; type?: string } } }

@@ -82,6 +82,6 @@ A single test can be left out without its file by ending its title with a tag: `
 
 ## Changing CI
 
-- New `__checks__` file: add it to `scripts/run-checks.mjs` (the script fails when one is missing). Needs Mongo/Redis: mark it `'db'`; needs storage and the running API: `'r2'`. A new system tool: add it to the media-tools action and to `scripts/ci/check-tools.sh`.
+- New `__checks__` file: add it to `scripts/run-checks.mjs` (the script fails when one is missing). Needs Mongo/Redis: mark it `'db'` and connect through `backend/src/utils/__checks__/checkDb.ts` (`openCheckDb('<name>')` / `closeCheckDb()`: a database of the run's own on CHECK_MONGO_URI's server, default localhost:27017, dropped at the end; never the shared `opus-e2e`, where another run's recovery or sweep takes this run's rows); needs storage and the running API: `'r2'`. A new system tool: add it to the media-tools action and to `scripts/ci/check-tools.sh`.
 - New spec: it runs in CI automatically. If it needs something CI does not have, add it to `e2e/support/ci-specs.ts` with the reason, or tag the test.
 - Action versions are pinned to major tags (`actions/checkout@v4`, `setup-node@v4`, `cache@v4`, `upload-artifact@v4`, `download-artifact@v4`), as the repo always has; container images are pinned to exact versions.

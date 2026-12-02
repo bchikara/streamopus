@@ -15,8 +15,8 @@
  * on the row (the scheduler reads it from there) instead of slept through.
  *
  *   run:   npx tsx src/services/social/__checks__/social-schedule-db.check.ts
- *   needs: a local mongod on :27017 (MONGODB_URI's server, default
- *          localhost). Uses a database of its own, dropped at the end, and
+ *   needs: a local mongod (CHECK_MONGO_URI's server, default
+ *          localhost:27017). Uses a database of its own, dropped at the end, and
  *          starts its own throwaway redis-server on a free port, so no other
  *          backend's or run's posts and jobs are touched (falls back to
  *          REDIS_HOST/PORT with a throwaway queue prefix when redis-server is
@@ -24,6 +24,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
+import { checkDbUri, closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -63,19 +64,14 @@ async function throwawayRedis(): Promise<ChildProcess | null> {
 }
 
 /**
- * The same server, a database of this run's own. Recovery after a "restart"
- * re-queues every unfinished post in the database, as the server does at
- * boot. Two runs sharing a database (another worktree, a parallel
+ * A database of this run's own (utils/__checks__/checkDb). Recovery after a
+ * "restart" re-queues every unfinished post in the database, as the server
+ * does at boot. Two runs sharing a database (another worktree, a parallel
  * run-checks) each have their own Redis, so one run's recovery took the
  * other's scheduled posts into its own queue and its fake platform sent
  * them: the owning run never saw "sent at its time".
  */
-function ownDatabase(base: string): string {
-  const url = new URL(base);
-  url.pathname = `/opus-check-schedule-${process.pid}`;
-  return url.toString();
-}
-process.env.MONGODB_URI = ownDatabase(process.env.MONGODB_URI ?? 'mongodb://localhost:27017/opus-e2e');
+process.env.MONGODB_URI = checkDbUri('social-schedule');
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 process.env.SOCIAL_TOKEN_SECRET = 'check-only-social-token-secret-0123456789';
@@ -346,7 +342,7 @@ async function cleanup(ids: Id[], wsId: Id): Promise<void> {
 
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
-  await mongoose.connect(process.env.MONGODB_URI ?? '');
+  await openCheckDb('social-schedule');
   await registryCovers();
   await installFakeYoutube();
   const q = await import('../../../queues/socialPublishQueue');
@@ -363,8 +359,7 @@ async function main(): Promise<void> {
     await cleanup(ids, wsId);
     await q.socialPublishQueue.obliterate({ force: true }).catch(() => undefined);
     await q.socialPublishQueue.close().catch(() => undefined);
-    await mongoose.connection.dropDatabase().catch(() => undefined);
-    await mongoose.disconnect();
+    await closeCheckDb();
     redis?.kill();
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);

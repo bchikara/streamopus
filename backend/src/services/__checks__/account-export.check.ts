@@ -6,13 +6,14 @@
  * stored files a download field, and leave secrets out.
  *
  *   run:   npx tsx src/services/__checks__/account-export.check.ts
- *   needs: a local mongod on :27017. Uses the throwaway opus-e2e database only; R2 is stubbed
+ *   needs: a local mongod on :27017. Uses a database of its own (utils/__checks__/checkDb); R2 is stubbed
  *          (links are signed locally, nothing is sent). Rows are removed at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
-import { E2E_DB, Seeder, check, finish, id, stubR2 } from './accountSeed';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
+import { Seeder, check, finish, id, stubR2 } from './accountSeed';
 
 type Id = mongoose.Types.ObjectId;
 
@@ -69,7 +70,7 @@ async function run(userId: string): Promise<{ text: string; chunks: number; foun
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect(E2E_DB);
+  await openCheckDb('account-export');
   stubR2();
   const seed = new Seeder();
   const u = id();
@@ -96,7 +97,7 @@ async function main(): Promise<void> {
     check(!(await run(String(id()))).found, 'unknown account writes nothing');
   } finally {
     await seed.cleanUp();
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   finish();
 }

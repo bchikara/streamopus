@@ -6,12 +6,13 @@
  * records anonymised for the host, the host's own session log deleted).
  *
  *   run:   npx tsx src/services/__checks__/consent-records.check.ts
- *   needs: a local mongod on :27017. Uses the throwaway opus-e2e database and
+ *   needs: a local mongod on :27017. Uses a database of its own (utils/__checks__/checkDb) and
  *          made-up ids (no User or Session rows), and removes its rows at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -24,7 +25,7 @@ function check(ok: boolean, name: string, detail?: unknown): void {
 const id = () => new mongoose.Types.ObjectId();
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('consent-records');
   const { Consent } = await import('../../models/Consent');
   await Consent.init();
   const c = await import('../recordingConsent');
@@ -79,7 +80,7 @@ async function main(): Promise<void> {
     check(await Consent.countDocuments({ sessionId: sessionB._id }) === 1, 'another host\'s log is untouched');
   } finally {
     await Consent.deleteMany({ sessionId: { $in: [sessionA._id, sessionB._id] } });
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`${failed ? 'FAILED' : 'ALL PASS'}: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);
