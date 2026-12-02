@@ -7,14 +7,15 @@ import mongoose, { Document, Schema } from 'mongoose';
  * @mentioned you, answered your review comment, commented on your work, asked
  * you to approve something or decided on your request, or someone's take
  * upload did not finish (services/uploadNotice.ts), or a comment on a
- * published post was flagged as abusive (services/engage/flag.ts). Rows go by themselves
+ * published post was flagged as abusive (services/engage/flag.ts), or Cue turned a
+ * failing webhook endpoint off (services/webhooks/disabledNotice.ts). Rows go by themselves
  * after 90 days.
  */
 
 export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
   'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
-  'engage_flagged',
+  'engage_flagged', 'webhook_disabled',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -22,9 +23,11 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * Kinds that also email unless the person turned them off (stored in
  * notificationPrefs.emailOff); every other kind emails only when turned on
  * (notificationPrefs.email). Being @mentioned or answered is what people
- * expect in their inbox (Frame.io, Figma, Linear email them by default).
+ * expect in their inbox (Frame.io, Figma, Linear email them by default). A
+ * webhook endpoint turned off stops an integration silently, so its owners are
+ * emailed by default too (Stripe emails when it disables an endpoint).
  */
-export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_reply', 'approval_request', 'approval_decision'];
+export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_reply', 'approval_request', 'approval_decision', 'webhook_disabled'];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;
 

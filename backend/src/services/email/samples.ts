@@ -46,6 +46,7 @@ const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string
   approval_decision: (s) => ({ title: `${s.who} approved ${s.title}`, body: s.note, quoted: true }),
   upload_unfinished: (s) => ({ title: `${s.who}'s recording of ${s.title} is still uploading`, body: 'It stopped 20 minutes ago. It picks up again when they reopen Cue.' }),
   engage_flagged: (s) => ({ title: `A comment on ${s.title} needs a look`, body: 'Cue flagged it as abusive and kept it out of the reply queue.' }),
+  webhook_disabled: (s) => ({ title: `Cue turned off a webhook endpoint in ${s.title}`, body: 'hooks.example.com failed every delivery for 3 days. Fix it, then turn it back on in Settings > Developer; Resend any events it missed.' }),
 };
 
 type Render = (s: SampleText) => RenderedEmail;

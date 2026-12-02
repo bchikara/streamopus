@@ -64,6 +64,7 @@ import { deletePostsOf } from './social/posts';
 import { deleteSchedulesOf } from './social/postingSchedule';
 import { forgetPublisherOf } from './publisher/privacy';
 import { deleteProviderAvatarsOf, forgetAvatarsOf } from './aiAvatar/cleanup';
+import { forgetDeveloperOf } from './developer/privacy';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -159,6 +160,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetPublisherOf(uid),
     // AI avatar rows, unfinished renders and voice audio (the models at the provider went first).
     forgetAvatarsOf(userId),
+    // API keys and webhook endpoints they made (they acted for them), with the delivery logs.
+    forgetDeveloperOf(uid),
   ]);
 }
 

@@ -42,7 +42,7 @@ Required = cannot be turned off (account security, something the person just ask
 
 ### Notifications (all optional; unsubscribe = that notification kind in Settings > Notifications)
 
-Each is the email copy of an inbox line from `services/notify.ts`, sent only when the person wants that kind by email (`notificationPrefs`). Default on: mentions, replies, approval requests and decisions. Everything else is off until the person turns it on.
+Each is the email copy of an inbox line from `services/notify.ts`, sent only when the person wants that kind by email (`notificationPrefs`). Default on: mentions, replies, approval requests and decisions, and a webhook endpoint turned off. Everything else is off until the person turns it on.
 
 | Kind | Sent when | From the code | Default |
 |---|---|---|---|
@@ -60,6 +60,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_approval_decision` | approved / changes requested | same | on |
 | `notify_upload_unfinished` | someone's take upload stalled, has gaps or failed | `services/uploadNotice.ts` | off |
 | `notify_engage_flagged` | a comment on a published post was flagged as abusive (to owners/admins) | `services/engage/flag.ts` | off |
+| `notify_webhook_disabled` | Cue turned a webhook endpoint off after 3 days of failed deliveries (to workspace owners; once per turn-off) | `services/webhooks/attempt.ts` -> `disabledNotice.ts` | on |
 
 ### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)
 

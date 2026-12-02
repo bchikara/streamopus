@@ -32,7 +32,7 @@ export interface AuditLine { actorId: string | null; action: SupportAuditAction;
 export async function auditOf(threadId: string): Promise<AuditLine[]> {
   const id = asId(threadId);
   if (!id) return [];
-  const rows = await SupportAudit.find({ threadId: id }).sort({ createdAt: -1 }).limit(50).lean();
+  const rows = await SupportAudit.find({ threadId: id }).sort({ createdAt: -1, _id: -1 }).limit(50).lean();
   return rows.map((r) => ({
     actorId: r.actorId ? String(r.actorId) : null,
     action: r.action,

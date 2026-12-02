@@ -40,6 +40,8 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   'url-import': { feature: 'url-import', label: 'Import from a link', maxWaitMin: 15, maxFailed15m: 5 },
   // Reminders wait until 9:00 on the due day on purpose; only ready ones count as waiting.
   'meeting-reminders': { feature: 'meeting-reminders', label: 'Meeting action item reminders', maxWaitMin: 15, maxFailed15m: 3 },
+  // Retries wait on purpose (delayed jobs); a receiver that is down does not fail jobs, so failures here are Cue's own.
+  'webhook-delivery': { feature: 'webhooks', label: 'Outgoing webhooks (public API)', maxWaitMin: 10, maxFailed15m: 3 },
   'db-backup': { feature: 'db-backup', label: 'Database backup and restore drill', maxWaitMin: 60, maxFailed15m: 1 },
 };
 

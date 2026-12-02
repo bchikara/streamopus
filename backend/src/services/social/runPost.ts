@@ -11,6 +11,7 @@ import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
 import { track } from '../analytics/track';
 import { publisherGate } from '../publisher/sendGuard';
+import { emitEvent } from '../webhooks/emit';
 
 /**
  * One turn of a post in the publish queue: wait for its time, upload, then
@@ -29,8 +30,15 @@ const KEEP_MS = 400 * 86_400_000;
 
 const finished = (status: string, extra: Record<string, unknown> = {}) => ({ $set: { status, purgeAt: new Date(Date.now() + KEEP_MS), ...extra } });
 
+/** The public API's post events (services/webhooks/emit.ts): ids and plain fields only. */
+function postEvent(post: ISocialPost, type: 'post.published' | 'post.failed', extra: Record<string, unknown>, dedupe: string): void {
+  const data = { post: { id: String(post._id), platform: post.platform, source: { kind: post.source.kind, id: String(post.source.id) }, ...extra } };
+  void emitEvent(post.workspaceId, type, dedupe, data);
+}
+
 async function fail(post: ISocialPost, message: string): Promise<null> {
   await SocialPost.updateOne({ _id: post._id }, { ...finished('failed', { error: message }), $unset: { sessionSealed: 1 } });
+  postEvent(post, 'post.failed', { status: 'failed', error: message }, `${String(post._id)}:${post.attempts}:${message}`);
   return null;
 }
 
@@ -69,11 +77,13 @@ async function poll(post: ISocialPost, http: Http): Promise<number | null> {
   if (r.state === 'published') {
     await SocialPost.updateOne({ _id: post._id }, finished('published', { publishedAt: new Date(), ...(r.url ? { url: r.url } : {}), ...(r.postId ? { platformPostId: r.postId } : {}) }));
     track(post.userId, 'post_published', { platform: post.platform, inbox: false }, { dedupeKey: String(post._id) });
+    postEvent(post, 'post.published', { status: 'published', url: r.url ?? post.url ?? null, platform_post_id: r.postId ?? null }, String(post._id));
     return null;
   }
   if (r.state === 'inbox') {
     await SocialPost.updateOne({ _id: post._id }, finished('inbox', { publishedAt: new Date() }));
     track(post.userId, 'post_published', { platform: post.platform, inbox: true }, { dedupeKey: String(post._id) });
+    postEvent(post, 'post.published', { status: 'inbox', url: null, platform_post_id: null }, String(post._id));
     return null;
   }
   if (r.state === 'failed') return fail(post, r.message);

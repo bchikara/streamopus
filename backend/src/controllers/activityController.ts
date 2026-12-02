@@ -22,7 +22,7 @@ export const getWorkspaceActivity = async (req: Request, res: Response): Promise
     const { ws, role } = await memberContext(req.params.id, me(req));
     const q = parseActivityQuery(req.query as Record<string, unknown>);
     const [page, people] = await Promise.all([
-      listActivity({ workspaceId: ws._id }, q, can(role, 'members')),
+      listActivity({ workspaceId: ws._id }, q, { userId: me(req), managesPeople: can(role, 'members') }),
       q.before ? Promise.resolve(null) : actorsOf(ws._id),
     ]);
     res.json({ success: true, ...page, ...(people ? { people } : {}) });
@@ -42,7 +42,7 @@ export const getShowActivity = async (req: Request, res: Response): Promise<void
     const ws = wsId ? await loadWorkspace(wsId) : null;
     const manages = can(ws ? roleIn(ws, me(req)) : access.role, 'members');
     const q = parseActivityQuery(req.query as Record<string, unknown>);
-    const page = await listActivity({ projectId: access.project._id as mongoose.Types.ObjectId }, q, manages);
+    const page = await listActivity({ projectId: access.project._id as mongoose.Types.ObjectId }, q, { userId: me(req), managesPeople: manages });
     res.json({ success: true, ...page });
   } catch (error) {
     logger.error('Show activity failed', error as Error);

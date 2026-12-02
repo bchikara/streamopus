@@ -189,6 +189,10 @@ async function leaseStep(port: number): Promise<void> {
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
   await mongoose.connect(URI);
+  // Build the unique (sessionId, mid) index before the first write: on a fresh database under load the
+  // background build can lag the re-sent batch, which then lands twice.
+  const { StreamChatMessage: Model } = await import('../../../models/StreamChatMessage');
+  await Model.init();
   const made = { ids: [] as Id[] };
   const session = oid();
   const host = oid();

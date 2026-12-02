@@ -94,6 +94,8 @@ import socialRoutes from './routes/socialRoutes';
 import connectorRoutes from './routes/connectorRoutes';
 import engageRoutes from './routes/engageRoutes';
 import alertSourceRoutes from './routes/alertSourceRoutes';
+import developerRoutes from './routes/developerRoutes';
+import v1Routes from './routes/v1Routes';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
 // Queue initialisation — side-effect imports register Bull processors
@@ -120,6 +122,7 @@ import './queues/audioEnhanceQueue';
 import './queues/aiAvatarQueue';
 import './queues/backupQueue';
 import { recoverSocialPosts } from './queues/socialPublishQueue';
+import { recoverWebhookDeliveries } from './queues/webhookQueue';
 import { recoverMeetingReminders } from './queues/meetingReminderQueue';
 import { recoverPublisher } from './queues/publisherQueue';
 import { startMetricsSweep } from './queues/socialMetricsQueue';
@@ -284,6 +287,9 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/connectors', connectorRoutes);
   app.use('/api/engage', engageRoutes);
   app.use('/api/alert-sources', alertSourceRoutes);
+  // Settings > Developer (signed in) and the public, versioned API (API keys only; API_DESIGN.md "Public API").
+  app.use('/api/developer', developerRoutes);
+  app.use('/api/v1', v1Routes);
 
   app.use('/admin/queues', protect, (req, res, next) => {
     // Production: only the configured admin; with none configured, nobody.
@@ -309,6 +315,7 @@ startServer()
     // Before anyone can start a meeting: duplicates from before the one-live index would block it.
     await settleDuplicateLiveMeetings();
     await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
+    await recoverWebhookDeliveries().catch((e: Error) => logger.error('Webhook delivery recovery failed', { error: e.message }));
     await recoverMeetingReminders().catch((e: Error) => logger.error('Meeting reminder recovery failed', { error: e.message }));
     await recoverPublisher().catch((e: Error) => logger.error('Publisher recovery failed', { error: e.message }));
     startInviteReminders();

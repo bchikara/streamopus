@@ -14,6 +14,7 @@ import { sendEmail } from './emailService';
 import { workspaceInviteEmail } from './workspaceEmail';
 import { recordActivity } from './activity';
 import { disconnectMemberAccounts } from './social/accounts';
+import { dropMemberDeveloper } from './developer/privacy';
 
 /**
  * People in a workspace: invites by email (7-day link, withdrawable, taken
@@ -208,6 +209,8 @@ async function dropMember(ws: WorkspaceLean, userId: string): Promise<void> {
   await User.updateOne({ _id: oid(userId), currentWorkspaceId: ws._id }, { $unset: { currentWorkspaceId: 1 } });
   // Their own YouTube, TikTok, Instagram and Facebook accounts stop being the team's (tokens revoked).
   void disconnectMemberAccounts(ws._id, userId).catch(() => undefined);
+  // Their API keys stop now and their webhook endpoints are turned off (services/developer/privacy.ts).
+  await dropMemberDeveloper(ws._id, userId);
 }
 
 export async function removeMember(workspaceId: string, actorId: string, targetId: string): Promise<void> {

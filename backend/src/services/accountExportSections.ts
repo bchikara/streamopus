@@ -13,6 +13,8 @@ import { PublisherLog } from '../models/PublisherLog';
 import { PublisherSettings } from '../models/PublisherSettings';
 import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
 import { AlertSourceConnection } from '../models/AlertSourceConnection';
+import { ApiKey } from '../models/ApiKey';
+import { WebhookDelivery, WebhookEndpoint } from '../models/Webhook';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -247,6 +249,10 @@ const MORE: ExportSection[] = [
   { name: 'clipResults', rows: (c) => cursor(ClipOutcome.find({ userId: c.uid })) },
   // Stream alert sources without their tokens or webhook id.
   { name: 'alertSources', rows: (c) => cursor(AlertSourceConnection.find({ userId: c.uid }).select('platform name enabled status connectedAt')) },
+  // API keys they made (never the key or its hash), webhook endpoints they added (no signing secret) and those endpoints' delivery log.
+  { name: 'apiKeys', rows: (c) => cursor(ApiKey.find({ createdBy: c.uid }).select('workspaceId kind name prefix last4 scopes role expiresAt revokedAt lastUsedAt lastUsedCountry createdAt')) },
+  { name: 'webhookEndpoints', rows: (c) => cursor(WebhookEndpoint.find({ createdBy: c.uid }).select('workspaceId url description events enabled disabledReason secretLast4 lastDeliveryAt lastStatus createdAt')) },
+  { name: 'webhookDeliveries', rows: async (c) => cursor(WebhookDelivery.find({ endpointId: { $in: await WebhookEndpoint.find({ createdBy: c.uid }).distinct('_id') } }).sort({ createdAt: 1 })) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

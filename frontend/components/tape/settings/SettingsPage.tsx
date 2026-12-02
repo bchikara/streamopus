@@ -22,6 +22,7 @@ import { ActivitySection } from './ActivitySection';
 import { NotificationSection } from './NotificationSection';
 import { StartSection } from './StartSection';
 import { AiServicesSection } from './AiServicesSection';
+import { DeveloperSection } from './developer/DeveloperSection';
 import { UsageSharingRow } from './UsageSharingRow';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { asLoadError } from '@/lib/net/loadError';
@@ -56,6 +57,7 @@ const SECTIONS = [
   { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.' },
   { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete.' },
   { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you on this server.' },
+  { id: 'developer', label: 'Developer', intro: 'API keys and webhooks, to connect this workspace to your own tools.' },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]['id'];
 
@@ -106,6 +108,7 @@ function Section({ id }: { id: SectionId }) {
     );
     case 'making': return <StartSection />;
     case 'ai': return <AiServicesSection />;
+    case 'developer': return <DeveloperSection />;
     case 'notifications': return <NotificationSection />;
     case 'audio': return <AudioSection />;
     case 'video': return <VideoSection />;
