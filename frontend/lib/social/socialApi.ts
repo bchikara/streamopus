@@ -21,7 +21,9 @@ export interface MetaLimits {
   fbReelMinSec: number; fbReelMaxSec: number; fbVideoMaxSec: number; fbMaxBytes: number; fbTitle: number; fbDescription: number;
 }
 /** Every platform with its state on this server: ready, built but without credentials, or not available yet (no adapter). */
-export interface PlatformInfo { id: string; name: string; state: 'ready' | 'not-set-up' | 'not-available'; needs?: 'video' | 'text-or-video'; rules?: PlatformRules }
+/** How a platform takes the AI label (backend services/social/aiDisclosure.ts): its API field, or the line in `captionKey`. */
+export interface DisclosureInfo { field: string | null; onlyWhen?: { key: string; value: string }; captionKey: string | null }
+export interface PlatformInfo { id: string; name: string; state: 'ready' | 'not-set-up' | 'not-available'; needs?: 'video' | 'text-or-video'; rules?: PlatformRules; disclosure?: DisclosureInfo }
 export interface Category { id: string; name: string }
 
 export interface Account {
@@ -42,6 +44,8 @@ export interface Post {
   queued: boolean;
   /** The platform's fields as sent, while the post can still be edited. */
   fields?: Record<string, unknown>;
+  /** The AI label: by the platform's field, a line in the words, or (TikTok drafts) in the app. `required`: made with an AI avatar. */
+  aiDisclosure?: { how: 'field' | 'caption' | 'in-app'; field?: string; required: boolean };
 }
 
 /** Now, a picked time, or the next free posting time. */
@@ -51,7 +55,7 @@ export interface Schedule { timeZone: string | null; slots: Slot[]; canEdit: boo
 export interface SourceItem { kind: 'export' | 'clip'; id: string; name: string; showName: string; aspect?: string; durationSec?: number; at: string }
 
 export interface SourceRef { kind: 'export' | 'clip'; id: string; aspect?: string }
-export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean }
+export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean; aiGenerated?: boolean }
 export interface ComposeDraft {
   youtube: { title: string; description: string; tags: string[] }; tiktok: { caption: string };
   instagram: { caption: string }; facebook: { title: string; description: string; format: 'reel' | 'video' }; chapterText: string;
@@ -63,12 +67,12 @@ export interface CreatorInfo {
   commentDisabled: boolean; duetDisabled: boolean; stitchDisabled: boolean; maxDurationSec: number;
 }
 
-export interface YoutubeInput { title: string; description: string; tags: string[]; categoryId: string; privacy: 'private' | 'unlisted' | 'public'; madeForKids: boolean | null; thumbnail: boolean; chapters: boolean }
-export interface TiktokInput { caption: string; mode: 'direct' | 'inbox'; privacy: string; disableComment: boolean; disableDuet: boolean; disableStitch: boolean }
-export interface InstagramInput { caption: string; placement: 'reels_and_feed' | 'reels_only'; coverAtSec: number | null }
-export interface FacebookInput { format: 'reel' | 'video'; title: string; description: string }
+export interface YoutubeInput { title: string; description: string; tags: string[]; categoryId: string; privacy: 'private' | 'unlisted' | 'public'; madeForKids: boolean | null; thumbnail: boolean; chapters: boolean; aiGenerated?: boolean }
+export interface TiktokInput { caption: string; mode: 'direct' | 'inbox'; privacy: string; disableComment: boolean; disableDuet: boolean; disableStitch: boolean; aiGenerated?: boolean }
+export interface InstagramInput { caption: string; placement: 'reels_and_feed' | 'reels_only'; coverAtSec: number | null; aiGenerated?: boolean }
+export interface FacebookInput { format: 'reel' | 'video'; title: string; description: string; aiGenerated?: boolean }
 export interface LinkedinInput { commentary: string; title: string; author: string }
-export interface XInput { text: string; thread: string[] }
+export interface XInput { text: string; thread: string[]; aiGenerated?: boolean }
 export interface Target { accountId: string; youtube?: YoutubeInput; tiktok?: TiktokInput; instagram?: InstagramInput; facebook?: FacebookInput; linkedin?: LinkedinInput; x?: XInput }
 
 type Reply<T> = { success?: boolean; message?: string; code?: string; status?: number } & Partial<T>;

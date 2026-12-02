@@ -46,7 +46,7 @@ export async function uploadLinkedin(post: Post, acc: Account, src: PublishSourc
   const version = socialConfig().linkedin.apiVersion;
   const up = await withToken(acc, deps.tokens, (t) => initializeVideo(deps.http, t, version, authorOf(fields, acc), src.size));
   await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: up.video } });
-  const etags = await withToken(acc, deps.tokens, (t) => uploadVideoParts(deps.http, t, up, storageReader(src.key), onProgress(post._id, src.size)));
+  const etags = await withToken(acc, deps.tokens, (t) => uploadVideoParts(deps.http, t, up, (deps.read ?? storageReader)(src.key), onProgress(post._id, src.size)));
   await withToken(acc, deps.tokens, (t) => finalizeVideo(deps.http, t, version, up, etags));
   await uploaded(post._id);
 }
@@ -56,7 +56,7 @@ export async function uploadX(post: Post, acc: Account, src: PublishSource, deps
   if (problem) throw new SocialError('fatal', problem);
   const mediaId = await withToken(acc, deps.tokens, (t) => initMedia(deps.http, t, src.size, src.contentType));
   await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: mediaId } });
-  await withToken(acc, deps.tokens, (t) => appendMedia(deps.http, t, mediaId, src.size, storageReader(src.key), onProgress(post._id, src.size)));
+  await withToken(acc, deps.tokens, (t) => appendMedia(deps.http, t, mediaId, src.size, (deps.read ?? storageReader)(src.key), onProgress(post._id, src.size)));
   const state = await withToken(acc, deps.tokens, (t) => finalizeMedia(deps.http, t, mediaId));
   if (state.state === 'failed') throw new SocialError('fatal', state.message);
   await uploaded(post._id);
@@ -94,7 +94,7 @@ export async function pollX(post: Post, acc: Account, deps: StepDeps): Promise<P
   const m = await withToken(acc, deps.tokens, (t) => mediaStatus(deps.http, t, mediaId));
   if (m.state !== 'ready') return m.state === 'failed' ? m : { state: 'processing' };
   const fields = post.x as XFields;
-  const id = await withToken(acc, deps.tokens, (t) => createTweet(deps.http, t, { text: fields.text, mediaId }));
+  const id = await withToken(acc, deps.tokens, (t) => createTweet(deps.http, t, { text: fields.text, mediaId, madeWithAi: fields.aiGenerated === true }));
   const url = xPostUrl(acc.handle, id);
   await SocialPost.updateOne({ _id: post._id }, { $set: { url } });
   if (fields.thread?.length) await postThread(post, acc, deps, id, fields.thread);

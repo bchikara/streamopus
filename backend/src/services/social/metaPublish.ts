@@ -28,11 +28,13 @@ import { asNumber, asRecord, asString, SocialError, type Http } from './types';
 
 const ig = (id: string, path = ''): string => `${GRAPH}/${encodeURIComponent(id)}${path}`;
 
-export interface IgReel { videoUrl: string; caption: string; shareToFeed: boolean; thumbOffsetMs?: number }
+/** `aiGenerated`: is_ai_generated on the container, Instagram's "AI info" label (aiDisclosure.ts). */
+export interface IgReel { videoUrl: string; caption: string; shareToFeed: boolean; thumbOffsetMs?: number; aiGenerated?: boolean }
 
 export async function igCreateContainer(http: Http, token: string, igUserId: string, x: IgReel): Promise<string> {
   const form: Record<string, string> = { media_type: 'REELS', video_url: x.videoUrl, caption: x.caption, share_to_feed: String(x.shareToFeed) };
   if (x.thumbOffsetMs !== undefined && x.thumbOffsetMs >= 0) form.thumb_offset = String(Math.round(x.thumbOffsetMs));
+  if (x.aiGenerated) form.is_ai_generated = 'true';
   const r = await graph(http, ig(igUserId, '/media'), { token, form });
   const id = asString(r.body.id);
   if (!id) throw new SocialError('transient', 'Instagram did not start the upload. Cue will try again.');
@@ -95,7 +97,7 @@ export async function fbVideoFromUrl(http: Http, token: string, pageId: string, 
 }
 
 /** A Page reel in three calls: start, hosted-file upload, finish (published). Returns the video id. */
-export async function fbReel(http: Http, token: string, pageId: string, x: { fileUrl: string; description: string }): Promise<string> {
+export async function fbReel(http: Http, token: string, pageId: string, x: { fileUrl: string; description: string; aiGenerated?: boolean }): Promise<string> {
   const reels = `${GRAPH}/${encodeURIComponent(pageId)}/video_reels`;
   const start = await graph(http, reels, { token, json: { upload_phase: 'start' } });
   const videoId = asString(start.body.video_id);
@@ -105,6 +107,8 @@ export async function fbReel(http: Http, token: string, pageId: string, x: { fil
   });
   if (up.body.success !== true) throw new SocialError('transient', 'Facebook did not take the reel file. Cue will try again.');
   const q = new URLSearchParams({ upload_phase: 'finish', video_id: videoId, video_state: 'PUBLISHED', description: x.description });
+  // The Reels finish call takes is_ai_generated (Reels Publishing API, step 3); the feed /videos call has no such field.
+  if (x.aiGenerated) q.set('is_ai_generated', 'true');
   const fin = await graph(http, `${reels}?${q.toString()}`, { token, method: 'POST' });
   if (fin.body.success !== true) throw new SocialError('transient', 'Facebook did not finish the reel. Cue will try again.');
   return videoId;

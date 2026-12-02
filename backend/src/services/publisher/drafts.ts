@@ -11,6 +11,8 @@ import { createPosts, PostError } from '../social/posts';
 import { socialConfig } from '../social/config';
 import { platforms } from '../social/platformRegistry';
 import type { PublishSource } from '../social/sources';
+import { applyDisclosure, markBuilt } from '../social/aiDisclosure';
+import { takeIsAiMade } from '../social/provenance';
 import { formatWhen } from './when';
 import { logDecision } from './log';
 import { placeFor } from './placement';
@@ -69,20 +71,24 @@ export async function draftFor(userId: string, id: unknown, change: boolean): Pr
 
 /** The clip as a stand-in file for the platform's field check (no file is read). */
 async function clipSource(d: IPublisherDraft): Promise<PublishSource> {
-  const clip = await Clip.findById(d.clipId).select('startSec endSec adjustedStartSec adjustedEndSec title').lean<{ startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; title?: string }>();
+  const clip = await Clip.findById(d.clipId).select('startSec endSec adjustedStartSec adjustedEndSec title size').lean<{ startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number; title?: string; size?: number }>();
   if (!clip) throw new PublisherError(404, 'The clip of this draft was deleted.');
   const start = clip.adjustedStartSec ?? clip.startSec;
   const end = clip.adjustedEndSec ?? clip.endSec;
-  return { kind: 'clip', id: String(d.clipId), projectId: d.projectId, recordingId: d.recordingId, name: clip.title || 'Clip', key: '', size: 0, contentType: 'video/mp4', durationSec: Math.max(0, end - start), aspect: '9:16', chapters: [] };
+  return { kind: 'clip', id: String(d.clipId), projectId: d.projectId, recordingId: d.recordingId, name: clip.title || 'Clip', key: '', size: clip.size ?? 0, contentType: 'video/mp4', durationSec: Math.max(0, end - start), aspect: '9:16', chapters: [],
+    aiGenerated: await takeIsAiMade(d.recordingId),
+  };
 }
 
-/** The platform's own check of the words (lengths, hashtags, required answers). */
+/** The platform's own check of the words (lengths, hashtags, required answers), with the AI label kept on an avatar take's draft. */
 async function checkedFields(d: IPublisherDraft, fields: unknown): Promise<Record<string, unknown>> {
   const adapter = platforms.get(d.platform);
   if (!adapter) throw new PublisherError(409, `Publishing to ${d.platform} is not available yet.`, 'not-available');
-  const c = adapter.build(fields, { src: await clipSource(d), at: d.proposedAt ?? null, cfg: socialConfig() });
+  const src = await clipSource(d);
+  const disc = applyDisclosure(adapter.disclosure, fields, src.aiGenerated);
+  const c = adapter.build(disc.input, { src, at: d.proposedAt ?? null, cfg: socialConfig() });
   if (!c.ok) throw new PublisherError(400, c.errors.join(' '));
-  const built = c.value.doc[d.platform];
+  const built = markBuilt(c.value.doc, d.platform, disc.disclosure)[d.platform];
   const out = { ...(built && typeof built === 'object' ? (built as Record<string, unknown>) : {}) };
   delete out.publishAt;
   return out;

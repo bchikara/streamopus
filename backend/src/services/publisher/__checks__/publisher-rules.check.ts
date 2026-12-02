@@ -117,7 +117,7 @@ async function main(): Promise<void> {
     twitch: { clientId: '', clientSecret: '', audited: false },
     publicApiUrl: '', frontendUrl: 'https://app.test',
   };
-  const src: PublishSource = { kind: 'clip', id: '000000000000000000000001', projectId: undefined as never, recordingId: undefined as never, name: 'c', key: '', size: 2_000_000, contentType: 'video/mp4', durationSec: 40, aspect: '9:16', chapters: [] };
+  const src: PublishSource = { kind: 'clip', id: '000000000000000000000001', projectId: undefined as never, recordingId: undefined as never, name: 'c', key: '', size: 2_000_000, contentType: 'video/mp4', durationSec: 40, aspect: '9:16', chapters: [], aiGenerated: false };
 
   await check('the drafted fields pass every real publish adapter in the registry, even from long words', () => {
     const long = { title: 'T'.repeat(300), caption: `${'word '.repeat(800)}<b> https://example.com/${'x'.repeat(40)}`, hashtags: ['#a', '#b'] };

@@ -8,6 +8,7 @@ import { canAfford, pacificDay, uploadCost } from './quota';
 import { mongoQuotaStore } from './quotaStore';
 import { isShort, storageReader, type PublishSource } from './sources';
 import { accessToken, withToken, type TokenDeps } from './tokens';
+import type { ReadRange } from './types';
 import { YT_UNITS, setThumbnail, youtubeLink, youtubeProcessing } from './youtubeApi';
 import { resumableUpload, type UploadDeps } from './youtubeUpload';
 import { creatorInfo, initUpload, publishStatus, uploadChunks } from './tiktokApi';
@@ -26,7 +27,8 @@ import type { MediaUrlFor } from './mediaUrl';
 type Post = ISocialPost;
 type Account = ISocialAccount;
 
-export interface StepDeps { http: Http; tokens: TokenDeps; mediaUrl?: MediaUrlFor }
+/** `read`: how the file is read (default: stored ranges, sources.ts storageReader); checks pass their own bytes. */
+export interface StepDeps { http: Http; tokens: TokenDeps; mediaUrl?: MediaUrlFor; read?: (key: string) => ReadRange }
 
 const THUMB_MAX = 2 * 1024 * 1024;
 const thumbType = (key: string): string => (/\.png$/i.test(key) ? 'image/png' : 'image/jpeg');
@@ -42,7 +44,7 @@ function uploadDeps(post: Post, acc: Account, src: PublishSource, deps: StepDeps
   return {
     http: deps.http,
     token: () => accessToken(acc, deps.tokens),
-    read: storageReader(src.key),
+    read: (deps.read ?? storageReader)(src.key),
     onProgress: async (sent, total) => { if (!(await progress(post._id, sent, total))) cancelled = true; },
     stopped: () => cancelled,
   };
@@ -69,7 +71,7 @@ export async function uploadYoutube(post: Post, acc: Account, src: PublishSource
   }
   const description = fields.chapters ? withChapters(fields.description, chapterLines(src)) : fields.description;
   const videoId = await resumableUpload(uploadDeps(post, acc, src, deps), {
-    meta: { title: fields.title, description, tags: fields.tags, categoryId: fields.categoryId, privacy: fields.privacy, madeForKids: fields.madeForKids, publishAt: fields.publishAt },
+    meta: { title: fields.title, description, tags: fields.tags, categoryId: fields.categoryId, privacy: fields.privacy, madeForKids: fields.madeForKids, publishAt: fields.publishAt, aiGenerated: fields.aiGenerated === true },
     total: src.size, contentType: src.contentType, session: sealed ? open(sealed, 'platform-tokens') : undefined,
     saveSession: async (uri) => {
       if (uri) await mongoQuotaStore.add(pacificDay(Date.now()), cfg.uploadUnits);
@@ -95,12 +97,12 @@ export async function uploadTiktok(post: Post, acc: Account, src: PublishSource,
     const checked = checkTiktok(fields, audited, info.privacyOptions);
     if (!checked.ok) throw new SocialError('fatal', checked.errors[0]);
     if (info.maxDurationSec && (src.durationSec ?? 0) > info.maxDurationSec) throw new SocialError('fatal', `TikTok lets this account post videos up to ${Math.floor(info.maxDurationSec / 60)} minutes.`);
-    direct = { caption: fields.caption, privacy: checked.value.privacy, disableComment: fields.disableComment || info.commentDisabled, disableDuet: fields.disableDuet || info.duetDisabled, disableStitch: fields.disableStitch || info.stitchDisabled };
+    direct = { caption: fields.caption, privacy: checked.value.privacy, disableComment: fields.disableComment || info.commentDisabled, disableDuet: fields.disableDuet || info.duetDisabled, disableStitch: fields.disableStitch || info.stitchDisabled, aiGenerated: fields.aiGenerated === true };
   }
   const started = await withToken(acc, deps.tokens, (t) => initUpload(deps.http, t, src.size, direct));
   await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: started.publishId } });
   let cancelled = false;
-  await uploadChunks(deps.http, started.uploadUrl, src.size, src.contentType, storageReader(src.key), async (sent) => {
+  await uploadChunks(deps.http, started.uploadUrl, src.size, src.contentType, (deps.read ?? storageReader)(src.key), async (sent) => {
     if (cancelled || !(await progress(post._id, sent, src.size))) { cancelled = true; throw new SocialError('fatal', 'The post was cancelled.'); }
   });
   await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'processing', progress: 1, processingAt: new Date() }, $unset: { error: 1 } });

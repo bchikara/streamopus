@@ -24,6 +24,7 @@ export const instagram: PlatformAdapter = {
   name: 'Instagram',
   needs: 'video',
   rules: RULES.instagram,
+  disclosure: { field: 'is_ai_generated', captionKey: null, docs: 'https://developers.facebook.com/documentation/instagram-platform/changelog (2026-06-22, AI Info Label)' },
   status: (cfg) => platformStatus(cfg, 'instagram'),
   build(input, ctx) {
     const c = checkInstagram(input, facts(ctx.src));
@@ -40,6 +41,8 @@ export const facebook: PlatformAdapter = {
   name: 'Facebook',
   needs: 'video',
   rules: RULES.facebook,
+  // Reels take is_ai_generated on the finish call; the Page /videos (feed) reference lists no AI field, so a feed video carries the line.
+  disclosure: { field: 'is_ai_generated', onlyWhen: { key: 'format', value: 'reel' }, captionKey: 'description', docs: 'https://developers.facebook.com/documentation/video-api/guides/reels-publishing' },
   status: (cfg) => platformStatus(cfg, 'facebook'),
   build(input, ctx) {
     const c = checkFacebook(input, facts(ctx.src));

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
-import { editPost, getCompose, type ComposeDraft, type ComposeSource, type FacebookInput, type InstagramInput, type LinkedinInput, type Post, type TiktokInput, type XInput, type YoutubeInput } from '@/lib/social/socialApi';
+import { editPost, getCompose, PLATFORM_NAME, type ComposeDraft, type ComposeSource, type FacebookInput, type InstagramInput, type LinkedinInput, type Post, type TiktokInput, type XInput, type YoutubeInput } from '@/lib/social/socialApi';
 import { usePublishing, useSchedule } from '@/lib/social/usePublishing';
 import { browserZone } from '@/lib/social/zoned';
 import { TiktokFields, YoutubeFields } from './ComposerFields';
@@ -12,6 +12,8 @@ import { FacebookFields, facebookFileProblem, InstagramFields, instagramFileProb
 import { LinkedinFields, XFields } from './LxFields';
 import { TargetChecks, targetCheck } from './ComposerChecks';
 import { startDraft, toWhen, WhenPicker, type WhenDraft } from './WhenPicker';
+import { AiLabelRow } from './AiLabelRow';
+import { aiHow } from '@/lib/social/aiLabel';
 
 /**
  * Edit or move one waiting post (Buffer's and Hootsuite's "Edit post" from
@@ -83,6 +85,8 @@ export function EditPostDialog({ post, open, onClose, onSaved }: { post: Post; o
         {post.platform === 'facebook' && <FacebookFields value={fields as unknown as FacebookInput} onChange={(v) => setFields({ ...v })} source={data.source} limits={limits} />}
         {post.platform === 'linkedin' && account && <LinkedinFields value={fields as unknown as LinkedinInput} onChange={(v) => setFields({ ...v })} account={account} orgPosting={pub.platforms?.linkedin?.orgPosting ?? false} />}
         {post.platform === 'x' && account && <XFields value={fields as unknown as XInput} onChange={(v) => setFields({ ...v })} account={account} source={data.source} />}
+        <AiLabelRow how={aiHow(pub.available.find((p) => p.id === post.platform)?.disclosure, fields)} aiMade={Boolean(data.source.aiGenerated)} asked={fields.aiGenerated === true}
+          platform={PLATFORM_NAME[post.platform]} onAsk={(on) => setFields({ ...fields, aiGenerated: on })} />
         {needsAccount && !account && <p className="text-[14px] text-[#4A4E55]">The account was disconnected, so the post cannot be changed. Cancel it and post again.</p>}
         <TargetChecks errors={checks.errors} notes={checks.notes} />
         {failed ? <p className="text-[14px] text-[#4A4E55]">Save the changes, then press Try again to send it.</p> : <WhenPicker value={when} onChange={setWhen} schedule={schedule} label="New time" />}

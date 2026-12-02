@@ -75,10 +75,44 @@ Written 2026-12-01. What was built, why this provider, and how the real-time stu
   - Data export sections: `aiAvatars`, `aiAvatarVideos`. Retention rows are in `docs/legal/DATA_RETENTION.md`; lawyer questions in `docs/legal/OPEN_QUESTIONS.md` 14.
 - **UI:** Library > Avatar (`frontend/components/tape/avatars/`). Presenter, script and voice sit on one screen (Synthesia). Own and stock avatars share one picker with "Make my avatar" first (HeyGen). Each video's status lives on its row (Descript/Vercel). The consent dialog follows HeyGen, Synthesia and Tavus: a consent step that cannot be skipped.
 
+## Disclosure when publishing (tracker `ai-disclosure`, 2026-12-01)
+
+An AI-avatar video must say it is AI-made wherever it is published (EU AI Act Art. 50(4), from 2 Aug 2026; YouTube, TikTok, Meta and X policies).
+
+### Which platforms have an API field (checked 2026-12-01)
+
+| Platform | API field | Where | Notes |
+|---|---|---|---|
+| YouTube | Yes: `status.containsSyntheticMedia` (boolean) | `videos.insert` / `videos.update` [D1] | Studio asks the same thing under Attributes, "AI use" (Yes/No). Labels that come from YouTube's own AI tools or C2PA "cannot be adjusted" [D2]. |
+| TikTok | Yes: `post_info.is_aigc` (bool) | Direct Post `/v2/post/publish/video/init/` [D3] | Shows "Creator labeled as AI-generated". The inbox (draft) endpoint takes `source_info` only, with no `post_info` [D4], so a draft is labelled by the creator in the app. |
+| Instagram | Yes: `is_ai_generated` | When the media container is made (Content Publishing API, changelog 22 Jun 2026, "AI Info Label", all versions) [D5] | For carousels it goes on the parent container only. |
+| Facebook Page | Reels yes: `is_ai_generated` on the `upload_phase=finish` call [D6]. Feed video (`/{page-id}/videos`): no field listed [D7] | | Cue posts Reels with the field and feed videos with the line in the description. |
+| X | Yes: `made_with_ai` (boolean), "Disclose that the tweet contains AI-generated media" | `POST /2/tweets` [D8] | The media metadata endpoint has no AI field [D9]. Sent only on the part that carries the video. |
+| LinkedIn | No | Posts API (li-lms-2026-11) has no AI or provenance field [D10] | LinkedIn labels only images and videos signed with C2PA Content Credentials [D11]. Cue puts the line in the commentary. |
+
+### What is built
+
+- **Provenance follows the media** (`backend/src/services/social/provenance.ts`). A take is AI-made when `importTags.origin` is `avatar`. A clip is AI-made when its take is. An export is AI-made when its take, or any added source of its edit as it was when the export was asked for (`Export.doc.sources`), is AI-made. This is derived when the post is made, never stored, so it cannot go stale. `PublishSource.aiGenerated` carries it, and `GET /api/social/compose` returns it as `source.aiGenerated`.
+- **One rule, applied on the server** (`services/social/aiDisclosure.ts`, called by `posts.ts buildFields`). Every way of posting goes through it: the composer (`POST /api/social/posts`), editing a post, the Publisher's drafts, approvals and autopilot, and the call the public API's `POST /v1/posts` makes (`createPosts` from a clip).
+  - For an AI-made source, the platform's field is always set, whatever the client sends.
+  - Where there is no field, the words get "Made with an AI avatar" at the end. Reworded lines that still say it ("AI-generated...", "made with AI...") are kept. A removed line comes back.
+  - A TikTok inbox draft gets a note to turn the label on in TikTok.
+  - For any other source, nothing changes, unless the person turns the field on themselves.
+- **Every adapter declares it** (`PlatformAdapter.disclosure`: field, the choice it depends on, caption key, docs link). The type makes it required, and `ai-disclosure.check.ts` fails on an adapter that does not declare it. Each upload sends its field (`youtubeUpload.insertBody`, `tiktokApi.initUpload`, `metaPublish.igCreateContainer` and `fbReel`, `xApi.createTweet`).
+- **Stored on the post** as `SocialPost.aiDisclosure` (`how`: field, caption or in-app; `field`; `required`). It is returned by the posts API and shown as a chip in Library > Posts ("AI label", "AI label in words", "Label in TikTok").
+- **Safety net:** a post of an AI-made video with no label (made before this existed) is refused at send time. Saving it again adds the label.
+- **UI** (`frontend/components/tape/publish/AiLabelRow.tsx`, rules in `lib/social/aiLabel.ts`). It follows YouTube Studio's "Altered content / AI use" question and TikTok's "AI-generated content" switch: the label is an ordinary field in each platform's section. For an avatar video it is on and locked, with one line saying why. Other videos get an optional switch. The composer preview shows an "AI-generated" chip, and the Library chip "AI-generated (avatar)" is kept.
+
+### Not done
+
+- No visible burned-in mark or C2PA manifest on the file (OPEN_QUESTIONS 14 (a)). LinkedIn would label a C2PA-signed file itself.
+- No field was checked against a live account (OWNER-CONFIRM for each platform, especially Instagram's and X's newer fields, which may depend on the app's access tier).
+
+[D1] https://developers.google.com/youtube/v3/docs/videos#status.containsSyntheticMedia · [D2] https://support.google.com/youtube/answer/14328491 · [D3] https://developers.tiktok.com/doc/content-posting-api-reference-direct-post · [D4] https://developers.tiktok.com/doc/content-posting-api-reference-upload-video · [D5] https://developers.facebook.com/documentation/instagram-platform/changelog · [D6] https://developers.facebook.com/documentation/video-api/guides/reels-publishing · [D7] https://developers.facebook.com/docs/graph-api/reference/page/videos/ · [D8] https://docs.x.com/x-api/posts/create-post · [D9] https://docs.x.com/x-api/media/create-media-metadata · [D10] https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api · [D11] https://www.linkedin.com/help/linkedin/answer/a6282984
+
 ## Not done in this slice (follow-ups)
 
 - **Publishing an avatar video straight from the composer.** Today it lands as a take: open it in the Library, export it, then publish. A composer source kind `avatar` would skip the export step.
-- **Platforms' AI disclosure flags** (YouTube "altered or synthetic content", TikTok's AI-generated label). These are not set yet. See OPEN_QUESTIONS 14.
 - **A visible, burned-in "AI-generated" mark or a C2PA manifest on the file.** Today the label is in the metadata and in the Library only (OPEN_QUESTIONS 14).
 - **Checking against a real key:** Tavus endpoint names (replicas versus the newer "faces"), the `hard=true` delete, render time and plan overage.
 

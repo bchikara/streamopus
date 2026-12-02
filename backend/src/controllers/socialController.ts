@@ -144,7 +144,7 @@ export const getCompose = async (req: Request, res: Response): Promise<void> => 
     const draft = await draftFor(s);
     res.json({
       success: true,
-      source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s) },
+      source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s), aiGenerated: s.aiGenerated },
       draft,
     });
   } catch (error) { fail(res, error, 'open the composer'); }

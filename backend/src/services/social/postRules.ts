@@ -38,6 +38,8 @@ export interface YoutubeFields {
   thumbnail: boolean;
   /** Add the export's chapters to the description as timestamps. */
   chapters: boolean;
+  /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
+  aiGenerated?: boolean;
 }
 
 export type TiktokMode = 'direct' | 'inbox';
@@ -49,6 +51,8 @@ export interface TiktokFields {
   disableComment: boolean;
   disableDuet: boolean;
   disableStitch: boolean;
+  /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
+  aiGenerated?: boolean;
 }
 
 export type Checked<T> = { ok: true; value: T; notes: string[] } | { ok: false; errors: string[] };
