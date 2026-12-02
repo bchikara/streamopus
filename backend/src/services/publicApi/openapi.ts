@@ -38,11 +38,11 @@ const PATHS: Json = {
   '/shows/{id}': { get: getOne('Get a show', 'shows:read', 'Show') },
   '/sessions': { get: getList('List sessions (team meetings are not included)', 'sessions:read', 'Session', [filter('show_id', 'Only sessions of this show')]) },
   '/sessions/{id}': { get: getOne('Get a session', 'sessions:read', 'Session') },
-  '/recordings': { get: getList('List recordings', 'recordings:read', 'Recording', [filter('show_id', 'Only this show'), filter('session_id', 'Only this session')]) },
+  '/recordings': { get: getList('List recordings (team meetings are not included)', 'recordings:read', 'Recording', [filter('show_id', 'Only this show'), filter('session_id', 'Only this session')]) },
   '/recordings/{id}': { get: getOne('Get a recording', 'recordings:read', 'Recording') },
   '/recordings/{id}/files': { get: getOne('The recording\'s files with download links that work for one hour', 'recordings:read', 'FileList') },
   '/recordings/{id}/transcript': { get: getOne('The recording\'s transcript with word timings and speakers', 'transcripts:read', 'Transcript') },
-  '/clips': { get: getList('List clips with moment scores', 'clips:read', 'Clip', [filter('recording_id', 'Only clips of this recording')]) },
+  '/clips': { get: getList('List clips with moment scores (none from team meetings)', 'clips:read', 'Clip', [filter('recording_id', 'Only clips of this recording')]) },
   '/clips/{id}': { get: getOne('Get a clip', 'clips:read', 'Clip') },
   '/posts': {
     get: getList('List posts with status and results', 'posts:read', 'Post', [filter('status', 'scheduled, waiting, uploading, processing, published, inbox, failed or cancelled'), filter('clip_id', 'Only posts of this clip')]),
@@ -173,7 +173,7 @@ export const OPENAPI: Json = {
   openapi: '3.1.0',
   info: {
     title: 'Cue API', version: '1.0.0',
-    description: 'Read shows, sessions, recordings, transcripts, clips and posts of one workspace, schedule posts from clips, and receive webhooks. Authenticate with an API key from Settings > Developer as a Bearer token.',
+    description: 'Read shows, sessions, recordings, transcripts, clips and posts of one workspace, schedule posts from clips, and receive webhooks. Authenticate with an API key from Settings > Developer as a Bearer token. Team meetings are not exposed: their sessions, recordings, files, transcripts, clips and the posts made from them are never listed, are 404 by id, cannot be posted from, and send no webhook events.',
   },
   servers: [{ url: '/api/v1' }],
   security: [{ apiKey: [] }],

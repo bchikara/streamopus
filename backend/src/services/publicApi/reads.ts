@@ -12,6 +12,7 @@ import { rankScores } from '../momentScore/rankScore';
 import { getPresignedDownloadUrl } from '../r2Service';
 import { platforms } from '../social/platformRegistry';
 import { ApiError } from './errors';
+import { clipsWhere, meetingTakesIn, NOT_MEETING_SESSION, postsWhere, takesWhere, type ContentScope } from './noMeetings';
 import {
   clipView, fileView, postView, recordingView, sessionView, showView, transcriptView,
   type ClipRow, type PostRow, type RecordingRow, type SessionRow, type ShowRow, type TrackRow, type TranscriptRow,
@@ -21,7 +22,10 @@ import {
  * The public API's reads. Every query is limited to the key's workspace
  * first (shows by the workspace scope rule, everything else through those
  * shows, posts by workspaceId), so an id from another workspace is simply
- * not found (404), the same as an id that does not exist.
+ * not found (404), the same as an id that does not exist. Team meetings are
+ * left out of every read the same way (noMeetings.ts): their sessions,
+ * recordings, files, transcripts, clips and the posts made from them are 404
+ * by id and never listed.
  */
 
 type Id = mongoose.Types.ObjectId;
@@ -78,14 +82,18 @@ async function showIds(wsId: Id, only?: Id): Promise<Id[]> {
   return (await Project.find(only ? { $and: [f, { _id: only }] } : f).distinct('_id')) as Id[];
 }
 
+/** The workspace's shows (or one of them) and the meeting takes in them, which no read returns. */
+export async function contentScope(wsId: Id, only?: Id): Promise<ContentScope> {
+  const shows = await showIds(wsId, only);
+  return { shows, meetingTakes: await meetingTakesIn(shows) };
+}
+
 const SHOW_FIELDS = 'name description createdAt updatedAt';
 const SESSION_FIELDS = 'projectId name status date startTime endTime timezone startedAt endedAt createdAt';
 const RECORDING_FIELDS = 'projectId sessionId name status duration transcriptStatus audioOnly recordingStartedAt createdAt updatedAt';
 const CLIP_FIELDS = 'userId recordingId projectId title kind startSec endSec adjustedStartSec adjustedEndSec status transcript score reasons hostMarked aspectRatio moment createdAt';
 /** Takes only: editor stills are not recordings people made. */
 const TAKES = { still: { $exists: false } };
-/** Shows only: team meetings have their own privacy rules and are not offered here. */
-const SHOWS_NOT_MEETINGS = { kind: { $ne: 'meeting' } };
 
 export async function listShows(wsId: Id, q: PageQuery): Promise<Page<ReturnType<typeof showView>>> {
   return listOf(finder<ShowRow>(Project, SHOW_FIELDS), await showsFilter(wsId), q, showView);
@@ -99,23 +107,24 @@ export async function getShow(wsId: Id, id: unknown): Promise<ReturnType<typeof 
 
 export async function listSessions(wsId: Id, q: PageQuery & { show_id?: unknown }): Promise<Page<ReturnType<typeof sessionView>>> {
   const ids = await showIds(wsId, filterId(q.show_id, 'show_id'));
-  return listOf(finder<SessionRow>(Session, SESSION_FIELDS), { projectId: { $in: ids }, ...SHOWS_NOT_MEETINGS }, q, sessionView);
+  return listOf(finder<SessionRow>(Session, SESSION_FIELDS), { projectId: { $in: ids }, ...NOT_MEETING_SESSION }, q, sessionView);
 }
 
 export async function getSession(wsId: Id, id: unknown): Promise<ReturnType<typeof sessionView>> {
-  const row = await Session.findOne({ _id: idParam(id, 'session'), projectId: { $in: await showIds(wsId) }, ...SHOWS_NOT_MEETINGS }).select(SESSION_FIELDS).lean<SessionRow>();
+  const row = await Session.findOne({ _id: idParam(id, 'session'), projectId: { $in: await showIds(wsId) }, ...NOT_MEETING_SESSION }).select(SESSION_FIELDS).lean<SessionRow>();
   if (!row) throw notFound('session');
   return sessionView(row);
 }
 
 export async function listRecordings(wsId: Id, q: PageQuery & { show_id?: unknown; session_id?: unknown }): Promise<Page<ReturnType<typeof recordingView>>> {
-  const ids = await showIds(wsId, filterId(q.show_id, 'show_id'));
+  const scope = await contentScope(wsId, filterId(q.show_id, 'show_id'));
   const session = filterId(q.session_id, 'session_id');
-  return listOf(finder<RecordingRow>(Recording, RECORDING_FIELDS), { projectId: { $in: ids }, ...TAKES, ...(session ? { sessionId: session } : {}) }, q, recordingView);
+  return listOf(finder<RecordingRow>(Recording, RECORDING_FIELDS), { ...takesWhere(scope), ...TAKES, ...(session ? { sessionId: session } : {}) }, q, recordingView);
 }
 
 async function recordingIn(wsId: Id, id: unknown): Promise<RecordingRow> {
-  const row = await Recording.findOne({ _id: idParam(id, 'recording'), projectId: { $in: await showIds(wsId) }, ...TAKES }).select(RECORDING_FIELDS).lean<RecordingRow>();
+  const want = idParam(id, 'recording');
+  const row = await Recording.findOne({ $and: [{ _id: want }, takesWhere(await contentScope(wsId))], ...TAKES }).select(RECORDING_FIELDS).lean<RecordingRow>();
   if (!row) throw notFound('recording');
   return row;
 }
@@ -152,13 +161,15 @@ async function withScores(rows: ClipRow[]): Promise<Array<ClipRow & { scoreBy: '
 
 export async function listClips(wsId: Id, q: PageQuery & { recording_id?: unknown }): Promise<Page<ReturnType<typeof clipView>>> {
   const rid = filterId(q.recording_id, 'recording_id');
-  const filter: Query = { projectId: { $in: await showIds(wsId) }, ...(rid ? { recordingId: rid } : {}) };
+  const where = clipsWhere(await contentScope(wsId));
+  const filter: Query = rid ? { $and: [where, { recordingId: rid }] } : where;
   const page = await listOf(finder<ClipRow>(Clip, CLIP_FIELDS), filter, q, (r: ClipRow) => r);
   return { ...page, data: (await withScores(page.data)).map(clipView) };
 }
 
 export async function getClip(wsId: Id, id: unknown): Promise<ReturnType<typeof clipView>> {
-  const row = await Clip.findOne({ _id: idParam(id, 'clip'), projectId: { $in: await showIds(wsId) } }).select(CLIP_FIELDS).lean<ClipRow>();
+  const want = idParam(id, 'clip');
+  const row = await Clip.findOne({ $and: [{ _id: want }, clipsWhere(await contentScope(wsId))] }).select(CLIP_FIELDS).lean<ClipRow>();
   if (!row) throw notFound('clip');
   return clipView((await withScores([row]))[0]);
 }
@@ -176,12 +187,15 @@ export async function listPosts(wsId: Id, q: PageQuery & { status?: unknown; cli
     throw new ApiError(400, 'invalid_parameter', `status must be one of ${POST_STATUSES.join(', ')}.`);
   }
   const clip = filterId(q.clip_id, 'clip_id');
-  const filter: Query = { workspaceId: wsId, ...(q.status ? { status: q.status } : {}), ...(clip ? { 'source.kind': 'clip', 'source.id': clip } : {}) };
+  const filter: Query = {
+    $and: [{ workspaceId: wsId, ...(q.status ? { status: q.status } : {}) }, await postsWhere(await contentScope(wsId)), ...(clip ? [{ 'source.kind': 'clip', 'source.id': clip }] : [])],
+  };
   return listOf(finder<PostRow>(SocialPost, '-sessionSealed'), filter, q, postOut);
 }
 
 export async function getPost(wsId: Id, id: unknown): Promise<ReturnType<typeof postView>> {
-  const row = await SocialPost.findOne({ _id: idParam(id, 'post'), workspaceId: wsId }).select('-sessionSealed').lean<PostRow>();
+  const want = idParam(id, 'post');
+  const row = await SocialPost.findOne({ $and: [{ _id: want, workspaceId: wsId }, await postsWhere(await contentScope(wsId))] }).select('-sessionSealed').lean<PostRow>();
   if (!row) throw notFound('post');
   return postOut(row);
 }
