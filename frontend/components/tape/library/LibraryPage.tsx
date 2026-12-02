@@ -174,8 +174,8 @@ export function LibraryPage() {
               : tab === 'edits'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
               : tab === 'comments' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Comments on what you published, with replies drafted for you to send.</p>
-              : tab === 'results' ? <p className="mt-2 text-[16px] text-[#4A4E55]">How your posts did on YouTube and TikTok.</p>
-              : tab === 'posts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Publishing: videos going to YouTube and TikTok, and what went out.</p>
+              : tab === 'results' ? <p className="mt-2 text-[16px] text-[#4A4E55]">How your posts did on your connected platforms.</p>
+              : tab === 'posts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Publishing: posts going to your connected platforms, and what went out.</p>
               : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Publishing: your podcast feeds and their episodes.</p>
               : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>

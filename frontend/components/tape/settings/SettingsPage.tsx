@@ -41,7 +41,7 @@ const SECTIONS = [
   { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
   { id: 'meetings', label: 'Meetings', intro: 'What is transcribed, what AI may do, and how long meetings are kept in this workspace.' },
   { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.' },
-  { id: 'connected', label: 'Connected accounts', intro: 'YouTube channels and TikTok accounts this workspace publishes to.' },
+  { id: 'connected', label: 'Connected accounts', intro: 'The platforms this workspace publishes to, goes live on and answers comments from.' },
   { id: 'tools', label: 'Connected tools', intro: 'Where the meeting agent creates issues and posts recaps for you, after you approve.' },
   { id: 'alerts', label: 'Alert sources', intro: 'Where your on-stream alerts come from: Twitch, YouTube, Streamlabs, StreamElements and Ko-fi.' },
   { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.' },
