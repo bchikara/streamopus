@@ -8,7 +8,8 @@
  * link-local and rebinding addresses are refused before any connection and
  * redirects are never followed; a rolled secret replaces the old one; the
  * delivery log; a leaving admin's endpoints are turned off and a removed
- * workspace takes them.
+ * workspace takes them. A team meeting's take, transcript, clips and posts
+ * make no event at all, while show content in the same show still does.
  *
  *   run:   npx tsx src/services/webhooks/__checks__/webhooks-db.check.ts
  *   needs: a local mongod (a throwaway database, dropped at the end) and
@@ -296,6 +297,40 @@ async function bootRecovery(ctx: Ctx, ep: { id: string }): Promise<void> {
   check(hitsOn('/ok').length === n + 2, 'boot: the live one and the recovered one each go out once (the retrying one waits for its time)', hitsOn('/ok').length - n);
 }
 
+/** No webhook carries meeting content: recording/transcript/clips events for a meeting take and post events for a post of its clip make nothing. */
+async function meetings(ctx: Ctx): Promise<void> {
+  const { emitRecordingEvent, emitPostEvent } = await import('../emit');
+  const { WebhookDelivery } = await import('../../../models/Webhook');
+  const { Project, Recording } = await import('../../../models/Project');
+  const Session = (await import('../../../models/Session')).default;
+  const { Clip } = await import('../../../models/Clip');
+  const owner = new mongoose.Types.ObjectId(ctx.owner);
+  const show = await Project.create({ userId: owner, workspaceId: ctx.ws, name: 'Show with a meeting' });
+  const meeting = new mongoose.Types.ObjectId();
+  await Session.collection.insertOne({ _id: meeting, userId: owner, projectId: show._id, name: 'Standup', kind: 'meeting', status: 'ended', createdAt: new Date() });
+  const rec = await Recording.create({ projectId: show._id, sessionId: meeting, name: 'Standup take', duration: 60, status: 'ready' });
+  const clip = await Clip.create({
+    recordingId: rec._id, projectId: show._id, userId: owner, startSec: 0, endSec: 30, transcript: 'OPTED-OUT-LINE', title: 'Standup clip', score: 90,
+    signals: { paceRatio: 1, hookCount: 0, questionCount: 0, meanConfidence: 0.9, durationSec: 30 }, reasons: [], detectorVersion: 'hook-check', status: 'ready',
+  });
+  const plain = await Recording.create({ projectId: show._id, name: 'Show take', duration: 60, status: 'ready' });
+  const before = await WebhookDelivery.countDocuments({});
+  const n = hitsOn('/ok').length;
+  await emitRecordingEvent('recording.ready', String(rec._id), 'ready');
+  await emitRecordingEvent('transcript.ready', String(rec._id), 'v1');
+  await emitRecordingEvent('clips.ready', String(rec._id), 'det-m', { clip_count: 1 });
+  const source = { kind: 'clip', id: clip._id };
+  await emitPostEvent({ workspaceId: ctx.ws, recordingId: rec._id, source }, 'post.published', 'meeting-post', { post: { id: 'meeting-post' } });
+  await emitPostEvent({ workspaceId: ctx.ws, source }, 'post.failed', 'meeting-old-post', { post: { id: 'meeting-old-post' } });
+  await new Promise((r) => setTimeout(r, 300));
+  const meetingRows = await WebhookDelivery.countDocuments({ payload: { $regex: `${String(rec._id)}|meeting-post|meeting-old-post` } });
+  check((await WebhookDelivery.countDocuments({})) === before && meetingRows === 0 && hitsOn('/ok').length === n, 'meetings: no recording, transcript, clips or post event for a meeting take or its clip', { made: (await WebhookDelivery.countDocuments({})) - before });
+  await emitRecordingEvent('recording.ready', String(plain._id), 'ready');
+  await emitPostEvent({ workspaceId: ctx.ws, recordingId: plain._id, source: { kind: 'clip', id: new mongoose.Types.ObjectId() } }, 'post.published', 'show-post', { post: { id: 'show-post' } });
+  check(await until(async () => hitsOn('/ok').length === n + 2), 'meetings: show takes and posts in the same show still send their events');
+  check(hits.every((h) => !h.body.includes(String(rec._id)) && !h.body.includes('OPTED-OUT-LINE') && !h.body.includes('Standup')), 'meetings: no delivered body names the meeting take or its words');
+}
+
 async function overApi(ctx: Ctx): Promise<void> {
   const { createKey } = await import('../../developer/apiKeys');
   const key = (await createKey(ctx.owner, { name: 'hooks', scopes: ['webhooks:manage'] })).secret;
@@ -371,6 +406,7 @@ async function main(): Promise<void> {
     await rolling(ctx, ep);
     await resend(ctx, ep);
     await bootRecovery(ctx, ep);
+    await meetings(ctx);
     await overApi(ctx);
     await activityLog(ctx, ep);
     await privacy(ctx);

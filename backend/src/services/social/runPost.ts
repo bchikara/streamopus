@@ -11,7 +11,7 @@ import { planFailure } from './retryPlan';
 import { logger } from '../../utils/logger';
 import { track } from '../analytics/track';
 import { publisherGate } from '../publisher/sendGuard';
-import { emitEvent } from '../webhooks/emit';
+import { emitPostEvent } from '../webhooks/emit';
 
 /**
  * One turn of a post in the publish queue: wait for its time, upload, then
@@ -33,7 +33,7 @@ const finished = (status: string, extra: Record<string, unknown> = {}) => ({ $se
 /** The public API's post events (services/webhooks/emit.ts): ids and plain fields only. */
 function postEvent(post: ISocialPost, type: 'post.published' | 'post.failed', extra: Record<string, unknown>, dedupe: string): void {
   const data = { post: { id: String(post._id), platform: post.platform, source: { kind: post.source.kind, id: String(post.source.id) }, ...extra } };
-  void emitEvent(post.workspaceId, type, dedupe, data);
+  void emitPostEvent(post, type, dedupe, data);
 }
 
 async function fail(post: ISocialPost, message: string): Promise<null> {

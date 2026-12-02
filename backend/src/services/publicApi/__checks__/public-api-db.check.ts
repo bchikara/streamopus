@@ -6,7 +6,10 @@
  * limit answers 429 with standard headers, cursor pages never repeat, a
  * scheduled post from a clip goes through the composer's checks exactly once
  * per Idempotency-Key, the last use keeps the country only, and keys go with
- * a removed member, workspace or account.
+ * a removed member, workspace or account. Team meetings are never exposed:
+ * a meeting's session, recording, files, transcript (an opted-out line
+ * included), clip and posts are not listed, not found by a filter, 404 by id
+ * and cannot be posted from, while show content still is.
  *
  *   run:   npx tsx src/services/publicApi/__checks__/public-api-db.check.ts
  *   needs: a local mongod (a throwaway database, dropped at the end) and
@@ -136,6 +139,76 @@ async function isolation(ctx: Ctx): Promise<void> {
   check(me.status === 200 && (me.body.workspace as { id: string }).id === String(ctx.a.ws), '/me names the key\'s workspace');
   const bKey = (await newKey(ctx.b.owner, ['shows:read'])).secret;
   check((await call(bKey, 'GET', `/shows/${String(ctx.a.show)}`)).status === 404, 'isolation: the other way round too');
+}
+
+interface MeetingSide { session: Id; rec: Id; clip: Id; post: Id; oldPost: Id }
+const OPTED_OUT = 'OPTED-OUT-LINE-never-leaves';
+
+/** A team meeting in workspace A's show: a take, its file, a transcript with an opted-out speaker's line, a clip and two posts of it. */
+async function meetingSide(ctx: Ctx): Promise<MeetingSide> {
+  const { Recording } = await import('../../../models/Project');
+  const Session = (await import('../../../models/Session')).default;
+  const { Track } = await import('../../../models/Track');
+  const { Transcript } = await import('../../../models/Transcript');
+  const { Clip } = await import('../../../models/Clip');
+  const { SocialPost } = await import('../../../models/SocialPost');
+  const owner = new mongoose.Types.ObjectId(ctx.a.owner);
+  const session = new mongoose.Types.ObjectId();
+  await Session.collection.insertOne({ _id: session, userId: owner, projectId: ctx.a.show, name: 'Board meeting', kind: 'meeting', status: 'ended', createdAt: new Date() });
+  const rec = await Recording.create({ projectId: ctx.a.show, sessionId: session, name: 'Board meeting take', duration: 900, status: 'ready' });
+  await Track.collection.insertOne({ recordingId: rec._id, sourceType: 'camera', sourceName: 'Camera', type: 'video', format: 'mp4', size: 1000, duration: 900, status: 'ready', s3Key: 'uploads/check/meeting.mp4', createdAt: new Date() });
+  await Transcript.create({
+    recordingId: rec._id, language: 'en', fullText: `agenda ${OPTED_OUT}`, duration: 900, translations: [], speakers: [{ id: 'S1', name: 'Host' }, { id: 'S2', name: 'Opted Out' }], generatedAt: new Date(),
+    words: [{ start: 0, end: 1, text: 'agenda', speaker: 'S1' }, { start: 1, end: 2, text: OPTED_OUT, speaker: 'S2' }],
+  });
+  const clip = await Clip.create({
+    recordingId: rec._id, projectId: ctx.a.show, userId: owner, startSec: 1, endSec: 31, transcript: OPTED_OUT, title: 'Meeting clip', score: 99,
+    signals: { paceRatio: 1, hookCount: 1, questionCount: 0, meanConfidence: 0.9, durationSec: 30 }, reasons: [], detectorVersion: 'api-check',
+    status: 'ready', s3Key: 'clips/check/meeting.mp4', size: 2_000_000, aspectRatio: '9:16',
+  });
+  const mkPost = async (withTake: boolean) => {
+    const id = new mongoose.Types.ObjectId();
+    await SocialPost.collection.insertOne({
+      _id: id, workspaceId: ctx.a.ws, userId: owner, accountId: new mongoose.Types.ObjectId(ctx.a.acc), platform: 'youtube', accountName: 'Channel A', projectId: ctx.a.show,
+      ...(withTake ? { recordingId: rec._id } : {}), source: { kind: 'clip', id: clip._id, name: 'Meeting clip' }, youtube: { title: 'Meeting post' }, status: 'published', progress: 1,
+      notes: [], attempts: 1, jobSeq: 1, quotaUnits: 0, url: `https://youtu.be/meeting-${String(withTake)}`, createdAt: new Date(), updatedAt: new Date(),
+    });
+    return id;
+  };
+  return { session, rec: rec._id as Id, clip: clip._id as Id, post: await mkPost(true), oldPost: await mkPost(false) };
+}
+
+async function meetings(ctx: Ctx): Promise<void> {
+  const m = await meetingSide(ctx);
+  const key = (await newKey(ctx.a.owner, ALL)).secret;
+  const secret = [String(m.session), String(m.rec), String(m.clip), String(m.post), String(m.oldPost), OPTED_OUT, 'Board meeting', 'Meeting clip', 'Meeting post'];
+  const leaks = (r: Answer): string[] => secret.filter((x) => JSON.stringify(r.body).includes(x));
+  const lists: Array<[string, string]> = [
+    ['/sessions', String(ctx.a.session)], [`/sessions?show_id=${String(ctx.a.show)}`, String(ctx.a.session)],
+    ['/recordings', String(ctx.a.rec)], [`/recordings?show_id=${String(ctx.a.show)}`, String(ctx.a.rec)],
+    ['/clips', String(ctx.a.clip)], ['/posts', String(ctx.a.post)], ['/posts?status=published', String(ctx.a.post)],
+  ];
+  for (const [path, own] of lists) {
+    const r = await call(key, 'GET', path);
+    check(r.status === 200 && ids(r).includes(own) && leaks(r).length === 0, `meetings: ${path} lists show content and nothing of the meeting`, { status: r.status, leaks: leaks(r) });
+  }
+  const filters = [`/recordings?session_id=${String(m.session)}`, `/clips?recording_id=${String(m.rec)}`, `/posts?clip_id=${String(m.clip)}`];
+  for (const path of filters) {
+    const r = await call(key, 'GET', path);
+    check(r.status === 200 && ids(r).length === 0 && leaks(r).length === 0, `meetings: filtering ${path.split('?')[0]} by the meeting finds nothing`, r.body);
+  }
+  const byId = [`/sessions/${String(m.session)}`, `/recordings/${String(m.rec)}`, `/recordings/${String(m.rec)}/files`, `/recordings/${String(m.rec)}/transcript`, `/clips/${String(m.clip)}`, `/posts/${String(m.post)}`, `/posts/${String(m.oldPost)}`];
+  for (const path of byId) {
+    const r = await call(key, 'GET', path);
+    check(r.status === 404 && r.body.error?.code === 'not_found' && leaks(r).length === 0, `meetings: ${path.replace(/[0-9a-f]{24}/, ':id')} is 404 not_found, like a missing one`, r.body);
+  }
+  const at = new Date(Date.now() + 86_400_000).toISOString();
+  const post = await call(key, 'POST', '/posts', { clip_id: String(m.clip), account_id: ctx.a.acc, when: 'at', scheduled_at: at, fields: { title: 'Leak', description: '', madeForKids: false, privacy: 'private' } }, { 'Idempotency-Key': 'meeting-1' });
+  check(post.status === 404 && post.body.error?.code === 'not_found', 'meetings: a clip from a meeting cannot be posted (404)', post.body);
+  const own = await call(key, 'GET', `/recordings/${String(ctx.a.rec)}/transcript`);
+  const clip = await call(key, 'GET', `/clips/${String(ctx.a.clip)}`);
+  const ownPost = await call(key, 'GET', `/posts/${String(ctx.a.post)}`);
+  check(own.status === 200 && clip.status === 200 && ownPost.status === 200, 'meetings: show transcripts, clips and posts still read by id', [own.status, clip.status, ownPost.status]);
 }
 
 async function auth(ctx: Ctx): Promise<void> {
@@ -375,6 +448,7 @@ async function main(): Promise<void> {
   try {
     const ctx = await fixtures();
     await isolation(ctx);
+    await meetings(ctx);
     await auth(ctx);
     await scopes(ctx);
     await limits(ctx);

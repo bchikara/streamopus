@@ -5,8 +5,8 @@ import { SocialAccount } from '../../models/SocialAccount';
 import { SocialPost } from '../../models/SocialPost';
 import { createPosts, PostError } from '../social/posts';
 import { ApiError } from './errors';
-import { postOut, showsFilter } from './reads';
-import { Project } from '../../models/Project';
+import { contentScope, postOut } from './reads';
+import { clipsWhere } from './noMeetings';
 import type { PostRow } from './views';
 
 /**
@@ -18,7 +18,8 @@ import type { PostRow } from './views';
  * time runPost checks rights and the source again. Only scheduled times
  * ("at" a time or the next free "queue" time): an integration cannot post
  * instantly, so there is always a window to cancel in Library > Posts.
- * Clip and account must both be in the key's workspace.
+ * Clip and account must both be in the key's workspace; a clip cut from a
+ * team meeting is not found (meetings are not part of the public API).
  */
 
 type Id = mongoose.Types.ObjectId;
@@ -44,9 +45,8 @@ function readBody(b: CreatePostInput): { clipId: string; accountId: string; when
 
 export async function createPostFromClip(ctx: { wsId: Id; makerId: string; keyId: string }, body: CreatePostInput, idemKey: string): Promise<ReturnType<typeof postOut>> {
   const b = readBody(body);
-  const clip = await Clip.findById(b.clipId).select('projectId').lean<{ projectId: Id }>();
-  const inWs = clip ? await Project.exists({ $and: [await showsFilter(ctx.wsId), { _id: clip.projectId }] }) : null;
-  if (!clip || !inWs) throw new ApiError(404, 'not_found', 'No clip with that id in this workspace.');
+  const clip = await Clip.exists({ $and: [{ _id: b.clipId }, clipsWhere(await contentScope(ctx.wsId))] });
+  if (!clip) throw new ApiError(404, 'not_found', 'No clip with that id in this workspace.');
   const acc = await SocialAccount.findOne({ _id: b.accountId, workspaceId: ctx.wsId }).select('platform').lean<{ platform: string }>();
   if (!acc) throw new ApiError(404, 'not_found', 'No connected account with that id in this workspace.');
   try {
