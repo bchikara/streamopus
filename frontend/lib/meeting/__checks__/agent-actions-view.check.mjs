@@ -20,12 +20,12 @@ ok('phases', [
 ].join() === 'not-built,not-set-up,connect,connected,reconnect');
 ok('not set up wins over a stored connection (keys removed later)', phaseOf(tool('linear', 'not-set-up', conn())) === 'not-set-up');
 ok('connected line names the account and target', toolLine(tool('linear', 'ready', conn())) === 'Connected as Riya (Acme) · Team: Engineering', toolLine(tool('linear', 'ready', conn())));
-ok('not set up line', toolLine(tool('slack', 'not-set-up')) === 'Slack is not set up on this server yet.');
+ok('not set up line', toolLine(tool('slack', 'not-set-up')) === 'Slack is coming soon to Cue.');
 ok('reconnect line carries the reason', toolLine(tool('slack', 'ready', conn({ status: 'reconnect', lastError: 'Slack no longer takes posts' }))) === 'Slack no longer takes posts');
 
 const menu = taskMenu([tool('linear', 'ready', conn()), tool('jira', 'not-built'), tool('asana', 'not-built'), tool('notion', 'not-built'), tool('slack', 'ready')]);
 ok('export menu: Linear first and reviewable, others not available, Slack not a task tool', menu.map((m) => `${m.name}:${m.act}:${m.note}`).join() === 'Linear:review:Review below,Jira:none:Not available yet,Asana:none:Not available yet,Notion:none:Not available yet', menu);
-ok('export menu: Linear without keys is not set up, never connectable', taskMenu([tool('linear', 'not-set-up')])[0].act === 'none' && taskMenu([tool('linear', 'not-set-up')])[0].note === 'Not set up');
+ok('export menu: Linear without keys is coming soon, never connectable', taskMenu([tool('linear', 'not-set-up')])[0].act === 'none' && taskMenu([tool('linear', 'not-set-up')])[0].note === 'Coming soon');
 ok('export menu: Linear set up but not connected offers Connect', taskMenu([tool('linear', 'ready')])[0].act === 'connect');
 
 const p = (key, kind, state) => ({ key, kind, tool: 'linear', title: key, detail: '', state, editable: true });

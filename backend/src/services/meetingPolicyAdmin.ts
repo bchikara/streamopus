@@ -18,7 +18,7 @@ import { WorkspaceError } from './workspaceMembers';
 
 /**
  * Owners and admins set a workspace's meeting policy; every member reads
- * what is in force (Settings > Meetings). Each change is audited
+ * what is in force (Settings > Meeting rules). Each change is audited
  * (models/MeetingPolicyAudit.ts) and noted in the workspace activity. A
  * shorter retention starts the purge at once; the 6-hourly retention sweep
  * (services/retention.ts) runs it for every workspace that keeps meetings

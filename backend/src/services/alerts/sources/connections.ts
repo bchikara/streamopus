@@ -6,6 +6,7 @@ import { SocialAccount } from '../../../models/SocialAccount';
 import { logger } from '../../../utils/logger';
 import { seal } from '../../../utils/secretBox';
 import { isSetUp, socialConfig } from '../../social/config';
+import { comingSoon } from '../../../utils/comingSoon';
 import { openToken } from '../../social/tokens';
 import { SourceAuthError, type SourceStatus } from './common';
 import { isKofiToken, newHookId } from './kofi';
@@ -15,7 +16,7 @@ import { AlertSourceError, twitchSetUp } from './twitchConnect';
 /**
  * A host's alert sources (Settings > Alert sources): what each platform
  * shows, pasting a token (Streamlabs, StreamElements, Ko-fi), choosing the
- * connected YouTube channel, Twitch through the shared Connected accounts
+ * connected YouTube channel, Twitch through the shared Publishing accounts
  * token (twitchConnect.ts), the on/off switch, disconnecting, and removal
  * with the account (Twitch's token is revoked with the Connected account). Tokens never leave
  * the server; the view says only name, state and, for Ko-fi, the webhook
@@ -102,13 +103,13 @@ export async function saveToken(userId: string, platform: AlertSourcePlatform, t
   );
 }
 
-/** YouTube alerts read the live chat of a YouTube channel this person connected (Connected accounts). */
+/** YouTube alerts read the live chat of a YouTube channel this person connected (Publishing accounts). */
 export async function linkYouTube(userId: string, accountId?: unknown): Promise<string> {
-  if (!platformSetUp('youtube')) throw new AlertSourceError('YouTube is not set up on this server yet.', 503, 'not-set-up');
+  if (!platformSetUp('youtube')) throw new AlertSourceError(comingSoon('YouTube alerts', true), 503, 'not-set-up');
   const filter: Record<string, unknown> = { userId: oid(userId), platform: 'youtube', status: 'connected' };
   if (typeof accountId === 'string' && mongoose.Types.ObjectId.isValid(accountId)) filter._id = oid(accountId);
   const acc = await SocialAccount.findOne(filter).sort({ connectedAt: 1 }).lean<{ _id: Id; name: string; externalId: string }>();
-  if (!acc) throw new AlertSourceError('Connect your YouTube channel first in Settings > Connected accounts.', 409, 'youtube-not-connected');
+  if (!acc) throw new AlertSourceError('Connect your YouTube channel first in Settings > Publishing accounts.', 409, 'youtube-not-connected');
   await AlertSourceConnection.findOneAndUpdate(
     { userId: oid(userId), platform: 'youtube' },
     { $set: { name: acc.name, externalId: acc.externalId, socialAccountId: acc._id, status: 'connected', enabled: true, connectedAt: new Date() }, $unset: { lastError: 1 } },
@@ -123,9 +124,9 @@ export async function setEnabled(userId: string, platform: AlertSourcePlatform, 
 }
 
 /**
- * The row goes. Twitch's token is the shared Connected accounts one (going
+ * The row goes. Twitch's token is the shared Publishing accounts one (going
  * live may use it too), so it is not revoked here: disconnecting the Twitch
- * account in Settings > Connected accounts revokes it (and removes this row).
+ * account in Settings > Publishing accounts revokes it (and removes this row).
  */
 async function removeRow(row: IAlertSourceConnection): Promise<void> {
   await AlertSourceConnection.deleteOne({ _id: row._id });

@@ -1,0 +1,106 @@
+/**
+ * Settings' sections, their groups, the old section names that still work,
+ * and the search over them (components/tape/settings/SettingsPage.tsx).
+ * Pure: lib/settings/__checks__/sections.check.mjs pins it.
+ *
+ * Groups (owner, 2026-12-01), after Linear's grouped settings (Account /
+ * Workspace / Integrations headings over one left list) and Slack's admin
+ * (who you are, the workspace, connected apps, this device): a creator finds
+ * a setting by what it is about, not by scanning a flat list of names. Get
+ * paid (selling tickets on the creator's own Stripe) sits in Workspace next to
+ * Plan & billing: one is money out, the other money in. Developer (API keys
+ * and webhooks for the public API) is its own group, last, as in Linear and
+ * Stripe, where builder settings sit apart from everyday ones.
+ *
+ * Section ids are in links (?s=...) from emails, help guides and OAuth
+ * returns; renamed ids keep working through ALIASES.
+ */
+
+export type SectionId =
+  | 'account' | 'security' | 'making' | 'notifications' | 'team' | 'activity' | 'plan' | 'payouts'
+  | 'publishing' | 'live' | 'alerts' | 'meeting-tools'
+  | 'meeting-rules'
+  | 'audio' | 'video' | 'shortcuts' | 'accessibility'
+  | 'privacy' | 'ai'
+  | 'developer';
+
+export interface SectionDef {
+  id: SectionId;
+  label: string;
+  intro: string;
+  /** Names of the rows inside, for the search box (what a person would type). */
+  rows: readonly string[];
+}
+
+export interface GroupDef { id: string; label: string; sections: readonly SectionDef[] }
+
+export const GROUPS: readonly GroupDef[] = [
+  { id: 'workspace', label: 'Workspace', sections: [
+    { id: 'account', label: 'Account', intro: 'Who you are in Cue.', rows: ['Name', 'Photo', 'Email and password', 'Sign-in methods'] },
+    { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.', rows: ['Password', 'Sign out', 'Sign out on every device'] },
+    { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.', rows: ['What are you making?', 'Solo or with guests?'] },
+    { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.', rows: ['Also email me when', 'Email'] },
+    { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.', rows: ['Invite people', 'Team rules', 'People outside this workspace'] },
+    { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.', rows: ['Recent activity'] },
+    { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.', rows: ['Plans', 'Billing', 'Billing period', 'AI hours', 'Storage', 'Streaming'] },
+    { id: 'payouts', label: 'Get paid', intro: 'Sell webinar tickets and replays. Money goes straight to your own Stripe account.', rows: ['Selling tickets', 'Stripe account', 'Payouts, refunds and disputes'] },
+  ] },
+  { id: 'connections', label: 'Connections', sections: [
+    { id: 'publishing', label: 'Publishing accounts', intro: 'The platforms this workspace publishes to and answers comments from.', rows: ['YouTube', 'TikTok', 'Instagram', 'Facebook', 'LinkedIn', 'X', 'Answer comments', 'Disconnect'] },
+    { id: 'live', label: 'Live sources', intro: 'Channels you go live on by signing in, without pasting a stream key. A YouTube channel here is the same one as in Publishing accounts.', rows: ['Twitch', 'YouTube live', 'Allow live streaming'] },
+    { id: 'alerts', label: 'Alert sources', intro: 'Where your on-stream alerts come from: Twitch, YouTube, Streamlabs, StreamElements and Ko-fi.', rows: ['Twitch alerts', 'YouTube Super Chats', 'Streamlabs', 'StreamElements', 'Ko-fi'] },
+    { id: 'meeting-tools', label: 'Meeting tools', intro: 'Where the meeting agent creates issues and posts recaps for you, after you approve.', rows: ['Linear', 'Slack', 'Where follow-up work goes'] },
+  ] },
+  { id: 'meetings', label: 'Meetings', sections: [
+    { id: 'meeting-rules', label: 'Meeting rules', intro: 'What is transcribed, what AI may do, and how long meetings are kept in this workspace.', rows: ['Who is transcribed', 'What AI may do', 'Meeting assistant', 'Meeting memory', 'Keep meetings', 'Sharing and keeping', 'Share by link', 'Changes to these rules'] },
+  ] },
+  { id: 'device', label: 'This device', sections: [
+    { id: 'audio', label: 'Audio', intro: 'Your microphone and speaker on this computer.', rows: ['Microphone', 'Speaker', 'Microphone level', 'Noise suppression', 'Echo cancellation', 'Automatic volume', 'Sound profile', 'Studio sound'] },
+    { id: 'video', label: 'Video', intro: 'Your camera on this computer.', rows: ['Camera', 'Camera quality', 'Frame rate', 'Mirror my video', 'Background & effects'] },
+    { id: 'shortcuts', label: 'Keyboard shortcuts', intro: 'Every key Cue understands.', rows: ['Home', 'Studio', 'Scene editor', 'Teleprompter'] },
+    { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.', rows: ['Reduce motion'] },
+  ] },
+  { id: 'privacy-ai', label: 'Privacy & AI', sections: [
+    { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete.', rows: ['Share product usage', 'Download my data', 'Your terms for guests', 'Delete account'] },
+    { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you.', rows: ['Transcription', 'Translation', 'AI voices', 'Audio enhance', 'AI writing'] },
+  ] },
+  { id: 'developer', label: 'Developer', sections: [
+    { id: 'developer', label: 'Developer', intro: 'API keys and webhooks, to connect this workspace to your own tools.', rows: ['API keys', 'Webhooks', 'Webhook endpoints', 'Delivery log'] },
+  ] },
+];
+
+export const SECTIONS: readonly SectionDef[] = GROUPS.flatMap((g) => g.sections);
+
+/** Old section ids (links in emails, help guides, OAuth returns) and where they are now. */
+export const ALIASES: Readonly<Record<string, SectionId>> = { connected: 'publishing', tools: 'meeting-tools', meetings: 'meeting-rules' };
+
+/** The section a ?s= value names (old or new), with the OAuth return's platform: a Twitch connect lands on Live sources. */
+export function sectionOf(raw: string | null | undefined, platform?: string | null): SectionDef {
+  const s = (raw ?? '').trim().toLowerCase();
+  const id: string = s === 'connected' && platform === 'twitch' ? 'live' : ALIASES[s] ?? s;
+  return SECTIONS.find((x) => x.id === id) ?? SECTIONS[0];
+}
+
+export const groupOf = (id: SectionId): GroupDef => GROUPS.find((g) => g.sections.some((s) => s.id === id)) ?? GROUPS[0];
+
+export interface SearchHit { section: SectionDef; row?: string }
+
+/** Sections whose name or intro match, then rows whose name matches (each once), for the settings search box. */
+export function searchSettings(query: string): SearchHit[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  const hits: SearchHit[] = [];
+  for (const section of SECTIONS) if (has(`${section.label} ${groupOf(section.id).label}`)) hits.push({ section });
+  for (const section of SECTIONS) {
+    if (hits.some((h) => h.section.id === section.id)) continue;
+    const row = section.rows.find((r) => has(r));
+    if (row) hits.push({ section, row });
+    else if (has(section.intro)) hits.push({ section });
+  }
+  return hits;
+}
+
+/** ⌘K entries: one per section, under "Settings". */
+export const settingsCommands = (): Array<{ id: string; label: string; href: string; keywords: string }> =>
+  SECTIONS.map((s) => ({ id: `settings-${s.id}`, label: `Settings: ${s.label}`, href: `/dashboard/settings?s=${s.id}`, keywords: `settings ${groupOf(s.id).label} ${s.rows.join(' ')}`.toLowerCase() }));

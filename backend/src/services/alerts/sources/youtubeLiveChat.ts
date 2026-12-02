@@ -6,7 +6,7 @@ import { num, rec, str, type SourceStatus, type Timers } from './common';
  * YouTube alerts (Super Chats, Super Stickers, new members, member
  * milestones, gifted memberships) from the live chat of the host's own
  * active broadcast, read through their connected YouTube channel
- * (Settings > Connected accounts; youtube.readonly is enough). The chat is
+ * (Settings > Publishing accounts; youtube.readonly is enough). The chat is
  * not read here: this source subscribes to the shared reader
  * (services/youtubeChat), which reads each broadcast's chat once for the
  * alerts and the combined stream chat together, on the alerts' own pace and
@@ -59,9 +59,9 @@ export function mapYouTubeChat(item: unknown): RawAlert | null {
   }
 }
 
-const authNote = 'YouTube no longer lets Cue read your live chat. Reconnect your channel in Settings > Connected accounts.';
+const authNote = 'YouTube no longer lets Cue read your live chat. Reconnect your channel in Settings > Publishing accounts.';
 const quotaNote = 'Paused to save YouTube quota. Alerts start again after midnight Pacific time.';
-const noChannel = 'Your YouTube channel is not connected. Connect it in Settings > Connected accounts.';
+const noChannel = 'Your YouTube channel is not connected. Connect it in Settings > Publishing accounts.';
 
 /** Chat items newer than `since` that are alerts. */
 export function alertsOf(items: unknown[], since: number): RawAlert[] {

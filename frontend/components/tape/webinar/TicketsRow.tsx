@@ -5,6 +5,7 @@ import { useApiData } from '@/lib/net/useApiData';
 import { INPUT, SEGMENT, SEGMENTED } from '../ui';
 import type { RefundPolicy, TicketSettings } from './api';
 import { loadPayouts, money, type PayoutStatus } from './ticketApi';
+import { comingSoonLine } from '@/lib/availability';
 
 /**
  * Free or paid, on the registration settings (Luma's ticket editor, Crowdcast's
@@ -35,7 +36,7 @@ export function ticketsPatchOf(d: TicketsDraft): { tickets: Record<string, unkno
 }
 
 function NeedsPayouts({ p }: { p: PayoutStatus }) {
-  const line = !p.setUp ? 'Selling tickets is not set up on this server yet.'
+  const line = !p.setUp ? comingSoonLine('Selling tickets')
     : !p.connected ? 'Connect Stripe first, so ticket money goes straight to you.'
       : 'Finish your Stripe setup to start selling. You can set the price now.';
   return (

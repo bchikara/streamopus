@@ -63,4 +63,4 @@ export interface ToolProfile {
   meta?: ConnMeta;
 }
 
-export const RECONNECT_MESSAGE = 'Cue no longer has access. Reconnect it in Settings > Connected tools.';
+export const RECONNECT_MESSAGE = 'Cue no longer has access. Reconnect it in Settings > Meeting tools.';

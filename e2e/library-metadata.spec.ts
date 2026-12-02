@@ -49,7 +49,7 @@ test('titles & description: calm unavailable state without an AI key', async ({ 
     await page.getByRole('tab', { name: 'Transcript' }).click();
     const card = page.getByRole('region', { name: 'Titles and description' });
     await expect(card).toBeVisible();
-    await expect(card.getByTestId('metadata-unavailable')).toHaveText(/AI writing is not set up on this server/);
+    await expect(card.getByTestId('metadata-unavailable')).toHaveText(/AI writing is coming soon to Cue/);
     await expect(card.getByRole('button', { name: /Write titles/ })).toHaveCount(0);
     await expect(card.getByRole('alert')).toHaveCount(0);
     // The transcript beside it is untouched.

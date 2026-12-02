@@ -33,7 +33,7 @@ export function SessionResults({ takeId }: { takeId: string }) {
   return (
     <div className="max-w-[860px] space-y-6" data-testid="session-results">
       <p className="font-tape-display text-[22px] font-medium">{sentence}</p>
-      {!r.posts.length && <p className="text-[15px] text-[#4A4E55]">Publish an export or a clip from Moments; its views appear here and in <Link href="/dashboard/library?tab=results" className={`underline ${FOCUS}`}>Library &gt; Results</Link>.</p>}
+      {!r.posts.length && <p className="text-[15px] text-[#4A4E55]">Publish an export or a clip from Moments; its views appear here and in <Link href="/dashboard/publish?tab=results" className={`underline ${FOCUS}`}>Publish &gt; Results</Link>.</p>}
       {r.byPlatform.map((b) => (
         <section key={b.platform} aria-label={`${NAME[b.platform]} totals`} className="rounded-[20px] bg-[#F6F7F8] p-4">
           <h3 className="flex items-center gap-2 font-semibold"><PlatformMark platform={b.platform} size={26} />{NAME[b.platform]} · {b.posts} post{b.posts === 1 ? '' : 's'}, lifetime</h3>

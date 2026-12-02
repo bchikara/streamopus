@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { PLATFORM_NAME as ACCOUNT_NAME, startConnect, twitchCategories, type Account, type Platforms, type TwitchCategory } from '@/lib/social/socialApi';
 import type { DestinationDraft, SignInPlatform } from './api';
+import { comingSoonLine } from '@/lib/availability';
 
 /**
  * How a YouTube or Twitch destination connects: by signing in, or with a
@@ -96,12 +97,12 @@ export function SignedInFields({ d, platform, pub, onChange }: { d: DestinationD
   const name = ACCOUNT_NAME[platform];
   const saved = d.accountId ? d.savedAccount : undefined;
   if (!status?.setUp) {
-    // Live wording (status.message is about publishing); the saved channel stays visible.
+    // Live wording, coming soon to Cue (never server wording); the saved channel stays visible.
     return (
       <div className="space-y-1">
         {saved !== undefined && <p className="text-[14px] text-black">{saved ? `Saved channel: ${saved.name}` : 'The saved channel was disconnected.'}</p>}
         <p className="text-[14px] text-[#4A4E55]">
-          {status?.liveMessage || `Going live on ${name} by signing in is not set up on this server yet. A stream key still works.`}{' '}
+          {comingSoonLine(`Going live on ${name} by signing in`, 'A stream key works now.')}{' '}
           <button type="button" onClick={() => onChange({ ...d, mode: 'key' })} className={`font-medium text-black underline ${FOCUS}`}>Use a stream key</button>
         </p>
       </div>

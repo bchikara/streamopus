@@ -104,7 +104,7 @@ An AI-avatar video must say it is AI-made wherever it is published (EU AI Act Ar
   - A TikTok inbox draft gets a note to turn the label on in TikTok.
   - For any other source, nothing changes, unless the person turns the field on themselves.
 - **Every adapter declares it** (`PlatformAdapter.disclosure`: field, the choice it depends on, caption key, docs link). The type makes it required, and `ai-disclosure.check.ts` fails on an adapter that does not declare it. Each upload sends its field (`youtubeUpload.insertBody`, `tiktokApi.initUpload`, `metaPublish.igCreateContainer` and `fbReel`, `xApi.createTweet`).
-- **Stored on the post** as `SocialPost.aiDisclosure` (`how`: field, caption or in-app; `field`; `required`). It is returned by the posts API and shown as a chip in Library > Posts ("AI label", "AI label in words", "Label in TikTok").
+- **Stored on the post** as `SocialPost.aiDisclosure` (`how`: field, caption or in-app; `field`; `required`). It is returned by the posts API and shown as a chip in Publish > Posts ("AI label", "AI label in words", "Label in TikTok").
 - **Safety net:** a post of an AI-made video with no label (made before this existed) is refused at send time. Saving it again adds the label.
 - **UI** (`frontend/components/tape/publish/AiLabelRow.tsx`, rules in `lib/social/aiLabel.ts`). It follows YouTube Studio's "Altered content / AI use" question and TikTok's "AI-generated content" switch: the label is an ordinary field in each platform's section. For an avatar video it is on and locked, with one line saying why. Other videos get an optional switch. The composer preview shows an "AI-generated" chip, and the Library chip "AI-generated (avatar)" is kept.
 

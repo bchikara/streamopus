@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
@@ -16,6 +15,8 @@ import { PostRow } from './PostRow';
 import { startDraft, toWhen, WhenPicker, type WhenDraft } from './WhenPicker';
 import { AiLabelRow } from './AiLabelRow';
 import { aiHow } from '@/lib/social/aiLabel';
+import { ConnectPrompt } from '../states/Availability';
+import { comingSoonLine } from '@/lib/availability';
 
 /**
  * Publish an export or clip: Buffer's and Later's composer (pick accounts at
@@ -26,7 +27,7 @@ import { aiHow } from '@/lib/social/aiLabel';
  * LxFields.tsx), and Descript's
  * publish panel after sending: the dialog turns into the live status of each
  * post (uploading, processing, published with a link, or the reason it
- * failed), which also stays in Library > Posts. Nothing is sent until
+ * failed), which also stays in Publish > Posts. Nothing is sent until
  * Publish is pressed; pressing it twice never posts twice (request key).
  * Platforms this server cannot post to yet are named, not offered.
  */
@@ -105,7 +106,7 @@ function Sent({ sourceId }: { sourceId: string }) {
   const { posts, reload } = usePosts(sourceId);
   return (
     <div>
-      <p className="text-[15px] text-[#4A4E55]">Cue keeps sending it if you close this. Every post is also in Library &gt; Posts.</p>
+      <p className="text-[15px] text-[#4A4E55]">Cue keeps sending it if you close this. Every post is also in Publish &gt; Posts.</p>
       <ul className="mt-2 divide-y divide-[#E3E5E8]">{(posts ?? []).slice(0, 8).map((p) => <PostRow key={p.id} post={p} compact onChange={() => { void reload(); }} />)}</ul>
     </div>
   );
@@ -215,12 +216,11 @@ function NotReady({ pub }: { pub: BodyProps['pub'] }) {
   if (!anySetUp) {
     return (
       <div data-testid="publish-not-set-up" className="space-y-1 rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">
-        {POSTABLE.map((k) => <p key={k}>{p?.[k].message || `Publishing to ${PLATFORM_NAME[k]} is not set up on this server yet.`}</p>)}
-        <p className="text-[#4A4E55]">You can still download the file and post it yourself.</p>
+        <p>{comingSoonLine('Publishing', 'You can still download the file and post it yourself.')}</p>
       </div>
     );
   }
-  return <p className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]">Connect a YouTube channel, TikTok, Instagram, Facebook Page, LinkedIn or X account first in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>.</p>;
+  return <div className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]"><ConnectPrompt message="Connect an account on one of your platforms first." label="Connect an account" href="/dashboard/settings?s=publishing" /></div>;
 }
 
 function ComposerBody(b: BodyProps) {

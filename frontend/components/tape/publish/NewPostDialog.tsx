@@ -9,7 +9,7 @@ import { RowsSkeleton } from '../states/Skeleton';
 import { PublishComposer } from './PublishComposer';
 
 /**
- * "New post" from Library > Posts (Buffer's and Later's "Create post" from
+ * "New post" from Publish > Posts (Buffer's and Later's "Create post" from
  * the planner): pick one of the workspace's finished exports or clips, then
  * the same composer as Publish on the export itself. Nothing unfinished is
  * listed.

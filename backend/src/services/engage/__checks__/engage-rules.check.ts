@@ -222,6 +222,10 @@ async function metaChecks(): Promise<void> {
     const withMeta = platformStatuses({ ...cfg, instagram: meta, facebook: meta });
     assert.deepEqual(withMeta.filter((p) => p.available).map((p) => p.platform), ['youtube', 'instagram', 'facebook']);
     assert.ok(withMeta.filter((p) => !p.available).every((p) => ['tiktok', 'linkedin', 'x'].includes(p.platform)));
+    // Built but off here reads as coming soon (never server wording); the platform's own refusal is 'not-available'.
+    assert.deepEqual(st.map((p) => p.state), ['ready', 'not-set-up', 'not-set-up', 'not-available', 'not-available', 'not-available']);
+    assert.equal(st.find((p) => p.platform === 'instagram')?.message, 'Instagram comments are coming soon to Cue.');
+    assert.ok(st.every((p) => !/server/.test(p.message)));
   });
   await check("Meta comments need the 'engage' purpose; publishing alone does not grant them", () => {
     assert.equal(grants('instagram', scopesFor('instagram', ['publish']), 'engage'), false);

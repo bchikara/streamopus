@@ -7,7 +7,7 @@ import { changeLine, retentionLabel, retentionShortens, RETENTION_CHOICES, type 
 import { Group, Row, Switch } from './parts';
 
 /**
- * The controls of Settings > Meetings (MeetingPolicySection.tsx). Patterns:
+ * The controls of Settings > Meeting rules (MeetingPolicySection.tsx). Patterns:
  * - Zoom's admin settings: a member sees each rule with a lock and who set
  *   it, never a control that silently does nothing.
  * - Slack's message retention: shortening asks first and says exactly what

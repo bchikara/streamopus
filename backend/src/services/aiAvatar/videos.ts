@@ -6,6 +6,7 @@ import { VOICE_OPTIONS } from '../aiVoiceService';
 import { canInProject } from '../workspaceAccess';
 import { avatarProviderOrNull, NOT_SET_UP, stockAvatars, type Outcome } from './avatars';
 import { meterOf, releaseMinutes, reserveMinutes, settleVideo } from './usage';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * "Make a video from text with your avatar": the request, the plan gate and
@@ -62,7 +63,7 @@ async function pickAvatar(userId: string, kind: 'own' | 'stock', id: string): Pr
 function voiceProblem(source: 'provider' | 'cue', id: string, ownVoices: boolean): Outcome<null> | null {
   if (source === 'provider') return ownVoices && id === 'avatar' ? null : { ok: false, status: 400, message: 'Pick a voice.' };
   if (!VOICE_OPTIONS.some((v) => v.id === id)) return { ok: false, status: 400, message: 'Pick a voice.' };
-  if (!configured('tts')) return { ok: false, status: 503, code: 'ai-unavailable', message: 'AI voices are not set up on this server yet. Use the avatar\'s own voice.' };
+  if (!configured('tts')) return { ok: false, status: 503, code: 'ai-unavailable', message: `${comingSoon('AI voices', true)} Use the avatar's own voice.` };
   return null;
 }
 

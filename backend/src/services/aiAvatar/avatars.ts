@@ -9,6 +9,7 @@ import { planFor } from '../usage';
 import { aiRegistry } from '../aiProviders';
 import type { AvatarJobState, AvatarProvider, StockAvatar } from '../aiProviders/types';
 import { getPresignedDownloadUrl } from '../r2Service';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * A person's own avatar: made only from a clip of the account owner, after
@@ -24,7 +25,7 @@ export type Outcome<T> = { ok: true; value: T } | { ok: false; status: number; c
 
 /** The provider, or null when avatars are off on this server. */
 export const avatarProviderOrNull = (): AvatarProvider | null => aiRegistry().avatar;
-export const NOT_SET_UP = 'AI avatars are not set up on this server yet.';
+export const NOT_SET_UP = comingSoon('AI avatars', true);
 const notSetUp = <T>(): Outcome<T> => ({ ok: false, status: 503, code: 'ai-unavailable', message: NOT_SET_UP });
 
 export interface AvatarView {

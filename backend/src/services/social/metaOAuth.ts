@@ -66,7 +66,7 @@ export function metaAuthUrl(platform: MetaPlatform, x: { creds: PlatformCreds; r
 
 function tokenFailure(error: unknown): SocialError {
   if (error instanceof SocialError && (error.kind === 'auth' || error.reason.startsWith('100') || error.reason.startsWith('190'))) {
-    return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.', error.status, error.reason);
+    return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.', error.status, error.reason);
   }
   return error instanceof SocialError ? error : new SocialError('transient', 'Meta did not answer. Cue will try again.');
 }
@@ -152,7 +152,7 @@ export async function refreshMeta(http: Http, creds: PlatformCreds, userToken: s
   } catch (error) {
     throw tokenFailure(error);
   }
-  if (!pageToken) throw new SocialError('reconnect', 'Cue no longer has access to this Page. Reconnect it in Settings > Connected accounts.');
+  if (!pageToken) throw new SocialError('reconnect', 'Cue no longer has access to this Page. Reconnect it in Settings > Publishing accounts.');
   return { accessToken: pageToken, refreshToken: user.token, expiresAt: new Date(now + PAGE_TOKEN_TTL_MS), scopes: [] };
 }
 

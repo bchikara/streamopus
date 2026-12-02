@@ -1,8 +1,12 @@
+import { comingSoonLine } from '@/lib/availability';
+
 /**
- * The one calm line for a service this server has no key for yet (AI writing,
- * AI voices, translation, email): "{what} is not set up on this server yet."
- * plus what Cue does instead. Grey, never red: nothing is broken, the owner
- * adds the key later (docs/UX_IMPROVEMENT_BACKLOG.md U5).
+ * The one calm line for a service this Cue deployment has not turned on yet
+ * (AI writing, AI voices, translation, email): "{what} is coming soon to
+ * Cue." plus what Cue does instead. Grey, never red: nothing is broken, and
+ * nothing for the creator to do (lib/availability.ts 'soon'; the missing
+ * key is operator detail for the start-up log and docs, not this line;
+ * docs/UX_IMPROVEMENT_BACKLOG.md U5).
  */
 
 export interface NotSetUpProps {
@@ -19,7 +23,7 @@ export interface NotSetUpProps {
 }
 
 export function notSetUpLine(what: string, fallback?: string, plural = false): string {
-  return `${what} ${plural ? 'are' : 'is'} not set up on this server yet.${fallback ? ` ${fallback}` : ''}`;
+  return comingSoonLine(what, fallback, plural);
 }
 
 export function NotSetUp({ what, plural, fallback, testId, inline, className = 'text-[13px] text-[#4A4E55]' }: NotSetUpProps) {

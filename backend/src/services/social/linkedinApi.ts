@@ -38,7 +38,7 @@ export function linkedinFailure(status: number, body: unknown, now = Date.now())
   if (status === 401) return new SocialError('auth', 'LinkedIn asked Cue to sign in again.', status, asString(b.code));
   if (status === 429) return Object.assign(new SocialError('quota', "LinkedIn's daily limit for Cue is used up. Cue will try again after midnight UTC.", status, 'throttled'), { retryAt: nextUtcMidnight(now) });
   if (status >= 500 || status === 0) return new SocialError('transient', 'LinkedIn did not answer. Cue will try again.', status);
-  if (status === 403) return new SocialError('reconnect', 'Cue is missing permission to post for this account. Reconnect it in Settings > Connected accounts.', status, asString(b.code));
+  if (status === 403) return new SocialError('reconnect', 'Cue is missing permission to post for this account. Reconnect it in Settings > Publishing accounts.', status, asString(b.code));
   if (/duplicate/i.test(said)) return new SocialError('fatal', 'LinkedIn says this is the same as a recent post. Change the text and try again.', status, 'duplicate');
   return new SocialError('fatal', said ? `LinkedIn refused: ${said}` : 'LinkedIn refused the post.', status, asString(b.code));
 }

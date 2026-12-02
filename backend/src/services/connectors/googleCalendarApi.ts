@@ -110,6 +110,6 @@ export async function insertEvent(http: Http, token: string, x: EventInput): Pro
   const errs = asRecord(r.body.error).errors;
   const reason = asString(asRecord(Array.isArray(errs) ? errs[0] : undefined).reason);
   if (r.status === 403 && /rateLimit|quotaExceeded/i.test(reason)) throw new ConnectorError('transient', 'Google Calendar is busy. Try again in a moment.', 403);
-  if (r.status === 403) throw new ConnectorError('reconnect', 'Google Calendar did not allow Cue to add the event. Reconnect it in Settings > Connected tools.', 403);
+  if (r.status === 403) throw new ConnectorError('reconnect', 'Google Calendar did not allow Cue to add the event. Reconnect it in Settings > Meeting tools.', 403);
   throw refused('Google Calendar', r.status, asString(asRecord(r.body.error).message));
 }

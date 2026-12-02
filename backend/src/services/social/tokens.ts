@@ -41,7 +41,7 @@ export interface TokenHolder extends SealedTokens {
 function refreshed(acc: TokenHolder, deps: TokenDeps, refresh: string, now: number): Promise<TokenSet> {
   const creds = deps.cfg[acc.platform];
   if (isMetaPlatform(acc.platform)) {
-    if (!acc.metaPageId) throw new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.');
+    if (!acc.metaPageId) throw new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.');
     return refreshMeta(deps.http, creds, refresh, acc.metaPageId, now).then((t) => ({ ...t, scopes: acc.scopes }));
   }
   // A refresh that names no scopes keeps the ones the account had.
@@ -64,7 +64,7 @@ export async function accessToken(acc: TokenHolder, deps: TokenDeps, force = fal
   if (!force && !needsRefresh(acc.expiresAt, now)) return openToken(acc.accessSealed);
   if (!acc.refreshSealed) {
     if (!force && acc.expiresAt.getTime() > now) return openToken(acc.accessSealed);
-    const msg = 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.';
+    const msg = 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.';
     await deps.lost(msg);
     throw new SocialError('reconnect', msg);
   }

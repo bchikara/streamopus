@@ -10,7 +10,7 @@ import { policyFor, toolAllowed } from '../meetingPolicy';
 
 /**
  * Autopilot (the AI-worker rule: manual by default, autopilot when the person
- * turns it on per tool in Settings > Connected tools). When a meeting the
+ * turns it on per tool in Settings > Meeting tools). When a meeting the
  * person hosted ends, the proposals for each tool on autopilot run as if
  * approved, marked "Done by autopilot" on the meeting page and in the log.
  * A task tool on autopilot (Linear, Jira, Asana) makes issues only for the

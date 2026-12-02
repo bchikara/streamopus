@@ -96,7 +96,7 @@ export function AudiencePanel({ isOpen, onClose, socket, sessionId, live }: Prop
         {failed && <p role="status" className="px-1 text-[13px] text-[#4A4E55]">The attendees did not load. <button type="button" onClick={() => void retry()} className="underline">Try again</button></p>}
         {data && !on && (
           <p className="rounded-[12px] bg-white px-3 py-2 text-[13px] text-[#4A4E55]">
-            {!data.webinar ? 'Turn on registration for this session to have attendees on a watch page.' : !data.configured ? 'The watch page feed is not set up on this server yet.' : 'Watching on the event page is off in Registration settings.'}
+            {!data.webinar ? 'Turn on registration for this session to have attendees on a watch page.' : !data.configured ? 'The watch page feed is coming soon to Cue.' : 'Watching on the event page is off in Registration settings.'}
           </p>
         )}
         {on && !live && <WatchPageLive sessionId={sessionId} onNote={setNotice} />}

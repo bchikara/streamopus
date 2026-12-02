@@ -10,7 +10,7 @@ import { Group, Row } from './parts';
 import { AuditList, Choice, OnOff, RetentionRow } from './MeetingPolicyRows';
 
 /**
- * Settings > Meetings: the workspace's meeting rules (tracker
+ * Settings > Meeting rules: the workspace's meeting rules (tracker
  * mtg-admin-privacy; enforced by the backend, utils/meetingPolicy.ts).
  * Patterns: Google Workspace admin's Meet settings (one page of org rules
  * that hosts work within, applied from now on) and Zoom's account settings

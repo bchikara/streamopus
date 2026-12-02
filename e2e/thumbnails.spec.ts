@@ -69,7 +69,7 @@ test('make a thumbnail for a take: frames, title, download, set as cover', async
     expect(await picks.count()).toBeGreaterThan(0);
     expect(await picks.count()).toBeLessThanOrEqual(6);
     await expect(page.getByTestId('thumb-preview')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('thumb-ai-unavailable')).toContainText('not set up');
+    await expect(page.getByTestId('thumb-ai-unavailable')).toContainText('coming soon to Cue');
 
     if ((await picks.count()) > 1) {
       await picks.nth(1).click();

@@ -244,7 +244,7 @@ async function ruleChecks(): Promise<void> {
 
   await check('not set up without META_APP_ID', () => {
     const off = platformStatus(cfg(''), 'instagram');
-    assert.deepEqual([off.setUp, off.message], [false, 'Publishing to Instagram is not set up on this server yet.']);
+    assert.deepEqual([off.setUp, off.message], [false, 'Publishing to Instagram is coming soon to Cue.']);
     const on = platformStatus(cfg(), 'facebook');
     assert.ok(on.setUp && /Meta approves Cue/.test(on.reviewNote));
   });

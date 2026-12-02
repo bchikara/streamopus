@@ -9,6 +9,7 @@ import { LinesSkeleton } from '../states/Skeleton';
 import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT } from '../ui';
 import { Group, Row } from './parts';
 import { loadPayouts, startOnboarding, type PayoutStatus } from '../webinar/ticketApi';
+import { AVAILABILITY_LABEL, comingSoonLine } from '@/lib/availability';
 
 /**
  * Settings > Get paid (Crowdcast and Luma "Connect Stripe", Gumroad payouts):
@@ -69,7 +70,7 @@ export function PayoutsSection() {
   const { data, error, loading, retry } = useApiData<PayoutStatus>(`payouts:${back ? 'fresh' : 'cached'}`, () => loadPayouts(back));
   if (loading) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading your payout account" lines={2} /></div>;
   if (!data) return error ? <LoadFailed error={error} what="your payout account" onRetry={retry} /> : null;
-  if (!data.setUp) return <Group><Row title="Selling tickets" hint="Selling tickets is not set up on this server yet." ><span className={CHIP}>Not set up</span></Row></Group>;
+  if (!data.setUp) return <Group><Row title="Selling tickets" hint={comingSoonLine('Selling tickets')}><span className={CHIP}>{AVAILABILITY_LABEL.soon}</span></Row></Group>;
   const s = statusLine(data);
   return (
     <div className="space-y-6">

@@ -48,7 +48,7 @@ const QUICK = ['Can you hear me?', 'Starting in 1 minute', "You're on next", 'Pl
 /**
  * Backstage (the studio's own chat) and Stream chat (viewers, every destination): the selected one filled black.
  * Named after Restream Studio's "Private chat" / "Chat" split and StreamYard's "Private chat" / "Comments";
- * "Stream chat" rather than "Comments" because Library > Comments is the Engager's inbox, and not "Audience"
+ * "Stream chat" rather than "Comments" because Publish > Comments is the Engager's inbox, and not "Audience"
  * because the webinar's watch-page people are More > Attendees (Zoom Webinars' Attendees tab).
  */
 function ChatTabs({ tab, onTab }: { tab: 'backstage' | 'audience'; onTab: (t: 'backstage' | 'audience') => void }) {

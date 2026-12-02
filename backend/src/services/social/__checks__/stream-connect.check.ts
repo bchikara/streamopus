@@ -61,15 +61,15 @@ async function scopes(): Promise<void> {
     assert.equal(grants('twitch', ['channel:read:stream_key', 'channel:manage:broadcast'], 'publish'), false);
   });
   await check('not set up says the key still works', () => {
-    assert.equal(notSetUpMessage('twitch'), 'Going live on Twitch by signing in is not set up on this server yet. A stream key still works.');
-    assert.equal(notSetUpMessage('youtube'), 'Publishing to YouTube is not set up on this server yet.');
+    assert.equal(notSetUpMessage('twitch'), 'Going live on Twitch by signing in is coming soon to Cue. A stream key works now.');
+    assert.equal(notSetUpMessage('youtube'), 'Publishing to YouTube is coming soon to Cue.');
     assert.match(notSetUpMessage('youtube', 'live'), /^Going live on YouTube by signing in/);
   });
   await check('platform status carries the live wording for the Setups editor', () => {
     const cfg = socialConfig();
     const off = { ...cfg, youtube: { ...cfg.youtube, clientId: '', clientSecret: '' }, twitch: { ...creds } };
-    assert.equal(platformStatus(off, 'youtube').liveMessage, 'Going live on YouTube by signing in is not set up on this server yet. A stream key still works.');
-    assert.equal(platformStatus(off, 'youtube').message, 'Publishing to YouTube is not set up on this server yet.');
+    assert.equal(platformStatus(off, 'youtube').liveMessage, 'Going live on YouTube by signing in is coming soon to Cue. A stream key works now.');
+    assert.equal(platformStatus(off, 'youtube').message, 'Publishing to YouTube is coming soon to Cue.');
     assert.equal(platformStatus(off, 'twitch').liveMessage, '');
   });
 }

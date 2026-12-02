@@ -23,7 +23,7 @@ export function startDraft(mode: WhenDraft['mode'] = 'now', atMs?: number, tz = 
 /** The draft as the API takes it, or why it cannot be. */
 export function toWhen(d: WhenDraft, schedule: Schedule | null, now = Date.now()): { ok: true; when: When } | { ok: false; error: string } {
   if (d.mode === 'now') return { ok: true, when: { mode: 'now' } };
-  if (d.mode === 'queue') return schedule?.next ? { ok: true, when: { mode: 'queue' } } : { ok: false, error: 'There is no free posting time. Set posting times in Library > Posts, or pick a time.' };
+  if (d.mode === 'queue') return schedule?.next ? { ok: true, when: { mode: 'queue' } } : { ok: false, error: 'There is no free posting time. Set posting times in Publish > Posts, or pick a time.' };
   const at = localInputToUtc(d.local, d.tz);
   if (Number.isNaN(at)) return { ok: false, error: 'Pick a date and time.' };
   if (at < now + 60_000) return { ok: false, error: 'Pick a time in the future.' };
@@ -35,7 +35,7 @@ const HINT = 'text-[13px] text-[#6B6F76]';
 function QueueLine({ schedule }: { schedule: Schedule | null }) {
   if (!schedule) return <p className={HINT}>Checking your posting times...</p>;
   if (!schedule.next || !schedule.timeZone) {
-    return <p className="text-[14px] text-[#4A4E55]">{schedule.slots.length ? 'Every posting time in the next few months is taken.' : 'No posting times yet.'} Set them in Library &gt; Posts &gt; Posting times, or pick a time.</p>;
+    return <p className="text-[14px] text-[#4A4E55]">{schedule.slots.length ? 'Every posting time in the next few months is taken.' : 'No posting times yet.'} Set them in Publish &gt; Posts &gt; Posting times, or pick a time.</p>;
   }
   const at = new Date(schedule.next).getTime();
   return (

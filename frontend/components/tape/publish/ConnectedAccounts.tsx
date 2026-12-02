@@ -11,13 +11,18 @@ import { usePublishing } from '@/lib/social/usePublishing';
 import { PlatformMark } from './PlatformMark';
 import { HowToConnect } from '../help/HowToConnect';
 import { socialGuideId } from '@/lib/help/connectGuideTypes';
+import { comingSoonLine, type Availability } from '@/lib/availability';
+import { AvailabilityChip } from '../states/Availability';
 
 /**
- * Settings > Connected accounts. Pattern from Buffer's and Later's channel
+ * Settings > Publishing accounts. Pattern from Buffer's and Later's channel
  * settings and Riverside's destinations: one card per platform, each
  * connected account a row with who connected it and one Disconnect (asked
- * once, inline, Linear-style). A platform the server has no credentials for
- * says so in one calm line instead of a dead button; an account whose access
+ * once, inline, Linear-style). Each card carries one status chip (Ready /
+ * Connect / Coming soon, states/Availability.tsx: Linear integrations, Stripe
+ * account badges). A platform Cue has not turned on yet says "coming soon to
+ * Cue" in one calm line with no button (Buffer's unshipped channels), never
+ * what to set on a server; an account whose access
  * lapsed says "Reconnect" on its own row, never a global banner. Coming back
  * from Google, TikTok, Facebook, LinkedIn, X or Twitch shows one line on how it went. Instagram
  * and Facebook follow Buffer's Meta flow: one Facebook sign-in adds every
@@ -80,7 +85,7 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
           <span className="block text-[14px] text-[#6B6F76]">{a.status === 'reconnect' ? a.lastError || 'Cue lost access. Reconnect it.' : a.mine ? 'Connected by you' : `Connected by ${a.connectedBy}`}</span>
           {noLive && <span className="block text-[14px] text-[#6B6F76]">Uploads only. Going live by signing in needs one more permission.</span>}
           {canComment && a.can && (a.can.engage
-            ? <span className="block text-[14px] text-[#6B6F76]">Comments can be answered in Library &gt; Comments.</span>
+            ? <span className="block text-[14px] text-[#6B6F76]">Comments can be answered in Publish &gt; Comments.</span>
             : <button type="button" onClick={() => { void allowComments(); }} className={`mt-0.5 block text-left text-[14px] font-medium underline ${FOCUS}`}>Answer comments from Cue: allow it</button>)}
           {problem && <span className="block text-[14px] text-[#C42A14]">{problem}</span>}
         </span>
@@ -127,13 +132,16 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
   };
   const setUp = status?.setUp ?? false;
   const reconnect = accounts.some((a) => a.status === 'reconnect');
+  const state: Availability = !setUp ? 'soon' : accounts.some((a) => a.status === 'connected') ? 'ready' : 'connect';
   return (
     <Group title={PLATFORM_NAME[platform]}>
       <div data-testid={`platform-${platform}`} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
         <div className="flex min-w-0 max-w-[480px] items-start gap-3">
           <PlatformMark platform={platform} />
           <div>
-            <p className="text-[14px] leading-snug text-[#4A4E55]">{setUp ? HINT[platform] : status?.message || `Connecting ${PLATFORM_NAME[platform]} is not set up on this server yet.`}</p>
+            <AvailabilityChip state={state} testId={`platform-state-${platform}`} />
+            <p className="mt-1.5 text-[14px] leading-snug text-[#4A4E55]">{HINT[platform]}</p>
+            {!setUp && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{comingSoonLine(platform === 'twitch' ? 'Going live on Twitch by signing in' : `Publishing to ${PLATFORM_NAME[platform]}`, platform === 'twitch' ? 'A stream key works now.' : undefined)}</p>}
             {setUp && NEEDS[platform] && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{NEEDS[platform]}</p>}
             {setUp && status?.reviewNote && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{status.reviewNote}</p>}
             {problem && <p role="alert" className="mt-1 text-[14px] text-[#C42A14]">{problem}</p>}
@@ -149,17 +157,24 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
   );
 }
 
-export function ConnectedAccounts() {
+/**
+ * Settings > Publishing accounts (the six publish platforms) and Settings >
+ * Live sources (Twitch, and YouTube's live permission on the same channel):
+ * one component, the platforms passed in (lib/settings/sections.ts).
+ */
+export function ConnectedAccounts({ platforms: shown = SOCIAL_PLATFORMS, purpose = 'publish' }: { platforms?: readonly SocialPlatform[]; purpose?: 'publish' | 'live' }) {
   const { platforms, accounts, error, loaded, reload } = usePublishing();
   if (!loaded) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading connected accounts" lines={4} /></div>;
   return (
     <div className="space-y-8">
       <ReturnNote />
       {error && <p role="alert" className="text-[15px] text-[#C42A14]">{error}</p>}
-      {SOCIAL_PLATFORMS.map((p) => (
+      {shown.map((p) => (
         <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} onChange={() => { void reload(); }} />
       ))}
-      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them and go live on them. Disconnecting tells the platform to forget Cue&apos;s access and deletes the comments Cue pulled from it.</p>
+      <p className="text-[14px] text-[#4A4E55]">{purpose === 'live'
+        ? 'These accounts belong to this workspace: its editors can go live on them from a setup. Disconnecting tells the platform to forget Cue\u2019s access.'
+        : 'These accounts belong to this workspace: its editors can publish to them. Disconnecting tells the platform to forget Cue\u2019s access and deletes the comments Cue pulled from it.'}</p>
     </div>
   );
 }

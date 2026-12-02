@@ -4,7 +4,7 @@ import { Clip } from '../../models/Clip';
 import { workspaceScope } from '../workspaceAccess';
 
 /**
- * What "New post" in Library > Posts can start from: the workspace's
+ * What "New post" in Publish > Posts can start from: the workspace's
  * finished video exports and rendered clips, newest first. Opening one goes
  * through GET /api/social/compose, which checks access and approval again.
  */

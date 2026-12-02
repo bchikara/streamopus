@@ -1,11 +1,14 @@
 import { env } from '../../config/env';
-import { PLATFORM_NAME, type ConnectPurpose, type SocialPlatform } from './types';
+import { logger } from '../../utils/logger';
+import { comingSoon } from '../../utils/comingSoon';
+import { PLATFORM_NAME, SOCIAL_PLATFORMS, type ConnectPurpose, type SocialPlatform } from './types';
 
 /**
  * Whether each platform is set up on this server and how far its review has
  * got. The owner adds the OAuth app credentials later: until then every
- * publishing endpoint answers a calm "not set up" (503, code 'not-set-up')
- * and the app says so instead of failing.
+ * publishing endpoint answers a calm 503, code 'not-set-up', whose message
+ * says "coming soon to Cue" (creators cannot act on server settings); the
+ * missing env vars are logged once at start-up (logSocialSetup).
  */
 
 export interface PlatformCreds { clientId: string; clientSecret: string; audited: boolean }
@@ -52,10 +55,22 @@ export function socialConfig(): SocialConfig {
 export const isSetUp = (cfg: SocialConfig, p: SocialPlatform): boolean => Boolean(cfg[p].clientId && cfg[p].clientSecret);
 
 export const notSetUpMessage = (p: SocialPlatform, purpose: ConnectPurpose = p === 'twitch' ? 'live' : 'publish'): string => (purpose === 'live'
-  ? `Going live on ${PLATFORM_NAME[p]} by signing in is not set up on this server yet. A stream key still works.`
+  ? `${comingSoon(`Going live on ${PLATFORM_NAME[p]} by signing in`)} A stream key works now.`
   : purpose === 'analytics' && p === 'linkedin'
-    ? 'Reading LinkedIn results waits for LinkedIn to approve Cue for post analytics on this server.'
-    : `Publishing to ${PLATFORM_NAME[p]} is not set up on this server yet.`);
+    ? 'LinkedIn results are coming soon: LinkedIn has to approve Cue for post analytics first.'
+    : comingSoon(`Publishing to ${PLATFORM_NAME[p]}`));
+
+/** The env vars each platform's OAuth app needs (operator wording: logs and docs only, never shown to creators). */
+const CRED_VARS: Record<SocialPlatform, string> = {
+  youtube: 'YOUTUBE_CLIENT_ID/SECRET', tiktok: 'TIKTOK_CLIENT_KEY/SECRET', instagram: 'META_APP_ID/SECRET', facebook: 'META_APP_ID/SECRET',
+  linkedin: 'LINKEDIN_CLIENT_ID/SECRET', x: 'X_CLIENT_ID/SECRET', twitch: 'TWITCH_CLIENT_ID/SECRET',
+};
+
+/** Start-up line: the platforms off on this server and what to set (creators see "coming soon to Cue"). No secrets logged. */
+export function logSocialSetup(cfg: SocialConfig = socialConfig()): void {
+  const off = SOCIAL_PLATFORMS.filter((p) => !isSetUp(cfg, p));
+  if (off.length) logger.info(`Social platforms not set up on this server (creators see "coming soon"): ${off.map((p) => `${p} (${CRED_VARS[p]})`).join(', ')}`);
+}
 
 export function redirectUri(cfg: SocialConfig, p: SocialPlatform, requestBase: string): string {
   const base = cfg.publicApiUrl || requestBase.replace(/\/+$/, '');

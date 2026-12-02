@@ -159,7 +159,7 @@ function useAvatarData() {
   return { state, setState, videos, setVideos, error, load };
 }
 
-/** Before the maker shows: loading, could not load (calm, with Try again), or not set up on this server (one grey line). */
+/** Before the maker shows: loading, could not load (calm, with Try again), or coming soon to Cue (one grey line, lib/availability.ts wording). */
 function AvatarGate({ state, error, onRetry }: { state: AvatarsState | null; error: string; onRetry: () => void }) {
   if (error && !state) {
     return (

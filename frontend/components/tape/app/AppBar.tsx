@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Settings, type LucideIcon } from 'lucide-react';
+import { BookOpen, Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, type LucideIcon } from 'lucide-react';
 import { SupportChat, openSupportChat } from '@/components/support';
 import { isSupportStaff } from '@/lib/support/inboxApi';
 import { useAuth } from '@/contexts/auth';
@@ -18,17 +18,21 @@ import { FOCUS, FOCUS_INSET } from '../ui';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 /**
- * The bar above every place outside the studio. Three places, not a menu of
+ * The bar above every place outside the studio. Four places, not a menu of
  * pages (docs/APP_STRUCTURE_RESEARCH.md): Today (start, up next, what needs
- * you), Library (everything you've recorded) and Setups (saved go-live
- * kits). Everything else is reached from the thing it belongs to, or with ⌘K.
+ * you), Library (everything you've recorded), Publish (posts, comments and
+ * results: Buffer's Publish / Engage / Analyze, YouTube Studio's top-level
+ * Content / Comments / Analytics; owner, 2026-12-01) and Setups (saved
+ * go-live kits). Everything else is reached from the thing it belongs to, or
+ * with ⌘K.
  */
 
-export type Place = 'today' | 'library' | 'setups';
+export type Place = 'today' | 'library' | 'publish' | 'setups';
 
 const PLACES: ReadonlyArray<{ place: Place; href: string; label: string; Icon: LucideIcon }> = [
   { place: 'today', href: '/dashboard', label: 'Today', Icon: House },
   { place: 'library', href: '/dashboard/library', label: 'Library', Icon: Library },
+  { place: 'publish', href: '/dashboard/publish', label: 'Publish', Icon: Send },
   { place: 'setups', href: '/dashboard/setups', label: 'Setups', Icon: Clapperboard },
 ];
 
@@ -40,7 +44,7 @@ export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () =
           <div className="flex min-w-0 items-center gap-3 sm:gap-6">
             <Link href="/" aria-label="Cue home" className={`shrink-0 rounded ${FOCUS}`}><Wordmark className="!text-[22px]" /></Link>
             <WorkspaceSwitcher />
-            <nav aria-label="Studio" className="hidden items-center gap-6 whitespace-nowrap text-[15px] text-[#4A4E55] sm:flex">
+            <nav aria-label="Studio" className="hidden items-center gap-4 whitespace-nowrap text-[15px] text-[#4A4E55] sm:flex lg:gap-6">
               {PLACES.map((p) => (
                 <Link key={p.place} href={p.href} aria-current={current === p.place ? 'page' : undefined} className={`rounded ${current === p.place ? 'font-medium text-black' : 'hover:text-black'} ${FOCUS}`}>{p.label}</Link>
               ))}
@@ -60,20 +64,21 @@ export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () =
 }
 
 /**
- * The three places at phone width, as a tab bar along the bottom: YouTube Studio
+ * The four places at phone width, as a tab bar along the bottom: YouTube Studio
  * (2021: Dashboard, Content, Analytics and Comments moved out of the top-left
  * menu into a bottom bar), Linear Mobile (2025 redesign: a bottom toolbar for
  * the main areas) and Notion's phone bar. The places stay one tap away and in
  * thumb reach, each with a label under its icon; the top bar keeps the logo,
  * search, alerts and account. A hamburger menu was rejected: it hides the
  * places a phone user switches between most. Selected is the tape black pill.
- * Each tab is a full third of the bar and 56 px tall (44 px minimum).
+ * Each tab is a quarter of the bar (97 px at 390 px) and 56 px tall (44 px
+ * minimum).
  * `data-app-tabs` lets globals.css keep page ends and bottom notices clear.
  */
 function PhoneTabs({ current }: { current?: Place }) {
   return (
     <nav aria-label="Studio" data-app-tabs className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-black bg-white pb-[env(safe-area-inset-bottom)] sm:hidden">
-      <ul className="grid grid-cols-3">
+      <ul className="grid grid-cols-4">
         {PLACES.map(({ place, href, label, Icon }) => {
           const on = current === place;
           return (
@@ -90,7 +95,7 @@ function PhoneTabs({ current }: { current?: Place }) {
   );
 }
 
-/** The account menu (Linear, Figma): who you are, Settings, help, Sign out; the support inbox for the Cue team. */
+/** The account menu (Linear, Figma): who you are, Settings, Help & guides (the how-to-connect guides), support chat, Sign out; the support inbox for the Cue team. */
 function AccountMenu() {
   const { user } = useUserProfile();
   const [staff, setStaff] = useState(false);
@@ -120,6 +125,7 @@ function AccountMenu() {
           </div>
           <div className="border-t border-[#E3E5E8] pt-1.5">
             <Link role="menuitem" href="/dashboard/settings" onClick={() => setOpen(false)} className={item}><Settings size={15} aria-hidden /> Settings</Link>
+            <Link role="menuitem" href="/help/connect" onClick={() => setOpen(false)} className={item}><BookOpen size={15} aria-hidden /> Help &amp; guides</Link>
             <button role="menuitem" type="button" onClick={() => { setOpen(false); openSupportChat(); }} className={item}><LifeBuoy size={15} aria-hidden /> Chat with support</button>
             {staff && <Link role="menuitem" href="/support/inbox" onClick={() => setOpen(false)} className={item}><Inbox size={15} aria-hidden /> Support inbox</Link>}
             <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} aria-hidden /> Sign out</button>
@@ -133,7 +139,7 @@ function AccountMenu() {
 function SearchButton({ onClick }: { onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} aria-label="Search" className={`flex items-center gap-2 rounded-full border-[1.5px] border-black px-2.5 py-1.5 text-[14px] text-[#4A4E55] hover:bg-[#F6F7F8] sm:px-3 ${FOCUS}`}>
-      <Search size={15} aria-hidden /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium sm:inline">⌘K</kbd>
+      <Search size={15} aria-hidden /> <span className="hidden sm:inline">Search</span> <kbd aria-hidden className="hidden rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium lg:inline">⌘K</kbd>
     </button>
   );
 }

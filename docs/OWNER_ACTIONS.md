@@ -24,7 +24,7 @@ Most reviews ask for a live domain, public privacy and terms pages, and a screen
   - Scopes the code asks for (`backend/src/services/social/oauth.ts PURPOSE_SCOPES`):
     - `youtube.upload`, `youtube.readonly`: publish videos and clips.
     - `youtube.force-ssl`: go live by signing in (creates and ends the broadcast); the Engager's comment inbox and replies; replying in combined stream chat (not built yet, needs this scope).
-    - `yt-analytics.readonly`: watch time and shares in Library > Results. Existing connections must reconnect once it is added.
+    - `yt-analytics.readonly`: watch time and shares in Publish > Results. Existing connections must reconnect once it is added.
   - Submit all four scopes in one verification so users see one consent screen. Verification is about 3-5 business days per LAUNCH_PLAN A3; confirm on Google's side.
   - Unlocks: YouTube publishing, Publisher drafts to YouTube, sign-in go live, YouTube alert source (uses the same connected channel), stream chat from YouTube, Engager, Results. Tracked: A3; STATE 2026-11-30 `stream-oauth-connect`; branch STATE entries.
 
@@ -46,7 +46,7 @@ Most reviews ask for a live domain, public privacy and terms pages, and a screen
     - Publishing, Instagram: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management`
     - Publishing, Facebook: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`
     - Comments (Engager): `instagram_manage_comments`; `pages_read_user_content`, `pages_manage_engagement`
-    - Post results (Library > Results, asked only when someone presses Allow results; `metaOAuth.ts META_ANALYTICS_SCOPES`): `instagram_manage_insights` (Reel views, reach, shares, saves, watch time); `read_insights` (Facebook video/Reel views, reach, watch time, shares). Likes and comments are read with the publishing permissions and show without these.
+    - Post results (Publish > Results, asked only when someone presses Allow results; `metaOAuth.ts META_ANALYTICS_SCOPES`): `instagram_manage_insights` (Reel views, reach, shares, saves, watch time); `read_insights` (Facebook video/Reel views, reach, watch time, shares). Likes and comments are read with the publishing permissions and show without these.
   - Facebook Login for Business: if you create a configuration, put its id in `META_CONFIG_ID`, and the configuration must include every permission above, comments and insights too (it replaces the scope list). Empty = the code sends the scopes itself.
   - Results facts not verified live (OWNER-CONFIRM in `services/social/metrics/instagramMetrics.ts`, `facebookMetrics.ts`): the Instagram `views` metric name on Graph v23 (it replaced `plays`), and the Facebook `video_insights` names for feed videos and Reels. Check them against a real account before launch.
   - Until review passes only people with a role on the app can connect; then set `META_APP_REVIEWED=1`.

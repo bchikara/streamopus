@@ -130,7 +130,7 @@ const SCHEMAS: Json = {
   },
   CreatePost: {
     type: 'object', required: ['clip_id', 'account_id', 'when', 'fields'], properties: {
-      clip_id: { type: 'string' }, account_id: { type: 'string', description: 'A connected account of the key\'s workspace (Settings > Connected accounts)' }, aspect: { type: 'string', example: '9:16' },
+      clip_id: { type: 'string' }, account_id: { type: 'string', description: 'A connected account of the key\'s workspace (Settings > Publishing accounts)' }, aspect: { type: 'string', example: '9:16' },
       when: { enum: ['at', 'queue'], description: 'at: scheduled_at; queue: the workspace\'s next free posting time' }, scheduled_at: { type: 'string', format: 'date-time' },
       fields: { type: 'object', description: 'The platform\'s post fields, as the composer sends them, checked by the platform\'s rules. YouTube: {title, description, tags, privacy, madeForKids}; TikTok: {caption, mode, privacy}; Instagram: {caption, placement}; Facebook: {format, title, description}; LinkedIn: {commentary, title, author}; X: {text}.' },
     },

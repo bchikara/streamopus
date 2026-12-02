@@ -99,9 +99,9 @@ test('without keys, Google Drive and Dropbox say not set up', async ({ page }) =
     const button = sheet.getByTestId(id);
     await expect(button).toHaveAttribute('data-ready', 'false');
     await expect(button).toBeDisabled();
-    await expect(button).toContainText('Not set up');
+    await expect(button).toContainText('Coming soon');
   }
-  await expect(sheet.getByText('Google Drive and Dropbox are not set up on this server yet.', { exact: false })).toBeVisible();
+  await expect(sheet.getByText('Google Drive and Dropbox are coming soon to Cue.', { exact: false })).toBeVisible();
   await expect(sheet.getByRole('alert')).toHaveCount(0);
   // The link field still works beside them.
   await expect(sheet.getByLabel('Link to a video or audio file')).toBeEnabled();
@@ -117,7 +117,7 @@ test('a file chosen in Dropbox is imported with its own row', async ({ page }) =
     await sheet.getByTestId('cloud-dropbox').click();
     if (!ready) {
       // Without the test-only setup the server refuses calmly: not set up, or not a Dropbox link.
-      await expect(sheet.getByRole('alert')).toContainText(/not set up|not a Dropbox file link/);
+      await expect(sheet.getByRole('alert')).toContainText(/coming soon to Cue|not a Dropbox file link/);
       test.info().annotations.push({ type: 'skip-reason', description: 'Backend not started with DROPBOX_APP_KEY and URL_IMPORT_ALLOW_PRIVATE=1: import not run end to end.' });
       return;
     }

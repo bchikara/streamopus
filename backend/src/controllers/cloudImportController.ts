@@ -8,6 +8,7 @@ import { importCapBytes } from '../services/urlImport/runImport';
 import { enqueueUrlImport } from '../queues/urlImportQueue';
 import { seal } from '../utils/secretBox';
 import { logger } from '../utils/logger';
+import { comingSoon } from '../utils/comingSoon';
 import { importView, MAX_OPEN, type ImportLean } from './urlImportController';
 
 /**
@@ -31,8 +32,8 @@ export function cloudImportConfig(_req: Request, res: Response): void {
 const gb = (n: number) => `${(n / 1024 ** 3).toFixed(n >= 1024 ** 3 ? 1 : 2)} GB`;
 
 const NOT_SET_UP: Record<CloudSource, string> = {
-  drive: 'Importing from Google Drive is not set up on this server yet.',
-  dropbox: 'Importing from Dropbox is not set up on this server yet.',
+  drive: comingSoon('Importing from Google Drive'),
+  dropbox: comingSoon('Importing from Dropbox'),
 };
 
 interface StartBody { projectId?: unknown; source?: unknown; files?: unknown; accessToken?: unknown }

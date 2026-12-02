@@ -3,7 +3,7 @@
  * (backend services/connectors/, tracker mtg-agent-actions). Pure, so
  * lib/meeting/__checks__/agent-actions-view.check.mjs runs it with nothing
  * started. A tool is one of: connected, needs reconnecting, ready to connect,
- * not set up on this server (no OAuth app keys), or not available yet (Cue
+ * coming soon (no OAuth app keys on this server; creators read "coming soon to Cue"), or not available yet (Cue
  * cannot act there). It is never shown as connected when it is not.
  */
 
@@ -82,7 +82,8 @@ export function phaseOf(t: Pick<ToolView, 'state' | 'connection'>): ToolPhase {
 export function toolLine(t: ToolView): string {
   const p = phaseOf(t);
   if (p === 'not-built') return 'Not available yet.';
-  if (p === 'not-set-up') return `${t.name} is not set up on this server yet.`;
+  // lib/availability.ts 'soon' wording, inlined: this file runs bare under node's type stripping in its check.
+  if (p === 'not-set-up') return `${t.name} is coming soon to Cue.`;
   if (p === 'connect') return t.does;
   const c = t.connection as ToolConnection;
   if (p === 'reconnect') return c.lastError || `Cue lost access to ${t.name}. Reconnect it.`;
@@ -99,7 +100,7 @@ export function taskMenu(tools: ReadonlyArray<ToolView>): MenuEntry[] {
     if (p === 'connected') return { tool: t.tool, name: t.name, note: 'Review below', act: 'review' };
     if (p === 'reconnect') return { tool: t.tool, name: t.name, note: 'Reconnect', act: 'connect' };
     if (p === 'connect') return { tool: t.tool, name: t.name, note: 'Connect', act: 'connect' };
-    return { tool: t.tool, name: t.name, note: p === 'not-set-up' ? 'Not set up' : 'Not available yet', act: 'none' };
+    return { tool: t.tool, name: t.name, note: p === 'not-set-up' ? 'Coming soon' : 'Not available yet', act: 'none' };
   });
 }
 

@@ -24,7 +24,7 @@ export async function logAgent(x: LogLine): Promise<void> {
 
 export interface LogView { at: string; tool: string; event: AgentLogEvent; detail?: string; meetingId?: string }
 
-/** The person's latest lines, newest first (Settings > Connected tools, "Recent activity"). */
+/** The person's latest lines, newest first (Settings > Meeting tools, "Recent activity"). */
 export async function recentLog(userId: string, limit = 30): Promise<LogView[]> {
   const rows = await AgentActionLog.find({ userId: new mongoose.Types.ObjectId(userId) }).sort({ at: -1 }).limit(limit)
     .lean<Array<{ at: Date; tool: string; event: AgentLogEvent; detail?: string; meetingId?: unknown }>>();

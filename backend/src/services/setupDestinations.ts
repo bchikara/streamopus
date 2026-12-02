@@ -57,8 +57,8 @@ function liveSettings(platform: Platform, raw: DestinationInput['live'], prior?:
 async function signedIn(raw: DestinationInput, platform: Platform, userId: string, home: string | null, prior?: ISetupDestination): Promise<ISetupDestination | string> {
   if (!isLivePlatform(platform)) return `Signing in is not available for ${platform}; paste a stream key.`;
   const acc = await accountForPublish(userId, raw.accountId);
-  if (!acc || acc.platform !== platform) return `Pick a connected ${PLATFORM_NAME[platform]} account, or connect one in Settings > Connected accounts.`;
-  if (!home || String(acc.workspaceId) !== home) return `That ${PLATFORM_NAME[platform]} account is connected to another workspace. Connect it in this workspace's Settings > Connected accounts.`;
+  if (!acc || acc.platform !== platform) return `Pick a connected ${PLATFORM_NAME[platform]} account, or connect one in Settings > Publishing accounts.`;
+  if (!home || String(acc.workspaceId) !== home) return `That ${PLATFORM_NAME[platform]} account is connected to another workspace. Connect it in this workspace's Settings > Publishing accounts.`;
   const sameAccount = prior?.accountId && String(prior.accountId) === String(acc._id);
   return {
     platform, label: raw.label?.trim() || undefined, rtmpUrl: '', keyCipher: '', keyLast4: '', accountId: acc._id as mongoose.Types.ObjectId,

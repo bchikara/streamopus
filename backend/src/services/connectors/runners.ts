@@ -44,12 +44,12 @@ export interface Outcome { url: string; label: string; externalId?: string }
 async function connected(userId: string, tool: ConnectorTool): Promise<SealedConnection> {
   const conn = await connectionWithSecrets(userId, tool);
   const name = TOOLS[tool].name;
-  if (!conn) throw new ConnectorError('reconnect', `${name} is not connected. Connect it in Settings > Connected tools.`);
+  if (!conn) throw new ConnectorError('reconnect', `${name} is not connected. Connect it in Settings > Meeting tools.`);
   if (conn.status === 'reconnect') throw new ConnectorError('reconnect', conn.lastError || RECONNECT_MESSAGE);
   return conn;
 }
 
-const pickFirst = (tool: ConnectorTool): ConnectorError => new ConnectorError('fatal', `Pick a ${TOOLS[tool].target.toLowerCase()} for ${TOOLS[tool].name} in Settings > Connected tools first.`);
+const pickFirst = (tool: ConnectorTool): ConnectorError => new ConnectorError('fatal', `Pick a ${TOOLS[tool].target.toLowerCase()} for ${TOOLS[tool].name} in Settings > Meeting tools first.`);
 
 function itemOf(ctx: RunCtx) {
   const item = notesIn(ctx.m).actions.find((a) => a.id === ctx.row.itemId);

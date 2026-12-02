@@ -45,7 +45,7 @@ export async function channelToken(accountId: string, force = false): Promise<st
   if (!force && hit && hit.until > Date.now()) return hit.token;
   tokens.delete(accountId);
   const acc = await accountById(accountId);
-  if (!acc || acc.status !== 'connected') throw new SourceAuthError('Your YouTube channel is not connected. Connect it in Settings > Connected accounts.');
+  if (!acc || acc.status !== 'connected') throw new SourceAuthError('Your YouTube channel is not connected. Connect it in Settings > Publishing accounts.');
   try {
     const token = await accessToken(acc, tokenDepsFor(acc), force);
     tokens.set(accountId, { token, until: Date.now() + TOKEN_REUSE_MS });

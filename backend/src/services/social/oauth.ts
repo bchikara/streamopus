@@ -202,7 +202,7 @@ function tokenFailure(status: number, body: Record<string, unknown>, refreshing 
   // Twitch refuses a dead refresh token with 400 "Invalid refresh token".
   const deadRefresh = refreshing && status === 400 && /invalid refresh token/i.test(asString(body.message));
   if (code === 'invalid_grant' || code === 'invalid_token' || status === 401 || deadRefresh) {
-    return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.', status, code);
+    return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.', status, code);
   }
   if (status >= 500 || status === 429 || status === 0) return new SocialError('transient', 'The platform did not answer. Cue will try again.', status, code);
   return new SocialError('fatal', said ? `The platform refused: ${said}` : 'The platform refused the sign-in.', status, code);

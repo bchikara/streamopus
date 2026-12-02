@@ -8,6 +8,7 @@ import { GoLiveSheet } from '../golive/GoLiveSheet';
 import { useStudioActions } from '../home/actions';
 import { useLibrary } from '../library/data';
 import { tapeFontVars } from '../fonts';
+import { settingsCommands } from '@/lib/settings/sections';
 
 /**
  * The top bar's Search (⌘K) on every page that is not home: go anywhere, run
@@ -33,10 +34,15 @@ export function useGlobalSearch() {
 
   const commands: Command[] = useMemo(() => [
     { id: 'today', label: 'Today', href: '/dashboard', keywords: 'home' },
-    { id: 'library', label: 'Library', href: '/dashboard/library', keywords: 'shows recordings sessions' },
+    { id: 'library', label: 'Library', href: '/dashboard/library', keywords: 'shows recordings sessions meeting notes' },
+    { id: 'publish', label: 'Publish', href: '/dashboard/publish', keywords: 'posts schedule calendar publisher social' },
+    { id: 'publish-comments', label: 'Comments', href: '/dashboard/publish?tab=comments', keywords: 'publish engager replies inbox' },
+    { id: 'publish-results', label: 'Results', href: '/dashboard/publish?tab=results', keywords: 'publish analytics views stats' },
     { id: 'setups', label: 'Setups', href: '/dashboard/setups', keywords: 'scenes destinations stream' },
     { id: 'bookings', label: 'Bookings', href: '/dashboard/schedule', keywords: 'schedule calendar upcoming' },
     { id: 'settings', label: 'Settings', href: '/dashboard/settings', keywords: 'account profile password audio video microphone camera shortcuts' },
+    ...settingsCommands(),
+    { id: 'help', label: 'Help & guides', href: '/help/connect', keywords: 'how to connect guide youtube twitch stream key' },
     { id: 'rec', label: 'Start a take', hint: 'R', run: () => void actions.record(), keywords: 'record new' },
     { id: 'invite', label: 'Copy a guest link', hint: 'I', run: () => void actions.invite(), keywords: 'invite guest join' },
     { id: 'live', label: 'Go live', hint: 'L', run: () => setGoLive(true), keywords: 'stream broadcast twitch youtube' },

@@ -40,7 +40,7 @@ export function xMetricsUrl(ids: string[], nonPublic: boolean): string {
 function resultsFailure(res: Response, body: unknown, now: number): SocialError {
   const e = xFailure(res, body, now);
   if (e.status === 402 || /client-not-enrolled|usage-capped|credits|plan/i.test(e.reason)) return new SocialError('fatal', X_PLAN_MESSAGE, e.status, 'plan');
-  if (e.kind === 'reconnect') return new SocialError('reconnect', 'Cue is missing permission to read this X account’s posts. Reconnect it in Settings > Connected accounts.', e.status, e.reason);
+  if (e.kind === 'reconnect') return new SocialError('reconnect', 'Cue is missing permission to read this X account’s posts. Reconnect it in Settings > Publishing accounts.', e.status, e.reason);
   return e;
 }
 

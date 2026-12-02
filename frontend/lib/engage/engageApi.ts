@@ -14,7 +14,8 @@ export interface InboxComment {
   sendError?: string; hiddenOnPlatform: boolean; link?: string;
 }
 
-export interface EngagePlatformStatus { platform: string; available: boolean; message: string }
+/** state: 'ready'; 'not-set-up' (Cue has not turned it on yet: "coming soon"); 'not-available' (the platform does not allow it). Older servers send none (lib/engage/platforms.ts engageState). */
+export interface EngagePlatformStatus { platform: string; available: boolean; state?: 'ready' | 'not-set-up' | 'not-available'; message: string }
 export interface EngageAccount {
   id: string; platform: string; name: string; canEngage: boolean; status: string;
   autopilot: { on: boolean; categories: string[]; dailyCap: number; sentToday: number };

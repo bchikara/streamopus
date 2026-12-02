@@ -37,7 +37,7 @@ function commentFailure(status: number, body: unknown): SocialError {
   if (f.kind !== 'fatal') return f;
   if (f.reason === 'commentsDisabled') return new SocialError('fatal', 'Comments are turned off on this video.', status, f.reason);
   if (f.reason === 'insufficientPermissions' || f.reason === 'forbidden' || status === 403) {
-    return new SocialError('reconnect', 'Cue needs permission to answer comments. Allow it in Settings > Connected accounts.', status, f.reason);
+    return new SocialError('reconnect', 'Cue needs permission to answer comments. Allow it in Settings > Publishing accounts.', status, f.reason);
   }
   if (status === 404) return new SocialError('fatal', 'That comment is no longer on YouTube.', status, f.reason);
   return f;

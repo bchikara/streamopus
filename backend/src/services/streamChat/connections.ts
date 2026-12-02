@@ -21,6 +21,7 @@ import { FacebookChatAdapter } from './facebookAdapter';
 import { cueAdapter, KICK_REASON } from './platformDesigns';
 import { notConnected, type ChatAdapter, type ChatPlatform } from './types';
 import { chatWordsOf, maskerFor, EMPTY_WORDS } from './blockedWords';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * Which chats a session reads, from the destinations of the setup it is live
@@ -28,7 +29,7 @@ import { chatWordsOf, maskerFor, EMPTY_WORDS } from './blockedWords';
  * off (dev, and until the owner turns it on) every platform is "not
  * connected" with the reason, and only the watch page's own chat flows.
  *
- * - YouTube: the workspace's connected YouTube account (Settings > Connected
+ * - YouTube: the workspace's connected YouTube account (Settings > Publishing
  *   accounts), the active broadcast's chat, polling within the quota;
  *   moderation with youtube.force-ssl ('live' or 'moderate').
  * - Twitch: the channel from the setup's brand kit (Social links > Twitch),
@@ -73,7 +74,7 @@ function tokenOf(acc: NonNullable<Awaited<ReturnType<typeof connectedAccount>>>)
 
 async function youtubeAdapter(live: LiveSetup, sessionId: string): Promise<ChatAdapter> {
   const acc = await connectedAccount(live.workspaceId, 'youtube');
-  if (!acc) return notConnected('youtube', 'Connect YouTube in Settings > Connected accounts to read its chat here.');
+  if (!acc) return notConnected('youtube', 'Connect YouTube in Settings > Publishing accounts to read its chat here.');
   const scopes: string[] = Array.isArray(acc.scopes) ? acc.scopes : [];
   const forceSsl = grants('youtube', scopes, 'moderate');
   return new YoutubeChatAdapter({
@@ -94,11 +95,11 @@ async function youtubeAdapter(live: LiveSetup, sessionId: string): Promise<ChatA
 
 /** Moderation for a Twitch channel: the connected account must be that channel and hold the 'moderate' scopes. */
 function twitchMod(acc: Awaited<ReturnType<typeof connectedAccount>>, channel: string): TwitchModerator {
-  if (!acc) return twitchModOff('Moderating Twitch chat needs your Twitch account connected in Settings > Connected accounts.', false);
+  if (!acc) return twitchModOff('Moderating Twitch chat needs your Twitch account connected in Settings > Live sources.', false);
   if ((acc.handle ?? '').toLowerCase() !== channel) return twitchModOff(`The connected Twitch account is ${acc.handle || acc.name}, not this channel; only the channel can moderate from Cue.`, false);
   if (!grants('twitch', acc.scopes ?? [], 'moderate')) return twitchModOff('Moderating Twitch chat needs permission from your Twitch account.', true);
   const clientId = socialConfig().twitch.clientId;
-  if (!clientId) return twitchModOff('Twitch is not set up on this server yet.', false);
+  if (!clientId) return twitchModOff(comingSoon('Moderating Twitch chat from Cue'), false);
   return twitchModerator({ http: tokenDepsFor(acc as Holder).http, clientId, broadcasterId: acc.externalId, token: tokenOf(acc) });
 }
 
@@ -113,7 +114,7 @@ async function twitchAdapter(live: LiveSetup): Promise<ChatAdapter> {
 async function facebookAdapter(live: LiveSetup): Promise<ChatAdapter> {
   if (!env.STREAM_CHAT_FACEBOOK) return notConnected('facebook', FB_OFF);
   const acc = await connectedAccount(live.workspaceId, 'facebook');
-  if (!acc) return notConnected('facebook', 'Connect your Facebook Page in Settings > Connected accounts to read its live comments here.');
+  if (!acc) return notConnected('facebook', 'Connect your Facebook Page in Settings > Publishing accounts to read its live comments here.');
   return new FacebookChatAdapter({ http: tokenDepsFor(acc as Holder).http, pageId: acc.externalId, token: tokenOf(acc), canComment: grants('facebook', acc.scopes ?? [], 'engage') });
 }
 

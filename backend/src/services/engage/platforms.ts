@@ -1,4 +1,5 @@
 import { isSetUp, type SocialConfig } from '../social/config';
+import { comingSoon } from '../../utils/comingSoon';
 import { youtubeComments } from './youtubeComments';
 import { facebookComments, instagramComments } from './metaComments';
 import { ENGAGE_PLATFORM_NAME, ENGAGE_PLATFORMS, type EngageAdapter, type EngagePlatform } from './types';
@@ -14,7 +15,7 @@ import { ENGAGE_PLATFORM_NAME, ENGAGE_PLATFORMS, type EngageAdapter, type Engage
  *   published post (SocialPost.remoteId: the Instagram media id, the Facebook
  *   video id). Needs the 'engage' purpose (instagram_manage_comments;
  *   pages_read_user_content + pages_manage_engagement), asked for from
- *   Settings > Connected accounts. OWNER-CONFIRM: those permissions need Meta
+ *   Settings > Publishing accounts. OWNER-CONFIRM: those permissions need Meta
  *   App Review before anyone outside the app's roles can use them.
  * - TikTok: its public APIs give apps like Cue no comment list or reply
  *   (comments are only in the Research API, for academic use).
@@ -31,15 +32,21 @@ const NOT_YET: Record<Exclude<EngagePlatform, 'youtube' | 'instagram' | 'faceboo
   x: 'X replies are not available yet: they need a paid X API plan.',
 };
 
-export interface EngagePlatformStatus { platform: EngagePlatform; available: boolean; message: string }
+/**
+ * state: 'ready' (Cue can read and answer comments there), 'not-set-up'
+ * (built, but this deployment has no OAuth app for it yet: creators read
+ * "coming soon to Cue"), 'not-available' (the platform does not allow it).
+ */
+export type EngagePlatformState = 'ready' | 'not-set-up' | 'not-available';
+export interface EngagePlatformStatus { platform: EngagePlatform; available: boolean; state: EngagePlatformState; message: string }
 
 export function platformStatuses(cfg: SocialConfig): EngagePlatformStatus[] {
   return ENGAGE_PLATFORMS.map((p) => {
     if (p === 'youtube' || p === 'instagram' || p === 'facebook') {
       const up = isSetUp(cfg, p);
-      return { platform: p, available: up, message: up ? '' : `${ENGAGE_PLATFORM_NAME[p]} is not set up on this server yet.` };
+      return { platform: p, available: up, state: up ? 'ready' : 'not-set-up', message: up ? '' : comingSoon(`${ENGAGE_PLATFORM_NAME[p]} comments`, true) };
     }
-    return { platform: p, available: false, message: NOT_YET[p] };
+    return { platform: p, available: false, state: 'not-available', message: NOT_YET[p] };
   });
 }
 

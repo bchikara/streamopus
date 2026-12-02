@@ -7,6 +7,7 @@ import { useApiData, type ApiData } from '@/lib/net/useApiData';
 import { loadOverview, type Overview } from '@/lib/social/insightsApi';
 import { rangeStart, readAgo, shortDay, todayUtc, compact } from '@/lib/social/insightsFormat';
 import { PLATFORM_NAME } from '@/lib/social/socialApi';
+import { comingSoonLine } from '@/lib/availability';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { Legend, LineChart } from './ResultsCharts';
@@ -15,7 +16,7 @@ import { ScoringPanel } from './ScoringPanel';
 import { PostResults } from './PostResults';
 
 /**
- * Library > Results: how published posts did (the Grow stage).
+ * Publish > Results: how published posts did (the Grow stage).
  *
  * Patterns: YouTube Studio and Plausible for the frame (one range control at
  * the top, a line saying how fresh the numbers are, one calm chart); Buffer
@@ -62,9 +63,9 @@ function Body({ q, onOpen }: { q: ApiData<Overview>; onOpen: (id: string) => voi
     return (
       <div data-testid="results-empty" className="space-y-3 rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">
         {!setUp
-          ? <p>Publishing is not set up on this server yet, so there are no results to show.</p>
+          ? <p>{comingSoonLine('Publishing', 'Results show here once your posts go out from Cue.')}</p>
           : <p>Nothing published yet. Once a post is live, Cue reads its numbers from each platform every hour for the first two days, then less often.</p>}
-        {setUp && <Link href="/dashboard/library?tab=posts" className={`inline-block font-medium underline ${FOCUS}`}>Go to Posts</Link>}
+        {setUp && <Link href="/dashboard/publish" className={`inline-block font-medium underline ${FOCUS}`}>Go to Posts</Link>}
         <NotYet platforms={o.platforms} />
       </div>
     );

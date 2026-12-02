@@ -11,7 +11,7 @@ import { usePublisher } from '@/lib/social/usePublisher';
 import { agoLabel, MODE_LABEL, quietLine, workerStatus } from '@/lib/social/publisherWords';
 
 /**
- * The Publisher AI worker, at the top of Library > Posts (where /dashboard/grow
+ * The Publisher AI worker, at the top of Publish > Posts (where /dashboard/grow
  * now lands). References and the patterns taken:
  * - Buffer's AI Assistant: the AI writes, a person publishes. So the default
  *   is "drafts for approval"; nothing is posted until someone approves.
@@ -120,8 +120,8 @@ export function PublisherPanel() {
       {p.enabled && (
         <>
           <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Accounts">
-            {p.accounts.map((a) => <li key={a.accountId} className={CHIP}>{a.name}: {MODE_LABEL[a.mode]}{a.platformState === 'not-set-up' ? ' (not set up)' : ''}</li>)}
-            {p.unavailable.map((u) => <li key={u.id} className={CHIP}>{u.name}: not available yet</li>)}
+            {p.accounts.map((a) => <li key={a.accountId} className={CHIP}>{a.name}: {MODE_LABEL[a.mode]}{a.platformState === 'not-set-up' ? ' (coming soon)' : ''}</li>)}
+            {p.unavailable.map((u) => <li key={u.id} className={CHIP}>{u.name}: coming soon</li>)}
           </ul>
           {!p.hasSlots && <p className="mt-3 text-[14px]">Add Posting times below so drafts get a time to go.</p>}
           {open.length > 0 && (

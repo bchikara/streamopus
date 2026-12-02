@@ -15,7 +15,8 @@ export interface PaymentsSource {
 
 export interface PaymentsConfig extends PaymentsSource { configured: boolean }
 
-export const SELLING_NOT_SET_UP = 'Selling tickets is not set up on this server yet';
+/** utils/comingSoon.ts wording without the full stop (callers add their own); this file stays import-free. */
+export const SELLING_NOT_SET_UP = 'Selling tickets is coming soon to Cue';
 
 export function paymentsConfigFrom(src: PaymentsSource): PaymentsConfig {
   return { ...src, configured: Boolean(src.secretKey && src.webhookSecret) };
