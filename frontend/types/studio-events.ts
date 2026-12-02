@@ -94,6 +94,8 @@ export interface RecordingStartedPayload {
   recordingId: string;
   recordingStartTime?: number;
   sessionStartTime?: number;
+  /** The server's clock as it sent this, so a device can place recordingStartTime on its own clock. */
+  serverNow?: number;
   recommendedQuality?: RecordingQualityHint;
   /** The take records mics only (audio-only mode). Set by the server from the session. */
   audioOnly?: boolean;
@@ -163,6 +165,8 @@ export interface ClientToServerEvents {
     sessionId: string;
     recordingId: string;
     recommendedQuality: RecordingQualityHint;
+    /** How long the sender's recorder had already run (the host starts locally first). */
+    recordedForMs?: number;
   }) => void;
   'stop-recording': (payload: { sessionId: string; recordingId: string }) => void;
   'query-recording-state': (payload: { sessionId: string }) => void;

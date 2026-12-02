@@ -22,6 +22,23 @@ export const COUNTDOWN_STALE_MS = 5000;
 /** A session pausing more than this often is not a real take; later pauses are refused. */
 export const MAX_PAUSES = 200;
 
+/** The longest a host's recorder may report it ran before its start-recording reached the server. */
+const MAX_RECORDED_BEFORE_MS = 30_000;
+
+/**
+ * When the take began on the server's clock: when the start-recording message
+ * arrived, minus how long the sender's own recorder had already been running
+ * (the host starts locally, then tells the room). Measured as a duration on
+ * the sender's clock, so its clock being off does not matter. Every other
+ * device places its recording on this start (frontend lib/recording/takeOrigin.ts),
+ * so their tracks line up with the host's however long the server took to
+ * pass the start on. Nothing sane reported: the arrival time.
+ */
+export function takeStartAt(receivedAt: number, recordedForMs: unknown): number {
+  if (typeof recordedForMs !== 'number' || !Number.isFinite(recordedForMs) || recordedForMs <= 0) return receivedAt;
+  return receivedAt - Math.min(MAX_RECORDED_BEFORE_MS, Math.round(recordedForMs));
+}
+
 /** Seconds for a countdown: 0 means none; anything malformed falls back to the default; at most 10. */
 export function countdownSeconds(raw: unknown): number {
   if (raw === 0) return 0;

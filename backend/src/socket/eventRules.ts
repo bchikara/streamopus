@@ -28,7 +28,7 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'start-session': { arg: 'id' },
   'end-session': { arg: 'id' },
   // recordingHandlers, takeControlHandlers, markerHandlers
-  'start-recording': bySession({ recordingId: 'str?:64', recommendedQuality: 'obj?' }),
+  'start-recording': bySession({ recordingId: 'str?:64', recommendedQuality: 'obj?', recordedForMs: 'num?' }),
   'stop-recording': bySession({ recordingId: 'str?:64' }),
   'query-recording-state': session,
   'start-countdown': session,
