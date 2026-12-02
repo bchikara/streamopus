@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import { test as base } from '@playwright/test';
 import { HOST_STATE } from './global-setup';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { resetTarget, clearRateLimits } = require('../../scripts/ci/rate-limits.cjs') as {
+  resetTarget: () => { host: string; port: number } | null;
+  clearRateLimits: (target: { host: string; port: number }) => Promise<number>;
+};
 
 export * from '@playwright/test';
 
@@ -47,7 +52,24 @@ async function renewHostState(): Promise<State | null> {
   }
 }
 
-export const test = base.extend({
+/**
+ * A long CI shard runs many studio specs against one guest link and one
+ * account, and would trip the API's rate limits (30 guest joins an hour per
+ * link, 60 heavy jobs an hour, sign-ups, ...). With E2E_RESET_RATE_LIMITS=1
+ * (CI only, its own throwaway Redis) the counts are cleared once before each
+ * spec file. The limits are unchanged; scripts/ci/rate-limits.cjs.
+ */
+let clearedFor = '';
+
+export const test = base.extend<{ freshRateLimits: void }>({
+  freshRateLimits: [async ({}, use, testInfo) => {
+    const target = resetTarget();
+    if (target && testInfo.file !== clearedFor) {
+      await clearRateLimits(target);
+      clearedFor = testInfo.file;
+    }
+    await use();
+  }, { auto: true }],
   storageState: async ({ storageState }, use) => {
     if (storageState === HOST_STATE) await use((await renewHostState()) ?? storageState);
     else await use(storageState);

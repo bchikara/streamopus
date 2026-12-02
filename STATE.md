@@ -36,7 +36,8 @@ Where it stands on `3c4b45efa`: run-checks 354/0, db checks 22/0, tsc and eslint
 **Testing tips (learned this round):**
 - DB checks: run them against a throwaway `redis-server` on its own port with `REDIS_HOST`/`REDIS_PORT` overridden. Plain checks import the waveform queue, so they touch Redis too.
 - TypeScript: use `node node_modules/typescript/bin/tsc` (Homebrew's TypeScript 7 breaks plain `npx tsc`).
-- Long e2e runs trip the limiters: clear Redis `rl:l5:*` (signup) and `rl:l9:*` (guest join, 30/hour per link) between runs.
+- Long e2e runs trip the limiters: clear Redis `rl:l5:*` (signup) and `rl:l9:*` (guest join, 30/hour per link) between runs. On a stack with its own Redis, `E2E_RESET_RATE_LIMITS=1 E2E_REDIS_PORT=<port>` clears every `rl:*` before each spec file (CI does this; never on the shared Redis).
+- CI e2e (2026-12-01): MinIO images no longer pull; CI uses `pgsty/minio` pinned by digest. Every e2e address is env-driven (`E2E_BASE_URL`, `E2E_API_URL`, `E2E_LIVEKIT_WS`, `E2E_MONGO_URI`, `E2E_REDIS_PORT`, `CUE_WEB_PORT`), so an isolated stack on spare ports runs beside the dev servers (docs/CI.md "Run the same locally").
 - Never start a full backend on the shared Redis from a check or agent: its workers consume real jobs.
 - Parallel agents build in git worktrees (node_modules symlinked), code and unit checks only; the lead merges and runs e2e one at a time (agents saving files restart dev servers mid-test). Worktree agents may start from old `main`: reset to the current branch head first.
 - `scripts/run-checks.mjs --r2` needs the dev API running. Dev API is https://localhost:8000 (self-signed). Frontend dev server needs `NODE_OPTIONS=--max-old-space-size=6144` or more. Playwright WebKit (safari.spec, iPhone) hangs/crashes on this Mac in the green room; not a code regression.

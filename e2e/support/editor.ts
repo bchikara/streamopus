@@ -7,23 +7,29 @@ import { E2E, mongo } from './helpers';
 
 export const API = process.env.E2E_API_URL ?? 'https://localhost:8000';
 
-/** The newest ready take of the test account with two people, both on camera, 17 to 60 s long (the overlay spec places 13 sources a second apart; the lossless take is shorter). */
-export function findVideoTake(): string {
+/** The newest ready take of the test account with two people, each with a mic, on camera (2 cameras) or sound only (0), lasting min to 60 s. */
+function findTwoPersonTake(cameras: 0 | 2, minSeconds: number): string {
   return mongo(`
     const u=db.users.findOne({email:"${E2E.email}"})._id;
     const ps=db.projects.find({userId:u}).toArray().map(p=>p._id);
     let hit="";
-    db.recordings.find({projectId:{$in:ps},status:"ready",duration:{$gte:17,$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
+    db.recordings.find({projectId:{$in:ps},status:"ready",duration:{$gte:${minSeconds},$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
       if (hit) return;
       const ts=db.tracks.find({recordingId:r._id}).toArray();
       if (ts.some(t=>t.status!=="ready")) return;
       const who=[...new Set(ts.map(t=>String(t.participantId)))];
       const cams=ts.filter(t=>t.type==="video"&&t.sourceType!=="screen").length;
       const mics=new Set(ts.filter(t=>t.type==="audio").map(t=>String(t.participantId))).size;
-      if (who.length===2 && mics===2 && cams===2) hit=r._id.toString();
+      if (who.length===2 && mics===2 && cams===${cameras}) hit=r._id.toString();
     });
     print(hit)`);
 }
+
+/** Two people, both on camera, 17 to 60 s (the overlay spec places 13 sources a second apart; the lossless take is shorter). */
+export const findVideoTake = (): string => findTwoPersonTake(2, 17);
+
+/** Two people, sound only (audio-only.spec makes one), 10 to 60 s. */
+export const findAudioTake = (): string => findTwoPersonTake(0, 10);
 
 export interface StoredLayer { id: string; type: string; name: string; x: number; y: number; w: number; h: number; rotation: number; crop: { t: number; r: number; b: number; l: number }; volume?: number; props: Record<string, string | number | boolean> }
 export interface StoredDoc {

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
 import { signIn } from './support/helpers';
-import { api, editorUp, removeEditsNamed, saved, seek, selectRange } from './support/editor';
+import { api, editorUp, removeEditsNamed, saved, seek, selectRange, findVideoTake } from './support/editor';
 
 /**
  * Export options (components/tape/edit/export/ExportOptions.tsx), rendered by
@@ -21,7 +21,7 @@ import { api, editorUp, removeEditsNamed, saved, seek, selectRange } from './sup
  */
 
 const NAME = 'E2E export options';
-const VIDEO_TAKE = process.env.E2E_VIDEO_TAKE ?? '6afe33ed08a40795a0b2897d';
+const VIDEO_TAKE = process.env.E2E_VIDEO_TAKE ?? findVideoTake();
 const RENDER_MS = 480_000;
 
 interface ExportRow { id: string; status: string; kind: string; fps?: number; range?: { from: number; to: number }; durationSec?: number; chapters?: Array<{ start: number; title: string }>; files?: Array<{ name: string; sizeBytes: number }> }
