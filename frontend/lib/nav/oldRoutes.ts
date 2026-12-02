@@ -59,3 +59,30 @@ export function oldEditorTarget(id: string, edits: ReadonlyArray<EditRef> | null
   const newest = [...edits].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   return `/dashboard/edit/${newest.id}`;
 }
+
+/** Publish's tabs (components/tape/publish/PublishPage.tsx); Posts is the default. */
+export const PUBLISH_TABS = ['posts', 'comments', 'results'] as const;
+export type PublishTab = (typeof PUBLISH_TABS)[number];
+export const publishTabOf = (raw: string | null | undefined): PublishTab => {
+  const t = (raw ?? '').trim().toLowerCase();
+  return (PUBLISH_TABS as readonly string[]).includes(t) ? (t as PublishTab) : 'posts';
+};
+
+/**
+ * Posts, Comments and Results moved from Library tabs to their own place,
+ * Publish (2026-12-01). /dashboard/library?tab=posts|comments|results lands
+ * on the same tab there, keeping the comment it pointed at (`c`, from
+ * Engager notifications) and the #publisher anchor; any other Library
+ * address returns null (stays). `meetings` stays as the Meeting notes tab.
+ */
+export function libraryToPublish(query: Query, hash = ''): string | null {
+  const tab = first(query.tab).toLowerCase();
+  if (!(PUBLISH_TABS as readonly string[]).includes(tab)) return null;
+  const c = first(query.c);
+  const q = [tab === 'posts' ? '' : `tab=${tab}`, c ? `c=${encodeURIComponent(c)}` : ''].filter(Boolean).join('&');
+  return `/dashboard/publish${q ? `?${q}` : ''}${hash.startsWith('#') ? hash : ''}`;
+}
+
+/** The old AI-workers page (/dashboard/grow) and Analytics page (/dashboard/analytics). */
+export const GROW_TARGET = '/dashboard/publish#publisher';
+export const ANALYTICS_TARGET = '/dashboard/publish?tab=results';

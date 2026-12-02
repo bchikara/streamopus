@@ -8,7 +8,7 @@ import { API } from './support/editor';
  * components/tape/publish). Nothing here reaches Google or TikTok:
  * - not set up: with no client ids on the server, Settings > Connected
  *   accounts says "Publishing to YouTube is coming soon to Cue."
- *   (and the same for TikTok) with no Connect button, and Library > Posts
+ *   (and the same for TikTok) with no Connect button, and Publish > Posts
  *   explains it calmly (skipped when the server has credentials);
  * - mocked provider: every /api/social call is answered by the test (route
  *   interception) as a set-up server with a connected channel and TikTok
@@ -17,7 +17,7 @@ import { API } from './support/editor';
  *   the made-for-kids question before Publish, sends one post per chosen
  *   account with the right fields, then shows live status (uploading,
  *   processing on YouTube, published with a link; TikTok in the drafts);
- *   Library > Posts lists them by day and a failed one offers Try again.
+ *   Publish > Posts lists them by day and a failed one offers Try again.
  * Not yet run.
  */
 
@@ -74,7 +74,7 @@ test('publishing: not set up says so calmly', async ({ page }) => {
   await expect(page.getByText('Publishing to YouTube is coming soon to Cue.')).toBeVisible();
   await expect(page.getByText('Publishing to TikTok is coming soon to Cue.')).toBeVisible();
   await expect(page.getByTestId('platform-youtube').getByRole('button', { name: /Connect/ })).toHaveCount(0);
-  await page.goto('/dashboard/library?tab=posts');
+  await page.goto('/dashboard/publish');
   await expect(page.getByTestId('posts-empty')).toContainText('Publishing is coming soon to Cue.');
 });
 
@@ -121,7 +121,7 @@ test('publishing: mocked YouTube and TikTok, connect, compose, status, posts lis
   await expect(dialog.getByRole('link', { name: /Open/ })).toHaveAttribute('href', 'https://youtu.be/abc123');
   await dialog.getByRole('button', { name: 'Done' }).click();
 
-  await page.goto('/dashboard/library?tab=posts');
+  await page.goto('/dashboard/publish');
   await expect(page.getByText('In your TikTok drafts')).toBeVisible();
   const failed = page.locator('[data-testid="post-row"][data-status="failed"]');
   await expect(failed).toContainText('YouTube did not accept the title.');

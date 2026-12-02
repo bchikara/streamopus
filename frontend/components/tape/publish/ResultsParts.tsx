@@ -9,7 +9,7 @@ import { PLATFORM_NAME, startConnect, type SocialPlatform } from '@/lib/social/s
 import { SERIES_COLOR } from './ResultsCharts';
 
 /**
- * Pieces of Library > Results. Buffer and Metricool keep each network in its
+ * Pieces of Publish > Results. Buffer and Metricool keep each network in its
  * own block because their numbers mean different things; a metric the
  * network does not give is said in words, never shown as 0 (one line per
  * network listing them, so six networks do not fill the page with "does not

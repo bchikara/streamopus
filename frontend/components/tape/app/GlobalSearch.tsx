@@ -33,7 +33,10 @@ export function useGlobalSearch() {
 
   const commands: Command[] = useMemo(() => [
     { id: 'today', label: 'Today', href: '/dashboard', keywords: 'home' },
-    { id: 'library', label: 'Library', href: '/dashboard/library', keywords: 'shows recordings sessions' },
+    { id: 'library', label: 'Library', href: '/dashboard/library', keywords: 'shows recordings sessions meeting notes' },
+    { id: 'publish', label: 'Publish', href: '/dashboard/publish', keywords: 'posts schedule calendar publisher social' },
+    { id: 'publish-comments', label: 'Comments', href: '/dashboard/publish?tab=comments', keywords: 'publish engager replies inbox' },
+    { id: 'publish-results', label: 'Results', href: '/dashboard/publish?tab=results', keywords: 'publish analytics views stats' },
     { id: 'setups', label: 'Setups', href: '/dashboard/setups', keywords: 'scenes destinations stream' },
     { id: 'bookings', label: 'Bookings', href: '/dashboard/schedule', keywords: 'schedule calendar upcoming' },
     { id: 'settings', label: 'Settings', href: '/dashboard/settings', keywords: 'account profile password audio video microphone camera shortcuts' },

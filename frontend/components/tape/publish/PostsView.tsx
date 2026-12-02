@@ -20,7 +20,7 @@ import { ConnectPrompt } from '../states/Availability';
 import { comingSoonLine } from '@/lib/availability';
 
 /**
- * Library > Posts, the planner: every scheduled and published post of this
+ * Publish > Posts, the planner: every scheduled and published post of this
  * workspace as a list by day (Buffer's queue, Later's list view: reads on a
  * phone) or a month calendar (Later, Hootsuite, Metricool), each post with
  * its live status and Edit / Cancel / Try again in place. "New post" starts

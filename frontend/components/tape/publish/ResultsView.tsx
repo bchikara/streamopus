@@ -16,7 +16,7 @@ import { ScoringPanel } from './ScoringPanel';
 import { PostResults } from './PostResults';
 
 /**
- * Library > Results: how published posts did (the Grow stage).
+ * Publish > Results: how published posts did (the Grow stage).
  *
  * Patterns: YouTube Studio and Plausible for the frame (one range control at
  * the top, a line saying how fresh the numbers are, one calm chart); Buffer
@@ -65,7 +65,7 @@ function Body({ q, onOpen }: { q: ApiData<Overview>; onOpen: (id: string) => voi
         {!setUp
           ? <p>{comingSoonLine('Publishing', 'Results show here once your posts go out from Cue.')}</p>
           : <p>Nothing published yet. Once a post is live, Cue reads its numbers from each platform every hour for the first two days, then less often.</p>}
-        {setUp && <Link href="/dashboard/library?tab=posts" className={`inline-block font-medium underline ${FOCUS}`}>Go to Posts</Link>}
+        {setUp && <Link href="/dashboard/publish" className={`inline-block font-medium underline ${FOCUS}`}>Go to Posts</Link>}
         <NotYet platforms={o.platforms} />
       </div>
     );

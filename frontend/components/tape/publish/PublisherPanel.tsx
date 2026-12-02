@@ -11,7 +11,7 @@ import { usePublisher } from '@/lib/social/usePublisher';
 import { agoLabel, MODE_LABEL, quietLine, workerStatus } from '@/lib/social/publisherWords';
 
 /**
- * The Publisher AI worker, at the top of Library > Posts (where /dashboard/grow
+ * The Publisher AI worker, at the top of Publish > Posts (where /dashboard/grow
  * now lands). References and the patterns taken:
  * - Buffer's AI Assistant: the AI writes, a person publishes. So the default
  *   is "drafts for approval"; nothing is posted until someone approves.

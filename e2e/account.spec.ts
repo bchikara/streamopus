@@ -3,7 +3,7 @@ import { API_URL, E2E, SIGNED_OUT, mongo, signIn } from './support/helpers';
 
 test('old pages redirect to the three places and Settings', async ({ page }) => {
   await signIn(page);
-  for (const [from, to] of [['/dashboard/account', '/dashboard/settings'], ['/dashboard/profile', '/dashboard/settings'], ['/dashboard/analytics', '/dashboard/library\\?tab=results'],['/dashboard/hosting', '/dashboard'], ['/dashboard/grow', '/dashboard/library\\?tab=posts#publisher'], ['/dashboard/projects', '/dashboard/library']] as const) {
+  for (const [from, to] of [['/dashboard/account', '/dashboard/settings'], ['/dashboard/profile', '/dashboard/settings'], ['/dashboard/analytics', '/dashboard/publish\\?tab=results'],['/dashboard/hosting', '/dashboard'], ['/dashboard/grow', '/dashboard/publish#publisher'], ['/dashboard/library?tab=comments', '/dashboard/publish\\?tab=comments'], ['/dashboard/library?tab=posts', '/dashboard/publish'], ['/dashboard/projects', '/dashboard/library']] as const) {
     await page.goto(from);
     await expect(page).toHaveURL(new RegExp(`${to}$`), { timeout: 120_000 });
   }

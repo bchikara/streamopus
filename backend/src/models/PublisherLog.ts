@@ -3,7 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 /**
  * Every decision the Publisher worker or a person made about its drafts, in
  * plain words ("why this clip, why this time", skipped, held, approved,
- * rejected, paused). Shown in Library > Posts > Publisher activity. Kept 180
+ * rejected, paused). Shown in Publish > Posts > Publisher activity. Kept 180
  * days (TTL); deleted earlier with the workspace, the recording, the
  * connected account, or the account of the person named in `userId`.
  */

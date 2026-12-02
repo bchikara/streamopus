@@ -85,7 +85,7 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
           <span className="block text-[14px] text-[#6B6F76]">{a.status === 'reconnect' ? a.lastError || 'Cue lost access. Reconnect it.' : a.mine ? 'Connected by you' : `Connected by ${a.connectedBy}`}</span>
           {noLive && <span className="block text-[14px] text-[#6B6F76]">Uploads only. Going live by signing in needs one more permission.</span>}
           {canComment && a.can && (a.can.engage
-            ? <span className="block text-[14px] text-[#6B6F76]">Comments can be answered in Library &gt; Comments.</span>
+            ? <span className="block text-[14px] text-[#6B6F76]">Comments can be answered in Publish &gt; Comments.</span>
             : <button type="button" onClick={() => { void allowComments(); }} className={`mt-0.5 block text-left text-[14px] font-medium underline ${FOCUS}`}>Answer comments from Cue: allow it</button>)}
           {problem && <span className="block text-[14px] text-[#C42A14]">{problem}</span>}
         </span>

@@ -17,7 +17,7 @@ import { EngagerPanel } from './EngagerPanel';
 import { EngagePlatforms } from './EngagePlatforms';
 
 /**
- * Library > Comments: the Engager's inbox. Patterns:
+ * Publish > Comments: the Engager's inbox. Patterns:
  * - Sprout Social's Smart Inbox: one stream across networks, every comment
  *   tagged with its platform and the post it is on; answering moves it out.
  * - YouTube Studio comments: likely spam is held in its own group instead of

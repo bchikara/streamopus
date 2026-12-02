@@ -25,7 +25,7 @@ import { comingSoonLine } from '@/lib/availability';
  * LxFields.tsx), and Descript's
  * publish panel after sending: the dialog turns into the live status of each
  * post (uploading, processing, published with a link, or the reason it
- * failed), which also stays in Library > Posts. Nothing is sent until
+ * failed), which also stays in Publish > Posts. Nothing is sent until
  * Publish is pressed; pressing it twice never posts twice (request key).
  * Platforms this server cannot post to yet are named, not offered.
  */
@@ -93,7 +93,7 @@ function Sent({ sourceId }: { sourceId: string }) {
   const { posts, reload } = usePosts(sourceId);
   return (
     <div>
-      <p className="text-[15px] text-[#4A4E55]">Cue keeps sending it if you close this. Every post is also in Library &gt; Posts.</p>
+      <p className="text-[15px] text-[#4A4E55]">Cue keeps sending it if you close this. Every post is also in Publish &gt; Posts.</p>
       <ul className="mt-2 divide-y divide-[#E3E5E8]">{(posts ?? []).slice(0, 8).map((p) => <PostRow key={p.id} post={p} compact onChange={() => { void reload(); }} />)}</ul>
     </div>
   );

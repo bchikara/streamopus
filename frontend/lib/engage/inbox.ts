@@ -1,5 +1,5 @@
 /**
- * Pure helpers for the comment inbox (Library > Comments): the groups, the
+ * Pure helpers for the comment inbox (Publish > Comments): the groups, the
  * words for each category and state, and where the selection goes after a
  * comment leaves the list (Superhuman: the next one down, else the one above).
  * Kept free of React so the check can pin them.

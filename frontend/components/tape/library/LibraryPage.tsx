@@ -20,13 +20,11 @@ import { StaleNote } from '../states/DataView';
 import { EditsView } from './EditsView';
 import { AssetsView } from './assets/AssetsView';
 import { PodcastsView } from '../podcasts/PodcastsView';
-import { PostsView } from '../publish/PostsView';
-import { CommentsView } from '../engage/CommentsView';
-import { ResultsView } from '../publish/ResultsView';
 import { MeetingsView } from './meetings/MeetingsView';
 import { useMeetings } from './meetings/data';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
+import { libraryToPublish } from '@/lib/nav/oldRoutes';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -121,11 +119,12 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
   return index;
 }
 
-// One Library: your material first (sessions, every edit with tab=edits, the asset library with tab=assets,
-// meeting transcripts with tab=meetings, shown only once the account has a meeting), then, past a divider,
-// where it gets published (hosted podcasts, tab=podcasts; posts, tab=posts; comments on them, tab=comments, the Engager; how they did, tab=results). docs/UX_IMPROVEMENT_BACKLOG.md U3.
-type LibraryTab = 'sessions' | 'edits' | 'assets' | 'podcasts' | 'meetings' | 'posts' | 'comments' | 'results';
-const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', podcasts: 'Podcasts', meetings: 'Meetings', posts: 'Posts', comments: 'Comments', results: 'Results' };
+// One Library, material only (owner, 2026-12-01): sessions, every edit with tab=edits, the asset library with
+// tab=assets, meeting notes with tab=meetings (shown only once the account has a meeting), and hosted podcasts
+// (tab=podcasts) past a divider. Posts, Comments and Results moved to their own place, Publish
+// (components/tape/publish/PublishPage.tsx); their old tab addresses redirect there (lib/nav/oldRoutes.ts).
+type LibraryTab = 'sessions' | 'edits' | 'assets' | 'podcasts' | 'meetings';
+const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', podcasts: 'Podcasts', meetings: 'Meeting notes' };
 
 export function LibraryPage() {
   const params = useSearchParams();
@@ -150,7 +149,10 @@ export function LibraryPage() {
   const router = useRouter();
   const pathname = usePathname();
   const asked = params.get('tab');
-  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'podcasts' || asked === 'meetings' || asked === 'posts' || asked === 'comments' || asked === 'results' ? asked : 'sessions';
+  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'podcasts' || asked === 'meetings' ? asked : 'sessions';
+  // Old Posts / Comments / Results links (emails, notifications, bookmarks) land on the same tab in Publish.
+  const moved = libraryToPublish({ tab: asked ?? undefined, c: params.get('c') ?? undefined }, typeof window === 'undefined' ? '' : window.location.hash);
+  useEffect(() => { if (moved) router.replace(moved); }, [moved, router]);
   const pickTab = (t: LibraryTab) => router.replace(t === 'sessions' ? pathname : `${pathname}?tab=${t}`, { scroll: false });
   const selected = useListKeys(items, searchRef, tab === 'sessions');
   const meetings = useMeetings();
@@ -168,25 +170,19 @@ export function LibraryPage() {
           <div>
             <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
             {tab === 'meetings'
-              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Transcripts of your meetings. No audio or video is kept.</p>
+              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Meeting notes and transcripts. No audio or video is kept.</p>
               : tab === 'assets'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Pictures, logos, videos and sounds to reuse anywhere.</p>
               : tab === 'edits'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Every edit you have made, across all your shows.</p>
-              : tab === 'comments' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Comments on what you published, with replies drafted for you to send.</p>
-              : tab === 'results' ? <p className="mt-2 text-[16px] text-[#4A4E55]">How your posts did on your connected platforms.</p>
-              : tab === 'posts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Publishing: posts going to your connected platforms, and what went out.</p>
-              : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Publishing: your podcast feeds and their episodes.</p>
+              : tab === 'podcasts' ? <p className="mt-2 text-[16px] text-[#4A4E55]">Your podcast feeds and their episodes.</p>
               : data && <p className="mt-2 text-[16px] text-[#4A4E55]">{data.items.length} session{data.items.length === 1 ? '' : 's'} across {shows.length} show{shows.length === 1 ? '' : 's'}.</p>}
           </div>
           <div role="radiogroup" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true, orientation: 'both' })} aria-label="Show in the library" className={`max-w-full shrink-0 overflow-x-auto ${SEGMENTED}`}>
             {material.map(tabButton)}
-            {/* Podcasts is where work is published, not more material: last, past a divider. */}
+            {/* Podcasts are hosted feeds, not raw material: last, past a divider. */}
             <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-[#C9CDD2]" />
             {tabButton('podcasts')}
-            {tabButton('posts')}
-            {tabButton('comments')}
-            {tabButton('results')}
           </div>
           {tab === 'sessions' && <div className="flex w-full items-center gap-2 sm:w-auto">
             <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">
@@ -205,7 +201,7 @@ export function LibraryPage() {
           </div>}
         </div>
 
-        {tab === 'comments' ? <CommentsView /> : tab === 'results' ? <ResultsView /> : tab === 'posts' ? <PostsView /> : tab === 'meetings' ? <MeetingsView /> : tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        {moved ? <div className="mt-10"><RowsSkeleton label="Opening Publish" rows={4} /></div> : tab === 'meetings' ? <MeetingsView /> : tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
             <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">

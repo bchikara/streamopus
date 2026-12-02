@@ -49,7 +49,7 @@ async function getJson(ctx: FetchContext, url: string): Promise<{ status: number
 }
 
 function failure(status: number, body: unknown, now: number): SocialError {
-  if (status === 403) return new SocialError('reconnect', 'Cue is missing permission to read this LinkedIn account’s post analytics. Press Allow results on Library > Results.', status, 'analytics');
+  if (status === 403) return new SocialError('reconnect', 'Cue is missing permission to read this LinkedIn account’s post analytics. Press Allow results on Publish > Results.', status, 'analytics');
   return linkedinFailure(status, body, now);
 }
 

@@ -74,7 +74,7 @@ interface When { at: Date | null; queued: boolean }
 async function resolveWhen(b: { when?: unknown; scheduledAt?: unknown }, wsId: Id): Promise<When> {
   if (b.when === 'queue') {
     const at = await nextQueueTime(wsId);
-    if (!at) throw new PostError(409, 'There is no free posting time. Add posting times in Library > Posts > Posting times, or pick a time.', 'no-slot');
+    if (!at) throw new PostError(409, 'There is no free posting time. Add posting times in Publish > Posts > Posting times, or pick a time.', 'no-slot');
     return { at, queued: true };
   }
   if (b.when === 'now') return { at: null, queued: false };

@@ -37,7 +37,7 @@ Each stage lists its screens (canonical routes), its single goal, entry/exit, an
 - **Reality:** the AI engine behind this is not built (see `.claude/agents/clip-engine-architect.md`). Design the screens; build the engine.
 
 ### Stage 5 — Return · *come back & grow*
-- **Screens:** `/dashboard/library?tab=results` (post results across platforms; `/dashboard/analytics` redirects here), the Results tab on each session (per-recording rollup), `/dashboard/schedule`, `/dashboard/grow` (autopilot, still a redirect).
+- **Screens:** `/dashboard/publish?tab=results` (post results across platforms; `/dashboard/analytics` and the old `/dashboard/library?tab=results` redirect here), the Results tab on each session (per-recording rollup), `/dashboard/schedule`, `/dashboard/grow` (autopilot, still a redirect).
 - **Goal:** show results (reach, followers) so the loop restarts. Retention = the business.
 - **Entry:** notification / habit. **Exit:** → back into Create (loop closes).
 

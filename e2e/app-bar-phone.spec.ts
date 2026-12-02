@@ -4,16 +4,20 @@ import { E2E, mongo } from './support/helpers';
 import { api, findVideoTake } from './support/editor';
 
 /**
- * The app bar at phone and tablet width (components/tape/app/AppBar.tsx). At 390 px the three places (Today, Library,
- * Setups) sit in a tab bar along the bottom: all three on screen, 44 px or more to tap, the current one marked, reached
+ * The app bar at phone and tablet width (components/tape/app/AppBar.tsx). At 390 px the four places (Today, Library,
+ * Publish, Setups) sit in a tab bar along the bottom: all four on screen, each a quarter of the bar, 44 px or more to tap, the current one marked, reached
  * by keyboard, and the page ends above the bar. At 768 px they are back in the top bar, all visible, and there is no
  * bottom bar. Every app page with the bar is checked at both widths, with no sideways scrolling. Screenshots go to the
  * test's output folder (E2E_SHOTS=<dir> copies them there too).
  */
 
+const PLACES = ['Today', 'Library', 'Publish', 'Setups'];
+
 const PAGES: Array<{ path: string; current?: string; name: string }> = [
   { path: '/dashboard', current: 'Today', name: 'today' },
   { path: '/dashboard/library', current: 'Library', name: 'library' },
+  { path: '/dashboard/publish', current: 'Publish', name: 'publish' },
+  { path: '/dashboard/publish?tab=comments', current: 'Publish', name: 'publish-comments' },
   { path: '/dashboard/setups', current: 'Setups', name: 'setups' },
   { path: '/dashboard/schedule', current: 'Today', name: 'schedule' },
   { path: '/dashboard/settings', current: 'Today', name: 'settings' },
@@ -83,11 +87,12 @@ async function phoneChecks(page: Page, path: string, current: string | undefined
   const tabs = page.getByRole('navigation', { name: 'Studio' });
   await expect(tabs).toHaveCount(1);
   await expect(tabs).toHaveAttribute('data-app-tabs');
-  for (const label of ['Today', 'Library', 'Setups']) {
+  for (const label of PLACES) {
     const link = tabs.getByRole('link', { name: label, exact: true });
     await expect(link).toBeInViewport({ ratio: 1 });
     const box = (await link.boundingBox())!;
     expect(box.width, `${label} tab width`).toBeGreaterThanOrEqual(44);
+    expect(box.width, `${label} is a quarter of the bar`).toBeGreaterThanOrEqual(390 / 4 - 1);
     expect(box.height, `${label} tab height`).toBeGreaterThanOrEqual(44);
     expect(box.y + box.height).toBeLessThanOrEqual(844 + 0.5);
   }
@@ -108,12 +113,12 @@ test('app bar at 390 px: places in a bottom tab bar on every app page, keyboard 
   await open(page, '/dashboard');
   const tabs = page.getByRole('navigation', { name: 'Studio' });
   const reached: string[] = [];
-  for (let i = 0; i < 60 && reached.length < 3; i++) {
+  for (let i = 0; i < 60 && reached.length < PLACES.length; i++) {
     await page.keyboard.press('Tab');
     const label = await page.evaluate(() => { const a = document.activeElement; return a?.closest('[data-app-tabs]') ? a.textContent?.trim() ?? '' : ''; });
     if (label && !reached.includes(label)) reached.push(label);
   }
-  expect(reached).toEqual(['Today', 'Library', 'Setups']);
+  expect(reached).toEqual(PLACES);
   await shot(page, 'phone-keyboard-focus-setups');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/dashboard\/setups/);
@@ -131,7 +136,7 @@ test('app bar at 768 px: places in the top bar, no bottom bar, nothing cut off',
     await expect(nav).not.toHaveAttribute('data-app-tabs');
     await expect(page.locator('[data-app-tabs]')).toBeHidden();
     const search = (await page.locator('header').getByRole('button', { name: 'Search' }).boundingBox())!;
-    for (const label of ['Today', 'Library', 'Setups']) {
+    for (const label of PLACES) {
       const link = nav.getByRole('link', { name: label, exact: true });
       await expect(link).toBeInViewport({ ratio: 1 });
       const box = (await link.boundingBox())!;
