@@ -24,7 +24,7 @@ const VIDEO_TAKE = process.env.E2E_VIDEO_TAKE ?? findVideoTake();
 const AUDIO_TAKE = process.env.E2E_AUDIO_TAKE ?? findAudioTake();
 const RENDER_MS = 480_000;
 
-interface ExportRow { id: string; status: string; kind: string; rev: number; durationSec?: number; skipped?: string[]; loudness?: { integrated: number }; files?: Array<{ name: string; sizeBytes: number }> }
+interface ExportRow { id: string; status: string; kind: string; rev: number; durationSec?: number; skipped?: string[]; loudness?: { integrated: number; reached?: boolean }; files?: Array<{ name: string; sizeBytes: number }> }
 const exportsOf = async (page: Page, editId: string): Promise<ExportRow[]> => ((await api(page, 'GET', `/api/edits/${editId}/exports`)).body as unknown as { exports: ExportRow[] }).exports;
 
 async function newEdit(page: Page, takeId: string, name: string): Promise<{ id: string; rev: number; length: number; doc: Record<string, unknown> }> {
@@ -217,7 +217,11 @@ test('export: a sound-only take has no Video; MP3 at -16 LUFS measures what it s
     await ready(row);
     expect(((await api(page, 'GET', `/api/edits/${edit.id}`)).body!.edit!.doc as unknown as { audio: { loudness: string } }).audio.loudness).toBe('-16');
     const [done] = await exportsOf(page, edit.id);
-    const shown = Number(/(-\d+\.\d) LUFS/.exec(await row.getByTestId('export-status').innerText())?.[1]);
+    // A recording whose peaks stop it short of -16 says so in the note under the row (with the level it reached)
+    // instead of on the status line; which one depends on the take, so read whichever Cue shows.
+    const reached = done.loudness!.reached !== false;
+    const said = reached ? await row.getByTestId('export-status').innerText() : await row.getByTestId('export-loudness-note').innerText();
+    const shown = Number(/(-\d+\.\d) LUFS/.exec(said)?.[1]);
     expect(shown).toBeCloseTo(done.loudness!.integrated, 1);
     const file = await download(page, row.getByTestId('export-download'), test.info().outputPath('audio.mp3'));
     expect(file.name).toMatch(/\.mp3$/);
@@ -225,7 +229,8 @@ test('export: a sound-only take has no Video; MP3 at -16 LUFS measures what it s
     const p = probe(file.path);
     process.stdout.write(`\n[audio] shown ${shown} LUFS, ffmpeg ebur128 ${lufs} LUFS, file ${p.duration.toFixed(3)} s of ${edit.length} s\n`);
     expect(Math.abs(lufs - shown)).toBeLessThan(0.6);
-    expect(Math.abs(lufs - -16)).toBeLessThan(1.2);
+    if (reached) expect(Math.abs(lufs - -16)).toBeLessThan(1.2);
+    else expect(lufs).toBeLessThan(-16 + 0.6);
     expect(Math.abs(p.duration - edit.length)).toBeLessThan(0.15);
 
     // Separate tracks: one file per person, named, each with its own link.
