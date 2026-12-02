@@ -2,6 +2,7 @@
 //   run (from frontend/):  node --experimental-strip-types --no-warnings lib/engage/__checks__/inbox.check.mjs
 import assert from 'node:assert/strict';
 import { autopilotLine, canReply, categoryTone, FILTERS, FILTER_LABEL, isFilter, nextIndex, shortAgo, stateLine } from '../inbox.ts';
+import { engageState, hideOnPlatformLabel, inboxGate, namesOf, platformName, standing } from '../platforms.ts';
 
 let passed = 0;
 const t = (name, fn) => { try { fn(); passed++; } catch (e) { console.error(`FAIL ${name}`); throw e; } };
@@ -38,6 +39,28 @@ t('short ago', () => {
 t('autopilot line', () => {
   assert.equal(autopilotLine({ on: false, dailyCap: 20, sentToday: 0 }), 'Off. Every reply waits for you.');
   assert.equal(autopilotLine({ on: true, dailyCap: 20, sentToday: 3 }), 'Thanks people for kind words, up to 20 a day. 3 sent today.');
+});
+t('platforms: every engage-capable platform replies and hides, not YouTube only', () => {
+  assert.equal(hideOnPlatformLabel('youtube'), 'Hold for review on YouTube');
+  assert.equal(hideOnPlatformLabel('instagram'), 'Hide on Instagram');
+  assert.equal(hideOnPlatformLabel('facebook'), 'Hide on Facebook');
+  assert.equal(hideOnPlatformLabel('tiktok'), null);
+  assert.equal(platformName('instagram'), 'Instagram');
+});
+t('platforms: standing and the inbox gate across platforms', () => {
+  const yt = { platform: 'youtube', available: false, state: 'not-set-up', message: '' };
+  const ig = { platform: 'instagram', available: true, state: 'ready', message: '' };
+  const tk = { platform: 'tiktok', available: false, state: 'not-available', message: 'TikTok does not allow it.' };
+  assert.equal(standing(yt, []), 'soon');
+  assert.equal(standing(tk, []), 'not-available');
+  assert.equal(standing(ig, []), 'connect');
+  assert.equal(standing(ig, [{ platform: 'instagram', canEngage: false }]), 'allow');
+  assert.equal(standing(ig, [{ platform: 'instagram', canEngage: true }]), 'ready');
+  assert.equal(inboxGate([yt, tk], []), 'soon', 'nothing turned on');
+  assert.equal(inboxGate([yt, ig, tk], []), 'connect', 'Instagram on, no account');
+  assert.equal(inboxGate([yt, ig, tk], [{ platform: 'instagram', canEngage: false }]), 'open', 'an Instagram account opens the inbox without YouTube');
+  assert.equal(engageState({ platform: 'facebook', available: false, message: '' }), 'not-set-up', 'older server without state');
+  assert.equal(namesOf(['youtube', 'instagram', 'facebook']), 'YouTube, Instagram or Facebook');
 });
 
 console.log(`${passed} passed`);

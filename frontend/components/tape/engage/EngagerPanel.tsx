@@ -6,14 +6,16 @@ import { BTN_SECONDARY, FOCUS } from '../ui';
 import { Switch } from '../settings/parts';
 import { checkNow, getLog, setAutopilot, type EngageAccount, type EngageStatus, type LogRow } from '@/lib/engage/engageApi';
 import { autopilotLine, shortAgo } from '@/lib/engage/inbox';
-import { connect } from '@/lib/social/socialApi';
+import { connect, isSocialPlatform } from '@/lib/social/socialApi';
+import { ENGAGE_CAPABLE, platformName } from '@/lib/engage/platforms';
 
 /**
  * Engager settings, per connected account (Metricool's and Sprout's
  * per-profile inbox settings): whether Cue may read and answer comments,
  * autopilot for thank-yous (off until turned on, a daily limit beside it),
- * when it last checked, and the log of what was sent. Platforms Cue cannot
- * read yet say so in one line each; nothing is faked.
+ * when it last checked, and the log of what was sent. Every comment platform
+ * (YouTube, Instagram, Facebook) lists its accounts here; where each platform
+ * stands is the strip above (EngagePlatforms). Nothing is faked.
  */
 
 const CAPS = [5, 10, 20, 50];
@@ -28,8 +30,9 @@ function AccountRow({ a, onSaved }: { a: EngageAccount; onSaved: (accounts: Enga
     if (r.ok) onSaved(r.value); else setNote(r.message);
   };
   const allow = async () => {
+    if (!isSocialPlatform(a.platform)) return;
     setBusy(true);
-    const r = await connect('youtube', ['engage']);
+    const r = await connect(a.platform, ['publish', 'engage']);
     if (r.ok) { window.location.assign(r.value); return; }
     setBusy(false); setNote(r.message);
   };
@@ -43,7 +46,7 @@ function AccountRow({ a, onSaved }: { a: EngageAccount; onSaved: (accounts: Enga
     <li data-testid="engage-account" className="space-y-3 px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-medium">{a.name}</p>
+          <p className="font-medium">{a.name} <span className="font-normal text-[#6B6F76]">{platformName(a.platform)}</span></p>
           <p className="text-[14px] text-[#4A4E55]">
             {!a.canEngage ? 'Cue can publish here but not read comments yet.' : a.lastError || (a.lastPolledAt ? `Checked ${shortAgo(a.lastPolledAt)} ago.` : 'First check within a few minutes.')}
           </p>
@@ -87,7 +90,7 @@ function SentLog() {
         ? <p className="mt-2 text-[14px] text-[#4A4E55]">Nothing sent yet.</p>
         : <ul className="mt-2 divide-y divide-[#E3E5E8] text-[14px]">{rows.map((r) => (
             <li key={r.id} className="py-2">
-              <span className="text-[#6B6F76]">{new Date(r.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {r.mode === 'autopilot' ? 'Autopilot' : 'You'} · {r.action === 'hide' ? 'held for review' : 'reply'}{r.outcome === 'failed' ? ' · not sent' : ''}</span>
+              <span className="text-[#6B6F76]">{new Date(r.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {r.mode === 'autopilot' ? 'Autopilot' : 'You'} · {r.action === 'hide' ? (r.platform === 'youtube' ? 'held for review' : `hidden on ${platformName(r.platform)}`) : 'reply'}{r.outcome === 'failed' ? ' · not sent' : ''}</span>
               {r.text && <span className="block">{r.text}</span>}
               {r.error && <span className="block text-[#C42A14]">{r.error}</span>}
             </li>
@@ -97,15 +100,13 @@ function SentLog() {
 }
 
 export function EngagerPanel({ status, onAccounts }: { status: EngageStatus; onAccounts: (a: EngageAccount[]) => void }) {
-  const youtube = status.accounts.filter((a) => a.platform === 'youtube');
-  const unavailable = status.platforms.filter((p) => !p.available);
+  // Every account on a platform with a comment adapter (YouTube, Instagram, Facebook); platform states are in EngagePlatforms above.
+  const accounts = status.accounts.filter((a) => (ENGAGE_CAPABLE as readonly string[]).includes(a.platform));
+  const youtube = accounts.some((a) => a.platform === 'youtube');
   return (
     <section aria-label="Engager settings" className="space-y-5 rounded-[20px] border-[1.5px] border-black bg-white p-5">
-      {youtube.length > 0 && <ul className="-mx-5 divide-y divide-[#E3E5E8]">{youtube.map((a) => <AccountRow key={a.id} a={a} onSaved={onAccounts} />)}</ul>}
-      <p className="text-[14px] text-[#4A4E55]">Comments used {status.quota.used} of the {status.quota.cap} YouTube units they may take today; the rest stays free for uploads.</p>
-      {unavailable.length > 0 && (
-        <ul className="space-y-1 text-[14px] text-[#4A4E55]">{unavailable.map((p) => <li key={p.platform}>{p.message}</li>)}</ul>
-      )}
+      {accounts.length > 0 && <ul className="-mx-5 divide-y divide-[#E3E5E8]">{accounts.map((a) => <AccountRow key={a.id} a={a} onSaved={onAccounts} />)}</ul>}
+      {youtube && <p className="text-[14px] text-[#4A4E55]">Comments used {status.quota.used} of the {status.quota.cap} YouTube units they may take today; the rest stays free for uploads.</p>}
       <SentLog />
     </section>
   );

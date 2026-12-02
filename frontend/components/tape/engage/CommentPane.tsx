@@ -5,6 +5,7 @@ import { ExternalLink, Flag, Loader2, Sparkles } from 'lucide-react';
 import { BTN_PRIMARY, BTN_SECONDARY, CHIP, FOCUS, INPUT, KBD } from '../ui';
 import { act, hide, redraft, saveDraft, sendReply, type InboxComment } from '@/lib/engage/engageApi';
 import { CATEGORY_LABEL, canReply, categoryTone, stateLine } from '@/lib/engage/inbox';
+import { hideOnPlatformLabel, platformName } from '@/lib/engage/platforms';
 
 /**
  * The reading pane of the comment inbox. Pattern: Superhuman's reading pane
@@ -29,7 +30,7 @@ function PostLine({ c }: { c: InboxComment }) {
     <p className="text-[14px] text-[#4A4E55]">
       {c.post ? <>On <span className="font-medium text-black">{c.post.title}</span>{c.post.source && c.post.source !== c.post.title ? ` · from ${c.post.source}` : ''}</> : 'On one of your posts'}
       {' · '}{c.accountName}
-      {c.link && <> · <a href={c.link} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 underline ${FOCUS}`}>Open on {c.platform === 'youtube' ? 'YouTube' : 'the platform'}<ExternalLink size={12} aria-hidden /></a></>}
+      {c.link && <> · <a href={c.link} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1 underline ${FOCUS}`}>Open on {platformName(c.platform)}<ExternalLink size={12} aria-hidden /></a></>}
     </p>
   );
 }
@@ -44,6 +45,8 @@ export function CommentPane({ c, onChange, onLeave }: { c: InboxComment; onChang
   useEffect(() => { setText(c.draft?.text ?? ''); setProblem(''); }, [c.id, c.draft?.text]);
   const replyable = canReply(c.status);
   const quiet = c.category === 'spam' || c.category === 'abuse';
+  // Every platform with a comment adapter hides there too (YouTube holds for review; Instagram and Facebook hide).
+  const hideLabel = hideOnPlatformLabel(c.platform);
 
   const run = async (kind: Busy, fn: () => Promise<{ ok: true; value: InboxComment } | { ok: false; message: string }>, leaves: boolean) => {
     setBusy(kind); setProblem('');
@@ -89,8 +92,8 @@ export function CommentPane({ c, onChange, onLeave }: { c: InboxComment; onChang
 
       <div className="mt-5 flex flex-wrap gap-2 border-t border-[#E3E5E8] pt-4">
         {(c.status === 'new' || c.status === 'escalated' || c.status === 'done') && <button type="button" disabled={busy !== ''} onClick={() => { void run('other', () => hide(c.id, false), true); }} className={BTN_SECONDARY}>Hide as spam</button>}
-        {c.platform === 'youtube' && !c.hiddenOnPlatform && ['new', 'escalated', 'hidden', 'done'].includes(c.status) && (
-          <button type="button" disabled={busy !== ''} onClick={() => { void run('other', () => hide(c.id, true), true); }} className={BTN_SECONDARY}>Hold for review on YouTube</button>
+        {hideLabel && !c.hiddenOnPlatform && ['new', 'escalated', 'hidden', 'done'].includes(c.status) && (
+          <button type="button" disabled={busy !== ''} onClick={() => { void run('other', () => hide(c.id, true), true); }} className={BTN_SECONDARY}>{hideLabel}</button>
         )}
         {(c.status === 'new' || c.status === 'hidden' || c.status === 'done') && <button type="button" disabled={busy !== ''} onClick={() => { void run('other', () => act(c.id, 'escalate'), true); }} className={BTN_SECONDARY}><Flag size={14} aria-hidden />Flag as abusive</button>}
         {(c.status === 'new' || c.status === 'escalated') && <button type="button" disabled={busy !== ''} onClick={() => { void run('other', () => act(c.id, 'done'), true); }} className={BTN_SECONDARY}>Done, no reply</button>}

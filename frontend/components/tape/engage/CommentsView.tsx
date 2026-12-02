@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Settings2 } from 'lucide-react';
 import { BTN_SECONDARY, FOCUS, FOCUS_INSET, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
@@ -10,8 +9,12 @@ import { rovingKeyDown } from '@/lib/a11y/roving';
 import type { InboxComment } from '@/lib/engage/engageApi';
 import { CATEGORY_LABEL, FILTER_EMPTY, FILTER_LABEL, FILTERS, nextIndex, shortAgo, type InboxFilter } from '@/lib/engage/inbox';
 import { useComments, useEngageStatus } from '@/lib/engage/useInbox';
+import { engageState, inboxGate, namesOf, platformName } from '@/lib/engage/platforms';
+import { comingSoonLine } from '@/lib/availability';
+import { ConnectPrompt } from '../states/Availability';
 import { CommentPane } from './CommentPane';
 import { EngagerPanel } from './EngagerPanel';
+import { EngagePlatforms } from './EngagePlatforms';
 
 /**
  * Library > Comments: the Engager's inbox. Patterns:
@@ -22,6 +25,9 @@ import { EngagerPanel } from './EngagerPanel';
  * - Superhuman triage: list and reading pane side by side, j/k to move, the
  *   next comment is selected as soon as one is answered (inbox zero).
  * - Hootsuite: abuse is escalated to teammates rather than answered.
+ * - Buffer / Sprout channel rows: every comment platform shows its own state
+ *   (EngagePlatforms), so YouTube not being on never hides a working
+ *   Instagram or Facebook inbox.
  * Rejected: a modal per comment, sending by default, red for spam (red is kept
  * for abuse and real failures).
  */
@@ -36,14 +42,14 @@ function Row({ c, selected, onPick }: { c: InboxComment; selected: boolean; onPi
           <span className="shrink-0 text-[#6B6F76]">{shortAgo(c.writtenAt)}</span>
         </span>
         <span className="mt-0.5 line-clamp-2 block text-[15px]">{c.text}</span>
-        <span className="mt-1 block truncate text-[13px] text-[#6B6F76]">{c.platform === 'youtube' ? 'YouTube' : c.platform} · {CATEGORY_LABEL[c.category]}{c.post ? ` · ${c.post.title}` : ''}</span>
+        <span className="mt-1 block truncate text-[13px] text-[#6B6F76]">{platformName(c.platform)} · {CATEGORY_LABEL[c.category]}{c.post ? ` · ${c.post.title}` : ''}</span>
       </button>
     </li>
   );
 }
 
-function Setup({ message, children }: { message: string; children?: React.ReactNode }) {
-  return <div data-testid="comments-setup" className="mt-10 max-w-[620px] space-y-3 rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]"><p>{message}</p>{children}</div>;
+function Setup({ children }: { children: React.ReactNode }) {
+  return <div data-testid="comments-setup" className="mt-10 max-w-[620px] space-y-4 rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">{children}</div>;
 }
 
 export function CommentsView() {
@@ -78,17 +84,22 @@ export function CommentsView() {
   };
   const change = (next: InboxComment) => setComments(list.map((c) => (c.id === next.id ? next : c)));
 
-  if (engage.error?.message && !engage.status) return <Setup message={engage.error.message} />;
+  if (engage.error?.message && !engage.status) return <Setup><p>{engage.error.message}</p></Setup>;
   if (!engage.status) return <div className="mt-10"><RowsSkeleton label="Loading comments" rows={4} /></div>;
-  const yt = engage.status.platforms.find((p) => p.platform === 'youtube');
-  const ytAccounts = engage.status.accounts.filter((a) => a.platform === 'youtube');
-  if (!yt?.available) return <Setup message={`${yt?.message ?? 'YouTube is not set up on this server yet.'} Comments from your published posts will collect here once it is.`} />;
-  if (!ytAccounts.length) {
-    return <Setup message="Connect a YouTube channel to answer comments on the videos you publish from Cue.">
-      <Link href="/dashboard/settings?s=connected" className={`${BTN_SECONDARY} w-fit`}>Settings &gt; Connected accounts</Link>
+  const { platforms, accounts } = engage.status;
+  const gate = inboxGate(platforms, accounts);
+  const strip = <EngagePlatforms platforms={platforms} accounts={accounts} />;
+  if (gate === 'soon') {
+    return <Setup><p>{comingSoonLine('Answering comments from Cue', 'Comments on the posts you publish from Cue will collect here once it is on.')}</p>{strip}</Setup>;
+  }
+  const ready = platforms.filter((p) => engageState(p) === 'ready').map((p) => p.platform);
+  if (gate === 'connect') {
+    return <Setup>
+      <ConnectPrompt message={`Connect an account on ${namesOf(ready)} to answer comments on what you publish from Cue.`} label="Connect an account" href="/dashboard/settings?s=connected" />
+      {strip}
     </Setup>;
   }
-  const needsPermission = !ytAccounts.some((a) => a.canEngage);
+  const needsPermission = !accounts.some((a) => a.canEngage);
 
   return (
     <div className="mt-8 space-y-6">
@@ -102,10 +113,11 @@ export function CommentsView() {
         </div>
         <button type="button" aria-expanded={settingsOpen || needsPermission} onClick={() => setSettingsOpen((v) => !v)} className={BTN_SECONDARY}><Settings2 size={15} aria-hidden />Autopilot and accounts</button>
       </div>
+      {strip}
       {(settingsOpen || needsPermission) && <EngagerPanel status={engage.status} onAccounts={(accounts) => engage.setStatus({ ...engage.status!, accounts })} />}
       {error && !comments ? <p role="alert" className="text-[15px] text-[#C42A14]">{error} <button type="button" onClick={() => { void reload(); }} className={`underline ${FOCUS}`}>Try again</button></p>
         : !comments ? <RowsSkeleton label="Loading comments" rows={5} />
-          : list.length === 0 ? <p data-testid="comments-empty" className="rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">{needsPermission ? 'Allow Cue to read comments above, and comments on the videos you publish from Cue will collect here.' : FILTER_EMPTY[filter]}</p>
+          : list.length === 0 ? <p data-testid="comments-empty" className="rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">{needsPermission ? 'Allow Cue to read comments above, and comments on the posts you publish from Cue will collect here.' : FILTER_EMPTY[filter]}</p>
             : (
               <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
                 <ul aria-label={FILTER_LABEL[filter]} className={`self-start overflow-hidden ${LIST_CARD}`}>
@@ -114,7 +126,7 @@ export function CommentsView() {
                 {current && <div className="lg:sticky lg:top-24 lg:self-start"><CommentPane c={current} onChange={change} onLeave={leave} /></div>}
               </div>
             )}
-      <p className="text-[13px] text-[#6B6F76]">Comments on the videos you publish from Cue, checked every 15 minutes. Press j and k to move. Commenters&apos; names and words are kept 30 days, and deleted when the account is disconnected.</p>
+      <p className="text-[13px] text-[#6B6F76]">Comments on the posts you publish from Cue to YouTube, Instagram and Facebook, checked every 15 minutes. Press j and k to move. Commenters&apos; names and words are kept 30 days, and deleted when the account is disconnected.</p>
     </div>
   );
 }
