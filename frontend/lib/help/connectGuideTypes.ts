@@ -12,8 +12,9 @@ export type GuideGroup = 'stream' | 'social' | 'import' | 'podcast' | 'alerts' |
 
 /**
  * - works: the connection works in Cue today.
- * - server-setup: built, but it only works once this Cue server has the
- *   platform's app keys (a config switch); say so instead of promising it.
+ * - server-setup: built, but it only works once Cue turns it on (the
+ *   platform's app keys on the server, operator detail kept out of the
+ *   guide); the guide says "once Cue turns it on" instead of promising it.
  * - not-yet: not available in Cue yet; the guide says what to prepare.
  */
 export type GuideStatus = 'works' | 'server-setup' | 'not-yet';
@@ -63,7 +64,7 @@ export const GROUP_ORDER: GuideGroup[] = ['stream', 'social', 'import', 'podcast
 
 export const STATUS_LABEL: Record<GuideStatus, string> = {
   works: 'Works today',
-  'server-setup': 'Needs setting up on this server',
+  'server-setup': 'Works once Cue turns it on',
   'not-yet': 'Not available yet',
 };
 

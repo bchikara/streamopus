@@ -15,6 +15,7 @@ import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
 import aiProviderRoutes from './routes/aiProviderRoutes';
 import { logAiProviders } from './services/aiProviders';
+import { logSocialSetup } from './services/social/config';
 import billingRoutes from './routes/billingRoutes';
 import { stripeWebhook } from './controllers/billingController';
 import multipartRoutes from './routes/multipartRoutes';
@@ -214,6 +215,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   initializeSocket(httpServer);
   // Which AI provider runs each feature, and a warning for each that cannot (no key, or refused in production).
   logAiProviders();
+  // Which social platforms have no OAuth app here (creators see "coming soon to Cue"; the env var names go to this log only).
+  logSocialSetup();
 
   app.use('/api/auth', authRoutes);
   app.use('/api/oauth', oauthRoutes);

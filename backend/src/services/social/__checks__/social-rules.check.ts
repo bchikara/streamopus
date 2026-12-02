@@ -100,10 +100,10 @@ async function main(): Promise<void> {
     const none = cfg();
     assert.equal(isSetUp(none, 'youtube'), false);
     assert.equal(isSetUp(none, 'tiktok'), false);
-    assert.equal(notSetUpMessage('youtube'), 'Publishing to YouTube is not set up on this server yet.');
+    assert.equal(notSetUpMessage('youtube'), 'Publishing to YouTube is coming soon to Cue.');
     const s = platformStatus(none, 'youtube');
-    assert.deepEqual([s.setUp, s.message], [false, 'Publishing to YouTube is not set up on this server yet.']);
-    assert.equal(platformStatus(none, 'tiktok').message, 'Publishing to TikTok is not set up on this server yet.');
+    assert.deepEqual([s.setUp, s.message], [false, 'Publishing to YouTube is coming soon to Cue.']);
+    assert.equal(platformStatus(none, 'tiktok').message, 'Publishing to TikTok is coming soon to Cue.');
     const set = cfg({ yt: 'id', ytAudited: true });
     assert.deepEqual([platformStatus(set, 'youtube').setUp, platformStatus(set, 'youtube').message, platformStatus(set, 'youtube').reviewNote], [true, '', '']);
     assert.match(platformStatus(cfg({ yt: 'id' }), 'youtube').reviewNote, /private until YouTube approves/);

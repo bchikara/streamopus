@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { TOOLS, type ConnectorTool } from './catalogue';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * Which tools this server can connect to. A built tool needs its OAuth app
@@ -40,7 +41,8 @@ export function credsOf(cfg: ConnectorConfig, tool: ConnectorTool): ToolCreds {
   return cfg.creds[tool] ?? { clientId: '', clientSecret: '' };
 }
 
-export const notSetUpMessage = (tool: ConnectorTool): string => `${TOOLS[tool].name} is not set up on this server yet.`;
+/** Creator-facing: no OAuth app for this tool in this deployment yet (operator detail stays in docs). */
+export const notSetUpMessage = (tool: ConnectorTool): string => comingSoon(TOOLS[tool].name);
 export const notBuiltMessage = (tool: ConnectorTool): string => `${TOOLS[tool].name} is not available yet.`;
 
 export function redirectUri(cfg: ConnectorConfig, tool: ConnectorTool, requestBase: string): string {

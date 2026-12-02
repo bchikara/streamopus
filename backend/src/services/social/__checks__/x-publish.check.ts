@@ -38,7 +38,7 @@ const BASIC = `Basic ${Buffer.from('x-id:x-secret').toString('base64')}`;
 async function oauthChecks(): Promise<void> {
   await check('not set up without credentials', () => {
     assert.equal(isSetUp(cfg({ clientId: '' }), 'x'), false);
-    assert.equal(platformStatus(cfg({ clientSecret: '' }), 'x').message, 'Publishing to X is not set up on this server yet.');
+    assert.equal(platformStatus(cfg({ clientSecret: '' }), 'x').message, 'Publishing to X is coming soon to Cue.');
   });
 
   await check('authorize address: PKCE and scopes', () => {

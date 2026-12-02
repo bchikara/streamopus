@@ -1,6 +1,6 @@
 'use client';
 
-import { CHIP } from '../ui';
+import { AvailabilityChip } from '../states/Availability';
 import type { ComposeSource, PlatformInfo } from '@/lib/social/socialApi';
 import { targetProblems } from '@/lib/social/limits';
 
@@ -31,9 +31,7 @@ export function OtherPlatforms({ available }: { available: PlatformInfo[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5" data-testid="platforms-later">
       {later.map((p) => (
-        <span key={p.id} className={CHIP} title={p.state === 'not-set-up' ? `${p.name} is not set up on this server yet.` : `${p.name} is not available yet.`}>
-          {p.name}: {p.state === 'not-set-up' ? 'not set up' : 'not available yet'}
-        </span>
+        <AvailabilityChip key={p.id} state={p.state === 'not-available' ? 'not-available' : 'soon'} name={p.name} />
       ))}
     </div>
   );

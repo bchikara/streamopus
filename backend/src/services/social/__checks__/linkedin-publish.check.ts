@@ -38,8 +38,8 @@ async function oauthChecks(): Promise<void> {
   await check('not set up without credentials', () => {
     const c = cfg({ clientId: '', clientSecret: '' });
     assert.equal(isSetUp(c, 'linkedin'), false);
-    assert.equal(platformStatus(c, 'linkedin').message, 'Publishing to LinkedIn is not set up on this server yet.');
-    assert.equal(notSetUpMessage('linkedin'), 'Publishing to LinkedIn is not set up on this server yet.');
+    assert.equal(platformStatus(c, 'linkedin').message, 'Publishing to LinkedIn is coming soon to Cue.');
+    assert.equal(notSetUpMessage('linkedin'), 'Publishing to LinkedIn is coming soon to Cue.');
     assert.equal(isSetUp(cfg(), 'linkedin'), true);
   });
 

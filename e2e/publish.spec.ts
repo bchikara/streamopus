@@ -7,7 +7,7 @@ import { API } from './support/editor';
  * Publishing to YouTube and TikTok (backend services/social/, frontend
  * components/tape/publish). Nothing here reaches Google or TikTok:
  * - not set up: with no client ids on the server, Settings > Connected
- *   accounts says "Publishing to YouTube is not set up on this server yet"
+ *   accounts says "Publishing to YouTube is coming soon to Cue."
  *   (and the same for TikTok) with no Connect button, and Library > Posts
  *   explains it calmly (skipped when the server has credentials);
  * - mocked provider: every /api/social call is answered by the test (route
@@ -71,11 +71,11 @@ test('publishing: not set up says so calmly', async ({ page }) => {
   const body = (await r.json().catch(() => ({}))) as { platforms?: { youtube?: { setUp?: boolean }; tiktok?: { setUp?: boolean } } };
   test.skip(Boolean(body.platforms?.youtube?.setUp || body.platforms?.tiktok?.setUp), 'this server has publishing credentials');
   await page.goto('/dashboard/settings?s=connected');
-  await expect(page.getByText('Publishing to YouTube is not set up on this server yet.')).toBeVisible();
-  await expect(page.getByText('Publishing to TikTok is not set up on this server yet.')).toBeVisible();
+  await expect(page.getByText('Publishing to YouTube is coming soon to Cue.')).toBeVisible();
+  await expect(page.getByText('Publishing to TikTok is coming soon to Cue.')).toBeVisible();
   await expect(page.getByTestId('platform-youtube').getByRole('button', { name: /Connect/ })).toHaveCount(0);
   await page.goto('/dashboard/library?tab=posts');
-  await expect(page.getByTestId('posts-empty')).toContainText('not set up on this server yet');
+  await expect(page.getByTestId('posts-empty')).toContainText('Publishing is coming soon to Cue.');
 });
 
 test('publishing: mocked YouTube and TikTok, connect, compose, status, posts list', async ({ page }) => {

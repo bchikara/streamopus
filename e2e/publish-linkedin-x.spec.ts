@@ -71,8 +71,8 @@ test('LinkedIn and X: not set up says so calmly', async ({ page }) => {
   const body = (await r.json().catch(() => ({}))) as { platforms?: { linkedin?: { setUp?: boolean }; x?: { setUp?: boolean } } };
   test.skip(Boolean(body.platforms?.linkedin?.setUp || body.platforms?.x?.setUp), 'this server has LinkedIn or X credentials');
   await page.goto('/dashboard/settings?s=connected');
-  await expect(page.getByText('Publishing to LinkedIn is not set up on this server yet.')).toBeVisible();
-  await expect(page.getByText('Publishing to X is not set up on this server yet.')).toBeVisible();
+  await expect(page.getByText('Publishing to LinkedIn is coming soon to Cue.')).toBeVisible();
+  await expect(page.getByText('Publishing to X is coming soon to Cue.')).toBeVisible();
   await expect(page.getByTestId('platform-linkedin').getByRole('button', { name: /Connect/ })).toHaveCount(0);
   await expect(page.getByTestId('platform-x').getByRole('button', { name: /Connect/ })).toHaveCount(0);
 });

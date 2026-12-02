@@ -74,7 +74,7 @@ export function readLiveMap(raw: unknown): Partial<Record<SourcePlatform, LiveSt
 export type Tone = 'calm' | 'good' | 'fix';
 
 const LIVE_WORDS: Record<LiveState, string> = {
-  'not-set-up': 'Not set up on this server yet',
+  'not-set-up': 'Coming soon to Cue',
   'not-connected': 'Not connected',
   off: 'Off',
   idle: 'Waiting for your stream',
@@ -88,7 +88,8 @@ const LIVE_WORDS: Record<LiveState, string> = {
 
 /** The one line under a source in Settings, and how loud it is. */
 export function sourceLine(s: SourceView): { text: string; tone: Tone } {
-  if (!s.setUp) return { text: `${s.label} alerts are not set up on this server yet.`, tone: 'calm' };
+  // lib/availability.ts 'soon' wording, inlined: this file runs bare under node's type stripping in its check.
+  if (!s.setUp) return { text: `${s.label} alerts are coming soon to Cue.`, tone: 'calm' };
   if (!s.connected) return { text: 'Not connected', tone: 'calm' };
   if (s.status === 'reconnect') return { text: s.lastError || 'Cue lost access. Connect it again.', tone: 'fix' };
   if (!s.enabled) return { text: `${s.name ? `${s.name}. ` : ''}Off: no alerts from ${s.label}.`, tone: 'calm' };

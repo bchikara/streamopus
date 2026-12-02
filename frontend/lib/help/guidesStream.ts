@@ -12,7 +12,7 @@ import type { ConnectGuide } from './connectGuideTypes';
 const ADD_DESTINATION = 'In Cue, open Setups, open your setup and press Add destination.';
 const SAVE_AND_GO = 'Save the setup. When you press Go live, Cue starts sending to this destination.';
 const KEY_ONLY = 'Cue goes live here with a pasted stream key. Signing in instead of pasting a key works for YouTube and Twitch.';
-const signInToo = (name: string): string => `You can also go live on ${name} by signing in instead of pasting a key, once this Cue server is set up for it: see Connect a channel by signing in.`;
+const signInToo = (name: string): string => `You can also go live on ${name} by signing in instead of pasting a key, once Cue turns it on: see Connect a channel by signing in.`;
 
 export const STREAM_GUIDES: ConnectGuide[] = [
   {
@@ -306,7 +306,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
     title: 'Connect a channel by signing in',
     summary: 'Go live on YouTube or Twitch by signing in instead of pasting a key.',
     status: 'server-setup',
-    statusNote: 'Works for YouTube and Twitch once this Cue server is set up for them (their app keys). Until then, and for every other platform, paste a stream key.',
+    statusNote: 'Works for YouTube and Twitch once Cue turns them on. Until then, and for every other platform, paste a stream key.',
     where: 'Setups > your setup > Add destination > YouTube or Twitch > Sign in with ...',
     before: [
       'YouTube: a channel with live streaming turned on (youtube.com/features). The first time, YouTube can take up to 24 hours.',
@@ -322,7 +322,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
       'You can also connect the channel first in Settings > Connected accounts. A YouTube channel connected for uploads needs Allow live streaming once.',
     ],
     fixes: [
-      { see: 'Going live on YouTube by signing in is not set up on this server yet. A stream key still works.', fix: 'This Cue server does not have the app keys for it yet. Tell whoever runs Cue for your team, and choose Stream key meanwhile.' },
+      { see: 'Going live on YouTube by signing in is coming soon to Cue. A stream key works now.', fix: 'Cue has not turned this on yet. Nothing in your account needs fixing: choose Stream key meanwhile.' },
       { see: 'This channel was connected for uploads only.', fix: 'Press Allow live streaming and allow it when Google asks.' },
       { see: 'Allow Cue to manage your YouTube live streams when Google asks, then connect again.', fix: 'A permission box was left unticked. Connect again and tick every box.' },
       { see: 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.', fix: 'Connect again and press Authorize on Twitch’s screen.' },

@@ -21,7 +21,7 @@ t('unsafe webhook link dropped', list.find((s) => s.platform === 'streamelements
 t('not an array: empty', readSources(null).length === 0);
 
 const line = (p) => sourceLine(list.find((s) => s.platform === p));
-t('not set up: calm sentence', line('twitch').tone === 'calm' && /not set up/.test(line('twitch').text));
+t('not set up: calm sentence', line('twitch').tone === 'calm' && /coming soon to Cue/.test(line('twitch').text));
 t('refused token: red with the server words', line('streamlabs').tone === 'fix' && line('streamlabs').text.startsWith('Streamlabs did not'));
 t('switched off: calm, names the channel', line('youtube').tone === 'calm' && line('youtube').text.includes('My Channel') && line('youtube').text.includes('Off'));
 t('listening while live', line('streamelements').tone === 'good' && line('streamelements').text === 'Listening');

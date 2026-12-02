@@ -99,7 +99,7 @@ test('without an AI key, moments are labelled from the transcript and can be fil
 
     await page.goto(`/dashboard/library/rec-${recId}`);
     await page.getByRole('tab', { name: /Moments/ }).click();
-    await expect(page.getByTestId('moments-ai-off')).toHaveText(/AI moment scoring is not set up on this server yet\./);
+    await expect(page.getByTestId('moments-ai-off')).toHaveText(/AI moment scoring is coming soon to Cue\./);
     await expect(page.getByTestId('moments-score-ai')).toHaveCount(0);
     const labels = page.getByTestId('moment-label');
     await expect(labels).toHaveCount(3);

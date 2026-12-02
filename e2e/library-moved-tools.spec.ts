@@ -79,7 +79,7 @@ test('translation and AI voice say calmly when they are not set up', async ({ pa
     await panel.getByLabel('Language').selectOption('es');
     await expect(panel.getByText('Bienvenidos al programa.')).toBeVisible();
     const dub = panel.getByTestId('take-dub');
-    await expect(dub.getByTestId('dub-unavailable')).toHaveText(/not set up on this server/);
+    await expect(dub.getByTestId('dub-unavailable')).toHaveText(/AI voices are coming soon to Cue/);
     await expect(dub.getByRole('button', { name: /Make the Spanish voice/ })).toHaveCount(0);
     // Calm grey, not a red alert.
     await expect(dub.getByRole('alert')).toHaveCount(0);

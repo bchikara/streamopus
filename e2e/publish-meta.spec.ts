@@ -7,7 +7,7 @@ import { API } from './support/editor';
  * Publishing to Instagram and Facebook Pages (backend services/social/meta*,
  * frontend components/tape/publish). Nothing here reaches Meta:
  * - not set up: with no META_APP_ID on the server, Settings > Connected
- *   accounts says "Publishing to Instagram is not set up on this server yet"
+ *   accounts says "Publishing to Instagram is coming soon to Cue."
  *   (and the same for Facebook) with no Connect button (skipped when the
  *   server has Meta credentials);
  * - connect: every /api/social call is answered by the test as a set-up
@@ -59,8 +59,8 @@ test('Instagram and Facebook: not set up says so calmly', async ({ page }) => {
   const body = (await r.json().catch(() => ({}))) as { platforms?: { instagram?: { setUp?: boolean }; facebook?: { setUp?: boolean } } };
   test.skip(Boolean(body.platforms?.instagram?.setUp || body.platforms?.facebook?.setUp), 'this server has Meta credentials');
   await page.goto('/dashboard/settings?s=connected');
-  await expect(page.getByText('Publishing to Instagram is not set up on this server yet.')).toBeVisible();
-  await expect(page.getByText('Publishing to Facebook is not set up on this server yet.')).toBeVisible();
+  await expect(page.getByText('Publishing to Instagram is coming soon to Cue.')).toBeVisible();
+  await expect(page.getByText('Publishing to Facebook is coming soon to Cue.')).toBeVisible();
   await expect(page.getByTestId('platform-instagram').getByRole('button', { name: /Connect/ })).toHaveCount(0);
   await expect(page.getByTestId('platform-facebook').getByRole('button', { name: /Connect/ })).toHaveCount(0);
 });

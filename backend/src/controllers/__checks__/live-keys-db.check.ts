@@ -191,7 +191,7 @@ async function main(): Promise<void> {
       const r = await call(setupCtl.useSetup as Handler, host, { params: { id: String(setup._id) } });
       clean(r, 'setups/:id/use (Twitch not set up)');
       const rows = (r.body as { destinations: Array<{ platform: string; signedIn?: { notSetUp?: string | null } }> }).destinations;
-      assert.equal(rows.find((d) => d.platform === 'twitch')?.signedIn?.notSetUp, 'Going live on Twitch by signing in is not set up on this server yet. A stream key still works.');
+      assert.equal(rows.find((d) => d.platform === 'twitch')?.signedIn?.notSetUp, 'Going live on Twitch by signing in is coming soon to Cue. A stream key works now.');
       assert.equal(rows.find((d) => d.platform === 'youtube')?.signedIn?.notSetUp, null);
     } finally {
       Object.assign(env, { TWITCH_CLIENT_ID: saved.id, TWITCH_CLIENT_SECRET: saved.secret });

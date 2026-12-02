@@ -6,6 +6,7 @@ import { grants } from '../../social/oauth';
 import { accessToken } from '../../social/tokens';
 import { isSocialError, type Http } from '../../social/types';
 import { SourceAuthError } from './common';
+import { comingSoon } from '../../../utils/comingSoon';
 import type { TwitchCreds } from './twitchAuth';
 
 /**
@@ -29,7 +30,7 @@ export class AlertSourceError extends Error {
 
 /** Starts the shared Twitch connect for alerts (it also keeps any going-live permission the account has). */
 export async function startTwitchConnect(userId: string, requestBase: string): Promise<{ url: string; bind: string }> {
-  if (!twitchSetUp()) throw new AlertSourceError('Twitch alerts are not set up on this server yet.', 503, 'not-set-up');
+  if (!twitchSetUp()) throw new AlertSourceError(comingSoon('Twitch alerts', true), 503, 'not-set-up');
   return startConnect(userId, 'twitch', requestBase, undefined, connectPurposes('twitch', ['alerts']));
 }
 

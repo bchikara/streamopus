@@ -114,7 +114,7 @@ test('quote card from a suggested line, designed, saved, downloaded, with a vide
     await expect(suggestions.getByText('A turn of phrase').first()).toBeVisible();
     await expect(suggestions.getByText(/What would you tell/)).toHaveCount(0);
     await expect(suggestions.getByText(/basically a lot of stuff/)).toHaveCount(0);
-    await expect(section.getByTestId('quote-ai-off')).toContainText('AI ranking is not set up on this server yet');
+    await expect(section.getByTestId('quote-ai-off')).toContainText('AI ranking is coming soon to Cue');
 
     // 2. Any sentence, by search.
     await section.getByRole('tab', { name: 'Pick any sentence' }).click();

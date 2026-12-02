@@ -30,7 +30,7 @@ function NumberField({ label, value, min, max, onChange }: { label: string; valu
 }
 
 function AccountSettings({ acc, onChange }: { acc: PublisherAccount; onChange: (a: PublisherAccount) => void }) {
-  const autoBlocked = !acc.canAuto ? 'Only someone who may publish with this account can turn on autopilot.' : acc.platformState !== 'ready' ? 'Publishing to this platform is not set up on this server yet.' : '';
+  const autoBlocked = !acc.canAuto ? 'Only someone who may publish with this account can turn on autopilot.' : acc.platformState !== 'ready' ? 'Publishing to this platform is coming soon to Cue.' : '';
   return (
     <li className="space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">

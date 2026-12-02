@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { BTN_DANGER_SM, BTN_SECONDARY, CHIP, INPUT } from '../ui';
+import { BTN_DANGER_SM, BTN_SECONDARY, INPUT } from '../ui';
+import { AvailabilityChip } from '../states/Availability';
 import { Group, Switch } from './parts';
 import { LinesSkeleton } from '../states/Skeleton';
 import { connectTool, disconnectTool, getLinearTeams, getTools, patchTool } from '@/lib/connectors/api';
@@ -121,7 +122,7 @@ function ToolRow({ t, onSaved, onGone }: { t: ToolView; onSaved: (tools: ToolVie
             {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}{phase === 'reconnect' ? 'Reconnect' : 'Connect'}
           </button>
         )}
-        {(phase === 'not-set-up' || phase === 'not-built') && <span className={CHIP}>{phase === 'not-set-up' ? 'Not set up' : 'Not available yet'}</span>}
+        {(phase === 'not-set-up' || phase === 'not-built') && <AvailabilityChip state={phase === 'not-set-up' ? 'soon' : 'not-available'} />}
       </div>
       {t.connection && <Connected t={t} onSaved={onSaved} onGone={onGone} />}
     </li>

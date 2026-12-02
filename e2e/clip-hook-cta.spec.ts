@@ -106,7 +106,7 @@ test('hook title, end card, auto-zoom and music: previewed, saved as a preset an
     // Hook: on with the clip's strongest sentence first; AI writing says it is not set up, calmly.
     await extras.getByTestId('clip-hook').getByRole('switch', { name: 'Hook title' }).click();
     await expect(extras.getByTestId('clip-hook-text')).toHaveValue(/Here is why nobody finishes/);
-    await expect(extras.getByTestId('clip-hook-note')).toContainText('not set up');
+    await expect(extras.getByTestId('clip-hook-note')).toContainText('coming soon to Cue');
     await extras.getByTestId('clip-hook-text').fill('Why nobody finishes');
     await expect.poll(() => (clipRow(clipId).extras?.hook as { text?: string } | undefined)?.text).toBe('Why nobody finishes');
 

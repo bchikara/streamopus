@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { CalendarClock, Plus } from 'lucide-react';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import { byDay } from '@/lib/social/postStatus';
 import { usePosts, usePublishing, useSchedule } from '@/lib/social/usePublishing';
 import type { Post } from '@/lib/social/socialApi';
@@ -16,6 +15,9 @@ import { CalendarView } from './CalendarView';
 import { NewPostDialog } from './NewPostDialog';
 import { PostingTimes } from './PostingTimes';
 import { PublisherPanel } from './PublisherPanel';
+import { PlatformChips } from './PlatformChips';
+import { ConnectPrompt } from '../states/Availability';
+import { comingSoonLine } from '@/lib/availability';
 
 /**
  * Library > Posts, the planner: every scheduled and published post of this
@@ -63,7 +65,7 @@ export function PostsView() {
 
 function PostsList() {
   const { posts, error, reload } = usePosts();
-  const { platforms, accounts, loaded } = usePublishing();
+  const { platforms, accounts, available, loaded } = usePublishing();
   const now = Date.now();
   const list = posts ?? [];
   const coming = list.filter((p) => (p.status === 'scheduled' || p.status === 'waiting') && p.scheduledAt && new Date(p.scheduledAt).getTime() > now);
@@ -75,12 +77,13 @@ function PostsList() {
   const none = !platforms || !Object.values(platforms).some((p) => p.setUp);
   if (!posts.length) {
     return (
-      <div data-testid="posts-empty" className="mt-10 max-w-[620px] rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">
+      <div data-testid="posts-empty" className="mt-10 max-w-[620px] space-y-4 rounded-[20px] bg-[#F6F7F8] p-6 text-[15px]">
         {none
-          ? <p>Publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X is not set up on this server yet. Exports and clips can still be downloaded and posted by hand.</p>
+          ? <p>{comingSoonLine('Publishing', 'Exports and clips can still be downloaded and posted by hand.')}</p>
           : accounts.length
-            ? <p>Nothing posted yet. Press New post, or Publish on a finished export or clip, to send it to YouTube, TikTok, Instagram, Facebook, LinkedIn or X now, at a time, or into the queue.</p>
-            : <p>Connect a YouTube channel, TikTok, Instagram, Facebook Page, LinkedIn or X account in <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>Settings &gt; Connected accounts</Link>, then press New post.</p>}
+            ? <p>Nothing posted yet. Press New post, or Publish on a finished export or clip, to send it to your connected platforms now, at a time, or into the queue.</p>
+            : <ConnectPrompt message="Connect an account on a platform marked Connect, then press New post." label="Connect an account" href="/dashboard/settings?s=connected" />}
+        <PlatformChips available={available} accounts={accounts} />
       </div>
     );
   }

@@ -1,5 +1,5 @@
 import { actionKey, TASK_TOOLS, TOOLS, type ActionKind, type ActionTool, type ConnectorTool } from './catalogue';
-import type { ToolState } from './config';
+import { notSetUpMessage, type ToolState } from './config';
 
 /**
  * What the agent proposes for one meeting and one person (tracker
@@ -84,7 +84,7 @@ function needOf(tool: ConnectorTool, kind: ActionKind, st: ToolState, conn: Conn
   const name = TOOLS[tool].name;
   if (st === 'not-built') return null;
   if (st === 'blocked') return { tool, kind, state: 'blocked', line: `An admin turned ${name} off for meetings in this workspace.` };
-  if (st === 'not-set-up') return { tool, kind, state: 'not-set-up', line: `${name} is not set up on this server yet.` };
+  if (st === 'not-set-up') return { tool, kind, state: 'not-set-up', line: notSetUpMessage(tool) };
   if (conn?.status === 'reconnect') return { tool, kind, state: 'reconnect', line: `Cue lost access to ${name}. Reconnect it to continue.` };
   if (!conn) return { tool, kind, state: 'connect', line: kind === 'task' ? `Connect ${name} to turn action items into issues.` : `Connect ${name} to post a recap to a channel.` };
   return null;

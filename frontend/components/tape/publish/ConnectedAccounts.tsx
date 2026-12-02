@@ -11,13 +11,18 @@ import { usePublishing } from '@/lib/social/usePublishing';
 import { PlatformMark } from './PlatformMark';
 import { HowToConnect } from '../help/HowToConnect';
 import { socialGuideId } from '@/lib/help/connectGuideTypes';
+import { comingSoonLine, type Availability } from '@/lib/availability';
+import { AvailabilityChip } from '../states/Availability';
 
 /**
  * Settings > Connected accounts. Pattern from Buffer's and Later's channel
  * settings and Riverside's destinations: one card per platform, each
  * connected account a row with who connected it and one Disconnect (asked
- * once, inline, Linear-style). A platform the server has no credentials for
- * says so in one calm line instead of a dead button; an account whose access
+ * once, inline, Linear-style). Each card carries one status chip (Ready /
+ * Connect / Coming soon, states/Availability.tsx: Linear integrations, Stripe
+ * account badges). A platform Cue has not turned on yet says "coming soon to
+ * Cue" in one calm line with no button (Buffer's unshipped channels), never
+ * what to set on a server; an account whose access
  * lapsed says "Reconnect" on its own row, never a global banner. Coming back
  * from Google, TikTok, Facebook, LinkedIn, X or Twitch shows one line on how it went. Instagram
  * and Facebook follow Buffer's Meta flow: one Facebook sign-in adds every
@@ -127,13 +132,16 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
   };
   const setUp = status?.setUp ?? false;
   const reconnect = accounts.some((a) => a.status === 'reconnect');
+  const state: Availability = !setUp ? 'soon' : accounts.some((a) => a.status === 'connected') ? 'ready' : 'connect';
   return (
     <Group title={PLATFORM_NAME[platform]}>
       <div data-testid={`platform-${platform}`} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4">
         <div className="flex min-w-0 max-w-[480px] items-start gap-3">
           <PlatformMark platform={platform} />
           <div>
-            <p className="text-[14px] leading-snug text-[#4A4E55]">{setUp ? HINT[platform] : status?.message || `Connecting ${PLATFORM_NAME[platform]} is not set up on this server yet.`}</p>
+            <AvailabilityChip state={state} testId={`platform-state-${platform}`} />
+            <p className="mt-1.5 text-[14px] leading-snug text-[#4A4E55]">{HINT[platform]}</p>
+            {!setUp && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{comingSoonLine(platform === 'twitch' ? 'Going live on Twitch by signing in' : `Publishing to ${PLATFORM_NAME[platform]}`, platform === 'twitch' ? 'A stream key works now.' : undefined)}</p>}
             {setUp && NEEDS[platform] && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{NEEDS[platform]}</p>}
             {setUp && status?.reviewNote && <p className="mt-1 text-[14px] leading-snug text-[#4A4E55]">{status.reviewNote}</p>}
             {problem && <p role="alert" className="mt-1 text-[14px] text-[#C42A14]">{problem}</p>}

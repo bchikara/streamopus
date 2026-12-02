@@ -68,7 +68,7 @@ test('show notes and posts: not set up without an AI key, starter without AI, ed
     await page.goto(`/dashboard/library/rec-${recId}`);
     await page.getByRole('tab', { name: 'Transcript' }).click();
     const card = page.getByRole('region', { name: 'Show notes and posts' });
-    await expect(card.getByTestId('repurpose-unavailable')).toHaveText(/AI writing is not set up on this server yet\. Cue can still build a starter/);
+    await expect(card.getByTestId('repurpose-unavailable')).toHaveText(/AI writing is coming soon to Cue\. Cue can still build a starter/);
     await expect(card.getByRole('button', { name: /Write with AI/ })).toHaveCount(0);
     await expect(card.getByRole('alert')).toHaveCount(0);
     await page.screenshot({ path: test.info().outputPath('repurpose-unavailable.png') });

@@ -102,14 +102,14 @@ export function CloudImport({ ensureShow, onStarted }: { ensureShow: () => Promi
           return (
             <button key={s} type="button" data-testid={`cloud-${s}`} data-ready={config ? String(ready) : 'loading'} disabled={!ready || busy !== null} onClick={() => void choose(s)} className={BTN_SECONDARY}>
               {busy === s ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Logo source={s} />} {LABEL[s]}
-              {config && !ready && <span className="text-[12px] font-normal text-[#6B6F76]">Not set up</span>}
+              {config && !ready && <span className="text-[12px] font-normal text-[#6B6F76]">Coming soon</span>}
             </button>
           );
         })}
       </div>
       <p className="text-[13px] text-[#6B6F76]">
         Pick up to 10 video or audio files at once. Cue only sees the files you choose, and nothing stays connected afterwards.
-        {off.length > 0 && ` ${off.map((s) => LABEL[s]).join(' and ')} ${off.length === 1 ? 'is' : 'are'} not set up on this server yet.`}
+        {off.length > 0 && ` ${off.map((s) => LABEL[s]).join(' and ')} ${off.length === 1 ? 'is' : 'are'} coming soon to Cue.`}
       </p>
       {error && <p role="alert" className="text-[14px] text-[#C42A14]">{error}</p>}
     </div>

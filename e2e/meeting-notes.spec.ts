@@ -73,7 +73,7 @@ test('notes from the transcript: owners, due dates, ticks and edits persist, Mar
   const vendor = page.getByTestId('meeting-action').filter({ has: page.locator('textarea', { hasText: /vendor contract before/ }) });
   await expect(vendor.getByTestId('meeting-action-owner')).toHaveValue(SAM);
   await expect(page.getByTestId('meeting-notes-ai')).toBeDisabled();
-  await expect(page.getByTestId('meeting-notes-ai-off')).toContainText('AI writing is not set up on this server yet.');
+  await expect(page.getByTestId('meeting-notes-ai-off')).toContainText('AI writing is coming soon to Cue.');
 
   await budget.getByRole('checkbox').click();
   await expect(page.getByTestId('meeting-notes-save')).toHaveText('Saved');
@@ -128,7 +128,7 @@ test('ask across meetings: keyword hits link to the moment, AI answer not set up
   await page.goto('/dashboard/library?tab=meetings');
   await page.getByTestId('meetings-ask-input').fill('zephyrine vendor contract');
   await page.getByTestId('meetings-ask-go').click();
-  await expect(page.getByTestId('meetings-ask-ai-off')).toContainText('AI answers are not set up on this server yet.');
+  await expect(page.getByTestId('meetings-ask-ai-off')).toContainText('AI answers are coming soon to Cue.');
   const results = page.getByTestId('meetings-ask-results');
   await expect(results).toContainText(`${TAG} weekly sync`);
   await expect(results).not.toContainText(`${TAG} private`);

@@ -17,7 +17,7 @@ t('a saved signed-in destination opens signed in with its account kept', /mode: 
 
 const editor = read('components/tape/setups/SignedInDestination.tsx');
 t('editor does not show the publishing message for live', !/status\?\.message/.test(editor));
-t('editor uses the live wording', /status\?\.liveMessage/.test(editor) && /a stream key still works/i.test(editor));
+t('editor uses the live wording, coming soon (never server wording)', /comingSoonLine\(`Going live on/.test(editor) && /A stream key works now/.test(editor) && !/on this server/.test(editor));
 t('editor shows the saved channel when not set up', /Saved channel:/.test(editor));
 const panel = read('components/studio/modals/LiveStreamPanel.tsx');
 t('Go live shows the reason instead of "Signed in as"', /if \(dest\.signedIn\.notSetUp\) return/.test(panel));

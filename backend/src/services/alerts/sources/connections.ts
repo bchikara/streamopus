@@ -6,6 +6,7 @@ import { SocialAccount } from '../../../models/SocialAccount';
 import { logger } from '../../../utils/logger';
 import { seal } from '../../../utils/secretBox';
 import { isSetUp, socialConfig } from '../../social/config';
+import { comingSoon } from '../../../utils/comingSoon';
 import { openToken } from '../../social/tokens';
 import { SourceAuthError, type SourceStatus } from './common';
 import { isKofiToken, newHookId } from './kofi';
@@ -104,7 +105,7 @@ export async function saveToken(userId: string, platform: AlertSourcePlatform, t
 
 /** YouTube alerts read the live chat of a YouTube channel this person connected (Connected accounts). */
 export async function linkYouTube(userId: string, accountId?: unknown): Promise<string> {
-  if (!platformSetUp('youtube')) throw new AlertSourceError('YouTube is not set up on this server yet.', 503, 'not-set-up');
+  if (!platformSetUp('youtube')) throw new AlertSourceError(comingSoon('YouTube alerts', true), 503, 'not-set-up');
   const filter: Record<string, unknown> = { userId: oid(userId), platform: 'youtube', status: 'connected' };
   if (typeof accountId === 'string' && mongoose.Types.ObjectId.isValid(accountId)) filter._id = oid(accountId);
   const acc = await SocialAccount.findOne(filter).sort({ connectedAt: 1 }).lean<{ _id: Id; name: string; externalId: string }>();
