@@ -24,6 +24,7 @@ import { PostsView } from '../publish/PostsView';
 import { CommentsView } from '../engage/CommentsView';
 import { ResultsView } from '../publish/ResultsView';
 import { MeetingsView } from './meetings/MeetingsView';
+import { AvatarsView } from '../avatars/AvatarsView';
 import { useMeetings } from './meetings/data';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
@@ -124,8 +125,8 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
 // One Library: your material first (sessions, every edit with tab=edits, the asset library with tab=assets,
 // meeting transcripts with tab=meetings, shown only once the account has a meeting), then, past a divider,
 // where it gets published (hosted podcasts, tab=podcasts; posts, tab=posts; comments on them, tab=comments, the Engager; how they did, tab=results). docs/UX_IMPROVEMENT_BACKLOG.md U3.
-type LibraryTab = 'sessions' | 'edits' | 'assets' | 'podcasts' | 'meetings' | 'posts' | 'comments' | 'results';
-const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', podcasts: 'Podcasts', meetings: 'Meetings', posts: 'Posts', comments: 'Comments', results: 'Results' };
+type LibraryTab = 'sessions' | 'edits' | 'assets' | 'avatar' | 'podcasts' | 'meetings' | 'posts' | 'comments' | 'results';
+const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', avatar: 'Avatar', podcasts: 'Podcasts', meetings: 'Meetings', posts: 'Posts', comments: 'Comments', results: 'Results' };
 
 export function LibraryPage() {
   const params = useSearchParams();
@@ -150,11 +151,11 @@ export function LibraryPage() {
   const router = useRouter();
   const pathname = usePathname();
   const asked = params.get('tab');
-  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'podcasts' || asked === 'meetings' || asked === 'posts' || asked === 'comments' || asked === 'results' ? asked : 'sessions';
+  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'avatar' || asked === 'podcasts' || asked === 'meetings' || asked === 'posts' || asked === 'comments' || asked === 'results' ? asked : 'sessions';
   const pickTab = (t: LibraryTab) => router.replace(t === 'sessions' ? pathname : `${pathname}?tab=${t}`, { scroll: false });
   const selected = useListKeys(items, searchRef, tab === 'sessions');
   const meetings = useMeetings();
-  const material: LibraryTab[] = (meetings.data?.length ?? 0) > 0 || tab === 'meetings' ? ['sessions', 'edits', 'assets', 'meetings'] : ['sessions', 'edits', 'assets'];
+  const material: LibraryTab[] = (meetings.data?.length ?? 0) > 0 || tab === 'meetings' ? ['sessions', 'edits', 'assets', 'avatar', 'meetings'] : ['sessions', 'edits', 'assets', 'avatar'];
   const tabButton = (t: LibraryTab) => (
     <button key={t} type="button" role="radio" aria-checked={tab === t} data-testid={`library-tab-${t}`} onClick={() => pickTab(t)} className={`shrink-0 ${SEGMENT}`}>{TAB_LABEL[t]}</button>
   );
@@ -169,6 +170,8 @@ export function LibraryPage() {
             <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
             {tab === 'meetings'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Transcripts of your meetings. No audio or video is kept.</p>
+              : tab === 'avatar'
+              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Make a video from text with your AI avatar. Every one is marked AI-generated.</p>
               : tab === 'assets'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Pictures, logos, videos and sounds to reuse anywhere.</p>
               : tab === 'edits'
@@ -205,7 +208,7 @@ export function LibraryPage() {
           </div>}
         </div>
 
-        {tab === 'comments' ? <CommentsView /> : tab === 'results' ? <ResultsView /> : tab === 'posts' ? <PostsView /> : tab === 'meetings' ? <MeetingsView /> : tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        {tab === 'avatar' ? <AvatarsView /> : tab === 'comments' ? <CommentsView /> : tab === 'results' ? <ResultsView /> : tab === 'posts' ? <PostsView /> : tab === 'meetings' ? <MeetingsView /> : tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
             <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">

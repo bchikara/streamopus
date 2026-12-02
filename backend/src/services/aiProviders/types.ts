@@ -2,23 +2,26 @@ import type { Transcript } from '../../types/services';
 
 /**
  * One interface per AI feature (speech to text, translation, text to speech,
- * audio enhance),
+ * audio enhance, AI avatar video),
  * so the server can swap a local service for a hosted API by setting an env
  * var. Every adapter talks plain REST with fetch (no SDKs); the fetch it uses
  * is injected so the checks can stand in for the network.
  */
 
-export type ProviderKind = 'transcribe' | 'translate' | 'tts' | 'enhance';
+export type ProviderKind = 'transcribe' | 'translate' | 'tts' | 'enhance' | 'avatar';
 
 export const TRANSCRIBE_IDS = ['local', 'deepgram', 'assemblyai', 'openai'] as const;
 export const TRANSLATE_IDS = ['deepl', 'google-cloud', 'local-dev'] as const;
 export const TTS_IDS = ['elevenlabs', 'azure', 'google', 'local-dev'] as const;
 export const ENHANCE_IDS = ['local', 'auphonic'] as const;
+/** AI avatar video. `none` (default) keeps the feature off; there is no local or fake avatar provider. */
+export const AVATAR_IDS = ['none', 'tavus'] as const;
 
 export type TranscribeId = (typeof TRANSCRIBE_IDS)[number];
 export type TranslateId = (typeof TRANSLATE_IDS)[number];
 export type TtsId = (typeof TTS_IDS)[number];
 export type EnhanceId = (typeof ENHANCE_IDS)[number];
+export type AvatarId = Exclude<(typeof AVATAR_IDS)[number], 'none'>;
 
 /** Why a feature shows the calm "not set up" state instead of working. */
 export type NotReadyReason = 'no-key' | 'licence' | 'unknown-provider' | 'unreachable';
@@ -113,6 +116,54 @@ export interface EnhanceFileRequest {
 export type Enhancer =
   | { id: 'local'; label: string; hosted: false }
   | { id: Exclude<EnhanceId, 'local'>; label: string; hosted: true; enhanceFile(req: EnhanceFileRequest): Promise<void> };
+
+/** A ready-made presenter the provider offers to everyone (never a real person's likeness made by a Cue user). */
+export interface StockAvatar { id: string; name: string; previewImageUrl?: string; previewVideoUrl?: string }
+
+/** Where a provider job stands. Failed carries the provider's reason in plain words. */
+export type AvatarJobState =
+  | { state: 'pending'; progress?: number }
+  | { state: 'ready'; downloadUrl?: string }
+  | { state: 'failed'; message: string };
+
+export interface AvatarTrainRequest {
+  name: string;
+  /** A signed link to the person's clip; the provider downloads it. */
+  trainingVideoUrl: string;
+}
+
+export interface AvatarRenderRequest {
+  /** The provider's avatar id (the person's own, or a stock one). */
+  avatarId: string;
+  name: string;
+  /** Spoken by the provider's own voice (`voiceId`), or... */
+  script?: string;
+  voiceId?: string;
+  /** ...a signed link to Cue's AI voice audio, which the avatar lip-syncs to. */
+  audioUrl?: string;
+}
+
+/**
+ * AI avatar video (services/aiAvatar/). Async only: train an avatar from a
+ * clip, render a video of it speaking, poll, download, then delete the
+ * provider's copy. Deleting an id that is already gone counts as done.
+ * The real-time streaming avatar is not here (docs/AI_AVATARS.md, "Later").
+ */
+export interface AvatarProvider {
+  id: AvatarId;
+  label: string;
+  /** The provider has voices of its own (else only Cue's AI voice audio can be used). */
+  ownVoices: boolean;
+  stockAvatars(): Promise<StockAvatar[]>;
+  trainAvatar(req: AvatarTrainRequest): Promise<{ providerAvatarId: string }>;
+  avatarStatus(providerAvatarId: string): Promise<AvatarJobState>;
+  deleteAvatar(providerAvatarId: string): Promise<void>;
+  renderVideo(req: AvatarRenderRequest): Promise<{ providerVideoId: string }>;
+  videoStatus(providerVideoId: string): Promise<AvatarJobState>;
+  /** Writes the finished video to `outPath` (https links only). */
+  downloadVideo(downloadUrl: string, outPath: string): Promise<void>;
+  deleteVideo(providerVideoId: string): Promise<void>;
+}
 
 /** A hosted API answered with an error (or something we cannot read). The message never contains a key. */
 export class ProviderError extends Error {

@@ -518,3 +518,26 @@ export const alertHookLimiter = rateLimit({
   keyGenerator: (req) => `hook:${String(req.params.hookId ?? '')}`,
   message: { success: false, message: 'Too many deliveries.' },
 });
+
+/**
+ * AI avatars (routes/aiAvatarRoutes.ts), per signed-in person: making an
+ * avatar trains a model at the provider (about $1 each), so a few an hour is
+ * plenty; videos are also capped by plan minutes, this only stops a flood.
+ */
+export const avatarCreateLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `avatar:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of new avatars in an hour. Try again later.' },
+});
+
+export const avatarVideoLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `avvideo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of avatar videos in an hour. Try again later.' },
+});
