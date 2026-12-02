@@ -38,6 +38,9 @@ async function main(): Promise<void> {
     { _id: otherShow, userId: stranger, name: 'Not mine' },
   ]);
   const [boardOnly, withTakes, emptyBoard, meeting, noBoard, elsewhere] = Array.from({ length: 6 }, oid);
+  // Raw rows skip the model's defaults: give each its own share and producer token, or the unique indexes
+  // (built in the background, sometimes before this insert) see two nulls.
+  const tokens = (id: mongoose.Types.ObjectId) => ({ shareToken: `share-${String(id)}`, producerToken: `producer-${String(id)}` });
   await db.collection('sessions').insertMany([
     { _id: boardOnly, projectId: show, name: 'Planning on the board', startedAt: new Date('2026-11-30T10:00:00Z') },
     { _id: withTakes, projectId: show, name: 'Recorded one' },
@@ -45,7 +48,7 @@ async function main(): Promise<void> {
     { _id: meeting, projectId: show, name: 'Team meeting', kind: 'meeting' },
     { _id: noBoard, projectId: show, name: 'Nothing at all' },
     { _id: elsewhere, projectId: otherShow, name: 'Someone else' },
-  ]);
+  ].map((row) => ({ ...row, ...tokens(row._id) })));
   const savedAt = new Date('2026-11-30T11:00:00Z');
   await db.collection('whiteboards').insertMany([
     { sessionId: boardOnly, pages: [page(2), page(0), page(1)], savedAt },
