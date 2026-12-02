@@ -30,14 +30,25 @@ export const SCRIPT_MAX = 5000;
 export const NAME_MAX = 60;
 /** Speaking pace used to estimate a script's length before it is made (words per minute). */
 export const WORDS_PER_MINUTE = 150;
+/**
+ * And in characters (about 15 a second spoken). The larger of the two wins,
+ * so a script of very long "words" or with no spaces is not estimated short;
+ * the real length is billed once the video is made (services/aiAvatar/usage.ts).
+ */
+export const CHARS_PER_MINUTE = 900;
 /** The provider needs at least this much of the person on camera (seconds). */
 export const MIN_CLIP_SEC = 20;
 export const MAX_CLIP_SEC = 10 * 60;
+/** Own avatars an account may hold (any state), and how many may train at once: each training costs at the provider. */
+export const MAX_OWN_AVATARS = 3;
+export const MAX_TRAINING = 1;
 
-/** Estimated minutes a script takes to say, rounded up to a tenth, at least a tenth. */
+/** Estimated minutes a script takes to say: max(words / 150, characters / 900), rounded up to a tenth, at least a tenth. */
 export function estimateMinutes(script: string): number {
-  const words = script.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(0.1, Math.ceil((words / WORDS_PER_MINUTE) * 10) / 10);
+  const text = script.trim();
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const chars = text.replace(/\s+/g, ' ').length;
+  return Math.max(0.1, Math.ceil(Math.max(words / WORDS_PER_MINUTE, chars / CHARS_PER_MINUTE) * 10) / 10);
 }
 
 export interface PlanAllowance { name: string; avatarMinutes: number }

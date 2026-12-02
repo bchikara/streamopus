@@ -28,8 +28,12 @@ export interface IAvatarVideo extends Document {
   audioKey?: string;
   status: AvatarVideoStatus;
   progress: number;
-  /** Minutes billed against the plan: estimated from the script when asked, the real length once made, 0 when it failed. */
+  /** Minutes shown on the row: the reservation when asked, the real length once made, 0 when it failed. */
   minutes: number;
+  /** The plan meter (models/AvatarUsage.ts): which month and how much this video reserved, and whether it was settled. */
+  usageMonth?: string;
+  reservedMinutes?: number;
+  settled?: boolean;
   recordingId?: mongoose.Types.ObjectId;
   durationSec?: number;
   /** Poll turns taken (the queue gives up after a set number). */
@@ -64,6 +68,9 @@ const AvatarVideoSchema = new Schema<IAvatarVideo>(
     status: { type: String, enum: ['queued', 'rendering', 'ready', 'failed'], required: true },
     progress: { type: Number, default: 0 },
     minutes: { type: Number, required: true, default: 0 },
+    usageMonth: { type: String },
+    reservedMinutes: { type: Number },
+    settled: { type: Boolean },
     recordingId: { type: Schema.Types.ObjectId, ref: 'Recording' },
     durationSec: { type: Number },
     turns: { type: Number, default: 0 },

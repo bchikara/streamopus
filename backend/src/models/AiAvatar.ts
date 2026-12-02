@@ -68,6 +68,12 @@ const AiAvatarSchema = new Schema<IAiAvatar>(
   },
   { timestamps: true, collection: 'aiavatars' },
 );
+/**
+ * One avatar in training per person, held by the database: two requests at
+ * once cannot both start a (paid) training. services/aiAvatar/avatars.ts
+ * answers the duplicate as 409 `avatar-training`.
+ */
+AiAvatarSchema.index({ userId: 1 }, { unique: true, partialFilterExpression: { status: 'training' }, name: 'one_training_per_user' });
 
 export const AiAvatar = mongoose.model<IAiAvatar>('AiAvatar', AiAvatarSchema);
 export default AiAvatar;

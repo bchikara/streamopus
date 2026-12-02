@@ -127,6 +127,8 @@ function rules(): void {
   ok('requestKey required', !parseVideoRequest({ ...good, requestKey: '' }).ok);
   ok('150 words = 1.0 min', estimateMinutes(Array(150).fill('w').join(' ')) === 1);
   ok('one word = 0.1 min at least', estimateMinutes('hi') === 0.1);
+  ok('4,500 characters with no spaces = 5.0 min (by characters, not 0.1 by words)', estimateMinutes('x'.repeat(4500)) === 5);
+  ok('a few very long "words" are estimated by their length', estimateMinutes(Array(3).fill('y'.repeat(900)).join(' ')) === 3.1);
   ok('free plan has no avatar minutes', /not included/.test(planRefusal({ name: 'Free', avatarMinutes: 0 }, 0, 0.1) ?? ''));
   ok('within the minutes passes', planRefusal({ name: 'Pro', avatarMinutes: 20 }, 10, 5) === null);
   ok('past the minutes refused with what is left', /5\.0 min left/.test(planRefusal({ name: 'Pro', avatarMinutes: 20 }, 15, 6) ?? ''));

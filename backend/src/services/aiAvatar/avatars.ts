@@ -3,7 +3,9 @@ import { AiAvatar, type IAiAvatar } from '../../models/AiAvatar';
 import { Project, Recording } from '../../models/Project';
 import { Track } from '../../models/Track';
 import { logger } from '../../utils/logger';
-import { CONSENT_VERSION, MAX_CLIP_SEC, MIN_CLIP_SEC, NAME_MAX, consentText, parseConsent } from '../../utils/avatarRules';
+import { CONSENT_VERSION, MAX_CLIP_SEC, MAX_OWN_AVATARS, MIN_CLIP_SEC, NAME_MAX, consentText, parseConsent } from '../../utils/avatarRules';
+import { env } from '../../config/env';
+import { planFor } from '../usage';
 import { aiRegistry } from '../aiProviders';
 import type { AvatarJobState, AvatarProvider, StockAvatar } from '../aiProviders/types';
 import { getPresignedDownloadUrl } from '../r2Service';
@@ -86,6 +88,29 @@ async function ownClip(userId: string, recordingId: unknown, trackId: unknown): 
   return { ok: true, value: track };
 }
 
+/** Training an avatar costs at the provider: not on a plan without avatar minutes (only when USAGE_ENFORCE is on, like every limit). */
+async function planGate(userId: string): Promise<Outcome<never> | null> {
+  if (!env.USAGE_ENFORCE) return null;
+  const plan = await planFor(userId);
+  if (plan.avatarMinutes > 0) return null;
+  return { ok: false, status: 402, code: 'plan-limit', message: `AI avatars are not included in the ${plan.name} plan.` };
+}
+
+const TRAINING_REFUSED: Outcome<never> = { ok: false, status: 409, code: 'avatar-training', message: 'One avatar is already being made. Wait for it to finish.' };
+
+/**
+ * The total cap, checked after the new row is written. A new row is always
+ * 'training', and the database holds one training row per person
+ * (models/AiAvatar.ts one_training_per_user, MAX_TRAINING = 1), so rows are
+ * written one at a time and this count cannot be raced past.
+ */
+async function overCap(userId: string): Promise<Outcome<never> | null> {
+  if (await AiAvatar.countDocuments({ userId }) <= MAX_OWN_AVATARS) return null;
+  return { ok: false, status: 409, code: 'avatar-limit', message: `You can keep ${MAX_OWN_AVATARS} avatars of yourself. Delete one to make another.` };
+}
+
+const isDuplicate = (e: unknown): boolean => (e as { code?: number }).code === 11000;
+
 /**
  * Makes an own avatar. Consent first (nothing is sent without it), then the
  * clip (own likeness only), then the provider gets a 24 h signed link to it.
@@ -96,15 +121,25 @@ export async function createOwnAvatar(userId: string, body: Record<string, unkno
   const consent = parseConsent(body.consent);
   if (!consent.ok) return { ok: false, status: 400, code: 'consent-required', message: consent.message };
   const name = (typeof body.name === 'string' ? body.name.trim() : '').slice(0, NAME_MAX) || 'My avatar';
+  const gate = await planGate(userId);
+  if (gate) return gate;
   const clip = await ownClip(userId, body.recordingId, body.trackId);
   if (!clip.ok) return clip;
-  const row = await AiAvatar.create({
-    userId, name, provider: provider.id, status: 'training',
-    consent: {
-      text: consentText(provider.label), version: consent.value.version, signedName: consent.value.signedName, agreedAt: new Date(),
-      recordingId: clip.value.recordingId, trackId: clip.value._id, clipKey: clip.value.s3Key,
-    },
-  });
+  let row: IAiAvatar;
+  try {
+    row = await AiAvatar.create({
+      userId, name, provider: provider.id, status: 'training',
+      consent: {
+        text: consentText(provider.label), version: consent.value.version, signedName: consent.value.signedName, agreedAt: new Date(),
+        recordingId: clip.value.recordingId, trackId: clip.value._id, clipKey: clip.value.s3Key,
+      },
+    });
+  } catch (e) {
+    if (isDuplicate(e)) return TRAINING_REFUSED;
+    throw e;
+  }
+  const over = await overCap(userId);
+  if (over) { await AiAvatar.deleteOne({ _id: row._id }); return over; }
   try {
     const link = await getPresignedDownloadUrl(String(clip.value.s3Key), 24 * 3600);
     const { providerAvatarId } = await provider.trainAvatar({ name, trainingVideoUrl: link });

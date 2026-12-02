@@ -68,7 +68,12 @@ Written 2026-12-01. What was built, why this provider, and how the real-time stu
   - Idempotent by `requestKey`: the database row is the lock, and the provider is asked once.
   - The finished file is downloaded and stamped "AI-generated" in its metadata with ffmpeg stream copy (no re-encode). It is stored as a take in the chosen show with `importTags.origin = 'avatar'`, so the Library chip reads "AI-generated (avatar)". From there it can be edited, exported and published like any take.
   - The provider's copy and the voice audio are deleted.
-- **Plan gate:** `config/plans.ts avatarMinutes` (drafts: Free 0, Creator 5, Pro 20, Business 60). Minutes are metered from `AvatarVideo.minutes`: the estimate (150 words per minute) when asked, the real length once made, and 0 when a video fails. Refused with 402 `plan-limit` only when `USAGE_ENFORCE` is on, like every other limit.
+- **Plan gate and cost controls** (security review 2026-12-01):
+  - `config/plans.ts avatarMinutes` (drafts: Free 0, Creator 5, Pro 20, Business 60), metered in `models/AvatarUsage.ts` per person and month.
+  - A video request reserves its estimate (the larger of words / 150 and characters / 900) with one conditional increment, so concurrent requests cannot all pass the check.
+  - A failed video gives its minutes back; a made one is billed at its real length, even past the reservation (logged).
+  - Making an own avatar (about $1 at the provider) is refused on a plan with no avatar minutes, capped at 3 per account and 1 training at once, and rate limited to 5 an hour (videos: 30 an hour).
+  - Refused with 402 `plan-limit` only when `USAGE_ENFORCE` is on, like every other limit; the caps and rate limits always apply.
 - **Deletion:**
   - `DELETE /api/ai-avatars/:id` hard-deletes the model at the provider, then the row. If the provider refuses, the answer is 502 and nothing is deleted.
   - Account deletion does the same before anything else goes (`AvatarDeletionRefusal`, mirroring a subscription Stripe will not cancel), then removes every row. If avatars were switched off on the server, the provider ids are logged for manual removal.

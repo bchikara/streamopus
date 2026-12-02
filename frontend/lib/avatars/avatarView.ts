@@ -67,13 +67,17 @@ export function videoOf(v: unknown): AvatarVideoItem | null {
   };
 }
 
-/** Speaking pace the server bills by before a video is made (backend utils/avatarRules.ts WORDS_PER_MINUTE). */
+/** How the server estimates before a video is made (backend utils/avatarRules.ts): the larger of words / 150 and characters / 900. */
 export const WORDS_PER_MINUTE = 150;
+export const CHARS_PER_MINUTE = 900;
 export const SCRIPT_MAX = 5000;
 
 export function estimateMinutes(script: string): number {
-  const words = script.trim().split(/\s+/).filter(Boolean).length;
-  return words ? Math.max(0.1, Math.ceil((words / WORDS_PER_MINUTE) * 10) / 10) : 0;
+  const text = script.trim();
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (!words) return 0;
+  const chars = text.replace(/\s+/g, ' ').length;
+  return Math.max(0.1, Math.ceil(Math.max(words / WORDS_PER_MINUTE, chars / CHARS_PER_MINUTE) * 10) / 10);
 }
 
 /** "About 1.2 min of video" under the script box, with what the plan has left when limits are on. */

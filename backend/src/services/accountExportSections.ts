@@ -8,6 +8,7 @@ import { PostingSchedule } from '../models/PostingSchedule';
 import { PublisherDraft } from '../models/PublisherDraft';
 import { AiAvatar } from '../models/AiAvatar';
 import { AvatarVideo } from '../models/AvatarVideo';
+import { AvatarUsage } from '../models/AvatarUsage';
 import { PublisherLog } from '../models/PublisherLog';
 import { PublisherSettings } from '../models/PublisherSettings';
 import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
@@ -232,6 +233,7 @@ const MORE: ExportSection[] = [
   // AI avatars they made (with the consent they signed; the model itself lives at the provider) and the videos they asked for.
   { name: 'aiAvatars', rows: (c) => cursor(AiAvatar.find({ userId: c.uid })) },
   { name: 'aiAvatarVideos', rows: (c) => cursor(AvatarVideo.find({ userId: c.uid }).select('-audioKey')) },
+  { name: 'aiAvatarUsage', rows: (c) => cursor(AvatarUsage.find({ userId: c.uid })) },
   { name: 'publisherLog', rows: (c) => cursor(PublisherLog.find({ userId: c.uid })) },
   { name: 'publisherSettings', rows: (c) => cursor(PublisherSettings.find({ $or: [{ userId: c.uid }, { 'accounts.setBy': c.uid }] })) },
   // Results read from the platforms for those posts: daily readings, and clip score vs results.

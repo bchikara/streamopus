@@ -13,6 +13,7 @@ import { SAFE_DEMUXERS, run } from '../media/probe';
 import { ffArgs } from '../../utils/ffmpegInput';
 import { deleteObject, getPresignedDownloadUrl, putFileStreamed } from '../r2Service';
 import { createRecordingFromFile } from '../uploadRecordingService';
+import { settleVideo } from './usage';
 
 /**
  * One turn of a video's work (queues/aiAvatarQueue.ts runs it and queues the
@@ -87,7 +88,9 @@ export const defaultRenderDeps: RenderDeps = {
 const keyBase = (row: IAvatarVideo): string => `uploads/ai-avatars/${String(row.userId)}`;
 
 async function fail(id: unknown, message: string): Promise<'done'> {
-  await AvatarVideo.updateOne({ _id: id, status: { $in: ['queued', 'rendering'] } }, { $set: { status: 'failed', error: message.slice(0, 300), minutes: 0 }, $unset: { storingAt: 1 } });
+  const r = await AvatarVideo.updateOne({ _id: id, status: { $in: ['queued', 'rendering'] } }, { $set: { status: 'failed', error: message.slice(0, 300), minutes: 0 }, $unset: { storingAt: 1 } });
+  // Its reserved minutes go back (once: settleVideo claims the row).
+  if (r.modifiedCount) await settleVideo(id, 0);
   return 'done';
 }
 
@@ -138,6 +141,8 @@ async function finish(row: IAvatarVideo, downloadUrl: string, deps: RenderDeps, 
     const take = await deps.addTake(row, key, labelled, size);
     const minutes = Math.max(0.1, Math.ceil((take.durationSec / 60) * 10) / 10);
     await AvatarVideo.updateOne({ _id: row._id }, { $set: { status: 'ready', progress: 1, recordingId: take.recordingId, durationSec: take.durationSec, minutes }, $unset: { storingAt: 1 } });
+    // Billed at its real length, also when that is longer than what was reserved.
+    await settleVideo(row._id, minutes);
   } catch (e) {
     logger.warn('Avatar video could not be stored', { videoId: String(row._id), error: (e as Error).message });
     await fail(row._id, 'The video was made but could not be saved. Try again.');

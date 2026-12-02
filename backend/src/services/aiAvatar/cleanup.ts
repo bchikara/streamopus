@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { AiAvatar, type IAiAvatar } from '../../models/AiAvatar';
 import { AvatarVideo, type IAvatarVideo } from '../../models/AvatarVideo';
+import { AvatarUsage } from '../../models/AvatarUsage';
 import { logger } from '../../utils/logger';
 import type { AvatarProvider } from '../aiProviders/types';
 import { deleteObject } from '../r2Service';
@@ -53,5 +54,5 @@ export async function forgetAvatarsOf(userId: string, provider: AvatarProvider |
     if (v.providerVideoId && provider && v.status !== 'ready') await provider.deleteVideo(v.providerVideoId).catch((e: Error) => logger.warn('Provider video not deleted', { error: e.message }));
     if (v.audioKey) await deleteObject(v.audioKey);
   }
-  await Promise.all([AvatarVideo.deleteMany({ userId }), AiAvatar.deleteMany({ userId })]);
+  await Promise.all([AvatarVideo.deleteMany({ userId }), AiAvatar.deleteMany({ userId }), AvatarUsage.deleteMany({ userId })]);
 }

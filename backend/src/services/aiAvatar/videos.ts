@@ -1,13 +1,11 @@
-import mongoose from 'mongoose';
-import { env } from '../../config/env';
 import { AiAvatar, type IAiAvatar } from '../../models/AiAvatar';
 import { AvatarVideo, type IAvatarVideo } from '../../models/AvatarVideo';
-import { estimateMinutes, parseVideoRequest, planRefusal } from '../../utils/avatarRules';
+import { estimateMinutes, parseVideoRequest } from '../../utils/avatarRules';
 import { configured } from '../aiProviders';
 import { VOICE_OPTIONS } from '../aiVoiceService';
-import { planFor } from '../usage';
 import { canInProject } from '../workspaceAccess';
 import { avatarProviderOrNull, NOT_SET_UP, stockAvatars, type Outcome } from './avatars';
+import { meterOf, releaseMinutes, reserveMinutes, settleVideo } from './usage';
 
 /**
  * "Make a video from text with your avatar": the request, the plan gate and
@@ -15,23 +13,10 @@ import { avatarProviderOrNull, NOT_SET_UP, stockAvatars, type Outcome } from './
  * render.ts). Same requestKey twice = the same video, never a second render.
  */
 
-const monthStart = (d = new Date()): Date => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
-
-/** Avatar minutes billed this calendar month (UTC): made ones at their length, ones on their way at the estimate. */
+/** Avatar minutes this month (UTC), finished and on their way, for the plan line in the Library. */
 export async function avatarMinutesUsed(userId: string): Promise<number> {
-  if (!mongoose.Types.ObjectId.isValid(userId)) return 0;
-  const [row] = await AvatarVideo.aggregate<{ m: number }>([
-    { $match: { userId: new mongoose.Types.ObjectId(userId), createdAt: { $gte: monthStart() }, status: { $ne: 'failed' } } },
-    { $group: { _id: null, m: { $sum: '$minutes' } } },
-  ]);
-  return row?.m ?? 0;
-}
-
-/** Why the plan refuses this many minutes, or null. Only when USAGE_ENFORCE is on, like every other limit. */
-export async function refuseAvatar(userId: string, needMinutes: number): Promise<string | null> {
-  if (!env.USAGE_ENFORCE) return null;
-  const [plan, used] = await Promise.all([planFor(userId), avatarMinutesUsed(userId)]);
-  return planRefusal(plan, used, needMinutes);
+  const m = await meterOf(userId);
+  return Math.round((m.used + m.reserved) * 10) / 10;
 }
 
 export interface VideoView {
@@ -100,19 +85,31 @@ export async function requestVideo(userId: string, body: unknown, enqueue: (id: 
   const voice = voiceProblem(input.voice.source, input.voice.id, provider.ownVoices);
   if (voice && !voice.ok) return voice;
   const minutes = estimateMinutes(input.script);
-  const refusal = await refuseAvatar(userId, minutes);
-  if (refusal) return { ok: false, status: 402, code: 'plan-limit', message: refusal };
+  // Taken atomically before the row exists: concurrent requests cannot all pass a check only one fits.
+  const held = await reserveMinutes(userId, minutes);
+  if (!held.ok) return { ok: false, status: 402, code: 'plan-limit', message: held.message };
+  let row: IAvatarVideo;
   try {
-    const row = await AvatarVideo.create({
+    row = await AvatarVideo.create({
       userId, projectId: input.projectId, requestKey: input.requestKey, title: input.title, avatar: avatar.value,
-      voice: input.voice, script: input.script, provider: provider.id, status: 'queued', progress: 0, minutes, beatAt: new Date(),
+      voice: input.voice, script: input.script, provider: provider.id, status: 'queued', progress: 0, minutes,
+      usageMonth: held.month, reservedMinutes: minutes, beatAt: new Date(),
     });
-    await enqueue(String(row._id));
-    return { ok: true, value: videoView(row) };
   } catch (e) {
+    // No row holds the reservation (or the same request already made one): give it back.
+    await releaseMinutes(userId, held.month, minutes);
     if (!isDuplicate(e)) throw e;
     const again = await AvatarVideo.findOne({ userId, requestKey: input.requestKey });
     if (!again) throw e;
     return { ok: true, value: videoView(again) };
   }
+  try {
+    await enqueue(String(row._id));
+  } catch (e) {
+    // Never queued: the row says so and its minutes go back.
+    await AvatarVideo.updateOne({ _id: row._id }, { $set: { status: 'failed', error: 'It could not be started. Try again.', minutes: 0 } });
+    await settleVideo(row._id, 0);
+    throw e;
+  }
+  return { ok: true, value: videoView(row) };
 }
