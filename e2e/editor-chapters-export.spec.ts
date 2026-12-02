@@ -4,6 +4,7 @@ import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
 import { signIn } from './support/helpers';
 import { api, editorUp, removeEditsNamed, saved, selectRange, findVideoTake } from './support/editor';
+import { timecode } from '../frontend/lib/edit/timeline';
 
 /**
  * Chapters for a podcast export (components/tape/edit/marks/ChaptersPanel.tsx,
@@ -18,6 +19,11 @@ import { api, editorUp, removeEditsNamed, saved, selectRange, findVideoTake } fr
  * The edit is named "E2E chapters export" and deleted at the end; the take's
  * chapter list is put back as it was. The take is about 22 s long, so every
  * time below stays inside it with the 10 s gap chapters need.
+ * When the take has a transcript, the server moves a chapter's start onto the
+ * start of the nearest word within 1 s (backend chapterGenerator.ts
+ * snapToWordStart), so the panel shows the stored start, e.g. 0:14 for a
+ * chapter asked at 15 s whose first word starts at 14.97 s. The times below
+ * are checked against what the server stored, and that it is such a word.
  */
 
 const NAME = 'E2E chapters export';
@@ -30,6 +36,14 @@ const chaptersOf = async (page: Page): Promise<Chapter[]> => ((await api(page, '
 const exportsOf = async (page: Page, editId: string): Promise<ExportRow[]> => ((await api(page, 'GET', `/api/edits/${editId}/exports`)).body as unknown as { exports: ExportRow[] }).exports;
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Export' });
 const ready = (row: Locator) => expect(row).toHaveAttribute('data-status', 'ready', { timeout: RENDER_MS });
+/** Starts of the take's transcript words (none when it has no transcript). */
+const wordStarts = async (page: Page): Promise<number[]> => ((await api(page, 'GET', `/api/recordings/${TAKE}/transcript`)).body as unknown as { transcript?: { words?: Array<{ start: number }> } } | null)?.transcript?.words?.map((w) => w.start) ?? [];
+/** The stored start of a chapter asked at `asked`: the asked time, or a word's start at most 1 s from it (snapToWordStart). */
+function expectSnapped(stored: number, asked: number, starts: number[]): void {
+  expect(Math.abs(stored - asked)).toBeLessThanOrEqual(1.0005);
+  if (Math.abs(stored - asked) > 0.0005) expect(starts.some((w) => Math.abs(w - stored) < 0.0015)).toBe(true);
+}
+const startOf = async (page: Page, title: string): Promise<number> => (await chaptersOf(page)).find((c) => c.title === title)?.start ?? -1;
 const probeChapters = (file: string) => (JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_chapters', '-of', 'json', file], { encoding: 'utf8' })) as { chapters: Array<{ start_time: string; tags?: { title?: string } }> }).chapters;
 
 async function download(page: Page, button: Locator, to: string): Promise<string> {
@@ -49,16 +63,22 @@ test('chapters export: edit starts in the panel, markers to chapters, MP3 with I
   try {
     const put = await api(page, 'PUT', `/api/recordings/${TAKE}/chapters`, { chapters: [{ start: 0, title: 'E2E opening' }, { start: 15, title: 'E2E middle' }] });
     test.skip(put.status >= 400, `chapters could not be set on the take (${put.status})`);
+    const starts = await wordStarts(page);
+    const middle = await startOf(page, 'E2E middle');
+    expectSnapped(middle, 15, starts);
     await page.goto(`/dashboard/edit/${editId}`);
     await editorUp(page);
 
-    // Typed start: "E2E middle" moves from 0:15 to 0:10 (saved to the take).
+    // Typed start: "E2E middle" moves from about 0:15 to about 0:10 (saved to the take).
     await page.getByRole('tab', { name: 'Chapters' }).click();
     const start = page.getByLabel('Start of the chapter E2E middle');
-    await expect(start).toHaveValue('0:15');
+    await expect(start).toHaveValue(timecode(middle));
     await start.fill('0:10');
     await start.press('Enter');
-    await expect.poll(async () => Math.round((await chaptersOf(page)).find((c) => c.title === 'E2E middle')?.start ?? -1)).toBe(10);
+    await expect.poll(async () => Math.abs((await startOf(page, 'E2E middle')) - 10)).toBeLessThanOrEqual(1.0005);
+    const moved = await startOf(page, 'E2E middle');
+    expectSnapped(moved, 10, starts);
+    await expect(start).toHaveValue(timecode(moved));
     await start.fill('nonsense');
     await start.press('Enter');
     await expect(page.getByText('Type a time like 1:05 or 1:02:03.')).toBeVisible();
@@ -75,7 +95,7 @@ test('chapters export: edit starts in the panel, markers to chapters, MP3 with I
     await selectRange(page, 2, 5);
     await page.keyboard.press('Delete');
     await saved(page);
-    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue('0:07');
+    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue(timecode(moved - 3));
 
     // Podcast preset: MP3 with chapters.
     await page.getByTestId('export-open').click();
