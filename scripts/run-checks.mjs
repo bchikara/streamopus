@@ -150,6 +150,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/mobile/__checks__/phone-layout.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/take-stitch.check.mjs']],
   ['backend', 'node', ['src/services/__checks__/take-stitch-4k60.check.mjs']],
+  ['backend', 'node', ['src/services/__checks__/take-stitch-sync.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/take-gaps.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/backupCopy/__checks__/backup-plan.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/backupCopy/__checks__/backup-egress.check.ts']],
