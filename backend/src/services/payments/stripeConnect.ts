@@ -157,6 +157,15 @@ export async function retrieveCheckout(c: ConnectClient, accountId: string, sess
   return checkoutSnapOf(await stripeRequest(v1(c, accountId), 'GET', `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`));
 }
 
+/**
+ * Closes an open checkout so it can no longer be paid (before a new one
+ * replaces it). Stripe refuses for a session that is not open; the caller
+ * then reads it back to see whether it completed.
+ */
+export async function expireCheckout(c: ConnectClient, accountId: string, sessionId: string): Promise<void> {
+  await stripeRequest(v1(c, accountId), 'POST', `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`, {}, `cue-expire-${sessionId}`);
+}
+
 /** Refunds the whole ticket on the creator's account and returns Cue's fee with it (owner decision; OPEN_QUESTIONS 14). */
 export async function refundTicket(c: ConnectClient, accountId: string, paymentIntentId: string, idempotencyKey: string): Promise<string> {
   const r = await stripeRequest(v1(c, accountId), 'POST', '/v1/refunds', { payment_intent: paymentIntentId, refund_application_fee: true, reason: 'requested_by_customer' }, idempotencyKey);

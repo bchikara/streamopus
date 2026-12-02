@@ -49,7 +49,10 @@ export interface IRegistrant extends Document {
     /** The host's connected account the money went to. Events from any other account are ignored. */
     accountId: string;
     checkoutSessionId: string;
-    checkoutUrl?: string;
+    /** Earlier checkouts of this row (replaced ones), so a late event about one is recognised and its money returned. */
+    priorCheckoutIds?: string[];
+    /** SHA-256 of a random key kept only in the paying browser: the landing page needs it to show the watch link. */
+    browserKeyHash?: string;
     expiresAt: Date;
     paymentIntentId?: string;
     amount: number;
@@ -94,7 +97,8 @@ const RegistrantSchema = new Schema<IRegistrant>({
       mode: { type: String, enum: ['live', 'replay'], default: 'live' },
       accountId: { type: String, required: true },
       checkoutSessionId: { type: String, required: true },
-      checkoutUrl: { type: String },
+      priorCheckoutIds: { type: [String], default: undefined },
+      browserKeyHash: { type: String },
       expiresAt: { type: Date, required: true },
       paymentIntentId: { type: String },
       amount: { type: Number, required: true },
@@ -111,6 +115,7 @@ RegistrantSchema.index({ webinarId: 1, email: 1 }, { unique: true });
 RegistrantSchema.index({ webinarId: 1, createdAt: 1 });
 RegistrantSchema.index({ 'payment.checkoutSessionId': 1 }, { unique: true, sparse: true });
 RegistrantSchema.index({ 'payment.paymentIntentId': 1 }, { sparse: true });
+RegistrantSchema.index({ 'payment.priorCheckoutIds': 1 }, { sparse: true });
 RegistrantSchema.index({ 'payment.status': 1, 'payment.expiresAt': 1 }, { sparse: true });
 
 export default mongoose.model<IRegistrant>('Registrant', RegistrantSchema);

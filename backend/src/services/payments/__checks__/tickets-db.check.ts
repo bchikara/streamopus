@@ -40,6 +40,7 @@ function check(ok: boolean, name: string, detail?: unknown): void {
 interface StripeCall { method: string; path: string; account?: string; body: URLSearchParams }
 const stripeCalls: StripeCall[] = [];
 const checkouts = new Map<string, { status: string; payment_status: string; payment_intent?: string }>();
+const checkoutEmail = new Map<string, string>();
 let seq = 0;
 const fakeStripe: FetchLike = async (url, init) => {
   const u = new URL(url);
@@ -50,11 +51,19 @@ const fakeStripe: FetchLike = async (url, init) => {
   if (init.method === 'POST' && u.pathname === '/v1/checkout/sessions') {
     const id = `cs_test_${String(++seq).padStart(12, '0')}`;
     checkouts.set(id, { status: 'open', payment_status: 'unpaid' });
+    checkoutEmail.set(id, body.get('customer_email') ?? '');
     return ok({ id, url: `https://checkout.stripe.com/c/pay/${id}` });
   }
   if (init.method === 'GET' && u.pathname.startsWith('/v1/checkout/sessions/')) {
     const id = u.pathname.split('/').pop() ?? '';
     return ok({ id, ...checkouts.get(id) });
+  }
+  if (init.method === 'POST' && u.pathname.endsWith('/expire')) {
+    const id = u.pathname.split('/')[4] ?? '';
+    const cs = checkouts.get(id);
+    if (!cs || cs.status !== 'open') return { ok: false, status: 400, json: async () => ({ error: { message: 'Only open sessions can be expired.' } }) };
+    cs.status = 'expired';
+    return ok({ id, status: 'expired' });
   }
   if (init.method === 'POST' && u.pathname === '/v1/refunds') return ok({ id: `re_${++seq}`, status: 'succeeded' });
   if (u.pathname.startsWith('/v2/core/accounts/')) return ok({ configuration: { merchant: { capabilities: { card_payments: { status: 'active' } } } }, requirements: { entries: [] } });
@@ -87,6 +96,7 @@ async function main(): Promise<void> {
   const ctx = await setup();
   try {
     await liveTickets(ctx);
+    await replacedAndRaced(ctx);
     await replayTickets(ctx);
     await hostSettings(ctx);
     setPaymentsConfigForChecks(paymentsConfigFrom({ ...on, secretKey: '' }));
@@ -173,9 +183,23 @@ async function liveTickets(c: Ctx): Promise<void> {
   check(ana?.payment?.status === 'pending' && (await Webinar.findById(c.wA._id))?.registered === 1, 'pending row holds a seat');
   check((await openByToken(tokenOf(ana!))) === null, 'watch link does not open before payment');
   check(mails('ana@buyer.test') === 0, 'no email before payment');
-  const before = stripeCalls.length;
-  const again = await buy(c.wA.publicId, 'ana@buyer.test');
-  check(again.kind === 'checkout' && stripeCalls.length === before, 'registering again while paying returns the same checkout', again);
+  // Security review: someone else typing Ana's address never gets her checkout or her watch link.
+  const cs1 = ana!.payment!.checkoutSessionId;
+  const url1 = r1.kind === 'checkout' ? r1.url : '';
+  const other = await buy(c.wA.publicId, 'ana@buyer.test');
+  check(other.kind === 'checkout' && other.url !== url1 && !JSON.stringify(other).includes(cs1), "another browser gets a fresh checkout, never Ana's", other);
+  check(stripeCalls.some((x) => x.path === `/v1/checkout/sessions/${cs1}/expire` && x.account === 'acct_A') && checkouts.get(cs1)?.status === 'expired', 'the replaced checkout is expired at Stripe');
+  ana = await Registrant.findById(ana!._id);
+  check(ana?.payment?.checkoutSessionId !== cs1 && (ana?.payment?.priorCheckoutIds ?? []).includes(cs1) && (await Webinar.findById(c.wA._id))?.registered === 1, 'row moved to the new checkout, old id kept, still one seat');
+  const k1 = r1.kind === 'checkout' ? r1.key : '';
+  check((await checkoutState(c.wA.publicId, cs1, k1)).status === 'unknown', 'the old checkout id shows nothing any more');
+  // A completion that still lands on the replaced checkout is refunded: never charged without a ticket.
+  const strayEvt = await hook(event('checkout.session.completed', { id: cs1, payment_status: 'paid', payment_intent: 'pi_stray', metadata: { registrantId: String(ana!._id), kind: 'cue-ticket' } }, 'acct_A'));
+  const strayRefund = stripeCalls[stripeCalls.length - 1];
+  check(strayEvt.body.outcome === 'applied' && strayRefund.path === '/v1/refunds' && strayRefund.body.get('payment_intent') === 'pi_stray' && strayRefund.account === 'acct_A', 'payment on the replaced checkout refunded', strayEvt.body);
+  check((await Registrant.findById(ana!._id))?.payment?.status === 'pending' && mails('ana@buyer.test') === 0, 'the stray payment opened nothing');
+  const strayExp = await hook(event('checkout.session.expired', { id: cs1, metadata: { registrantId: String(ana!._id), kind: 'cue-ticket' } }, 'acct_A'));
+  check(strayExp.body.outcome === 'ignored' && (await Registrant.findById(ana!._id))?.payment?.status === 'pending', "the old checkout's expiry does not expire the new one", strayExp.body);
 
   // The webhook pays it, once.
   const csAna = ana!.payment!.checkoutSessionId;
@@ -194,6 +218,10 @@ async function liveTickets(c: Ctx): Promise<void> {
   check(bad.out.code === 400 && (await Registrant.findById(ana!._id))?.payment?.status === 'paid', 'unsigned refund refused, nothing changed');
 
   // Another creator's account cannot touch this ticket; nor can a platform event.
+  // Security review: an event must name the same payment intent as the row.
+  const mismatch = await hook(event('charge.refunded', { payment_intent: 'pi_other', amount: 2000, amount_refunded: 2000, refunded: true, metadata: { registrantId: String(ana!._id) } }, 'acct_A'));
+  const mismatch2 = await hook(event('charge.dispute.created', { payment_intent: 'pi_other', metadata: { registrantId: String(ana!._id) } }, 'acct_A'));
+  check(mismatch.body.outcome === 'ignored' && mismatch2.body.outcome === 'ignored' && (await Registrant.findById(ana!._id))?.payment?.status === 'paid', 'events with another payment intent are ignored', [mismatch.body, mismatch2.body]);
   const cross = await hook(event('charge.refunded', { payment_intent: 'pi_ana', amount: 2000, amount_refunded: 2000, refunded: true }, 'acct_B'));
   check(cross.body.outcome === 'wrong-account' && (await Registrant.findById(ana!._id))?.payment?.status === 'paid', "acct_B's refund event cannot end acct_A's ticket", cross.body);
   const plat = await hook(event('charge.refunded', { payment_intent: 'pi_ana', amount: 2000, amount_refunded: 2000, refunded: true }));
@@ -212,11 +240,15 @@ async function liveTickets(c: Ctx): Promise<void> {
   check(r3b.kind === 'checkout', 'the freed seat can be bought', r3b);
   const cy = await Registrant.findOne({ email: 'cy@buyer.test' });
   const csCy = cy!.payment!.checkoutSessionId;
-  check((await checkoutState(c.wA.publicId, csCy)).status === 'pending', 'landing page: still pending');
+  const kCy = r3b.kind === 'checkout' ? r3b.key : '';
+  check((await checkoutState(c.wA.publicId, csCy, kCy)).status === 'pending', 'landing page: still pending');
   checkouts.set(csCy, { status: 'complete', payment_status: 'paid', payment_intent: 'pi_cy' });
-  const land = await checkoutState(c.wA.publicId, csCy);
-  check(land.status === 'paid' && typeof land.watchUrl === 'string', 'landing page reads Stripe and issues the link', land);
-  check((await checkoutState(c.wB.publicId, csCy)).status === 'unknown', "another page's checkout id is unknown");
+  const noKey = await checkoutState(c.wA.publicId, csCy, undefined);
+  const wrongKey = await checkoutState(c.wA.publicId, csCy, 'x'.repeat(32));
+  check(noKey.status === 'unknown' && !noKey.watchUrl && wrongKey.status === 'unknown' && !wrongKey.watchUrl, 'the checkout id alone (browser history) gives no watch link', [noKey, wrongKey]);
+  const land = await checkoutState(c.wA.publicId, csCy, kCy);
+  check(land.status === 'paid' && typeof land.watchUrl === 'string', "the paying tab's key reads Stripe and issues the link", land);
+  check((await checkoutState(c.wB.publicId, csCy, kCy)).status === 'unknown', "another page's checkout id is unknown");
   const late = await hook(event('checkout.session.completed', { id: csCy, payment_status: 'paid', payment_intent: 'pi_cy', metadata: { registrantId: String(cy!._id), kind: 'cue-ticket' } }, 'acct_A'));
   check(late.body.outcome === 'ignored' && mails('cy@buyer.test') === 1, 'the late webhook sends no second email', { o: late.body.outcome, m: mails('cy@buyer.test') });
 
@@ -251,6 +283,25 @@ async function liveTickets(c: Ctx): Promise<void> {
   check(cyRow?.payment?.status === 'disputed' && (await openByToken(tokenOf(cyRow))) === null, 'a chargeback ends access');
   await hook(event('charge.dispute.closed', { payment_intent: 'pi_cy', status: 'won' }, 'acct_A'));
   check((await Registrant.findById(cy!._id))?.payment?.status === 'paid' && mails('cy@buyer.test') === 2, 'dispute won restores access without another email');
+}
+
+async function replacedAndRaced(c: Ctx): Promise<void> {
+  const Registrant = (await import('../../../models/Registrant')).default;
+  // Trying again after the earlier checkout was in fact paid: the payment counts, nothing new is opened.
+  const g = await buy(c.wB.publicId, 'gus@buyer.test');
+  const gus = await Registrant.findOne({ email: 'gus@buyer.test' });
+  checkouts.set(gus!.payment!.checkoutSessionId, { status: 'complete', payment_status: 'paid', payment_intent: 'pi_gus' });
+  const opened = stripeCalls.filter((x) => x.path === '/v1/checkout/sessions' && x.method === 'POST').length;
+  const g2 = await buy(c.wB.publicId, 'gus@buyer.test');
+  const gusNow = await Registrant.findById(gus!._id);
+  check(g.kind === 'checkout' && g2.kind === 'again' && gusNow?.payment?.status === 'paid' && gusNow.payment.paymentIntentId === 'pi_gus', 'a completed earlier checkout is applied, not replaced', { g2, s: gusNow?.payment?.status });
+  check(stripeCalls.filter((x) => x.path === '/v1/checkout/sessions' && x.method === 'POST').length === opened && mails('gus@buyer.test') === 1, 'no second checkout, one confirmation');
+  // Two browsers registering the same new address at once: the losing checkout is expired.
+  const [a, b] = await Promise.all([buy(c.wB.publicId, 'hal@buyer.test'), buy(c.wB.publicId, 'hal@buyer.test')]);
+  const kinds = [a.kind, b.kind].sort().join();
+  const hal = await Registrant.findOne({ email: 'hal@buyer.test' });
+  const unused = [...checkoutEmail.entries()].filter(([id, to]) => to === 'hal@buyer.test' && id !== hal?.payment?.checkoutSessionId).map(([id]) => id);
+  check(unused.length === 1 && checkouts.get(unused[0])?.status === 'expired' && checkouts.get(hal!.payment!.checkoutSessionId)?.status === 'open', 'two browsers at once: the checkout not on the row is expired', { kinds, unused });
 }
 
 async function replayTickets(c: Ctx): Promise<void> {

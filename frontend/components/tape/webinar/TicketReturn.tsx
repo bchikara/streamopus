@@ -5,7 +5,7 @@ import { Check, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { BTN_PRIMARY } from '../ui';
 import { CalendarButtons, Notice } from './EventShell';
-import { loadCheckoutState } from './ticketApi';
+import { checkoutKeyFor, loadCheckoutState } from './ticketApi';
 import type { PaymentStatus, PublicPage } from './api';
 
 /**
@@ -14,22 +14,26 @@ import type { PaymentStatus, PublicPage } from './api';
  * no account, no second page). The payment is confirmed by Stripe, not by the
  * redirect, so the card says "Confirming your payment" in place and checks a
  * few times; it never blocks the page and never shows a counter. If Stripe is
- * slow, the email is the fallback.
+ * slow, the email is the fallback. Only the tab that started the payment can
+ * see the watch link here (it kept a key); any other browser is pointed to
+ * the email.
  */
 
 const POLL_MS = 2000;
 const POLLS = 30;
 
-type View = { kind: 'checking' } | { kind: 'paid'; watchUrl?: string } | { kind: 'slow' } | { kind: 'ended'; status: PaymentStatus | 'unknown' };
+type View = { kind: 'checking' } | { kind: 'elsewhere' } | { kind: 'paid'; watchUrl?: string } | { kind: 'slow' } | { kind: 'ended'; status: PaymentStatus | 'unknown' };
 
 export function TicketReturn({ publicId, checkoutId, page }: { publicId: string; checkoutId: string; page: PublicPage }) {
   const [view, setView] = useState<View>({ kind: 'checking' });
   useEffect(() => {
     let stop = false;
     let n = 0;
+    const key = checkoutKeyFor(publicId);
+    if (!key) { setView({ kind: 'elsewhere' }); return; }
     const tick = async () => {
       if (stop) return;
-      const s = await loadCheckoutState(publicId, checkoutId).catch(() => null);
+      const s = await loadCheckoutState(publicId, checkoutId, key).catch(() => null);
       if (stop) return;
       if (s?.status === 'paid') { setView({ kind: 'paid', watchUrl: s.watchUrl }); return; }
       if (s && s.status !== 'pending') { setView({ kind: 'ended', status: s.status }); return; }
@@ -51,6 +55,7 @@ export function TicketReturn({ publicId, checkoutId, page }: { publicId: string;
       </section>
     );
   }
+  if (view.kind === 'elsewhere') return <Notice title="Check your email" body="Once Stripe confirms the payment, your receipt and your own watch link arrive by email." />;
   if (view.kind === 'slow') return <Notice title="Your payment is still being confirmed" body="This can take a few minutes. Your watch link arrives by email as soon as Stripe confirms it." />;
   if (view.kind === 'ended') {
     const failed = view.status === 'expired' || view.status === 'failed';

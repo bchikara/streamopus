@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { paymentsConfig } from '../../config/payments';
 import Session, { type ISession } from '../../models/Session';
 import Webinar, { type IWebinar } from '../../models/Webinar';
@@ -16,7 +17,7 @@ import { logger } from '../../utils/logger';
 import { CONSENT_TEXT, sendToRegistrant, watchLinkOf, type RegisterResult } from '../webinarService';
 import { endedAtOf, replayFile } from '../webinarWatch';
 import { connectClient, sellingAccount } from './payoutAccounts';
-import { createTicketCheckout, refundTicket, retrieveCheckout } from './stripeConnect';
+import { createTicketCheckout, expireCheckout, refundTicket, retrieveCheckout } from './stripeConnect';
 
 /**
  * Selling a webinar seat or its replay: the buyer fills the registration form,
@@ -67,6 +68,16 @@ const releaseSeat = (webinarId: unknown) => Webinar.updateOne({ _id: webinarId }
 
 interface CheckoutPlan { registrantId: mongoose.Types.ObjectId; accountId: string; mode: SaleMode; fee: number; expiresAt: number }
 
+/** A random key the buying browser keeps (sessionStorage) and shows on its way back; only its hash is stored. */
+const newBrowserKey = (): string => randomBytes(24).toString('base64url');
+const keyHash = (key: string): string => createHash('sha256').update(key, 'utf8').digest('hex');
+function sameKey(key: unknown, hash: string | undefined): boolean {
+  if (typeof key !== 'string' || key.length < 16 || key.length > 128 || !hash) return false;
+  const a = Buffer.from(keyHash(key), 'hex');
+  const b = Buffer.from(hash, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 async function openCheckout(w: IWebinar, session: ISession, publicId: string, email: string, p: CheckoutPlan, attempt: string) {
   const back = `${frontend()}/register/${publicId}`;
   return createTicketCheckout(await connectClient(), p.accountId, {
@@ -76,14 +87,24 @@ async function openCheckout(w: IWebinar, session: ISession, publicId: string, em
   }, `cue-ticket-${String(p.registrantId)}-${attempt}`);
 }
 
-const paymentOf = (w: IWebinar, p: CheckoutPlan, c: { id: string; url: string }) => ({
-  status: 'pending' as PaymentStatus, mode: p.mode, accountId: p.accountId, checkoutSessionId: c.id, checkoutUrl: c.url,
+/** Best effort: a checkout we will not use must not stay payable. */
+async function closeQuietly(accountId: string, sessionId: string): Promise<void> {
+  await expireCheckout(await connectClient(), accountId, sessionId).catch((e: Error) => logger.warn('Could not expire an unused checkout', { error: e.message }));
+}
+
+const paymentOf = (w: IWebinar, p: CheckoutPlan, c: { id: string }, browserKey: string, prior: string[] = []) => ({
+  status: 'pending' as PaymentStatus, mode: p.mode, accountId: p.accountId, checkoutSessionId: c.id,
+  ...(prior.length ? { priorCheckoutIds: prior.slice(-10) } : {}), browserKeyHash: keyHash(browserKey),
   expiresAt: new Date(p.expiresAt), amount: w.tickets.price, currency: w.tickets.currency, fee: p.fee,
 });
 
 const notOnSale: RegisterResult = { kind: 'refused', status: 409, message: 'Tickets are not on sale right now.' };
 
-/** Register a buyer: a new paid row, or another try for someone whose earlier checkout ran out or was refunded. */
+/**
+ * Register a buyer: a new paid row, or another try on an existing unpaid row.
+ * The checkout address goes only to the browser that asked for it (with a
+ * fresh key); an existing row's earlier checkout is never handed out.
+ */
 export async function startPaidRegistration(w: IWebinar, session: ISession, publicId: string, mode: SaleMode, buyer: Buyer): Promise<RegisterResult> {
   const accountId = await sellingAccount(w.userId);
   if (!accountId) return notOnSale;
@@ -93,41 +114,82 @@ export async function startPaidRegistration(w: IWebinar, session: ISession, publ
   if (existing) return retryPaid(w, session, publicId, existing, base);
   if (mode === 'live' && !(await takeSeat(w))) return { kind: 'refused', status: 409, message: 'This event is full.' };
   const plan = { ...base, registrantId: new mongoose.Types.ObjectId() };
+  let opened: { id: string; url: string } | null = null;
   try {
     const c = await openCheckout(w, session, publicId, buyer.email, plan, 'first');
+    opened = c;
+    const key = newBrowserKey();
     const nonce = newNonce();
     await Registrant.create({
       _id: plan.registrantId, webinarId: w._id, sessionId: session._id, userId: w.userId, email: buyer.email, name: buyer.name, answers: buyer.answers,
       consentAt: new Date(), consentText: CONSENT_TEXT, timezone: buyer.timezone, nonce, tokenHash: hashWatchToken(watchToken(watchSecret(), nonce)),
-      payment: paymentOf(w, plan, c),
+      payment: paymentOf(w, plan, c, key),
     });
-    return { kind: 'checkout', url: c.url };
+    return { kind: 'checkout', url: c.url, key };
   } catch (e) {
     if (mode === 'live') await releaseSeat(w._id);
+    // Someone registered the same address at the same moment: this checkout belongs to no row, so close it.
+    if (opened) await closeQuietly(accountId, opened.id);
     if ((e as { code?: number }).code === 11000) return { kind: 'again' };
     throw e;
   }
 }
 
+type Settled = 'closed' | 'paid' | 'open';
+
+/**
+ * Before a pending row gets a new checkout, its current one is expired at
+ * Stripe so it can never be paid without a ticket. If Stripe says it already
+ * completed, that payment is applied to the row instead.
+ */
+async function settleOpenCheckout(r: IRegistrant): Promise<Settled> {
+  const pay = r.payment;
+  if (!pay) return 'open';
+  const client = await connectClient();
+  try {
+    await expireCheckout(client, pay.accountId, pay.checkoutSessionId);
+    return 'closed';
+  } catch {
+    const snap = await retrieveCheckout(client, pay.accountId, pay.checkoutSessionId).catch(() => null);
+    if (snap?.status === 'expired') return 'closed';
+    if (snap?.status === 'complete' && (snap.paymentStatus === 'paid' || snap.paymentStatus === 'no_payment_required')) {
+      await applyTicketSignal(r, { kind: 'checkout-completed', paid: true }, { paymentIntentId: snap.paymentIntentId });
+      return 'paid';
+    }
+    return 'open';
+  }
+}
+
 async function retryPaid(w: IWebinar, session: ISession, publicId: string, r: IRegistrant, base: Omit<CheckoutPlan, 'registrantId'>): Promise<RegisterResult> {
   if (hasAccess(r.payment)) {
+    // Never shows anything on screen for an address someone typed: the link goes to that mailbox.
     await sendToRegistrant(w, session, r, 'confirm').catch(() => undefined);
     return { kind: 'again' };
   }
   const pay = r.payment;
   if (!pay || pay.status === 'disputed') return { kind: 'refused', status: 409, message: 'Contact the host about this registration.' };
-  if (pay.status === 'pending' && pay.checkoutUrl && pay.expiresAt.getTime() > Date.now() + 2 * MIN) return { kind: 'checkout', url: pay.checkoutUrl };
+  if (pay.status === 'pending') {
+    const settled = await settleOpenCheckout(r);
+    if (settled === 'paid') return { kind: 'again' };
+    if (settled === 'open') return { kind: 'refused', status: 409, message: 'A payment for this address is still being processed. Check your email, or try again in a few minutes.' };
+  }
   const seatHeld = pay.status === 'pending' && pay.mode === 'live';
   if (base.mode === 'live' && !seatHeld && !(await takeSeat(w))) return { kind: 'refused', status: 409, message: 'This event is full.' };
   const plan = { ...base, registrantId: r._id as mongoose.Types.ObjectId };
   const c = await openCheckout(w, session, publicId, r.email, plan, pay.checkoutSessionId.slice(-16));
-  const moved = await Registrant.updateOne({ _id: r._id, 'payment.checkoutSessionId': pay.checkoutSessionId }, { $set: { payment: paymentOf(w, plan, c) } });
+  const key = newBrowserKey();
+  const prior = [...(pay.priorCheckoutIds ?? []), pay.checkoutSessionId];
+  const moved = await Registrant.updateOne(
+    { _id: r._id, 'payment.checkoutSessionId': pay.checkoutSessionId, 'payment.status': pay.status },
+    { $set: { payment: paymentOf(w, plan, c, key, prior) } },
+  );
   if (moved.modifiedCount !== 1) {
     if (base.mode === 'live' && !seatHeld) await releaseSeat(w._id);
+    await closeQuietly(plan.accountId, c.id);
     return { kind: 'refused', status: 409, message: 'Try again in a moment.' };
   }
   if (seatHeld && base.mode !== 'live') await releaseSeat(w._id);
-  return { kind: 'checkout', url: c.url };
+  return { kind: 'checkout', url: c.url, key };
 }
 
 export type ApplyOutcome = 'applied' | 'ignored' | 'wrong-account';
@@ -163,33 +225,54 @@ async function confirmPaid(r: IRegistrant): Promise<void> {
   await sendToRegistrant(w, session, fresh, 'confirm').catch((e: Error) => logger.warn('Ticket confirmation email failed', { webinarId: String(w._id), error: e.message }));
 }
 
-/** Finds the row an event is about: by checkout, then registrant id, then payment intent. */
-export async function findTicket(keys: { checkoutSessionId?: string; registrantId?: string; paymentIntentId?: string }): Promise<IRegistrant | null> {
+export interface TicketMatch {
+  r: IRegistrant;
+  /** The event is about an earlier, replaced checkout of this row (not the current one). */
+  stray: boolean;
+}
+
+/**
+ * Finds the row an event is about. Checkout events by their session id
+ * (current or replaced); charge, refund and dispute events by payment intent
+ * first, then the registrant id from the charge's metadata. When the event and
+ * the row both name a payment intent they must be the same one.
+ */
+export async function findTicket(keys: { checkoutSessionId?: string; registrantId?: string; paymentIntentId?: string }): Promise<TicketMatch | null> {
+  let r: IRegistrant | null = null;
   if (keys.checkoutSessionId) {
-    const r = await Registrant.findOne({ 'payment.checkoutSessionId': keys.checkoutSessionId });
-    if (r) return r;
+    r = await Registrant.findOne({ 'payment.checkoutSessionId': keys.checkoutSessionId })
+      ?? await Registrant.findOne({ 'payment.priorCheckoutIds': keys.checkoutSessionId });
+  } else {
+    if (keys.paymentIntentId) r = await Registrant.findOne({ 'payment.paymentIntentId': keys.paymentIntentId });
+    if (!r && keys.registrantId && mongoose.Types.ObjectId.isValid(keys.registrantId)) r = await Registrant.findOne({ _id: keys.registrantId, payment: { $exists: true } });
   }
-  if (keys.registrantId && mongoose.Types.ObjectId.isValid(keys.registrantId)) {
-    const r = await Registrant.findOne({ _id: keys.registrantId, payment: { $exists: true } });
-    // A registrant id alone must agree with the checkout or payment it came with, when they are known.
-    if (r && (!keys.checkoutSessionId || keys.checkoutSessionId === r.payment?.checkoutSessionId)) return r;
-  }
-  if (keys.paymentIntentId) return Registrant.findOne({ 'payment.paymentIntentId': keys.paymentIntentId });
-  return null;
+  if (!r?.payment) return null;
+  const rowPi = r.payment.paymentIntentId;
+  if (keys.paymentIntentId && rowPi && keys.paymentIntentId !== rowPi) return null;
+  return { r, stray: Boolean(keys.checkoutSessionId && keys.checkoutSessionId !== r.payment.checkoutSessionId) };
+}
+
+/** Money that arrived on a replaced checkout belongs to no ticket: it goes straight back to the buyer. */
+export async function refundStray(accountId: string, checkoutSessionId: string, paymentIntentId: string | undefined): Promise<boolean> {
+  if (!paymentIntentId) return false;
+  await refundTicket(await connectClient(), accountId, paymentIntentId, `cue-stray-${checkoutSessionId}`);
+  logger.warn('Refunded a payment on a replaced checkout', { checkoutSessionId });
+  return true;
 }
 
 export interface CheckoutState { status: PaymentStatus | 'unknown'; watchUrl?: string }
 
 /**
- * The page the buyer comes back to asks here. While the webhook has not
- * arrived it reads the checkout from Stripe and fulfils from that (same rules,
- * same write-once guard), as Stripe advises. The watch link is only returned
- * for a paid row of this page, to the browser that holds the checkout id.
+ * The page the buyer comes back to asks here, with the key its browser kept
+ * from the register answer. Without that key it learns nothing (the checkout
+ * id alone sits in browser history). While the webhook has not arrived it
+ * reads the checkout from Stripe and fulfils from that (same rules, same
+ * write-once guard), as Stripe advises.
  */
-export async function checkoutState(publicId: string, checkoutSessionId: string): Promise<CheckoutState> {
+export async function checkoutState(publicId: string, checkoutSessionId: string, browserKey: unknown): Promise<CheckoutState> {
   const w = await Webinar.findOne({ publicId }).select('_id');
   let r = w ? await Registrant.findOne({ webinarId: w._id, 'payment.checkoutSessionId': checkoutSessionId }) : null;
-  if (!r?.payment) return { status: 'unknown' };
+  if (!r?.payment || !sameKey(browserKey, r.payment.browserKeyHash)) return { status: 'unknown' };
   if (r.payment.status === 'pending') {
     const snap = await retrieveCheckout(await connectClient(), r.payment.accountId, checkoutSessionId).catch((e: Error) => { logger.warn('Checkout read failed', { error: e.message }); return null; });
     if (snap?.status === 'complete') await applyTicketSignal(r, { kind: 'checkout-completed', paid: snap.paymentStatus === 'paid' || snap.paymentStatus === 'no_payment_required' }, { paymentIntentId: snap.paymentIntentId });

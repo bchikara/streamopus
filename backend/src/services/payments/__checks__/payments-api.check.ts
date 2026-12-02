@@ -11,7 +11,7 @@
 import type { FetchLike } from '../../billing/stripeApi';
 import {
   accountBody, accountStatusOf, createConnectedAccount, createOnboardingLink, createTicketCheckout, needsConfigurations,
-  refundTicket, retrieveAccountStatus, retrieveCheckout, type ConnectClient,
+  expireCheckout, refundTicket, retrieveAccountStatus, retrieveCheckout, type ConnectClient,
 } from '../stripeConnect';
 
 let failed = 0;
@@ -101,6 +101,10 @@ async function main(): Promise<void> {
   const rf = form(last());
   check(rs === 'succeeded' && last().url.endsWith('/v1/refunds') && rf.get('payment_intent') === 'pi_9' && rf.get('refund_application_fee') === 'true', 'refund returns the fee', Object.fromEntries(rf));
   check(last().headers['Stripe-Account'] === 'acct_123' && last().headers['Idempotency-Key'] === 'cue-refund-r1', 'refund on the creator account, idempotent');
+
+  answer = { status: 200, body: { id: 'cs_test_abc', status: 'expired' } };
+  await expireCheckout(client, 'acct_123', 'cs_test_abc');
+  check(last().method === 'POST' && last().url.endsWith('/v1/checkout/sessions/cs_test_abc/expire') && last().headers['Stripe-Account'] === 'acct_123' && last().headers['Idempotency-Key'] === 'cue-expire-cs_test_abc', 'expire on the creator account, idempotent', last().url);
 
   // Errors keep Stripe's message and code.
   answer = { status: 400, body: { error: { message: 'No such account', code: 'resource_missing' } } };

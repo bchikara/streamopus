@@ -27,9 +27,21 @@ export async function startOnboarding(country: string): Promise<{ url: string } 
   return r.ok && b.url ? { url: b.url } : { message: b.message ?? 'Could not reach Stripe. Try again.' };
 }
 
-/** The buyer is back from Checkout: is it paid yet? The watch link comes with "paid". */
-export async function loadCheckoutState(publicId: string, checkoutId: string): Promise<{ status: PaymentStatus | 'unknown'; watchUrl?: string }> {
-  const r = await fetch(apiUrl(`/api/webinars/public/${encodeURIComponent(publicId)}/checkout/${encodeURIComponent(checkoutId)}`), { cache: 'no-store' });
+const keyName = (publicId: string) => `cue-checkout-key:${publicId}`;
+
+/** Kept in this tab only, so the page it comes back to (and no other browser) can show the watch link. */
+export function rememberCheckoutKey(publicId: string, key: string): void {
+  try { sessionStorage.setItem(keyName(publicId), key); } catch { /* storage off: the watch link still arrives by email */ }
+}
+export function checkoutKeyFor(publicId: string): string | null {
+  try { return sessionStorage.getItem(keyName(publicId)); } catch { return null; }
+}
+
+/** The buyer is back from Checkout: is it paid yet? The watch link comes with "paid", only for this tab's key. */
+export async function loadCheckoutState(publicId: string, checkoutId: string, key: string): Promise<{ status: PaymentStatus | 'unknown'; watchUrl?: string }> {
+  const r = await fetch(apiUrl(`/api/webinars/public/${encodeURIComponent(publicId)}/checkout/${encodeURIComponent(checkoutId)}`), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }), cache: 'no-store',
+  });
   if (r.status === 404) return { status: 'unknown' };
   if (!r.ok) throw new Error('Could not check the payment.');
   const b = (await r.json()) as { status: PaymentStatus; watchUrl?: string };

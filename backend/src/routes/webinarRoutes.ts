@@ -18,7 +18,7 @@ const router = express.Router();
 router.get('/public/:publicId', watchLimiter, getPublicPage);
 router.get('/public/:publicId/event.ics', watchLimiter, getPublicIcs);
 router.post('/public/:publicId/register', registerLimiter, registerEmailLimiter, postRegister);
-router.get('/public/:publicId/checkout/:checkoutId', watchLimiter, getCheckoutState);
+router.post('/public/:publicId/checkout/:checkoutId', watchLimiter, getCheckoutState);
 router.get('/watch/:token', watchLimiter, getWatch);
 router.get('/watch/:token/event.ics', watchLimiter, getWatchIcs);
 router.get('/watch/:token/replay', watchLimiter, getReplay);

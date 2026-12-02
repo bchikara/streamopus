@@ -94,7 +94,7 @@ export async function publicPage(publicId: string) {
 export type RegisterResult =
   | { kind: 'new'; watchLink: string }
   /** A paid page: pay at this Stripe Checkout address; the watch link comes once paid (services/payments/ticketSales.ts). */
-  | { kind: 'checkout'; url: string }
+  | { kind: 'checkout'; url: string; key: string }
   | { kind: 'again' }
   | { kind: 'refused'; status: number; message: string; fieldId?: string };
 

@@ -68,12 +68,12 @@ export const connectWebhook = async (req: Request, res: Response): Promise<void>
 
 const CHECKOUT_ID = /^cs_(test|live)_[A-Za-z0-9]{10,200}$/;
 
-/** GET /api/webinars/public/:publicId/checkout/:checkoutId — the page the buyer returns to. */
+/** POST /api/webinars/public/:publicId/checkout/:checkoutId { key } — the page the buyer returns to; `key` is what its browser kept. */
 export const getCheckoutState = async (req: Request, res: Response): Promise<void> => {
   try {
     const id = String(req.params.checkoutId);
     if (!CHECKOUT_ID.test(id)) { res.status(404).json({ success: false, message: 'Unknown payment.' }); return; }
-    const s = await checkoutState(String(req.params.publicId).slice(0, 64), id);
+    const s = await checkoutState(String(req.params.publicId).slice(0, 64), id, (req.body as { key?: unknown } | undefined)?.key);
     if (s.status === 'unknown') { res.status(404).json({ success: false, message: 'Unknown payment.' }); return; }
     res.setHeader('Cache-Control', 'no-store');
     res.json({ success: true, status: s.status, ...(s.watchUrl ? { watchUrl: s.watchUrl } : {}) });

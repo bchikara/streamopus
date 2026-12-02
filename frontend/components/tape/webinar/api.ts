@@ -76,15 +76,15 @@ export async function loadWatch(token: string): Promise<WatchView> {
 export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean>; consent: boolean; timezone: string; website: string }
 export type RegisterAnswer =
   | { ok: true; kind: 'new' | 'again'; watchUrl?: string }
-  | { ok: true; kind: 'checkout'; checkoutUrl: string }
+  | { ok: true; kind: 'checkout'; checkoutUrl: string; checkoutKey: string }
   | { ok: false; message: string; field?: string };
 
 export async function sendRegistration(publicId: string, body: RegisterBody): Promise<RegisterAnswer> {
   const r = await fetch(apiUrl(`/api/webinars/public/${encodeURIComponent(publicId)}/register`), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const b = (await r.json().catch(() => ({}))) as { kind?: 'new' | 'again' | 'checkout'; watchUrl?: string; checkoutUrl?: string; message?: string; field?: string };
-  if (r.ok && b.kind === 'checkout' && b.checkoutUrl) return { ok: true, kind: 'checkout', checkoutUrl: b.checkoutUrl };
+  const b = (await r.json().catch(() => ({}))) as { kind?: 'new' | 'again' | 'checkout'; watchUrl?: string; checkoutUrl?: string; checkoutKey?: string; message?: string; field?: string };
+  if (r.ok && b.kind === 'checkout' && b.checkoutUrl) return { ok: true, kind: 'checkout', checkoutUrl: b.checkoutUrl, checkoutKey: b.checkoutKey ?? '' };
   if (r.ok) return { ok: true, kind: b.kind === 'new' ? 'new' : 'again', watchUrl: b.watchUrl };
   return { ok: false, message: b.message ?? (r.status === 429 ? 'Too many tries. Wait a little and try again.' : 'Could not register. Try again.'), field: b.field };
 }
