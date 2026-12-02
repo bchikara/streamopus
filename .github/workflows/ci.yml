@@ -4,8 +4,8 @@
 # Every push and pull request: types, lint and the production build; every
 # check in scripts/run-checks.mjs (the R2 ones against MinIO and a running
 # API); the API smoke test; the Chrome browser tests in 4 shards.
-# Nightly (and by hand): the same, plus Safari (WebKit) and Firefox guests,
-# which do not block.
+# Also on every push, not blocking yet: Safari (WebKit, desktop and iPhone) and
+# Firefox guests.
 #
 # No secrets are needed: storage is MinIO, LiveKit runs in dev mode, email goes
 # to the outbox folder, and AI features show their "not set up" state.
@@ -144,19 +144,25 @@ jobs:
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: secret
       URL_IMPORT_ALLOW_PRIVATE: '1'
+      # Clear the API's rate-limit counts in this job's own Redis before each spec file
+      # (e2e/support/test.ts, scripts/ci/rate-limits.cjs); the limits themselves are unchanged.
+      E2E_RESET_RATE_LIMITS: '1'
+      E2E_REDIS_PORT: '6379'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/node-deps
       - uses: ./.github/actions/e2e-stack
       # Each shard has its own empty database, and many editor specs need a
-      # two-person video take and an audio-only take of the test account.
+      # two-person video take and an audio-only take of the test account, and
+      # the transcript specs need a take with a transcript (written by
+      # e2e-takes.mjs --transcript: CI has no transcription service).
       # Make them first; a failure here is reported by those specs' own shard.
       - name: Takes the editor specs work on
         run: |
           npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --reporter=list \
             e2e/recording.spec.ts e2e/audio-only.spec.ts \
             || echo "::warning::Making the shared takes failed; specs that need them will skip or fail"
-          node scripts/ci/e2e-takes.mjs || echo "::warning::Could not look up the shared takes"
+          node scripts/ci/e2e-takes.mjs --transcript || echo "::warning::Could not look up the shared takes"
       - name: Browser tests
         run: npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --shard=${{ matrix.shard }}/4
       - name: Keep the shard's report
@@ -198,9 +204,11 @@ jobs:
           path: playwright-report
           retention-days: 14
 
+  # WebKit crashes in the green room on the owner's Mac (a local Playwright WebKit
+  # issue); on Linux it may not. Runs on every push so CI shows whether Safari and
+  # iPhone pass here; make it blocking (drop continue-on-error) once it is green.
   other-browsers:
     name: Browser tests (Safari + Firefox guests, non-blocking)
-    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     needs: frontend
     continue-on-error: true
     runs-on: ubuntu-24.04
@@ -216,6 +224,8 @@ jobs:
       E2E_MONGO_DB: opus
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: secret
+      E2E_RESET_RATE_LIMITS: '1'
+      E2E_REDIS_PORT: '6379'
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/node-deps

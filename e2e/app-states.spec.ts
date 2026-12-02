@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Page, type Route } from './support/test';
 import { mongo, signIn, E2E } from './support/helpers';
 import { api, findVideoTake, removeEditsNamed } from './support/editor';
 

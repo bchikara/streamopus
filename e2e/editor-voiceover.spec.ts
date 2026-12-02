@@ -1,7 +1,7 @@
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
 import { signIn } from './support/helpers';
-import { api, editorUp, removeEditsNamed, saved, seek, selectRange } from './support/editor';
+import { api, editorUp, removeEditsNamed, saved, seek, selectRange, findAudioTake } from './support/editor';
 
 /**
  * Voiceover recording in the editor (components/tape/edit/voiceover,
@@ -21,8 +21,8 @@ import { api, editorUp, removeEditsNamed, saved, seek, selectRange } from './sup
  */
 
 const NAME = 'E2E voiceover';
-// An audio-only take of the test account: CI's (E2E_AUDIO_TAKE, made by audio-only.spec), else the owner's local one.
-const TAKE = process.env.E2E_AUDIO_TAKE ?? '6afe346c08a40795a0b28e2e';
+// An audio-only take of the test account: CI's (E2E_AUDIO_TAKE, made by audio-only.spec), else the newest one in the database.
+const TAKE = process.env.E2E_AUDIO_TAKE ?? findAudioTake();
 type Sound = { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; kind?: string; replace?: boolean; duck?: boolean };
 type Doc = { sounds: Sound[] };
 

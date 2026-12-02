@@ -18,7 +18,10 @@ ROOT="$PWD"
 LOGS="${E2E_LOG_DIR:-${RUNNER_TEMP:-/tmp}/cue-e2e}"
 mkdir -p "$LOGS"
 
-MINIO_IMAGE=minio/minio:RELEASE.2025-04-22T22-12-26Z
+# MinIO stopped publishing images (minio/minio on Docker Hub and quay.io/minio/minio
+# no longer pull). pgsty/minio is the maintained community build of the same
+# server (same entrypoint and `server /data`), pinned by its multi-arch digest.
+MINIO_IMAGE=pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
 LIVEKIT_IMAGE=livekit/livekit-server:v1.12.0
 MEDIAMTX_IMAGE=bluenviron/mediamtx:1.9.3
 

@@ -9,7 +9,7 @@ for (const path of ['/dashboard', '/dashboard/library', '/dashboard/setups']) {
     await page.goto('/signin');
     await page.evaluate((t) => localStorage.setItem('token', t), EXPIRED);
     // A stale access cookie, as a browser has after its sign-in ran out.
-    await page.context().addCookies([{ name: 'accessToken', value: EXPIRED, domain: 'localhost', path: '/', secure: true, sameSite: 'Lax' }]);
+    await page.context().addCookies([{ name: 'accessToken', value: EXPIRED, domain: new URL(page.url()).hostname, path: '/', secure: true, sameSite: 'Lax' }]);
     const started = Date.now();
     await page.goto(path);
     await page.waitForURL(/\/signin/, { timeout: 15_000 });

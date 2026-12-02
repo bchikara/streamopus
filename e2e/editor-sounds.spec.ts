@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
 import { signIn } from './support/helpers';
-import { api, dragBy, editorUp, playhead, removeEditsNamed, saved, seek, selectRange, timeToX, undo } from './support/editor';
+import { api, dragBy, editorUp, playhead, removeEditsNamed, saved, seek, selectRange, timeToX, undo, findAudioTake } from './support/editor';
 import { decodeLeft, pairOffsets, removeSoundsNamed, soundFixtures, startListening, stopListening, uploadSoundApi, windowsDb, type LibrarySound } from './support/sounds';
 
 /**
@@ -23,8 +23,8 @@ import { decodeLeft, pairOffsets, removeSoundsNamed, soundFixtures, startListeni
  */
 
 const NAME = 'E2E sound';
-// An audio-only take of the test account: CI's (E2E_AUDIO_TAKE, made by audio-only.spec), else the owner's local one.
-const TAKE = process.env.E2E_AUDIO_TAKE ?? '6afe346c08a40795a0b28e2e';
+// An audio-only take of the test account: CI's (E2E_AUDIO_TAKE, made by audio-only.spec), else the newest one in the database.
+const TAKE = process.env.E2E_AUDIO_TAKE ?? findAudioTake();
 type Sound = { id: string; src: string; name: string; at: number; start: number; end: number; volume: number; fadeIn?: number; fadeOut?: number; duck?: boolean; anchor?: number; unmuteTo?: number; kind?: string };
 type Doc = { clips: Array<{ start: number; end: number }>; sounds: Sound[]; audio: { loudness: string } };
 

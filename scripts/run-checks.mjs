@@ -373,6 +373,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/text/__checks__/html-sinks.check.mjs']],
   ['scripts', 'node', ['load/__checks__/stats.check.mjs']],
   ['scripts', 'node', ['load/__checks__/guard.check.mjs']],
+  ['scripts', 'node', ['ci/__checks__/rate-limit-reset.check.mjs'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/health/__checks__/health-aggregate.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-staff.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/monitoring/__checks__/sentry-scrub.check.ts']],

@@ -8,6 +8,8 @@ export const E2E = {
   sessionId: process.env.E2E_SESSION_ID ?? '6af40471c845a38a4dc6ee15',
   guestLink: process.env.E2E_GUEST_LINK ?? '/join/lB1uvW_OJJRr',
   db: process.env.E2E_MONGO_DB ?? 'opus',
+  /** A full connection string (mongodb://host:port/db) for a stack whose Mongo is not on localhost:27017; it wins over db. */
+  mongoUri: process.env.E2E_MONGO_URI ?? '',
 };
 
 /** The API and LiveKit of the stack under test (a stack on spare ports sets these). */
@@ -24,14 +26,14 @@ export const E2E_PRODUCER = {
 /** bcrypt (cost 12) of E2E_PRODUCER.password, so the account can be made without the backend's libraries. */
 const E2E_PRODUCER_HASH = '$2b$12$MkJrpgiOOKbevL2TPoesDuG3sAjR3Fjrz1zXIb.Kd6s04LsTbnWBG';
 
-/** Runs a mongosh expression against the local database and returns what it prints. */
+/** Runs a mongosh expression against the stack's database and returns what it prints. */
 export function mongo(expr: string): string {
-  return execFileSync('mongosh', [E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
+  return execFileSync('mongosh', [E2E.mongoUri || E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
 }
 
-/** Runs redis-cli against the stack's Redis (E2E_REDIS_PORT when the stack runs on a spare port). */
+/** Runs redis-cli against the stack's Redis (E2E_REDIS_HOST / E2E_REDIS_PORT when it is elsewhere). */
 export function redisCli(...args: string[]): string {
-  return execFileSync('redis-cli', ['-p', process.env.E2E_REDIS_PORT ?? '6379', ...args], { encoding: 'utf8' }).trim();
+  return execFileSync('redis-cli', ['-h', process.env.E2E_REDIS_HOST ?? '127.0.0.1', '-p', process.env.E2E_REDIS_PORT ?? '6379', ...args], { encoding: 'utf8' }).trim();
 }
 
 /**

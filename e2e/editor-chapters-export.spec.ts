@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
 import { signIn } from './support/helpers';
-import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/editor';
+import { api, editorUp, removeEditsNamed, saved, selectRange, findVideoTake } from './support/editor';
 
 /**
  * Chapters for a podcast export (components/tape/edit/marks/ChaptersPanel.tsx,
@@ -21,7 +21,7 @@ import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/e
  */
 
 const NAME = 'E2E chapters export';
-const TAKE = process.env.E2E_VIDEO_TAKE ?? '6afe33ed08a40795a0b2897d';
+const TAKE = process.env.E2E_VIDEO_TAKE ?? findVideoTake();
 const RENDER_MS = 480_000;
 
 type Chapter = { id: string; start: number; title: string };

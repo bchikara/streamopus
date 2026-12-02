@@ -5,7 +5,7 @@ import path from 'node:path';
 import { request as httpRequest, type APIRequestContext, type Page } from '@playwright/test';
 import { test, expect } from './support/test';
 import { signIn } from './support/helpers';
-import { API, api } from './support/editor';
+import { API, api, findVideoTake } from './support/editor';
 import { feedProblems } from '../backend/src/services/podcast/feedCheck';
 
 /**
@@ -20,7 +20,7 @@ import { feedProblems } from '../backend/src/services/podcast/feedCheck';
  */
 
 const NAME = 'E2E podcast';
-const TAKE = process.env.E2E_VIDEO_TAKE ?? '6afe33ed08a40795a0b2897d';
+const TAKE = process.env.E2E_VIDEO_TAKE ?? findVideoTake();
 const RENDER_MS = 480_000;
 const PLAYER = 'E2E-Player/1.0 (podcast app test)';
 

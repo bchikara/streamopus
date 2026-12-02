@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
 import { signIn } from './support/helpers';
-import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/editor';
+import { api, editorUp, removeEditsNamed, saved, selectRange, findVideoTake, findAudioTake } from './support/editor';
 
 /**
  * Exporting an edit (components/tape/edit/export) on real takes of the test
@@ -20,8 +20,8 @@ import { api, editorUp, removeEditsNamed, saved, selectRange } from './support/e
  */
 
 const NAME = 'E2E export';
-const VIDEO_TAKE = process.env.E2E_VIDEO_TAKE ?? '6afe33ed08a40795a0b2897d';
-const AUDIO_TAKE = process.env.E2E_AUDIO_TAKE ?? '6afe346c08a40795a0b28e2e';
+const VIDEO_TAKE = process.env.E2E_VIDEO_TAKE ?? findVideoTake();
+const AUDIO_TAKE = process.env.E2E_AUDIO_TAKE ?? findAudioTake();
 const RENDER_MS = 480_000;
 
 interface ExportRow { id: string; status: string; kind: string; rev: number; durationSec?: number; skipped?: string[]; loudness?: { integrated: number }; files?: Array<{ name: string; sizeBytes: number }> }

@@ -7,7 +7,8 @@ const os = require('os');
 
 const dev = process.env.NODE_ENV !== 'production';
 const hostname = '0.0.0.0'; // Listen on all network interfaces
-const port = 3000;
+// CUE_WEB_PORT lets a second stack (CI on spare ports, an isolated test run) sit beside the dev server.
+const port = Number(process.env.CUE_WEB_PORT) || 3000;
 
 // Turbopack compiles pages on demand several times faster than webpack in development
 // (CUE_WEBPACK=1 falls back to webpack). Production builds are unchanged.
