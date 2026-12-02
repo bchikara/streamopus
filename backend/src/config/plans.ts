@@ -52,13 +52,20 @@ export interface Plan {
    */
   maxQuality: '1080p' | '4k';
   maxFps: 30 | 60;
+  /**
+   * Minutes of AI avatar video per month (services/aiAvatar/; draft numbers,
+   * 2026-12-01, for the owner to set): Free none, Creator 5, Pro 20,
+   * Business 60. A hosted avatar minute costs a few dollars wholesale, so these
+   * stay small. Refused only when USAGE_ENFORCE is on, like the other limits.
+   */
+  avatarMinutes: number;
 }
 
 export const PLANS: Record<PlanId, Plan> = {
-  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1, backupCopy: false, members: 1, urlImportGb: 2, maxQuality: '1080p', maxFps: 30 },
-  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 2, urlImportGb: 10, maxQuality: '4k', maxFps: 30 },
-  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 5, urlImportGb: 20, maxQuality: '4k', maxFps: 60 },
-  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 20, urlImportGb: 50, maxQuality: '4k', maxFps: 60 },
+  free: { id: 'free', name: 'Free', price: 0, aiHours: 2, streamHours: 2, storageGb: 5, aiWritingUsd: 0.5, producers: 1, backupCopy: false, members: 1, urlImportGb: 2, maxQuality: '1080p', maxFps: 30, avatarMinutes: 0 },
+  creator: { id: 'creator', name: 'Creator', price: 29, aiHours: 10, streamHours: 20, storageGb: 100, aiWritingUsd: 3, producers: 1, backupCopy: true, members: 2, urlImportGb: 10, maxQuality: '4k', maxFps: 30, avatarMinutes: 5 },
+  pro: { id: 'pro', name: 'Pro', price: 59, aiHours: 30, streamHours: 60, storageGb: 500, aiWritingUsd: 8, producers: 3, backupCopy: true, members: 5, urlImportGb: 20, maxQuality: '4k', maxFps: 60, avatarMinutes: 20 },
+  business: { id: 'business', name: 'Business', price: 99, aiHours: 100, streamHours: 200, storageGb: 2000, aiWritingUsd: 25, producers: 10, backupCopy: true, members: 20, urlImportGb: 50, maxQuality: '4k', maxFps: 60, avatarMinutes: 60 },
 };
 
 export const planOf = (id: unknown): Plan => PLANS[(typeof id === 'string' && id in PLANS ? id : 'free') as PlanId];

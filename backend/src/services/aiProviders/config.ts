@@ -1,6 +1,6 @@
 import {
-  ENHANCE_IDS, TRANSCRIBE_IDS, TRANSLATE_IDS, TTS_IDS,
-  type EnhanceId, type NotReadyReason, type ProviderKind, type TranscribeId, type TranslateId, type TtsId,
+  AVATAR_IDS, ENHANCE_IDS, TRANSCRIBE_IDS, TRANSLATE_IDS, TTS_IDS,
+  type AvatarId, type EnhanceId, type NotReadyReason, type ProviderKind, type TranscribeId, type TranslateId, type TtsId,
 } from './types';
 
 /**
@@ -11,6 +11,7 @@ import {
  *   TRANSLATE_PROVIDER  = local-dev (default) | deepl | google-cloud
  *   TTS_PROVIDER        = local-dev (default) | elevenlabs | azure | google
  *   ENHANCE_PROVIDER    = local (default, ffmpeg on this server) | auphonic
+ *   AVATAR_PROVIDER     = none (default, feature off) | tavus
  *
  * Licence guard: with NODE_ENV=production, `local-dev` translation (an
  * unofficial Google endpoint) and `local-dev` TTS (Coqui XTTS, non-commercial
@@ -42,6 +43,8 @@ export interface AiProviderSettings {
   TTS_VOICE_MALE: string;
   ENHANCE_PROVIDER: string;
   AUPHONIC_API_KEY: string;
+  AVATAR_PROVIDER: string;
+  TAVUS_API_KEY: string;
 }
 
 export interface Choice<Id extends string> {
@@ -58,11 +61,12 @@ export interface AiChoices {
   translate: Choice<TranslateId>;
   tts: Choice<TtsId>;
   enhance: Choice<EnhanceId>;
+  avatar: Choice<AvatarId>;
   /** One line per problem, logged at start (no keys in them). */
   warnings: string[];
 }
 
-export const DEFAULTS = { transcribe: 'local', translate: 'local-dev', tts: 'local-dev', enhance: 'local' } as const;
+export const DEFAULTS = { transcribe: 'local', translate: 'local-dev', tts: 'local-dev', enhance: 'local', avatar: 'none' } as const;
 
 /** Providers that may never run in production, with why. */
 export const LICENCE_BLOCKED: Partial<Record<ProviderKind, Record<string, string>>> = {
@@ -84,6 +88,7 @@ export function keysPresent(kind: ProviderKind, id: string, s: AiProviderSetting
     case 'tts:azure': return has(s.AZURE_SPEECH_KEY) && has(s.AZURE_SPEECH_REGION);
     case 'tts:google': return has(s.GOOGLE_CLOUD_API_KEY);
     case 'enhance:auphonic': return has(s.AUPHONIC_API_KEY);
+    case 'avatar:tavus': return has(s.TAVUS_API_KEY);
     default: return true;
   }
 }
@@ -99,6 +104,7 @@ export const KEY_NAMES: Record<string, string> = {
   'tts:azure': 'AZURE_SPEECH_KEY and AZURE_SPEECH_REGION',
   'tts:google': 'GOOGLE_CLOUD_API_KEY',
   'enhance:auphonic': 'AUPHONIC_API_KEY',
+  'avatar:tavus': 'TAVUS_API_KEY',
 };
 
 function choose<Id extends string>(kind: ProviderKind, raw: string, ids: readonly Id[], s: AiProviderSettings, warnings: string[]): Choice<Id> {
@@ -120,6 +126,14 @@ function choose<Id extends string>(kind: ProviderKind, raw: string, ids: readonl
   return { kind, asked, id, ready: true };
 }
 
+/** AI avatars are off unless a hosted provider is named: `none` is a choice, not a problem, so it logs nothing. */
+function chooseAvatar(s: AiProviderSettings, warnings: string[]): Choice<AvatarId> {
+  const asked = (s.AVATAR_PROVIDER.trim() || DEFAULTS.avatar).toLowerCase();
+  if (asked === 'none') return { kind: 'avatar', asked, id: null, ready: false, reason: 'no-key' };
+  const ids = AVATAR_IDS.filter((i): i is AvatarId => i !== 'none');
+  return choose('avatar', asked, ids, s, warnings);
+}
+
 export function resolveAiChoices(s: AiProviderSettings): AiChoices {
   const warnings: string[] = [];
   return {
@@ -127,6 +141,7 @@ export function resolveAiChoices(s: AiProviderSettings): AiChoices {
     translate: choose('translate', s.TRANSLATE_PROVIDER, TRANSLATE_IDS, s, warnings),
     tts: choose('tts', s.TTS_PROVIDER, TTS_IDS, s, warnings),
     enhance: choose('enhance', s.ENHANCE_PROVIDER, ENHANCE_IDS, s, warnings),
+    avatar: chooseAvatar(s, warnings),
     warnings,
   };
 }

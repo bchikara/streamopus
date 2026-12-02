@@ -6,6 +6,7 @@ import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { BTN_SECONDARY } from '../ui';
+import { PaymentCell, RefundAll } from './PaymentCell';
 import { downloadCsv, loadRegistrants, type RegistrantRow, type WebinarField } from './api';
 
 /**
@@ -27,13 +28,18 @@ export function RegistrantsTable({ sessionId, title, retentionDays, exported, on
   if (loading) return <RowsSkeleton label="Loading registrants" rows={3} frame={false} />;
   if (!data) return error ? <LoadFailed error={error} what="registrants" onRetry={retry} compact /> : null;
   const { fields, registrants } = data;
+  const paidPage = registrants.some((r) => r.payment);
+  const paidCount = registrants.filter((r) => r.payment?.status === 'paid').length;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[15px] text-[#4A4E55]">{registrants.length === 1 ? '1 person registered' : `${registrants.length} people registered`}</p>
-        <button type="button" disabled={busy || registrants.length === 0} onClick={() => void exportCsv()} className={BTN_SECONDARY}>
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export CSV
-        </button>
+        <span className="flex flex-wrap items-center gap-2">
+          <RefundAll sessionId={sessionId} paid={paidCount} onChanged={retry} />
+          <button type="button" disabled={busy || registrants.length === 0} onClick={() => void exportCsv()} className={BTN_SECONDARY}>
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export CSV
+          </button>
+        </span>
       </div>
       {failed && <p role="status" className="text-[14px] text-[#4A4E55]">The export did not download. Try again.</p>}
       <p className="text-[13px] text-[#6B6F76]">
@@ -47,7 +53,8 @@ export function RegistrantsTable({ sessionId, title, retentionDays, exported, on
               <thead className="border-b border-[#E3E5E8] text-[13px] text-[#4A4E55]">
                 <tr><th className="px-4 py-3 font-medium">Name</th><th className="px-4 py-3 font-medium">Email</th><th className="px-4 py-3 font-medium">Registered</th>
                   {fields.map((f) => <th key={f.id} className="px-4 py-3 font-medium">{f.label}</th>)}
-                  <th className="px-4 py-3 font-medium">Emails</th></tr>
+                  <th className="px-4 py-3 font-medium">Emails</th>
+                  {paidPage && <th className="px-4 py-3 font-medium">Payment</th>}</tr>
               </thead>
               <tbody className="divide-y divide-[#E3E5E8]">
                 {registrants.map((r) => (
@@ -57,6 +64,7 @@ export function RegistrantsTable({ sessionId, title, retentionDays, exported, on
                     <td className="whitespace-nowrap px-4 py-3 text-[#4A4E55]">{new Date(r.registeredAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
                     {fields.map((f) => <td key={f.id} className="px-4 py-3">{r.answers.find((a) => a.fieldId === f.id)?.value ?? ''}</td>)}
                     <td className="px-4 py-3 text-[#4A4E55]">{r.unsubscribed ? 'Stopped' : 'On'}</td>
+                    {paidPage && <td className="px-4 py-3"><PaymentCell sessionId={sessionId} r={r} onChanged={retry} /></td>}
                   </tr>
                 ))}
               </tbody>

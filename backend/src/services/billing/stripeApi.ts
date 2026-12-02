@@ -39,7 +39,8 @@ export class StripeError extends Error {
 
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
 
-export interface StripeClient { secretKey: string; fetch: FetchLike; timeoutMs?: number }
+/** `account` makes the call on a connected account (the Stripe-Account header), e.g. a creator's ticket checkout. */
+export interface StripeClient { secretKey: string; fetch: FetchLike; timeoutMs?: number; account?: string }
 
 export async function stripeRequest(client: StripeClient, method: 'GET' | 'POST' | 'DELETE', path: string, params: FormParams = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
   const body = formEncode(params);
@@ -47,6 +48,7 @@ export async function stripeRequest(client: StripeClient, method: 'GET' | 'POST'
   const headers: Record<string, string> = { Authorization: `Bearer ${client.secretKey}` };
   if (method === 'POST') headers['Content-Type'] = 'application/x-www-form-urlencoded';
   if (method === 'POST' && idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+  if (client.account) headers['Stripe-Account'] = client.account;
   const res = await client.fetch(`${STRIPE_API}${path}${query}`, {
     method, headers, ...(method === 'POST' ? { body } : {}), signal: AbortSignal.timeout(client.timeoutMs ?? 20_000),
   });

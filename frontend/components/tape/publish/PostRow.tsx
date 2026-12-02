@@ -7,6 +7,7 @@ import { EditPostDialog } from './EditPostDialog';
 import { cancelPost, retryPost, type Post } from '@/lib/social/socialApi';
 import { statusWords, type Tone } from '@/lib/social/postStatus';
 import { PlatformMark } from './PlatformMark';
+import { aiChip } from '@/lib/social/aiLabel';
 
 /**
  * One post with its status in place (Vercel's deployment rows): label and a
@@ -25,6 +26,7 @@ export function PostRow({ post, onChange, compact = false }: { post: Post; onCha
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const w = statusWords(post);
+  const ai = aiChip(post);
   const run = async (fn: () => Promise<{ ok: boolean; message?: string }>) => {
     setBusy(true); setProblem('');
     const r = await fn();
@@ -45,6 +47,7 @@ export function PostRow({ post, onChange, compact = false }: { post: Post; onCha
           <span className="mt-1 flex flex-wrap items-center gap-2 text-[14px]">
             <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-medium ${CHIP[w.tone]}`}>{w.label}</span>
             {post.queued && post.status === 'scheduled' && <span className={CHIP_QUIET}>Queue</span>}
+            {ai && <span className={CHIP_QUIET} title={ai.title} data-testid="post-ai-label">{ai.label}</span>}
             <span className={w.tone === 'failed' ? 'text-[#C42A14]' : 'text-[#4A4E55]'} aria-live="polite">{w.line}</span>
           </span>
           {post.status === 'uploading' && (

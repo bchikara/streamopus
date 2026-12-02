@@ -60,7 +60,7 @@ function missingKeys(): void {
 
 function infoHasNoSecrets(): void {
   const secret = 'sk-very-secret-123';
-  const r = buildRegistry(settings({ TRANSCRIBE_PROVIDER: 'openai', OPENAI_API_KEY: secret, TRANSLATE_PROVIDER: 'google-cloud', GOOGLE_CLOUD_API_KEY: secret, TTS_PROVIDER: 'google', ENHANCE_PROVIDER: 'auphonic', AUPHONIC_API_KEY: secret }), stubFetch([]));
+  const r = buildRegistry(settings({ TRANSCRIBE_PROVIDER: 'openai', OPENAI_API_KEY: secret, TRANSLATE_PROVIDER: 'google-cloud', GOOGLE_CLOUD_API_KEY: secret, TTS_PROVIDER: 'google', ENHANCE_PROVIDER: 'auphonic', AUPHONIC_API_KEY: secret, AVATAR_PROVIDER: 'tavus', TAVUS_API_KEY: secret }), stubFetch([]));
   const text = JSON.stringify(r.info()) + r.choices.warnings.join(' ');
   ok('info and warnings never contain a key', !text.includes(secret));
   ok('hosted flags', r.info().every((p) => p.hosted && p.ready));

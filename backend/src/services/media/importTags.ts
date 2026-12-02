@@ -7,7 +7,8 @@ import type { MediaProbe } from './probe';
  * __checks__/import-tags.check.ts on a file made with ffmpeg.
  */
 
-export type ImportOrigin = 'upload' | 'phone' | 'link' | 'drive' | 'dropbox';
+/** `avatar` = made by Cue's AI avatar (services/aiAvatar/): the Library labels it AI-generated. */
+export type ImportOrigin = 'upload' | 'phone' | 'link' | 'drive' | 'dropbox' | 'avatar';
 
 export interface ImportTags {
   /** From the file's own metadata (creation_time), ISO 8601; absent when the file does not say. */

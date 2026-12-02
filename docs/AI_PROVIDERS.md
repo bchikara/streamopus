@@ -10,6 +10,7 @@ Cue runs three speech features and audio enhance through one provider layer in t
 | Translation | `TRANSLATE_PROVIDER` | `deepl`, `google-cloud`, `local-dev` | `local-dev` |
 | AI voices (text to speech) | `TTS_PROVIDER` | `elevenlabs`, `azure`, `google`, `local-dev` | `local-dev` |
 | Audio enhance (Library > session > Enhance audio) | `ENHANCE_PROVIDER` | `local`, `auphonic` | `local` |
+| AI avatar videos (Library > Avatar) | `AVATAR_PROVIDER` | `none`, `tavus` | `none` (off) |
 
 ## How it behaves
 
@@ -71,3 +72,12 @@ Keys the owner needs to add for that setup: `DEEPGRAM_API_KEY`, `DEEPL_API_KEY`,
 ## Privacy note
 
 Hosted providers receive the audio or text of the take. Before switching, list the chosen vendors as sub-processors in the privacy policy and `docs/legal/DATA_RETENTION.md`, and turn off vendor-side retention or model training where the vendor allows it (Deepgram and AssemblyAI offer it by account setting or contract; check each).
+
+## AI avatar videos
+
+Off by default (`AVATAR_PROVIDER=none`): Library > Avatar shows "AI avatars are not set up on this server yet." There is no local or fake avatar provider. Research, recommendation and design: `docs/AI_AVATARS.md`.
+
+| Option | Env | Licence | Cost (check) | Quality notes |
+|---|---|---|---|---|
+| `tavus` | `TAVUS_API_KEY` | Commercial API; paid plans carry no watermark; outputs usable commercially per their terms (OWNER-CONFIRM) | Plans: Starter $22/mo (5 video min), Builder $59/mo (15 min), Growth $397/mo (50 min); overage not published (OWNER-CONFIRM) | Own replica from about a 1-2 min clip that starts with a spoken consent statement; speaks in the person's cloned voice or lip-syncs Cue's AI voice audio; stock replicas; hard delete of replicas and videos |
+

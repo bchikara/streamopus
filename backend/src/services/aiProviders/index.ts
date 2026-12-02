@@ -2,7 +2,7 @@ import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 import { buildRegistry, requireProvider, type AiRegistry } from './registry';
 import { isRecord, str } from './shared';
-import type { Enhancer, ProviderInfo, ProviderKind, Transcriber, Translator, TtsProvider } from './types';
+import type { AvatarProvider, Enhancer, ProviderInfo, ProviderKind, Transcriber, Translator, TtsProvider } from './types';
 
 /**
  * The server's AI providers, built once from env. Callers ask for a provider
@@ -32,6 +32,7 @@ export const transcriber = (): Transcriber => requireProvider(aiRegistry(), 'tra
 export const translator = (): Translator => requireProvider(aiRegistry(), 'translate', aiRegistry().translator);
 export const ttsProvider = (): TtsProvider => requireProvider(aiRegistry(), 'tts', aiRegistry().tts);
 export const enhancer = (): Enhancer => requireProvider(aiRegistry(), 'enhance', aiRegistry().enhancer);
+export const avatarProvider = (): AvatarProvider => requireProvider(aiRegistry(), 'avatar', aiRegistry().avatar);
 
 /** Configured (key present, licence allowed). Local services may still be down; see `providerStatus`. */
 export const configured = (kind: ProviderKind): boolean => aiRegistry().choices[kind].ready;

@@ -5,6 +5,7 @@ import type { PlatformRules } from './platformLimits';
 import type { Checked } from './postRules';
 import type { PollResult, StepDeps } from './platformSteps';
 import type { PublishSource } from './sources';
+import type { DisclosureSupport } from './aiDisclosure';
 
 /**
  * One publishing platform behind one interface, so the composer, the
@@ -42,6 +43,13 @@ export interface PlatformAdapter {
   /** What the post needs: every platform today takes a video. */
   needs: 'video' | 'text-or-video';
   rules: PlatformRules;
+  /**
+   * How the platform takes the AI label (aiDisclosure.ts): its API field, or
+   * the caption line when it has none. Required, so a new adapter cannot be
+   * registered without saying it (and __checks__/ai-disclosure.check.ts
+   * asserts every registered one sends it).
+   */
+  disclosure: DisclosureSupport;
   status(cfg: SocialConfig): PlatformStatus;
   /** Checks one target's fields against the file and the review state; never touches the network. */
   build(input: unknown, ctx: BuildContext): Checked<Built>;
@@ -74,6 +82,8 @@ export interface PlatformInfo {
   state: 'ready' | 'not-set-up' | 'not-available';
   needs?: PlatformAdapter['needs'];
   rules?: PlatformRules;
+  /** The AI label: the API field (null: the caption line), and the choice it depends on. */
+  disclosure?: Pick<DisclosureSupport, 'field' | 'onlyWhen' | 'captionKey'>;
 }
 
 export interface Registry {
@@ -102,7 +112,9 @@ export function createRegistry(initial: PlatformAdapter[] = []): Registry {
     },
     all: () => [...map.values()],
     info: (cfg) => {
-      const known: PlatformInfo[] = [...map.values()].map((a) => ({ id: a.id, name: a.name, state: a.status(cfg).setUp ? 'ready' : 'not-set-up', needs: a.needs, rules: a.rules }));
+      const known: PlatformInfo[] = [...map.values()].map((a) => ({ id: a.id, name: a.name, state: a.status(cfg).setUp ? 'ready' : 'not-set-up', needs: a.needs, rules: a.rules,
+        disclosure: { field: a.disclosure.field, captionKey: a.disclosure.captionKey, ...(a.disclosure.onlyWhen ? { onlyWhen: a.disclosure.onlyWhen } : {}) },
+      }));
       const planned: PlatformInfo[] = PLANNED_PLATFORMS.filter((p) => !map.has(p.id)).map((p) => ({ ...p, state: 'not-available' }));
       return [...known, ...planned];
     },

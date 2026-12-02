@@ -16,7 +16,14 @@ export type RegistrationState = 'open' | 'closed' | 'full' | 'ended' | 'cancelle
 export interface PublicPage {
   title: string; description: string; host: string; start: number; end: number; timezone: string;
   state: RegistrationState; spotsLeft: number | null; fields: WebinarField[]; brand: PageBrand; consentText: string; calendar: CalendarLinks;
+  /** A paid page (backend services/payments/ticketSales.ts); null or absent = free. */
+  ticket?: TicketOffer | null;
 }
+
+export interface TicketOffer { price: number; currency: string; priceText: string; refundLine: string; onSale: boolean; mode: 'live' | 'replay' }
+export type RefundPolicy = 'ask' | 'until-start' | 'none';
+export interface TicketSettings { enabled: boolean; price: number; currency: string; refundPolicy: RefundPolicy; replaySales: boolean }
+export type PaymentStatus = 'pending' | 'paid' | 'expired' | 'failed' | 'refunded' | 'disputed';
 
 export type WatchState = 'upcoming' | 'live' | 'ended' | 'replay' | 'expired' | 'cancelled';
 export interface WatchView {
@@ -37,11 +44,13 @@ export interface WebinarSettings {
   replay: { enabled: boolean; exportId: string | null; expiresDays: number | null }; retentionDays: number;
   exportedAt: string | null; purgedAt: string | null;
   audience?: { enabled: boolean; capacity: number; chat: boolean };
+  tickets?: TicketSettings;
 }
 export interface Choices { brands: Array<{ id: string; name: string }>; exports: Array<{ id: string; name: string; at: string | null }> }
 export interface RegistrantRow {
   id: string; name: string; email: string; answers: Array<{ fieldId: string; label: string; value: string }>;
   registeredAt: string; unsubscribed: boolean; watched: boolean;
+  payment?: { status: PaymentStatus; amount: number; currency: string; mode: string } | null;
 }
 
 export const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
@@ -64,15 +73,20 @@ export async function loadWatch(token: string): Promise<WatchView> {
   return json(r, (b) => b.watch as WatchView);
 }
 
-export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean>; consent: boolean; timezone: string; website: string }
-export type RegisterAnswer = { ok: true; kind: 'new' | 'again'; watchUrl?: string } | { ok: false; message: string; field?: string };
+/** `checkoutKey`: on a paid page, the key this tab got with its open checkout, so trying again resumes it. */
+export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean>; consent: boolean; timezone: string; website: string; checkoutKey?: string }
+export type RegisterAnswer =
+  | { ok: true; kind: 'new' | 'again'; watchUrl?: string }
+  | { ok: true; kind: 'checkout'; checkoutUrl: string; checkoutKey: string }
+  | { ok: false; message: string; field?: string };
 
 export async function sendRegistration(publicId: string, body: RegisterBody): Promise<RegisterAnswer> {
   const r = await fetch(apiUrl(`/api/webinars/public/${encodeURIComponent(publicId)}/register`), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const b = (await r.json().catch(() => ({}))) as { kind?: 'new' | 'again'; watchUrl?: string; message?: string; field?: string };
-  if (r.ok) return { ok: true, kind: b.kind ?? 'again', watchUrl: b.watchUrl };
+  const b = (await r.json().catch(() => ({}))) as { kind?: 'new' | 'again' | 'checkout'; watchUrl?: string; checkoutUrl?: string; checkoutKey?: string; message?: string; field?: string };
+  if (r.ok && b.kind === 'checkout' && b.checkoutUrl) return { ok: true, kind: 'checkout', checkoutUrl: b.checkoutUrl, checkoutKey: b.checkoutKey ?? '' };
+  if (r.ok) return { ok: true, kind: b.kind === 'new' ? 'new' : 'again', watchUrl: b.watchUrl };
   return { ok: false, message: b.message ?? (r.status === 429 ? 'Too many tries. Wait a little and try again.' : 'Could not register. Try again.'), field: b.field };
 }
 

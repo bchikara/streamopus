@@ -530,7 +530,7 @@ export const alertHookLimiter = rateLimit({
   message: { success: false, message: 'Too many deliveries.' },
 });
 
-/** Settings > Developer changes (make or revoke keys, add endpoints, test sends): per signed-in person. Kept last so the other limiters keep their Redis names. */
+/** Settings > Developer changes (make or revoke keys, add endpoints, test sends): per signed-in person. Added after the older limiters so they keep their Redis names (`l${n}` by order); new limiters go below. */
 export const developerLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 120,
@@ -538,4 +538,27 @@ export const developerLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'That is a lot of changes in one hour. Try again a little later.' },
+});
+
+/**
+ * AI avatars (routes/aiAvatarRoutes.ts), per signed-in person: making an
+ * avatar trains a model at the provider (about $1 each), so a few an hour is
+ * plenty; videos are also capped by plan minutes, this only stops a flood.
+ */
+export const avatarCreateLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `avatar:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of new avatars in an hour. Try again later.' },
+});
+
+export const avatarVideoLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `avvideo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of avatar videos in an hour. Try again later.' },
 });

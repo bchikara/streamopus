@@ -56,7 +56,7 @@ const invite = (variant: 'invite' | 'update' | 'reminder-day'): Render => (s) =>
   variant, ...(variant === 'reminder-day' ? { stopRemindersLink: UNSUB } : {}),
 });
 
-const webinar = (kind: 'confirm' | 'reminder' | 'live' | 'replay'): Render => (s) => webinarMail({
+const webinar = (kind: 'confirm' | 'reminder' | 'live' | 'replay' | 'resume'): Render => (s) => webinarMail({
   kind, host: s.who, title: s.title, name: s.who, when: 'Tuesday, December 2 at 3:00 PM EST', watchLink: link('/watch/sample'),
   unsubscribeLink: link('/watch/sample?unsubscribe=1'), lead: 'tomorrow', expires: 'January 2', accent: '#3B5BFF',
 });
@@ -85,6 +85,7 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   session_cancelled: (s) => cancelEmail({ host: s.who, title: s.title, when: 'Tuesday, December 2 at 3:00 PM EST', removed: false }),
   workspace_invite: (s) => workspaceInviteEmail({ inviter: s.who, workspace: s.title, role: 'editor', link: link('/team-invite/sample'), email: 'you@cue.example' }),
   webinar_confirm: webinar('confirm'),
+  webinar_ticket_resume: webinar('resume'),
   webinar_reminder: webinar('reminder'),
   webinar_live: webinar('live'),
   webinar_replay: webinar('replay'),

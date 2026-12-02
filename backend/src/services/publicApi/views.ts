@@ -73,10 +73,13 @@ export interface PostRow {
   _id: Id; platform: string; accountId: Id; accountName: string; status: string; scheduledAt?: Date | null; publishedAt?: Date; url?: string; error?: string;
   notes?: string[]; source: { kind: string; id: Id; name?: string }; recordingId?: Id; clipScore?: number; queued?: boolean;
   metrics?: { latest?: Record<string, number>; lastAt?: Date }; createdAt: Date;
+  aiDisclosure?: { how: string; field?: string; required?: boolean } | null;
 }
+/** The AI label the post carries (services/social/aiDisclosure.ts), null when it has none. */
+const aiLabel = (d: PostRow['aiDisclosure']) => (d ? { how: d.how, field: d.field ?? null, required: Boolean(d.required) } : null);
 export const postView = (p: PostRow, title: string) => ({
   id: String(p._id), object: 'post' as const, platform: p.platform, account: { id: String(p.accountId), name: p.accountName }, title,
   status: p.status, scheduled_at: iso(p.scheduledAt ?? null), queued: Boolean(p.queued), published_at: iso(p.publishedAt), url: p.url ?? null,
   error: p.error ?? null, notes: p.notes ?? [], source: { kind: p.source.kind, id: String(p.source.id) }, recording_id: str(p.recordingId),
-  clip_score: p.clipScore ?? null, results: p.metrics?.latest ? { ...p.metrics.latest, read_at: iso(p.metrics.lastAt) } : null, created_at: iso(p.createdAt),
+  clip_score: p.clipScore ?? null, ai_disclosure: aiLabel(p.aiDisclosure), results: p.metrics?.latest ? { ...p.metrics.latest, read_at: iso(p.metrics.lastAt) } : null, created_at: iso(p.createdAt),
 });

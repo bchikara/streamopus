@@ -149,8 +149,10 @@ export async function mediaStatus(http: Http, token: string, mediaId: string): P
 }
 
 /** Posts one part; the first carries the video, later parts reply to the one before. Answers the post id. */
-export async function createTweet(http: Http, token: string, p: { text: string; mediaId?: string; replyTo?: string }): Promise<string> {
+export async function createTweet(http: Http, token: string, p: { text: string; mediaId?: string; replyTo?: string; madeWithAi?: boolean }): Promise<string> {
   const body: Record<string, unknown> = { text: p.text };
+  // made_with_ai: "Disclose that the tweet contains AI-generated media" (Create Post); only the part with the video.
+  if (p.madeWithAi && p.mediaId) body.made_with_ai = true;
   if (p.mediaId) body.media = { media_ids: [p.mediaId] };
   if (p.replyTo) body.reply = { in_reply_to_tweet_id: p.replyTo };
   const d = await jsonCall(http, `${X_API}/tweets`, { method: 'POST', headers: { ...bearer(token), 'content-type': 'application/json' }, body: JSON.stringify(body) }, [200, 201]);

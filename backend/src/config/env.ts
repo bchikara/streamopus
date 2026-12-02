@@ -270,6 +270,9 @@ interface Env {
   /** Audio enhance (services/audioEnhance/): `local` (ffmpeg here, default) or `auphonic` with AUPHONIC_API_KEY. */
   ENHANCE_PROVIDER: string;
   AUPHONIC_API_KEY: string;
+  /** AI avatar video (services/aiAvatar/): `none` (default, off) or `tavus` with TAVUS_API_KEY. */
+  AVATAR_PROVIDER: string;
+  TAVUS_API_KEY: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
   /**
@@ -292,6 +295,16 @@ interface Env {
   STRIPE_TRIAL_DAYS: number;
   /** Days a past-due subscription keeps its plan before the account drops to Free. */
   BILLING_GRACE_DAYS: number;
+  /**
+   * Creators selling webinar tickets (config/payments.ts): signing secret of
+   * the Connect webhook endpoint (events from connected accounts). With
+   * STRIPE_SECRET_KEY, selling is "set up"; without either it is off.
+   */
+  STRIPE_CONNECT_WEBHOOK_SECRET: string;
+  /** Cue's fee on each ticket, in percent (owner decision; PRODUCT_VISION says 5). */
+  TICKET_FEE_PERCENT: number;
+  /** Stripe-Version sent on the v2 Accounts calls (v1 calls use the account's pinned version). */
+  STRIPE_API_VERSION: string;
 
   ADMIN_USER_ID: string;
   CHUNK_RETENTION_DAYS: number;
@@ -509,6 +522,8 @@ export const env: Env = {
   TTS_VOICE_MALE: optional('TTS_VOICE_MALE', ''),
   ENHANCE_PROVIDER: optional('ENHANCE_PROVIDER', 'local'),
   AUPHONIC_API_KEY: optional('AUPHONIC_API_KEY', ''),
+  AVATAR_PROVIDER: optional('AVATAR_PROVIDER', 'none'),
+  TAVUS_API_KEY: optional('TAVUS_API_KEY', ''),
   ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
   STRIPE_SECRET_KEY: optional('STRIPE_SECRET_KEY', ''),
   STRIPE_WEBHOOK_SECRET: optional('STRIPE_WEBHOOK_SECRET', ''),
@@ -521,6 +536,9 @@ export const env: Env = {
   STRIPE_PORTAL_CONFIG: optional('STRIPE_PORTAL_CONFIG', ''),
   STRIPE_TRIAL_DAYS: Math.max(0, Math.floor(num('STRIPE_TRIAL_DAYS', 0))),
   BILLING_GRACE_DAYS: Math.max(0, num('BILLING_GRACE_DAYS', 7)),
+  STRIPE_CONNECT_WEBHOOK_SECRET: optional('STRIPE_CONNECT_WEBHOOK_SECRET', ''),
+  TICKET_FEE_PERCENT: Math.min(50, Math.max(0, num('TICKET_FEE_PERCENT', 5))),
+  STRIPE_API_VERSION: optional('STRIPE_API_VERSION', '2026-11-18.endive'),
 
   ADMIN_USER_ID: optional('ADMIN_USER_ID', ''),
   CHUNK_RETENTION_DAYS: num('CHUNK_RETENTION_DAYS', 30),

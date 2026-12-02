@@ -22,6 +22,8 @@ export const linkedin: PlatformAdapter = {
   name: 'LinkedIn',
   needs: 'video',
   rules: RULES.linkedin,
+  // The Posts API has no AI field (li-lms-2026-11); LinkedIn labels only files with C2PA Content Credentials.
+  disclosure: { field: null, captionKey: 'commentary', docs: 'https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api' },
   status: (cfg) => platformStatus(cfg, 'linkedin'),
   build: (input, ctx) => build('linkedin', input, ctx),
   upload: uploadLinkedin,
@@ -34,6 +36,7 @@ export const x: PlatformAdapter = {
   name: 'X',
   needs: 'video',
   rules: RULES.x,
+  disclosure: { field: 'made_with_ai', captionKey: null, docs: 'https://docs.x.com/x-api/posts/create-post' },
   status: (cfg) => platformStatus(cfg, 'x'),
   build: (input, ctx) => build('x', input, ctx),
   upload: uploadX,

@@ -27,6 +27,8 @@ export interface VideoMeta {
   madeForKids: boolean;
   /** ISO time YouTube makes it public (privacy must be private). */
   publishAt?: string;
+  /** Realistic altered or synthetic content (status.containsSyntheticMedia): set for AI-made videos (aiDisclosure.ts). */
+  aiGenerated?: boolean;
 }
 
 export interface UploadDeps {
@@ -45,6 +47,7 @@ export type Offset = { done: true; videoId: string } | { done: false; next: numb
 export function insertBody(meta: VideoMeta): Record<string, unknown> {
   const status: Record<string, unknown> = { privacyStatus: meta.privacy, selfDeclaredMadeForKids: meta.madeForKids, embeddable: true };
   if (meta.publishAt) { status.privacyStatus = 'private'; status.publishAt = meta.publishAt; }
+  if (meta.aiGenerated) status.containsSyntheticMedia = true;
   const snippet: Record<string, unknown> = { title: meta.title, description: meta.description, categoryId: meta.categoryId };
   if (meta.tags.length) snippet.tags = meta.tags;
   return { snippet, status };

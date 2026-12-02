@@ -33,10 +33,10 @@ export function Row({ title, hint, children, stack = false }: { title: string; h
 }
 
 /** An on/off switch: lime when on, like every "on" state in Cue. */
-export function Switch({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
+export function Switch({ label, on, onChange, disabled = false }: { label: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
-      className={`relative h-7 w-12 shrink-0 rounded-full border-2 border-black transition-colors ${on ? 'bg-[#C7F000]' : 'bg-[#E3E5E8]'} ${FOCUS}`}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)}
+      className={`relative h-7 w-12 shrink-0 rounded-full border-2 border-black transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${on ? 'bg-[#C7F000]' : 'bg-[#E3E5E8]'} ${FOCUS}`}>
       <span className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full border-2 border-black bg-white transition-[left] ${on ? 'left-[21px]' : 'left-[1px]'}`} />
     </button>
   );

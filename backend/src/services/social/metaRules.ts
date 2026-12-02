@@ -47,6 +47,8 @@ export interface InstagramFields {
   placement: IgPlacement;
   /** Where in the video the cover frame is taken from (seconds); null lets Instagram pick. */
   coverAtSec: number | null;
+  /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
+  aiGenerated?: boolean;
 }
 
 export type FbFormat = 'reel' | 'video';
@@ -56,6 +58,8 @@ export interface FacebookFields {
   /** Video only (reels have no title). */
   title: string;
   description: string;
+  /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
+  aiGenerated?: boolean;
 }
 
 /** What the rules need to know about the file. */

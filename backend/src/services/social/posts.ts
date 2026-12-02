@@ -16,6 +16,7 @@ import { grants } from './oauth';
 import { startDelayMs, type BuildContext, type Built } from './adapters';
 import { platforms } from './platformRegistry';
 import { nextQueueTime } from './postingSchedule';
+import { applyDisclosure, markBuilt, type PostDisclosure } from './aiDisclosure';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -50,6 +51,8 @@ export interface PostView {
   mine: boolean;
   /** The platform's fields as the composer sends them; only while the post can still be edited. */
   fields?: Record<string, unknown>;
+  /** The AI label (aiDisclosure.ts): how it was given, and whether the source required it. */
+  aiDisclosure?: PostDisclosure;
 }
 
 const EDITABLE: SocialPostStatus[] = ['scheduled', 'waiting', 'failed'];
@@ -63,6 +66,7 @@ export function postView(p: ISocialPost, userId: string): PostView {
     status: p.status, progress: p.progress, error: p.error, notes: p.notes ?? [],
     url: p.url, privacy: sum.privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
     ...(EDITABLE.includes(p.status) ? { fields: sum.fields } : {}),
+    ...(p.aiDisclosure ? { aiDisclosure: { how: p.aiDisclosure.how, required: p.aiDisclosure.required, ...(p.aiDisclosure.field ? { field: p.aiDisclosure.field } : {}) } } : {}),
   };
 }
 
@@ -83,13 +87,20 @@ async function resolveWhen(b: { when?: unknown; scheduledAt?: unknown }, wsId: I
   return { at: c.at, queued: false };
 }
 
-/** One target checked by its platform's adapter (fields, file limits, review state). */
-function buildFields(platform: string, t: Target, src: PublishSource, at: Date | null, account?: BuildContext['account']): Built {
+/**
+ * One target checked by its platform's adapter (fields, file limits, review
+ * state), with the AI label applied first: an AI-made source is always
+ * labelled, by the platform's field or the caption line, whatever the client
+ * sent (aiDisclosure.ts). The composer, the Publisher and the public API all
+ * come through here.
+ */
+function buildFields(platform: string, t: Target, src: PublishSource, at: Date | null, account?: BuildContext['account']): Built & { disclosure: PostDisclosure | null } {
   const adapter = platforms.get(platform);
   if (!adapter) throw new PostError(409, `Publishing to ${platform} is not available yet.`, 'not-available');
-  const c = adapter.build(t[platform], { src, at, cfg: socialConfig(), account });
+  const d = applyDisclosure(adapter.disclosure, t[platform], src.aiGenerated);
+  const c = adapter.build(d.input, { src, at, cfg: socialConfig(), account });
   if (!c.ok) throw new PostError(400, c.errors.join(' '));
-  return c.value;
+  return { doc: markBuilt(c.value.doc, platform, d.disclosure), notes: [...c.value.notes, ...d.notes], disclosure: d.disclosure };
 }
 
 async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, when: When, requestKey?: string): Promise<Record<string, unknown>> {
@@ -106,7 +117,7 @@ async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target
     source: { kind: src.kind, id: new mongoose.Types.ObjectId(src.id), aspect: src.aspect, name: src.name }, scheduledAt: when.at, queued: when.queued,
     // For results: the take it came from, and a clip's rank score at posting (the prediction it is judged against; the same score the Publisher uses).
     recordingId: src.recordingId, ...(src.kind === 'clip' ? { clipScore: await rankScoreOf(src.id) } : {}),
-    ...(requestKey ? { requestKey } : {}), ...built.doc, notes: built.notes,
+    ...(requestKey ? { requestKey } : {}), ...built.doc, notes: built.notes, ...(built.disclosure ? { aiDisclosure: built.disclosure } : {}),
   };
 }
 
@@ -216,7 +227,7 @@ export async function editPost(userId: string, id: string, body: unknown): Promi
   const built = buildFields(post.platform, { [post.platform]: fields }, found.src, when.at, account ?? undefined);
   const waiting = post.status !== 'failed';
   if (waiting) await dropPostJob(id, post.jobSeq);
-  const set: Record<string, unknown> = { ...built.doc, notes: built.notes, scheduledAt: when.at, queued: when.queued, ...(waiting ? { status: 'scheduled' } : {}) };
+  const set: Record<string, unknown> = { ...built.doc, notes: built.notes, scheduledAt: when.at, queued: when.queued, aiDisclosure: built.disclosure, ...(waiting ? { status: 'scheduled' } : {}) };
   const updated = await SocialPost.findOneAndUpdate({ _id: post._id, status: post.status }, { $set: set }, { new: true });
   if (!updated) throw new PostError(409, 'It started sending meanwhile, so it was not changed.');
   if (waiting) await enqueueStart(updated);

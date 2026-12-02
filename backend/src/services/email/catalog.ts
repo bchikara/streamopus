@@ -54,6 +54,7 @@ const BASE = {
   session_cancelled: { group: 'sessions', label: 'Session cancelled or you were taken off it', required: true, unsubscribe: 'none', automated: true },
   workspace_invite: { group: 'team', label: 'Invite to a workspace', required: true, unsubscribe: 'none', automated: true },
   webinar_confirm: { group: 'webinar', label: 'Registration confirmed', required: true, unsubscribe: 'registrant', automated: true },
+  webinar_ticket_resume: { group: 'webinar', label: 'Finish paying (paid registration still open)', required: true, unsubscribe: 'registrant', automated: true },
   webinar_reminder: { group: 'webinar', label: 'Event reminder', required: false, unsubscribe: 'registrant', automated: true },
   webinar_live: { group: 'webinar', label: "We're live", required: false, unsubscribe: 'registrant', automated: true },
   webinar_replay: { group: 'webinar', label: 'Replay is ready', required: false, unsubscribe: 'registrant', automated: true },

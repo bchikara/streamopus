@@ -27,6 +27,7 @@ const youtube: PlatformAdapter = {
   name: 'YouTube',
   needs: 'video',
   rules: RULES.youtube,
+  disclosure: { field: 'status.containsSyntheticMedia', captionKey: null, docs: 'https://developers.google.com/youtube/v3/docs/videos#status.containsSyntheticMedia' },
   status: (cfg) => platformStatus(cfg, 'youtube'),
   build(input, ctx) {
     const c = checkYoutube(input, ctx.cfg.youtube.audited);
@@ -50,6 +51,8 @@ const tiktok: PlatformAdapter = {
   name: 'TikTok',
   needs: 'video',
   rules: RULES.tiktok,
+  // Inbox drafts take no post_info (upload-video reference): the creator turns the label on in the app.
+  disclosure: { field: 'post_info.is_aigc', onlyWhen: { key: 'mode', value: 'direct' }, captionKey: null, docs: 'https://developers.tiktok.com/doc/content-posting-api-reference-direct-post' },
   status: (cfg) => platformStatus(cfg, 'tiktok'),
   build(input, ctx) {
     const c = checkTiktok(input, ctx.cfg.tiktok.audited);

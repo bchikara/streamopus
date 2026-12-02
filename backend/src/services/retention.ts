@@ -10,6 +10,7 @@ import { ownAvatarKey } from '../controllers/avatarController';
 import { deleteObject } from './r2Service';
 import { sweepBackupCopies } from './backupCopy/retention';
 import { purgeOldRegistrants } from './webinarRetention';
+import { expireStaleCheckouts } from './payments/ticketSales';
 import { sweepMeetingRetention } from './meetingPolicyAdmin';
 import { sweepBillingGrace } from './billing/webhookStore';
 import { logger } from '../utils/logger';
@@ -85,7 +86,7 @@ export async function clearOldGuestPhotos(now = Date.now()): Promise<number> {
 
 export function startRetentionSweeps(): void {
   const tick = () => void runTick('retention', async () => {
-    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), sweepBillingGrace(), sweepMeetingRetention()]);
+    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), expireStaleCheckouts(), sweepBillingGrace(), sweepMeetingRetention()]);
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   });

@@ -32,6 +32,8 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   footage: { feature: 'footage', label: 'Footage (steady / keep in frame)', maxWaitMin: 30, maxFailed15m: 3 },
   'clean-sound': { feature: 'clean-sound', label: 'Clean sound', maxWaitMin: 20, maxFailed15m: 3 },
   'audio-enhance': { feature: 'audio-enhance', label: 'Audio enhance', maxWaitMin: 30, maxFailed15m: 3 },
+  // Turns are delayed on purpose (15 s render polls, 60 s training polls); only ready ones count as waiting.
+  'ai-avatar': { feature: 'ai-avatars', label: 'AI avatar videos', maxWaitMin: 15, maxFailed15m: 3 },
   'multitrack-sync': { feature: 'multitrack-sync', label: 'Multitrack sync', maxWaitMin: 20, maxFailed15m: 2 },
   'program-recording': { feature: 'program-recording', label: 'Program recording', maxWaitMin: 10, maxFailed15m: 2 },
   'recording-processing': { feature: 'recording-processing', label: 'Recording processing', maxWaitMin: 10, maxFailed15m: 3 },

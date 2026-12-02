@@ -40,6 +40,7 @@ import { LlmUsage } from '../models/LlmUsage';
 import { StreamRun, Usage } from '../models/Usage';
 import { ViewerStats } from '../models/ViewerStats';
 import { BillingEvent } from '../models/BillingEvent';
+import PayoutAccount from '../models/PayoutAccount';
 import { LiveBroadcast } from '../models/LiveBroadcast';
 import { cancelForDeletion } from './billing/billingAccount';
 import { forgetConsentsOf } from './recordingConsent';
@@ -62,6 +63,7 @@ import { removeAllSourcesOf } from './alerts/sources/connections';
 import { deletePostsOf } from './social/posts';
 import { deleteSchedulesOf } from './social/postingSchedule';
 import { forgetPublisherOf } from './publisher/privacy';
+import { deleteProviderAvatarsOf, forgetAvatarsOf } from './aiAvatar/cleanup';
 import { forgetDeveloperOf } from './developer/privacy';
 
 /**
@@ -126,6 +128,7 @@ async function removeOwnFiles(uid: Id, picture?: string): Promise<OwnFiles> {
 /** Rows the account owns (by maker), and the sessions it hosts with everything in them. */
 async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Promise<void> {
   const mine = { userId: uid };
+  const userId = String(uid);
   await purgeSessionData(sessionIds);
   await Promise.all([
     // Rows they made in other people's sessions.
@@ -144,7 +147,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine),
-    Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
+    Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), PayoutAccount.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
     UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), LiveBroadcast.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
@@ -155,6 +158,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     deletePostsOf(uid),
     deleteSchedulesOf(uid),
     forgetPublisherOf(uid),
+    // AI avatar rows, unfinished renders and voice audio (the models at the provider went first).
+    forgetAvatarsOf(userId),
     // API keys and webhook endpoints they made (they acted for them), with the delivery logs.
     forgetDeveloperOf(uid),
   ]);
@@ -168,6 +173,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
   await cancelForDeletion(userId, user.billing);
+  // AI avatars: the face and voice models at the provider go next; a refusal there stops the deletion too.
+  await deleteProviderAvatarsOf(userId);
   // Engager: logs of the channels they connected and their name on replies they approved (before the accounts go).
   await forgetEngagerOf(userId);
   // Connected YouTube, TikTok, Instagram, Facebook, LinkedIn, X and Twitch accounts: access revoked at the platform first, then removed (and their posts).

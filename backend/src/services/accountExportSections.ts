@@ -6,6 +6,9 @@ import { SocialPost } from '../models/SocialPost';
 import { LiveBroadcast } from '../models/LiveBroadcast';
 import { PostingSchedule } from '../models/PostingSchedule';
 import { PublisherDraft } from '../models/PublisherDraft';
+import { AiAvatar } from '../models/AiAvatar';
+import { AvatarVideo } from '../models/AvatarVideo';
+import { AvatarUsage } from '../models/AvatarUsage';
 import { PublisherLog } from '../models/PublisherLog';
 import { PublisherSettings } from '../models/PublisherSettings';
 import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
@@ -37,6 +40,7 @@ import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
 import MeetingMemory from '../models/MeetingMemory';
 import Registrant from '../models/Registrant';
+import PayoutAccount from '../models/PayoutAccount';
 import Certificate from '../models/Certificate';
 import AudienceMessage from '../models/AudienceMessage';
 import { StreamChatMessage } from '../models/StreamChatMessage';
@@ -187,7 +191,9 @@ const CORE: ExportSection[] = [
   { name: 'meetingAgentLog', rows: (c) => cursor(AgentActionLog.find({ userId: c.uid }).sort({ at: 1 })) },
   // Meeting rule changes this person made as an owner or admin (models/MeetingPolicyAudit.ts).
   { name: 'meetingPolicyChanges', rows: (c) => cursor(MeetingPolicyAudit.find({ actorId: c.uid }).sort({ createdAt: 1 })) },
-  { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash')) },
+  // Paid registrations carry Stripe ids and amounts only (no card or billing details; the browser key hash is left out).
+  { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash -payment.browserKeyHash -payment.checkoutUrl')) },
+  { name: 'payoutAccount', rows: (c) => cursor(PayoutAccount.find({ userId: c.uid })) },
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
   // Chat lines from the view-only audience of webinars they host (hidden ones included, marked).
   { name: 'audienceChat', rows: (c) => cursor(AudienceMessage.find({ userId: c.uid }).sort({ createdAt: 1 })) },
@@ -232,6 +238,10 @@ const MORE: ExportSection[] = [
   { name: 'postingSchedules', rows: (c) => cursor(PostingSchedule.find({ userId: c.uid })) },
   // Publisher drafts written for their clips, its decision log about them or by them, and settings they changed or autopilot they turned on.
   { name: 'publisherDrafts', rows: (c) => cursor(PublisherDraft.find({ userId: c.uid })) },
+  // AI avatars they made (with the consent they signed; the model itself lives at the provider) and the videos they asked for.
+  { name: 'aiAvatars', rows: (c) => cursor(AiAvatar.find({ userId: c.uid })) },
+  { name: 'aiAvatarVideos', rows: (c) => cursor(AvatarVideo.find({ userId: c.uid }).select('-audioKey')) },
+  { name: 'aiAvatarUsage', rows: (c) => cursor(AvatarUsage.find({ userId: c.uid })) },
   { name: 'publisherLog', rows: (c) => cursor(PublisherLog.find({ userId: c.uid })) },
   { name: 'publisherSettings', rows: (c) => cursor(PublisherSettings.find({ $or: [{ userId: c.uid }, { 'accounts.setBy': c.uid }] })) },
   // Results read from the platforms for those posts: daily readings, and clip score vs results.
