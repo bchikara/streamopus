@@ -63,9 +63,9 @@ async function claim(m: AgentMeeting, userId: string, p: Proposal, title: string
 
 async function runTask(m: AgentMeeting, userId: string, row: Row, deps: RunDeps): Promise<{ url: string; label: string; externalId: string }> {
   const conn = await connectionWithSecrets(userId, 'linear');
-  if (!conn) throw new ConnectorError('reconnect', 'Linear is not connected. Connect it in Settings > Connected tools.');
+  if (!conn) throw new ConnectorError('reconnect', 'Linear is not connected. Connect it in Settings > Meeting tools.');
   const teamId = conn.target?.id;
-  if (!teamId) throw new ConnectorError('fatal', 'Pick a Linear team in Settings > Connected tools first.');
+  if (!teamId) throw new ConnectorError('fatal', 'Pick a Linear team in Settings > Meeting tools first.');
   const item = notesIn(m).actions.find((a) => a.id === row.itemId);
   if (!item) throw new ConnectorError('fatal', 'That action item is no longer in the notes.');
   const ref = await meetingRef(m, deps.cfg);
@@ -76,7 +76,7 @@ async function runTask(m: AgentMeeting, userId: string, row: Row, deps: RunDeps)
 
 async function runRecap(m: AgentMeeting, userId: string, deps: RunDeps): Promise<{ url: string; label: string }> {
   const conn = await connectionWithSecrets(userId, 'slack');
-  if (!conn?.webhookSealed) throw new ConnectorError('reconnect', 'Slack is not connected. Connect it in Settings > Connected tools.');
+  if (!conn?.webhookSealed) throw new ConnectorError('reconnect', 'Slack is not connected. Connect it in Settings > Meeting tools.');
   if (conn.status === 'reconnect') throw new ConnectorError('reconnect', conn.lastError || RECONNECT_MESSAGE);
   try {
     await postToWebhook(deps.http, open(conn.webhookSealed, 'platform-tokens'), recapMessage(notesIn(m), await meetingRef(m, deps.cfg)));

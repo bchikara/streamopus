@@ -15,7 +15,7 @@ import { ENGAGE_PLATFORM_NAME, ENGAGE_PLATFORMS, type EngageAdapter, type Engage
  *   published post (SocialPost.remoteId: the Instagram media id, the Facebook
  *   video id). Needs the 'engage' purpose (instagram_manage_comments;
  *   pages_read_user_content + pages_manage_engagement), asked for from
- *   Settings > Connected accounts. OWNER-CONFIRM: those permissions need Meta
+ *   Settings > Publishing accounts. OWNER-CONFIRM: those permissions need Meta
  *   App Review before anyone outside the app's roles can use them.
  * - TikTok: its public APIs give apps like Cue no comment list or reply
  *   (comments are only in the Research API, for academic use).

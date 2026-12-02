@@ -1,10 +1,14 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { Search } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { FOCUS } from '../ui';
+import { GROUPS, searchSettings, sectionOf, type SectionId } from '@/lib/settings/sections';
+import { SOCIAL_PLATFORMS, type SocialPlatform } from '@/lib/social/socialApi';
 import { SHORTCUTS } from '../home/CommandK';
 import { EDITOR_SHORTCUTS } from '../setups/scenes/SceneEditor';
 import { useReduceMotion } from '@/lib/prefs/motion';
@@ -34,28 +38,18 @@ import { LinesSkeleton } from '../states/Skeleton';
  * General, Audio, Video, Accessibility and Keyboard shortcuts; Discord's My
  * Account, Voice & Video, Accessibility, Keybinds and Privacy; OBS and
  * Streamlabs' Audio, Video and Hotkeys. Only settings that work are shown.
+ *
+ * Grouped (owner, 2026-12-01; lib/settings/sections.ts): Linear's settings
+ * list puts small headings (Account, Workspace, Integrations) over one left
+ * list, and Slack's admin splits the workspace, connected apps and this
+ * device the same way. A search box over the list filters sections and the
+ * rows inside them by name (Linear and macOS System Settings), and every
+ * section is in ⌘K. Old section names in links keep working.
  */
 
-const SECTIONS = [
-  { id: 'account', label: 'Account', intro: 'Who you are in Cue.' },
-  { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.' },
-  { id: 'meetings', label: 'Meetings', intro: 'What is transcribed, what AI may do, and how long meetings are kept in this workspace.' },
-  { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.' },
-  { id: 'connected', label: 'Connected accounts', intro: 'The platforms this workspace publishes to, goes live on and answers comments from.' },
-  { id: 'tools', label: 'Connected tools', intro: 'Where the meeting agent creates issues and posts recaps for you, after you approve.' },
-  { id: 'alerts', label: 'Alert sources', intro: 'Where your on-stream alerts come from: Twitch, YouTube, Streamlabs, StreamElements and Ko-fi.' },
-  { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.' },
-  { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.' },
-  { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.' },
-  { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.' },
-  { id: 'audio', label: 'Audio', intro: 'Your microphone and speaker on this computer.' },
-  { id: 'video', label: 'Video', intro: 'Your camera on this computer.' },
-  { id: 'shortcuts', label: 'Keyboard shortcuts', intro: 'Every key Cue understands.' },
-  { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.' },
-  { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete.' },
-  { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you on this server.' },
-] as const;
-type SectionId = (typeof SECTIONS)[number]['id'];
+const PUBLISH_PLATFORMS: readonly SocialPlatform[] = SOCIAL_PLATFORMS.filter((p) => p !== 'twitch');
+/** Going live by signing in: Twitch, and YouTube's live permission on the same channel as publishing. */
+const LIVE_PLATFORMS: readonly SocialPlatform[] = ['twitch', 'youtube'];
 
 const STUDIO_SHORTCUTS: [string, string][] = [
   ['Your scene keys', 'Switch to that scene (set a key on each scene in Setups)'],
@@ -88,10 +82,11 @@ function Section({ id }: { id: SectionId }) {
   switch (id) {
     case 'account': return <ProfileGate><AccountRows /></ProfileGate>;
     case 'team': return <TeamSection />;
-    case 'meetings': return <MeetingPolicySection />;
+    case 'meeting-rules': return <MeetingPolicySection />;
     case 'activity': return <ActivitySection />;
-    case 'connected': return <ConnectedAccounts />;
-    case 'tools': return <ConnectedTools />;
+    case 'publishing': return <ConnectedAccounts platforms={PUBLISH_PLATFORMS} />;
+    case 'live': return <ConnectedAccounts platforms={LIVE_PLATFORMS} purpose="live" />;
+    case 'meeting-tools': return <ConnectedTools />;
     case 'alerts': return <AlertSourcesSection />;
     case 'plan': return <PlanSection />;
     case 'security': return (
@@ -129,25 +124,69 @@ function Section({ id }: { id: SectionId }) {
   }
 }
 
+const navItem = (on: boolean) => `block whitespace-nowrap rounded-[12px] px-3 py-2 text-[15px] ${on ? 'bg-black font-medium text-white' : 'text-[#2B2E33] hover:bg-[#F6F7F8]'} ${FOCUS}`;
+
+/** The left list: group headings over their sections (headings from lg up; a phone scrolls one row of sections). */
+function GroupedNav({ current }: { current: SectionId }) {
+  return (
+    <ul className="flex gap-1 overflow-x-auto pb-1 lg:block lg:space-y-5 lg:overflow-visible">
+      {GROUPS.map((g) => (
+        <li key={g.id} className="contents lg:block">
+          <p id={`settings-group-${g.id}`} className="hidden px-3 pb-1 text-[13px] font-medium text-[#6B6F76] lg:block">{g.label}</p>
+          <ul aria-labelledby={`settings-group-${g.id}`} className="contents lg:block lg:space-y-0.5">
+            {g.sections.map((s) => (
+              <li key={s.id} className="shrink-0">
+                <Link href={`/dashboard/settings?s=${s.id}`} scroll={false} aria-current={current === s.id ? 'page' : undefined} className={navItem(current === s.id)}>{s.label}</Link>
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Search results: sections, and rows as "Section › Row"; picking one opens its section. */
+function SearchResults({ query, current, onPick }: { query: string; current: SectionId; onPick: () => void }) {
+  const hits = searchSettings(query);
+  if (!hits.length) return <p role="status" className="px-3 py-2 text-[14px] text-[#4A4E55]">No setting matches “{query.trim()}”.</p>;
+  return (
+    <ul aria-label="Matching settings" className="space-y-0.5" data-testid="settings-search-results">
+      {hits.map((h) => (
+        <li key={`${h.section.id}-${h.row ?? ''}`}>
+          <Link href={`/dashboard/settings?s=${h.section.id}`} scroll={false} onClick={onPick} aria-current={!h.row && current === h.section.id ? 'page' : undefined} className={navItem(!h.row && current === h.section.id)}>
+            {h.section.label}{h.row && <span className="text-[#6B6F76]"> › {h.row}</span>}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SettingsSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className={`mb-3 flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black`}>
+      <Search size={15} className="text-[#6B6F76]" aria-hidden />
+      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onChange(''); }}
+        placeholder="Search settings" aria-label="Search settings" data-testid="settings-search" className="w-full min-w-0 bg-transparent outline-none placeholder:text-[#6B6F76] max-sm:text-[16px]" />
+    </label>
+  );
+}
+
 export function SettingsPage() {
   const params = useSearchParams();
-  const asked = params.get('s');
-  const current = SECTIONS.find((s) => s.id === asked) ?? SECTIONS[0];
+  // Old names (?s=connected, tools, meetings) open the renamed section; a Twitch connect returns to Live sources.
+  const current = sectionOf(params.get('s'), params.get('connected') ?? params.get('platform'));
+  const [query, setQuery] = useState('');
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
       <AppBar current="today" />
       <main className="mx-auto max-w-[1240px] px-5 pb-24 pt-8 sm:px-8 sm:pt-12">
         <h1 className="font-tape-display text-[44px] font-medium leading-none sm:text-[56px]">Settings</h1>
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
-          <nav aria-label="Settings sections">
-            <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
-              {SECTIONS.map((s) => (
-                <li key={s.id} className="shrink-0">
-                  <Link href={`/dashboard/settings?s=${s.id}`} scroll={false} aria-current={current.id === s.id ? 'page' : undefined}
-                    className={`block whitespace-nowrap rounded-[12px] px-3 py-2 text-[15px] ${current.id === s.id ? 'bg-black font-medium text-white' : 'text-[#2B2E33] hover:bg-[#F6F7F8]'} ${FOCUS}`}>{s.label}</Link>
-                </li>
-              ))}
-            </ul>
+          <nav aria-label="Settings sections" className="lg:sticky lg:top-24 lg:self-start">
+            <SettingsSearch value={query} onChange={setQuery} />
+            {query.trim() ? <SearchResults query={query} current={current.id} onPick={() => setQuery('')} /> : <GroupedNav current={current.id} />}
           </nav>
           <section aria-labelledby="settings-h" className="min-w-0 max-w-[820px]">
             <h2 id="settings-h" className="font-tape-display text-[32px] font-medium leading-tight">{current.label}</h2>

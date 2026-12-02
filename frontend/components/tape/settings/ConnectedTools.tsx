@@ -11,7 +11,7 @@ import { connectTool, disconnectTool, getLinearTeams, getTools, patchTool } from
 import { logLine, phaseOf, returnLine, toolLine, type LogView, type ToolView } from '@/lib/connectors/tools';
 
 /**
- * Settings > Connected tools: the work tools the meeting agent acts in, per
+ * Settings > Meeting tools: the work tools the meeting agent acts in, per
  * person. Pattern from Linear's integrations page and Granola's/Fathom's
  * "Integrations": one row per tool with what it does, one Connect button,
  * and once connected who it is and where things land, with Disconnect asked

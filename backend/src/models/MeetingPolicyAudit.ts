@@ -3,7 +3,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 /**
  * One change to a workspace's meeting policy (utils/meetingPolicy.ts): who
  * made it, when, and each rule from what to what. Shown to the workspace's
- * owners and admins under the policy in Settings > Meetings. Only the
+ * owners and admins under the policy in Settings > Meeting rules. Only the
  * actor's id is kept (the name is read when shown, so a deleted account
  * reads "A former member"). Kept 400 days, like the agent's audit log, and
  * deleted with the workspace.

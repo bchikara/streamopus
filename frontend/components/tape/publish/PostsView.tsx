@@ -82,7 +82,7 @@ function PostsList() {
           ? <p>{comingSoonLine('Publishing', 'Exports and clips can still be downloaded and posted by hand.')}</p>
           : accounts.length
             ? <p>Nothing posted yet. Press New post, or Publish on a finished export or clip, to send it to your connected platforms now, at a time, or into the queue.</p>
-            : <ConnectPrompt message="Connect an account on a platform marked Connect, then press New post." label="Connect an account" href="/dashboard/settings?s=connected" />}
+            : <ConnectPrompt message="Connect an account on a platform marked Connect, then press New post." label="Connect an account" href="/dashboard/settings?s=publishing" />}
         <PlatformChips available={available} accounts={accounts} />
       </div>
     );

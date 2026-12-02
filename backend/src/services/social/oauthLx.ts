@@ -105,7 +105,7 @@ export function lxTokenFailure(status: number, body: Record<string, unknown>): S
   const code = asString(body.error);
   const said = asString(body.error_description) || code;
   if (code === 'invalid_grant' || code === 'invalid_token' || (code === 'invalid_request' && /refresh/i.test(said)) || status === 401) {
-    return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.', status, code);
+    return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.', status, code);
   }
   if (status >= 500 || status === 429 || status === 0) return new SocialError('transient', 'The platform did not answer. Cue will try again.', status, code);
   return new SocialError('fatal', said ? `The platform refused: ${said}` : 'The platform refused the sign-in.', status, code);

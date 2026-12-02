@@ -262,7 +262,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       const next: Destination = res.ok
         ? { ...d, ref: { handle: res.handle }, watchUrl: res.watchUrl, note: res.note, help: undefined }
         // The server names the platform's own help page; Cue's guide for the platform covers the same fix in Cue's words.
-        : { ...d, status: 'error', error: res.message, help: res.help ? guidePath(streamGuideId(d.platform)) : res.reconnect ? '/dashboard/settings?s=connected' : undefined };
+        : { ...d, status: 'error', error: res.message, help: res.help ? guidePath(streamGuideId(d.platform)) : res.reconnect ? '/dashboard/settings?s=live' : undefined };
       setDestinations((prev) => prev.map((x) => (x.id === d.id ? next : x)));
       if (res.ok) ready.push(next);
     }
@@ -480,7 +480,7 @@ function rowStatus(dest: Destination, needsKey: boolean): React.ReactNode {
     if (dest.signedIn.notSetUp) return <span className="whitespace-normal">{dest.signedIn.notSetUp}</span>;
     const acc = dest.signedIn.account;
     if (!acc) return 'This account was disconnected. Pick another in Setups.';
-    if (acc.status === 'reconnect' || !acc.canLive) return <span>Needs reconnecting <a href="/dashboard/settings?s=connected" target="_blank" rel="noreferrer" className="font-medium text-black underline">Reconnect</a></span>;
+    if (acc.status === 'reconnect' || !acc.canLive) return <span>Needs reconnecting <a href="/dashboard/settings?s=live" target="_blank" rel="noreferrer" className="font-medium text-black underline">Reconnect</a></span>;
     return dest.enabled ? `Signed in as ${acc.name}` : 'Off';
   }
   return needsKey ? 'Needs a stream key' : dest.enabled ? 'Ready' : 'Off';

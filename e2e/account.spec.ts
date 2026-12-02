@@ -28,6 +28,22 @@ test('account menu opens Settings; rename; data download', async ({ page }) => {
   } finally { mongo(`db.users.updateOne({email:"${E2E.email}"},{$set:{name:"${before}"}})`); }
 });
 
+test('settings: grouped sections, old section names, search, Help & guides', async ({ page }) => {
+  await signIn(page);
+  // Old ?s= names from emails, help guides and OAuth returns open the renamed sections.
+  for (const [s, heading] of [['connected', 'Publishing accounts'], ['tools', 'Meeting tools'], ['meetings', 'Meeting rules'], ['live', 'Live sources']] as const) {
+    await page.goto(`/dashboard/settings?s=${s}`);
+    await expect(page.locator('#settings-h')).toHaveText(heading, { timeout: 120_000 });
+  }
+  const nav = page.getByRole('navigation', { name: 'Settings sections' });
+  for (const group of ['Workspace', 'Connections', 'Meetings', 'This device', 'Privacy & AI']) await expect(nav.getByText(group, { exact: true })).toBeVisible();
+  await page.getByTestId('settings-search').fill('noise');
+  await page.getByTestId('settings-search-results').getByRole('link', { name: /Audio/ }).click();
+  await expect(page.locator('#settings-h')).toHaveText('Audio');
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Help & guides' })).toHaveAttribute('href', '/help/connect');
+});
+
 test('delete account removes the account and what it owns', async ({ browser }) => {
   // A throwaway account, never the test host.
   const email = `delete-me-${Date.now()}@test.local`;

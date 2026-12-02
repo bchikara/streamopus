@@ -95,7 +95,7 @@ export function CommentsView() {
   const ready = platforms.filter((p) => engageState(p) === 'ready').map((p) => p.platform);
   if (gate === 'connect') {
     return <Setup>
-      <ConnectPrompt message={`Connect an account on ${namesOf(ready)} to answer comments on what you publish from Cue.`} label="Connect an account" href="/dashboard/settings?s=connected" />
+      <ConnectPrompt message={`Connect an account on ${namesOf(ready)} to answer comments on what you publish from Cue.`} label="Connect an account" href="/dashboard/settings?s=publishing" />
       {strip}
     </Setup>;
   }

@@ -49,7 +49,7 @@ function AllowButton({ platform, onProblem }: { platform: string; onProblem: (m:
 function Line({ p, at, onProblem }: { p: EngagePlatformStatus; at: EngageStanding; onProblem: (m: string) => void }) {
   const name = platformName(p.platform);
   if (at === 'allow') return <li className="flex flex-wrap items-center gap-2"><span>{name}: connected for publishing; Cue needs your permission to read and answer comments.</span><AllowButton platform={p.platform} onProblem={onProblem} /></li>;
-  if (at === 'connect') return <li>{name}: <Link href="/dashboard/settings?s=connected" className={`font-medium underline ${FOCUS}`}>connect an account</Link> to answer comments there.</li>;
+  if (at === 'connect') return <li>{name}: <Link href="/dashboard/settings?s=publishing" className={`font-medium underline ${FOCUS}`}>connect an account</Link> to answer comments there.</li>;
   if (at === 'soon') return <li>{comingSoonLine(`${name} comments`, undefined, true)}</li>;
   return null;
 }

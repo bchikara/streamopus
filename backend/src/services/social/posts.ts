@@ -96,10 +96,10 @@ async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target
   const acc = await accountForPublish(userId, t.accountId);
   if (!acc) throw new PostError(404, 'That account is not connected to this workspace.');
   if (!isPublishPlatform(acc.platform)) throw new PostError(400, `Videos cannot be posted to ${PLATFORM_NAME[acc.platform]}; it is connected for going live.`);
-  if (!grants(acc.platform, acc.scopes ?? [], 'publish')) throw new PostError(409, `Cue may not upload to ${acc.name} yet. Connect it again in Settings > Connected accounts and allow uploads.`);
+  if (!grants(acc.platform, acc.scopes ?? [], 'publish')) throw new PostError(409, `Cue may not upload to ${acc.name} yet. Connect it again in Settings > Publishing accounts and allow uploads.`);
   if (String(acc.workspaceId) !== String(wsId)) throw new PostError(409, 'Publish to an account connected to the workspace this video is in.');
   if (!isSetUp(socialConfig(), acc.platform)) throw new PostError(503, notSetUpMessage(acc.platform), 'not-set-up');
-  if (acc.status === 'reconnect') throw new PostError(409, `Reconnect ${acc.name} in Settings > Connected accounts first.`);
+  if (acc.status === 'reconnect') throw new PostError(409, `Reconnect ${acc.name} in Settings > Publishing accounts first.`);
   const built = buildFields(acc.platform, t, src, when.at, acc);
   return {
     workspaceId: wsId, userId: new mongoose.Types.ObjectId(userId), accountId: acc._id, platform: acc.platform, accountName: acc.name, projectId: src.projectId,

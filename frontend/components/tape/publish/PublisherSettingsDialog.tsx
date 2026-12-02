@@ -116,7 +116,7 @@ export function PublisherSettingsDialog({ publisher, open, onClose, onSaved }: {
         </div>
         {accounts.length
           ? <ul className={LIST_CARD} aria-label="Accounts">{accounts.map((a) => <AccountSettings key={a.accountId} acc={a} onChange={(n) => setAccounts((all) => all.map((x) => (x.accountId === n.accountId ? n : x)))} />)}</ul>
-          : <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px]">Connect a YouTube channel or TikTok account in Settings &gt; Connected accounts first.</p>}
+          : <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px]">Connect a YouTube channel or TikTok account in Settings &gt; Publishing accounts first.</p>}
         {publisher.unavailable.length > 0 && <p className="text-[13px] text-[#6B6F76]">Not available yet: {publisher.unavailable.map((u) => u.name).join(', ')}.</p>}
       </div>
     </Modal>

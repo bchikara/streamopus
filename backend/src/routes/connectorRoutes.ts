@@ -4,7 +4,7 @@ import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { agentActionLimiter } from '../middleware/rateLimit';
 import { deleteTool, getCallback, getLinearTeams, getTools, patchTool, postConnect } from '../controllers/connectorController';
 
-/** Connected tools for the meeting agent (controllers/connectorController.ts, services/connectors/). */
+/** Meeting tools for the meeting agent (controllers/connectorController.ts, services/connectors/). */
 const router = Router();
 
 // The tool sends the browser back here; no sign-in header on that redirect (state + cookie say who it is).

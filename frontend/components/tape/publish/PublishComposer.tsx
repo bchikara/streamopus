@@ -207,7 +207,7 @@ function NotReady({ pub }: { pub: BodyProps['pub'] }) {
       </div>
     );
   }
-  return <div className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]"><ConnectPrompt message="Connect an account on one of your platforms first." label="Connect an account" href="/dashboard/settings?s=connected" /></div>;
+  return <div className="rounded-[14px] bg-[#F6F7F8] p-4 text-[15px]"><ConnectPrompt message="Connect an account on one of your platforms first." label="Connect an account" href="/dashboard/settings?s=publishing" /></div>;
 }
 
 function ComposerBody(b: BodyProps) {

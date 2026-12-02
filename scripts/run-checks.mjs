@@ -27,6 +27,7 @@ const STRIP = ['--experimental-strip-types', '--no-warnings'];
 const CHECKS = [
   ['frontend', 'node', ['components/tape/library/__checks__/chapterText.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/nav/__checks__/old-routes.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/settings/__checks__/sections.check.mjs']],
   ['frontend', 'node', ['lib/a11y/__checks__/icon-buttons.check.mjs']],
   ['frontend', 'node', ['lib/a11y/__checks__/contrast.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/post-status.check.mjs']],

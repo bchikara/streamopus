@@ -319,7 +319,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
       'Press Connect YouTube (or Connect Twitch). It opens in a new tab: sign in, allow every permission Cue asks for, then come back to the setup tab.',
       'Pick the channel. For YouTube, choose who can watch and whether it is made for kids; for Twitch, search for the category.',
       'Save the setup. When you press Go live, give the show a title: Cue makes the YouTube stream (or sets the Twitch title) and starts sending.',
-      'You can also connect the channel first in Settings > Connected accounts. A YouTube channel connected for uploads needs Allow live streaming once.',
+      'You can also connect the channel first in Settings > Publishing accounts. A YouTube channel connected for uploads needs Allow live streaming once.',
     ],
     fixes: [
       { see: 'Going live on YouTube by signing in is coming soon to Cue. A stream key works now.', fix: 'Cue has not turned this on yet. Nothing in your account needs fixing: choose Stream key meanwhile.' },
@@ -328,7 +328,7 @@ export const STREAM_GUIDES: ConnectGuide[] = [
       { see: 'Allow Cue to read your stream key and change your title when Twitch asks, then connect again.', fix: 'Connect again and press Authorize on Twitch’s screen.' },
       { see: 'Live streaming is not turned on for this YouTube channel. Turn it on in YouTube Studio; the first time can take up to 24 hours.', fix: 'Turn it on at youtube.com/features, then press Go live again.' },
       { see: "YouTube's daily limit for Cue is used up. Use a stream key for YouTube today.", fix: 'Switch the destination to Stream key for today; signing in works again after midnight Pacific time.' },
-      { see: 'Needs reconnecting', fix: 'Cue lost access to the channel. Press Reconnect, or reconnect it in Settings > Connected accounts.' },
+      { see: 'Needs reconnecting', fix: 'Cue lost access to the channel. Press Reconnect, or reconnect it in Settings > Publishing accounts.' },
     ],
     related: ['stream-youtube', 'stream-twitch', 'social-youtube', 'social-twitch'],
   },

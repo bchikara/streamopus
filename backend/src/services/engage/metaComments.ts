@@ -29,10 +29,10 @@ function graphFailure(status: number, body: unknown): SocialError {
   const err = asRecord(asRecord(body).error);
   const code = Number(err.code) || 0;
   const msg = asString(err.message);
-  if (code === 190 || status === 401) return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.', status, String(code));
+  if (code === 190 || status === 401) return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.', status, String(code));
   if (code === 4 || code === 17 || code === 32 || code === 613 || status === 429) return new SocialError('transient', 'Meta asked Cue to slow down. Cue will try again later.', status, String(code));
   if (status >= 500 || status === 0) return new SocialError('transient', 'Meta did not answer. Cue will try again.', status, String(code));
-  if (code === 10 || code === 200) return new SocialError('reconnect', 'Cue needs permission to answer comments. Allow it in Settings > Connected accounts.', status, String(code));
+  if (code === 10 || code === 200) return new SocialError('reconnect', 'Cue needs permission to answer comments. Allow it in Settings > Publishing accounts.', status, String(code));
   return new SocialError('fatal', msg ? `Meta refused: ${msg}` : 'Meta refused.', status, String(code));
 }
 

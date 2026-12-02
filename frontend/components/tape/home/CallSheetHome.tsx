@@ -22,6 +22,7 @@ import { defaultsFor } from '@/lib/onboarding/defaults';
 import { GoLiveSheet } from '../golive/GoLiveSheet';
 import { LoadFailed } from '../states/LoadFailed';
 import { SheetSkeleton } from '../states/Skeleton';
+import { settingsCommands } from '@/lib/settings/sections';
 
 /**
  * Signed-in home, "The Call Sheet". Synthesis of the research: users first
@@ -71,6 +72,8 @@ export function CallSheetHome() {
     { id: 'publish-results', label: 'Results', href: '/dashboard/publish?tab=results', keywords: 'publish analytics views stats' },
     { id: 'help', label: 'Keyboard shortcuts', hint: '?', run: () => setHelp(true) },
     { id: 'settings', label: 'Settings', href: '/dashboard/settings', keywords: 'account profile password audio video microphone camera shortcuts sign out delete data' },
+    ...settingsCommands(),
+    { id: 'guides', label: 'Help & guides', href: '/help/connect', keywords: 'how to connect guide youtube twitch stream key' },
     ...home.shows.filter((s) => s.recordingCount > 0).map((s) => ({ id: s.id, label: s.name, hint: `${s.recordingCount} takes`, href: `/dashboard/library?show=${s.id}`, keywords: 'show' })),
     ...home.takes.slice(0, 60).map((t) => {
       const d = new Date(t.createdAt);

@@ -8,7 +8,7 @@ import { nextPollMs, YT_ALERT_UNITS, type BudgetVerdict } from './youtubeBudget'
  * YouTube alerts (Super Chats, Super Stickers, new members, member
  * milestones, gifted memberships) from the live chat of the host's own
  * active broadcast, read through their connected YouTube channel
- * (Settings > Connected accounts; youtube.readonly is enough). Cue looks for
+ * (Settings > Publishing accounts; youtube.readonly is enough). Cue looks for
  * the active broadcast once a minute (1 unit) until YouTube shows one, then
  * reads its chat at YouTube's own pace, never faster than the configured
  * floor (5 units a read), skipping chat older than the moment it started so
@@ -95,7 +95,7 @@ async function ytGet(deps: YouTubeChatDeps, accountId: string, url: string, unit
   return { ok: false, why: 'later' };
 }
 
-const authNote = 'YouTube no longer lets Cue read your live chat. Reconnect your channel in Settings > Connected accounts.';
+const authNote = 'YouTube no longer lets Cue read your live chat. Reconnect your channel in Settings > Publishing accounts.';
 const quotaNote = 'Paused to save YouTube quota. Alerts start again after midnight Pacific time.';
 
 /** The live chat id of the host's active broadcast, or '' when none is live yet. */

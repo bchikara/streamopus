@@ -10,7 +10,7 @@ import {
 import { isConnectorError } from '../services/connectors/types';
 
 /**
- * Connected tools for the meeting agent (services/connectors/), per person.
+ * Meeting tools for the meeting agent (services/connectors/), per person.
  *
  * GET    /api/connectors                       -> {tools, log}
  * POST   /api/connectors/:tool/connect         {back?: 'settings' | 'meeting:<id>'} -> {url} (+ browser-binding cookie)

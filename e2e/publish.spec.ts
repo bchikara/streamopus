@@ -6,7 +6,7 @@ import { API } from './support/editor';
 /**
  * Publishing to YouTube and TikTok (backend services/social/, frontend
  * components/tape/publish). Nothing here reaches Google or TikTok:
- * - not set up: with no client ids on the server, Settings > Connected
+ * - not set up: with no client ids on the server, Settings > Publishing
  *   accounts says "Publishing to YouTube is coming soon to Cue."
  *   (and the same for TikTok) with no Connect button, and Publish > Posts
  *   explains it calmly (skipped when the server has credentials);

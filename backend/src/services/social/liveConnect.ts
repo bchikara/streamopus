@@ -127,7 +127,7 @@ export async function prepareDestination(ctx: Ctx, d: ISetupDestination, deps: L
   if (String(acc.workspaceId) !== (await setupWorkspaceId(ctx.setup))) {
     return { destinationId: id, ok: false, message: `The ${name} account in this setup belongs to another workspace. Pick one connected to this workspace in Setups.` };
   }
-  if (acc.status === 'reconnect') return { destinationId: id, ok: false, message: acc.lastError || `Reconnect ${acc.name} in Settings > Connected accounts.`, reconnect: true };
+  if (acc.status === 'reconnect') return { destinationId: id, ok: false, message: acc.lastError || `Reconnect ${acc.name} in Settings > Publishing accounts.`, reconnect: true };
   if (!grants(platform, acc.scopes ?? [], 'live')) {
     return { destinationId: id, ok: false, message: `Cue may not go live on ${acc.name} yet. Reconnect it and allow live streaming.`, reconnect: true };
   }

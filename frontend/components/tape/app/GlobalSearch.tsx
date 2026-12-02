@@ -8,6 +8,7 @@ import { GoLiveSheet } from '../golive/GoLiveSheet';
 import { useStudioActions } from '../home/actions';
 import { useLibrary } from '../library/data';
 import { tapeFontVars } from '../fonts';
+import { settingsCommands } from '@/lib/settings/sections';
 
 /**
  * The top bar's Search (⌘K) on every page that is not home: go anywhere, run
@@ -40,6 +41,8 @@ export function useGlobalSearch() {
     { id: 'setups', label: 'Setups', href: '/dashboard/setups', keywords: 'scenes destinations stream' },
     { id: 'bookings', label: 'Bookings', href: '/dashboard/schedule', keywords: 'schedule calendar upcoming' },
     { id: 'settings', label: 'Settings', href: '/dashboard/settings', keywords: 'account profile password audio video microphone camera shortcuts' },
+    ...settingsCommands(),
+    { id: 'help', label: 'Help & guides', href: '/help/connect', keywords: 'how to connect guide youtube twitch stream key' },
     { id: 'rec', label: 'Start a take', hint: 'R', run: () => void actions.record(), keywords: 'record new' },
     { id: 'invite', label: 'Copy a guest link', hint: 'I', run: () => void actions.invite(), keywords: 'invite guest join' },
     { id: 'live', label: 'Go live', hint: 'L', run: () => setGoLive(true), keywords: 'stream broadcast twitch youtube' },

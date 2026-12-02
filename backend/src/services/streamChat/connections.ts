@@ -22,7 +22,7 @@ import { notConnected, type ChatAdapter, type ChatPlatform } from './types';
  * off (dev, and until the owner turns it on) every platform is "not
  * connected" with the reason, and only the watch page's own chat flows.
  *
- * - YouTube: the workspace's connected YouTube account (Settings > Connected
+ * - YouTube: the workspace's connected YouTube account (Settings > Publishing
  *   accounts), the active broadcast's chat, polling within the quota.
  * - Twitch: the channel from the setup's brand kit (Social links > Twitch),
  *   read anonymously; replies need a Twitch login Cue does not have yet.
@@ -48,7 +48,7 @@ async function liveSetup(sessionId: string): Promise<LiveSetup | null> {
 
 async function youtubeAdapter(live: LiveSetup): Promise<ChatAdapter> {
   const acc = await SocialAccount.findOne({ workspaceId: live.workspaceId, platform: 'youtube', status: 'connected' }).select('+accessSealed +refreshSealed');
-  if (!acc) return notConnected('youtube', 'Connect YouTube in Settings > Connected accounts to read its chat here.');
+  if (!acc) return notConnected('youtube', 'Connect YouTube in Settings > Publishing accounts to read its chat here.');
   const deps = tokenDepsFor(acc as Parameters<typeof tokenDepsFor>[0]);
   // One holder for the whole show: a refresh updates it in place (tokens.ts accessToken), so the next poll reuses the new token.
   const holder = { ...acc.toObject(), platform: 'youtube' as const };

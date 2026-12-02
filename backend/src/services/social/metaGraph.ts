@@ -76,11 +76,11 @@ export function metaFailure(status: number, body: unknown, headers?: Headers | n
   const e = graphError(body);
   const reason = `${e.code}${e.subcode ? `/${e.subcode}` : ''}`;
   if (e.code === 190) {
-    if (DEAD_SESSION.has(e.subcode)) return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Connected accounts.', status, reason);
+    if (DEAD_SESSION.has(e.subcode)) return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.', status, reason);
     return new SocialError('auth', 'Meta asked Cue to sign in again.', status, reason);
   }
   if (e.code === 10 || (e.code >= 200 && e.code <= 299)) {
-    return new SocialError('reconnect', 'Cue is missing permission to post here. Reconnect it in Settings > Connected accounts and allow posting.', status, reason);
+    return new SocialError('reconnect', 'Cue is missing permission to post here. Reconnect it in Settings > Publishing accounts and allow posting.', status, reason);
   }
   if (RATE_CODES.has(e.code) || isBucRate(e.code) || e.subcode === 2207042) {
     const waitMin = Math.max(15, usageFromHeaders(headers).regainMin || (e.subcode === 2207042 ? 60 : 30));

@@ -6,7 +6,7 @@ import { API } from './support/editor';
 /**
  * Publishing to Instagram and Facebook Pages (backend services/social/meta*,
  * frontend components/tape/publish). Nothing here reaches Meta:
- * - not set up: with no META_APP_ID on the server, Settings > Connected
+ * - not set up: with no META_APP_ID on the server, Settings > Publishing
  *   accounts says "Publishing to Instagram is coming soon to Cue."
  *   (and the same for Facebook) with no Connect button (skipped when the
  *   server has Meta credentials);

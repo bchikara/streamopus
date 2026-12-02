@@ -124,7 +124,7 @@ export async function metaFetch(
 /** A Meta refusal in results words (metaFailure speaks of posting). */
 export function metaResultsError(error: unknown, name: string): unknown {
   if (isSocialError(error) && error.kind === 'reconnect') {
-    return new SocialError('reconnect', `Cue no longer has access to read this ${name} account. Reconnect it in Settings > Connected accounts.`, error.status, error.reason);
+    return new SocialError('reconnect', `Cue no longer has access to read this ${name} account. Reconnect it in Settings > Publishing accounts.`, error.status, error.reason);
   }
   return error;
 }

@@ -15,7 +15,7 @@ import { comingSoonLine, type Availability } from '@/lib/availability';
 import { AvailabilityChip } from '../states/Availability';
 
 /**
- * Settings > Connected accounts. Pattern from Buffer's and Later's channel
+ * Settings > Publishing accounts. Pattern from Buffer's and Later's channel
  * settings and Riverside's destinations: one card per platform, each
  * connected account a row with who connected it and one Disconnect (asked
  * once, inline, Linear-style). Each card carries one status chip (Ready /
@@ -157,17 +157,24 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
   );
 }
 
-export function ConnectedAccounts() {
+/**
+ * Settings > Publishing accounts (the six publish platforms) and Settings >
+ * Live sources (Twitch, and YouTube's live permission on the same channel):
+ * one component, the platforms passed in (lib/settings/sections.ts).
+ */
+export function ConnectedAccounts({ platforms: shown = SOCIAL_PLATFORMS, purpose = 'publish' }: { platforms?: readonly SocialPlatform[]; purpose?: 'publish' | 'live' }) {
   const { platforms, accounts, error, loaded, reload } = usePublishing();
   if (!loaded) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading connected accounts" lines={4} /></div>;
   return (
     <div className="space-y-8">
       <ReturnNote />
       {error && <p role="alert" className="text-[15px] text-[#C42A14]">{error}</p>}
-      {SOCIAL_PLATFORMS.map((p) => (
+      {shown.map((p) => (
         <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} onChange={() => { void reload(); }} />
       ))}
-      <p className="text-[14px] text-[#4A4E55]">Connected accounts belong to this workspace: its editors can publish to them and go live on them. Disconnecting tells the platform to forget Cue&apos;s access and deletes the comments Cue pulled from it.</p>
+      <p className="text-[14px] text-[#4A4E55]">{purpose === 'live'
+        ? 'These accounts belong to this workspace: its editors can go live on them from a setup. Disconnecting tells the platform to forget Cue\u2019s access.'
+        : 'These accounts belong to this workspace: its editors can publish to them. Disconnecting tells the platform to forget Cue\u2019s access and deletes the comments Cue pulled from it.'}</p>
     </div>
   );
 }

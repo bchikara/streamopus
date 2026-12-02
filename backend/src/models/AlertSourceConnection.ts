@@ -9,7 +9,7 @@ import mongoose, { Document, Schema } from 'mongoose';
  * verification token the person pasted and a random `hookId` that names its
  * webhook address; YouTube holds no token of its own and reads live chat
  * through the person's connected YouTube channel (`socialAccountId`,
- * Settings > Connected accounts). Every token is sealed with utils/secretBox
+ * Settings > Publishing accounts). Every token is sealed with utils/secretBox
  * ('platform-tokens'), never selected by default and never in the data
  * download.
  */

@@ -38,7 +38,7 @@ const PLAIN: Record<string, string> = {
   unaudited_client_can_only_post_to_private_accounts: 'Until TikTok approves Cue, posts can only go to private accounts. Send it to your drafts instead.',
   privacy_level_option_mismatch: 'That privacy choice is not offered for this account. Pick another.',
   url_ownership_unverified: 'TikTok could not take the file.',
-  scope_not_authorized: 'Cue is missing permission to post to this account. Reconnect it in Settings > Connected accounts.',
+  scope_not_authorized: 'Cue is missing permission to post to this account. Reconnect it in Settings > Publishing accounts.',
   access_token_invalid: 'TikTok asked Cue to sign in again.',
   rate_limit_exceeded: 'TikTok asked Cue to slow down. Cue will try again.',
   file_format_check_failed: 'TikTok did not accept the file format. Use an MP4 export.',

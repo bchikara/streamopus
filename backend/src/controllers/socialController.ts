@@ -26,7 +26,7 @@ import { isSocialError, isSocialPlatform, type SocialPlatform } from '../service
  */
 
 const userIdOf = (req: Request): string => String(req.user?.userId);
-/** The browser-binding cookie of every connect (Connected accounts, and Twitch for Alert sources). */
+/** The browser-binding cookie of every connect (Publishing accounts, Live sources, and Twitch for Alert sources). */
 export const BIND_COOKIE = 'cue_social_bind';
 export const BIND_PATH = '/api/social/oauth';
 export const setBindCookie = (res: Response, bind: string): void => {

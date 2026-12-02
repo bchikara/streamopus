@@ -51,7 +51,7 @@ function youtubeBudget(): AlertBudget {
 async function youtubeToken(connectionId: string, force = false): Promise<string> {
   const socialId = await youtubeAccountOf(connectionId);
   const acc = socialId ? await accountById(socialId) : null;
-  if (!acc || acc.status !== 'connected') throw new SourceAuthError('Your YouTube channel is not connected. Connect it in Settings > Connected accounts.');
+  if (!acc || acc.status !== 'connected') throw new SourceAuthError('Your YouTube channel is not connected. Connect it in Settings > Publishing accounts.');
   try {
     return await accessToken(acc, tokenDepsFor(acc), force);
   } catch (error) {

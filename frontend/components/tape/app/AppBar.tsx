@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, type LucideIcon } from 'lucide-react';
+import { BookOpen, Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, type LucideIcon } from 'lucide-react';
 import { SupportChat, openSupportChat } from '@/components/support';
 import { isSupportStaff } from '@/lib/support/inboxApi';
 import { useAuth } from '@/contexts/auth';
@@ -95,7 +95,7 @@ function PhoneTabs({ current }: { current?: Place }) {
   );
 }
 
-/** The account menu (Linear, Figma): who you are, Settings, help, Sign out; the support inbox for the Cue team. */
+/** The account menu (Linear, Figma): who you are, Settings, Help & guides (the how-to-connect guides), support chat, Sign out; the support inbox for the Cue team. */
 function AccountMenu() {
   const { user } = useUserProfile();
   const [staff, setStaff] = useState(false);
@@ -125,6 +125,7 @@ function AccountMenu() {
           </div>
           <div className="border-t border-[#E3E5E8] pt-1.5">
             <Link role="menuitem" href="/dashboard/settings" onClick={() => setOpen(false)} className={item}><Settings size={15} aria-hidden /> Settings</Link>
+            <Link role="menuitem" href="/help/connect" onClick={() => setOpen(false)} className={item}><BookOpen size={15} aria-hidden /> Help &amp; guides</Link>
             <button role="menuitem" type="button" onClick={() => { setOpen(false); openSupportChat(); }} className={item}><LifeBuoy size={15} aria-hidden /> Chat with support</button>
             {staff && <Link role="menuitem" href="/support/inbox" onClick={() => setOpen(false)} className={item}><Inbox size={15} aria-hidden /> Support inbox</Link>}
             <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} aria-hidden /> Sign out</button>

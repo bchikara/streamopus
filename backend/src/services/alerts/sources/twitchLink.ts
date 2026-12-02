@@ -22,7 +22,7 @@ export async function linkTwitchAlerts(userId: Id, acc: { _id: Id; externalId: s
   );
 }
 
-/** A Twitch account left Connected accounts: alert rows that used it go too (they have nothing to listen with). */
+/** A Twitch account left Live sources: alert rows that used it go too (they have nothing to listen with). */
 export async function unlinkAlertsOfAccount(accountId: Id): Promise<void> {
   await AlertSourceConnection.deleteMany({ socialAccountId: accountId, platform: 'twitch' });
 }

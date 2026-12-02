@@ -23,7 +23,7 @@ import { isLx, liPostAnalytics, lxMissingScope, usesPkce } from './oauthLx';
 import { isConnectPurpose, isMetaPlatform, PLATFORM_NAME, SocialError, type ConnectPurpose, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
 
 /**
- * Connected accounts, per workspace: connecting (state + PKCE + a cookie
+ * Publishing accounts and Live sources, per workspace: connecting (state + PKCE + a cookie
  * that ties the return to the browser that started it), listing, publishing
  * rights (editors and up in the account's workspace), disconnecting (the
  * person who connected it, or an owner/admin; tokens revoked at the
