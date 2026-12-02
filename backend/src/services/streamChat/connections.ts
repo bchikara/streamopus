@@ -14,6 +14,7 @@ import { socialConfig } from '../social/config';
 import { normalizeHandle } from '../../utils/socialHandles';
 import { logger } from '../../utils/logger';
 import { YoutubeChatAdapter } from './youtubeAdapter';
+import { subscribeYoutubeChat } from '../youtubeChat/wiring';
 import { TwitchChatAdapter, type TwitchModerator } from './twitchAdapter';
 import { twitchModerator, twitchModOff } from './twitchModeration';
 import { FacebookChatAdapter } from './facebookAdapter';
@@ -70,7 +71,7 @@ function tokenOf(acc: NonNullable<Awaited<ReturnType<typeof connectedAccount>>>)
   return () => accessToken(holder, deps);
 }
 
-async function youtubeAdapter(live: LiveSetup): Promise<ChatAdapter> {
+async function youtubeAdapter(live: LiveSetup, sessionId: string): Promise<ChatAdapter> {
   const acc = await connectedAccount(live.workspaceId, 'youtube');
   if (!acc) return notConnected('youtube', 'Connect YouTube in Settings > Connected accounts to read its chat here.');
   const scopes: string[] = Array.isArray(acc.scopes) ? acc.scopes : [];
@@ -84,6 +85,10 @@ async function youtubeAdapter(live: LiveSetup): Promise<ChatAdapter> {
     reserve: 2 * uploadCost(env.YOUTUBE_UPLOAD_UNITS, true),
     canReply: forceSsl,
     canModerate: forceSsl,
+    // One reader per broadcast, shared with the YouTube alert source.
+    subscribe: subscribeYoutubeChat,
+    sessionId,
+    accountId: String(acc._id),
   });
 }
 
@@ -112,7 +117,7 @@ async function facebookAdapter(live: LiveSetup): Promise<ChatAdapter> {
   return new FacebookChatAdapter({ http: tokenDepsFor(acc as Holder).http, pageId: acc.externalId, token: tokenOf(acc), canComment: grants('facebook', acc.scopes ?? [], 'engage') });
 }
 
-const BUILD: Record<Exclude<ChatPlatform, 'cue' | 'kick'>, (live: LiveSetup) => Promise<ChatAdapter>> = { youtube: youtubeAdapter, twitch: twitchAdapter, facebook: facebookAdapter };
+const BUILD: Record<Exclude<ChatPlatform, 'cue' | 'kick'>, (live: LiveSetup, sessionId: string) => Promise<ChatAdapter>> = { youtube: youtubeAdapter, twitch: twitchAdapter, facebook: facebookAdapter };
 
 /** One adapter per chat platform the stream goes to, plus the watch page. */
 export async function buildAdapters(sessionId: string, connect = env.STREAM_CHAT_CONNECT): Promise<ChatAdapter[]> {
@@ -124,7 +129,7 @@ export async function buildAdapters(sessionId: string, connect = env.STREAM_CHAT
     if (p === 'kick' || p === 'cue') { out.push(notConnected(p, KICK_REASON)); continue; }
     if (!connect) { out.push(notConnected(p, OFF)); continue; }
     try {
-      out.push(await BUILD[p](live));
+      out.push(await BUILD[p](live, sessionId));
     } catch (error) {
       logger.warn('Stream chat: adapter not built', { sessionId, platform: p, error: (error as Error).message });
       out.push(notConnected(p, 'Could not connect to this chat. Try again in a minute.'));

@@ -10,12 +10,13 @@ import assert from 'node:assert/strict';
 import { cleanText, maskProfanity, stripHtml, MAX_TEXT } from '../sanitize';
 import { RingBuffer } from '../ringBuffer';
 import { BUFFER_CAP, ChatHub, MAX_BATCH, type HubTimers } from '../hub';
-import { YoutubeChatAdapter, MIN_POLL_MS, YT_CHAT_UNITS } from '../youtubeAdapter';
+import { YoutubeChatAdapter, YT_CHAT_UNITS } from '../youtubeAdapter';
+import { fakeYoutubeChatHub } from '../../youtubeChat/__checks__/fakeHub';
 import { TwitchChatAdapter, readIrcLine, type IrcSocket } from '../twitchAdapter';
 import { parseStreamChatAction } from '../actions';
 import { actOnStreamChat, closeStreamChat, hubOf, pushStreamChat, setStreamChatDepsForChecks, unwatchStreamChat, watchStreamChat, IDLE_MS } from '../registry';
 import { NO_MOD, notConnected, type AdapterStatus, type ChatAdapter, type IncomingChat, type StreamChatMessage } from '../types';
-import { memoryQuotaStore, pacificDay } from '../../social/quota';
+import { pacificDay } from '../../social/quota';
 import { memoryStore, setStudioStoreForChecks } from '../../studioStore';
 import { stubHttp, check, done } from '../../social/__checks__/stub';
 
@@ -86,32 +87,37 @@ function ytChatPage(ids: string[], interval: number, extra: Record<string, unkno
   return { status: 200, json: { nextPageToken: 'p2', pollingIntervalMillis: interval, items: ids.map((id) => ({ id, snippet: { type: 'textMessageEvent', displayMessage: `msg ${id}`, publishedAt: new Date(1_000_000).toISOString() }, authorDetails: { displayName: `User ${id}`, isChatModerator: id === 'a' } })), ...extra } };
 }
 
+/** Lets the shared reader's promises and due timers run (the fake clock does not move). */
+async function settle(t: ReturnType<typeof fakeTimers>): Promise<void> {
+  for (let i = 0; i < 12; i++) { await flushAsync(); t.run(0); }
+}
+
 async function youtube(): Promise<void> {
   await check('YouTube: finds the chat, polls at the API interval, keeps the upload reserve', async () => {
     const t = fakeTimers();
-    const quota = memoryQuotaStore();
     const { http, sent } = stubHttp([
       { status: 200, json: { items: [{ snippet: { liveChatId: 'chat1' } }] } },
       ytChatPage(['a', 'b'], 7000),
       ytChatPage(['c'], 1000),
     ]);
+    const { hub, budget } = fakeYoutubeChatHub({ http, timers: t, budget: { projectLimit: 30, reserve: 15 } });
     const got: IncomingChat[] = [];
     const statuses: AdapterStatus[] = [];
-    const yt = new YoutubeChatAdapter({ http, token: async () => 'tok', quota, limit: 30, reserve: 15, now: t.now, wait: t.later });
+    const yt = new YoutubeChatAdapter({ http, token: async () => 'tok', quota: budget.project, limit: 30, reserve: 15, now: t.now, subscribe: (c) => hub.subscribe(c), sessionId: 's1', accountId: 'acc1' });
     yt.start({ push: (m) => got.push(m), status: (s) => statuses.push(s) });
-    t.run(0); await flushAsync(); await flushAsync(); await flushAsync();
+    await settle(t);
     assert.match(sent[0].url, /liveBroadcasts\?/);
     assert.match(sent[1].url, /liveChat\/messages\?liveChatId=chat1/);
     assert.equal(got.length, 2);
     assert.deepEqual(got[0].badges, ['Mod']);
     assert.equal(yt.current().state, 'connected');
     assert.equal(yt.current().canReply, false, 'readonly scope: no replies');
-    t.run(6999); await flushAsync();
+    t.run(6999); await settle(t);
     assert.equal(sent.length, 2, 'waits the interval YouTube asked for');
-    t.run(1); await flushAsync(); await flushAsync(); await flushAsync();
+    t.run(1); await settle(t);
     assert.match(sent[2].url, /pageToken=p2/);
-    assert.equal(await quota.used(pacificDay(t.now())), YT_CHAT_UNITS.broadcasts + 2 * YT_CHAT_UNITS.list);
-    t.run(MIN_POLL_MS); await flushAsync(); await flushAsync();
+    assert.equal(await budget.project.used(pacificDay(t.now())), YT_CHAT_UNITS.broadcasts + 2 * YT_CHAT_UNITS.list);
+    t.run(3000); await settle(t);
     assert.equal(sent.length, 3, 'next poll would cut into the reserve: no request');
     assert.equal(yt.current().state, 'paused');
     assert.match(yt.current().reason, /quota/);
@@ -119,14 +125,16 @@ async function youtube(): Promise<void> {
   });
   await check('YouTube: quotaExceeded marks the day spent and stops', async () => {
     const t = fakeTimers();
-    const quota = memoryQuotaStore();
-    const { http } = stubHttp([{ status: 403, json: { error: { errors: [{ reason: 'quotaExceeded' }] } } }]);
-    const yt = new YoutubeChatAdapter({ http, token: async () => 'tok', quota, limit: 10_000, reserve: 0, liveChatId: 'c', now: t.now, wait: t.later });
+    const { http, sent } = stubHttp([{ status: 200, json: { items: [{ snippet: { liveChatId: 'c' } }] } }, { status: 403, json: { error: { errors: [{ reason: 'quotaExceeded' }] } } }]);
+    const { hub, budget } = fakeYoutubeChatHub({ http, timers: t });
+    const yt = new YoutubeChatAdapter({ http, token: async () => 'tok', quota: budget.project, limit: 10_000, reserve: 0, now: t.now, subscribe: (c) => hub.subscribe(c), sessionId: 's1', accountId: 'acc1' });
     yt.start({ push: () => undefined, status: () => undefined });
-    t.run(0); await flushAsync(); await flushAsync(); await flushAsync();
+    await settle(t);
     assert.equal(yt.current().state, 'paused');
-    assert.equal(await quota.used(pacificDay(t.now())), 10_000);
-    assert.equal(t.pending(), 0, 'no more polls');
+    assert.equal(await budget.project.used(pacificDay(t.now())), 10_000);
+    t.run(120_000); await settle(t);
+    assert.equal(sent.length, 2, 'no more polls');
+    assert.equal(hub.readers(), 0, 'the panel let go: no reader left');
   });
 }
 

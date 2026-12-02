@@ -1,23 +1,15 @@
-import { env } from '../../../config/env';
-import { ApiQuota } from '../../../models/SocialPost';
 import { logger } from '../../../utils/logger';
 import { listLiveStreams } from '../../liveStreams';
 import { runTick } from '../../monitoring/jobs';
 import { getIOSafe } from '../../socketService';
-import { accountById, tokenDepsFor } from '../../social/accounts';
-import { socialConfig } from '../../social/config';
-import { uploadCost, type QuotaStore } from '../../social/quota';
-import { mongoQuotaStore } from '../../social/quotaStore';
-import { accessToken } from '../../social/tokens';
-import { isSocialError } from '../../social/types';
 import { forgetSeenAlerts, ingestPlatformAlert, registerAlertSource, alertSource, type PlatformSource } from '../sources';
-import { nodeWs, realTimers, SourceAuthError } from './common';
+import { nodeWs, realTimers } from './common';
+import { subscribeYoutubeChat } from '../../youtubeChat/wiring';
 import { markReconnect, pastedToken, runnableSources, youtubeAccountOf } from './connections';
 import { streamElementsAdapter } from './streamelements';
 import { streamlabsAdapter } from './streamlabs';
 import { twitchAdapter } from './twitchEventSub';
 import { fetchHttp, twitchCreds, twitchTokenFor } from './twitchConnect';
-import { canSpend, exhausted, spend, type AlertBudget } from './youtubeBudget';
 import { youtubeChatAdapter } from './youtubeLiveChat';
 import { AlertSourceRunner } from './runner';
 
@@ -32,34 +24,6 @@ import { AlertSourceRunner } from './runner';
 
 const ALERT_SWEEP_MS = 60_000;
 
-const alertsQuota: QuotaStore = {
-  used: async (day) => (await ApiQuota.findById(`youtube-alerts:${day}`).lean<{ units: number }>())?.units ?? 0,
-  add: async (day, units) => {
-    await ApiQuota.updateOne({ _id: `youtube-alerts:${day}` }, { $inc: { units }, $setOnInsert: { expiresAt: new Date(Date.now() + 3 * 86_400_000) } }, { upsert: true });
-  },
-  exhaust: async (day, limit) => {
-    await ApiQuota.updateOne({ _id: `youtube-alerts:${day}` }, { $max: { units: limit }, $setOnInsert: { expiresAt: new Date(Date.now() + 3 * 86_400_000) } }, { upsert: true });
-  },
-};
-
-function youtubeBudget(): AlertBudget {
-  const yt = socialConfig().youtube;
-  return { project: mongoQuotaStore, alerts: alertsQuota, projectLimit: yt.dailyQuota, alertsLimit: env.ALERT_YOUTUBE_DAILY_UNITS, reserve: uploadCost(yt.uploadUnits, true) };
-}
-
-/** A working token for the YouTube channel behind an alert row. */
-async function youtubeToken(connectionId: string, force = false): Promise<string> {
-  const socialId = await youtubeAccountOf(connectionId);
-  const acc = socialId ? await accountById(socialId) : null;
-  if (!acc || acc.status !== 'connected') throw new SourceAuthError('Your YouTube channel is not connected. Connect it in Settings > Connected accounts.');
-  try {
-    return await accessToken(acc, tokenDepsFor(acc), force);
-  } catch (error) {
-    if (isSocialError(error) && error.kind === 'reconnect') throw new SourceAuthError(error.message);
-    throw error;
-  }
-}
-
 let registered = false;
 
 export function registerAlertAdapters(): void {
@@ -69,10 +33,8 @@ export function registerAlertAdapters(): void {
   registerAlertSource(streamlabsAdapter({ ws: nodeWs, timers: realTimers, token: pastedToken }));
   registerAlertSource(streamElementsAdapter({ ws: nodeWs, timers: realTimers, token: pastedToken }));
   registerAlertSource(youtubeChatAdapter({
-    http: fetchHttp, timers: realTimers, token: youtubeToken, floorMs: env.ALERT_YOUTUBE_POLL_MS,
-    canSpend: (units) => canSpend(youtubeBudget(), units),
-    spend: (units) => spend(youtubeBudget(), units),
-    exhausted: () => exhausted(youtubeBudget()),
+    timers: realTimers, subscribe: subscribeYoutubeChat,
+    channelOf: async (id) => { const acc = await youtubeAccountOf(id); return acc ? String(acc) : null; },
   }));
 }
 

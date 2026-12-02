@@ -17,6 +17,8 @@ import { twitchAdapter, TWITCH_SUBS_URL } from '../sources/twitchEventSub';
 import { streamlabsAdapter } from '../sources/streamlabs';
 import { streamElementsAdapter } from '../sources/streamelements';
 import { youtubeChatAdapter } from '../sources/youtubeLiveChat';
+import { fakeYoutubeChatHub } from '../../youtubeChat/__checks__/fakeHub';
+import { pacificDay } from '../../social/quota';
 
 let failed = 0;
 const t = (name: string, ok: boolean, extra?: unknown): void => {
@@ -212,12 +214,16 @@ async function streamelementsRefused(): Promise<void> {
   t('streamelements: error answer stops with reconnect', last(states) === 'reconnect' && sockets.length === 1);
 }
 
+/** The shared YouTube chat reader over the alert checks' timers. */
+function ytHub(http: Http, timers: ReturnType<typeof fakeTimers>, token?: (id: string, force?: boolean) => Promise<string>) {
+  const later = (ms: number, fn: () => void) => { const h = timers.set(fn, ms); return () => timers.clear(h); };
+  return fakeYoutubeChatHub({ http, timers: { now: timers.now, later }, token, pace: { alertsFloorMs: 30_000 } });
+}
+
 async function youtube(): Promise<void> {
   const timers = fakeTimers();
   timers.clock = Date.parse('2026-11-27T10:00:00Z');
   let broadcasts: unknown[] = [];
-  let spent = 0;
-  let allowed = true;
   let chatStatus = 200;
   const chatItems = [
     { id: 'old', snippet: { type: 'superChatEvent', publishedAt: '2026-11-27T09:59:00Z', superChatDetails: { amountMicros: 1_000_000, currency: 'USD' } }, authorDetails: { displayName: 'Old' } },
@@ -231,42 +237,45 @@ async function youtube(): Promise<void> {
     if (chatStatus !== 200) return json(chatStatus, { error: { errors: [{ reason: 'quotaExceeded' }] } });
     return json(200, { items: chatItems, nextPageToken: 'p2', pollingIntervalMillis: 5000 });
   };
-  let exhausted = false;
-  const adapter = youtubeChatAdapter({
-    http, timers, token: async () => 'tok', floorMs: 30_000,
-    canSpend: async () => (allowed ? { ok: true } : { ok: false, resumeAt: new Date(timers.clock + 3_600_000) }),
-    spend: async (u) => { spent += u; },
-    exhausted: async () => { exhausted = true; },
-  });
+  const { hub, budget } = ytHub(http, timers);
+  const day = pacificDay(timers.clock);
+  const adapter = youtubeChatAdapter({ timers, channelOf: async () => 'acc1', subscribe: (c) => hub.subscribe(c) });
   const { ctx, ctrl, emitted, states } = ctxFor();
   const done = adapter.connect(ctx);
-  await flush(10);
-  t('youtube: no broadcast yet waits calmly', last(states) === 'idle' && spent === 1);
+  await timers.fire(0); await flush(20); await timers.fire(0);
+  t('youtube: no broadcast yet waits calmly', last(states) === 'idle' && (await budget.alerts.used(day)) === 1);
   broadcasts = [{ snippet: { liveChatId: 'chat-1' } }];
-  await timers.fire(60_000);
+  await timers.fire(60_000); await flush(20); await timers.fire(0); await flush(20);
   t('youtube: found the chat and reads it', urls.some((u) => u.includes('liveChatId=chat-1')) && last(states) === 'listening');
   t('youtube: only alerts newer than the start are emitted', emitted.length === 1 && emitted[0].name === 'New' && emitted[0].amount === 3);
-  t('youtube: units counted (1 + 1 + 5)', spent === 7, spent);
-  await timers.fire(30_000);
-  t('youtube: next read uses the page token, never under the floor', urls.filter((u) => u.includes('liveChatId')).length === 2 && urls[urls.length - 1].includes('pageToken=p2'));
+  t('youtube: units counted (1 + 1 + 5)', (await budget.alerts.used(day)) === 7 && (await budget.project.used(day)) === 7, await budget.alerts.used(day));
+  await timers.fire(29_999); await flush(20);
+  t('youtube: never under the floor', urls.filter((u) => u.includes('liveChatId')).length === 1);
+  await timers.fire(1); await flush(20);
+  t('youtube: next read uses the page token', urls.filter((u) => u.includes('liveChatId')).length === 2 && urls[urls.length - 1].includes('pageToken=p2'));
+  t('youtube: a page read again still reaches the alert line, whose event-id de-dupe drops it', emitted.length === 2);
   chatStatus = 403;
-  await timers.fire(30_000);
-  t('youtube: quotaExceeded pauses and marks the day spent', last(states) === 'paused-quota' && exhausted);
-  allowed = false;
+  await timers.fire(30_000); await flush(20);
+  t('youtube: quotaExceeded pauses and marks the day spent', last(states) === 'paused-quota' && (await budget.project.used(day)) >= 10_000);
   ctrl.abort();
   await done;
-  t('youtube: abort ends the run', true);
+  await flush(5);
+  t('youtube: abort ends the run and the reader', hub.readers() === 0);
 }
 
 async function youtubeAuth(): Promise<void> {
-  const adapter = youtubeChatAdapter({
-    http: async () => json(200, {}), timers: fakeTimers(), floorMs: 30_000,
-    token: async () => { throw new SourceAuthError('Your YouTube channel is not connected.'); },
-    canSpend: async () => ({ ok: true }), spend: async () => undefined, exhausted: async () => undefined,
-  });
+  const timers = fakeTimers();
+  const { hub } = ytHub(async () => json(200, {}), timers, async () => { throw new SourceAuthError('Your YouTube channel is not connected.'); });
+  const adapter = youtubeChatAdapter({ timers, channelOf: async () => 'acc1', subscribe: (c) => hub.subscribe(c) });
   const { ctx, states } = ctxFor();
-  await adapter.connect(ctx);
+  const done = adapter.connect(ctx);
+  for (let i = 0; i < 5; i++) { await flush(10); await timers.fire(0); }
+  await done;
   t('youtube: a missing channel stops with reconnect', last(states) === 'reconnect' && states[states.length - 1].note === 'Your YouTube channel is not connected.');
+  const none = youtubeChatAdapter({ timers, channelOf: async () => null, subscribe: (c) => hub.subscribe(c) });
+  const second = ctxFor();
+  await none.connect(second.ctx);
+  t('youtube: no linked channel stops with reconnect', last(second.states) === 'reconnect');
 }
 
 async function main(): Promise<void> {
