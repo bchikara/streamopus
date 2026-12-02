@@ -175,6 +175,11 @@ async function main(): Promise<void> {
   const emptied = checkChapterEdits([], four.duration, w);
   check(emptied.ok && emptied.chapters.length === 0, 'removing every chapter must be allowed');
   check(snapToWordStart(500, w) === 500, 'a time far from any word must stay where it is');
+  // Starts asked exactly 10 s apart are kept when the nearest words (before or after) would break the gap.
+  const tight: typeof w = [{ text: 'so', start: 9.993, end: 10.08 }, { text: 'then', start: 10.4, end: 10.6 }, { text: 'next', start: 19.97, end: 20.2 }];
+  const gapKept = checkChapterEdits([{ start: 0, title: 'A' }, { start: 10, title: 'B' }, { start: 20, title: 'C' }], 30, tight);
+  check(gapKept.ok && gapKept.chapters[1].startSec === 10 && gapKept.chapters[2].startSec === 20, `a start 10 s after the last was refused or moved under the gap: ${JSON.stringify(gapKept)}`);
+  check(snapToWordStart(10, tight, 10) === 10.4, 'the snap must skip a word start below its lower bound');
   check(keyPhraseTitler.name.length > 0, 'titler has no name');
 
   console.log();

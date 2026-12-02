@@ -44,14 +44,18 @@ export async function generateChapters(
   };
 }
 
-/** Move a time onto the start of the nearest word within a second, so a chapter never opens mid-word. */
-export function snapToWordStart(sec: number, words: ITranscriptWord[]): number {
+/**
+ * Move a time onto the start of the nearest word within a second, so a chapter never opens mid-word.
+ * Only word starts inside [lo, hi] count: a chapter's neighbours pass these so the snap never moves it
+ * under the 10 s gap the list must keep (else a start typed exactly 10 s after the last one was refused).
+ */
+export function snapToWordStart(sec: number, words: ITranscriptWord[], lo = -Infinity, hi = Infinity): number {
   let best = sec;
   let bestGap = SNAP_SEC;
   for (const w of words) {
     if (w.start > sec + SNAP_SEC) break;
     const gap = Math.abs(w.start - sec);
-    if (gap <= bestGap) { best = w.start; bestGap = gap; }
+    if (gap <= bestGap && w.start >= lo && w.start <= hi) { best = w.start; bestGap = gap; }
   }
   return best;
 }
@@ -79,13 +83,18 @@ export function checkChapterEdits(input: unknown, durationSec: number, words: IT
   if (input.length > MAX_CHAPTERS) return { ok: false, message: `A take can have up to ${MAX_CHAPTERS} chapters.` };
   const read = input.map(readEdit);
   if (read.some((c) => c === null)) return { ok: false, message: 'Every chapter needs a name and a time.' };
-  const chapters = (read as ChapterEdit[])
-    .map((c) => ({ ...c, startSec: c.startSec === 0 ? 0 : Number(snapToWordStart(c.startSec, words).toFixed(3)) }))
-    .sort((a, b) => a.startSec - b.startSec);
-  if (chapters.length === 0) return { ok: true, chapters };
-  if (durationSec > 0 && chapters[chapters.length - 1].startSec >= durationSec) return { ok: false, message: 'A chapter starts after the take ends.' };
+  const asked = [...(read as ChapterEdit[])].sort((a, b) => a.startSec - b.startSec);
   // Players only show chapters when the first is at 0:00; keep that true rather than refuse.
-  chapters[0] = { ...chapters[0], startSec: 0 };
+  // The others snap to a word start that keeps the gap to the chapter before (as placed) and after (as asked).
+  const chapters: ChapterEdit[] = [];
+  asked.forEach((c, i) => {
+    if (i === 0) { chapters.push({ ...c, startSec: 0 }); return; }
+    const lo = chapters[i - 1].startSec + MIN_GAP_SEC;
+    const hi = i + 1 < asked.length ? asked[i + 1].startSec - MIN_GAP_SEC : Infinity;
+    chapters.push({ ...c, startSec: Number(snapToWordStart(c.startSec, words, lo, hi).toFixed(3)) });
+  });
+  if (chapters.length === 0) return { ok: true, chapters };
+  if (durationSec > 0 && asked[asked.length - 1].startSec >= durationSec) return { ok: false, message: 'A chapter starts after the take ends.' };
   for (let i = 1; i < chapters.length; i++) {
     if (chapters[i].startSec - chapters[i - 1].startSec < MIN_GAP_SEC) return { ok: false, message: `Chapters need at least ${MIN_GAP_SEC} seconds between them.` };
   }
