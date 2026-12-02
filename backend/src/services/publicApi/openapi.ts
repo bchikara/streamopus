@@ -120,7 +120,12 @@ const SCHEMAS: Json = {
       id: { type: 'string' }, object: { const: 'post' }, platform: { enum: ['youtube', 'tiktok', 'instagram', 'facebook', 'linkedin', 'x'] }, account: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } },
       title: { type: 'string' }, status: { enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'] }, scheduled_at: time, queued: { type: 'boolean' }, published_at: time,
       url: nullable('string'), error: nullable('string'), notes: { type: 'array', items: { type: 'string' } }, source: { type: 'object', properties: { kind: { enum: ['clip', 'export'] }, id: { type: 'string' } } },
-      recording_id: nullable('string'), clip_score: { type: ['number', 'null'] }, results: { type: ['object', 'null'], description: 'Latest lifetime totals the platform gave (views, likes, comments, shares...), with read_at' }, created_at: time,
+      recording_id: nullable('string'), clip_score: { type: ['number', 'null'] },
+      ai_disclosure: {
+        type: ['object', 'null'], description: 'The AI label on a post made from a video with Cue\'s AI avatar (or a clip or export of one); null when there is none. field: the platform\'s own AI flag is set; caption: the words carry "Made with an AI avatar"; in-app: a TikTok draft the creator labels in the app. required: the source is AI-made, so the label cannot be removed.',
+        properties: { how: { enum: ['field', 'caption', 'in-app'] }, field: nullable('string'), required: { type: 'boolean' } },
+      },
+      results: { type: ['object', 'null'], description: 'Latest lifetime totals the platform gave (views, likes, comments, shares...), with read_at' }, created_at: time,
     },
   },
   CreatePost: {
