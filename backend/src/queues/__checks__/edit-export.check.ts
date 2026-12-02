@@ -183,7 +183,8 @@ async function access(w: World, editId: string): Promise<void> {
   ok('no kind: 400 in plain words', (await http('POST', url, w.token, {})).json.message === 'Choose what to export: video, audio or separate tracks.');
   ok('unknown resolution or audio format: 400', (await http('POST', url, w.token, { kind: 'video', resolution: '8k' })).status === 400 && (await http('POST', url, w.token, { kind: 'audio', audioFormat: 'ogg' })).status === 400);
   const fourK = await http('POST', url, w.token, { kind: 'video', resolution: '4k' });
-  ok('4K is refused for 720p recordings (409)', fourK.status === 409 && fourK.json.message === 'These recordings are not sharp enough for 4K. Choose 1080p.', fourK.json);
+  // Every picture the edit places counts (services/export/fourK.ts); Bo is not hidden yet here, so his 480p camera limits it.
+  ok('4K is refused, naming the picture that limits it (409)', fourK.status === 409 && fourK.json.message === "4K needs every picture at 1440p or sharper. Bo's camera is 480p, so 720p is the sharpest this edit can be.", fourK.json);
   ok('an unknown export id: 404', (await http('GET', '/api/exports/000000000000000000000000', w.token)).status === 404 && (await http('GET', '/api/exports/nope', w.token)).status === 404);
 }
 
@@ -273,7 +274,8 @@ function checkVideoFile(w: World, out: string, cuts: Cut[], frames: number, view
   ok('before the layout change the grid is still showing', near(at(speaker - 20, 800, 360), TILE, 12), at(speaker - 20, 800, 360));
   ok('speaker from the change: Ann large on the left, Cy small on the right', near(at(speaker, 400, 360), RED) && near(at(speaker, 800, 360), RED) && near(at(speaker, 1090, 360), TILE, 12) && near(at(speaker, 1090, 60), BG, 12), [at(speaker, 800, 360), at(speaker, 1090, 360), at(speaker, 1090, 60)]);
   const solo = cuts[3].startFrame + Math.round((31 - CLIPS[3].start) * FPS) + 10;
-  ok('solo: Ann fills the people box', near(at(solo, 40, 40), RED) && near(at(solo, 1230, 680), RED) && near(at(solo, 2, 2), BG, 12), [at(solo, 40, 40), at(solo, 1230, 680)]);
+  // One picture on screen fills the whole canvas, edge to edge (lib/edit/layout.ts seatRects, since b1ea32399).
+  ok('solo: Ann fills the whole canvas, corners included', near(at(solo, 40, 40), RED) && near(at(solo, 1230, 680), RED) && near(at(solo, 2, 2), RED) && near(at(solo, 1277, 717), RED), [at(solo, 2, 2), at(solo, 40, 40), at(solo, 1230, 680), at(solo, 1277, 717)]);
 }
 
 async function audioExports(w: World, editId: string): Promise<void> {
