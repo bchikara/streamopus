@@ -3,7 +3,8 @@ description: >
   What the checks and the backend's media work need on the machine: ffmpeg
   built with libass (and ffprobe), the Inter and DejaVu fonts libass draws
   captions and cards with, Poppler (pdftoppm/pdftotext for slides), and
-  python3 with OpenCV + numpy (auto-frame, Keep in frame, the QR decode check).
+  python3 with OpenCV + numpy (auto-frame, Keep in frame, the QR decode check),
+  and ImageMagick (the browser tests' scene media, e2e/support/sceneMedia.ts).
   Ends with scripts/ci/check-tools.sh so a missing tool fails here instead of
   turning a check into a silent skip.
 runs:
@@ -13,8 +14,10 @@ runs:
       shell: bash
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-inter fonts-dejavu-core fontconfig poppler-utils python3-venv
+        sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-inter fonts-dejavu-core fontconfig poppler-utils python3-venv imagemagick
         fc-cache -f >/dev/null
+        # The scene-source specs make a slide deck PDF with ImageMagick; Ubuntu's policy refuses PDF.
+        sudo sed -i '/pattern="PDF"/d' /etc/ImageMagick-6/policy.xml
     - name: pip cache
       uses: actions/cache@v4
       with:
