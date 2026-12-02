@@ -9,13 +9,14 @@
  *    threads, stream reports, slide notes, sign-ins, imports, phone links and the rest (M1 to M6).
  *
  *   run:   npx tsx src/services/__checks__/data-deletion.check.ts
- *   needs: a local mongod on :27017. Uses the throwaway opus-e2e database only; R2 is stubbed
+ *   needs: a local mongod on :27017. Uses a database of its own (utils/__checks__/checkDb); R2 is stubbed
  *          (no network) and Redis is replaced by an in-process store. Leftovers are removed at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
-import { E2E_DB, Seeder, check, finish, id, stubR2, type Coll } from './accountSeed';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
+import { Seeder, check, finish, id, stubR2, type Coll } from './accountSeed';
 
 type Id = mongoose.Types.ObjectId;
 const SLIDE = (n: string) => `/api/setups/assets/${n}.jpg`;
@@ -190,7 +191,7 @@ async function accountStep(seed: Seeder, m: M, r2: { deleted: Set<string> }, u: 
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect(E2E_DB);
+  await openCheckDb('data-deletion');
   const r2 = stubR2();
   const { setStudioStoreForChecks, memoryStore } = await import('../studioStore');
   setStudioStoreForChecks(memoryStore());
@@ -208,7 +209,7 @@ async function main(): Promise<void> {
     await accountStep(seed, m, r2, u, other, project);
   } finally {
     await seed.cleanUp();
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   finish();
 }

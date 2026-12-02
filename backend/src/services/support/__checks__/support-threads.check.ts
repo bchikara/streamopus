@@ -5,12 +5,13 @@
  * team reply. Sends nothing (delivery lives in supportDelivery.ts).
  *
  *   run:   npx tsx src/services/support/__checks__/support-threads.check.ts
- *   needs: a local mongod on :27017 (opus-e2e database). Uses throwaway user
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb). Uses throwaway user
  *          ids and removes their threads at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -21,7 +22,7 @@ function check(ok: boolean, name: string, detail?: unknown): void {
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('support-threads');
   const { SupportThread } = await import('../../../models/SupportThread');
   await SupportThread.init();
   const s = await import('../supportThreads');
@@ -69,7 +70,7 @@ async function main(): Promise<void> {
     check((await SupportThread.findById(id))?.teamNotifiedAt?.toISOString() === '2026-11-25T00:00:00.000Z', 'team notified time stored');
   } finally {
     await SupportThread.deleteMany({ userId: { $in: [me, other] } });
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);

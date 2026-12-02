@@ -14,13 +14,15 @@
  * account, recording or person removes the Publisher's rows.
  *
  *   run:   npx tsx src/services/publisher/__checks__/publisher-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e). Starts its own
+ *   needs: a local mongod (CHECK_MONGO_URI's server, default localhost:27017;
+ *          a database of its own, dropped at the end). Starts its own
  *          throwaway redis-server on a free port (falls back to the
  *          configured Redis with a throwaway queue prefix). Throwaway users
  *          on example.test; removes everything it made.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
+import { checkDbUri, closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -57,7 +59,9 @@ async function throwawayRedis(): Promise<ChildProcess | null> {
   return child;
 }
 
-process.env.MONGODB_URI ??= 'mongodb://localhost:27017/opus-e2e';
+// Its own database: recoverPublisherDrafts re-delivers every approved draft in the
+// database, so on a shared one it posted another run's drafts through this run's queue.
+process.env.MONGODB_URI = checkDbUri('publisher');
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 process.env.SOCIAL_TOKEN_SECRET = 'check-only-social-token-secret-0123456789';
@@ -337,7 +341,7 @@ async function momentScores(ctx: Ctx): Promise<void> {
 
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
-  await mongoose.connect(process.env.MONGODB_URI ?? '');
+  await openCheckDb('publisher');
   await installFakeYoutube();
   const social = await import('../../../queues/socialPublishQueue');
   const pubQ = await import('../../../queues/publisherQueue');
@@ -363,7 +367,7 @@ async function main(): Promise<void> {
       await q.obliterate({ force: true }).catch(() => undefined);
       await q.close().catch(() => undefined);
     }
-    await mongoose.disconnect();
+    await closeCheckDb();
     redis?.kill();
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);

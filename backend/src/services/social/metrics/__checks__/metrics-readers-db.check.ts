@@ -20,9 +20,9 @@ dotenv.config();
 import { spawn, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../../utils/__checks__/checkDb';
 import { check, finish } from '../../../__checks__/accountSeed';
 
-const DB = `mongodb://localhost:27017/opus-metrics-readers-check-${process.pid}`;
 const NOW = Date.UTC(2026, 11, 1, 12);
 const DAY = 86_400_000;
 type Id = mongoose.Types.ObjectId;
@@ -109,11 +109,11 @@ async function main(): Promise<void> {
   const redis = await startRedis();
   process.env.REDIS_HOST = '127.0.0.1';
   process.env.REDIS_PORT = String(redis.port);
-  await mongoose.connect(DB);
+  await openCheckDb('metrics-readers');
   try {
     await run();
   } finally {
-    await mongoose.connection.dropDatabase().catch(() => undefined);
+    await closeCheckDb();
     redis.proc.kill('SIGKILL');
   }
   finish();
@@ -249,6 +249,6 @@ async function pollChecks(li: Id, xAcc: Id): Promise<void> {
 
 main().catch(async (e: unknown) => {
   process.stdout.write(`FAIL ${(e as Error).stack ?? String(e)}\n`);
-  await mongoose.connection.dropDatabase().catch(() => undefined);
+  await closeCheckDb();
   process.exit(1);
 });

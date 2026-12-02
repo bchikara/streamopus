@@ -5,12 +5,13 @@
  * through its takes, an empty board, a meeting and another person's show are not.
  *
  *   run:   npx tsx src/services/__checks__/library-boards-db.check.ts
- *   needs: a local mongod on :27017 (its own database opus-library-boards-check,
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb,
  *          dropped at the end). Redis is not used.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -24,8 +25,7 @@ const oid = () => new mongoose.Types.ObjectId();
 const page = (n: number) => ({ id: `p${n}`, items: n ? Array.from({ length: n }, (_, i) => ({ id: `i${i}`, k: 'pen' })) : [] });
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-library-boards-check');
-  await mongoose.connection.dropDatabase();
+  await openCheckDb('library-boards');
   const { boardOnlySessions, boardOnlyItem, boardOnlyListItems } = await import('../libraryBoards');
   const db = mongoose.connection.db!;
 
@@ -72,8 +72,7 @@ async function main(): Promise<void> {
   check((await boardOnlyItem(String(owner), String(noBoard))) === null, 'a session with no board is not an item');
   check((await boardOnlySessions([], new Set())).length === 0, 'no shows, nothing');
 
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await closeCheckDb();
 }
 
 main()

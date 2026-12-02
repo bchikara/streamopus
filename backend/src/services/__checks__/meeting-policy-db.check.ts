@@ -21,13 +21,14 @@
  *   workspaces untouched
  *
  *   run:   npx tsx src/services/__checks__/meeting-policy-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e) and Redis (the
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb) and Redis (the
  *          reminder queue is loaded). Throwaway users on example.test,
  *          removed at the end.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 import type { Request, Response } from 'express';
 import type { LlmClient } from '../llm';
 import type { JsonCall, JsonResult } from '../llm/types';
@@ -68,7 +69,7 @@ const AUDIO = Buffer.alloc(400, 1);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('meeting-policy');
   const User = (await import('../../models/User')).default;
   const Session = (await import('../../models/Session')).default;
   const Meeting = (await import('../../models/Meeting')).default;
@@ -290,7 +291,7 @@ async function main(): Promise<void> {
     const { Activity } = await import('../../models/Activity');
     await Activity.deleteMany({ workspaceId: { $in: [team._id, otherWs._id] } }).catch(() => undefined);
     await q.meetingReminderQueue.close();
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`meeting-policy-db: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);

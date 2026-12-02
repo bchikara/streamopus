@@ -10,6 +10,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -20,7 +21,7 @@ function check(ok: boolean, name: string, detail?: unknown): void {
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('notifications');
   const { Notification } = await import('../../models/Notification');
   await Notification.init();
   const { notify, storeNotification } = await import('../notify');
@@ -70,7 +71,7 @@ async function main(): Promise<void> {
     check(JSON.stringify(await n.setEmailKinds(me, ['export_ready', 'bogus', 'export_ready'])) === '["export_ready"]' && await n.setEmailKinds(me, 'all') === null, 'email kinds: known ones once; not a list is refused');
   } finally {
     await Notification.deleteMany({ userId: { $in: [me, other] } });
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`${failed ? 'FAILED' : 'ALL PASS'}: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);

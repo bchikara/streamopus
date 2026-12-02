@@ -19,20 +19,20 @@
  * address, only for the person and session it was made for.
  *
  *   run:   npx tsx src/services/social/__checks__/stream-connect-db.check.ts
- *   needs: a local mongod on :27017 (its own throwaway database, dropped) and
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb) and
  *          Redis at REDIS_HOST/REDIS_PORT for the handles (the studio store).
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import type { SocialConfig } from '../config';
 import type { LiveDeps } from '../liveConnect';
 import { memoryQuotaStore, pacificDay } from '../quota';
 import { sealTokens } from '../tokens';
 import { check, done, stubHttp, type Reply } from './stub';
 
-const DB = 'mongodb://localhost:27017/opus-stream-connect-check';
 const YT = 'https://www.googleapis.com/auth/';
 const NOW = Date.UTC(2026, 10, 30, 18);
 const creds = (id: string) => ({ clientId: id, clientSecret: `${id}-secret`, audited: false });
@@ -44,8 +44,7 @@ const cfg: SocialConfig = {
 const ingest = (id: string) => ({ id, cdn: { ingestionInfo: { ingestionAddress: 'rtmp://a.rtmp.youtube.com/live2', streamName: `key-${id}` } } });
 
 async function main(): Promise<void> {
-  await mongoose.connect(DB);
-  await mongoose.connection.dropDatabase();
+  await openCheckDb('stream-connect');
   const Setup = (await import('../../../models/Setup')).default;
   const Session = (await import('../../../models/Session')).default;
   const { Workspace } = await import('../../../models/Workspace');
@@ -174,8 +173,7 @@ async function main(): Promise<void> {
   await crossWorkspace({ Setup, Session, Workspace, SocialAccount, buildDestinations, prepareForSession, hostSetupGroups, deps, host, ws, acct });
   await twitchLiveAndAlerts({ Setup, Session, Workspace, SocialAccount, buildDestinations, prepareForSession, hostSetupGroups, deps, host, ws, acct });
 
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await closeCheckDb();
   done();
   // The studio store (handles) holds a Redis connection open.
   process.exit(0);
@@ -300,7 +298,6 @@ async function crossWorkspace(m: Mods): Promise<void> {
 
 main().catch(async (e) => {
   process.stderr.write(`${(e as Error).stack ?? String(e)}\n`);
-  await mongoose.connection.dropDatabase().catch(() => undefined);
-  await mongoose.disconnect().catch(() => undefined);
+  await closeCheckDb();
   process.exit(1);
 });

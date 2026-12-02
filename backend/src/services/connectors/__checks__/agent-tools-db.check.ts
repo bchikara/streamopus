@@ -12,7 +12,7 @@
  *
  *   run:   npx tsx src/services/connectors/__checks__/agent-tools-db.check.ts
  *   needs: a local mongod on :27017. Uses its own throwaway database
- *          (opus-agent-tools-<time>), dropped at the end. Point REDIS_HOST/PORT at
+ *          (utils/__checks__/checkDb), dropped at the end. Point REDIS_HOST/PORT at
  *          a throwaway redis-server (queues are imported).
  */
 import fs from 'node:fs';
@@ -26,6 +26,7 @@ process.env.EMAIL_OUTBOX_DIR = outbox;
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import type { Request, Response } from 'express';
 
 let failed = 0;
@@ -41,7 +42,6 @@ const cfg = {
   creds: { linear: creds, slack: creds, jira: creds, asana: creds, notion: creds, 'google-calendar': creds },
   publicApiUrl: 'https://api.test', frontendUrl: 'https://app.test',
 };
-const DB = `opus-agent-tools-${Date.now().toString(36)}`;
 const LATER = () => Date.now() + 2 * 60_000;
 const SITE = { id: 'cloud-1', url: 'https://acme.atlassian.net', name: 'Acme' };
 const PROJECTS = { values: [{ id: '10', key: 'ENG', name: 'Engineering', issueTypes: [{ id: '2', name: 'Task', subtask: false }] }] };
@@ -58,7 +58,7 @@ function fakeRes(): FakeRes {
 async function main(): Promise<void> {
   // Indexes are built below on purpose; background auto-indexing would re-create the database after it is dropped.
   mongoose.set('autoIndex', false);
-  await mongoose.connect(`mongodb://localhost:27017/${DB}`);
+  await openCheckDb('agent-tools');
   const { stubHttp } = await import('../../social/__checks__/stub');
   const User = (await import('../../../models/User')).default;
   const Meeting = (await import('../../../models/Meeting')).default;
@@ -116,8 +116,7 @@ async function main(): Promise<void> {
     await readers();
     await deletion();
   } finally {
-    await mongoose.connection.dropDatabase().catch(() => undefined);
-    await mongoose.disconnect().catch(() => undefined);
+    await closeCheckDb();
     fs.rmSync(outbox, { recursive: true, force: true });
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);
@@ -257,7 +256,6 @@ async function main(): Promise<void> {
 
 main().catch(async (error: unknown) => {
   process.stderr.write(`${(error as Error).stack ?? String(error)}\n`);
-  await mongoose.connection.dropDatabase().catch(() => undefined);
-  await mongoose.disconnect().catch(() => undefined);
+  await closeCheckDb();
   process.exit(1);
 });

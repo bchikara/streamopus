@@ -6,7 +6,7 @@
  * of saves, once-only takes and workspace scope.
  *
  *   run:   npx tsx src/services/approvals/__checks__/approvals-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e). Mail goes to a
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb). Mail goes to a
  *          throwaway outbox folder (EMAIL_MODE=outbox), never sent. Uses
  *          throwaway users on example.test and removes everything it made.
  */
@@ -21,6 +21,7 @@ process.env.EMAIL_OUTBOX_DIR = outbox;
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -106,7 +107,7 @@ async function activityLog(p: People, workspaceId: string, showId: string, other
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('approvals');
   const User = (await import('../../../models/User')).default;
   const { Workspace } = await import('../../../models/Workspace');
   const { Project, Recording, Export } = await import('../../../models/Project');
@@ -148,7 +149,7 @@ async function main(): Promise<void> {
       User.deleteMany({ _id: { $in: ids } }),
     ]);
     fs.rmSync(outbox, { recursive: true, force: true });
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);

@@ -10,15 +10,17 @@
  * - the start-up migration merges duplicates made before the index (lines
  *   re-timed to the kept meeting's start, people joined) and builds the index
  *
- *   run:   CHECK_MONGO_URI=mongodb://localhost:<port>/<throwaway db> REDIS_PORT=<throwaway> \
- *          npx tsx src/services/__checks__/meeting-live-unique-db.check.ts
- *   needs: a local mongod (default mongodb://localhost:27017/opus-e2e) and Redis
- *          (modules the meeting service loads connect to it). Drops the database
- *          it used at the end, so point it at a throwaway one.
+ *   run:   REDIS_PORT=<throwaway> npx tsx src/services/__checks__/meeting-live-unique-db.check.ts
+ *   needs: a local mongod (CHECK_MONGO_URI's server, default localhost:27017)
+ *          and Redis (modules the meeting service loads connect to it). Uses a
+ *          database of its own (utils/__checks__/checkDb), dropped at the end:
+ *          the check empties every meeting and runs the start-up migration
+ *          over all of them, which on a shared database took another run's.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -28,11 +30,11 @@ function check(ok: boolean, name: string, detail?: unknown): void {
   process.stdout.write(`FAIL ${name}${detail === undefined ? '' : ` ${JSON.stringify(detail).slice(0, 400)}`}\n`);
 }
 
-const URI = process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017/opus-e2e-meeting-live';
+const URI = checkDbUri('meeting-live-unique');
 const oid = () => new mongoose.Types.ObjectId();
 
 async function main(): Promise<void> {
-  await mongoose.connect(URI);
+  await openCheckDb('meeting-live-unique');
   const { default: Meeting, MeetingSchema, ONE_LIVE_INDEX } = await import('../../models/Meeting');
   const { createLiveMeeting } = await import('../meetingLive');
   const { settleDuplicateLiveMeetings, mergeLines } = await import('../meetingLiveDedupe');
@@ -109,7 +111,6 @@ async function main(): Promise<void> {
 
   await c1.close();
   await c2.close();
-  await mongoose.connection.dropDatabase();
 }
 
 /**
@@ -186,7 +187,7 @@ const ONE_LIVE_INDEX_NAME = 'one_live_meeting_per_session';
 main()
   .catch((e: unknown) => { failed++; process.stdout.write(`FAIL crashed ${(e as Error).stack ?? String(e)}\n`); })
   .finally(async () => {
-    await mongoose.disconnect().catch(() => undefined);
+    await closeCheckDb();
     process.stdout.write(`${passed} passed, ${failed} failed\n`);
     process.exit(failed ? 1 : 0);
   });

@@ -12,7 +12,7 @@
  * (revoking at the tool).
  *
  *   run:   npx tsx src/services/connectors/__checks__/agent-actions-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e, or CHECK_MONGO_URI). Mail goes to a
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb). Mail goes to a
  *          throwaway outbox folder. Uses throwaway users on example.test and
  *          removes everything it made.
  */
@@ -27,6 +27,7 @@ process.env.EMAIL_OUTBOX_DIR = outbox;
 import dotenv from 'dotenv';
 dotenv.config();
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
 let passed = 0;
@@ -43,7 +44,7 @@ const issue = (id: string, n: number) => ({ status: 200, json: { data: { issueCr
 
 async function main(): Promise<void> {
   // CHECK_MONGO_URI points the check at a throwaway database; the default is the local e2e one.
-  await mongoose.connect(process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('agent-actions');
   const { stubHttp } = await import('../../social/__checks__/stub');
   const User = (await import('../../../models/User')).default;
   const Meeting = (await import('../../../models/Meeting')).default;
@@ -117,7 +118,7 @@ async function main(): Promise<void> {
       User.deleteMany({ _id: { $in: ids } }), Meeting.deleteMany({ sessionId: session._id }), Session.deleteOne({ _id: session._id }),
       Connection.deleteMany({ userId: { $in: ids } }), AgentAction.deleteMany({ userId: { $in: ids } }), AgentActionLog.deleteMany({ userId: { $in: ids } }),
     ]);
-    await mongoose.disconnect().catch(() => undefined);
+    await closeCheckDb();
     fs.rmSync(outbox, { recursive: true, force: true });
   }
   process.stdout.write(`${passed} passed, ${failed} failed\n`);
@@ -218,6 +219,6 @@ async function main(): Promise<void> {
 
 main().catch(async (error: unknown) => {
   process.stderr.write(`${(error as Error).stack ?? String(error)}\n`);
-  await mongoose.disconnect().catch(() => undefined);
+  await closeCheckDb();
   process.exit(1);
 });

@@ -20,7 +20,7 @@
  * nothing reaches the network.
  *
  *   run:   npx tsx src/controllers/__checks__/live-keys-db.check.ts
- *   needs: a local mongod on :27017 (own throwaway database, dropped) and
+ *   needs: a local mongod on :27017 (a database of its own, utils/__checks__/checkDb) and
  *          Redis at REDIS_HOST/REDIS_PORT (the studio store; without it the
  *          store falls back to memory and the check still holds).
  */
@@ -35,8 +35,8 @@ dotenv.config();
 import assert from 'node:assert/strict';
 import type { Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
-const DB = 'mongodb://localhost:27017/opus-live-keys-check';
 const SENT = { pasted: 'SENTINELpasted7Q2', typed: 'SENTINELtyped8W3', yt: 'SENTINELyt9E4', tw: 'SENTINELtw0R5' };
 const SENTINELS = Object.values(SENT);
 const ADDRESS = /\b(rtmps?|srt):\/\//i;
@@ -125,8 +125,7 @@ function clean(r: Reply, what: string): void {
 }
 
 async function main(): Promise<void> {
-  await mongoose.connect(DB);
-  await mongoose.connection.dropDatabase();
+  await openCheckDb('live-keys');
   const Setup = (await import('../../models/Setup')).default;
   const Session = (await import('../../models/Session')).default;
   const { Workspace } = await import('../../models/Workspace');
@@ -279,15 +278,13 @@ async function main(): Promise<void> {
     for (const s of SENTINELS) assert.ok(!all.includes(s), `logged ${s}`);
   });
 
-  await mongoose.connection.dropDatabase();
-  await mongoose.disconnect();
+  await closeCheckDb();
   process.stdout.write(`${passed} passed\n`);
   process.exit(0);
 }
 
 main().catch(async (e) => {
   process.stderr.write(`${(e as Error).stack ?? String(e)}\n`);
-  await mongoose.connection.dropDatabase().catch(() => undefined);
-  await mongoose.disconnect().catch(() => undefined);
+  await closeCheckDb();
   process.exit(1);
 });

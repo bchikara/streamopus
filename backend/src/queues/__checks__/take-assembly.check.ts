@@ -2,7 +2,7 @@
  * End-to-end check for studio take assembly (docs/STUDIO_FUNCTIONAL_GAPS.md S-1, slice 3).
  *
  *   run:  npx tsx src/queues/__checks__/take-assembly.check.ts
- *   needs: local mongod on :27017 (uses the throwaway `opus-e2e` db), Redis,
+ *   needs: local mongod on :27017 (a database of its own, utils/__checks__/checkDb), Redis,
  *          ffmpeg, and the R2 credentials in .env. Every R2 object it writes
  *          is deleted at the end, pass or fail.
  *
@@ -18,6 +18,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 import type { Request, Response } from 'express';
 
 let pass = 0;
@@ -49,7 +50,7 @@ function makeSegment(dir: string, name: string, secs: number, size: string, audi
 }
 
 async function main() {
-  await mongoose.connect('mongodb://localhost:27017/opus-e2e');
+  await openCheckDb('take-assembly');
   const { MultipartUpload } = await import('../../models/MultipartUpload');
   const { Recording, Project } = await import('../../models/Project');
   const { Track } = await import('../../models/Track');
@@ -204,7 +205,7 @@ async function main() {
     fs.rmSync(work, { recursive: true, force: true });
     process.stdout.write(`\ncleanup: removed ${r2Keys.length + trackKeys.length} R2 objects and all e2e rows\n`);
     await Promise.all([takeAssemblyQueue.close(), audioExtractionQueue.close(), waveformQueue.close()]);
-    await mongoose.disconnect();
+    await closeCheckDb();
   }
 
   process.stdout.write(`\n${pass} passed, ${fail} failed\n`);
