@@ -114,6 +114,8 @@ export interface DirectPost {
   disableComment: boolean;
   disableDuet: boolean;
   disableStitch: boolean;
+  /** post_info.is_aigc: TikTok shows "Creator labeled as AI-generated" (aiDisclosure.ts). */
+  aiGenerated?: boolean;
 }
 
 export async function initUpload(http: Http, token: string, size: number, direct: DirectPost | null): Promise<{ publishId: string; uploadUrl: string }> {
@@ -121,7 +123,7 @@ export async function initUpload(http: Http, token: string, size: number, direct
   const source_info = { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: count };
   const d = direct
     ? await post(http, token, '/post/publish/video/init/', {
-      post_info: { title: direct.caption, privacy_level: direct.privacy, disable_comment: direct.disableComment, disable_duet: direct.disableDuet, disable_stitch: direct.disableStitch },
+      post_info: { title: direct.caption, privacy_level: direct.privacy, disable_comment: direct.disableComment, disable_duet: direct.disableDuet, disable_stitch: direct.disableStitch, ...(direct.aiGenerated ? { is_aigc: true } : {}) },
       source_info,
     })
     : await post(http, token, '/post/publish/inbox/video/init/', { source_info });

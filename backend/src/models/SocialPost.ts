@@ -2,6 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 import type { TiktokFields, YoutubeFields } from '../services/social/postRules';
 import type { FacebookFields, InstagramFields } from '../services/social/metaRules';
 import type { LinkedinFields, XFields } from '../services/social/lxRules';
+import type { PostDisclosure } from '../services/social/aiDisclosure';
 
 /**
  * One video going to one connected account (services/social/posts.ts,
@@ -47,6 +48,13 @@ export interface ISocialPost extends Document {
   queued?: boolean;
   /** The composer's key for one press of Publish: sending it again returns the same posts (no doubles). */
   requestKey?: string;
+  /**
+   * The AI label (services/social/aiDisclosure.ts): `field` = the platform's
+   * API flag (the platform's fields carry aiGenerated: true), `caption` = the
+   * line in the words, `in-app` = a TikTok draft the creator labels in the
+   * app. `required` when the source was made with Cue's AI avatar. Absent: no label.
+   */
+  aiDisclosure?: PostDisclosure | null;
   /** Made by the Publisher worker from a draft (services/publisher/); `held` while Pause all stops it. */
   publisher?: { draftId: mongoose.Types.ObjectId; auto: boolean; held?: boolean };
   status: SocialPostStatus;
@@ -99,6 +107,7 @@ const SocialPostSchema = new Schema<ISocialPost>(
     scheduledAt: { type: Date, default: null },
     queued: { type: Boolean, default: false },
     requestKey: { type: String },
+    aiDisclosure: { type: new Schema({ how: { type: String, enum: ['field', 'caption', 'in-app'], required: true }, field: String, required: { type: Boolean, default: false } }, { _id: false }), default: undefined },
     publisher: { type: new Schema({ draftId: { type: Schema.Types.ObjectId, required: true }, auto: { type: Boolean, default: false }, held: { type: Boolean } }, { _id: false }) },
     status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },
     progress: { type: Number, default: 0 },

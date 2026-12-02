@@ -26,6 +26,8 @@ export interface XFields {
   text: string;
   /** Later parts of a thread, each posted as a reply (hook, empty for now). */
   thread: string[];
+  /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
+  aiGenerated?: boolean;
 }
 
 export const X_THREAD_MAX = 24;

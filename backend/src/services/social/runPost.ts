@@ -53,6 +53,8 @@ async function upload(post: ISocialPost, http: Http, userId: string): Promise<nu
   if (!acc) return fail(post, 'The account was disconnected. Connect it again and post once more.');
   const found = await resolveSource(userId, { kind: post.source.kind, id: String(post.source.id), aspect: post.source.aspect });
   if (!found.ok) return fail(post, found.message);
+  // A post made before the AI label existed (or written around posts.ts) never goes out unlabelled; saving it again adds the label.
+  if (found.src.aiGenerated && !post.aiDisclosure) return fail(post, 'This video was made with an AI avatar and the post has no AI label yet. Open the post and save it to add the label, then try again.');
   const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 } }, { new: true });
   if (!claimed) return null;
   await platforms.require(post.platform).upload(claimed, acc, found.src, { http, tokens: tokenDepsFor(acc, http) });

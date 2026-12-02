@@ -41,7 +41,7 @@ export async function uploadInstagram(post: Post, acc: Account, src: PublishSour
   if (!room.ok) throw room.error;
   const videoUrl = await (deps.mediaUrl ?? signedMediaUrl)(src.key);
   const containerId = await withToken(acc, deps.tokens, (t) => igCreateContainer(deps.http, t, acc.externalId, {
-    videoUrl, caption: f.caption, shareToFeed: f.placement === 'reels_and_feed', thumbOffsetMs: f.coverAtSec === null ? undefined : f.coverAtSec * 1000,
+    videoUrl, caption: f.caption, shareToFeed: f.placement === 'reels_and_feed', thumbOffsetMs: f.coverAtSec === null ? undefined : f.coverAtSec * 1000, aiGenerated: post.instagram?.aiGenerated === true,
   }));
   await handedOver(post, containerId);
 }
@@ -64,7 +64,7 @@ export async function uploadFacebook(post: Post, acc: Account, src: PublishSourc
   }
   const fileUrl = await (deps.mediaUrl ?? signedMediaUrl)(src.key);
   const videoId = await withToken(acc, deps.tokens, (t) => (f.format === 'reel'
-    ? fbReel(deps.http, t, pageId, { fileUrl, description: f.description })
+    ? fbReel(deps.http, t, pageId, { fileUrl, description: f.description, aiGenerated: post.facebook?.aiGenerated === true })
     : fbVideoFromUrl(deps.http, t, pageId, { fileUrl, title: f.title, description: f.description })));
   await handedOver(post, videoId);
 }

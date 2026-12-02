@@ -14,6 +14,8 @@ import { OtherPlatforms, TargetChecks, targetCheck } from './ComposerChecks';
 import { PlatformMark } from './PlatformMark';
 import { PostRow } from './PostRow';
 import { startDraft, toWhen, WhenPicker, type WhenDraft } from './WhenPicker';
+import { AiLabelRow } from './AiLabelRow';
+import { aiHow } from '@/lib/social/aiLabel';
 
 /**
  * Publish an export or clip: Buffer's and Later's composer (pick accounts at
@@ -46,6 +48,16 @@ function fieldsOf(id: string, i: Inputs): Record<string, unknown> | undefined {
   return f ? { ...f } : undefined;
 }
 
+/** One account's fields with the AI label asked for (or not); the server locks it on for an AI-made video. */
+function withAsk(i: Inputs, id: string, on: boolean): Inputs {
+  const out = { ...i };
+  for (const k of Object.keys(i) as InputKey[]) {
+    const f = i[k][id];
+    if (f) out[k] = { ...i[k], [id]: { ...f, aiGenerated: on } } as never;
+  }
+  return out;
+}
+
 function targetOf(id: string, i: Inputs): Target {
   return {
     accountId: id, ...(i.yt[id] ? { youtube: i.yt[id] } : {}), ...(i.tt[id] ? { tiktok: i.tt[id] } : {}), ...(i.ig[id] ? { instagram: i.ig[id] } : {}),
@@ -67,6 +79,7 @@ function Preview({ source, title }: { source: ComposeSource; title: string }) {
       <div className={`relative mx-auto overflow-hidden rounded-[16px] bg-[#1B1D21] ${tall ? 'aspect-[9/16] w-[180px]' : source.aspect === '1:1' ? 'aspect-square w-full' : 'aspect-video w-full'}`}>
         <span className="absolute inset-x-3 bottom-3 line-clamp-3 text-[14px] font-medium text-white">{title || source.name}</span>
         {source.short && <span className="absolute left-3 top-3 rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-black">Short</span>}
+        {source.aiGenerated && <span data-testid="compose-ai-chip" className="absolute right-3 top-3 rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-black">AI-generated</span>}
       </div>
       <p className="text-[13px] text-[#6B6F76]">{source.name}{source.durationSec ? ` · ${Math.floor(source.durationSec / 60)}:${String(Math.round(source.durationSec % 60)).padStart(2, '0')}` : ''} · {(source.sizeBytes / 1048576).toFixed(source.sizeBytes > 1048576 * 100 ? 0 : 1)} MB</p>
     </div>
@@ -238,6 +251,8 @@ function ComposerBody(b: BodyProps) {
               {a.platform === 'linkedin' && li[id] && <LinkedinFields value={li[id]} onChange={set('li')} account={a} orgPosting={b.pub.platforms?.linkedin?.orgPosting ?? false} />}
               {a.platform === 'x' && xx[id] && <XFields value={xx[id]} onChange={set('xx')} account={a} source={source} />}
               {a.platform === 'tiktok' && tt[id] && <TiktokFields value={tt[id]} onChange={set('tt')} audited={b.pub.platforms?.tiktok.audited ?? false} account={a} />}
+              <AiLabelRow how={aiHow(info?.disclosure, fieldsOf(id, b.inputs))} aiMade={Boolean(source.aiGenerated)} asked={fieldsOf(id, b.inputs)?.aiGenerated === true}
+                platform={PLATFORM_NAME[a.platform]} onAsk={(on) => b.setInputs((i) => withAsk(i, id, on))} />
               <TargetChecks errors={checks.errors} notes={checks.notes} />
             </section>
           );

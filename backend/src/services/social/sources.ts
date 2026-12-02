@@ -14,6 +14,8 @@ import { defaultFbFormat, type FbFormat } from './metaRules';
 import { RepurposeDraft } from '../../models/RepurposeDraft';
 import { THREAD_SEPARATOR } from '../repurpose/starter';
 import { fitX, lxDraft } from './lxPosts';
+import { exportIsAiMade, takeIsAiMade } from './provenance';
+import { withAiLine } from './aiDisclosure';
 
 /**
  * What can be published: a ready video export (the editor's) or a rendered
@@ -40,6 +42,8 @@ export interface PublishSource {
   thumbnailKey?: string;
   /** Chapters as written into the file (seconds of the file). */
   chapters: Array<{ start: number; title: string }>;
+  /** Made with Cue's AI avatar (provenance.ts): every post of it carries the AI label (aiDisclosure.ts). */
+  aiGenerated: boolean;
 }
 
 export type SourceResult = { ok: true; src: PublishSource } | { ok: false; status: 404 | 409 | 403; message: string };
@@ -73,6 +77,7 @@ async function fromExport(userId: string, id: string): Promise<SourceResult> {
     src: {
       kind: 'export', id, projectId: row.projectId, recordingId: row.recordingId, name: row.name, key: file.key, size: file.sizeBytes,
       contentType: VIDEO_TYPES[row.format], durationSec: row.durationSec, aspect: aspectOf(row.resolution), thumbnailKey: row.thumbnail, chapters: row.chapters ?? [],
+      aiGenerated: await exportIsAiMade(row._id, row.recordingId),
     },
   };
 }
@@ -98,6 +103,7 @@ async function fromClip(userId: string, id: string, aspect?: string): Promise<So
     src: {
       kind: 'clip', id, projectId: clip.projectId, recordingId: clip.recordingId, name: clip.title || 'Clip', key, size, contentType: 'video/mp4',
       durationSec: Math.max(0, end - start), aspect: render?.aspect ?? clip.aspectRatio ?? '9:16', thumbnailKey: clip.thumbnail, chapters: [],
+      aiGenerated: await takeIsAiMade(clip.recordingId),
     },
   };
 }
@@ -149,12 +155,16 @@ export async function draftFor(src: PublishSource): Promise<ComposeDraft> {
   const chapterText = youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })));
   const short = isShort(src);
   const [rp, lx] = await Promise.all([repurposeDraft(src), lxDraft(src)]);
+  // Platforms with no AI label field carry the line in their words (aiDisclosure.ts); it starts there so the person sees it.
+  const ai = (text: string, onlyIf = true): string => (src.aiGenerated && onlyIf ? withAiLine(text) : text);
+  const fbFormat = defaultFbFormat(src);
+  const fbDescription = src.kind === 'clip' ? '' : (yt?.description ?? '').replace(/\n*Chapters\n[\s\S]*$/, '');
   return {
     youtube: { title: (src.kind === 'clip' ? src.name : yt?.title || src.name).slice(0, 100), description: src.kind === 'clip' ? '' : (yt?.description ?? '').replace(/\n*Chapters\n[\s\S]*$/, ''), tags: short ? [] : yt?.tags ?? [] },
     tiktok: { caption: draft?.platforms?.tiktok?.caption ?? '' },
     instagram: { caption: draft?.platforms?.tiktok?.caption ?? '' },
-    facebook: { title: src.kind === 'clip' ? src.name : yt?.title || src.name, description: src.kind === 'clip' ? '' : (yt?.description ?? '').replace(/\n*Chapters\n[\s\S]*$/, ''), format: defaultFbFormat(src) },
-    linkedin: { commentary: rp.linkedin ?? lx.linkedin.commentary },
+    facebook: { title: src.kind === 'clip' ? src.name : yt?.title || src.name, description: ai(fbDescription, fbFormat === 'video'), format: fbFormat },
+    linkedin: { commentary: ai(rp.linkedin ?? lx.linkedin.commentary) },
     x: { text: rp.x ?? lx.x.text },
     chapterText,
   };

@@ -9,6 +9,8 @@ import { workspaceIdOfDoc } from '../activity';
 import { accountForPublish } from '../social/accounts';
 import { socialConfig } from '../social/config';
 import { platforms } from '../social/platformRegistry';
+import { applyDisclosure } from '../social/aiDisclosure';
+import { takeIsAiMade } from '../social/provenance';
 import { getLlm, type LlmClient } from '../llm';
 import { logger } from '../../utils/logger';
 import { writeClipCopy } from './copy';
@@ -67,8 +69,11 @@ async function autopilotRights(ctx: RunCtx, cfg: IPublisherAccount): Promise<boo
 
 async function draftOne(ctx: RunCtx, acc: { _id: Id; name: string; platform: string }, cfg: IPublisherAccount, c: ClipRow, clipWhy: string): Promise<void> {
   const { copy, by } = await copyOf(ctx, c);
-  const fields = platformFields(acc.platform, copy, { madeForKids: cfg.madeForKids });
-  if (!fields) return;
+  const words = platformFields(acc.platform, copy, { madeForKids: cfg.madeForKids });
+  const adapter = platforms.get(acc.platform);
+  if (!words || !adapter) return;
+  // An avatar take's drafts carry the AI label from the start, as the composer's do (createPosts applies it again on approval).
+  const fields = applyDisclosure(adapter.disclosure, words, await takeIsAiMade(c.recordingId)).input;
   const placed = await placeFor({ workspaceId: ctx.wsId, accountId: acc._id, dailyCap: cfg.dailyCap, weeklyCap: cfg.weeklyCap, quiet: ctx.s.quietHours });
   let draft: IPublisherDraft;
   try {
