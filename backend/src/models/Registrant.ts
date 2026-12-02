@@ -53,6 +53,10 @@ export interface IRegistrant extends Document {
     priorCheckoutIds?: string[];
     /** SHA-256 of a random key kept only in the paying browser: the landing page needs it to show the watch link. */
     browserKeyHash?: string;
+    /** The open checkout's Stripe address: only ever given to the tab holding the key, or emailed to the registrant. */
+    checkoutUrl?: string;
+    /** Last "finish paying" email (at most one per 10 minutes). */
+    resumeSentAt?: Date;
     expiresAt: Date;
     paymentIntentId?: string;
     amount: number;
@@ -99,6 +103,8 @@ const RegistrantSchema = new Schema<IRegistrant>({
       checkoutSessionId: { type: String, required: true },
       priorCheckoutIds: { type: [String], default: undefined },
       browserKeyHash: { type: String },
+      checkoutUrl: { type: String },
+      resumeSentAt: { type: Date },
       expiresAt: { type: Date, required: true },
       paymentIntentId: { type: String },
       amount: { type: Number, required: true },

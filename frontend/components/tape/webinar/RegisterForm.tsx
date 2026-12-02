@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { BTN_PRIMARY, FOCUS, INPUT } from '../ui';
-import { rememberCheckoutKey } from './ticketApi';
+import { checkoutKeyFor, rememberCheckoutKey } from './ticketApi';
 import { sendRegistration, visitorZone, type PublicPage, type RegisterAnswer, type WebinarField } from './api';
 
 /**
@@ -57,7 +57,7 @@ export function RegisterForm({ publicId, page, onDone }: { publicId: string; pag
     e.preventDefault();
     setBusy(true); setError(null);
     try {
-      const a = await sendRegistration(publicId, { name, email, answers: values, consent, timezone: visitorZone(), website });
+      const a = await sendRegistration(publicId, { name, email, answers: values, consent, timezone: visitorZone(), website, ...(page.ticket ? { checkoutKey: checkoutKeyFor(publicId) ?? '' } : {}) });
       if (a.ok && a.kind === 'checkout') { rememberCheckoutKey(publicId, a.checkoutKey); window.location.assign(a.checkoutUrl); return; }
       if (a.ok) onDone(a); else setError({ message: a.message, field: a.field });
     } catch {

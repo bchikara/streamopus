@@ -41,7 +41,7 @@ function Registered({ answer, page }: { answer: Done; page: PublicPage }) {
       <p className="text-[16px] text-[#4A4E55]">
         {answer.kind === 'new'
           ? 'We emailed you a confirmation with your own watch link, and we will remind you before it starts.'
-          : 'If this address is registered, we sent the confirmation with the watch link to it again.'}
+          : page.ticket ? 'If this address is registered, we emailed it the next step: your watch link, or a link to finish paying.' : 'If this address is registered, we sent the confirmation with the watch link to it again.'}
       </p>
       {answer.watchUrl && <Link href={new URL(answer.watchUrl).pathname} className={BTN_PRIMARY}>Open your watch page</Link>}
       <CalendarButtons calendar={page.calendar} />

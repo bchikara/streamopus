@@ -73,7 +73,8 @@ export async function loadWatch(token: string): Promise<WatchView> {
   return json(r, (b) => b.watch as WatchView);
 }
 
-export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean>; consent: boolean; timezone: string; website: string }
+/** `checkoutKey`: on a paid page, the key this tab got with its open checkout, so trying again resumes it. */
+export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean>; consent: boolean; timezone: string; website: string; checkoutKey?: string }
 export type RegisterAnswer =
   | { ok: true; kind: 'new' | 'again'; watchUrl?: string }
   | { ok: true; kind: 'checkout'; checkoutUrl: string; checkoutKey: string }

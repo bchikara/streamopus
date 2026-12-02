@@ -127,7 +127,7 @@ export async function register(publicId: string, body: Record<string, unknown>):
 
   if (paid) {
     if (!mode) return { kind: 'refused', status: 409, message: REFUSED.closed };
-    return paid.startPaidRegistration(w, session, publicId, mode, { email, name, answers: checked.answers, timezone: validZone(body.timezone) });
+    return paid.startPaidRegistration(w, session, publicId, mode, { email, name, answers: checked.answers, timezone: validZone(body.timezone), checkoutKey: typeof body.checkoutKey === 'string' ? body.checkoutKey.slice(0, 128) : undefined });
   }
   const existing = await Registrant.findOne({ webinarId: w._id, email });
   if (existing) {
@@ -152,13 +152,14 @@ export async function register(publicId: string, body: Record<string, unknown>):
   return { kind: 'new', watchLink: watchLinkOf(r) };
 }
 
-const WEBINAR_KIND: Record<WebinarMailKind, EmailKind> = { confirm: 'webinar_confirm', reminder: 'webinar_reminder', live: 'webinar_live', replay: 'webinar_replay' };
+const WEBINAR_KIND: Record<WebinarMailKind, EmailKind> = { confirm: 'webinar_confirm', reminder: 'webinar_reminder', live: 'webinar_live', replay: 'webinar_replay', resume: 'webinar_ticket_resume' };
 
 /** One email to one registrant. The confirmation carries the calendar file. */
-export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegistrant, kind: WebinarMailKind, extra: { lead?: string; expires?: string } = {}): Promise<void> {
+export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegistrant, kind: WebinarMailKind, extra: { lead?: string; expires?: string; link?: string } = {}): Promise<void> {
   const slot = slotOf(session);
   const [host, brand] = await Promise.all([hostNameOf(w.userId), brandOf(w, session)]);
-  const watchLink = watchLinkOf(r);
+  // The resume email's button is the open checkout; every other kind's is the watch page.
+  const watchLink = kind === 'resume' && extra.link ? extra.link : watchLinkOf(r);
   const mail = webinarMail({
     kind, host, title: session.name, name: r.name, when: whenText(slot.start, r.timezone || session.timezone),
     watchLink, unsubscribeLink: unsubscribeLinkOf(r), accent: brand.accent, ...extra,

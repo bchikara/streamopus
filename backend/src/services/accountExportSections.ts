@@ -186,7 +186,7 @@ const CORE: ExportSection[] = [
   // Meeting rule changes this person made as an owner or admin (models/MeetingPolicyAudit.ts).
   { name: 'meetingPolicyChanges', rows: (c) => cursor(MeetingPolicyAudit.find({ actorId: c.uid }).sort({ createdAt: 1 })) },
   // Paid registrations carry Stripe ids and amounts only (no card or billing details; the browser key hash is left out).
-  { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash -payment.browserKeyHash')) },
+  { name: 'registrants', rows: (c) => cursor(Registrant.find({ userId: c.uid }).select('-nonce -tokenHash -payment.browserKeyHash -payment.checkoutUrl')) },
   { name: 'payoutAccount', rows: (c) => cursor(PayoutAccount.find({ userId: c.uid })) },
   { name: 'certificates', rows: (c) => cursor(Certificate.find({ userId: c.uid })) },
   // Chat lines from the view-only audience of webinars they host (hidden ones included, marked).

@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (46 kinds)
+## Inventory (47 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -66,6 +66,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | Kind | Sent when | From the code | Required? |
 |---|---|---|---|
 | `webinar_confirm` | registration (or registering again: the link goes to the mailbox, never the screen); calendar PUBLISH attached | `services/webinarService.ts register` | required (footer still has the stop link) |
+| `webinar_ticket_resume` | a paid page is registered again (email only, no key from the paying tab) while that address's checkout is still open: the button is that checkout; at most once per 10 minutes per registration | `services/payments/ticketSales.ts retryPaid` | required (footer still has the stop link) |
 | `webinar_reminder` | host's offsets (default a week, a day, an hour) | `services/webinarReminders.ts` | optional |
 | `webinar_live` | the stream starts | `services/webinarReminders.ts`, `startEgress` | optional |
 | `webinar_replay` | replay is ready | `services/webinarReminders.ts` | optional |

@@ -14,7 +14,7 @@ import {
   type PaymentStatus, type SaleMode, type TicketSignal,
 } from '../../utils/payments/ticketRules';
 import { logger } from '../../utils/logger';
-import { CONSENT_TEXT, sendToRegistrant, watchLinkOf, type RegisterResult } from '../webinarService';
+import { CONSENT_TEXT, sendToRegistrant, watchLinkOf, whenText, type RegisterResult } from '../webinarService';
 import { endedAtOf, replayFile } from '../webinarWatch';
 import { connectClient, sellingAccount } from './payoutAccounts';
 import { createTicketCheckout, expireCheckout, refundTicket, retrieveCheckout } from './stripeConnect';
@@ -57,7 +57,8 @@ export async function ticketOffer(w: IWebinar, session: ISession, baseState: str
   return { price: t.price, currency: t.currency, priceText: priceText(t.price, t.currency), refundLine: REFUND_LINE[t.refundPolicy], onSale: Boolean(mode && account), mode: mode ?? 'live' };
 }
 
-export interface Buyer { email: string; name: string; answers: FieldAnswer[]; timezone?: string }
+/** `checkoutKey`: the key a tab got with its checkout (sessionStorage), sent back when that tab registers again. */
+export interface Buyer { email: string; name: string; answers: FieldAnswer[]; timezone?: string; checkoutKey?: string }
 
 /** Takes a live seat atomically against capacity (replays have no capacity). */
 async function takeSeat(w: IWebinar): Promise<boolean> {
@@ -92,8 +93,8 @@ async function closeQuietly(accountId: string, sessionId: string): Promise<void>
   await expireCheckout(await connectClient(), accountId, sessionId).catch((e: Error) => logger.warn('Could not expire an unused checkout', { error: e.message }));
 }
 
-const paymentOf = (w: IWebinar, p: CheckoutPlan, c: { id: string }, browserKey: string, prior: string[] = []) => ({
-  status: 'pending' as PaymentStatus, mode: p.mode, accountId: p.accountId, checkoutSessionId: c.id,
+const paymentOf = (w: IWebinar, p: CheckoutPlan, c: { id: string; url: string }, browserKey: string, prior: string[] = []) => ({
+  status: 'pending' as PaymentStatus, mode: p.mode, accountId: p.accountId, checkoutSessionId: c.id, checkoutUrl: c.url,
   ...(prior.length ? { priorCheckoutIds: prior.slice(-10) } : {}), browserKeyHash: keyHash(browserKey),
   expiresAt: new Date(p.expiresAt), amount: w.tickets.price, currency: w.tickets.currency, fee: p.fee,
 });
@@ -111,7 +112,7 @@ export async function startPaidRegistration(w: IWebinar, session: ISession, publ
   const cfg = await paymentsConfig();
   const base = { accountId, mode, fee: applicationFee(w.tickets.price, cfg.feePercent), expiresAt: Date.now() + CHECKOUT_MINUTES * MIN };
   const existing = await Registrant.findOne({ webinarId: w._id, email: buyer.email });
-  if (existing) return retryPaid(w, session, publicId, existing, base);
+  if (existing) return retryPaid(w, session, publicId, existing, base, buyer.checkoutKey);
   if (mode === 'live' && !(await takeSeat(w))) return { kind: 'refused', status: 409, message: 'This event is full.' };
   const plan = { ...base, registrantId: new mongoose.Types.ObjectId() };
   let opened: { id: string; url: string } | null = null;
@@ -160,7 +161,33 @@ async function settleOpenCheckout(r: IRegistrant): Promise<Settled> {
   }
 }
 
-async function retryPaid(w: IWebinar, session: ISession, publicId: string, r: IRegistrant, base: Omit<CheckoutPlan, 'registrantId'>): Promise<RegisterResult> {
+/** A pending checkout this close to its end may be replaced by anyone; before that only the paying tab can. */
+const REPLACE_WITHIN_MS = 5 * MIN;
+/** At most one "finish paying" email per registration this often. */
+const RESUME_EVERY_MS = 10 * MIN;
+
+/**
+ * Someone typed an address whose payment is still open, without the paying
+ * tab's key. Nothing about the checkout changes (an email alone must not be
+ * able to cancel someone's payment): the address gets the checkout link by
+ * email, at most once per 10 minutes, and the screen says "check your email".
+ */
+async function sendResume(w: IWebinar, session: ISession, r: IRegistrant): Promise<RegisterResult> {
+  const pay = r.payment;
+  if (!pay?.checkoutUrl) return { kind: 'again' };
+  const now = new Date();
+  const claimed = await Registrant.updateOne(
+    { _id: r._id, 'payment.checkoutSessionId': pay.checkoutSessionId, $or: [{ 'payment.resumeSentAt': { $exists: false } }, { 'payment.resumeSentAt': { $lt: new Date(now.getTime() - RESUME_EVERY_MS) } }] },
+    { $set: { 'payment.resumeSentAt': now } },
+  );
+  if (claimed.modifiedCount === 1) {
+    const expires = whenText(pay.expiresAt.getTime(), r.timezone || session.timezone);
+    await sendToRegistrant(w, session, r, 'resume', { link: pay.checkoutUrl, expires }).catch((e: Error) => logger.warn('Finish-paying email failed', { error: e.message }));
+  }
+  return { kind: 'again' };
+}
+
+async function retryPaid(w: IWebinar, session: ISession, publicId: string, r: IRegistrant, base: Omit<CheckoutPlan, 'registrantId'>, tabKey?: string): Promise<RegisterResult> {
   if (hasAccess(r.payment)) {
     // Never shows anything on screen for an address someone typed: the link goes to that mailbox.
     await sendToRegistrant(w, session, r, 'confirm').catch(() => undefined);
@@ -169,15 +196,27 @@ async function retryPaid(w: IWebinar, session: ISession, publicId: string, r: IR
   const pay = r.payment;
   if (!pay || pay.status === 'disputed') return { kind: 'refused', status: 409, message: 'Contact the host about this registration.' };
   if (pay.status === 'pending') {
+    const sameTab = sameKey(tabKey, pay.browserKeyHash);
+    const lasting = pay.expiresAt.getTime() > Date.now() + REPLACE_WITHIN_MS;
+    if (lasting && sameTab && pay.checkoutUrl && tabKey) return { kind: 'checkout', url: pay.checkoutUrl, key: tabKey };
+    if (lasting && !sameTab) return sendResume(w, session, r);
     const settled = await settleOpenCheckout(r);
     if (settled === 'paid') return { kind: 'again' };
     if (settled === 'open') return { kind: 'refused', status: 409, message: 'A payment for this address is still being processed. Check your email, or try again in a few minutes.' };
   }
+  return replaceCheckout(w, session, publicId, r, base);
+}
+
+/** A new checkout for an unpaid row, for the browser that asked; the old one is already closed at Stripe. */
+async function replaceCheckout(w: IWebinar, session: ISession, publicId: string, r: IRegistrant, base: Omit<CheckoutPlan, 'registrantId'>): Promise<RegisterResult> {
+  const pay = r.payment;
+  if (!pay) return { kind: 'refused', status: 409, message: 'Try again in a moment.' };
   const seatHeld = pay.status === 'pending' && pay.mode === 'live';
   if (base.mode === 'live' && !seatHeld && !(await takeSeat(w))) return { kind: 'refused', status: 409, message: 'This event is full.' };
   const plan = { ...base, registrantId: r._id as mongoose.Types.ObjectId };
-  const c = await openCheckout(w, session, publicId, r.email, plan, pay.checkoutSessionId.slice(-16));
+  // One Stripe session per attempt: concurrent retries must never share (and then close) the same checkout.
   const key = newBrowserKey();
+  const c = await openCheckout(w, session, publicId, r.email, plan, keyHash(key).slice(0, 24));
   const prior = [...(pay.priorCheckoutIds ?? []), pay.checkoutSessionId];
   const moved = await Registrant.updateOne(
     { _id: r._id, 'payment.checkoutSessionId': pay.checkoutSessionId, 'payment.status': pay.status },
@@ -185,7 +224,8 @@ async function retryPaid(w: IWebinar, session: ISession, publicId: string, r: IR
   );
   if (moved.modifiedCount !== 1) {
     if (base.mode === 'live' && !seatHeld) await releaseSeat(w._id);
-    await closeQuietly(plan.accountId, c.id);
+    const now = await Registrant.findById(r._id).select('payment.checkoutSessionId').lean<{ payment?: { checkoutSessionId?: string } }>();
+    if (now?.payment?.checkoutSessionId !== c.id) await closeQuietly(plan.accountId, c.id);
     return { kind: 'refused', status: 409, message: 'Try again in a moment.' };
   }
   if (seatHeld && base.mode !== 'live') await releaseSeat(w._id);

@@ -157,9 +157,9 @@ async function hook(e: Record<string, unknown>): Promise<Res> {
   return out;
 }
 
-async function buy(publicId: string, email: string) {
+async function buy(publicId: string, email: string, checkoutKey?: string) {
   const { register } = await import('../../webinarService');
-  return register(publicId, { name: email.split('@')[0], email, consent: true, answers: {}, timezone: 'UTC' });
+  return register(publicId, { name: email.split('@')[0], email, consent: true, answers: {}, timezone: 'UTC', ...(checkoutKey ? { checkoutKey } : {}) });
 }
 
 async function liveTickets(c: Ctx): Promise<void> {
@@ -186,18 +186,33 @@ async function liveTickets(c: Ctx): Promise<void> {
   // Security review: someone else typing Ana's address never gets her checkout or her watch link.
   const cs1 = ana!.payment!.checkoutSessionId;
   const url1 = r1.kind === 'checkout' ? r1.url : '';
+  const k1 = r1.kind === 'checkout' ? r1.key : '';
+  const creates = () => stripeCalls.filter((x) => x.path === '/v1/checkout/sessions' && x.method === 'POST').length;
+  const made = creates();
+  // Security review 2: an email alone never cancels or replaces an open payment; the address gets a resume email, rate-limited.
   const other = await buy(c.wA.publicId, 'ana@buyer.test');
-  check(other.kind === 'checkout' && other.url !== url1 && !JSON.stringify(other).includes(cs1), "another browser gets a fresh checkout, never Ana's", other);
+  const other2 = await buy(c.wA.publicId, 'ana@buyer.test', 'y'.repeat(32));
+  check(other.kind === 'again' && other2.kind === 'again' && !JSON.stringify([other, other2]).includes(cs1), 'another browser (no key or a wrong key) is told to check email', [other, other2]);
+  check(creates() === made && checkouts.get(cs1)?.status === 'open' && !stripeCalls.some((x) => x.path.endsWith('/expire')) && (await Registrant.findById(ana!._id))?.payment?.checkoutSessionId === cs1, "Ana's open checkout is untouched");
+  const resume = fs.readdirSync(OUTBOX).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(OUTBOX, f), 'utf8')) as { to: string; kind?: string; html?: string }).filter((m) => m.to === 'ana@buyer.test');
+  const resumeText = `${resume[0]?.html ?? ''}`;
+  check(resume.length === 1 && resumeText.includes(url1) && resume[0].kind === 'webinar_ticket_resume', 'one resume email with her checkout link (the second within 10 minutes is not sent)', { n: resume.length, kind: resume[0]?.kind, has: resumeText.includes(url1), keys: Object.keys(resume[0] ?? {}) });
+  // The same tab, with its key, resumes its own checkout.
+  const same = await buy(c.wA.publicId, 'ana@buyer.test', k1);
+  check(same.kind === 'checkout' && same.url === url1 && same.key === k1 && creates() === made, 'the paying tab resumes its open checkout', same);
+  // Near its end, the same tab gets a fresh checkout and the old one is expired at Stripe.
+  await Registrant.updateOne({ _id: ana!._id }, { $set: { 'payment.expiresAt': new Date(Date.now() + 60_000) } });
+  const fresh = await buy(c.wA.publicId, 'ana@buyer.test', k1);
+  check(fresh.kind === 'checkout' && fresh.url !== url1 && creates() === made + 1, 'near expiry: a fresh checkout', fresh);
   check(stripeCalls.some((x) => x.path === `/v1/checkout/sessions/${cs1}/expire` && x.account === 'acct_A') && checkouts.get(cs1)?.status === 'expired', 'the replaced checkout is expired at Stripe');
   ana = await Registrant.findById(ana!._id);
   check(ana?.payment?.checkoutSessionId !== cs1 && (ana?.payment?.priorCheckoutIds ?? []).includes(cs1) && (await Webinar.findById(c.wA._id))?.registered === 1, 'row moved to the new checkout, old id kept, still one seat');
-  const k1 = r1.kind === 'checkout' ? r1.key : '';
   check((await checkoutState(c.wA.publicId, cs1, k1)).status === 'unknown', 'the old checkout id shows nothing any more');
   // A completion that still lands on the replaced checkout is refunded: never charged without a ticket.
   const strayEvt = await hook(event('checkout.session.completed', { id: cs1, payment_status: 'paid', payment_intent: 'pi_stray', metadata: { registrantId: String(ana!._id), kind: 'cue-ticket' } }, 'acct_A'));
   const strayRefund = stripeCalls[stripeCalls.length - 1];
   check(strayEvt.body.outcome === 'applied' && strayRefund.path === '/v1/refunds' && strayRefund.body.get('payment_intent') === 'pi_stray' && strayRefund.account === 'acct_A', 'payment on the replaced checkout refunded', strayEvt.body);
-  check((await Registrant.findById(ana!._id))?.payment?.status === 'pending' && mails('ana@buyer.test') === 0, 'the stray payment opened nothing');
+  check((await Registrant.findById(ana!._id))?.payment?.status === 'pending' && mails('ana@buyer.test') === 1, 'the stray payment opened nothing');
   const strayExp = await hook(event('checkout.session.expired', { id: cs1, metadata: { registrantId: String(ana!._id), kind: 'cue-ticket' } }, 'acct_A'));
   check(strayExp.body.outcome === 'ignored' && (await Registrant.findById(ana!._id))?.payment?.status === 'pending', "the old checkout's expiry does not expire the new one", strayExp.body);
 
@@ -209,9 +224,9 @@ async function liveTickets(c: Ctx): Promise<void> {
   ana = await Registrant.findById(ana!._id);
   check(ana?.payment?.status === 'paid' && ana.payment.paymentIntentId === 'pi_ana', 'row paid with its payment intent');
   check((await openByToken(tokenOf(ana!))) !== null, 'watch link opens after payment');
-  check(mails('ana@buyer.test') === 1, 'one confirmation with the watch link', mails('ana@buyer.test'));
+  check(mails('ana@buyer.test') === 2, 'one confirmation with the watch link (after the resume email)', mails('ana@buyer.test'));
   const h2 = await hook(paidEvt);
-  check(h2.body.outcome === 'duplicate' && mails('ana@buyer.test') === 1, 'the same event again is a duplicate, no second email', h2.body);
+  check(h2.body.outcome === 'duplicate' && mails('ana@buyer.test') === 2, 'the same event again is a duplicate, no second email', h2.body);
   const bad = fakeRes();
   const { connectWebhook } = await import('../../../controllers/paymentsController');
   await connectWebhook(req({ body: Buffer.from(JSON.stringify(event('charge.refunded', { payment_intent: 'pi_ana', amount: 2000, amount_refunded: 2000 }, 'acct_A'))), headers: { 'stripe-signature': 't=1,v1=00' } }), bad.res);
@@ -258,7 +273,7 @@ async function liveTickets(c: Ctx): Promise<void> {
   const SessionModel = (await import('../../../models/Session')).default;
   const slot = slotOf((await SessionModel.findById(c.sA))!);
   await sendDueWebinarEmails(slot.start - 23 * 3600000);
-  check(mails('ana@buyer.test') === 2 && mails('cy@buyer.test') === 2 && mails('ben@buyer.test') === 0, 'the day-before reminder goes to paid buyers only', [mails('ana@buyer.test'), mails('cy@buyer.test'), mails('ben@buyer.test')]);
+  check(mails('ana@buyer.test') === 3 && mails('cy@buyer.test') === 2 && mails('ben@buyer.test') === 0, 'the day-before reminder goes to paid buyers only', [mails('ana@buyer.test'), mails('cy@buyer.test'), mails('ben@buyer.test')]);
   check(await Registrant.countDocuments({ webinarId: c.wA._id, ...ACCESS_FILTER }) === 2, 'access filter counts the two paid rows');
 
   // Refunds: another host cannot; the host can; access ends; the webhook after is a no-op.
@@ -291,6 +306,7 @@ async function replacedAndRaced(c: Ctx): Promise<void> {
   const g = await buy(c.wB.publicId, 'gus@buyer.test');
   const gus = await Registrant.findOne({ email: 'gus@buyer.test' });
   checkouts.set(gus!.payment!.checkoutSessionId, { status: 'complete', payment_status: 'paid', payment_intent: 'pi_gus' });
+  await Registrant.updateOne({ _id: gus!._id }, { $set: { 'payment.expiresAt': new Date(Date.now() + 60_000) } });
   const opened = stripeCalls.filter((x) => x.path === '/v1/checkout/sessions' && x.method === 'POST').length;
   const g2 = await buy(c.wB.publicId, 'gus@buyer.test');
   const gusNow = await Registrant.findById(gus!._id);
@@ -301,7 +317,17 @@ async function replacedAndRaced(c: Ctx): Promise<void> {
   const kinds = [a.kind, b.kind].sort().join();
   const hal = await Registrant.findOne({ email: 'hal@buyer.test' });
   const unused = [...checkoutEmail.entries()].filter(([id, to]) => to === 'hal@buyer.test' && id !== hal?.payment?.checkoutSessionId).map(([id]) => id);
-  check(unused.length === 1 && checkouts.get(unused[0])?.status === 'expired' && checkouts.get(hal!.payment!.checkoutSessionId)?.status === 'open', 'two browsers at once: the checkout not on the row is expired', { kinds, unused });
+  check(unused.every((id) => checkouts.get(id)?.status === 'expired') && checkouts.get(hal!.payment!.checkoutSessionId)?.status === 'open', 'two browsers at once: only the checkout on the row stays open', { kinds, unused });
+  // Security review 2: two retries at once on a checkout near its end end with exactly one live checkout, the row's.
+  await buy(c.wB.publicId, 'ivy@buyer.test');
+  const ivy = await Registrant.findOne({ email: 'ivy@buyer.test' });
+  await Registrant.updateOne({ _id: ivy!._id }, { $set: { 'payment.expiresAt': new Date(Date.now() + 60_000) } });
+  const both = await Promise.all([buy(c.wB.publicId, 'ivy@buyer.test'), buy(c.wB.publicId, 'ivy@buyer.test')]);
+  const ivyNow = await Registrant.findById(ivy!._id);
+  const ivyOpen = [...checkoutEmail.entries()].filter(([id, to]) => to === 'ivy@buyer.test' && checkouts.get(id)?.status === 'open').map(([id]) => id);
+  check(ivyOpen.length === 1 && ivyOpen[0] === ivyNow?.payment?.checkoutSessionId && ivyNow?.payment?.status === 'pending', 'concurrent retries: exactly one live checkout, the one on the row', { kinds: both.map((x) => x.kind), ivyOpen, row: ivyNow?.payment?.checkoutSessionId });
+  const ivyIds = [...checkoutEmail.entries()].filter(([, to]) => to === 'ivy@buyer.test').map(([id]) => id);
+  check(new Set(ivyIds).size === ivyIds.length && ivyIds.length >= 2, 'each attempt got its own Stripe session', ivyIds);
 }
 
 async function replayTickets(c: Ctx): Promise<void> {
