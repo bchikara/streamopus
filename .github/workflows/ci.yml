@@ -93,7 +93,9 @@ jobs:
       - uses: ./.github/actions/media-tools
       - uses: ./.github/actions/node-deps
       - name: Checks (the R2 ones run in "API checks")
-        run: node scripts/run-checks.mjs --services
+        run: |
+          bash scripts/ci/watch-resources.sh 10 &
+          node scripts/run-checks.mjs --services
 
   api-checks:
     name: API checks (R2 checks on MinIO, smoke test)
@@ -164,7 +166,9 @@ jobs:
             || echo "::warning::Making the shared takes failed; specs that need them will skip or fail"
           node scripts/ci/e2e-takes.mjs --transcript || echo "::warning::Could not look up the shared takes"
       - name: Browser tests
-        run: npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --shard=${{ matrix.shard }}/4
+        run: |
+          bash scripts/ci/watch-resources.sh 20 &
+          npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --shard=${{ matrix.shard }}/4
       - name: Keep the shard's report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
