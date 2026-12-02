@@ -50,8 +50,25 @@ const sleep = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 interface Json { [key: string]: unknown }
 interface ExportView { id: string; status: string; progress: number; durationSec?: number; skipped?: string[]; error?: string; files?: Array<{ name: string; sizeBytes: number; personId?: string }>; loudness?: { integrated: number; truePeak: number } }
 
+/**
+ * fetch, sent again once when the connection was reset before any answer. The frame checks
+ * block the event loop for seconds with ffmpeg; meanwhile the API closes the idle keep-alive
+ * connection (Node's 5 s), and the next request goes out on that closed socket: read
+ * ECONNRESET, "fetch failed". The server never read that request, so sending it again is safe.
+ */
+const RESET = new Set(['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET']);
+async function fetchOnce(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    const code = (err as { cause?: { code?: string } }).cause?.code;
+    if (!code || !RESET.has(code)) throw err;
+    return fetch(url, init);
+  }
+}
+
 async function http(method: string, url: string, token?: string, body?: unknown) {
-  const res = await fetch(`${API}${url}`, {
+  const res = await fetchOnce(`${API}${url}`, {
     method, redirect: 'manual',
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -151,7 +168,7 @@ function loudnessOf(file: string): { i: number; tp: number } {
 }
 
 async function saveTo(url: string, file: string): Promise<Headers> {
-  const res = await fetch(url);
+  const res = await fetchOnce(url);
   fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
   return res.headers;
 }
@@ -472,6 +489,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  process.stderr.write(`check crashed: ${(err as Error).stack ?? err}\n`);
+  process.stderr.write(`check crashed: ${(err as Error).stack ?? err}${(err as { cause?: unknown }).cause ? `\ncause: ${String((err as { cause?: unknown }).cause)}` : ''}\n`);
   process.exit(1);
 });
