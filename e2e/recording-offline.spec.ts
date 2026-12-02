@@ -15,7 +15,17 @@ import { E2E, bringOn, guestJoins, hostEntersStudio, mongo, newPerson, resetSess
  */
 
 const OFFLINE_MS = 20_000;
-const DURATION_TOLERANCE_SEC = 1.5;
+/**
+ * How much shorter the guest's track may be than the host's. Every device
+ * places its track on the take's start (the host's recorder start, dated by
+ * the server; frontend lib/recording/takeOrigin.ts), and the stitcher pads a
+ * late first segment only from 0.5 s (backend takeStitchService MIN_GAP_SEC),
+ * so a guest may begin up to 0.5 s late plus the time the start message spent
+ * in transit. A lost offline stretch would make it 20 s shorter.
+ */
+const START_TOLERANCE_SEC = 1;
+/** Frame and container rounding on top of the measured stop delay. */
+const END_SLACK_SEC = 0.5;
 
 test.beforeEach(() => resetSession());
 test.afterEach(() => resetSession());
@@ -44,8 +54,13 @@ test('network drop mid-take: guest keeps recording, sees the offline line, full-
   await expect(guest.getByText(/Offline · recording continues/)).toHaveCount(0, { timeout: 30_000 });
 
   await guest.waitForTimeout(8_000);
+  const stopClickedAt = Date.now();
   await host.getByRole('button', { name: /^Stop/ }).first().click();
   const recordedSec = (Date.now() - recordStartedAt) / 1000;
+  // The guest records until the room's stop reaches them; their line changes in the same handler that stops the recorder,
+  // so the time until it changes bounds how much longer their track may run than the host's.
+  await expect(guest.getByText('You’re being recorded', { exact: true })).toHaveCount(0, { timeout: 30_000 });
+  const guestStopLagSec = (Date.now() - stopClickedAt) / 1000;
 
   await expect(guest.getByText('Safe to close · your recording is saved').first()).toBeVisible({ timeout: 150_000 });
   await expect(guest.getByRole('alert').filter({ hasText: 'did not upload' })).toHaveCount(0);
@@ -56,8 +71,11 @@ test('network drop mid-take: guest keeps recording, sees the offline line, full-
   const guestVideo = tracks.find((t) => t.name === 'E2E Guest' && t.type === 'video');
   const hostVideo = tracks.find((t) => t.name === 'E2E Test Host' && t.type === 'video');
   expect(guestVideo && hostVideo, JSON.stringify(tracks)).toBeTruthy();
-  // Within 1.5 s of the host's track (who never went offline) and of the wall clock the take ran for.
-  expect(Math.abs(guestVideo!.duration - hostVideo!.duration)).toBeLessThanOrEqual(DURATION_TOLERANCE_SEC);
+  // Lined up with the host's track (who never went offline): it starts with the take, so it is not shorter,
+  // and it runs on only until the stop reached the guest.
+  const diffSec = guestVideo!.duration - hostVideo!.duration;
+  expect(diffSec, `guest ${guestVideo!.duration}s, host ${hostVideo!.duration}s`).toBeGreaterThanOrEqual(-START_TOLERANCE_SEC);
+  expect(diffSec, `guest ${guestVideo!.duration}s, host ${hostVideo!.duration}s, stop reached the guest after ${guestStopLagSec}s`).toBeLessThanOrEqual(guestStopLagSec + END_SLACK_SEC);
   expect(guestVideo!.duration).toBeGreaterThan(recordedSec - 3);
 
   // And no hole was recorded on the guest's part of the take.

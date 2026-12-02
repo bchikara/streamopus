@@ -177,7 +177,10 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       const decision = takeStartDecision({ role, onStage: onStageNow(), recordingTakeId: recordingOrchestrator.getRecordingTakeId(), takeId: data.recordingId });
       if (decision === 'already-recording') localChange.current?.(true);
       if (decision !== 'start') return;
-      await startLocalRecording(data.recordingId, data.sessionId, data.recommendedQuality);
+      // Placed on the take's start, not on when the message got here: the server may take seconds to pass the start on,
+      // and a track that began that much late would play out of sync with the host's.
+      const origin = takeOriginFrom({ recordingStartTime: data.recordingStartTime, participantJoinTime: data.serverNow });
+      await startLocalRecording(data.recordingId, data.sessionId, data.recommendedQuality, origin);
     };
 
     // Recovery: emitted by the backend in response to query-recording-state after

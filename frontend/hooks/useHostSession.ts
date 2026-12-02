@@ -290,10 +290,13 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
       const result = await startRecording(streams);
       const recordingId = result?.recordingId || `rec-${Date.now()}`;
 
+      // How long this recorder has run already: the server dates the take from it, so guests line up with this track.
+      const since = recordingOrchestrator.getRecordingSince();
       socket?.emit('start-recording', {
         sessionId,
         recordingId,
         recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
+        ...(since !== null ? { recordedForMs: Math.max(0, Date.now() - since) } : {}),
       });
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));

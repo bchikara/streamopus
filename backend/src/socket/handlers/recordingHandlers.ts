@@ -13,6 +13,7 @@ import { roleIn, runsSession } from './access';
 import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
+import { takeStartAt } from '../../utils/takePauses';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -54,8 +55,12 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
     sessionId: string;
     recordingId: string;
     recommendedQuality: { videoQuality: string; audioQuality: string };
+    /** How long the sender's own recorder had been running when it sent this (a host starts locally first). */
+    recordedForMs?: number;
   }) => {
     const { sessionId, recordingId, recommendedQuality } = data;
+    // Read before any await: the take's start must not move with how long the checks below take.
+    const startedAt = takeStartAt(Date.now(), data.recordedForMs);
     try {
       if (!(await runsSession(socket, sessionId))) return;
 
@@ -87,7 +92,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       await recordHostConsent(session);
 
       session.recordingActive = true;
-      session.recordingStartTime = new Date();
+      session.recordingStartTime = new Date(startedAt);
       resetTakeControl(session);
       session.activeRecordingId = recordingId;
       session.recordingQuality = recommendedQuality;
