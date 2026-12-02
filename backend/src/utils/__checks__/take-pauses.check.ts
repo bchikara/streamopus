@@ -6,7 +6,7 @@
 // sorted and merged with the open one counted to now; the active clock leaves pauses out; cuts land
 // on the finished timeline; who may pause or resume.
 
-import { activeTakeMs, countdownSeconds, liveCountdown, normalizePauses, pausedBefore, pauseVerdict, takeCuts } from '../takePauses';
+import { activeTakeMs, countdownSeconds, liveCountdown, normalizePauses, pausedBefore, pauseVerdict, takeCuts, takeStartAt } from '../takePauses';
 
 let failed = 0;
 const t = (name: string, ok: boolean): void => {
@@ -14,6 +14,9 @@ const t = (name: string, ok: boolean): void => {
   process.stdout.write(`${ok ? 'ok   ' : 'FAIL '}${name}\n`);
 };
 
+t('take start: arrival minus how long the host had recorded', takeStartAt(100_000, 1200) === 98_800);
+t('take start: nothing reported is the arrival', takeStartAt(100_000, undefined) === 100_000 && takeStartAt(100_000, 'x') === 100_000 && takeStartAt(100_000, -5) === 100_000);
+t('take start: a report is capped at 30 s', takeStartAt(100_000, 3_600_000) === 70_000);
 t('countdown default is 3 s', countdownSeconds(undefined) === 3);
 t('countdown 0 means none', countdownSeconds(0) === 0);
 t('countdown is capped at 10 s', countdownSeconds(60) === 10);

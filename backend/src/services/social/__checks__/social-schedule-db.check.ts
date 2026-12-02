@@ -8,12 +8,19 @@
  * "Add to queue" takes the next free posting time in the workspace's zone;
  * viewers cannot change posts; account deletion removes posts and times.
  *
+ * No wall-clock budgets: every wait follows the post's own queue turns (a
+ * job of the real queue settling), so a loaded machine only makes it
+ * slower, never wrong. "Before its time" is checked on the time the fake
+ * platform was called, and a time that has to pass is moved into the past
+ * on the row (the scheduler reads it from there) instead of slept through.
+ *
  *   run:   npx tsx src/services/social/__checks__/social-schedule-db.check.ts
- *   needs: a local mongod on :27017 (database opus-e2e). Starts its own
- *          throwaway redis-server on a free port so no other backend's jobs
- *          are touched (falls back to REDIS_HOST/PORT with a throwaway queue
- *          prefix when redis-server is not installed). Uses throwaway users
- *          on example.test and removes everything it made.
+ *   needs: a local mongod on :27017 (MONGODB_URI's server, default
+ *          localhost). Uses a database of its own, dropped at the end, and
+ *          starts its own throwaway redis-server on a free port, so no other
+ *          backend's or run's posts and jobs are touched (falls back to
+ *          REDIS_HOST/PORT with a throwaway queue prefix when redis-server is
+ *          not installed). Uses throwaway users on example.test.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import net from 'node:net';
@@ -28,7 +35,7 @@ function check(ok: boolean, name: string, detail?: unknown): void {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function until(fn: () => Promise<boolean>, ms = 12_000): Promise<boolean> {
+async function until(fn: () => Promise<boolean>, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (await fn()) return true; await pause(150); }
   return false;
@@ -51,11 +58,24 @@ async function throwawayRedis(): Promise<ChildProcess | null> {
   const child = spawn('redis-server', ['--port', String(port), '--save', '', '--appendonly', 'no'], { stdio: 'ignore' });
   process.env.REDIS_HOST = '127.0.0.1';
   process.env.REDIS_PORT = String(port);
-  await until(async () => new Promise<boolean>((r) => { const s = net.connect(port, '127.0.0.1', () => { s.end(); r(true); }); s.on('error', () => r(false)); }), 5000);
+  await until(async () => new Promise<boolean>((r) => { const s = net.connect(port, '127.0.0.1', () => { s.end(); r(true); }); s.on('error', () => r(false)); }), 60_000);
   return child;
 }
 
-process.env.MONGODB_URI ??= 'mongodb://localhost:27017/opus-e2e';
+/**
+ * The same server, a database of this run's own. Recovery after a "restart"
+ * re-queues every unfinished post in the database, as the server does at
+ * boot. Two runs sharing a database (another worktree, a parallel
+ * run-checks) each have their own Redis, so one run's recovery took the
+ * other's scheduled posts into its own queue and its fake platform sent
+ * them: the owning run never saw "sent at its time".
+ */
+function ownDatabase(base: string): string {
+  const url = new URL(base);
+  url.pathname = `/opus-check-schedule-${process.pid}`;
+  return url.toString();
+}
+process.env.MONGODB_URI = ownDatabase(process.env.MONGODB_URI ?? 'mongodb://localhost:27017/opus-e2e');
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 process.env.SOCIAL_TOKEN_SECRET = 'check-only-social-token-secret-0123456789';
@@ -70,7 +90,7 @@ import type { ISocialPost } from '../../../models/SocialPost';
 type Id = mongoose.Types.ObjectId;
 interface Ctx { owner: string; viewer: string; accountId: string; exportId: string; wsId: Id }
 
-const sent = new Map<string, { count: number; title: string }>();
+const sent = new Map<string, { count: number; title: string; at: number }>();
 let failNext = false;
 
 async function installFakeYoutube(): Promise<void> {
@@ -84,7 +104,7 @@ async function installFakeYoutube(): Promise<void> {
       if (failNext) { failNext = false; throw new SocialError('fatal', 'The fake platform said no.'); }
       const id = String(post._id);
       const prev = sent.get(id);
-      sent.set(id, { count: (prev?.count ?? 0) + 1, title: post.youtube?.title ?? '' });
+      sent.set(id, { count: (prev?.count ?? 0) + 1, title: post.youtube?.title ?? '', at: prev?.at ?? Date.now() });
       await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'published', url: `https://fake.test/${id}`, publishedAt: new Date() } });
     },
     poll: async () => ({ state: 'published' }),
@@ -111,28 +131,89 @@ async function registryCovers(): Promise<void> {
   check(li.ok && 'linkedin' in li.value.doc, 'registry: LinkedIn builds its fields', li);
 }
 
+/** Ids of publish jobs that have run (completed or failed), and who waits for one. */
+const settled = new Set<string>();
+const waiters = new Map<string, () => void>();
+/** Only a guard against a hang: no step is expected to take anywhere near this. */
+const HANG_MS = 180_000;
+
+async function watchTurns(): Promise<void> {
+  const q = await import('../../../queues/socialPublishQueue');
+  const done = (job: { id: unknown }) => { const id = String(job.id); settled.add(id); waiters.get(id)?.(); waiters.delete(id); };
+  q.socialPublishQueue.on('completed', done);
+  q.socialPublishQueue.on('failed', done);
+}
+
+/** Resolves true once the job has run; false only on a hang. */
+function turnSettled(jobId: string): Promise<boolean> {
+  if (settled.has(jobId)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const t = setTimeout(() => { waiters.delete(jobId); resolve(false); }, HANG_MS);
+    waiters.set(jobId, () => { clearTimeout(t); resolve(true); });
+  });
+}
+
+async function currentTurn(postId: string): Promise<string> {
+  const { SocialPost } = await import('../../../models/SocialPost');
+  const row = await SocialPost.findById(postId).lean<{ jobSeq: number }>();
+  return `social-${postId}-${row?.jobSeq}`;
+}
+
+/** Follows the post's turns, one settled job at a time, until `done` holds. */
+async function afterTurns(postId: string, done: () => boolean | Promise<boolean>, turns = 6): Promise<boolean> {
+  for (let i = 0; i < turns; i++) {
+    if (!(await turnSettled(await currentTurn(postId)))) return false;
+    if (await done()) return true;
+  }
+  return false;
+}
+
+/** Runs the post's waiting turn now instead of at its delay, and waits for it. */
+async function runTurnNow(postId: string): Promise<boolean> {
+  const q = await import('../../../queues/socialPublishQueue');
+  const id = await currentTurn(postId);
+  const job = await q.socialPublishQueue.getJob(id);
+  if (job && (await job.isDelayed())) await job.promote();
+  return turnSettled(id);
+}
+
+/** The time a scheduled post waits for has come: its time is moved into the past (the scheduler reads it from the row). */
+async function timeComes(postId: string): Promise<void> {
+  const { SocialPost } = await import('../../../models/SocialPost');
+  await SocialPost.updateOne({ _id: postId }, { $set: { scheduledAt: new Date(Date.now() - 1000) } });
+}
+
+async function queuedTurns(postId: string): Promise<number> {
+  const q = await import('../../../queues/socialPublishQueue');
+  return (await q.socialPublishQueue.getJobs(['delayed', 'waiting', 'active'])).filter((j) => j?.data.postId === postId).length;
+}
+
 const target = (ctx: Ctx, title: string) => ({ accountId: ctx.accountId, youtube: { title, description: '', madeForKids: false, privacy: 'private' } });
 const soon = (ms: number) => new Date(Date.now() + ms).toISOString();
 
+/** A real delayed job: the post waits for its time on the queue's own timer and is sent once. */
 async function sendOnceAndIdempotent(ctx: Ctx): Promise<void> {
   const posts = await import('../posts');
   const { SocialPost } = await import('../../../models/SocialPost');
-  const body = { source: { kind: 'export', id: ctx.exportId }, when: 'at', scheduledAt: soon(2500), requestKey: `key-${process.pid}-a`, targets: [target(ctx, 'First')] };
+  const at = Date.now() + 2500;
+  const body = { source: { kind: 'export', id: ctx.exportId }, when: 'at', scheduledAt: new Date(at).toISOString(), requestKey: `key-${process.pid}-a`, targets: [target(ctx, 'First')] };
   const [a] = await posts.createPosts(ctx.owner, body);
   const [again] = await posts.createPosts(ctx.owner, body);
   check(a.id === again.id, 'a resent Publish returns the same post');
   check((await SocialPost.countDocuments({ requestKey: body.requestKey })) === 1, 'only one post row for one press of Publish');
-  await pause(800);
-  check(!sent.has(a.id), 'nothing is sent before its time');
-  check(await until(async () => sent.get(a.id)?.count === 1), 'sent at its time', sent.get(a.id));
-  await pause(600);
-  check(sent.get(a.id)?.count === 1, 'sent exactly once');
+  check((await queuedTurns(a.id)) <= 1, 'a resent Publish queues no second turn');
+  check(await afterTurns(a.id, () => sent.has(a.id)), 'sent at its time', sent.get(a.id));
+  check((sent.get(a.id)?.at ?? 0) >= at, 'nothing is sent before its time', { at, sent: sent.get(a.id) });
+  // The turn after the upload (its status check, queued for later) runs now: it must not upload again.
+  check(await runTurnNow(a.id), 'the turn after the upload runs');
+  check(sent.get(a.id)?.count === 1, 'sent exactly once', sent.get(a.id));
 }
 
 async function restartRecovery(ctx: Ctx): Promise<void> {
   const posts = await import('../posts');
   const q = await import('../../../queues/socialPublishQueue');
-  const [p] = await posts.createPosts(ctx.owner, { source: { kind: 'export', id: ctx.exportId }, when: 'at', scheduledAt: soon(3000), targets: [target(ctx, 'Survives restart')] });
+  const [p] = await posts.createPosts(ctx.owner, { source: { kind: 'export', id: ctx.exportId }, when: 'at', scheduledAt: soon(3600_000), targets: [target(ctx, 'Survives restart')] });
+  const at = new Date(p.scheduledAt ?? 0).getTime();
   const { SocialPost } = await import('../../../models/SocialPost');
   const row = await SocialPost.findById(p.id).lean<{ jobSeq: number }>();
   const job = await q.socialPublishQueue.getJob(`social-${p.id}-${row?.jobSeq}`);
@@ -144,8 +225,10 @@ async function restartRecovery(ctx: Ctx): Promise<void> {
   const current: typeof jobs = [];
   for (const j of jobs) if (await q.isCurrentTurn(j.data)) current.push(j);
   check(current.length === 1, 'recovery after a restart queues one current turn, not two', { jobs: jobs.length, current: current.length });
-  check(jobs.every((j) => (j.opts.delay ?? 0) > 1000), 'recovered for its own time, not at once', jobs.map((j) => j.opts.delay));
-  check(await until(async () => sent.get(p.id)?.count === 1), 'the recovered post is sent');
+  check(jobs.every((j) => j.timestamp + (j.opts.delay ?? 0) >= at - 5), 'recovered for its own time, not at once', jobs.map((j) => ({ due: j.timestamp + (j.opts.delay ?? 0), at })));
+  check(await runTurnNow(p.id) && !sent.has(p.id), 'a recovered turn run before its time sends nothing');
+  await timeComes(p.id);
+  check(await runTurnNow(p.id) && sent.get(p.id)?.count === 1, 'the recovered post is sent once its time comes', sent.get(p.id));
 }
 
 async function editMovesAndStaleJobIdles(ctx: Ctx): Promise<void> {
@@ -154,12 +237,13 @@ async function editMovesAndStaleJobIdles(ctx: Ctx): Promise<void> {
   const { SocialPost } = await import('../../../models/SocialPost');
   const [p] = await posts.createPosts(ctx.owner, { source: { kind: 'export', id: ctx.exportId }, scheduledAt: soon(3600_000), targets: [target(ctx, 'Old words')] });
   const before = await SocialPost.findById(p.id).lean<{ jobSeq: number }>();
-  const edited = await posts.editPost(ctx.owner, p.id, { when: 'at', scheduledAt: soon(2000), fields: { title: 'New words', description: '', madeForKids: false, privacy: 'private' } });
+  const at = Date.now() + 2000;
+  const edited = await posts.editPost(ctx.owner, p.id, { when: 'at', scheduledAt: new Date(at).toISOString(), fields: { title: 'New words', description: '', madeForKids: false, privacy: 'private' } });
   check(edited.title === 'New words' && edited.status === 'scheduled', 'an edit changes the words and keeps it scheduled', edited);
   const stale = await q.socialPublishQueue.getJob(`social-${p.id}-${before?.jobSeq}`);
   check(!stale, 'the old job is removed');
   check(!(await q.isCurrentTurn({ postId: p.id, seq: before?.jobSeq ?? 0 })), 'a job left behind by an edit is not the current turn');
-  check(await until(async () => sent.get(p.id)?.count === 1), 'the edited post goes at its new time');
+  check(await afterTurns(p.id, () => sent.has(p.id)) && (sent.get(p.id)?.at ?? 0) >= at, 'the edited post goes at its new time', { at, sent: sent.get(p.id) });
   check(sent.get(p.id)?.title === 'New words', 'with the new words', sent.get(p.id));
   const bad = await posts.editPost(ctx.owner, p.id, { scheduledAt: soon(60_000) }).then(() => 0, (e: { status?: number }) => e.status ?? 500);
   check(bad === 409, 'a published post cannot be edited', bad);
@@ -168,17 +252,19 @@ async function editMovesAndStaleJobIdles(ctx: Ctx): Promise<void> {
 async function cancelAndRetry(ctx: Ctx): Promise<void> {
   const posts = await import('../posts');
   const { SocialPost } = await import('../../../models/SocialPost');
-  const [c] = await posts.createPosts(ctx.owner, { source: { kind: 'export', id: ctx.exportId }, scheduledAt: soon(1500), targets: [target(ctx, 'Cancelled')] });
+  const { runPost } = await import('../runPost');
+  const [c] = await posts.createPosts(ctx.owner, { source: { kind: 'export', id: ctx.exportId }, scheduledAt: soon(3600_000), targets: [target(ctx, 'Cancelled')] });
   check((await posts.removePost(ctx.owner, c.id)) === 'cancelled', 'a waiting post is cancelled');
-  await pause(2500);
-  check(!sent.has(c.id), 'a cancelled post is never sent');
+  check((await queuedTurns(c.id)) === 0, 'a cancelled post has no turn left');
+  await timeComes(c.id);
+  check((await runPost(c.id)) === null && !sent.has(c.id), 'a cancelled post is never sent, even by a turn left behind once its time comes');
   failNext = true;
   const [f] = await posts.createPosts(ctx.owner, { source: { kind: 'export', id: ctx.exportId }, when: 'now', targets: [target(ctx, 'Fails first')] });
-  check(await until(async () => (await SocialPost.findById(f.id).lean<{ status: string }>())?.status === 'failed'), 'a refused post is failed with the reason');
+  check(await afterTurns(f.id, async () => (await SocialPost.findById(f.id).lean<{ status: string }>())?.status === 'failed'), 'a refused post is failed with the reason');
   const fixed = await posts.editPost(ctx.owner, f.id, { fields: { title: 'Fixed words', description: '', madeForKids: false, privacy: 'private' } });
   check(fixed.status === 'failed' && fixed.title === 'Fixed words', 'a failed post can have its words fixed before Try again', fixed);
   await posts.retryPost(ctx.owner, f.id);
-  check(await until(async () => sent.get(f.id)?.count === 1), 'Try again sends it');
+  check(await afterTurns(f.id, () => sent.has(f.id)) && sent.get(f.id)?.count === 1, 'Try again sends it');
   check(sent.get(f.id)?.title === 'Fixed words', 'with the fixed words');
 }
 
@@ -264,6 +350,7 @@ async function main(): Promise<void> {
   await registryCovers();
   await installFakeYoutube();
   const q = await import('../../../queues/socialPublishQueue');
+  await watchTurns();
   const { ctx, ids, wsId } = await fixtures();
   try {
     await sendOnceAndIdempotent(ctx);
@@ -276,6 +363,7 @@ async function main(): Promise<void> {
     await cleanup(ids, wsId);
     await q.socialPublishQueue.obliterate({ force: true }).catch(() => undefined);
     await q.socialPublishQueue.close().catch(() => undefined);
+    await mongoose.connection.dropDatabase().catch(() => undefined);
     await mongoose.disconnect();
     redis?.kill();
   }

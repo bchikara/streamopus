@@ -89,6 +89,11 @@ class RecordingOrchestratorImpl {
     return this.current && this.current !== this.stopped ? this.current.id : null;
   }
 
+  /** When the capturing take's first recorder started on this device's clock; null when none is capturing. */
+  getRecordingSince(): number | null {
+    return this.current && this.current !== this.stopped ? this.current.recordingSince : null;
+  }
+
   /** The current take after stop(), until it settles or a new take starts. */
   private stopped: TakeRun | null = null;
 
