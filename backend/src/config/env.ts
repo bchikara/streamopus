@@ -244,6 +244,9 @@ interface Env {
   /** Audio enhance (services/audioEnhance/): `local` (ffmpeg here, default) or `auphonic` with AUPHONIC_API_KEY. */
   ENHANCE_PROVIDER: string;
   AUPHONIC_API_KEY: string;
+  /** AI avatar video (services/aiAvatar/): `none` (default, off) or `tavus` with TAVUS_API_KEY. */
+  AVATAR_PROVIDER: string;
+  TAVUS_API_KEY: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
   /**
@@ -468,6 +471,8 @@ export const env: Env = {
   TTS_VOICE_MALE: optional('TTS_VOICE_MALE', ''),
   ENHANCE_PROVIDER: optional('ENHANCE_PROVIDER', 'local'),
   AUPHONIC_API_KEY: optional('AUPHONIC_API_KEY', ''),
+  AVATAR_PROVIDER: optional('AVATAR_PROVIDER', 'none'),
+  TAVUS_API_KEY: optional('TAVUS_API_KEY', ''),
   ANTHROPIC_API_KEY: optional('ANTHROPIC_API_KEY', ''),
   STRIPE_SECRET_KEY: optional('STRIPE_SECRET_KEY', ''),
   STRIPE_WEBHOOK_SECRET: optional('STRIPE_WEBHOOK_SECRET', ''),

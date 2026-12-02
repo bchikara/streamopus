@@ -6,6 +6,8 @@ import { SocialPost } from '../models/SocialPost';
 import { LiveBroadcast } from '../models/LiveBroadcast';
 import { PostingSchedule } from '../models/PostingSchedule';
 import { PublisherDraft } from '../models/PublisherDraft';
+import { AiAvatar } from '../models/AiAvatar';
+import { AvatarVideo } from '../models/AvatarVideo';
 import { PublisherLog } from '../models/PublisherLog';
 import { PublisherSettings } from '../models/PublisherSettings';
 import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
@@ -227,6 +229,9 @@ const MORE: ExportSection[] = [
   { name: 'postingSchedules', rows: (c) => cursor(PostingSchedule.find({ userId: c.uid })) },
   // Publisher drafts written for their clips, its decision log about them or by them, and settings they changed or autopilot they turned on.
   { name: 'publisherDrafts', rows: (c) => cursor(PublisherDraft.find({ userId: c.uid })) },
+  // AI avatars they made (with the consent they signed; the model itself lives at the provider) and the videos they asked for.
+  { name: 'aiAvatars', rows: (c) => cursor(AiAvatar.find({ userId: c.uid })) },
+  { name: 'aiAvatarVideos', rows: (c) => cursor(AvatarVideo.find({ userId: c.uid }).select('-audioKey')) },
   { name: 'publisherLog', rows: (c) => cursor(PublisherLog.find({ userId: c.uid })) },
   { name: 'publisherSettings', rows: (c) => cursor(PublisherSettings.find({ $or: [{ userId: c.uid }, { 'accounts.setBy': c.uid }] })) },
   // Results read from the platforms for those posts: daily readings, and clip score vs results.

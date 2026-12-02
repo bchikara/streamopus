@@ -61,6 +61,7 @@ import { removeAllSourcesOf } from './alerts/sources/connections';
 import { deletePostsOf } from './social/posts';
 import { deleteSchedulesOf } from './social/postingSchedule';
 import { forgetPublisherOf } from './publisher/privacy';
+import { deleteProviderAvatarsOf, forgetAvatarsOf } from './aiAvatar/cleanup';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -124,6 +125,7 @@ async function removeOwnFiles(uid: Id, picture?: string): Promise<OwnFiles> {
 /** Rows the account owns (by maker), and the sessions it hosts with everything in them. */
 async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Promise<void> {
   const mine = { userId: uid };
+  const userId = String(uid);
   await purgeSessionData(sessionIds);
   await Promise.all([
     // Rows they made in other people's sessions.
@@ -153,6 +155,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     deletePostsOf(uid),
     deleteSchedulesOf(uid),
     forgetPublisherOf(uid),
+    // AI avatar rows, unfinished renders and voice audio (the models at the provider went first).
+    forgetAvatarsOf(userId),
   ]);
 }
 
@@ -164,6 +168,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
   await cancelForDeletion(userId, user.billing);
+  // AI avatars: the face and voice models at the provider go next; a refusal there stops the deletion too.
+  await deleteProviderAvatarsOf(userId);
   // Engager: logs of the channels they connected and their name on replies they approved (before the accounts go).
   await forgetEngagerOf(userId);
   // Connected YouTube, TikTok, Instagram, Facebook, LinkedIn, X and Twitch accounts: access revoked at the platform first, then removed (and their posts).

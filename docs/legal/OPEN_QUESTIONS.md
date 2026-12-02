@@ -83,6 +83,19 @@ Owner decisions already made (please confirm or push back): the host consents by
 
 **Questions:** Is the creator's legitimate interest (answering comments on their own posts) a sound basis for Cue processing commenters' data as the creator's processor, or is Cue a controller for the sorting? Is 30 days right, and must deletion follow a comment being deleted on YouTube (we do not re-check old comments)? Does keyword classification (including "sensitive", which can reveal health or grief) amount to special-category processing under GDPR Art. 9 even though only a label is stored? Does sending comments to Anthropic need to be named in the privacy policy as a sub-processor use for this purpose specifically? Does YouTube's API Services policy on storing API data (refresh or delete within 30 days) apply to comments read with the channel owner's authorisation, and is 30 days enough to comply? Are autopilot replies posted in the creator's name acceptable without a visible "sent automatically" marker?
 
+## 14. AI avatars: biometric data of the account owner
+
+**Today (built, off until the owner sets `AVATAR_PROVIDER` and a key):** An account owner can make an AI avatar of themselves from a clip they recorded or uploaded in Cue (`backend/src/services/aiAvatar/`). Before anything is sent, they read a statement, tick "I agree" and type their full name; Cue stores the statement, version, signature, time and which take/track/file (`models/AiAvatar.ts`). Cue only accepts a camera track the same account recorded or uploaded, in a show it owns (not a guest's track, not a teammate's upload), but cannot verify the face is theirs. The clip goes to the hosted provider (recommended: Tavus, USA), which trains a face and voice model, and itself requires the person to say a consent statement on camera. Every video is labelled "AI-generated" in the Library and in the file's metadata. Deleting the avatar or the account hard-deletes the model at the provider first.
+
+**Questions:**
+- Is the provider's face and voice model a "biometric identifier" (BIPA 740 ILCS 14/10: "scan of face geometry", "voiceprint") and "biometric data ... for the purpose of uniquely identifying" (GDPR Art. 9)? We assume yes and treat it that way.
+- BIPA 15(b): is our written statement + typed name + checkbox a valid "written release" for Illinois residents? Does BIPA 15(a) require a public retention schedule with a destruction deadline (we keep the model until the person deletes it; BIPA's outer limit is 3 years after the last interaction): do we need an automatic deletion after N years of no use?
+- GDPR Art. 9(2)(a): is the in-product consent explicit enough, and is a DPIA needed (Art. 35) before launch? Texas CUBI and Washington RCW 19.375: anything extra?
+- Who is controller for the model at Tavus: Cue (processor Tavus) or the person? Does Tavus's own consent recording change that?
+- Likeness of other people: the product refuses others' tracks, but a person could upload someone else's video as their own. Is the attestation plus the provider's spoken-statement check enough, and what should the takedown process be?
+- Disclosure: EU AI Act Art. 50(4) (deepfake disclosure, from 2 Aug 2026) and California's AI Transparency Act: is a label in the file's metadata plus the Library label enough, or must the video itself carry a visible mark (watermark/burned-in label, C2PA manifest) when published? Should the publishing composer set the platforms' "AI-generated / altered content" flags (YouTube, TikTok) by default?
+- Is a stock presenter's video, voiced with Cue's AI voice, also a deepfake under Art. 50 (it shows no real identifiable person)?
+
 ## 11. Smaller points
 
 - Support chats (diagnostics, reply address) are kept 180 days and deleted with the account (M2 fixed 2026-11-27). Is 180 days reasonable?
