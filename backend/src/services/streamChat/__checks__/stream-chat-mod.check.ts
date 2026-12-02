@@ -13,6 +13,7 @@ import { wordMasker, maskProfanity } from '../sanitize';
 import { effectiveWords, maskerFor, readChatWords, readWordsPatch } from '../blockedWords';
 import { ChatHub, HIGHLIGHT_CAP, type HubTimers } from '../hub';
 import { readYoutubeItem, YoutubeChatAdapter, YT_CHAT_UNITS } from '../youtubeAdapter';
+import type { YtChatConsumer } from '../../youtubeChat/types';
 import { readIrcLine, TwitchChatAdapter, type IrcSocket } from '../twitchAdapter';
 import { twitchModerator, twitchModOff } from '../twitchModeration';
 import { FacebookChatAdapter } from '../facebookAdapter';
@@ -111,50 +112,60 @@ async function highlights(): Promise<void> {
   });
 }
 
+/** A stand-in for the shared reader: the check hands the adapter a page by hand. */
+function fakeReader(): { subscribe: (c: YtChatConsumer) => () => void; page: () => void } {
+  let consumer: YtChatConsumer | null = null;
+  return {
+    subscribe: (c) => { consumer = c; return () => { consumer = null; }; },
+    page: () => consumer?.onPage({ t: 'page', chatId: 'chat1', items: [], first: true, backlog: false }),
+  };
+}
+
 async function youtubeMod(): Promise<void> {
-  const base = { token: async () => 'tok', limit: 10_000, reserve: 0, liveChatId: 'chat1', now: () => 1_000_000, wait: () => () => undefined };
+  const base = { token: async () => 'tok', limit: 10_000, reserve: 0, now: () => 1_000_000, sessionId: 's1', accountId: 'acc1' };
   await check('YouTube moderation: off without force-ssl, with the reason and an Allow link', async () => {
     const { http, sent } = stubHttp([]);
-    const yt = new YoutubeChatAdapter({ ...base, http, quota: memoryQuotaStore() });
+    const yt = new YoutubeChatAdapter({ ...base, http, quota: memoryQuotaStore(), subscribe: fakeReader().subscribe });
     assert.deepEqual(yt.current().mod.allow, { platform: 'youtube' });
     assert.equal((await yt.moderate(msg({ externalId: 'e1' }), 'delete')).ok, false);
     assert.equal(sent.length, 0);
   });
   await check('YouTube moderation: delete, timeout (temporary 300 s), ban (permanent), quota counted', async () => {
     const quota = memoryQuotaStore();
-    const { http, sent } = stubHttp([{ status: 200, json: { items: [], pollingIntervalMillis: 5000 } }, { status: 204 }, { status: 200, json: {} }, { status: 200, json: {} }, { status: 403, json: {} }]);
-    const yt = new YoutubeChatAdapter({ ...base, http, quota, canModerate: true });
+    const { http, sent } = stubHttp([{ status: 204 }, { status: 200, json: {} }, { status: 200, json: {} }, { status: 403, json: {} }]);
+    const reader = fakeReader();
+    const yt = new YoutubeChatAdapter({ ...base, http, quota, canModerate: true, subscribe: reader.subscribe });
     let state = '';
     yt.start({ push: () => undefined, status: (s) => { state = s.state; } });
-    // The adapter waits on the injected timer; run one poll by hand.
-    await (yt as unknown as { tick: () => Promise<void> }).tick();
+    reader.page();
     assert.equal(state, 'connected');
     assert.ok(yt.current().mod.delete && yt.current().mod.ban);
     assert.ok((await yt.moderate(msg({ externalId: 'e1', authorId: 'UCx' }), 'delete')).ok);
-    assert.equal(sent[1].method, 'DELETE');
-    assert.match(sent[1].url, /liveChat\/messages\?id=e1$/);
+    assert.equal(sent[0].method, 'DELETE');
+    assert.match(sent[0].url, /liveChat\/messages\?id=e1$/);
     assert.ok((await yt.moderate(msg({ authorId: 'UCx' }), 'timeout', 300)).ok);
-    assert.deepEqual(JSON.parse(sent[2].body), { snippet: { liveChatId: 'chat1', type: 'temporary', banDurationSeconds: 300, bannedUserDetails: { channelId: 'UCx' } } });
-    assert.match(sent[2].url, /liveChat\/bans\?part=snippet$/);
+    assert.deepEqual(JSON.parse(sent[1].body), { snippet: { liveChatId: 'chat1', type: 'temporary', banDurationSeconds: 300, bannedUserDetails: { channelId: 'UCx' } } });
+    assert.match(sent[1].url, /liveChat\/bans\?part=snippet$/);
     assert.ok((await yt.moderate(msg({ authorId: 'UCx' }), 'ban')).ok);
-    assert.equal(JSON.parse(sent[3].body).snippet.type, 'permanent');
+    assert.equal(JSON.parse(sent[2].body).snippet.type, 'permanent');
     const refused = await yt.moderate(msg({ authorId: 'UCx' }), 'ban');
     assert.equal(refused.ok, false);
-    assert.equal(await quota.used(pacificDay(1_000_000)), YT_CHAT_UNITS.list + YT_CHAT_UNITS.delete + 3 * YT_CHAT_UNITS.ban);
+    assert.equal(await quota.used(pacificDay(1_000_000)), YT_CHAT_UNITS.delete + 3 * YT_CHAT_UNITS.ban);
     assert.equal((await yt.moderate(msg({}), 'timeout')).ok, false, 'no author id: refused before any call');
-    assert.equal(sent.length, 5);
+    assert.equal(sent.length, 4);
     yt.stop();
   });
   await check('YouTube moderation: never spends the upload reserve', async () => {
     const quota = memoryQuotaStore();
-    const { http, sent } = stubHttp([{ status: 200, json: { items: [], pollingIntervalMillis: 5000 } }]);
-    const yt = new YoutubeChatAdapter({ ...base, http, quota, canModerate: true, limit: 300, reserve: 200 });
+    const { http, sent } = stubHttp([]);
+    const reader = fakeReader();
+    const yt = new YoutubeChatAdapter({ ...base, http, quota, canModerate: true, limit: 300, reserve: 200, subscribe: reader.subscribe });
     yt.start({ push: () => undefined, status: () => undefined });
-    await (yt as unknown as { tick: () => Promise<void> }).tick();
+    reader.page();
     const r = await yt.moderate(msg({ authorId: 'UCx' }), 'ban');
     assert.equal(r.ok, false);
     assert.match(r.ok ? '' : r.message, /quota/);
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 0);
     yt.stop();
   });
 }
