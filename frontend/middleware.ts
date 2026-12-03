@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
 
+/**
+ * Signed in = the API's HTTP-only `accessToken` cookie reaches this host. On
+ * one host (local, e2e) it is the API host's cookie (cookies ignore ports); on
+ * app.<domain> + api.<domain> the API sets it on COOKIE_DOMAIN (docs/DEPLOY.md
+ * section 5). Only its presence is read here: the API checks the token itself,
+ * and an expired one is renewed by the page (lib/auth/session.ts).
+ */
 export function middleware(request: NextRequest) {
   const token = request.cookies.get('accessToken')?.value;
   const { pathname } = request.nextUrl;
