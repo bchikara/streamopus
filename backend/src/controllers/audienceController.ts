@@ -12,6 +12,7 @@ import { pushCrewPeople, pushHidden, pushMe } from '../services/audience/push';
 import { cleanGuestName, inviteState } from '../utils/audienceRules';
 import { addToCrew, createGuest } from './sessionEntryController';
 import { logger } from '../utils/logger';
+import { sendCueEvent } from '../services/streamChat/registry';
 
 /**
  * The view-only audience over REST. Crew (host and producers of the session,
@@ -61,7 +62,12 @@ export const postHide = async (req: Request, res: Response): Promise<void> => {
     const hidden = (req.body as { hidden?: unknown })?.hidden !== false;
     if (!(await setHidden(sessionId, String(req.params.messageId), hidden))) { res.status(404).json({ success: false, message: 'That message is gone.' }); return; }
     const io = getIOSafe();
-    if (io) pushHidden(io, sessionId, String(req.params.messageId), hidden);
+    if (io) {
+      pushHidden(io, sessionId, String(req.params.messageId), hidden);
+      // The same line in the crew's Stream chat hides too (services/streamChat/registry.ts).
+      await sendCueEvent((room, event, payload) => { io.to(room).emit(event, payload); }, sessionId, { type: 'hidden', id: String(req.params.messageId), hidden })
+        .catch((error: Error) => logger.warn('Watch page hide not sent to Stream chat', { sessionId, error: error.message }));
+    }
     res.json({ success: true, hidden });
   } catch (e) { fail(res, 'Audience hide failed')(e); }
 };

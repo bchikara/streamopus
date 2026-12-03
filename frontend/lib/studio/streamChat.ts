@@ -171,7 +171,7 @@ export function replyBlock(m: StreamChatMessage, statuses: PlatformStatus[]): st
   return s.canReply ? '' : s.replyReason || `Replies to ${PLATFORM_LABEL[m.platform]} are not available.`;
 }
 
-/** The one line under the platform chips: the first problem worth reading, or ''. Watch page is always fine. */
+/** The one line under the platform chips: the first problem worth reading, or ''. The watch page chip carries its own reason (no watch page chat is not a problem). */
 export function statusLine(statuses: PlatformStatus[]): string {
   const order: ConnectionState[] = ['failed', 'paused', 'not-connected', 'connecting'];
   for (const state of order) {

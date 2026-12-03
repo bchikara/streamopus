@@ -66,6 +66,8 @@ export class ChatHub {
   private statuses = new Map<ChatPlatform, AdapterStatus>();
   private seen = new Set<string>();
   private pending: StreamChatMessage[] = [];
+  /** Pending messages read back from before the hub opened: shown, never saved with the take again. */
+  private noKeep = new Set<string>();
   private flushCancel: (() => void) | null = null;
   mask = true;
 
@@ -95,6 +97,7 @@ export class ChatHub {
     this.flushCancel?.();
     this.flushCancel = null;
     this.pending = [];
+    this.noKeep.clear();
     this.buffer.clear();
     this.lane.clear();
     this.seen.clear();
@@ -112,8 +115,8 @@ export class ChatHub {
 
   statusList(): AdapterStatus[] { return [...this.statuses.values()]; }
 
-  /** Cleans and keeps one message; returns it, or null when it was empty or a repeat. */
-  ingest(m: IncomingChat): StreamChatMessage | null {
+  /** Cleans and keeps one message; returns it, or null when it was empty or a repeat. `backlog`: read back from storage, so not saved again. */
+  ingest(m: IncomingChat, backlog = false): StreamChatMessage | null {
     const text = cleanText(m.text);
     if (!text) return null;
     if (m.externalId) {
@@ -135,6 +138,7 @@ export class ChatHub {
     this.buffer.push(msg);
     if (highlight) this.lane.push(msg);
     this.pending.push(msg);
+    if (backlog) this.noKeep.add(msg.id);
     this.scheduleFlush();
     return msg;
   }
@@ -152,10 +156,17 @@ export class ChatHub {
     const batch = all.slice(-MAX_BATCH);
     this.pending = [];
     this.out.messages(batch);
-    this.out.keep?.(all);
+    const keep = this.noKeep.size ? all.filter((m) => !this.noKeep.has(m.id)) : all;
+    this.noKeep.clear();
+    if (keep.length) this.out.keep?.(keep);
   }
 
   find(id: string): StreamChatMessage | undefined { return this.buffer.find((m) => m.id === id) ?? this.lane.find((m) => m.id === id); }
+
+  /** The message a platform knows by its own id (the watch page's stored line id). */
+  findExternal(platform: ChatPlatform, externalId: string): StreamChatMessage | undefined {
+    return this.buffer.find((m) => m.platform === platform && m.externalId === externalId);
+  }
 
   setHidden(id: string, hidden: boolean): StreamChatMessage | null {
     const m = this.find(id);

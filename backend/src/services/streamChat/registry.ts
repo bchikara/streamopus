@@ -5,7 +5,8 @@ import { buildAdapters, maskerOfSession } from './connections';
 import { setChatAir, streamChatAirOf } from './chatAir';
 import { INSTANCE_ID, LEASE_TTL_MS, leadKey, memoryLeaseStore, redisLeaseStore, RENEW_MS, watchKey, type LeaseStore } from './lease';
 import { mongoSink, type ChatSink } from './persist';
-import { applyAction, type ActResult, type Emit } from './act';
+import { applyAction, type ActContext, type ActResult, type Emit } from './act';
+import { cueIncoming, type CueEvent } from './cueEvents';
 import { maskProfanity } from './sanitize';
 import type { StreamChatAction } from './actions';
 import type { ChatAdapter, IncomingChat } from './types';
@@ -56,6 +57,12 @@ export interface RegistryDeps {
   masker: (sessionId: string) => Promise<(text: string) => string>;
   /** Hands an action to the instance that leads the session; null when none answered. */
   forward: (sessionId: string, action: StreamChatAction) => Promise<ActResult | null>;
+  /** Hands a watch page line or hide to the instance that leads the session; false when none took it. */
+  forwardCue: (sessionId: string, event: CueEvent) => Promise<boolean>;
+  /** Watch page lines written before the hub started leading (cueBridge.ts). */
+  cueBacklog: (sessionId: string) => Promise<Array<{ chat: IncomingChat; hidden: boolean }>>;
+  /** A watch page line was hidden or shown here: the watch page follows (cueBridge.ts). */
+  cueHidden: (sessionId: string, lineId: string, hidden: boolean) => Promise<void>;
   instance: string;
 }
 
@@ -66,6 +73,10 @@ let deps: RegistryDeps = {
   sink: mongoSink,
   masker: maskerOfSession,
   forward: async () => null,
+  forwardCue: async () => false,
+  // Loaded late: cueBridge reads the audience models and settings, which the pure checks of this file never load.
+  cueBacklog: async (id) => (await import('./cueBridge')).cueBacklog(id),
+  cueHidden: async (id, lineId, hidden) => (await import('./cueBridge')).hideOnWatchPage(id, lineId, hidden),
   instance: INSTANCE_ID,
 };
 /** Re-sends the stage state when the hub takes the card off by itself (set by socket/handlers/streamChatHandlers.ts). */
@@ -74,11 +85,16 @@ let stageChanged: (sessionId: string) => void = () => undefined;
 export function onStreamChatStageChange(run: (sessionId: string) => void): void { stageChanged = run; }
 
 /** The socket layer passes how to reach the leader on another instance. */
-export function setStreamChatForward(forward: RegistryDeps['forward']): void { deps = { ...deps, forward }; }
+export function setStreamChatForward(forward: RegistryDeps['forward'], forwardCue?: RegistryDeps['forwardCue']): void {
+  deps = { ...deps, forward, ...(forwardCue ? { forwardCue } : {}) };
+}
 
 /** Checks swap the adapter builder, clock, lease store, sink and forwarder; never called by the app. */
 export function setStreamChatDepsForChecks(next: Partial<RegistryDeps>): void {
-  deps = { ...deps, leases: memoryLeaseStore(next.timers?.now), sink: { save: async () => 0, mark: async () => undefined }, masker: async () => maskProfanity, ...next };
+  deps = {
+    ...deps, leases: memoryLeaseStore(next.timers?.now), sink: { save: async () => 0, mark: async () => undefined }, masker: async () => maskProfanity,
+    cueBacklog: async () => [], cueHidden: async () => undefined, forwardCue: async () => false, ...next,
+  };
 }
 
 const crewRoom = (sessionId: string) => `studio:${sessionId}:control`;
@@ -114,7 +130,19 @@ async function lead(sessionId: string, entry: Entry): Promise<void> {
   const list = await deps.build(sessionId);
   if (hubs.get(sessionId) !== entry || !entry.lead) { list.forEach((a) => a.stop()); return; }
   entry.hub.attach(list);
+  await readCueBacklog(sessionId, entry);
   scheduleShare(sessionId, entry);
+}
+
+/** The watch page lines already written join the feed when this instance starts leading (repeats are dropped by their line id). */
+async function readCueBacklog(sessionId: string, entry: Entry): Promise<void> {
+  if (entry.hub.adapter('cue')?.current().state !== 'connected') return;
+  const lines = await deps.cueBacklog(sessionId).catch((error: Error) => { logger.warn('Watch page chat not read back', { sessionId, error: error.message }); return []; });
+  if (hubs.get(sessionId) !== entry || !entry.lead) return;
+  for (const l of lines) {
+    const m = entry.hub.ingest(l.chat, true);
+    if (m && l.hidden) entry.hub.setHidden(m.id, true);
+  }
 }
 
 /** Every RENEW_MS: the leader keeps its lease (or steps down); a follower marks the crew watching and tries to take over. */
@@ -215,20 +243,51 @@ export const hubOf = (sessionId: string): ChatHub | null => hubs.get(sessionId)?
 /** Whether this instance runs the session's adapters. */
 export const leadsStreamChat = (sessionId: string): boolean => hubs.get(sessionId)?.lead === true;
 
-/** Messages from Cue's own watch page chat, or injected by the dev test route. Only the leading instance takes them (others: 0). */
+/** Messages injected by the dev test route. Only the leading instance takes them (others: 0). Watch page lines go through sendCueEvent. */
 export function pushStreamChat(sessionId: string, items: IncomingChat[]): number {
   const entry = hubs.get(sessionId);
   if (!entry?.lead) return 0;
   return items.reduce((n, m) => n + (entry.hub.ingest(m) ? 1 : 0), 0);
 }
 
-export const pushCueChat = (sessionId: string, author: string, text: string): number => pushStreamChat(sessionId, [{ platform: 'cue', author, text }]);
+/** A watch page line or hide, applied here when this instance leads the session; false when it does not. */
+export async function applyCueEvent(emit: Emit, sessionId: string, event: CueEvent): Promise<boolean> {
+  const entry = hubs.get(sessionId);
+  if (!entry?.lead) return false;
+  if (event.type === 'line') { entry.hub.ingest(cueIncoming(event.line)); return true; }
+  const m = entry.hub.findExternal('cue', event.id);
+  if (!m || m.hidden === event.hidden) return true;
+  const out = await applyAction(actContext(emit, sessionId, entry, false), { type: event.hidden ? 'hide' : 'unhide', id: m.id });
+  scheduleShare(sessionId, entry);
+  if (out.ok && out.air) stageChanged(sessionId);
+  return true;
+}
+
+/**
+ * The watch page's audience chat (socket/handlers/audienceHandlers.ts) and
+ * the crew's hide of one of its lines (controllers/audienceController.ts):
+ * into the session's hub here, or on the instance leading it. With no hub
+ * open anywhere nothing is lost: the line is stored, and read back when the
+ * panel opens (readCueBacklog).
+ */
+export async function sendCueEvent(emit: Emit, sessionId: string, event: CueEvent): Promise<void> {
+  if (await applyCueEvent(emit, sessionId, event)) return;
+  await deps.forwardCue(sessionId, event);
+}
+
+/** `toWatchPage`: a hide of a watch page line also hides it there (false when the hide came from the watch page side). */
+function actContext(emit: Emit, sessionId: string, entry: Entry, toWatchPage: boolean): ActContext {
+  return {
+    emit: (event, payload) => emit(crewRoom(sessionId), event, payload), hub: entry.hub, sink: deps.sink, sessionId,
+    ...(toWatchPage ? { cueHidden: (lineId: string, hidden: boolean) => deps.cueHidden(sessionId, lineId, hidden) } : {}),
+  };
+}
 
 /** Applies one crew action here when this instance leads the session, else on the instance that does. `air: true` means what is on stream changed. */
 export async function actOnStreamChat(emit: Emit, sessionId: string, a: StreamChatAction): Promise<ActResult> {
   const entry = hubs.get(sessionId);
   if (entry?.lead) {
-    const out = await applyAction({ emit: (event, payload) => emit(crewRoom(sessionId), event, payload), hub: entry.hub, sink: deps.sink, sessionId }, a);
+    const out = await applyAction(actContext(emit, sessionId, entry, true), a);
     scheduleShare(sessionId, entry);
     return out;
   }

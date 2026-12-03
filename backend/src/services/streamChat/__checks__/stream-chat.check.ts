@@ -14,7 +14,9 @@ import { YoutubeChatAdapter, YT_CHAT_UNITS } from '../youtubeAdapter';
 import { fakeYoutubeChatHub } from '../../youtubeChat/__checks__/fakeHub';
 import { TwitchChatAdapter, readIrcLine, type IrcSocket } from '../twitchAdapter';
 import { parseStreamChatAction } from '../actions';
-import { actOnStreamChat, closeStreamChat, hubOf, pushStreamChat, setStreamChatDepsForChecks, unwatchStreamChat, watchStreamChat, IDLE_MS } from '../registry';
+import { actOnStreamChat, applyCueEvent, closeStreamChat, hubOf, pushStreamChat, sendCueEvent, setStreamChatDepsForChecks, unwatchStreamChat, watchStreamChat, IDLE_MS } from '../registry';
+import { cueAdapter, cueWireOf } from '../platformDesigns';
+import { parseCueEvent, type CueEvent } from '../cueEvents';
 import { NO_MOD, notConnected, type AdapterStatus, type ChatAdapter, type IncomingChat, type StreamChatMessage } from '../types';
 import { pacificDay } from '../../social/quota';
 import { memoryStore, setStudioStoreForChecks } from '../../studioStore';
@@ -238,6 +240,100 @@ async function registry(): Promise<void> {
   });
 }
 
+/** The watch page's chat in Stream chat (cueEvents.ts, cueBridge.ts, registry.ts sendCueEvent). */
+async function watchPage(): Promise<void> {
+  await check('watch page: the chip is connected only when the watch page chat is wired', () => {
+    assert.equal(cueWireOf({ feedConfigured: true, webinar: true, audienceOn: true, chatOn: true }), 'wired');
+    assert.equal(cueWireOf({ feedConfigured: true, webinar: false, audienceOn: false, chatOn: true }), 'no-watch-page');
+    assert.equal(cueWireOf({ feedConfigured: true, webinar: true, audienceOn: false, chatOn: true }), 'no-watch-page');
+    assert.equal(cueWireOf({ feedConfigured: true, webinar: true, audienceOn: true, chatOn: false }), 'chat-off');
+    assert.equal(cueWireOf({ feedConfigured: false, webinar: true, audienceOn: true, chatOn: true }), 'soon');
+    assert.equal(cueAdapter('wired').current().state, 'connected');
+    for (const w of ['no-watch-page', 'chat-off', 'soon'] as const) {
+      const st = cueAdapter(w).current();
+      assert.equal(st.state, 'not-connected', w);
+      assert.ok(st.reason && !/server/i.test(st.reason), `${w}: a calm reason, no server wording`);
+    }
+  });
+  await check('watch page: forwarded events are checked', () => {
+    const id = 'b'.repeat(24);
+    assert.deepEqual(parseCueEvent({ type: 'hidden', id, hidden: true }), { type: 'hidden', id, hidden: true });
+    assert.equal(parseCueEvent({ type: 'hidden', id: { $ne: 1 }, hidden: true }), null);
+    assert.equal(parseCueEvent({ type: 'line', line: { id, name: 'A', text: 'hi' } }), null, 'a line needs its time');
+    assert.equal(parseCueEvent({ type: 'boom' }), null);
+  });
+
+  setStudioStoreForChecks(memoryStore());
+  const t = fakeTimers();
+  const saved: StreamChatMessage[] = [];
+  const marks: Array<{ mid: string; hidden?: boolean }> = [];
+  const toWatchPage: Array<{ lineId: string; hidden: boolean }> = [];
+  const forwarded: CueEvent[] = [];
+  const L1 = '1'.repeat(24); const L2 = '2'.repeat(24); const L3 = '3'.repeat(24);
+  setStreamChatDepsForChecks({
+    build: async () => [cueAdapter('wired')], timers: t,
+    sink: { save: async (_s, batch) => { saved.push(...batch); return batch.length; }, mark: async (_s, mid, patch) => { marks.push({ mid, ...patch }); } },
+    masker: async () => (text: string) => text.replace(/pineapple/gi, '*********'),
+    cueBacklog: async () => [
+      { chat: { platform: 'cue', externalId: L1, author: 'Early', text: 'hello before the panel opened', at: t.now() - 60_000 }, hidden: false },
+      { chat: { platform: 'cue', externalId: L2, author: 'Rude', text: 'hidden already', at: t.now() - 30_000 }, hidden: true },
+    ],
+    cueHidden: async (_s, lineId, hidden) => { toWatchPage.push({ lineId, hidden }); },
+    forwardCue: async (_s, event) => { forwarded.push(event); return true; },
+  });
+  const emitted: Array<{ event: string; payload: unknown }> = [];
+  const emit = (_room: string, event: string, payload: unknown) => { emitted.push({ event, payload }); };
+  const S = 'c'.repeat(24);
+  await check('watch page: lines written before the panel opened are read back, hidden ones stay hidden, none saved again', async () => {
+    const snap = await watchStreamChat(emit, S, 'sock-w');
+    assert.equal(snap.statuses.find((x) => x.platform === 'cue')?.state, 'connected');
+    const cue = hubOf(S)!.snapshot().messages.filter((m) => m.platform === 'cue');
+    assert.deepEqual(cue.map((m) => [m.externalId, m.hidden]), [[L1, false], [L2, true]]);
+    t.run(1_000);
+    assert.equal(saved.length, 0, 'the read-back lines are not saved with the take a second time');
+  });
+  await check('watch page: a new line joins Stream chat with the Watch page badge, masked, saved, once', async () => {
+    await sendCueEvent(emit, S, { type: 'line', line: { id: L3, name: 'Ana', text: 'I love pineapple', at: t.now() } });
+    await sendCueEvent(emit, S, { type: 'line', line: { id: L3, name: 'Ana', text: 'I love pineapple', at: t.now() } });
+    const m = hubOf(S)!.snapshot().messages.filter((x) => x.externalId === L3);
+    assert.equal(m.length, 1, 'a repeat of the same line is dropped');
+    assert.equal(m[0].platform, 'cue');
+    assert.equal(m[0].masked, 'I love *********', 'blocked words apply');
+    t.run(1_000);
+    assert.deepEqual(saved.map((x) => x.externalId), [L3], 'saved with the take');
+    assert.ok(emitted.some((e) => e.event === 'streamchat:messages'));
+    assert.equal(forwarded.length, 0, 'the leader takes it itself');
+  });
+  await check('watch page: hiding it in Stream chat hides it on the watch page', async () => {
+    const m = hubOf(S)!.snapshot().messages.find((x) => x.externalId === L3)!;
+    assert.deepEqual(await actOnStreamChat(emit, S, { type: 'hide', id: m.id }), { ok: true });
+    assert.deepEqual(toWatchPage, [{ lineId: L3, hidden: true }]);
+    assert.ok(marks.some((x) => x.mid === m.id && x.hidden === true), 'the saved copy is marked');
+    assert.deepEqual(await actOnStreamChat(emit, S, { type: 'unhide', id: m.id }), { ok: true });
+    assert.deepEqual(toWatchPage[1], { lineId: L3, hidden: false });
+  });
+  await check('watch page: hiding it on the watch page side hides it in Stream chat, without echoing back', async () => {
+    toWatchPage.length = 0;
+    emitted.length = 0;
+    assert.equal(await applyCueEvent(emit, S, { type: 'hidden', id: L3, hidden: true }), true);
+    const m = hubOf(S)!.snapshot().messages.find((x) => x.externalId === L3)!;
+    assert.equal(m.hidden, true);
+    assert.ok(emitted.some((e) => e.event === 'streamchat:hidden'), 'the crew panel is told');
+    assert.equal(toWatchPage.length, 0, 'no echo to the watch page');
+    assert.equal(await applyCueEvent(emit, S, { type: 'hidden', id: '9'.repeat(24), hidden: true }), true, 'an unknown line is a no-op on the leader');
+  });
+  await check('watch page: an instance that does not lead hands lines and hides to the leader', async () => {
+    unwatchStreamChat(S, 'sock-w');
+    t.run(IDLE_MS);
+    await flushAsync(); await flushAsync();
+    assert.equal(hubOf(S), null);
+    await sendCueEvent(emit, S, { type: 'hidden', id: L1, hidden: true });
+    await sendCueEvent(emit, S, { type: 'line', line: { id: L1, name: 'A', text: 'hi', at: t.now() } });
+    assert.deepEqual(forwarded.map((e) => e.type), ['hidden', 'line']);
+    closeStreamChat(S);
+  });
+}
+
 async function main(): Promise<void> {
   await cleaning();
   await buffers();
@@ -245,6 +341,7 @@ async function main(): Promise<void> {
   await twitch();
   await actions();
   await registry();
+  await watchPage();
   done();
 }
 
