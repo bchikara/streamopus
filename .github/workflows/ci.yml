@@ -195,6 +195,8 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: e2e/.blob-report
           retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true
       - name: Keep traces, screenshots and server logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -204,6 +206,8 @@ jobs:
             e2e/.results
             ${{ runner.temp }}/cue-e2e
           retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true
 
   e2e-report:
     name: Browser tests report
@@ -266,3 +270,5 @@ jobs:
             e2e/.results
             ${{ runner.temp }}/cue-e2e
           retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true
