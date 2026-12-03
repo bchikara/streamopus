@@ -2,7 +2,7 @@ import type { Server } from 'socket.io';
 import { logger } from '../utils/logger';
 import { livekitConfig } from './livekitServer';
 import { isTestStreamUrl } from '../controllers/testStreamController';
-import { formatOfLayout, livePushes, platformOf, targetHost, type StreamState } from './liveView';
+import { egressUnavailable, formatOfLayout, livePushes, platformOf, targetHost, type StreamState } from './liveView';
 
 /**
  * What is actually going out from a session right now, read from LiveKit (the
@@ -28,6 +28,32 @@ export async function workerAnswers(client: UpdateClient, egressId: string): Pro
   }
 }
 
+const DOWN_LOG_MS = 10 * 60_000;
+let downLoggedAt = 0;
+
+/** Once every DOWN_LOG_MS per process, not on every poll of every open studio. */
+function noteEgressDown(error: unknown, now = Date.now()): void {
+  if (now - downLoggedAt < DOWN_LOG_MS) return;
+  downLoggedAt = now;
+  logger.warn('LiveKit has no egress available: streams read as none until it is back', { error: (error as Error)?.message });
+}
+
+export type EgressHealth = 'ok' | 'unavailable';
+
+/** The streams going out, and whether LiveKit's egress could be asked at all. */
+export async function liveStreamsOf(roomName: string): Promise<{ streams: StreamState[]; egress: EgressHealth }> {
+  try {
+    const streams = await listLiveStreams(roomName);
+    downLoggedAt = 0;
+    return { streams, egress: 'ok' };
+  } catch (error) {
+    if (!egressUnavailable(error)) throw error;
+    noteEgressDown(error);
+    return { streams: [], egress: 'unavailable' };
+  }
+}
+
+/** The streams going out; throws when LiveKit cannot be asked (callers that act on "nothing is live" must not mistake an outage for it). */
 export async function listLiveStreams(roomName: string): Promise<StreamState[]> {
   const { EgressClient, EgressStatus } = await import('livekit-server-sdk');
   const { apiKey, apiSecret, host } = livekitConfig();
@@ -59,7 +85,7 @@ export async function listLiveStreams(roomName: string): Promise<StreamState[]> 
  */
 export async function pushLiveState(io: Server, sessionId: string): Promise<void> {
   try {
-    const { crew, guests } = livePushes(sessionId, await listLiveStreams(sessionId));
+    const { crew, guests } = livePushes(sessionId, (await liveStreamsOf(sessionId)).streams);
     io.to(`studio:${sessionId}:control`).emit('live-state', crew);
     io.to(`studio:${sessionId}`).except(`studio:${sessionId}:control`).emit('live-state', guests);
   } catch (error) {
