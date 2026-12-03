@@ -39,7 +39,7 @@ t('ready: the camera plays the steadied copy, sound included', swapped.people[0]
 
 // Status lines
 t('preparing line', F.footageLine([{ trackId: 't1', status: 'preparing', progress: 0.42 }], 'steady').text === 'Preparing steady picture… 42%');
-t('subject failing for lack of Python says it is not available', /not available/.test(F.footageLine([{ trackId: 't1', status: 'error', progress: 0, error: 'Keep in frame needs Python with OpenCV on the server' }], 'subject').text));
+t('subject failing for lack of Python says it is coming soon, never server wording', /^Keep in frame is coming soon to Cue\./.test(F.footageLine([{ trackId: 't1', status: 'error', progress: 0, error: 'Keep in frame needs Python with OpenCV on the server' }], 'subject').text));
 t('ready line', F.footageLine([{ trackId: 't1', status: 'ready', progress: 1 }], 'steady').tone === 'ready');
 
 // How much of the camera a tile shows

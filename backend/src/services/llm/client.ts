@@ -5,6 +5,7 @@ import {
   LLM_MODELS, LlmError,
   type CapCheck, type JsonCall, type JsonResult, type LlmTransport, type TransportResponse, type UsageMeter,
 } from './types';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * One client for every language-model call in Cue. It asks for JSON that
@@ -136,7 +137,7 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
   }
 
   async function generateJson<T>(call: JsonCall<T>): Promise<JsonResult<T>> {
-    if (!available) throw new LlmError('unavailable', 'AI writing is not set up on this server');
+    if (!available) throw new LlmError('unavailable', comingSoon('AI writing'));
     const refused = opts.cap ? await opts.cap(call.userId) : null;
     if (refused) throw new LlmError('limit', refused);
     const model = LLM_MODELS[call.tier ?? 'default'];

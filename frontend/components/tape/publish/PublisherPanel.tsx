@@ -88,7 +88,7 @@ function Header({ p, onChange }: { p: Publisher; onChange: (p: Publisher) => voi
         <p className="mt-1 text-[15px] text-[#4A4E55]" aria-live="polite">{st.line}</p>
         {p.enabled && (
           <p className="mt-1 text-[14px] text-[#6B6F76]">
-            {p.lastRun ? `Last run ${agoLabel(p.lastRun.at)}: ${p.lastRun.note}` : 'No run yet. It runs when a take’s clips are ready.'} {quietLine(p.quietHours)}. Drafts clips scoring {p.draftThreshold}+. Words by {p.aiCopy ? 'AI' : 'built-in rules (AI writing is not set up)'}.
+            {p.lastRun ? `Last run ${agoLabel(p.lastRun.at)}: ${p.lastRun.note}` : 'No run yet. It runs when a take’s clips are ready.'} {quietLine(p.quietHours)}. Drafts clips scoring {p.draftThreshold}+. Words by {p.aiCopy ? 'AI' : 'built-in rules (AI writing is coming soon)'}.
           </p>
         )}
         {note && <p role="status" className="mt-1 text-[14px]">{note}</p>}

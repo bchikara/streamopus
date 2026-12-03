@@ -193,7 +193,7 @@ async function registry(): Promise<void> {
   const t = fakeTimers();
   const replies: string[] = [];
   const tw: ChatAdapter = { ...notConnected('twitch', 'x'), current: () => ({ platform: 'twitch', state: 'connected', reason: '', canReply: true, replyReason: '', mod: NO_MOD('x') }), send: async (text) => { replies.push(text); return { ok: true }; } };
-  setStreamChatDepsForChecks({ build: async () => [tw, notConnected('youtube', 'Platform chat is not turned on for this server yet.')], timers: t });
+  setStreamChatDepsForChecks({ build: async () => [tw, notConnected('youtube', 'Reading platform chat here is coming soon to Cue.')], timers: t });
   const emitted: Array<{ event: string; payload: unknown }> = [];
   const emit = (_room: string, event: string, payload: unknown) => { emitted.push({ event, payload }); };
   const S = 'a'.repeat(24);

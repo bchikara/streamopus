@@ -7,6 +7,7 @@ import { ownedRecording } from '../services/editSource';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { streamService } from '../services/streamService';
 import { logger } from '../utils/logger';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * Audio enhance for a take (services/audioEnhance/).
@@ -42,7 +43,7 @@ export const startEnhanceAudio = async (req: Request, res: Response): Promise<vo
     if (!isTarget(target)) { res.status(400).json({ success: false, message: 'target must be podcast or video' }); return; }
     const recording = await ownedRecording(id(req), userOf(req), 'edit');
     if (!recording) { res.status(404).json({ success: false, message: 'Recording not found' }); return; }
-    if (!configured('enhance')) { res.status(503).json({ success: false, code: 'ai-unavailable', message: 'Audio enhance is not set up on this server yet.' }); return; }
+    if (!configured('enhance')) { res.status(503).json({ success: false, code: 'ai-unavailable', message: comingSoon('Audio enhance') }); return; }
     const summary = await requestEnhance(recording, userOf(req), target, () => enqueueEnhance(String(recording._id), target));
     if (summary.voices === 0) { res.status(409).json({ success: false, code: 'no-audio', message: 'This take has no sound to enhance yet.' }); return; }
     res.json({ success: true, ...summary });

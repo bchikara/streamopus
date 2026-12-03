@@ -1,4 +1,5 @@
 import type { PlanId } from './plans';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * Stripe billing settings, read once from config/env.ts. Payments are "set
@@ -27,7 +28,8 @@ export interface BillingConfig extends BillingSource {
   configured: boolean;
 }
 
-export const NOT_SET_UP = 'Payments are not set up on this server yet';
+/** What a creator reads when this Cue has no payment keys (which ones go to the start-up log and docs, never here). */
+export const NOT_SET_UP = comingSoon('Paid plans', true);
 
 export function billingConfigFrom(src: BillingSource): BillingConfig {
   const anyPrice = PAID_PLANS.some((p) => INTERVALS.some((i) => Boolean(src.prices[p]?.[i])));

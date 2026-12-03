@@ -3,6 +3,7 @@ import { LI_API, linkedinFailure } from '../linkedinApi';
 import { liPostAnalytics } from '../oauthLx';
 import { asRecord, asString, jsonOf, SocialError } from '../types';
 import type { FetchContext, FetchResult, FetchTarget, MetricsFetcher } from './types';
+import { comingSoon } from '../../../utils/comingSoon';
 
 /**
  * LinkedIn results, both from the Community Management API (LinkedIn must
@@ -122,5 +123,5 @@ async function fetchLinkedin(ctx: FetchContext, targets: FetchTarget[]): Promise
 
 export const linkedinFetcher: MetricsFetcher = {
   platform: 'linkedin', ready: true, units: () => 0, needsAnalytics: true, fetch: fetchLinkedin,
-  blocked: (cfg) => (liPostAnalytics(cfg.linkedin) ? undefined : 'LinkedIn results wait for LinkedIn to approve Cue for post analytics (Community Management API) on this server.'),
+  blocked: (cfg) => (liPostAnalytics(cfg.linkedin) ? undefined : comingSoon('LinkedIn post results', true)),
 };

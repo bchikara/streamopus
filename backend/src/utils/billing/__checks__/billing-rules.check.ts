@@ -111,7 +111,7 @@ check(effectivePlanId('free', recovered.next, 7, new Date(t0.getTime() + 9 * DAY
 
 // Billing page summary.
 const off = summarize(billingConfigFrom({ ...src, secretKey: '' }), { plan: 'creator' }, t0);
-check(!off.configured && off.message === 'Payments are not set up on this server yet' && off.effectivePlan === 'creator' && !off.canManage && off.offered.pro.length === 0, 'not set up: message, current plan kept, nothing offered', off);
+check(!off.configured && off.message === 'Paid plans are coming soon to Cue.' && off.effectivePlan === 'creator' && !off.canManage && off.offered.pro.length === 0, 'not set up: message, current plan kept, nothing offered', off);
 const on = summarize(cfg, { plan: 'free', billing: failedOnce.next }, t0);
 check(on.configured && on.canManage && on.subscription?.status === 'past_due' && on.subscription.graceEnds?.getTime() === t0.getTime() + 7 * DAY, 'set up: subscription and grace shown');
 check(on.offered.business.join() === 'month' && on.offered.creator.join() === 'month,year', 'only priced intervals are offered');

@@ -67,7 +67,7 @@ async function noKey(): Promise<void> {
   const h = harness([ok({ title: 'x', tags: [] })], { apiKey: '' });
   assert.equal(h.client.available, false);
   const e = await expectLlmError(h.client.generateJson<Out>(call), 'unavailable');
-  assert.equal(e.message, 'AI writing is not set up on this server');
+  assert.equal(e.message, 'AI writing is coming soon to Cue.');
   assert.equal(h.sent.length, 0, 'no key: nothing is sent');
   assert.equal(h.rows.length, 0);
 }

@@ -86,7 +86,7 @@ test('without an AI key, moments are labelled from the transcript and can be fil
 
     const got = await api(page, 'GET', `/api/clips/moments?recordingId=${recId}`);
     test.skip(got.ai?.state === 'ready', 'ANTHROPIC_API_KEY is set on this server');
-    expect(got.ai).toEqual({ state: 'not-set-up', message: 'AI writing is not set up on this server' });
+    expect(got.ai).toEqual({ state: 'not-set-up', message: 'AI writing is coming soon to Cue.' });
     expect(got.moments[laugh]).toMatchObject({ label: 'laugh', source: 'transcript', score: 40, reason: 'Laughter in the transcript' });
     expect(got.moments[qa]).toMatchObject({ label: 'qa', source: 'transcript', score: 70 });
     expect(got.moments[key]).toMatchObject({ label: 'insight', source: 'transcript', reason: 'Says "the key is" with numbers' });

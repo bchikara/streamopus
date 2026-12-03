@@ -4,8 +4,8 @@ import { signIn } from './support/helpers';
 /**
  * Billing (Settings > Plan & billing; backend controllers/billingController.ts).
  *
- * 1. Not set up (the default without Stripe keys): the page says "Payments are
- *    not set up on this server yet", shows the current plan, usage and plan
+ * 1. Not set up (the default without Stripe keys): the page says "Paid plans are
+ *    coming soon to Cue", shows the current plan, usage and plan
  *    cards with their buttons greyed out, and the API refuses checkout and the
  *    portal with 503 and `notSetUp`. Runs against any local stack.
  * 2. Checkout redirect: only when the backend runs with Stripe TEST keys and
@@ -32,7 +32,7 @@ test('billing: not set up keeps everyone on their plan and says so', async ({ pa
 
   await page.goto('/dashboard/settings?s=plan');
   await expect(page.getByRole('heading', { name: 'Plan & billing' })).toBeVisible();
-  await expect(page.getByText('Payments are not set up on this server yet. You stay on your current plan.')).toBeVisible();
+  await expect(page.getByText('Paid plans are coming soon to Cue. You stay on your current plan.')).toBeVisible();
   await expect(page.getByRole('meter', { name: 'AI hours' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Manage billing' })).toHaveCount(0);
   for (const name of ['Upgrade', 'Choose', 'Switch']) {
@@ -44,7 +44,7 @@ test('billing: not set up keeps everyone on their plan and says so', async ({ pa
   const checkout = await api(page, 'POST', '/api/billing/checkout', { plan: 'pro', interval: 'month' });
   expect(checkout.status).toBe(503);
   expect(checkout.json.notSetUp).toBe(true);
-  expect(String(checkout.json.message)).toContain('Payments are not set up');
+  expect(String(checkout.json.message)).toContain('Paid plans are coming soon to Cue.');
   expect((await api(page, 'POST', '/api/billing/portal')).status).toBe(503);
   expect((await api(page, 'POST', '/api/billing/checkout', { plan: 'free', interval: 'month' })).status).toBe(400);
 });

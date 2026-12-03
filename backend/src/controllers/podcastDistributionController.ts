@@ -7,6 +7,7 @@ import { emailSettingsFor } from '../services/podcast/emailExposure';
 import { fundingList, txtList } from '../services/podcast/distributionFields';
 import { addByFeedUrl, podcastIndexKeys, type FetchLike } from '../services/podcast/podcastIndex';
 import { logger } from '../utils/logger';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * The Distribution tab of a podcast (/api/podcasts/:id/distribution, owner
@@ -95,7 +96,7 @@ export const addToPodcastIndex = async (req: Request, res: Response): Promise<vo
     const keys = podcastIndexKeys();
     const dir = directoryById('podcastindex');
     if (!keys || !dir) {
-      res.status(503).json({ success: false, code: 'not-set-up', message: 'Adding to Podcast Index from Cue is not set up on this server. Use its add page instead.', submitUrl: dir?.submitUrl });
+      res.status(503).json({ success: false, code: 'not-set-up', message: `${comingSoon('Adding to Podcast Index from here')} Use its add page instead.`, submitUrl: dir?.submitUrl });
       return;
     }
     const answer = await addByFeedUrl(podcastUrls(publicBase(req), p.slug).feed, keys, fetch as unknown as FetchLike);

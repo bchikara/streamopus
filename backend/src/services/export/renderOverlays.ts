@@ -53,7 +53,7 @@ export interface OverlayJob {
 export interface OverlayOptions { fps?: number; window?: { from: number; to: number } }
 
 const SKIPPED_FILE = 'skipped.json';
-const BROWSER_MISSING = 'Added layers could not be drawn on this server. Try again later.';
+const BROWSER_MISSING = 'Added layers could not be drawn. Try again later.';
 
 /** What earlier chunks of this export reported as not drawn. */
 export function readSkips(workDir: string): Set<string> {

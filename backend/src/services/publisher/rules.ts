@@ -2,6 +2,7 @@ import { upcomingSlots, type Slot } from '../social/slots';
 import { zonedParts } from '../social/zonedTime';
 import type { MediaRule } from '../social/platformLimits';
 import { xLength } from '../social/lxRules';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * The Publisher worker's decisions as pure functions, so the checks pin them
@@ -130,7 +131,7 @@ export interface AutoInput { mode: string; paused: boolean; score: number; autoT
 export function autoVerdict(i: AutoInput): { approve: boolean; why: string } {
   if (i.mode !== 'auto') return { approve: false, why: 'Waiting for your approval (autopilot is off for this account).' };
   if (i.paused) return { approve: false, why: 'Publisher is paused, so autopilot did not approve it.' };
-  if (!i.ready) return { approve: false, why: 'The platform is not set up on this server, so autopilot did not approve it.' };
+  if (!i.ready) return { approve: false, why: `${comingSoon('Publishing there')} Autopilot did not approve it.` };
   if (!i.placed) return { approve: false, why: 'No free posting time, so autopilot left it for you.' };
   if (i.score < i.autoThreshold) return { approve: false, why: `Scored ${Math.round(i.score)}, under the autopilot bar of ${i.autoThreshold}; waiting for your approval.` };
   return { approve: true, why: `Approved by autopilot: scored ${Math.round(i.score)}, at or above the autopilot bar of ${i.autoThreshold}.` };

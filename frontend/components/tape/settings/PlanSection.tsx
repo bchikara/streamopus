@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useApiData } from '@/lib/net/useApiData';
+import { comingSoonLine } from '@/lib/availability';
 import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
 import { BTN_SECONDARY } from '../ui';
@@ -117,7 +118,7 @@ export function PlanSection() {
   const arrived = billing.subscription?.status === 'active' || billing.subscription?.status === 'trialing';
   return (
     <div className="space-y-8">
-      {!billing.configured && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">Payments are not set up on this server yet. You stay on your current plan.</p>}
+      {!billing.configured && <p role="note" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{comingSoonLine('Paid plans', 'You stay on your current plan.', true)}</p>}
       {returned === 'done' && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{arrived ? 'Payment received. Your plan is on.' : 'Payment received. Your plan updates here in a moment.'}</p>}
       {returned === 'cancelled' && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">Checkout closed. Nothing was charged.</p>}
       {note && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{note}</p>}

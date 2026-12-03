@@ -30,7 +30,7 @@ const CUE_REPLY_OFF = 'Replies on the watch page are not available yet.';
 const CUE_MOD = 'Hide watch page messages here, or mute the attendee in the Attendees panel.';
 
 /** The line Kick shows in the panel. */
-export const KICK_REASON = 'Kick chat is not available yet: Kick only sends chat to a public web address, which this server does not have.';
+export const KICK_REASON = comingSoon('Kick chat');
 
 /** Whether this session's watch page chat reaches the hub. */
 export type CueWire = 'wired' | 'no-watch-page' | 'chat-off' | 'soon';

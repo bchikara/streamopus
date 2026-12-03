@@ -1,5 +1,6 @@
 'use client';
 
+import { comingSoonLine } from '@/lib/availability';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { SpeakerEntry } from '@/lib/edit/speakers';
@@ -103,7 +104,7 @@ export function useRetakesFetcher(editId: string, sourceIds: ReadonlyArray<strin
     refine: async (): Promise<RefineAnswer> => {
       const r = (await api.post(`/api/edits/${editId}/retakes/refine`, {})) as RefineReply;
       if (r.success && Array.isArray(r.verdicts)) return { status: 'ok', verdicts: r.verdicts };
-      if (r.code === 'ai-unavailable') return { status: 'off', message: r.message ?? 'AI review is not set up on this server' };
+      if (r.code === 'ai-unavailable') return { status: 'off', message: r.message ?? comingSoonLine('AI review') };
       return { status: 'failed', message: r.message ?? 'The AI check did not answer this time.' };
     },
   }), [editId, ids]);

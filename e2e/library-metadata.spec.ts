@@ -43,7 +43,7 @@ test('titles & description: calm unavailable state without an AI key', async ({ 
 
     const gen = await page.request.post(`${API}/api/recordings/${recId}/metadata/generate`, { data: {} });
     expect(gen.status()).toBe(503);
-    expect(await gen.json()).toMatchObject({ success: false, code: 'ai-unavailable', message: 'AI writing is not set up on this server' });
+    expect(await gen.json()).toMatchObject({ success: false, code: 'ai-unavailable', message: 'AI writing is coming soon to Cue.' });
 
     await page.goto(`/dashboard/library/rec-${recId}`);
     await page.getByRole('tab', { name: 'Transcript' }).click();

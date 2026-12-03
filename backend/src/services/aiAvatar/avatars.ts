@@ -192,7 +192,7 @@ export async function deleteOwnAvatar(userId: string, avatarId: string): Promise
   if (!row) return { ok: false, status: 404, message: 'Avatar not found.' };
   if (row.providerAvatarId) {
     const provider = avatarProviderOrNull();
-    if (!provider) return { ok: false, status: 503, code: 'ai-unavailable', message: 'The avatar provider is not set up, so the avatar cannot be removed there yet. Nothing was deleted.' };
+    if (!provider) return { ok: false, status: 503, code: 'ai-unavailable', message: `${comingSoon('AI avatars', true)} The avatar cannot be removed there until then. Nothing was deleted.` };
     try { await provider.deleteAvatar(row.providerAvatarId); } catch (e) {
       logger.warn('Avatar delete at the provider failed', { avatarId, error: (e as Error).message });
       return { ok: false, status: 502, message: 'The avatar provider did not delete it, so nothing was deleted. Try again in a minute.' };

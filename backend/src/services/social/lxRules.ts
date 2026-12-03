@@ -1,6 +1,7 @@
 import { LI_LIMITS } from './linkedinApi';
 import { X_LIMITS } from './xApi';
 import type { Checked } from './postRules';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * What a LinkedIn or X post may say, checked before anything is queued (no
@@ -42,7 +43,7 @@ export function checkLinkedin(input: unknown, opts: { orgPosting: boolean; organ
   if (commentary.length > LI_LIMITS.commentary) errors.push(`Keep the LinkedIn post to ${LI_LIMITS.commentary.toLocaleString('en-US')} characters.`);
   const asked = str(x.author) || 'member';
   if (asked !== 'member') {
-    if (!opts.orgPosting) errors.push('Posting as a Company Page is not turned on for this server. Post as yourself.');
+    if (!opts.orgPosting) errors.push(`${comingSoon('Posting as a Company Page')} Post as yourself.`);
     else if (!opts.organizations.some((o) => o.urn === asked)) errors.push('You are not an admin of that Company Page on LinkedIn. Pick another.');
   }
   const title = (str(x.title).replace(/\s+/g, ' ').trim() || opts.fallbackTitle).slice(0, 200);

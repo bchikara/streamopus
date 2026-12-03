@@ -12,6 +12,7 @@ import { googleTokenVerdict, socialDecision } from '../utils/identityRules';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { track } from '../services/analytics/track';
+import { comingSoon } from '../utils/comingSoon';
 
 interface GithubEmail {
   email: string;
@@ -122,7 +123,7 @@ export const oauthProviders = (_req: Request, res: Response) => {
  * The ID token must carry it back (googleAuth).
  */
 export const googleNonce = (_req: Request, res: Response) => {
-  if (!env.GOOGLE_CLIENT_ID) return res.status(503).json({ success: false, message: 'Google sign-in is not set up' });
+  if (!env.GOOGLE_CLIENT_ID) return res.status(503).json({ success: false, message: comingSoon('Google sign-in') });
   const nonce = b64url(crypto.randomBytes(24));
   res.cookie(GOOGLE_NONCE_COOKIE, nonce, { ...cookieOptions, maxAge: GOOGLE_NONCE_MS });
   res.status(200).json({ success: true, data: { nonce } });
@@ -155,7 +156,7 @@ export const googleAuth = async (req: Request, res: Response) => {
     // Without our client id the token's audience would go unchecked, and a
     // token issued to any other Google app would sign in here.
     if (!env.GOOGLE_CLIENT_ID) {
-      return res.status(503).json({ success: false, message: 'Google sign-in is not set up' });
+      return res.status(503).json({ success: false, message: comingSoon('Google sign-in') });
     }
     await finishSocial(res, await verifiedGoogleProfile(req, credential), 'Google');
   } catch (error: unknown) {
@@ -171,7 +172,7 @@ export const googleAuth = async (req: Request, res: Response) => {
  */
 export const getGithubAuthUrl = (_req: Request, res: Response) => {
   if (!githubConfigured()) {
-    return res.status(503).json({ success: false, message: 'GitHub sign-in is not set up' });
+    return res.status(503).json({ success: false, message: comingSoon('GitHub sign-in') });
   }
   const state = b64url(crypto.randomBytes(24));
   const verifier = b64url(crypto.randomBytes(32));
@@ -209,7 +210,7 @@ export const githubAuth = async (req: Request, res: Response) => {
     const kept = typeof req.cookies?.[GH_COOKIE] === 'string' ? String(req.cookies[GH_COOKIE]).split('.') : [];
     res.clearCookie(GH_COOKIE, cookieOptions);
     if (!githubConfigured()) {
-      return res.status(503).json({ success: false, message: 'GitHub sign-in is not set up' });
+      return res.status(503).json({ success: false, message: comingSoon('GitHub sign-in') });
     }
     if (typeof code !== 'string' || !code) {
       return res.status(400).json({ success: false, message: 'GitHub authorization code is required' });

@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import { sendEmail } from '../services/emailService';
 import { contactFormMail } from '../services/email/templates/support';
 import { logger } from '../utils/logger';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * Public contact form. Validates, drops obvious bots (a hidden `company`
@@ -45,7 +46,7 @@ export const submitContact = async (req: Request, res: Response): Promise<void> 
   }
 
   if (!env.CONTACT_INBOX || !env.EMAIL_USER) {
-    res.status(503).json({ success: false, error: 'The contact form is not set up yet.' });
+    res.status(503).json({ success: false, error: comingSoon('The contact form') });
     return;
   }
 

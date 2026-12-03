@@ -37,7 +37,7 @@ router.delete('/presets/:presetId', protect, deleteClipPreset);
 // GET /api/clips/moments?recordingId= — each candidate's label, score and reason (AI when scored, else from the transcript)
 router.get('/moments', protect, getMoments);
 
-// POST /api/clips/moments/score — the AI moment pass for a take (503 while AI writing is not set up)
+// POST /api/clips/moments/score — the AI moment pass for a take (503 ai-unavailable while AI writing is off)
 router.post('/moments/score', protect, heavyWorkLimiter, scoreMoments);
 
 // GET /api/clips/audiogram/options?recordingId= — the look a new audiogram starts with

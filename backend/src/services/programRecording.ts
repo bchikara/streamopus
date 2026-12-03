@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { egressClient, syncStageToRoom } from './livekitServer';
 import { ensureRecording, setTakePart, PROGRAM_PART } from './takeParts';
 import { addProgramRecordingJob } from '../queues/programRecordingQueue';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * The finished show: an optional extra track on a take that looks exactly like
@@ -79,7 +80,7 @@ export async function startProgramRecording(sessionId: string, recordingId: stri
     // The finished show is a video of the stage; an audio-only take keeps no picture, so it is not made.
     if (!session?.recordProgram || session.audioOnly) return { state: 'off' };
     if (!env.R2_ENDPOINT || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) {
-      return { state: 'failed', reason: 'File storage is not set up on this server' };
+      return { state: 'failed', reason: comingSoon('Saving the finished show') };
     }
     // A program recording left over from a take that never stopped cleanly is closed out first.
     if (session.programRecording?.egressId) await stopProgramRecording(sessionId);

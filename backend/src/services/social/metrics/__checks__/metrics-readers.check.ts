@@ -212,7 +212,7 @@ async function linkedin(): Promise<void> {
   });
   await check('linkedin: blocked until LinkedIn approved post analytics', () => {
     const cfg = { linkedin: { clientId: 'l', clientSecret: 's', audited: true, orgPosting: false, apiVersion: '202510' } } as Parameters<NonNullable<typeof linkedinFetcher.blocked>>[0];
-    assert.match(linkedinFetcher.blocked!(cfg) ?? '', /approve/);
+    assert.match(linkedinFetcher.blocked!(cfg) ?? '', /coming soon to Cue/);
     assert.equal(linkedinFetcher.blocked!({ ...cfg, linkedin: { ...cfg.linkedin, postAnalytics: true } }), undefined);
   });
 }

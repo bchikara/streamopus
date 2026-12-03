@@ -2,6 +2,7 @@ import type { MetricValues } from '../../../models/PostMetrics';
 import { X_API, xFailure } from '../xApi';
 import { asRecord, asString, isSocialError, jsonOf, SocialError } from '../types';
 import type { FetchContext, FetchResult, FetchTarget, MetricsFetcher } from './types';
+import { comingSoon } from '../../../utils/comingSoon';
 
 /**
  * X results: GET /2/tweets?ids= (up to 100 posts a call, user token with
@@ -22,7 +23,7 @@ import type { FetchContext, FetchResult, FetchTarget, MetricsFetcher } from './t
 
 export const X_BATCH = 100;
 const NON_PUBLIC_MS = 30 * 86_400_000;
-export const X_PLAN_MESSAGE = 'Reading X results needs a paid X API plan on this server. Cue shows no X numbers until then.';
+export const X_PLAN_MESSAGE = `${comingSoon('X post results', true)} Cue shows no X numbers until then.`;
 
 const count = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
 

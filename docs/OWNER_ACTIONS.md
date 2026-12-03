@@ -134,7 +134,7 @@ Each line: what to create, the env vars, and what stays off without it.
   - Without it in production: AI voices and dubbing are off (Coqui is non-commercial and refused). Tracked: B2.
 
 - [ ] **2.6 Stripe activation, Stripe Tax and prices.** `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_{CREATOR,PRO,BUSINESS}_{MONTHLY,YEARLY}`, optional `STRIPE_PORTAL_CONFIG`, `STRIPE_TRIAL_DAYS`, `BILLING_GRACE_DAYS`. Point the Stripe webhook at `<API>/api/billing/webhook` (`backend/src/server.ts`).
-  - Without it: "Payments are not set up"; everyone stays on their plan. Test mode by Mon 2026-12-14, live by Fri 2027-01-08. Tracked: A9; decisions 3.1-3.2.
+  - Without it: "Paid plans are coming soon to Cue."; everyone stays on their plan. Test mode by Mon 2026-12-14, live by Fri 2027-01-08. Tracked: A9; decisions 3.1-3.2.
 
 - [ ] **2.7 Email sending provider and DNS.** Postmark recommended (or SES, Resend). `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_USER`, `EMAIL_APP_PASSWORD`, `EMAIL_FROM`, `EMAIL_MESSAGE_ID_DOMAIN`, `EMAIL_WEBHOOK_SECRET` (bounces/complaints to `<API>/api/email/events`). DNS: SPF, DKIM, return-path, DMARC `p=none` first. Remove `EMAIL_MODE=outbox`.
   - Real mailboxes for `SUPPORT_EMAIL` and `CONTACT_INBOX` (empty contact inbox = the contact form says "not set up").

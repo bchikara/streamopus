@@ -41,8 +41,8 @@ import { comingSoon } from '../../utils/comingSoon';
  *   (facebookAdapter.ts). Kick: not available (platformDesigns.ts).
  */
 
-const OFF = 'Platform chat is not turned on for this server yet.';
-const FB_OFF = 'Facebook live comments are not turned on for this server yet (they need Meta App Review).';
+const OFF = comingSoon('Reading platform chat here');
+const FB_OFF = comingSoon('Facebook live comments', true);
 const CHAT_DESTS: ChatPlatform[] = ['youtube', 'twitch', 'facebook', 'kick'];
 
 export interface LiveSetup { platforms: ChatPlatform[]; workspaceId: string; ownerId: string; brandId: string }

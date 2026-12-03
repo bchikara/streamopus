@@ -14,6 +14,7 @@ import type { EditSource } from './api';
 import { pictureOf } from './pictureOps';
 import { DEFAULT_WINDOW, followKeys, type FollowKey, type FollowMode, type SteadyStrength, type SubjectSample } from './keepInFrame';
 import { orientedSize, type Picture } from './picture';
+import { comingSoonLine } from '../availability';
 
 export type FootageKind = 'steady-light' | 'steady-strong' | 'subject';
 export type FootageState = 'none' | 'queued' | 'preparing' | 'ready' | 'error';
@@ -78,7 +79,7 @@ export function footageLine(views: ReadonlyArray<FootageView>, what: 'steady' | 
   }
   const failed = views.find((v) => v.status === 'error');
   if (failed) {
-    if (what === 'subject') return { text: /Python|OpenCV/.test(failed.error ?? '') ? 'Keep in frame is not available on this server yet.' : 'Could not find where they are in this footage. The frame stays where you set it.', tone: 'failed' };
+    if (what === 'subject') return { text: /Python|OpenCV/.test(failed.error ?? '') ? comingSoonLine('Keep in frame') : 'Could not find where they are in this footage. The frame stays where you set it.', tone: 'failed' };
     return { text: 'The steady picture could not be made. The preview and exports show the footage as filmed.', tone: 'failed' };
   }
   return { text: what === 'steady' ? 'Showing the steady picture.' : 'Following them.', tone: 'ready' };
