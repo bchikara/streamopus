@@ -63,7 +63,7 @@ The list lives in `e2e/support/ci-specs.ts`; delete an entry when CI gains what 
 
 Specs whose only Safari/Firefox part moves to the non-blocking job (it runs on every push so CI shows whether Playwright WebKit passes on Linux; it crashes in the green room on the owner's Mac; make it blocking once it is green): `safari.spec.ts`, `mobile.spec.ts`, `firefox.spec.ts`, and the test "a guest can join without camera or mic" in `join.spec.ts`.
 
-A single test can be left out without its file by ending its title with a tag: `@needs-transcription`, `@needs-egress`, `@needs-macos`, `@needs-tts` or `@needs-llm`.
+A single test can be left out without its file by ending its title with a tag: `@needs-transcription`, `@needs-egress`, `@needs-macos`, `@needs-tts` or `@needs-llm`. Tagged today: `editor-picture`'s test (`@needs-macos`: the preview colour filter `frontend/lib/edit/pictureDisplay.ts` TURN is the curve macOS Chrome applies to video; Linux Chrome draws the file's own colours, so the white-balanced preview is off there; it comes back once TURN is measured per platform).
 
 **Tests that skip themselves in CI** (they run, and report "skipped" with the reason): the "real speech" tests in `editor-clean-sound`, `editor-studio-sound` and `editor-sound-repair` (need macOS `say`); the click-track test in `editor-sounds` (needs `SOUND_TAKE`); `library-metadata`'s "not set up" test runs, its AI path does not (no key). Specs that merely mention transcripts write them straight to the database and do run.
 
