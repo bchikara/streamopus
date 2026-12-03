@@ -101,6 +101,9 @@ test('images and keyframes: picture from Media, Ken Burns boxes, keyframes on th
     // 1. The picture from Media, at the playhead.
     await page.getByRole('tab', { name: 'Media' }).click();
     const panel = page.getByTestId('media-panel');
+    // Files go in once the panel knows the show (Add files is enabled then); a file handed to the hidden
+    // input before that is dropped (MediaPanel useUploads), which a person cannot do.
+    await expect(panel.getByRole('button', { name: 'Add files' })).toBeEnabled();
     await panel.getByTestId('bin-file-input').setInputFiles(picture);
     const row = panel.getByTestId('bin-item').filter({ hasText: 'Marker picture' });
     await expect(row).toContainText('Picture, 1600 × 1200', { timeout: 60_000 });
