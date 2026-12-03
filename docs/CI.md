@@ -1,6 +1,6 @@
 # CI
 
-One workflow, `.github/workflows/ci.yml`. It runs on every push and pull request, every night at 02:30 UTC, and by hand (Actions > CI > Run workflow). A newer push to the same branch cancels the older run; the nightly run is never cancelled.
+One workflow, `.github/workflows/ci.yml`. It runs on every push and pull request, every night at 02:30 UTC, and by hand (Actions > CI > Run workflow). A newer push to the same branch cancels the older run; the nightly run is never cancelled. A pull request from a branch of this repository does not run a second time: its push run tests the same commit and its checks show on the pull request (the pull_request run's jobs are skipped); pull requests from forks run in full.
 
 **Secrets: none.** Pull requests (forks included) run everything: storage is MinIO standing in for R2, LiveKit runs in dev mode with its public dev key, email goes to the outbox folder (`EMAIL_MODE=outbox`), and AI features show their "not set up" state because there is no `ANTHROPIC_API_KEY`. Every password and key in the workflow is a throwaway that only exists inside the run.
 
@@ -11,7 +11,7 @@ One workflow, `.github/workflows/ci.yml`. It runs on every push and pull request
 | Frontend (types, lint, build) | always | `tsc`, `eslint`, `next build` (with `NEXT_PUBLIC_API_URL=https://localhost:8000`); uploads `.next` (without its cache) as `next-build` for the jobs below | yes |
 | Backend (types, lint) | always | `tsc`, `eslint` | yes |
 | Checks | always | `node scripts/run-checks.mjs --services`: every `__checks__` file except the three R2 ones, the `db` ones against Mongo 7 and Redis 7 service containers | yes |
-| API checks | always, after Frontend | the whole stack (below), then `run-checks.mjs --only=r2` (audio-only-take, edit-export, take-assembly against MinIO and the running API) and `npm run smoke -- --no-ai --no-stream` | yes |
+| API checks | always, after Frontend | the whole stack (below), then `run-checks.mjs --only=r2` (audio-only-take, edit-export, take-assembly against MinIO and the running API; take-assembly starts its own `redis-server`, installed but not started for it, so the API's worker never takes its jobs) and `npm run smoke -- --no-ai --no-stream` | yes |
 | Browser tests (Chrome, shard n/4) | always, after Frontend | the whole stack, then the Chrome specs in 4 shards, one retry each | yes |
 | Browser tests report | after the shards | merges the shards' blob reports into one HTML report (artifact `e2e-html-report`) | no |
 | Browser tests (Safari + Firefox guests) | always, after Frontend | the `other-browsers` project: `safari.spec.ts`, `mobile.spec.ts`, `firefox.spec.ts` and the WebKit test in `join.spec.ts` | no (`continue-on-error`) |
@@ -19,7 +19,7 @@ One workflow, `.github/workflows/ci.yml`. It runs on every push and pull request
 ### What the machines get
 
 - `.github/actions/node-deps`: Node 24 and `node_modules` for the root, `frontend/` and `backend/`, restored from the cache keyed on the three `package-lock.json` files; `npm ci` only on a miss.
-- `.github/actions/media-tools`: Ubuntu's ffmpeg (built with libass; ffprobe included), `fonts-inter` and `fonts-dejavu-core` for libass, `poppler-utils` (pdftoppm for slide decks, pdftotext for slide notes), and a venv with `opencv-python-headless` + `numpy` that is first on `PATH` and set as `SUBJECT_PYTHON` (YuNet auto-frame, Keep in frame, the QR decode check). It ends with `scripts/ci/check-tools.sh`, which fails the job if any of these is missing, so a check never passes in CI by skipping its real part.
+- `.github/actions/media-tools`: Ubuntu's ffmpeg (built with libass; ffprobe included), `fonts-inter` and `fonts-dejavu-core` for libass, `poppler-utils` (pdftoppm for slide decks, pdftotext for slide notes), ImageMagick 6 (`convert`, with PDF writing allowed in its policy; `e2e/support/sceneMedia.ts` uses `magick` where it exists, as on the Macs), and a venv with `opencv-python-headless` + `numpy` that is first on `PATH` and set as `SUBJECT_PYTHON` (YuNet auto-frame, Keep in frame, the QR decode check). It ends with `scripts/ci/check-tools.sh`, which fails the job if any of these is missing, so a check never passes in CI by skipping its real part.
 - `.github/actions/e2e-stack`: media tools, mongosh 2.3.8, Playwright browsers (`~/.cache/ms-playwright` cached per lockfile: the headless shell the export renderer uses, plus WebKit/Firefox for the Safari + Firefox job; Google Chrome itself installs from its .deb each run), the `next-build` artifact, then `scripts/ci/e2e-stack.sh up`.
 
 ### The stack (`scripts/ci/e2e-stack.sh up`)
@@ -31,7 +31,9 @@ Mongo and Redis come from the job's service containers. The script then:
 3. makes the HTTPS certificate (`scripts/dev-cert.sh`), the `cue-e2e` bucket (`e2e/support/minio-bucket.cjs`) and the e2e account, its show, session (guest link `/join/lB1uvW_OJJRr`), the producer account and the "podcast" setup (`e2e/support/seed-ci.cjs`, the same data local e2e expects);
 4. starts the API from source (`ts-node`, transpile only) and the web app's production build (`NODE_ENV=production node frontend/server.js`, HTTPS on 3000), and waits for both and for `emailOutbox: true` on `/health/live`.
 
-Logs land in `$RUNNER_TEMP/cue-e2e` and are uploaded when a job fails.
+Logs land in `$RUNNER_TEMP/cue-e2e` and are uploaded when a job fails (with `include-hidden-files: true`: upload-artifact@v4 leaves out `e2e/.results` and `e2e/.blob-report` otherwise).
+
+**Memory.** The runners of this private repository have 2 CPUs and 7 GB. When a job takes all of it, the runner itself is killed and the log only says "The runner has received a shutdown signal" (exit 143). The checks and browser-test steps run `scripts/ci/watch-resources.sh` in the background, which prints load, memory, disk and the biggest processes every 10-20 s, so the last lines before such an end show what grew. (2026-12-02: Ubuntu's ffmpeg 6.1 ended showfreqs with a timestamp far past the sound and `fps` repeated frames up to it, 6.7 GB for a 6 s audiogram; `utils/audiogram.ts` now trims the bars to the cut.)
 
 **The S3 image.** MinIO no longer publishes images: `minio/minio` on Docker Hub answers "pull access denied" and `quay.io/minio/minio` has no manifests (checked 2026-12-01). CI uses `pgsty/minio`, the maintained community build of the same server (Docker Hub, 6M+ pulls, last release 2026-08-04), pinned to the multi-arch index digest `sha256:b6bfe723...02372` in `scripts/ci/e2e-stack.sh`. Checked on it: presigned multipart upload parts with a CORS preflight from the web app's origin (ETag exposed to the browser), complete, presigned ranged GET (206), and the recording/editor specs that upload through it. If it ever stops pulling, SeaweedFS (`chrislusf/seaweedfs`, `weed server -s3`) is the fallback that has also run the publish/account specs; it rejects the AWS SDK's default CRC32 checksum on presigned uploads, so set `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` in the API's environment in `e2e-stack.sh` (never in app code; R2 accepts either), and check the same four things on it.
 
