@@ -1,9 +1,10 @@
 import Queue from 'bull';
-import { env } from '../config/env';
 import { trainTurn } from '../services/aiAvatar/avatars';
 import { TURN_MS, renderTurn } from '../services/aiAvatar/render';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * AI avatar work (services/aiAvatar/): one turn per job. A `render` job
@@ -20,7 +21,7 @@ export interface AiAvatarJob { kind: 'render' | 'train'; id: string }
 const TRAIN_TURN_MS = 60_000;
 
 export const aiAvatarQueue = new Queue<AiAvatarJob>('ai-avatar', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   settings: { lockDuration: 120_000, stalledInterval: 30_000, maxStalledCount: 3 },
 });
 const watch = monitorQueue(aiAvatarQueue);
@@ -40,7 +41,7 @@ function nextTurn(job: AiAvatarJob): Promise<unknown> {
   return aiAvatarQueue.add(job, { ...OPTS, jobId: `${job.kind}-${job.id}-${Date.now()}`, delay });
 }
 
-aiAvatarQueue.process(2, watch(async (job) => {
+workOn(aiAvatarQueue).process(2, watch(async (job) => {
   const { kind, id } = job.data;
   const answer = kind === 'train' ? await trainTurn(id) : await renderTurn(id);
   if (answer === 'again') await nextTurn(job.data);

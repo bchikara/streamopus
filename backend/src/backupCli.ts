@@ -1,21 +1,22 @@
 /**
- * Back the database up now:   npx ts-node scripts/backup.ts
- * Restore a backup:           npx ts-node scripts/backup.ts restore <key|latest> <mongodb-uri>
+ * Back the database up now:   npm run backup   (in the image: node dist/backupCli.js)
+ * Restore a backup:           npm run backup -- restore <key|latest> <mongodb-uri>
  * Restoring over the live database also needs --overwrite-live.
- * Restore drill (what the weekly job does):   npx ts-node scripts/backup.ts verify
+ * Restore drill (what the weekly job does):   npm run backup -- verify
  */
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import { Redis } from 'ioredis';
-import { backupDatabase, restoreDatabase, verifyLatestBackup } from '../src/services/backup';
-import { env } from '../src/config/env';
+import { backupDatabase, restoreDatabase, verifyLatestBackup } from './services/backup';
+import { env } from './config/env';
+import { redisOptions } from './config/redis';
 
 (async () => {
   const [cmd, key, uri] = process.argv.slice(2);
   if (cmd === 'verify') {
     await mongoose.connect(env.MONGODB_URI);
     // Kept in Redis like the weekly job's result, so a manual drill also shows in /health.
-    const redis = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, lazyConnect: true, maxRetriesPerRequest: 1 });
+    const redis = new Redis(redisOptions({ lazyConnect: true, maxRetriesPerRequest: 1 }));
     await redis.connect().catch(() => undefined);
     const r = await verifyLatestBackup(redis);
     redis.disconnect();

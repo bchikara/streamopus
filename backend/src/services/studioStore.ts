@@ -1,6 +1,6 @@
 import Redis from 'ioredis';
-import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
 
 /**
  * Small shared state for live studios (private talks, producer talkback) that
@@ -37,7 +37,7 @@ let client: Redis | null = null;
 function redis(): Redis {
   if (!client) {
     // No offline queue: a down Redis fails fast and the memory fallback answers instead of a stalled studio.
-    client = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, enableOfflineQueue: false, maxRetriesPerRequest: 1 });
+    client = new Redis(redisOptions({ enableOfflineQueue: false, maxRetriesPerRequest: 1 }));
     client.on('error', (e: Error) => logger.debug('Studio store: Redis unavailable', { error: e.message }));
   }
   return client;

@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from engines import config_from_env, load_engine
+from service_guard import allowed_dirs, protect, safe_path
 import os
 import sys
 import requests
@@ -17,6 +18,9 @@ except ImportError:
 
 app = Flask(__name__)
 CORS(app)
+# Work needs the backend's shared secret; files only from the shared temp folder (service_guard.py).
+protect(app, ['/transcribe'])
+AUDIO_DIRS = allowed_dirs()
 
 BACKEND_URL = os.environ.get('BACKEND_URL', 'http://localhost:8000')
 PROGRESS_MIN_STEP = 5
@@ -91,12 +95,14 @@ def transcribe_audio():
         if not data or 'audio_path' not in data:
             return jsonify({'success': False, 'error': 'Missing audio_path'}), 400
 
-        audio_path = data['audio_path']
+        audio_path = safe_path(data['audio_path'], AUDIO_DIRS)
         language = data.get('language', None)
         recording_id = data.get('recording_id', None)
 
-        if not os.path.exists(audio_path):
-            return jsonify({'success': False, 'error': f'Audio file not found: {audio_path}'}), 404
+        if audio_path is None:
+            return jsonify({'success': False, 'error': 'audio_path is not in an allowed folder'}), 400
+        if not os.path.isfile(audio_path):
+            return jsonify({'success': False, 'error': 'Audio file not found'}), 404
 
         if recording_id:
             send_progress_update(recording_id, 10, 'Transcription started...')
@@ -150,4 +156,5 @@ if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5002))
     print(f"Transcription service starting on port {port}")
     get_socket_client()
-    app.run(host='0.0.0.0', port=port, debug=False, use_reloader=False)
+    # Local development: this machine only (containers run gunicorn on 0.0.0.0 inside their own network).
+    app.run(host=os.environ.get('HOST', '127.0.0.1'), port=port, debug=False, use_reloader=False)

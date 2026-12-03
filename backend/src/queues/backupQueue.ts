@@ -3,6 +3,8 @@ import { env } from '../config/env';
 import { backupDatabase, verifyLatestBackup } from '../services/backup';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * The daily database backup, at 03:00 UTC, and the weekly restore check
@@ -13,10 +15,10 @@ import { monitorQueue } from '../services/monitoring/jobs';
  * and the restore check's result shows in /health.
  */
 
-export const backupQueue = new Queue('db-backup', { redis: { host: env.REDIS_HOST, port: env.REDIS_PORT } });
+export const backupQueue = new Queue('db-backup', { redis: redisOptions() });
 const watch = monitorQueue(backupQueue);
 
-backupQueue.process(watch(async (job) => (job.data?.kind === 'verify' ? verifyLatestBackup(backupQueue.client) : backupDatabase())));
+workOn(backupQueue).process(watch(async (job) => (job.data?.kind === 'verify' ? verifyLatestBackup(backupQueue.client) : backupDatabase())));
 backupQueue.on('failed', (_job, err) => logger.error('Database backup failed', err));
 
 export async function startDailyBackup(): Promise<void> {

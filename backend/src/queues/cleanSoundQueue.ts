@@ -1,9 +1,10 @@
 import Queue from 'bull';
-import { env } from '../config/env';
 import { isStrength, type CleanStrength } from '../services/cleanSound/chain';
 import { makeStored } from '../services/cleanSound/store';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Makes cleaned copies of sound tracks in the background
@@ -16,7 +17,7 @@ import { monitorQueue } from '../services/monitoring/jobs';
 export interface CleanSoundJob { trackId: string; strength: CleanStrength }
 
 export const cleanSoundQueue = new Queue<CleanSoundJob>('clean-sound', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 3 },
 });
 const watch = monitorQueue(cleanSoundQueue);
@@ -32,7 +33,7 @@ export function enqueueClean(trackId: string, strength: CleanStrength): Promise<
   });
 }
 
-cleanSoundQueue.process(2, watch(async (job) => {
+workOn(cleanSoundQueue).process(2, watch(async (job) => {
   if (!isStrength(job.data.strength)) return;
   await makeStored(job.data.trackId, job.data.strength);
 }));

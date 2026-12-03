@@ -12,6 +12,8 @@ import { noteShutdown, runExport } from '../services/export/runExport';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { runTick } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Renders the editor's exports (services/export). One job per export; the
@@ -32,7 +34,7 @@ const DEFER_MS = 10_000;
 const STOPPED = 'The export stopped unexpectedly. Try again.';
 
 export const editExportQueue = new Queue<EditExportJob>('edit-export', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   // Rendering happens in ffmpeg, outside this process, so the lock is always renewed in time; a lost lock means a dead worker.
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 10 },
 });
@@ -47,7 +49,7 @@ export async function enqueueExport(exportId: string, userId: string, delay = 0)
 
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
-editExportQueue.process(env.EXPORT_WORKER_CONCURRENCY, watch(async (job) => {
+workOn(editExportQueue).process(env.EXPORT_WORKER_CONCURRENCY, watch(async (job) => {
   const { exportId, userId } = job.data;
   const others = await Export.countDocuments({ userId, status: 'rendering', _id: { $ne: exportId }, heartbeatAt: { $gt: new Date(Date.now() - STALE_MS) } });
   if (others >= MAX_RENDERING_PER_USER) {

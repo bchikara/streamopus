@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
-import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
+import { redisOptions } from '../../config/redis';
 
 /**
  * Who reads a session's platform chat when several backend instances serve
@@ -45,7 +45,7 @@ export function redisLeaseStore(client?: Redis): LeaseStore {
   let c = client ?? null;
   const redis = (): Redis => {
     if (!c) {
-      c = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, enableOfflineQueue: false, maxRetriesPerRequest: 1, lazyConnect: false });
+      c = new Redis(redisOptions({ enableOfflineQueue: false, maxRetriesPerRequest: 1, lazyConnect: false }));
       c.on('error', (e: Error) => logger.debug('Stream chat lease: Redis unavailable', { error: e.message }));
     }
     return c;

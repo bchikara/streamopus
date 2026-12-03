@@ -77,11 +77,15 @@ t('stale worker: degraded, still ready', (() => {
 // Coverage: every queue file is listed and watched.
 const dir = path.join(__dirname, '../../../queues');
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('Queue.ts'));
+const queueIndex = fs.readFileSync(path.join(dir, 'index.ts'), 'utf8');
 for (const f of files) {
   const src = fs.readFileSync(path.join(dir, f), 'utf8');
   const name = /new Queue(?:<[^>]*>)?\(\s*'([^']+)'/.exec(src)?.[1];
   t(`${f}: queue '${name}' has an alert spec`, Boolean(name && QUEUE_SPECS[name]), name);
   t(`${f}: processor wrapped by monitorQueue`, /monitorQueue\(/.test(src) && /\.process\([^)]*watch\(/.test(src));
+  // PROCESS_ROLE=api must not run jobs (config/processRole.ts), and the worker entry must load every queue.
+  t(`${f}: processor registered through workOn`, /workOn\(\w+\)\.process\(/.test(src));
+  t(`${f}: loaded by queues/index.ts`, queueIndex.includes(`'./${f.replace(/\.ts$/, '')}'`));
 }
 t('no spec without a queue file', Object.keys(QUEUE_SPECS).length === files.length, { specs: Object.keys(QUEUE_SPECS).length, files: files.length });
 for (const name of ['take-assembly', 'clip-render', 'quote-video', 'podcast', 'backup-copy', 'media-prepare', 'clip-detection']) {

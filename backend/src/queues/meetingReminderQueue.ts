@@ -1,10 +1,11 @@
 import Queue from 'bull';
-import { env } from '../config/env';
 import Meeting from '../models/Meeting';
 import { sendMeetingReminder, type ReminderJob } from '../services/meetingReminderSend';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { reminderJobId } from '../utils/meetingReminderRules';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Action item reminders (services/meetingReminders.ts sets them,
@@ -16,7 +17,7 @@ import { logger } from '../utils/logger';
  */
 
 export const meetingReminderQueue = new Queue<ReminderJob>('meeting-reminders', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
 });
 
 export async function scheduleMeetingReminder(meetingId: string, r: { actionId: string; at: Date }, now = Date.now()): Promise<void> {
@@ -34,7 +35,7 @@ export async function unscheduleMeetingReminder(meetingId: string, r: { actionId
 
 const watch = monitorQueue(meetingReminderQueue);
 
-meetingReminderQueue.process(2, watch(async (job) => sendMeetingReminder(job.data)));
+workOn(meetingReminderQueue).process(2, watch(async (job) => sendMeetingReminder(job.data)));
 
 meetingReminderQueue.on('failed', (job, err) => {
   logger.error('Meeting reminder job failed', { meetingId: job?.data?.meetingId, error: err.message });

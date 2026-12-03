@@ -25,6 +25,8 @@ import type { ClipRenderJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step } from '../services/monitoring/context';
 import { clipFinished } from '../services/publisher/clipEvents';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { ClipRenderJob } from '../types/jobs';
 
@@ -40,7 +42,7 @@ export type { ClipRenderJob } from '../types/jobs';
  */
 
 export const clipRenderQueue = new Queue<ClipRenderJob>('clip-render', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(clipRenderQueue);
 
@@ -226,7 +228,7 @@ async function handleRenderFailure(
   await clipFinished(clipId, false, message).catch((e: Error) => logger.warn('Clip-failed listener failed', { clipId, error: e.message }));
 }
 
-clipRenderQueue.process(watch(async (job) => {
+workOn(clipRenderQueue).process(watch(async (job) => {
   const { clipId, userId } = job.data;
 
   const clip = await Clip.findById(clipId);

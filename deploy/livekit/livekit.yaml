@@ -1,0 +1,42 @@
+# Self-hosted LiveKit server (compose.selfhost.yml). Replace every REPLACE_ value; keep this file
+# out of git once it holds the real secret (or template it from the host's secret manager).
+# Reference: https://docs.livekit.io/home/self-hosting/deployment/
+#
+# Ports to open on the VM firewall: 7881/tcp (ICE over TCP), 50000-60000/udp (media),
+# 3478/udp (TURN/UDP), 5349/tcp (TURN/TLS). Signalling (7880) is reached through Caddy on
+# LIVEKIT_DOMAIN (wss://lk.example.com) and is not opened directly.
+
+port: 7880
+bind_addresses: ["127.0.0.1"]
+log_level: info
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 60000
+  # Advertise the VM's public address (found through STUN).
+  use_external_ip: true
+
+# Shared with egress (it must be the same Redis). Same instance as the app is fine at launch.
+redis:
+  address: 127.0.0.1:6379
+  password: REPLACE_REDIS_PASSWORD
+
+keys:
+  # Same pair as the backend's LIVEKIT_API_KEY / LIVEKIT_API_SECRET. Secret: 32+ random characters.
+  REPLACE_LIVEKIT_API_KEY: REPLACE_LIVEKIT_API_SECRET
+
+room:
+  empty_timeout: 300
+  departure_timeout: 20
+
+# TURN for strict networks (offices, hotels). TURN/TLS needs a certificate for TURN_DOMAIN:
+# point cert_file/key_file at files the host renews (for example copied from Caddy's storage), or
+# terminate TLS on a layer-4 load balancer and set external_tls: true (LiveKit docs "TURN").
+turn:
+  enabled: true
+  domain: REPLACE_TURN_DOMAIN
+  udp_port: 3478
+  tls_port: 5349
+  cert_file: /etc/livekit/turn.crt
+  key_file: /etc/livekit/turn.key

@@ -1,14 +1,13 @@
 import Redis from 'ioredis';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
 
 // Initialize Redis client
-const redis = new Redis({
-  host: process.env.REDIS_HOST || 'localhost',
-  port: parseInt(process.env.REDIS_PORT || '6379'),
+const redis = new Redis(redisOptions({
   maxRetriesPerRequest: 3,
   enableReadyCheck: true,
   lazyConnect: false,
-});
+}));
 
 redis.on('connect', () => {
   logger.debug('Redis connected for waveform caching');

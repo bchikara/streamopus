@@ -27,6 +27,8 @@ export interface AiProviderSettings {
   TRANSCRIPTION_API_URL: string;
   TRANSLATION_SERVICE_URL: string;
   TTS_SERVICE_URL: string;
+  /** Sent to the local Python services as X-Cue-Service-Secret (they refuse calls without it in production). */
+  AI_SERVICE_SECRET?: string;
   DEEPGRAM_API_KEY: string;
   DEEPGRAM_MODEL: string;
   ASSEMBLYAI_API_KEY: string;

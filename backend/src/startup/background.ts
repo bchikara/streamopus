@@ -1,0 +1,56 @@
+import { startInviteReminders } from '../services/inviteReminders';
+import { startUploadWatch } from '../services/uploadNotice';
+import { startRetentionSweeps } from '../services/retention';
+import { startEngager } from '../services/engage/engine';
+import { startStreamUsage } from '../services/usage';
+import { pushLiveState } from '../services/liveStreams';
+import { getIOSafe } from '../services/socketService';
+import { recoverTranscripts } from '../services/transcriptRecovery';
+import { startDailyBackup } from '../queues/backupQueue';
+import { recoverSocialPosts } from '../queues/socialPublishQueue';
+import { recoverWebhookDeliveries } from '../queues/webhookQueue';
+import { recoverMeetingReminders } from '../queues/meetingReminderQueue';
+import { recoverPublisher } from '../queues/publisherQueue';
+import { startMetricsSweep } from '../queues/socialMetricsQueue';
+import { startExportRecovery } from '../queues/editExportQueue';
+import { logger } from '../utils/logger';
+
+/**
+ * Recoveries and timed loops that belong with the queue workers: they run on
+ * a process that runs jobs (PROCESS_ROLE all or worker) with TIMED_LOOPS on,
+ * never on an api-only one. Run them on ONE process (docs/DEPLOY.md "Scaling"):
+ * reminders, the Engager and stream usage claim their rows, but the upload
+ * notice and export recovery read then write, so two copies could double a
+ * notice or a recovery. Job processing itself scales to any number of workers.
+ */
+
+const failed = (what: string) => (e: Error) => logger.error(`${what} failed`, { error: e.message });
+
+async function recoverJobs(): Promise<void> {
+  await recoverTranscripts().catch(failed('Transcript recovery'));
+  await recoverSocialPosts().catch(failed('Social post recovery'));
+  await recoverWebhookDeliveries().catch(failed('Webhook delivery recovery'));
+  await recoverMeetingReminders().catch(failed('Meeting reminder recovery'));
+  await recoverPublisher().catch(failed('Publisher recovery'));
+}
+
+function startLoops(): void {
+  startInviteReminders();
+  // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
+  startUploadWatch();
+  // Deletes what the retention schedule promises (docs/legal/DATA_RETENTION.md): unused name-only guests.
+  startRetentionSweeps();
+  startEngager();
+  // A stream that fails or drops between polls reaches every studio's live chip and Go live panel
+  // (on a worker the emit goes through the Redis adapter to the API instances).
+  startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
+  startExportRecovery();
+  void startDailyBackup().catch(failed('Backup schedule'));
+  // Results of published posts, read on a schedule by their age (services/social/metrics).
+  void startMetricsSweep().catch(failed('Post results schedule'));
+}
+
+export async function startBackgroundWork(): Promise<void> {
+  await recoverJobs();
+  startLoops();
+}

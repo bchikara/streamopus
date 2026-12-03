@@ -19,6 +19,8 @@ What to watch in production, where the signal comes from, and when to page someo
 - `workers.<name>`: timed loops that are not queues. `state` (`ok`, `stale` = missed 3 runs, `error` = last run failed and none succeeded since, `idle`, `not-started`), `lastRunAgoSec`, `lastError`, `load` (meeting transcription: `running`, `waiting`).
 - `signals.<name>`: counts in this process over the last 15 and 60 minutes (`last15m`, `last60m`): `queue-failed:<queue>`, `queue-done:<queue>`, `queue-stalled:<queue>`, `egress-failure`, `livekit-join-failure`, `transcription-down`, `r2-error`, `http-5xx`, `http-response`, `socket-error`.
 
+Worker processes (`PROCESS_ROLE=worker`, docs/DEPLOY.md "Processes") answer the same two routes on `WORKER_HEALTH_PORT` (8001) and report the queues and loops they run; a stopping process answers `/health/ready` with 503 `draining` while it finishes its work.
+
 Signals are per instance. With several servers, scrape every instance and sum. Queue counts are shared (Redis), so read them from any one instance.
 
 ## What is covered
@@ -74,7 +76,7 @@ Off until `SENTRY_DSN` (backend) and `NEXT_PUBLIC_SENTRY_DSN` (frontend) are set
 
 ## Database backups
 
-Daily `mongodump` at 03:00 UTC to R2 `backups/mongo/`, kept `BACKUP_KEEP_DAYS` (30); weekly restore drill Sundays 04:30 UTC (`BACKUP_ENABLED=true`). Manual: `npm run backup`, `npm run backup:verify`, `npm run restore -- <key|latest> <uri>`.
+Daily `mongodump` at 03:00 UTC to R2 `backups/mongo/`, kept `BACKUP_KEEP_DAYS` (30); weekly restore drill Sundays 04:30 UTC (`BACKUP_ENABLED=true`). Manual: `npm run backup`, `npm run backup:verify`, `npm run restore -- <key|latest> <uri>` (in the production image: `node dist/backupCli.js`, `... verify`, `... restore <key|latest> <uri>`).
 
 Collections are decided in `backend/src/services/backupPolicy.ts`; `backup-collections.check.ts` loads every Mongoose model and fails if a collection has no decision.
 

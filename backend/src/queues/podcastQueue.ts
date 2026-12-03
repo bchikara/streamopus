@@ -1,10 +1,11 @@
 import Queue from 'bull';
-import { env } from '../config/env';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { prepareEpisode } from '../services/podcast/episodeMedia';
 import { dueAction, publishJobId } from '../services/podcast/schedule';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Podcast work: `prepare` stores an episode's files (services/podcast/episodeMedia.ts),
@@ -18,7 +19,7 @@ import { monitorQueue } from '../services/monitoring/jobs';
 export type PodcastJob = { kind: 'prepare'; episodeId: string } | { kind: 'publish'; episodeId: string; at: number };
 
 export const podcastQueue = new Queue<PodcastJob>('podcast', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   settings: { lockDuration: 120_000, stalledInterval: 60_000, maxStalledCount: 2 },
 });
 const watch = monitorQueue(podcastQueue);
@@ -42,7 +43,7 @@ async function publishDue(episodeId: string, at: number): Promise<void> {
   await Podcast.updateOne({ _id: ep.podcastId }, { $set: { updatedAt: new Date() } });
 }
 
-podcastQueue.process(2, watch(async (job) => {
+workOn(podcastQueue).process(2, watch(async (job) => {
   if (job.data.kind === 'prepare') await prepareEpisode(job.data.episodeId);
   else await publishDue(job.data.episodeId, job.data.at);
 }));

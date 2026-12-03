@@ -5,6 +5,8 @@ import { monitorQueue } from '../services/monitoring/jobs';
 import { attemptDelivery } from '../services/webhooks/attempt';
 import { MAX_ATTEMPTS, retryWaitMs } from '../utils/webhookRules';
 import { WebhookDelivery, type IDeliveryAttempt } from '../models/Webhook';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Outgoing webhook deliveries (services/webhooks/). One job per attempt: a
@@ -19,7 +21,7 @@ import { WebhookDelivery, type IDeliveryAttempt } from '../models/Webhook';
 export interface WebhookJob { deliveryId: string; attempt: number; test?: boolean; manual?: boolean }
 
 export const webhookQueue = new Queue<WebhookJob>('webhook-delivery', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   prefix: env.SOCIAL_QUEUE_PREFIX,
 });
 
@@ -31,7 +33,7 @@ async function addAttempt(deliveryId: string, attempt: number, delayMs: number, 
   });
 }
 
-webhookQueue.process(4, watch(async (job) => {
+workOn(webhookQueue).process(4, watch(async (job) => {
   const { deliveryId, attempt, test, manual } = job.data;
   if (manual) return { outcome: await attemptDelivery(deliveryId, attempt, true, undefined, true) };
   const last = Boolean(test) || attempt >= MAX_ATTEMPTS;

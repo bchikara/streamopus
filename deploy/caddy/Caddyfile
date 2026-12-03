@@ -1,0 +1,27 @@
+# Automatic HTTPS (Let's Encrypt) for the self-hosted path (compose.selfhost.yml). DNS for each
+# domain must point at this VM and ports 80 and 443 must be open before the first start.
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:{$CUE_WEB_PORT}
+}
+
+{$API_DOMAIN} {
+	# Uploads go straight to R2 (presigned); the API body limit is 10 MB.
+	request_body {
+		max_size 110MB
+	}
+	# Socket.io upgrades pass through; health checks stay reachable for the uptime monitor.
+	reverse_proxy 127.0.0.1:{$CUE_API_PORT} {
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
+
+{$LIVEKIT_DOMAIN} {
+	reverse_proxy 127.0.0.1:7880
+}
+
+# HLS of private test streams and the webinar watch page (MediaMTX).
+{$MEDIA_DOMAIN} {
+	reverse_proxy 127.0.0.1:8888
+}

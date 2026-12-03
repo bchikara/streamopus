@@ -1,9 +1,10 @@
 import Queue from 'bull';
-import { env } from '../config/env';
 import { prepareGaveUp, prepareRecording } from '../services/media/prepare';
 import { prepareTakePreview } from '../services/media/takePreview';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Gets each added file ready for the editor (services/media/prepare.ts): read
@@ -21,7 +22,7 @@ export interface MediaPrepareJob { recordingId: string; userId: string; trackId?
 const ATTEMPTS = 3;
 
 export const mediaPrepareQueue = new Queue<MediaPrepareJob>('media-prepare', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 5 },
 });
 const watch = monitorQueue(mediaPrepareQueue);
@@ -47,7 +48,7 @@ export function enqueueTakePreview(data: Required<MediaPrepareJob>): Promise<unk
   });
 }
 
-mediaPrepareQueue.process(2, watch(async (job) => {
+workOn(mediaPrepareQueue).process(2, watch(async (job) => {
   if (job.data.trackId) await prepareTakePreview(job.data.trackId);
   else await prepareRecording(job.data.recordingId);
 }));

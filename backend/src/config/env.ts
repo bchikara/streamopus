@@ -2,18 +2,42 @@ import dotenv from 'dotenv';
 import path from 'path';
 dotenv.config();
 
-type NodeEnv = 'development' | 'production' | 'test';
-type EmailMode = 'send' | 'outbox';
+import { bool, emailMode, nodeEnv, num, optional, processRole, required, type EmailMode, type NodeEnv, type ProcessRole } from './envReaders';
+
+export type { ProcessRole } from './envReaders';
 
 interface Env {
+  /** production on every hosted server: turns on the production refusals (licences, test-only switches) and the required secrets. */
   NODE_ENV: NodeEnv;
+  /** The API port inside the container (the load balancer forwards 443 to it). */
   PORT: number;
+  /** Local development only (self-signed certs in ../certs); behind a load balancer TLS ends there, so leave it off. */
   USE_HTTPS: boolean;
+  /** Verbose logs. Must be unset in production. */
   DEBUG: boolean;
 
+  /** The database (MongoDB Atlas in production: mongodb+srv://...). */
   MONGODB_URI: string;
+  /** Redis for queues, sockets, rate limits and leases (config/redis.ts); see REDIS_URL for a managed one. */
   REDIS_HOST: string;
+  /** Port of REDIS_HOST. */
   REDIS_PORT: number;
+  /** One address for a managed Redis (redis://, or rediss:// for TLS); wins over host, port and password when set. */
+  REDIS_URL: string;
+  /** Redis ACL user (managed Redis), with REDIS_PASSWORD. */
+  REDIS_USERNAME: string;
+  /** Redis password (managed Redis). */
+  REDIS_PASSWORD: string;
+  /** TLS to Redis (most managed providers); a rediss:// REDIS_URL turns it on too. */
+  REDIS_TLS: boolean;
+  /** What this process runs: all (API, sockets, queues and timed loops; the default), api, or worker (dist/worker.js). docs/DEPLOY.md. */
+  PROCESS_ROLE: ProcessRole;
+  /** How long a stopping process waits for open requests and running jobs before it exits anyway. */
+  SHUTDOWN_TIMEOUT_MS: number;
+  /** Worker role only: the port of its /health/live and /health/ready. */
+  WORKER_HEALTH_PORT: number;
+  /** Run the timed loops and boot recoveries (reminders, sweeps, export recovery) on this job process. On exactly one. */
+  TIMED_LOOPS: boolean;
   /** Proxy hops in front of the app (load balancer = 1), so rate limits see the visitor's address. */
   TRUST_PROXY: number;
   /** Refuse work past a plan's monthly limits (usage is always counted). On in production. */
@@ -22,17 +46,9 @@ interface Env {
   UPLOAD_MAX_GB: number;
   /** Start the transcript by itself once an added file is ready (the plan's AI minutes still apply). */
   UPLOAD_AUTO_TRANSCRIBE: boolean;
-  /**
-   * TEST ONLY: let imports from a link reach private, loopback and link-local
-   * addresses and any port (the e2e test serves its file from localhost). Never
-   * honoured in production, whatever it is set to.
-   */
+  /** TEST ONLY: let imports from a link reach private, loopback and link-local addresses and any port (the e2e test serves its file from localhost). Never honoured in production, whatever it is set to. */
   URL_IMPORT_ALLOW_PRIVATE: boolean;
-  /**
-   * Add recordings > From Google Drive: the browser API key the Google Picker
-   * needs (restrict it to the site's address and the Picker API). With
-   * GOOGLE_CLIENT_ID it turns the Drive option on; empty keeps it "not set up".
-   */
+  /** Add recordings > From Google Drive: the browser API key the Google Picker needs (restrict it to the site's address and the Picker API). With GOOGLE_CLIENT_ID it turns the Drive option on; empty keeps it "not set up". */
   GOOGLE_PICKER_API_KEY: string;
   /** Add recordings > From Dropbox: the Dropbox app key for the Chooser. Empty keeps it "not set up". */
   DROPBOX_APP_KEY: string;
@@ -46,6 +62,7 @@ interface Env {
   ANALYTICS_DEBUG: boolean;
   /** Back the database up to the bucket once a day (services/backup.ts). */
   BACKUP_ENABLED: boolean;
+  /** Days of daily database backups kept in the bucket. */
   BACKUP_KEEP_DAYS: number;
   /** The server's backup copy of each person in a take (services/backupCopy/); needs LiveKit egress and R2. */
   REC_BACKUP_ENABLED: boolean;
@@ -55,26 +72,38 @@ interface Env {
   REC_BACKUP_WAIT_MIN: number;
   /** Private test streams: where the encoder sends (rtmp://host/app; a random key is added) and that server's player for the same app. Empty keeps them off. */
   TEST_STREAM_RTMP_URL: string;
+  /** Player address for TEST_STREAM_RTMP_URL (HLS over HTTPS). */
   TEST_STREAM_PLAYER_URL: string;
-  /**
-   * The webinar watch page's own feed (large-audience view-only mode): where the
-   * program egress also sends (rtmp://host/app; the webinar's secret key is added)
-   * and the same server's HLS base (<base>/<key>/index.m3u8). Empty keeps it off.
-   */
+  /** The webinar watch page's own feed (large-audience view-only mode): where the program egress also sends (rtmp://host/app; the webinar's secret key is added) and the same server's HLS base (<base>/<key>/index.m3u8). Empty keeps it off. */
   AUDIENCE_RTMP_URL: string;
+  /** HLS base address for AUDIENCE_RTMP_URL. */
   AUDIENCE_HLS_URL: string;
+  /** The media server's publish account (deploy/mediamtx/mediamtx.yml): added to every test-stream and audience push as ?user=&pass=. Empty: no credential (local dev). */
+  MEDIA_PUBLISH_USER: string;
+  /** Password of MEDIA_PUBLISH_USER; the same value as the server's MTX_AUTHINTERNALUSERS_0_PASS. Random, never the HLS path key. */
+  MEDIA_PUBLISH_PASS: string;
 
+  /** Signs sign-in tokens (and keys the monitoring hashes). Random, 32+ bytes, never reused. */
   JWT_SECRET: string;
+  /** Still required although unused since rotating refresh tokens; set a random value. */
   JWT_REFRESH_SECRET: string;
+  /** Access token lifetime. */
   JWT_EXPIRE: string;
+  /** Refresh token lifetime. */
   JWT_REFRESH_EXPIRE: string;
 
+  /** The web app origin, exactly (https://app.example.com): CORS, socket origin check, links in emails. */
   FRONTEND_URL: string;
 
+  /** Cloudflare R2 S3 endpoint (https://<account>.r2.cloudflarestorage.com). */
   R2_ENDPOINT: string;
+  /** R2 API token key id (object read/write on the bucket). */
   R2_ACCESS_KEY_ID: string;
+  /** R2 API token secret. */
   R2_SECRET_ACCESS_KEY: string;
+  /** Media bucket (recordings, exports, clips, backups). */
   R2_BUCKET_NAME: string;
+  /** Public address in front of media or the podcast feed, when a CDN is used. */
   CDN_URL: string;
   /** The API's public address for podcast feeds and episode files (https://api.example.com); empty: taken from each request. */
   PUBLIC_API_URL: string;
@@ -84,12 +113,16 @@ interface Env {
   PODCAST_STATS_SALT: string;
   /** Podcast Index API key and secret (services/podcast/podcastIndex.ts, add a feed by its address). Empty: "not set up", the owner submits on podcastindex.org instead. */
   PODCASTINDEX_KEY: string;
+  /** Podcast Index API secret, with PODCASTINDEX_KEY. */
   PODCASTINDEX_SECRET: string;
   /** Signs webinar watch and unsubscribe links; empty: JWT_SECRET (warned in production). Old links keep working (services/watchTokenMigration.ts). */
   WATCH_TOKEN_SECRET: string;
 
+  /** LiveKit project key (LiveKit Cloud or the self-hosted livekit.yaml keys). Dev default devkey. */
   LIVEKIT_API_KEY: string;
+  /** LiveKit project secret. Dev default secret. */
   LIVEKIT_API_SECRET: string;
+  /** LiveKit address browsers connect to (wss://<project>.livekit.cloud or wss://lk.example.com). */
   LIVEKIT_WS_URL: string;
   /** Cue's stream renderer page (LiveKit custom egress template). Empty = LiveKit's default layout. */
   EGRESS_TEMPLATE_URL: string;
@@ -101,6 +134,7 @@ interface Env {
   EXPORT_CHUNK_CONCURRENCY: number;
   /** A source file up to this size is copied to local disk for an export; a larger one is read from storage in ranges. */
   EXPORT_LOCAL_INPUT_MAX_MB: number;
+  /** Headless Chromium for export layers; empty uses Playwright's chromium-headless-shell (in the image). */
   EXPORT_BROWSER_PATH: string;
   /** The Python with numpy and OpenCV that finds people for Keep in frame (assets/subject/detect.py). */
   SUBJECT_PYTHON: string;
@@ -108,17 +142,24 @@ interface Env {
   CLIP_AV_SIGNALS: boolean;
   /** JSON of points per sound/picture signal, e.g. {"laughter":14,"motion":0} (utils/clipAvScore DEFAULT_AV_WEIGHTS). Empty: the defaults. */
   CLIP_AV_WEIGHTS: string;
+  /** Where export workers load the layer page (frontend /export-layer); empty uses FRONTEND_URL. */
   EXPORT_LAYER_URL: string;
+  /** Time an export waits for a layer page to load. */
   EXPORT_OVERLAY_LOAD_MS: number;
 
+  /** SMTP user (with EMAIL_SMTP_HOST; empty host = Gmail). */
   EMAIL_USER: string;
+  /** SMTP password or provider token. */
   EMAIL_APP_PASSWORD: string;
+  /** From address (on the domain with SPF/DKIM). */
   EMAIL_FROM: string;
   /** 'send' mails through SMTP; 'outbox' writes each message as a JSON file to EMAIL_OUTBOX_DIR and sends nothing (dev, checks, e2e). */
   EMAIL_MODE: EmailMode;
+  /** Outbox mode only: where emails are written instead of sent. */
   EMAIL_OUTBOX_DIR: string;
   /** SMTP host of the sending provider (Postmark, SES, Resend...). Empty: Gmail with EMAIL_USER / EMAIL_APP_PASSWORD (dev only; docs/EMAILS.md). */
   EMAIL_SMTP_HOST: string;
+  /** SMTP port (587 STARTTLS). */
   EMAIL_SMTP_PORT: number;
   /** Domain after the @ in every Message-ID (your sending domain). Empty: the From address's domain. */
   EMAIL_MESSAGE_ID_DOMAIN: string;
@@ -236,58 +277,83 @@ interface Env {
   /** Shortest wait between two live-chat reads per stream, ms (YouTube's own pollingIntervalMillis wins when longer). */
   ALERT_YOUTUBE_POLL_MS: number;
 
+  /** Google sign-in web client id (same value as the frontend NEXT_PUBLIC_GOOGLE_CLIENT_ID). */
   GOOGLE_CLIENT_ID: string;
+  /** GitHub sign-in (not wired in the app yet). */
   GITHUB_CLIENT_ID: string;
   GITHUB_CLIENT_SECRET: string;
 
+  /** TRANSCRIBE_PROVIDER=local: the transcription service (needs the same temp folder as this process, docs/DEPLOY.md). */
   TRANSCRIPTION_API_URL: string;
+  /** Shared with the transcription service for its progress calls (/api/transcription/progress). */
   TRANSCRIPTION_WEBHOOK_SECRET: string;
+  /** TRANSLATE_PROVIDER=local-dev only (refused in production). */
   TRANSLATION_SERVICE_URL: string;
+  /** Health address of TRANSLATION_SERVICE_URL. */
   TRANSLATION_HEALTH_URL: string;
+  /** TTS_PROVIDER=local-dev only (refused in production). */
   TTS_SERVICE_URL: string;
-  /**
-   * AI providers (services/aiProviders/, docs/AI_PROVIDERS.md). Which one runs
-   * each feature; a missing key keeps that feature in its "not set up" state.
-   * In production `local-dev` translation and TTS are refused (licences).
-   */
+  /** Shared secret for the local Python services (transcription, translation, voices), sent as X-Cue-Service-Secret; they refuse calls without it in production. */
+  AI_SERVICE_SECRET: string;
+  /** AI providers (services/aiProviders/, docs/AI_PROVIDERS.md). Which one runs each feature; a missing key keeps that feature in its "not set up" state. In production `local-dev` translation and TTS are refused (licences). */
   TRANSCRIBE_PROVIDER: string;
+  /** local-dev (dev only) | deepl | google-cloud (docs/AI_PROVIDERS.md). */
   TRANSLATE_PROVIDER: string;
+  /** local-dev (dev only) | elevenlabs | azure | google. */
   TTS_PROVIDER: string;
+  /** TRANSCRIBE_PROVIDER=deepgram. */
   DEEPGRAM_API_KEY: string;
+  /** Deepgram model. */
   DEEPGRAM_MODEL: string;
+  /** TRANSCRIBE_PROVIDER=assemblyai. */
   ASSEMBLYAI_API_KEY: string;
+  /** AssemblyAI model; empty = its default. */
   ASSEMBLYAI_SPEECH_MODEL: string;
+  /** TRANSCRIBE_PROVIDER=openai. */
   OPENAI_API_KEY: string;
+  /** OpenAI transcription model. */
   OPENAI_TRANSCRIBE_MODEL: string;
+  /** TRANSLATE_PROVIDER=deepl. */
   DEEPL_API_KEY: string;
+  /** TRANSLATE_PROVIDER=google-cloud or TTS_PROVIDER=google. */
   GOOGLE_CLOUD_API_KEY: string;
+  /** TTS_PROVIDER=elevenlabs. */
   ELEVENLABS_API_KEY: string;
+  /** ElevenLabs model. */
   ELEVENLABS_MODEL: string;
+  /** TTS_PROVIDER=azure, with AZURE_SPEECH_REGION. */
   AZURE_SPEECH_KEY: string;
+  /** Azure Speech region. */
   AZURE_SPEECH_REGION: string;
+  /** Hosted voice id used for the "female" voice; empty = provider default. */
   TTS_VOICE_FEMALE: string;
+  /** Hosted voice id used for the "male" voice; empty = provider default. */
   TTS_VOICE_MALE: string;
   /** Audio enhance (services/audioEnhance/): `local` (ffmpeg here, default) or `auphonic` with AUPHONIC_API_KEY. */
   ENHANCE_PROVIDER: string;
+  /** ENHANCE_PROVIDER=auphonic. */
   AUPHONIC_API_KEY: string;
   /** AI avatar video (services/aiAvatar/): `none` (default, off) or `tavus` with TAVUS_API_KEY. */
   AVATAR_PROVIDER: string;
+  /** AVATAR_PROVIDER=tavus. */
   TAVUS_API_KEY: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
-  /**
-   * Stripe billing (config/billing.ts). Without the secret key, the webhook
-   * secret and at least one price, payments are "not set up": everyone stays
-   * on their current plan and the Billing page says so.
-   */
+  /** Stripe billing (config/billing.ts). Without the secret key, the webhook secret and at least one price, payments are "not set up": everyone stays on their current plan and the Billing page says so. */
   STRIPE_SECRET_KEY: string;
+  /** Signing secret of the billing webhook <API>/api/billing/webhook. */
   STRIPE_WEBHOOK_SECRET: string;
   /** Price ids (price_...) per paid plan and interval; an empty one is simply not offered. */
   STRIPE_PRICE_CREATOR_MONTHLY: string;
+  /** Stripe price id. */
   STRIPE_PRICE_CREATOR_YEARLY: string;
+  /** Stripe price id. */
   STRIPE_PRICE_PRO_MONTHLY: string;
+  /** Stripe price id. */
   STRIPE_PRICE_PRO_YEARLY: string;
+  /** Stripe price id. */
   STRIPE_PRICE_BUSINESS_MONTHLY: string;
+  /** Stripe price id. */
   STRIPE_PRICE_BUSINESS_YEARLY: string;
   /** Customer Portal configuration id (bpc_...); empty uses the account's default portal. */
   STRIPE_PORTAL_CONFIG: string;
@@ -295,63 +361,21 @@ interface Env {
   STRIPE_TRIAL_DAYS: number;
   /** Days a past-due subscription keeps its plan before the account drops to Free. */
   BILLING_GRACE_DAYS: number;
-  /**
-   * Creators selling webinar tickets (config/payments.ts): signing secret of
-   * the Connect webhook endpoint (events from connected accounts). With
-   * STRIPE_SECRET_KEY, selling is "set up"; without either it is off.
-   */
+  /** Creators selling webinar tickets (config/payments.ts): signing secret of the Connect webhook endpoint (events from connected accounts). With STRIPE_SECRET_KEY, selling is "set up"; without either it is off. */
   STRIPE_CONNECT_WEBHOOK_SECRET: string;
   /** Cue's fee on each ticket, in percent (owner decision; PRODUCT_VISION says 5). */
   TICKET_FEE_PERCENT: number;
   /** Stripe-Version sent on the v2 Accounts calls (v1 calls use the account's pinned version). */
   STRIPE_API_VERSION: string;
 
+  /** The one account that may open Bull Board (/admin/queues) and the staff inbox. */
   ADMIN_USER_ID: string;
+  /** Days old upload chunks are kept. */
   CHUNK_RETENTION_DAYS: number;
-}
-
-function required(key: string, fallback?: string): string {
-  const value = process.env[key] ?? fallback;
-  if (value === undefined || value === '') {
-    throw new Error(`Missing required env var: ${key}`);
-  }
-  return value;
-}
-
-function optional(key: string, fallback: string): string {
-  return process.env[key] ?? fallback;
-}
-
-function num(key: string, fallback: number): number {
-  const raw = process.env[key];
-  if (raw === undefined || raw === '') return fallback;
-  const parsed = Number(raw);
-  if (Number.isNaN(parsed)) throw new Error(`Env var ${key} must be a number, got "${raw}"`);
-  return parsed;
-}
-
-function bool(key: string, fallback: boolean): boolean {
-  const raw = process.env[key];
-  if (raw === undefined) return fallback;
-  return raw === 'true' || raw === '1';
-}
-
-function nodeEnv(): NodeEnv {
-  const v = process.env.NODE_ENV;
-  if (v === 'production' || v === 'test') return v;
-  return 'development';
 }
 
 const NODE_ENV = nodeEnv();
 const IS_PROD = NODE_ENV === 'production';
-
-// Unset keeps production as it was (send); NODE_ENV=test never sends.
-function emailMode(): EmailMode {
-  const raw = process.env.EMAIL_MODE;
-  if (raw === undefined || raw === '') return NODE_ENV === 'test' ? 'outbox' : 'send';
-  if (raw === 'send' || raw === 'outbox') return raw;
-  throw new Error(`Env var EMAIL_MODE must be "send" or "outbox", got "${raw}"`);
-}
 
 export const env: Env = {
   NODE_ENV,
@@ -362,6 +386,14 @@ export const env: Env = {
   MONGODB_URI: required('MONGODB_URI'),
   REDIS_HOST: optional('REDIS_HOST', '127.0.0.1'),
   REDIS_PORT: num('REDIS_PORT', 6379),
+  REDIS_URL: optional('REDIS_URL', ''),
+  REDIS_USERNAME: optional('REDIS_USERNAME', ''),
+  REDIS_PASSWORD: optional('REDIS_PASSWORD', ''),
+  REDIS_TLS: bool('REDIS_TLS', false),
+  PROCESS_ROLE: processRole(),
+  SHUTDOWN_TIMEOUT_MS: Math.max(1000, num('SHUTDOWN_TIMEOUT_MS', 25_000)),
+  WORKER_HEALTH_PORT: num('WORKER_HEALTH_PORT', 8001),
+  TIMED_LOOPS: bool('TIMED_LOOPS', true),
   TRUST_PROXY: num('TRUST_PROXY', 0),
   USAGE_ENFORCE: bool('USAGE_ENFORCE', IS_PROD),
   UPLOAD_MAX_GB: Math.max(1, num('UPLOAD_MAX_GB', 10)),
@@ -382,6 +414,8 @@ export const env: Env = {
   TEST_STREAM_PLAYER_URL: optional('TEST_STREAM_PLAYER_URL', ''),
   AUDIENCE_RTMP_URL: optional('AUDIENCE_RTMP_URL', ''),
   AUDIENCE_HLS_URL: optional('AUDIENCE_HLS_URL', ''),
+  MEDIA_PUBLISH_USER: optional('MEDIA_PUBLISH_USER', 'cue-publisher'),
+  MEDIA_PUBLISH_PASS: optional('MEDIA_PUBLISH_PASS', ''),
 
   JWT_SECRET: required('JWT_SECRET'),
   JWT_REFRESH_SECRET: required('JWT_REFRESH_SECRET'),
@@ -423,7 +457,7 @@ export const env: Env = {
   EMAIL_APP_PASSWORD: optional('EMAIL_APP_PASSWORD', ''),
   // Empty: EMAIL_USER, then a local placeholder (services/emailService.ts senderAddress).
   EMAIL_FROM: optional('EMAIL_FROM', ''),
-  EMAIL_MODE: emailMode(),
+  EMAIL_MODE: emailMode(NODE_ENV),
   // backend/.outbox, wherever the server is started from.
   // backend/.outbox; __dirname is missing when a check bundles this file as an ES module, which runs from backend/.
   EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || (typeof __dirname === 'string' ? path.join(__dirname, '..', '..', '.outbox') : '.outbox')),
@@ -503,6 +537,7 @@ export const env: Env = {
   TRANSLATION_SERVICE_URL: optional('TRANSLATION_SERVICE_URL', 'http://localhost:5003'),
   TRANSLATION_HEALTH_URL: optional('TRANSLATION_HEALTH_URL', 'http://localhost:5003/health'),
   TTS_SERVICE_URL: optional('TTS_SERVICE_URL', 'http://localhost:5001'),
+  AI_SERVICE_SECRET: optional('AI_SERVICE_SECRET', ''),
   TRANSCRIBE_PROVIDER: optional('TRANSCRIBE_PROVIDER', 'local'),
   TRANSLATE_PROVIDER: optional('TRANSLATE_PROVIDER', 'local-dev'),
   TTS_PROVIDER: optional('TTS_PROVIDER', 'local-dev'),

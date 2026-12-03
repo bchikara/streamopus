@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import Redis from 'ioredis';
-import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
+import { redisOptions } from '../../config/redis';
 
 /**
  * Who is watching on Cue's own pages right now (tracker ana-live-viewers):
@@ -36,7 +36,7 @@ const seenKey = (s: string, d: string) => `viewers:${s}:${d}:seen`;
 let client: Redis | null = null;
 function redis(): Redis {
   if (!client) {
-    client = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, enableOfflineQueue: false, maxRetriesPerRequest: 1 });
+    client = new Redis(redisOptions({ enableOfflineQueue: false, maxRetriesPerRequest: 1 }));
     client.on('error', (e: Error) => logger.debug('Viewer presence: Redis unavailable', { error: e.message }));
   }
   return client;

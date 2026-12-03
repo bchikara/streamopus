@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
 import { logger } from '../utils/logger';
+import { withPublishLogin } from '../utils/mediaPublish';
 
 /**
  * A private test of the real stream before going public (Go live research:
@@ -56,7 +57,7 @@ export const startTestStream = async (req: Request, res: Response): Promise<void
     const portrait = format === 'portrait';
     const key = `test-${randomBytes(12).toString('hex')}`;
     const base = env.TEST_STREAM_RTMP_URL.replace(/\/$/, '');
-    const info = await (await client()).startRoomCompositeEgress(roomName, new StreamOutput({ urls: [`${base}/${key}`] }), {
+    const info = await (await client()).startRoomCompositeEgress(roomName, new StreamOutput({ urls: [withPublishLogin(`${base}/${key}`, env.MEDIA_PUBLISH_USER, env.MEDIA_PUBLISH_PASS)] }), {
       layout: portrait ? 'portrait' : 'stage',
       ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
       ...(portrait ? { encodingOptions: new EncodingOptions({ width: 1080, height: 1920, framerate: 30, videoBitrate: 4500, audioBitrate: 128 }) } : {}),

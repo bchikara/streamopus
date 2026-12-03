@@ -49,7 +49,7 @@ function makeTranscriber(id: TranscribeId, s: AiProviderSettings, deps: Transcri
     case 'deepgram': return deepgramTranscriber(s.DEEPGRAM_API_KEY, s.DEEPGRAM_MODEL, deps);
     case 'assemblyai': return assemblyTranscriber(s.ASSEMBLYAI_API_KEY, s.ASSEMBLYAI_SPEECH_MODEL, deps);
     case 'openai': return openAiTranscriber(s.OPENAI_API_KEY, s.OPENAI_TRANSCRIBE_MODEL, deps);
-    case 'local': return localTranscriber(s.TRANSCRIPTION_API_URL, deps);
+    case 'local': return localTranscriber(s.TRANSCRIPTION_API_URL, deps, s.AI_SERVICE_SECRET);
   }
 }
 
@@ -57,7 +57,7 @@ function makeTranslator(id: TranslateId, s: AiProviderSettings, deps: Transcribe
   switch (id) {
     case 'deepl': return deeplTranslator(s.DEEPL_API_KEY, deps.fetch);
     case 'google-cloud': return googleTranslator(s.GOOGLE_CLOUD_API_KEY, deps.fetch);
-    case 'local-dev': return localDevTranslator(s.TRANSLATION_SERVICE_URL, deps.fetch);
+    case 'local-dev': return localDevTranslator(s.TRANSLATION_SERVICE_URL, deps.fetch, s.AI_SERVICE_SECRET);
   }
 }
 
@@ -67,7 +67,7 @@ function makeTts(id: TtsId, s: AiProviderSettings, deps: TranscriberDeps): TtsPr
     case 'elevenlabs': return elevenLabsVoice(s.ELEVENLABS_API_KEY, s.ELEVENLABS_MODEL, pick(DEFAULT_VOICES.elevenlabs), deps.fetch);
     case 'azure': return azureVoice(s.AZURE_SPEECH_KEY, s.AZURE_SPEECH_REGION, pick(DEFAULT_VOICES.azure), deps.fetch);
     case 'google': return googleVoice(s.GOOGLE_CLOUD_API_KEY, pick(DEFAULT_VOICES.google), deps.fetch);
-    case 'local-dev': return localDevVoice(s.TTS_SERVICE_URL, deps.fetch);
+    case 'local-dev': return localDevVoice(s.TTS_SERVICE_URL, deps.fetch, s.AI_SERVICE_SECRET);
   }
 }
 

@@ -13,14 +13,14 @@ import type { AudioExtractionJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { maybeAutoTranscribe } from '../services/autoTranscript';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { AudioExtractionJob } from '../types/jobs';
 
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 
 export const audioExtractionQueue = new Queue<AudioExtractionJob>('audio-extraction', {
-  redis: { host: REDIS_HOST, port: REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(audioExtractionQueue);
 
@@ -60,7 +60,7 @@ async function generateAndStoreThumbnail(recordingId: string, localVideoPath: st
   }
 }
 
-audioExtractionQueue.process(watch(async (job) => {
+workOn(audioExtractionQueue).process(watch(async (job) => {
   const { recordingId, videoFilePath, recordingName, trackId, userId } = job.data;
 
   logger.info('Audio extraction started [safeIO-build-v2]', { jobId: job.id, recordingId, trackId });

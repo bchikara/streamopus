@@ -112,3 +112,8 @@ export function chunkText(text: string, max: number): string[] {
   push();
   return out;
 }
+
+/** Headers for a call to one of Cue's local Python services: JSON, plus the shared secret when one is set. */
+export function serviceHeaders(secret: string | undefined): Record<string, string> {
+  return { 'content-type': 'application/json', ...(secret ? { 'x-cue-service-secret': secret } : {}) };
+}

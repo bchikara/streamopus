@@ -9,6 +9,8 @@ import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import type { RecordingBackupCopy, StoredBackupPiece } from '../types/backupCopy';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * The server's backup copy of each person after a take (services/backupCopy/):
@@ -29,7 +31,7 @@ const RETRY_MS = 10_000;
 const SETTLE_ROUNDS = 6;
 
 export const backupCopyQueue = new Queue<BackupCopyJob>('backup-copy', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(backupCopyQueue);
 
@@ -100,7 +102,7 @@ async function settle(data: BackupCopyJob): Promise<void> {
   if (waiting && round < SETTLE_ROUNDS) await addBackupCopyJob({ kind: 'settle', recordingId: data.recordingId, round: round + 1 }, Math.max(1, env.REC_BACKUP_WAIT_MIN) * 60_000);
 }
 
-backupCopyQueue.process(watch(async (job) => {
+workOn(backupCopyQueue).process(watch(async (job) => {
   if (job.data.kind === 'finalize') await finalize(job.data);
   else await settle(job.data);
 }));

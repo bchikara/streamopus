@@ -5,9 +5,10 @@ import { Track } from '../models/Track';
 import { setTakePart, PROGRAM_PART } from '../services/takeParts';
 import { createVideoTracks } from '../services/uploadRecordingService';
 import { egressClient } from '../services/livekitServer';
-import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Attaches the finished-show file (services/programRecording.ts) to its take's
@@ -34,7 +35,7 @@ const RETRY_MS = 10_000;
 const PROGRAM_SOURCE = 'program';
 
 export const programRecordingQueue = new Queue<ProgramRecordingJob>('program-recording', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(programRecordingQueue);
 
@@ -70,7 +71,7 @@ async function attachTrack(data: ProgramRecordingJob, durationSec: number, size:
   await setTakePart(data.recordingId, PROGRAM_PART, 'ready');
 }
 
-programRecordingQueue.process(watch(async (job) => {
+workOn(programRecordingQueue).process(watch(async (job) => {
   const data = job.data;
   const { EgressStatus } = await import('livekit-server-sdk');
   const [info] = await (await egressClient()).listEgress({ egressId: data.egressId });

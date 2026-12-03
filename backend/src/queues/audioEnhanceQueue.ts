@@ -1,9 +1,10 @@
 import Queue from 'bull';
-import { env } from '../config/env';
 import { isTarget, type EnhanceTarget } from '../services/audioEnhance/plan';
 import { makeEnhanced } from '../services/audioEnhance/store';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Makes enhanced renditions of a take's sound in the background
@@ -16,7 +17,7 @@ import { logger } from '../utils/logger';
 export interface AudioEnhanceJob { recordingId: string; target: EnhanceTarget }
 
 export const audioEnhanceQueue = new Queue<AudioEnhanceJob>('audio-enhance', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 3 },
 });
 const watch = monitorQueue(audioEnhanceQueue);
@@ -32,7 +33,7 @@ export function enqueueEnhance(recordingId: string, target: EnhanceTarget): Prom
   });
 }
 
-audioEnhanceQueue.process(1, watch(async (job) => {
+workOn(audioEnhanceQueue).process(1, watch(async (job) => {
   if (!isTarget(job.data.target)) return;
   await makeEnhanced(job.data.recordingId, job.data.target);
 }));

@@ -15,7 +15,6 @@ import { removeRendered } from '../services/backupCopy/apply';
 import { getIOSafe } from '../services/socketService';
 import { notifyTakeReady } from '../services/notifyEvents';
 import { applyUploadNotice } from '../services/uploadNotice';
-import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { trackForShow } from '../services/analytics/track';
 
@@ -23,6 +22,8 @@ import type { TakeAssemblyJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step, tag } from '../services/monitoring/context';
 import { hashed } from '../services/monitoring/tags';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { TakeAssemblyJob } from '../types/jobs';
 
@@ -41,7 +42,7 @@ export type { TakeAssemblyJob } from '../types/jobs';
 type TakeStream = 'camera' | 'screen' | 'audio' | 'wav';
 
 export const takeAssemblyQueue = new Queue<TakeAssemblyJob>('take-assembly', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(takeAssemblyQueue);
 
@@ -174,7 +175,7 @@ async function announce(data: TakeAssemblyJob, recordingId: string, upload: 'com
   trackForShow(data.projectId, 'recording_finished', { minutes: Math.round((take.duration ?? 0) / 6) / 10 }, { dedupeKey: recordingId });
 }
 
-takeAssemblyQueue.process(watch(async (job) => {
+workOn(takeAssemblyQueue).process(watch(async (job) => {
   const data = job.data;
   const recording = await ensureRecording(data);
   const recordingId = String(recording._id);

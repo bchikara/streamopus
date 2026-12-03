@@ -137,8 +137,9 @@ export async function settleStreams(): Promise<string[]> {
       if (!done) { run.lastSeenAt = now; await run.save(); continue; }
       const endNs = info?.endedAt ? Number(info.endedAt) : 0;
       const end = endNs > 0 ? new Date(endNs / 1e6) : (info ? now : run.lastSeenAt ?? run.startedAt);
-      run.endedAt = end;
-      await run.save();
+      // Claimed with a conditional write: two processes settling at once add the time once.
+      const claimed = await StreamRun.updateOne({ _id: run._id, endedAt: { $exists: false } }, { $set: { endedAt: end } });
+      if (!claimed.modifiedCount) continue;
       await addStreamSeconds(String(run.userId), (end.getTime() - run.startedAt.getTime()) / 1000);
       ended.add(String(run.sessionId));
     } catch (e) {

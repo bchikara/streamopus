@@ -5,16 +5,16 @@ import { logger } from '../utils/logger';
 import type { RecordingProcessingJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { RecordingProcessingJob } from '../types/jobs';
 
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 60_000;
 
 export const recordingProcessingQueue = new Queue<RecordingProcessingJob>('recording-processing', {
-  redis: { host: REDIS_HOST, port: REDIS_PORT },
+  redis: redisOptions(),
   defaultJobOptions: {
     attempts: MAX_ATTEMPTS,
     backoff: { type: 'exponential', delay: RETRY_DELAY_MS },
@@ -24,7 +24,7 @@ export const recordingProcessingQueue = new Queue<RecordingProcessingJob>('recor
 });
 const watch = monitorQueue(recordingProcessingQueue);
 
-recordingProcessingQueue.process(watch(async (job) => {
+workOn(recordingProcessingQueue).process(watch(async (job) => {
   const { recordingId, projectId } = job.data;
 
   logger.info('Recording processing started', {
