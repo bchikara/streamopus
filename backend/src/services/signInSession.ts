@@ -6,6 +6,7 @@ import User, { IUser } from '../models/User';
 import { generateAccessToken } from '../utils/jwt';
 import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
+import { env } from '../config/env';
 
 /**
  * Sign-ins: a short access token (15 minutes, JWT) plus a refresh token that
@@ -17,6 +18,14 @@ import { logger } from '../utils/logger';
  * cookies last one browser session and the sign-in ends after 1 idle day.
  * Every token of a sign-in carries `authAt`, when the person last proved who
  * they are, so account deletion can ask for a recent sign-in.
+ *
+ * Hosts: with COOKIE_DOMAIN set (app.<domain> and api.<domain>), the access
+ * cookie is set on that parent domain so the web app's middleware sees the
+ * sign-in too; the refresh cookie stays on the API host (only /api/auth there
+ * reads it, and the long-lived secret is not handed to sibling hosts). Every
+ * set and clear of the access cookie also expires the host-only copy, so one
+ * `accessToken` cookie reaches the API, never two (the 2026-07-20 socket bug).
+ * Review: docs/security/COOKIE_DOMAIN_REVIEW.md.
  */
 
 const REFRESH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -26,7 +35,17 @@ const REUSE_GRACE_MS = 30 * 1000;
 const REFRESH_COOKIE = 'refreshToken';
 const REFRESH_PATH = '/api/auth';
 
-const sameSite = () => (process.env.NODE_ENV === 'production' ? 'strict' : 'none') as 'strict' | 'none';
+const ACCESS_COOKIE = 'accessToken';
+
+const sameSite = () => (env.NODE_ENV === 'production' ? 'strict' : 'none') as 'strict' | 'none';
+/** The shared parent domain of the access cookie, or nothing for the API host only. */
+const sharedDomain = (): { domain?: string } => (env.COOKIE_DOMAIN ? { domain: env.COOKIE_DOMAIN } : {});
+const accessBase = () => ({ httpOnly: true, secure: true, sameSite: sameSite(), path: '/' }) as const;
+
+/** With a shared domain, an access cookie left on the API host from before would be sent beside it: expire it. */
+function dropHostOnlyAccess(res: Response): void {
+  if (env.COOKIE_DOMAIN) res.clearCookie(ACCESS_COOKIE, accessBase());
+}
 const hashOf = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
 
 /** Persistent cookies outlive the browser; session cookies (no maxAge) end when it closes. */
@@ -34,7 +53,8 @@ const lifetime = (persist: boolean) => (persist ? { maxAge: REFRESH_MS } : {});
 
 function setAccessCookie(res: Response, accessToken: string, persist: boolean): void {
   // Lives as long as the sign-in so uploads keep their credentials; the JWT inside expires in 15 minutes.
-  res.cookie('accessToken', accessToken, { httpOnly: true, secure: true, sameSite: sameSite(), ...lifetime(persist), path: '/' });
+  dropHostOnlyAccess(res);
+  res.cookie(ACCESS_COOKIE, accessToken, { ...accessBase(), ...sharedDomain(), ...lifetime(persist) });
 }
 
 interface Grant { userId: string; tv: number; family: string; authAt: Date; persist: boolean }
@@ -118,7 +138,8 @@ export async function endAllSignIns(userId: string): Promise<void> {
 
 export function clearSignInCookies(res: Response): void {
   const base = { httpOnly: true, secure: true, sameSite: sameSite() } as const;
-  res.clearCookie('accessToken', { ...base, path: '/' });
+  res.clearCookie(ACCESS_COOKIE, { ...accessBase(), ...sharedDomain() });
+  dropHostOnlyAccess(res);
   res.clearCookie(REFRESH_COOKIE, { ...base, path: REFRESH_PATH });
   // Refresh cookies from before rotation were set on the whole site.
   res.clearCookie(REFRESH_COOKIE, { ...base, path: '/' });

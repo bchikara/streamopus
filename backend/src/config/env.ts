@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 dotenv.config();
 
-import { bool, emailMode, nodeEnv, num, optional, processRole, required, type EmailMode, type NodeEnv, type ProcessRole } from './envReaders';
+import { bool, cookieDomain, emailMode, nodeEnv, num, optional, processRole, required, type EmailMode, type NodeEnv, type ProcessRole } from './envReaders';
 
 export type { ProcessRole } from './envReaders';
 
@@ -102,6 +102,8 @@ interface Env {
 
   /** The web app origin, exactly (https://app.example.com): CORS, socket origin check, links in emails. */
   FRONTEND_URL: string;
+  /** Parent domain the sign-in cookie is shared on when the app and API are sibling hosts (.cue.example for app. and api.); empty = API host only. Must contain FRONTEND_URL and PUBLIC_API_URL. */
+  COOKIE_DOMAIN: string;
 
   /** Cloudflare R2 S3 endpoint (https://<account>.r2.cloudflarestorage.com). */
   R2_ENDPOINT: string;
@@ -439,6 +441,7 @@ export const env: Env = {
   JWT_REFRESH_EXPIRE: optional('JWT_REFRESH_EXPIRE', '30d'),
 
   FRONTEND_URL: optional('FRONTEND_URL', 'http://localhost:3000'),
+  COOKIE_DOMAIN: cookieDomain(optional('COOKIE_DOMAIN', ''), IS_PROD),
 
   R2_ENDPOINT: IS_PROD ? required('R2_ENDPOINT') : optional('R2_ENDPOINT', ''),
   R2_ACCESS_KEY_ID: IS_PROD ? required('R2_ACCESS_KEY_ID') : optional('R2_ACCESS_KEY_ID', ''),

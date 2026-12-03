@@ -39,16 +39,12 @@ export type {
   TranslationCancelledEvent,
 } from '@/types/socket';
 
-// The JWT the socket handshake authenticates with. Prefer localStorage (the
-// authoritative bearer); fall back to the readable cookie. Passing this in the
-// handshake auth avoids depending on cookie-header ordering server-side, which
-// is ambiguous when a client-set and a server-set cookie share a name.
+// The JWT the socket handshake authenticates with: the kept bearer token. A
+// cookie-only sign-in has none here; the handshake then carries the API's
+// HTTP-only cookie (withCredentials), the only accessToken cookie there is.
 function currentToken(): string | null {
   if (typeof window === 'undefined') return null;
-  const token = localStorage.getItem('token');
-  if (token) return token;
-  const c = document.cookie.split(';').find((x) => x.trim().startsWith('accessToken='));
-  return c ? c.split('=')[1]?.trim() || null : null;
+  return localStorage.getItem('token');
 }
 
 // Decode the userId from the JWT, matching where the socket auth/token comes

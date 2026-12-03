@@ -6,10 +6,9 @@ import type { AuthTokenPayload } from '@/lib/api';
 import { AuthContextType, SignupData, AuthResponse, User } from './types';
 import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
-import { rememberToken } from '@/lib/auth/rememberToken';
+import { forgetPageCookie, rememberToken } from '@/lib/auth/rememberToken';
 import { noteCookieSession, startSessionKeeper } from '@/lib/auth/session';
 
-// Set the `accessToken` cookie the middleware reads to gate /dashboard. Client
 // Create Context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -18,7 +17,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [state, dispatch] = useReducer(authReducer, initialAuthState);
 
   // Keep the sign-in alive: renew the 15-minute token and retry after a 401 (lib/auth/session).
-  useEffect(() => startSessionKeeper(), []);
+  // Also drops the readable accessToken cookie older versions wrote (lib/auth/rememberToken).
+  useEffect(() => { forgetPageCookie(); return startSessionKeeper(); }, []);
 
   // Refresh user data - now handled by UserProfileContext with GraphQL
   const refreshUser = useCallback(async () => {
@@ -152,36 +152,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Logout
   const logout = useCallback(async () => {
-    const deleteCookie = (name: string) => {
-      const paths = ['/', '/api', '/dashboard'];
-      const hostname = window.location.hostname;
-      const domains = [hostname, `.${hostname}`, 'localhost', '.localhost', '127.0.0.1', ''];
-
-      paths.forEach(path => {
-        domains.forEach(domain => {
-          if (domain) {
-            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${path}; domain=${domain}`;
-            document.cookie = `${name}=; max-age=0; path=${path}; domain=${domain}`;
-          }
-          document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=${path}`;
-          document.cookie = `${name}=; max-age=0; path=${path}`;
-        });
-        domains.forEach(domain => {
-          if (domain) {
-            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; domain=${domain}`;
-            document.cookie = `${name}=; max-age=0; domain=${domain}`;
-          }
-        });
-      });
-
-      document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC`;
-      document.cookie = `${name}=; max-age=0`;
-    };
-
-    deleteCookie('accessToken');
-    deleteCookie('refreshToken');
-    deleteCookie('token');
-
+    // The sign-in cookies are HTTP-only and the API clears them (with COOKIE_DOMAIN, on the shared
+    // domain too); the page only drops its own copies: the token and any readable cookie from before.
+    forgetPageCookie();
     localStorage.removeItem('token');
     localStorage.clear();
 

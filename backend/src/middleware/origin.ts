@@ -35,9 +35,14 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
  * page on another site is refused (OWASP's origin check). Requests that sign
  * in with an Authorization header are not at risk (another site cannot set
  * it), and server-to-server calls send no Origin.
+ *
+ * SameSite does not stop this on its own: every subdomain of COOKIE_DOMAIN is
+ * the same site, so a page on another subdomain would carry the cookies. The
+ * origin list is what refuses it, for the refresh cookie as for the access one
+ * (docs/security/COOKIE_DOMAIN_REVIEW.md).
  */
 export function rejectCrossSite(req: Request, res: Response, next: NextFunction): void {
-  if (SAFE.has(req.method) || !req.cookies?.accessToken) return next();
+  if (SAFE.has(req.method) || !(req.cookies?.accessToken || req.cookies?.refreshToken)) return next();
   // One-click unsubscribe is authorised by the signed token in its address, never by the cookie (routes/emailRoutes.ts).
   if (req.path.startsWith('/api/email/unsubscribe/')) return next();
   const origin = requestOrigin(req.headers.origin, req.headers.referer);

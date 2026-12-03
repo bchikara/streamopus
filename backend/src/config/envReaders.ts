@@ -1,3 +1,5 @@
+import { readCookieDomain } from '../utils/cookieDomain';
+
 /** Readers for config/env.ts: each reads one variable from process.env at call time and fails fast on a bad value. */
 
 export type NodeEnv = 'development' | 'production' | 'test';
@@ -49,4 +51,14 @@ export function emailMode(node: NodeEnv): EmailMode {
   if (raw === undefined || raw === '') return node === 'test' ? 'outbox' : 'send';
   if (raw === 'send' || raw === 'outbox') return raw;
   throw new Error(`Env var EMAIL_MODE must be "send" or "outbox", got "${raw}"`);
+}
+
+/**
+ * COOKIE_DOMAIN checked against FRONTEND_URL and PUBLIC_API_URL (utils/cookieDomain.ts):
+ * a value that browsers would refuse stops the start, so sign-ins never vanish silently.
+ */
+export function cookieDomain(raw: string, production: boolean): string {
+  const v = readCookieDomain(raw, process.env.FRONTEND_URL ?? 'http://localhost:3000', process.env.PUBLIC_API_URL ?? '', production);
+  if (!v.ok) throw new Error(v.problem);
+  return v.domain;
 }
