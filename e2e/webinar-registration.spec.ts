@@ -118,9 +118,20 @@ test('register signed out, confirmation, watch link before and after, CSV, close
     expect(csv).toContain(`"${email}"`);
     expect(csv).toContain('"Acme"');
 
-    // After the show without a replay file: ended.
+    // The host opened the studio days ahead and left: the idle close used to mark the session ended.
+    // A session ended before its start without ever going on air is still upcoming (backend utils/idleClose.ts).
     const ended = new Date(Date.now() - 3600000).toISOString();
     mongo(`db.sessions.updateOne({_id:ObjectId("${sessionId}")},{$set:{status:"ended",endedAt:new Date("${ended}")}})`);
+    await v.goto(`/register/${publicId}`);
+    await expect(v.getByRole('button', { name: 'Register' })).toBeVisible({ timeout: 60_000 });
+    await expect(v.getByText('This event has happened')).toHaveCount(0);
+    await v.goto(watch);
+    await expect(v.getByText(/Starts in/)).toBeVisible({ timeout: 60_000 });
+
+    // After the show really went out (a stream ran) without a replay file: ended.
+    mongo(`db.streamruns.insertOne({egressId:"e2e-run-${stamp}",sessionId:"${sessionId}",userId:ObjectId(),startedAt:new Date(Date.now()-7200000),endedAt:new Date("${ended}")})`);
+    await v.goto(`/register/${publicId}`);
+    await expect(v.getByText('This event has happened')).toBeVisible({ timeout: 60_000 });
     await v.goto(watch);
     await expect(v.getByText('The show has ended')).toBeVisible({ timeout: 60_000 });
 
@@ -156,6 +167,7 @@ test('register signed out, confirmation, watch link before and after, CSV, close
     mongo(`db.tracks.deleteMany({recordingId:ObjectId("${recId}")}); db.recordings.deleteOne({_id:ObjectId("${recId}")})`);
   } finally {
     await visitor.close();
+    mongo(`db.streamruns.deleteMany({egressId:"e2e-run-${stamp}"})`);
     // Deleting the booking deletes its registration page and registrants.
     await api(page, 'DELETE', `/api/sessions/${sessionId}`);
     expect(mongo(`db.registrants.countDocuments({sessionId:ObjectId("${sessionId}")})`)).toBe('0');
