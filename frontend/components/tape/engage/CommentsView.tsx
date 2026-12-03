@@ -90,7 +90,7 @@ export function CommentsView() {
   const gate = inboxGate(platforms, accounts);
   const strip = <EngagePlatforms platforms={platforms} accounts={accounts} />;
   if (gate === 'soon') {
-    return <Setup><p>{comingSoonLine('Answering comments from Cue', 'Comments on the posts you publish from Cue will collect here once it is on.')}</p>{strip}</Setup>;
+    return <Setup><p>{comingSoonLine('Answering comments', 'Comments on the posts you publish from Cue will collect here once it is on.')}</p>{strip}</Setup>;
   }
   const ready = platforms.filter((p) => engageState(p) === 'ready').map((p) => p.platform);
   if (gate === 'connect') {

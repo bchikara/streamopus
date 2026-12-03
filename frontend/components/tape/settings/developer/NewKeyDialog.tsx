@@ -99,7 +99,7 @@ export function NewKeyDialog({ open, me, onClose }: { open: boolean; me: KeyList
   const [secret, setSecret] = useState<string | null>(null);
   const close = () => { const made = Boolean(secret); setSecret(null); onClose(made); };
   return (
-    <Modal open={open} onClose={close} title={secret ? 'Your new API key' : 'New API key'} description={secret ? undefined : `For the ${me.workspace.name} workspace.`} maxWidth="max-w-xl"
+    <Modal open={open} onClose={close} title={secret ? 'Your new API key' : 'New API key'} description={secret ? undefined : `For ${me.workspace.name}.`} maxWidth="max-w-xl"
       footer={secret ? <button type="button" className={BTN_SECONDARY} onClick={close}>Done</button> : undefined}>
       {secret
         ? <SecretOnce label="API key" value={secret} note="Copy it now and keep it somewhere safe. Cue stores only a fingerprint of it, so it cannot be shown again." />

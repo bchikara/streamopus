@@ -20,7 +20,7 @@ const PAGES: Array<{ path: string; current?: string; name: string }> = [
   { path: '/dashboard/publish?tab=comments', current: 'Publish', name: 'publish-comments' },
   { path: '/dashboard/setups', current: 'Setups', name: 'setups' },
   { path: '/dashboard/schedule', current: 'Today', name: 'schedule' },
-  { path: '/dashboard/settings', current: 'Today', name: 'settings' },
+  { path: '/dashboard/settings', name: 'settings' }, // from the account menu, none of the four places
 ];
 
 async function shot(page: Page, name: string): Promise<void> {

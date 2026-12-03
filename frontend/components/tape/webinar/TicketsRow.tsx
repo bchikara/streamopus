@@ -56,14 +56,16 @@ function Breakdown({ d, fee }: { d: TicketsDraft; fee: number }) {
 export function TicketsRow({ d, set }: { d: TicketsDraft; set: (p: Partial<TicketsDraft>) => void }) {
   const { data: payouts } = useApiData<PayoutStatus>('payouts', () => loadPayouts());
   const canSell = Boolean(payouts?.connected && payouts.setUp);
+  // Selling not turned on for this Cue: Paid cannot be picked (the save would be refused and take the rest of the settings with it).
+  const soon = Boolean(payouts && !payouts.setUp && !d.ticketsOn);
   return (
     <div className="space-y-3 p-4 sm:p-5">
       <p className="text-[15px] font-semibold">Tickets</p>
       <div role="radiogroup" aria-label="Free or paid" className={`${SEGMENTED} w-fit`}>
         <button type="button" role="radio" aria-checked={!d.ticketsOn} onClick={() => set({ ticketsOn: false })} className={SEGMENT}>Free</button>
-        <button type="button" role="radio" aria-checked={d.ticketsOn} onClick={() => set({ ticketsOn: true })} className={SEGMENT}>Paid</button>
+        <button type="button" role="radio" aria-checked={d.ticketsOn} disabled={soon} onClick={() => set({ ticketsOn: true })} className={`${SEGMENT} disabled:cursor-not-allowed disabled:opacity-50`}>Paid</button>
       </div>
-      {d.ticketsOn && payouts && !payouts.ready && <NeedsPayouts p={payouts} />}
+      {(soon || (d.ticketsOn && payouts && !payouts.ready)) && payouts && <NeedsPayouts p={payouts} />}
       {d.ticketsOn && canSell && (
         <>
           <div className="flex flex-wrap items-end gap-3">

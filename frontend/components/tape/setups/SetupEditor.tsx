@@ -52,7 +52,8 @@ function DestinationRow({ d, quality, pub, onChange, onRemove }: { d: Destinatio
   const warning = limitWarning(d.platform, outputOf(quality, d.format));
   return (
     <li className="rounded-[16px] border-[1.5px] border-black bg-white p-4">
-      <div className="flex items-center gap-3">
+      {/* Wraps at phone width: the label moves to its own line instead of pushing the page sideways. */}
+      <div className="flex flex-wrap items-center gap-3">
         <PlatformMark platform={d.platform} className="h-8 w-8" />
         <select aria-label="Platform" value={d.platform} onChange={(e) => onChange(switchPlatform(d, e.target.value as Platform, pub))} className={`${FIELD} !w-auto`}>
           {PLATFORMS.map((p) => <option key={p} value={p}>{PLATFORM_NAME[p]}</option>)}
@@ -63,8 +64,8 @@ function DestinationRow({ d, quality, pub, onChange, onRemove }: { d: Destinatio
               className={`rounded-full px-2.5 py-1.5 text-[13px] font-medium ${d.format === f ? 'bg-black text-white' : 'text-[#4A4E55] hover:text-black'} ${FOCUS}`}>{label}</button>
           ))}
         </div>
-        <input aria-label="Label (optional)" value={d.label} onChange={(e) => onChange({ ...d, label: e.target.value })} placeholder="Label, e.g. Main channel" className={`${FIELD} min-w-0 flex-1`} />
-        <button type="button" onClick={onRemove} aria-label={`Remove ${PLATFORM_NAME[d.platform]}`} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#6B6F76] hover:bg-[#F5F6F7] hover:text-black ${FOCUS}`}><Trash2 size={16} aria-hidden /></button>
+        <input aria-label="Label (optional)" value={d.label} onChange={(e) => onChange({ ...d, label: e.target.value })} placeholder="Label, e.g. Main channel" className={`${FIELD} min-w-[10rem] flex-1`} />
+        <button type="button" onClick={onRemove} aria-label={`Remove ${PLATFORM_NAME[d.platform]}`} className={`ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#6B6F76] hover:bg-[#F5F6F7] hover:text-black ${FOCUS}`}><Trash2 size={16} aria-hidden /></button>
       </div>
       <div className="mt-3 space-y-3">
         {signIn && <ConnectMode d={d} platform={signIn} onChange={onChange} />}
