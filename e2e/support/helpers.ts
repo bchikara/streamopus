@@ -49,9 +49,24 @@ export function mongo(expr: string): string {
   }
 }
 
-/** Runs redis-cli against the stack's Redis (E2E_REDIS_HOST / E2E_REDIS_PORT when it is elsewhere). */
+/**
+ * One Redis command from a child node with ioredis (a workspace dependency), so no redis-cli
+ * is needed: the CI runners had none, the whiteboard reset failed quietly and the board the
+ * previous test left open leaked into the next one.
+ */
+const REDIS_CALL = [
+  "const Redis = require('ioredis');",
+  'const [host, port, ...args] = process.argv.slice(1);',
+  'const r = new Redis({ host, port: Number(port), lazyConnect: true, maxRetriesPerRequest: 1, enableOfflineQueue: false });',
+  'r.connect().then(() => r.call(...args)).then(',
+  "  (v) => { process.stdout.write(v == null ? '' : String(v)); r.disconnect(); },",
+  '  (e) => { process.stderr.write(String((e && e.message) || e)); r.disconnect(); process.exit(1); });',
+].join('\n');
+
+/** Runs one Redis command against the stack's Redis (E2E_REDIS_HOST / E2E_REDIS_PORT when it is elsewhere) and returns its reply. */
 export function redisCli(...args: string[]): string {
-  return execFileSync('redis-cli', ['-h', process.env.E2E_REDIS_HOST ?? '127.0.0.1', '-p', process.env.E2E_REDIS_PORT ?? '6379', ...args], { encoding: 'utf8' }).trim();
+  const target = [process.env.E2E_REDIS_HOST ?? '127.0.0.1', process.env.E2E_REDIS_PORT ?? '6379'];
+  return execFileSync(process.execPath, ['-e', REDIS_CALL, ...target, ...args], { encoding: 'utf8', cwd: path.resolve(__dirname, '../..'), timeout: 15_000 }).trim();
 }
 
 /**

@@ -26,7 +26,7 @@ function producerLink(): string {
   return `/join/${token}`;
 }
 
-/** The test host's script for the test session, and a fresh shared state (Redis; ignored if redis-cli is missing). */
+/** The test host's script for the test session, and a fresh shared state (Redis; ignored if it cannot be reached). */
 function seedScript(): void {
   mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); db.usersessionscripts.updateOne({userId:s.userId,sessionId:s._id},{$set:{script:${JSON.stringify(SCRIPT)}}},{upsert:true})`);
   try { redisCli('DEL', `studio:prompter:${E2E.sessionId}`); } catch { /* the state expires on its own */ }

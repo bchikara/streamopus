@@ -26,7 +26,7 @@ One workflow, `.github/workflows/ci.yml`. It runs on every push and pull request
 
 Mongo and Redis come from the job's service containers. The script then:
 
-1. writes `backend/.env` (development mode, HTTPS, MinIO, LiveKit `devkey`/`secret`, `EMAIL_MODE=outbox`, `URL_IMPORT_ALLOW_PRIVATE=1`, `REC_BACKUP_ENABLED=false`, `SUBJECT_PYTHON`) and `frontend/.env.local`;
+1. writes `backend/.env` (development mode, HTTPS, MinIO, LiveKit `devkey`/`secret`, `EMAIL_MODE=outbox`, `URL_IMPORT_ALLOW_PRIVATE=1`, `REC_BACKUP_ENABLED=false`, `AUDIENCE_RTMP_URL`/`AUDIENCE_HLS_URL` on the local MediaMTX under `studio_audience` (a path `mediamtx.yml` accepts; the webinar watch page's view-only audience is on, `e2e/webinar-audience.spec.ts` skips without it), `SUBJECT_PYTHON`) and `frontend/.env.local`;
 2. starts MinIO (`pgsty/minio:RELEASE.2026-08-04T00-00-00Z`, pinned by digest; see below), LiveKit (`livekit/livekit-server:v1.12.0 --dev`) and MediaMTX (`bluenviron/mediamtx:1.9.3` with the repo's `mediamtx.yml`; `cue-rtmp` added to `/etc/hosts`);
 3. makes the HTTPS certificate (`scripts/dev-cert.sh`), the `cue-e2e` bucket (`e2e/support/minio-bucket.cjs`) and the e2e account, its show, session (guest link `/join/lB1uvW_OJJRr`), the producer account and the "podcast" setup (`e2e/support/seed-ci.cjs`, the same data local e2e expects);
 4. starts the API from source (`ts-node`, transpile only) and the web app's production build (`NODE_ENV=production node frontend/server.js`, HTTPS on 3000), and waits for both and for `emailOutbox: true` on `/health/live`.
