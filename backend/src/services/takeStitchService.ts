@@ -310,7 +310,9 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   const args = ['-hide_banner', '-loglevel', 'error', '-y'];
   probes.forEach((p) => args.push('-i', p.path));
   args.push('-filter_complex', filter);
-  if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p');
+  // A keyframe every second, as the browser copy of an added file has (media/proxy.ts): the editor plays this file
+  // directly, and every seek, scrub and reversed clip decodes from the keyframe before it (x264's default is 250 frames).
+  if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)');
   if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
   args.push('-movflags', '+faststart', outputPath);
   await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });

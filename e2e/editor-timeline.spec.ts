@@ -53,7 +53,9 @@ test('timeline: multi-select, group delete with one undo, markers, marquee, chap
   // Chapters 10 s apart (the take's rule): 0, 10, then 20 added from the editor.
   const third = 10;
   // Two chapters to start with: the list is too short for YouTube until a third is added.
-  await api(page, 'PUT', `/api/recordings/${takeId}/chapters`, { chapters: [{ start: 0, title: 'E2E opening' }, { start: third, title: 'E2E middle' }] });
+  // Exactly 10 s apart: the server snaps starts to word starts only where that keeps the gap (services/chapterGenerator.ts).
+  const seeded = await api(page, 'PUT', `/api/recordings/${takeId}/chapters`, { chapters: [{ start: 0, title: 'E2E opening' }, { start: third, title: 'E2E middle' }] });
+  expect(seeded.status).toBe(200);
   try {
     await page.goto(`/dashboard/edit/${id}`);
     await editorUp(page);

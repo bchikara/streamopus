@@ -17,7 +17,10 @@ import { api, editorUp, removeEditsNamed, saved, selectRange, findVideoTake } fr
  *   chapters file (version 1.2.0) with the same times as the MP3.
  * The edit is named "E2E chapters export" and deleted at the end; the take's
  * chapter list is put back as it was. The take is about 22 s long, so every
- * time below stays inside it with the 10 s gap chapters need.
+ * time below stays inside it with the 10 s gap chapters need. The server snaps
+ * a typed start onto the nearest word start within a second
+ * (services/chapterGenerator.ts), so the times the panel shows are read from
+ * what the take stored, not from the numbers sent.
  */
 
 const NAME = 'E2E chapters export';
@@ -30,6 +33,9 @@ const chaptersOf = async (page: Page): Promise<Chapter[]> => ((await api(page, '
 const exportsOf = async (page: Page, editId: string): Promise<ExportRow[]> => ((await api(page, 'GET', `/api/edits/${editId}/exports`)).body as unknown as { exports: ExportRow[] }).exports;
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Export' });
 const ready = (row: Locator) => expect(row).toHaveAttribute('data-status', 'ready', { timeout: RENDER_MS });
+/** A start as the panel shows it (lib/edit/timeline.ts timecode: whole seconds, rounded down). */
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const startOf = async (page: Page, title: string): Promise<number> => (await chaptersOf(page)).find((c) => c.title === title)?.start ?? -1;
 const probeChapters = (file: string) => (JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_chapters', '-of', 'json', file], { encoding: 'utf8' })) as { chapters: Array<{ start_time: string; tags?: { title?: string } }> }).chapters;
 
 async function download(page: Page, button: Locator, to: string): Promise<string> {
@@ -52,13 +58,17 @@ test('chapters export: edit starts in the panel, markers to chapters, MP3 with I
     await page.goto(`/dashboard/edit/${editId}`);
     await editorUp(page);
 
-    // Typed start: "E2E middle" moves from 0:15 to 0:10 (saved to the take).
+    // Typed start: "E2E middle" moves from about 0:15 to about 0:10 (saved to the take).
+    // The edit covers the whole take uncut, so the panel shows the stored take time.
+    const middle = await startOf(page, 'E2E middle');
+    expect(Math.abs(middle - 15)).toBeLessThanOrEqual(1);
     await page.getByRole('tab', { name: 'Chapters' }).click();
     const start = page.getByLabel('Start of the chapter E2E middle');
-    await expect(start).toHaveValue('0:15');
+    await expect(start).toHaveValue(clock(middle));
     await start.fill('0:10');
     await start.press('Enter');
-    await expect.poll(async () => Math.round((await chaptersOf(page)).find((c) => c.title === 'E2E middle')?.start ?? -1)).toBe(10);
+    await expect.poll(async () => Math.round(await startOf(page, 'E2E middle'))).toBe(10);
+    const moved = await startOf(page, 'E2E middle');
     await start.fill('nonsense');
     await start.press('Enter');
     await expect(page.getByText('Type a time like 1:05 or 1:02:03.')).toBeVisible();
@@ -75,7 +85,11 @@ test('chapters export: edit starts in the panel, markers to chapters, MP3 with I
     await selectRange(page, 2, 5);
     await page.keyboard.press('Delete');
     await saved(page);
-    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue('0:07');
+    // Where the stored start lands after the cut as saved (the drag picks about 2-5 s, to the pixel).
+    const { clips } = (await api(page, 'GET', `/api/edits/${editId}`)).body!.edit!.doc as unknown as { clips: Array<{ start: number; end: number }> };
+    const edited = clips.filter((c) => c.start < moved).reduce((sum, c) => sum + Math.min(c.end, moved) - c.start, 0);
+    expect(edited).toBeCloseTo(moved - 3, 0);
+    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue(clock(edited));
 
     // Podcast preset: MP3 with chapters.
     await page.getByTestId('export-open').click();
