@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { BTN_SECONDARY, FOCUS } from '../ui';
 import { AvailabilityChip } from '../states/Availability';
-import { comingSoonLine, type Availability } from '@/lib/availability';
+import { type Availability } from '@/lib/availability';
 import type { EngageAccount, EngagePlatformStatus } from '@/lib/engage/engageApi';
 import { platformName, standing, type EngageStanding } from '@/lib/engage/platforms';
 import { startConnect, isSocialPlatform } from '@/lib/social/socialApi';
@@ -45,12 +45,11 @@ function AllowButton({ platform, onProblem }: { platform: string; onProblem: (m:
   );
 }
 
-/** One line per platform that needs something. Ready says nothing; "Not available" keeps the platform's own reason on its chip. */
+/** One line per platform that needs something. Ready says nothing; "Coming soon" and "Not available" say it on the chip. */
 function Line({ p, at, onProblem }: { p: EngagePlatformStatus; at: EngageStanding; onProblem: (m: string) => void }) {
   const name = platformName(p.platform);
   if (at === 'allow') return <li className="flex flex-wrap items-center gap-2"><span>{name}: connected for publishing; Cue needs your permission to read and answer comments.</span><AllowButton platform={p.platform} onProblem={onProblem} /></li>;
   if (at === 'connect') return <li>{name}: <Link href="/dashboard/settings?s=publishing" className={`font-medium underline ${FOCUS}`}>connect an account</Link> to answer comments there.</li>;
-  if (at === 'soon') return <li>{comingSoonLine(`${name} comments`, undefined, true)}</li>;
   return null;
 }
 
