@@ -1,6 +1,7 @@
 import Queue from 'bull';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
+import path from 'path';
 
 import { env } from '../config/env';
 import { Export } from '../models/Project';
@@ -8,6 +9,7 @@ import {
   endExport, EXPORT_TMP, isRunningHere, MAX_RENDERING_PER_USER, removeWorkDir, STALE_MS, type ExportRow,
 } from '../services/export/exportStore';
 import { killAllChildren } from '../services/export/ffmpegRun';
+import { idleLongEnough } from '../services/export/workDirs';
 import { noteShutdown, runExport } from '../services/export/runExport';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
@@ -105,14 +107,17 @@ export async function recoverStaleExports(): Promise<number> {
   return recovered;
 }
 
-/** Removes work folders that belong to no export still in progress (left by a crash after the row had ended). */
+/**
+ * Removes work folders that belong to no export still in progress (left by a crash after the row had ended)
+ * and that nobody has written to for an hour: another Cue process on this machine may be rendering in one.
+ */
 async function sweepWorkDirs(): Promise<void> {
   if (!fs.existsSync(EXPORT_TMP)) return;
   const names = fs.readdirSync(EXPORT_TMP).filter((n) => /^[0-9a-f]{24}$/.test(n));
   if (names.length === 0) return;
   const live = await Export.find({ _id: { $in: names }, status: { $in: ['queued', 'rendering'] } }).select('_id').lean<Array<{ _id: unknown }>>();
   const keep = new Set(live.map((r) => String(r._id)));
-  for (const name of names) if (!keep.has(name) && !isRunningHere(name)) removeWorkDir(name);
+  for (const name of names) if (!keep.has(name) && !isRunningHere(name) && idleLongEnough(path.join(EXPORT_TMP, name))) removeWorkDir(name);
 }
 
 let recovery: NodeJS.Timeout | null = null;
