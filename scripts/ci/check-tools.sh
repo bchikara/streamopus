@@ -27,6 +27,7 @@ need fonts   'font Inter'                      bash -c "fc-list : family | grep 
 need fonts   'font DejaVu Sans'                bash -c "fc-list : family | grep -qi 'DejaVu Sans'"
 need poppler 'pdftoppm (slides)'               pdftoppm -v
 need poppler 'pdftotext (slide notes)'         pdftotext -v
+need redis   'redis-server (checks start their own)'  redis-server --version
 need magick  'ImageMagick (magick or convert)'  bash -c "magick -version || convert -version"
 need python  "python3 with OpenCV + numpy ($PY)" "$PY" -c 'import cv2, numpy; cv2.FaceDetectorYN'
 need python  'python3 on PATH with OpenCV'     python3 -c 'import cv2'
