@@ -11,6 +11,8 @@
  * week, a day and an hour before plus a "we're live" email, replay link after).
  */
 
+import { showOver } from './idleClose';
+
 export type FieldType = 'text' | 'choice' | 'checkbox';
 
 export interface WebinarField {
@@ -94,10 +96,15 @@ export function validateAnswers(fields: WebinarField[], input: unknown): AnswerR
 
 export type RegistrationState = 'open' | 'closed' | 'full' | 'ended' | 'cancelled';
 
-/** Whether a new person can register right now. Capacity null or 0 means no limit. */
-export function registrationState(o: { open: boolean; capacity?: number | null; registered: number; slotEnd: number; status: string; now: number }): RegistrationState {
+/**
+ * Whether a new person can register right now. Capacity null or 0 means no limit.
+ * Over is decided by the schedule and whether the show really went on air
+ * (utils/idleClose.ts showOver), never by an 'ended' status alone: a host's
+ * test visit days before the start must not close registration.
+ */
+export function registrationState(o: { open: boolean; capacity?: number | null; registered: number; slotStart: number; slotEnd: number; status: string; now: number; wentOnAir: boolean }): RegistrationState {
   if (o.status === 'cancelled') return 'cancelled';
-  if (o.status === 'ended' || o.now >= o.slotEnd) return 'ended';
+  if (showOver(o)) return 'ended';
   if (!o.open) return 'closed';
   if (o.capacity && o.capacity > 0 && o.registered >= o.capacity) return 'full';
   return 'open';
@@ -166,10 +173,10 @@ export function replayAccess(o: { endedAt: number; expiresDays?: number | null; 
 
 export type WatchState = 'upcoming' | 'live' | 'ended' | 'replay' | 'expired' | 'cancelled';
 
-export function watchState(o: { status: string; live: boolean; slotEnd: number; now: number; replayEnabled: boolean; replayReady: boolean; replayOpen: boolean }): WatchState {
+export function watchState(o: { status: string; live: boolean; slotStart: number; slotEnd: number; now: number; wentOnAir: boolean; replayEnabled: boolean; replayReady: boolean; replayOpen: boolean }): WatchState {
   if (o.status === 'cancelled') return 'cancelled';
   if (o.live) return 'live';
-  const over = o.status === 'ended' || o.now >= o.slotEnd;
+  const over = showOver(o);
   if (!over) return 'upcoming';
   if (!o.replayEnabled || !o.replayReady) return 'ended';
   return o.replayOpen ? 'replay' : 'expired';

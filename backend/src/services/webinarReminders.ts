@@ -2,6 +2,7 @@ import Session, { ISession } from '../models/Session';
 import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant, { IRegistrant } from '../models/Registrant';
 import { sendToRegistrant, slotOf, whenText } from './webinarService';
+import { bookedShowOver } from './sessionIdle';
 import { endedAtOf, isStreaming, replayFile } from './webinarWatch';
 import { issueDueCertificates } from './certificateService';
 import { dueReminders, liveEmailDue, reminderKey, reminderLead, replayAccess, wantsReminder } from '../utils/webinarRules';
@@ -67,7 +68,7 @@ async function liveNow(w: IWebinar, session: ISession, now: number): Promise<num
 
 async function replayReady(w: IWebinar, session: ISession, now: number): Promise<number> {
   if (!w.replay.enabled || w.replaySentAt || session.status === 'cancelled') return 0;
-  if (session.status !== 'ended' && now < slotOf(session).end) return 0;
+  if (!(await bookedShowOver(session, slotOf(session), now))) return 0;
   const access = replayAccess({ endedAt: endedAtOf(session), expiresDays: w.replay.expiresDays, now });
   if (!access.open || !(await replayFile(w, session))) return 0;
   const claimed = await Webinar.updateOne({ _id: w._id, replaySentAt: { $exists: false } }, { $set: { replaySentAt: new Date(now) } });

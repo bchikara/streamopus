@@ -37,9 +37,9 @@ const fail = (res: Response, what: string) => (error: unknown) => {
   res.status(500).json({ success: false, message: 'Something went wrong. Try again.' });
 };
 
-function settingsOf(w: IWebinar, session: ISession) {
+async function settingsOf(w: IWebinar, session: ISession) {
   return {
-    publicId: w.publicId, url: registerLinkOf(w), open: w.open, state: stateOf(w, session), capacity: w.capacity ?? null, registered: w.registered,
+    publicId: w.publicId, url: registerLinkOf(w), open: w.open, state: await stateOf(w, session), capacity: w.capacity ?? null, registered: w.registered,
     fields: w.fields, brandId: w.brandId ? String(w.brandId) : null, watchUrl: w.watchUrl ?? '', reminderOffsets: w.reminderOffsets,
     liveEmail: w.liveEmail, replay: { enabled: w.replay.enabled, exportId: w.replay.exportId ? String(w.replay.exportId) : null, expiresDays: w.replay.expiresDays ?? null },
     retentionDays: w.retentionDays, exportedAt: w.exportedAt ?? null, purgedAt: w.purgedAt ?? null,
@@ -62,7 +62,7 @@ export const getWebinar = async (req: Request, res: Response): Promise<void> => 
     const session = await ownSession(req);
     if (!session) { notFound(res); return; }
     const w = await Webinar.findOne({ sessionId: session._id });
-    res.json({ success: true, webinar: w ? settingsOf(w, session) : null, choices: await choices(session) });
+    res.json({ success: true, webinar: w ? await settingsOf(w, session) : null, choices: await choices(session) });
   } catch (e) { fail(res, 'Webinar settings read failed')(e); }
 };
 
@@ -125,7 +125,7 @@ export const putWebinar = async (req: Request, res: Response): Promise<void> => 
       { new: true, upsert: true, setDefaultsOnInsert: true },
     );
     if (!session.audienceRegistration) await Session.updateOne({ _id: session._id }, { $set: { audienceRegistration: true } });
-    res.json({ success: true, webinar: settingsOf(w, session) });
+    res.json({ success: true, webinar: await settingsOf(w, session) });
   } catch (e) { fail(res, 'Webinar settings save failed')(e); }
 };
 

@@ -10,6 +10,7 @@ import AudienceMessage from '../models/AudienceMessage';
 import { env } from '../config/env';
 import { watchSecret } from '../config/secrets';
 import { bookingSlot } from './inviteEmail';
+import { onAirIfEndedEarly } from './sessionIdle';
 import { sendEmail } from './emailService';
 import type { EmailKind } from './email/catalog';
 import { webinarMail, type WebinarMailKind } from './webinarEmails';
@@ -67,8 +68,11 @@ export async function brandOf(w: IWebinar, session: ISession): Promise<PageBrand
 export const hostNameOf = async (userId: mongoose.Types.ObjectId): Promise<string> =>
   (await User.findById(userId).select('name').lean<{ name?: string }>())?.name || 'Your host';
 
-export function stateOf(w: IWebinar, session: ISession, now = Date.now()): RegistrationState {
-  return registrationState({ open: w.open, capacity: w.capacity, registered: w.registered, slotEnd: slotOf(session).end, status: session.status, now });
+/** Registration state from the schedule and whether the show really went on air, never from an idle-closed status alone. */
+export async function stateOf(w: IWebinar, session: ISession, now = Date.now()): Promise<RegistrationState> {
+  const slot = slotOf(session);
+  const wentOnAir = await onAirIfEndedEarly(session, slot.start, now);
+  return registrationState({ open: w.open, capacity: w.capacity, registered: w.registered, slotStart: slot.start, slotEnd: slot.end, status: session.status, now, wentOnAir });
 }
 
 /** The public page: no registrant data, nothing about other people. */
@@ -78,7 +82,7 @@ export async function publicPage(publicId: string) {
   const session = await Session.findById(w.sessionId);
   if (!session) return null;
   const slot = slotOf(session);
-  const base = stateOf(w, session);
+  const base = await stateOf(w, session);
   const { ticketOffer } = await import('./payments/ticketSales');
   const ticket = await ticketOffer(w, session, base);
   // A paid replay keeps the page open after the show.
@@ -113,7 +117,7 @@ export async function register(publicId: string, body: Record<string, unknown>):
   const w = await Webinar.findOne({ publicId });
   const session = w ? await Session.findById(w.sessionId) : null;
   if (!w || !session) return { kind: 'refused', status: 404, message: 'This registration page does not exist.' };
-  const state = stateOf(w, session);
+  const state = await stateOf(w, session);
   const paid = w.tickets?.enabled ? await import('./payments/ticketSales') : null;
   const mode = paid ? await paid.saleModeOf(w, session, state) : null;
   if (state !== 'open' && !mode) return { kind: 'refused', status: 409, message: REFUSED[state] };

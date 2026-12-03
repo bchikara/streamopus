@@ -2,6 +2,7 @@ import { endMeetingOf } from './meetingLive';
 import type { Server, Socket } from 'socket.io';
 import Session from '../models/Session';
 import SessionStateService from './SessionStateService';
+import { closeIdleSession } from './sessionIdle';
 import { stopProgramRecording } from './programRecording';
 import { stopBackupCopies } from './backupCopy';
 import { logger } from '../utils/logger';
@@ -160,9 +161,10 @@ async function graceOver(io: Server, sessionId: string): Promise<void> {
     forget(sessionId);
     await stopTakeForEveryone(io, sessionId);
     await endMeetingOf(sessionId);
-    await SessionStateService.updateSessionStatus(sessionId, 'ended');
+    // Everyone still in the room is sent out either way; a visit before the booked start that never went on air stays booked.
+    const closed = await closeIdleSession(sessionId);
     io.to(room(sessionId)).emit('session-ended', { sessionId, reason: 'host-left' });
-    logger.info('Session ended: the host did not come back', { sessionId });
+    logger.info(closed === 'kept-booked' ? 'Studio closed, the booking kept: the host did not come back' : 'Session ended: the host did not come back', { sessionId });
   } catch (error) {
     logger.error('Ending a session after the host left failed', { sessionId, error: (error as Error).message });
   }

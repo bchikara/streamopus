@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
+import { closeIdleSession } from '../../services/sessionIdle';
 
 export const socketToParticipant = new Map<string, string>();
 
@@ -14,7 +15,9 @@ export const RECONNECTION_TIMEOUT = 20_000;
 const SESSION_IDLE_GRACE_MS = 10 * 60 * 1000;
 
 /**
- * Ten minutes after the last person left: end the session if nobody came back. Runs on a timer,
+ * Ten minutes after the last person left: close the session if nobody came back. A visit before the
+ * booked start that never went on air or recorded puts it back to scheduled instead of ending it
+ * (services/sessionIdle.ts), so a test visit days ahead never ends the booked show. Runs on a timer,
  * outside any request, so it must never throw: the session may have been deleted meanwhile
  * (updateSessionStatus throws "Session not found"), and an unhandled rejection stops the API.
  */
@@ -22,7 +25,7 @@ async function endIfStillEmpty(io: Server, sessionId: string): Promise<void> {
   try {
     const stillActive = await SessionStateService.getActiveParticipants(sessionId);
     if (stillActive.length > 0) return;
-    await SessionStateService.updateSessionStatus(sessionId, 'ended');
+    if ((await closeIdleSession(sessionId)) !== 'ended') return;
     io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
   } catch (error) {
     logger.warn('Idle session not ended', { sessionId, error: (error as Error).message });
