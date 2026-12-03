@@ -1,4 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 /** The throwaway test account, session and its guest link (STATE.md "How to run and test locally"). */
@@ -27,8 +30,23 @@ export const E2E_PRODUCER = {
 const E2E_PRODUCER_HASH = '$2b$12$MkJrpgiOOKbevL2TPoesDuG3sAjR3Fjrz1zXIb.Kd6s04LsTbnWBG';
 
 /** Runs a mongosh expression against the stack's database and returns what it prints. */
+/**
+ * Linux refuses a single argument over 128 KB (E2BIG); macOS does not. A longer script
+ * goes to mongosh as a file, which prints only what it print()s, as long scripts do.
+ */
+const MAX_EVAL_ARG = 100_000;
+
 export function mongo(expr: string): string {
-  return execFileSync('mongosh', [E2E.mongoUri || E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
+  const target = E2E.mongoUri || E2E.db;
+  if (Buffer.byteLength(expr) <= MAX_EVAL_ARG) return execFileSync('mongosh', [target, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-mongo-'));
+  const file = path.join(dir, 'script.js');
+  try {
+    fs.writeFileSync(file, expr);
+    return execFileSync('mongosh', [target, '--quiet', file], { encoding: 'utf8' }).trim();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Runs redis-cli against the stack's Redis (E2E_REDIS_HOST / E2E_REDIS_PORT when it is elsewhere). */

@@ -87,6 +87,9 @@ async function sharpness(page: Page, which: 'raw' | 'sent' | 'recorded'): Promis
 test.beforeEach(() => resetSession());
 
 test('blur from the green room is on the published camera and in the local recording', async ({ page }) => {
+  // CI's 2-CPU runner has no GPU: the background blur runs on software WebGL and every in-page
+  // step slows down (each sharpness read took 40-60 s there), which used up the 240 s default.
+  test.setTimeout(600_000);
   await installSpies(page);
   await signIn(page);
   await page.goto(`/studio/${E2E.sessionId}`);
