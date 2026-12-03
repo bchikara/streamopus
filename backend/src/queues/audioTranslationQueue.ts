@@ -11,11 +11,11 @@ import { logger } from '../utils/logger';
 import type { AudioTranslationJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { AudioTranslationJob } from '../types/jobs';
 
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 const TRANSCRIPTION_TIMEOUT_MS = 15 * 60 * 1000;
 
 const LANGUAGE_NAMES: Record<string, string> = {
@@ -25,11 +25,11 @@ const LANGUAGE_NAMES: Record<string, string> = {
 };
 
 export const audioTranslationQueue = new Queue<AudioTranslationJob>('audio-translation', {
-  redis: { host: REDIS_HOST, port: REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(audioTranslationQueue);
 
-audioTranslationQueue.process(watch(async (job) => {
+workOn(audioTranslationQueue).process(watch(async (job) => {
   const { recordingId, targetLanguage, voiceId, trackId } = job.data;
 
   const emitProgress = (progress: number, status: string) =>

@@ -5,6 +5,7 @@ import { Redis } from 'ioredis';
 import { verifyAccessToken } from '../utils/jwt';
 import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
 import { setSocketRef } from './socketRef';
 import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/overlaySocket';
@@ -19,6 +20,41 @@ interface AuthedSocket extends Socket {
 }
 
 let io: Server;
+let adapterClients: Redis[] = [];
+
+/** Several instances share rooms and emits through Redis (also how a worker's emits reach browsers). */
+function attachRedisAdapter(server: Server): void {
+  try {
+    const pubClient = new Redis(redisOptions());
+    const subClient = pubClient.duplicate();
+    server.adapter(createAdapter(pubClient, subClient));
+    adapterClients = [pubClient, subClient];
+    logger.info('Socket.io Redis adapter enabled');
+  } catch (err) {
+    logger.warn('Socket.io Redis adapter unavailable, using in-memory adapter', err as Error);
+  }
+}
+
+/**
+ * Worker role (src/worker.ts): no listening server and no clients, only the
+ * Redis adapter, so job progress emitted here (io.to(room).emit) reaches the
+ * browsers connected to the API instances.
+ */
+export function initializeEmitter(): Server {
+  io = new Server();
+  attachRedisAdapter(io);
+  setSocketRef(io);
+  logger.info('Socket.io emitter initialized (worker role)');
+  return io;
+}
+
+/** Graceful shutdown: disconnect every socket (clients reconnect to another instance), then the adapter's Redis. */
+export async function closeSocket(): Promise<void> {
+  if (!io) return;
+  await new Promise<void>((resolve) => { io.close(() => resolve()); });
+  await Promise.all(adapterClients.map((c) => c.quit().catch(() => undefined)));
+  adapterClients = [];
+}
 
 export function initializeSocket(httpServer: HTTPServer): Server {
   io = new Server(httpServer, {
@@ -89,16 +125,7 @@ export function initializeSocket(httpServer: HTTPServer): Server {
     // (controllers/transcriptionController), never relayed from one client to another.
   });
 
-  try {
-    const redisHost = process.env.REDIS_HOST || 'localhost';
-    const redisPort = parseInt(process.env.REDIS_PORT || '6379');
-    const pubClient = new Redis({ host: redisHost, port: redisPort });
-    const subClient = pubClient.duplicate();
-    io.adapter(createAdapter(pubClient, subClient));
-    logger.info('Socket.io Redis adapter enabled');
-  } catch (err) {
-    logger.warn('Socket.io Redis adapter unavailable, using in-memory adapter', err as Error);
-  }
+  attachRedisAdapter(io);
 
   initializeStudioSignaling(io);
 

@@ -1,9 +1,10 @@
 import Queue from 'bull';
-import { env } from '../config/env';
 import type { FootageKind } from '../models/FootageJob';
 import { isFootageKind, makeStored } from '../services/footage/store';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Makes steadied copies and Keep-in-frame subject tracks in the background
@@ -16,7 +17,7 @@ import { monitorQueue } from '../services/monitoring/jobs';
 export interface FootageJobData { trackId: string; kind: FootageKind }
 
 export const footageQueue = new Queue<FootageJobData>('footage', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   settings: { lockDuration: 60_000, stalledInterval: 30_000, maxStalledCount: 3 },
 });
 const watch = monitorQueue(footageQueue);
@@ -32,7 +33,7 @@ export function enqueueFootage(trackId: string, kind: FootageKind): Promise<unkn
   });
 }
 
-footageQueue.process(1, watch(async (job) => {
+workOn(footageQueue).process(1, watch(async (job) => {
   if (!isFootageKind(job.data.kind)) return;
   await makeStored(job.data.trackId, job.data.kind);
 }));

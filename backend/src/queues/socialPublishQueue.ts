@@ -6,6 +6,8 @@ import { startDelayMs } from '../services/social/adapters';
 import { platforms } from '../services/social/platformRegistry';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Publishing to YouTube and TikTok (services/social/runPost.ts). Each job is
@@ -20,7 +22,7 @@ import { monitorQueue } from '../services/monitoring/jobs';
 export interface SocialPublishJob { postId: string; seq?: number }
 
 export const socialPublishQueue = new Queue<SocialPublishJob>('social-publish', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   prefix: env.SOCIAL_QUEUE_PREFIX,
   // An upload of a long video can take a while between progress writes; the lock is renewed while it runs.
   settings: { lockDuration: 120_000, stalledInterval: 60_000, maxStalledCount: 2 },
@@ -48,7 +50,7 @@ export async function isCurrentTurn(job: SocialPublishJob): Promise<boolean> {
   return Boolean(row && row.jobSeq === job.seq);
 }
 
-socialPublishQueue.process(2, watch(async (job) => {
+workOn(socialPublishQueue).process(2, watch(async (job) => {
   if (!(await isCurrentTurn(job.data))) return;
   const next = await runPost(job.data.postId);
   if (next !== null) await enqueuePost(job.data.postId, next);

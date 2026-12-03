@@ -20,7 +20,7 @@ import { logger } from '../../utils/logger';
  */
 
 // Structural: any Bull queue, whatever its job data type.
-type AnyQueue = Pick<Queue, 'name' | 'getJobCounts' | 'getWaiting' | 'on'>;
+type AnyQueue = Pick<Queue, 'name' | 'getJobCounts' | 'getWaiting' | 'on' | 'close'>;
 const queues = new Map<string, AnyQueue>();
 
 export const registeredQueues = (): Map<string, AnyQueue> => queues;

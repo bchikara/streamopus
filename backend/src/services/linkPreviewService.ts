@@ -2,21 +2,20 @@ import { fetchPreviewHtml } from './linkPreviewFetch';
 import * as cheerio from 'cheerio';
 import Redis from 'ioredis';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
 import type { LinkPreviewData } from '../types/services';
 
 export type { LinkPreviewData } from '../types/services';
 
 // Create Redis client using same config as Bull queues
-const redis = new Redis({
-  host: process.env.REDIS_HOST || 'localhost',
-  port: parseInt(process.env.REDIS_PORT || '6379'),
+const redis = new Redis(redisOptions({
   retryStrategy(times) {
     const delay = Math.min(times * 50, 2000);
     return delay;
   },
   maxRetriesPerRequest: 3,
   lazyConnect: true, // Don't connect until first use
-});
+}));
 
 // Fallback in-memory cache if Redis fails
 const memoryCache = new Map<string, { data: LinkPreviewData | null; timestamp: number }>();

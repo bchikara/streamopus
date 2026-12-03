@@ -2,16 +2,9 @@
 import { monitoringOn, Sentry } from './services/monitoring';
 import { env } from './config/env';
 
-import { startInviteReminders } from './services/inviteReminders';
-import { startUploadWatch } from './services/uploadNotice';
-import { startRetentionSweeps } from './services/retention';
-import { startEngager } from './services/engage/engine';
-import { startStreamUsage } from './services/usage';
-import { pushLiveState } from './services/liveStreams';
 import { livenessReport, readinessReport } from './services/healthChecks';
 import type { ReadyReport } from './services/health/aggregate';
 import { countResponses } from './middleware/responseCounter';
-import { startDailyBackup } from './queues/backupQueue';
 import usageRoutes from './routes/usageRoutes';
 import aiAvatarRoutes from './routes/aiAvatarRoutes';
 import aiProviderRoutes from './routes/aiProviderRoutes';
@@ -43,7 +36,7 @@ import { protect } from './middleware/authMiddleware';
 import { errorHandler, notFound } from './middleware/errorHandler';
 import { requestLogger, requestId, securityHeaders } from './middleware/logger';
 import { isAllowedOrigin, rejectCrossSite } from './middleware/origin';
-import { getIOSafe, initializeSocket } from './services/socketService';
+import { closeSocket, initializeSocket } from './services/socketService';
 import { serverAdapter as bullBoardAdapter } from './config/bullBoard';
 
 import authRoutes from './routes/authRoutes';
@@ -99,40 +92,21 @@ import developerRoutes from './routes/developerRoutes';
 import v1Routes from './routes/v1Routes';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
-// Queue initialisation — side-effect imports register Bull processors
-import './queues/audioExtractionQueue';
-import './queues/transcriptionQueue';
-import './queues/audioTranslationQueue';
-import './queues/waveformQueue';
-import './queues/recordingProcessingQueue';
-import './queues/clipDetectionQueue';
-import './queues/clipRenderQueue';
-import './queues/quoteVideoQueue';
-import './queues/takeAssemblyQueue';
-import './queues/programRecordingQueue';
-import './queues/backupCopyQueue';
-import './queues/mediaPrepareQueue';
-import './queues/urlImportQueue';
-import './queues/multitrackSyncQueue';
-// Also loaded by their controllers; listed so every queue is registered for /health/ready from boot.
-import './queues/podcastQueue';
-import './queues/editExportQueue';
-import './queues/footageQueue';
-import './queues/cleanSoundQueue';
-import './queues/audioEnhanceQueue';
-import './queues/aiAvatarQueue';
-import './queues/backupQueue';
-import { recoverSocialPosts } from './queues/socialPublishQueue';
-import { recoverWebhookDeliveries } from './queues/webhookQueue';
-import { recoverMeetingReminders } from './queues/meetingReminderQueue';
-import { recoverPublisher } from './queues/publisherQueue';
-import { startMetricsSweep } from './queues/socialMetricsQueue';
-import { startExportRecovery } from './queues/editExportQueue';
-import { recoverTranscripts } from './services/transcriptRecovery';
+// Every queue, registered for /health/ready; processors run unless PROCESS_ROLE=api (config/processRole.ts).
+import './queues';
+import { runsJobs } from './config/processRole';
+import { startBackgroundWork } from './startup/background';
+import { installShutdown, isDraining } from './startup/shutdown';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;
 const ADMIN_USER_ID = env.ADMIN_USER_ID;
+
+// The worker role has its own entry (dist/worker.js); this file is the API.
+if (env.PROCESS_ROLE === 'worker') {
+  logger.error('PROCESS_ROLE=worker runs dist/worker.js, not the API server');
+  process.exit(1);
+}
 
 const app: Application = express();
 // Behind a load balancer, read the visitor's address from it (rate limits key on it).
@@ -209,6 +183,8 @@ app.get('/health/live', (_req: Request, res: Response) => { res.json({ ...livene
 // Cached briefly: each report touches Redis, LiveKit, storage, three services and every queue, and the route is public.
 let lastHealth: { at: number; report: ReadyReport } | null = null;
 const ready = async (_req: Request, res: Response) => {
+  // A stopping instance leaves the load balancer first (startup/shutdown.ts).
+  if (isDraining()) { res.status(503).json({ success: false, status: 'draining', timestamp: new Date().toISOString() }); return; }
   if (!lastHealth || Date.now() - lastHealth.at > 10_000) lastHealth = { at: Date.now(), report: await readinessReport() };
   const { report } = lastHealth;
   // core/services: the older field names, kept for anything already reading /health.
@@ -311,34 +287,22 @@ async function startServer(): Promise<http.Server | https.Server> {
 
 startServer()
   .then(async (server) => {
-    await recoverTranscripts().catch((e: Error) => logger.error('Transcript recovery failed', { error: e.message }));
     for (const w of secretWarnings(env)) logger[w.level](w.message);
     // Before reminders: an email with a new-secret watch link must find its registrant.
     await migrateWatchTokens();
     // Before anyone can start a meeting: duplicates from before the one-live index would block it.
     await settleDuplicateLiveMeetings();
-    await recoverSocialPosts().catch((e: Error) => logger.error('Social post recovery failed', { error: e.message }));
-    await recoverWebhookDeliveries().catch((e: Error) => logger.error('Webhook delivery recovery failed', { error: e.message }));
-    await recoverMeetingReminders().catch((e: Error) => logger.error('Meeting reminder recovery failed', { error: e.message }));
-    await recoverPublisher().catch((e: Error) => logger.error('Publisher recovery failed', { error: e.message }));
-    startInviteReminders();
-    // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
-    startUploadWatch();
-    // Deletes what the retention schedule promises (docs/legal/DATA_RETENTION.md): unused name-only guests.
-    startRetentionSweeps();
-    startEngager();
-    // A stream that fails or drops between polls reaches every studio's live chip and Go live panel.
-    startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
-    startExportRecovery();
+    // Recoveries and timed loops live with the job processors (PROCESS_ROLE all or worker, startup/background.ts).
+    if (runsJobs() && env.TIMED_LOOPS) await startBackgroundWork();
     // Stream alert sources stop within a minute of a stream that ended without End (services/alerts/sources/wiring.ts).
+    // Per instance: it sweeps the sessions this instance's sockets started.
     startAlertSourceSweep();
-    void startDailyBackup().catch((e: Error) => logger.error('Backup schedule failed', e));
-    // Results of published posts, read on a schedule by their age (services/social/metrics).
-    void startMetricsSweep().catch((e: Error) => logger.error('Post results schedule failed', e));
+    installShutdown([{ name: 'sockets and HTTP', run: closeSocket }]);
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {
         env: env.NODE_ENV,
+        role: env.PROCESS_ROLE,
         frontendUrl: env.FRONTEND_URL,
         email: env.EMAIL_MODE === 'outbox' ? `outbox (${env.EMAIL_OUTBOX_DIR}), nothing is sent` : 'send',
       });

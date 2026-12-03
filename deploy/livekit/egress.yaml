@@ -1,0 +1,20 @@
+# Self-hosted LiveKit egress (compose.selfhost.yml): streams to YouTube/Twitch/RTMP, program
+# recording and the per-person backup copies. Cue's own layout page is passed per request
+# (backend EGRESS_TEMPLATE_URL = https://<APP_DOMAIN>/egress), so no template_base here.
+# Reference: https://docs.livekit.io/home/self-hosting/egress/
+#
+# Each composite stream uses 2-6 CPUs (16:9 + 9:16 doubles it). Run egress on its own machine as
+# soon as more than one or two streams run at once; it only needs this file, Redis and the API key.
+
+log_level: info
+api_key: REPLACE_LIVEKIT_API_KEY
+api_secret: REPLACE_LIVEKIT_API_SECRET
+# The LiveKit server as egress reaches it (same host: loopback; another host: wss://lk.example.com).
+ws_url: ws://127.0.0.1:7880
+redis:
+  address: 127.0.0.1:6379
+  password: REPLACE_REDIS_PASSWORD
+# Refuse new work above this CPU share so running streams keep their headroom.
+cpu_cost:
+  max_cpu_utilization: 0.8
+health_port: 9090

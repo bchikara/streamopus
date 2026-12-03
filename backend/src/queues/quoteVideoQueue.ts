@@ -8,9 +8,10 @@ import { R2FileManager, deleteObject } from '../services/r2Service';
 import { getIOSafe } from '../services/socketService';
 import { Recording } from '../models/Project';
 import { quoteLook, videoRange } from '../utils/quoteCardRules';
-import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Makes the short video of a quote card: the line's sound (the studio's
@@ -22,7 +23,7 @@ import { monitorQueue } from '../services/monitoring/jobs';
 export interface QuoteVideoJob { cardId: string; userId: string }
 
 export const quoteVideoQueue = new Queue<QuoteVideoJob>('quote-video', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(quoteVideoQueue);
 
@@ -62,7 +63,7 @@ async function makeVideo(card: IQuoteCard, temp: string[], onProgress: (f: numbe
   return { key, size: out.size, width: out.width, height: out.height };
 }
 
-quoteVideoQueue.process(watch(async (job) => {
+workOn(quoteVideoQueue).process(watch(async (job) => {
   const { cardId, userId } = job.data;
   const card = await QuoteCard.findById(cardId);
   if (!card) return { success: false, reason: 'no-card' };

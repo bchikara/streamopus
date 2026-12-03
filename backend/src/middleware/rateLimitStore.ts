@@ -1,7 +1,7 @@
 import Redis from 'ioredis';
 import type { Options, Store, ClientRateLimitInfo } from 'express-rate-limit';
-import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { redisOptions } from '../config/redis';
 
 /**
  * Rate-limit counts kept in Redis, so they hold across restarts and every
@@ -15,7 +15,7 @@ let client: Redis | null = null;
 
 function redis(): Redis {
   if (!client) {
-    client = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, enableOfflineQueue: false, maxRetriesPerRequest: 1, lazyConnect: false });
+    client = new Redis(redisOptions({ enableOfflineQueue: false, maxRetriesPerRequest: 1, lazyConnect: false }));
     client.on('error', (e: Error) => logger.debug('Rate limit store: Redis unavailable', { error: e.message }));
   }
   return client;

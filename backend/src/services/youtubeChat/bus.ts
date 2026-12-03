@@ -1,7 +1,7 @@
 import Redis from 'ioredis';
-import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 import type { BusMsg } from './types';
+import { redisOptions } from '../../config/redis';
 
 /**
  * How the instances of one deployment share a YouTube chat reader:
@@ -91,7 +91,7 @@ class RedisChatBus implements ChatBus {
 
   private command(): Redis {
     if (!this.cmd) {
-      this.cmd = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, enableOfflineQueue: false, maxRetriesPerRequest: 1 });
+      this.cmd = new Redis(redisOptions({ enableOfflineQueue: false, maxRetriesPerRequest: 1 }));
       this.cmd.on('error', (e: Error) => logger.debug('YouTube chat bus: Redis unavailable', { error: e.message }));
     }
     return this.cmd;
@@ -99,7 +99,7 @@ class RedisChatBus implements ChatBus {
 
   private subscriber(): Redis {
     if (!this.sub) {
-      this.sub = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, maxRetriesPerRequest: 1 });
+      this.sub = new Redis(redisOptions({ maxRetriesPerRequest: 1 }));
       this.sub.on('error', (e: Error) => logger.debug('YouTube chat bus: Redis subscriber unavailable', { error: e.message }));
     }
     if (!this.listening) {

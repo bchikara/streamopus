@@ -14,6 +14,8 @@ import { addPublisherRun } from './publisherQueue';
 
 import type { ClipDetectionJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { ClipDetectionJob } from '../types/jobs';
 
@@ -39,7 +41,7 @@ const MAX_CLIPS_PER_RECORDING = 10;
 const JOB_TIMEOUT_MS = 50 * 60 * 1000;
 
 export const clipDetectionQueue = new Queue<ClipDetectionJob>('clip-detection', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(clipDetectionQueue);
 
@@ -53,7 +55,7 @@ function emitToUser(userId: string | undefined, event: string, data: unknown): v
   }
 }
 
-clipDetectionQueue.process(watch(async (job) => {
+workOn(clipDetectionQueue).process(watch(async (job) => {
   const { recordingId, userId } = job.data;
 
   const transcript = await Transcript.findOne({ recordingId });

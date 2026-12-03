@@ -11,22 +11,22 @@ import type { WaveformJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
 import { ffArgs } from '../utils/ffmpegInput';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 export type { WaveformJob } from '../types/jobs';
 
-const REDIS_HOST = process.env.REDIS_HOST || 'localhost';
-const REDIS_PORT = parseInt(process.env.REDIS_PORT || '6379');
 const STALL_THRESHOLD_MS = 30_000;
 const CHUNK_TTL_MS = 60 * 60 * 1000;
 const VIDEO_EXTENSIONS = /\.(webm|mp4|mkv|mov|avi)$/i;
 const R2_KEY_PREFIXES = ['uploads/', 'processed/'];
 
 export const waveformQueue = new Queue<WaveformJob>('waveform-generation', {
-  redis: { host: REDIS_HOST, port: REDIS_PORT },
+  redis: redisOptions(),
 });
 const watch = monitorQueue(waveformQueue);
 
-waveformQueue.process(watch(async (job) => {
+workOn(waveformQueue).process(watch(async (job) => {
   const { recordingId, trackId, audioFilePath } = job.data;
   // Best-effort io — getIO() can throw "Socket.io not initialized"; a UI emit
   // must never fail waveform generation.

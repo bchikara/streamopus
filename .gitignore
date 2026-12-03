@@ -112,3 +112,7 @@ backend/.outbox/
 
 # Load kit reports
 scripts/load/.results/
+
+# Deploy: real settings and certificates never go in git (templates are *.example)
+deploy/settings/*.env
+deploy/livekit/certs/

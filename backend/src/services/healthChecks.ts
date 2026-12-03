@@ -9,6 +9,7 @@ import { registeredQueues } from './monitoring/jobs';
 import { counters, workerBeats } from './monitoring/signals';
 import { QUEUE_SPECS } from './monitoring/specs';
 import { providerStatus, type ProviderInfo } from './aiProviders';
+import { redisOptions } from '../config/redis';
 
 /**
  * What the app depends on, checked in parallel with short time limits, plus
@@ -22,7 +23,7 @@ import { providerStatus, type ProviderInfo } from './aiProviders';
 const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 
 async function withRedis<T>(fn: (r: Redis) => Promise<T>): Promise<T> {
-  const r = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, connectTimeout: 1500, lazyConnect: true, maxRetriesPerRequest: 0 });
+  const r = new Redis(redisOptions({ connectTimeout: 1500, lazyConnect: true, maxRetriesPerRequest: 0 }));
   try { await r.connect(); return await fn(r); } finally { r.disconnect(); }
 }
 

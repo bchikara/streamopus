@@ -3,6 +3,8 @@ import { env } from '../config/env';
 import { sweepMetrics } from '../services/social/metrics/sweep';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * Results of published posts (services/social/metrics/sweep.ts): a Bull
@@ -16,10 +18,10 @@ import { monitorQueue } from '../services/monitoring/jobs';
 
 export const SWEEP_EVERY_MS = 15 * 60_000;
 
-export const socialMetricsQueue = new Queue('social-metrics', { redis: { host: env.REDIS_HOST, port: env.REDIS_PORT } });
+export const socialMetricsQueue = new Queue('social-metrics', { redis: redisOptions() });
 const watch = monitorQueue(socialMetricsQueue);
 
-socialMetricsQueue.process(watch(async () => {
+workOn(socialMetricsQueue).process(watch(async () => {
   const r = await sweepMetrics();
   if (r.read || r.failed) logger.info('Post results read', { ...r });
   return r;

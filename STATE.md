@@ -2,11 +2,19 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-12-02 (merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
+_Last updated: 2026-12-02 (production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
 
 ---
 
 ## START HERE
+
+**2026-12-02: production hosting prepared in code (branch `worktree-agent-a1cd4d750af8cee12`, not merged).** Runbook `docs/DEPLOY.md`. Nothing deployed, no accounts.
+- Backend: one image `backend/Dockerfile` (build from the repo root with BuildKit), roles by `PROCESS_ROLE` (`all` default = as before; `api`; `worker` = `dist/worker.js`, health on 8001). Queues register through `workOn(q).process` (no-op on api); recoveries and timed loops moved to `startup/background.ts` (worker with `TIMED_LOOPS`, one process); graceful SIGTERM shutdown (`startup/shutdown.ts`, `/health/ready` 503 draining). All Redis clients through `config/redis.ts` (`REDIS_URL` rediss://, password, TLS: managed Redis works now). Stream usage settle claims its row (double count with two processes fixed). Backend declared two deps it used through the workspace (`@aws-sdk/client-s3`, `@mediapipe/tasks-vision`). Manual backups ship as `dist/backupCli.js`.
+- Web: Vercel (`frontend/vercel.json`) or `frontend/Dockerfile` (standalone, `NEXT_OUTPUT=standalone`). Python: transcription CPU + GPU Dockerfiles; translation and TTS images are dev/staging only (refused in production by licence).
+- Stores and media: `deploy/compose.app.yml` (+ `compose.selfhost.yml`: Mongo, Redis noeviction, LiveKit + egress, MediaMTX, Caddy), `deploy/livekit/*.yaml`, settings templates `deploy/settings/*.example`.
+- Env table in DEPLOY.md generated from `env.ts` (`node scripts/deploy/env-doc.mjs --write`); `scripts/deploy/__checks__/deploy-env.check.mjs` fails on drift. Every env var now has a comment.
+- **Launch blocker found:** the sign-in cookie is host-only on the API, so with `app.` and `api.` on different hosts the web middleware cannot see a cookie-only sign-in (verify link, Safari storage cap). Options in DEPLOY.md section 5; needs an auth change + e2e.
+- Owner: provider (API/workers host, Vercel or container), region/EU residency, speech provider (hosted recommended: local Whisper needs a shared disk), LiveKit Cloud or self-host, budget.
 
 **2026-12-02: navigation and Settings reorganised (UX/IA branch `worktree-agent-af9732a27698ed42f`, merged).**
 - **Publish is its own place** in the app bar (`/dashboard/publish`, `components/tape/publish/PublishPage.tsx`): Posts, Comments (the Engager) and Results moved out of Library. Library is material only: Sessions, Edits, Assets, Avatar (AI avatar videos, creator-stack), Meeting notes (once the account has a meeting), and Podcasts past a divider. Old `/dashboard/library?tab=posts|comments|results` links redirect to the same tab in Publish (`lib/nav/oldRoutes.ts`).

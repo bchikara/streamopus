@@ -1,0 +1,12 @@
+# Build context is the repository root; send only what the frontend image needs.
+*
+!package.json
+!package-lock.json
+!backend/package.json
+!frontend
+frontend/node_modules
+frontend/.next
+frontend/.env*
+frontend/**/__checks__
+frontend/server.js
+**/.DS_Store

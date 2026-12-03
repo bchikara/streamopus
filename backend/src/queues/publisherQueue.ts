@@ -4,6 +4,8 @@ import { runForRecording } from '../services/publisher/run';
 import { recoverPublisherDrafts } from '../services/publisher/drafts';
 import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
+import { redisOptions } from '../config/redis';
+import { workOn } from '../config/processRole';
 
 /**
  * The Publisher worker (services/publisher/run.ts): one job per recording
@@ -15,13 +17,13 @@ import { monitorQueue } from '../services/monitoring/jobs';
 export interface PublisherJob { recordingId: string }
 
 export const publisherQueue = new Queue<PublisherJob>('publisher', {
-  redis: { host: env.REDIS_HOST, port: env.REDIS_PORT },
+  redis: redisOptions(),
   prefix: env.SOCIAL_QUEUE_PREFIX,
 });
 
 const watch = monitorQueue(publisherQueue);
 
-publisherQueue.process(1, watch(async (job) => {
+workOn(publisherQueue).process(1, watch(async (job) => {
   const sum = await runForRecording(job.data.recordingId);
   return sum ?? { skipped: 'off' };
 }));
