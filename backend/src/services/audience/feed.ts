@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { env } from '../../config/env';
 import Webinar, { IWebinar } from '../../models/Webinar';
 import { audienceOf, audiencePlayer, audiencePushUrl, type AudienceSettings } from '../../utils/audienceRules';
+import { withPublishLogin } from '../../utils/mediaPublish';
 
 /**
  * The view-only audience's feed: the same composed program the stream
@@ -46,7 +47,9 @@ export async function audiencePushFor(sessionId: string): Promise<string | null>
   if (!audienceFeedConfigured() || !mongoose.Types.ObjectId.isValid(sessionId)) return null;
   const w = await Webinar.findOne({ sessionId }).select('audience');
   if (!w || !audienceSettingsOf(w).enabled) return null;
-  return audiencePushUrl(env.AUDIENCE_RTMP_URL, await streamKeyOf(w._id));
+  const url = audiencePushUrl(env.AUDIENCE_RTMP_URL, await streamKeyOf(w._id));
+  // The media server's publish account; the path key alone (known to every watcher) cannot push.
+  return url ? withPublishLogin(url, env.MEDIA_PUBLISH_USER, env.MEDIA_PUBLISH_PASS) : null;
 }
 
 /** The player address for an admitted watcher. */

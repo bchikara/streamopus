@@ -1,4 +1,4 @@
-import { chunkText, ensureOk, isRecord, num, readJson, str } from './shared';
+import { chunkText, ensureOk, isRecord, num, readJson, serviceHeaders, str } from './shared';
 import { ProviderError, type Fetcher, type TtsProvider, type TtsRequest } from './types';
 
 /**
@@ -120,7 +120,7 @@ export function googleVoice(apiKey: string, pick: VoicePick, fetcher: Fetcher): 
   };
 }
 
-export function localDevVoice(baseUrl: string, fetcher: Fetcher): TtsProvider {
+export function localDevVoice(baseUrl: string, fetcher: Fetcher, secret?: string): TtsProvider {
   const root = baseUrl.replace(/\/$/, '');
   return {
     id: 'local-dev', label: 'Local XTTS voice service (dev only)',
@@ -129,7 +129,7 @@ export function localDevVoice(baseUrl: string, fetcher: Fetcher): TtsProvider {
       try {
         res = await fetcher(`${root}/generate`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: serviceHeaders(secret),
           body: JSON.stringify({ text: req.text, voiceId: req.voiceId, speed: req.speed }),
           signal: AbortSignal.timeout(30 * 60 * 1000),
         });

@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
 from TTS.api import TTS
+from service_guard import protect
 import os
 import hashlib
 import re
@@ -23,6 +24,9 @@ AudioSegment.ffprobe = which("ffprobe")
 
 app = Flask(__name__)
 CORS(app)
+# Making speech needs the backend's shared secret (service_guard.py); health, the voice list and
+# finished files (unguessable hashed names) stay open.
+protect(app, ['/generate', '/clone', '/preview'])
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -308,4 +312,4 @@ def serve_output(filename):
 
 if __name__ == '__main__':
     # Port 5001: avoids macOS AirPlay (5000) and Node server (8000); reloader disabled to prevent double model load
-    app.run(host='0.0.0.0', port=5001, debug=False)
+    app.run(host=os.environ.get('HOST', '127.0.0.1'), port=5001, debug=False)

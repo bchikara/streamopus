@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from deep_translator import GoogleTranslator
+from service_guard import protect
 import os
 import sys
 
@@ -14,6 +15,8 @@ except ImportError:
 
 app = Flask(__name__)
 CORS(app)
+# Translating needs the backend's shared secret (service_guard.py); health and the language list stay open.
+protect(app, ['/translate'])
 
 sys.stdout.reconfigure(line_buffering=True)
 
@@ -118,4 +121,4 @@ def get_languages():
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5003))
     print(f'Translation service starting on port {port}')
-    app.run(host='0.0.0.0', port=port, debug=False)
+    app.run(host=os.environ.get('HOST', '127.0.0.1'), port=port, debug=False)

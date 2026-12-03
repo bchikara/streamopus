@@ -4,7 +4,7 @@
 # faster-whisper 1.2 / CTranslate2 4.x need CUDA 12 and cuDNN 9. linux/amd64 only.
 #
 #   docker build -f transcription-service/Dockerfile.gpu -t cue-transcribe-gpu transcription-service
-#   docker run --gpus all -p 5002:5002 -v cue-tmp:/work/tmp -v whisper-models:/models cue-transcribe-gpu
+#   docker run --gpus all -p 127.0.0.1:5002:5002 -e AI_SERVICE_SECRET=... -v cue-tmp:/work/tmp -v whisper-models:/models cue-transcribe-gpu
 #
 # Same API, same shared-temp rule as the CPU image (Dockerfile).
 
@@ -15,6 +15,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=5002 \
+    NODE_ENV=production \
+    ALLOWED_AUDIO_DIRS=/work/tmp \
     HF_HOME=/models \
     WHISPER_MODEL=large-v3 \
     WHISPER_DEVICE=cuda \
@@ -28,7 +30,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt gunicorn==23.0.0
 
-COPY app.py engines.py ./
+COPY app.py engines.py service_guard.py ./
 
 RUN useradd --system --uid 1000 --home /app cue \
  && mkdir -p /models /work/tmp \

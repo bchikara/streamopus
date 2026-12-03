@@ -25,7 +25,20 @@ The default that needs the least operations work for one person (LAUNCH_PLAN 2.4
 | Media | Cloudflare **R2** (already) | |
 | TLS | the hosts' own (Vercel, Fly/Render, LiveKit Cloud) | Caddy (`deploy/caddy/Caddyfile`) |
 
-Why hosted speech: the local Whisper service reads the audio **by file path**, so it must share the API's and worker's temp folder (same volume at `/work/tmp`). That works on one machine (compose) but not across a platform's separate containers. Hosted providers get the audio over HTTPS and need nothing shared. If the owner picks local Whisper anyway (cost, privacy), run API, worker and `transcribe` on the same VM with the shared `cue-tmp` volume (compose profile `local-transcribe`), with a GPU for launch quality.
+Why hosted speech: the local Whisper service reads the audio **by file path**, so it must share the API's and worker's temp folder (same volume at `/work/tmp`). That works on one machine (compose) but not across a platform's separate containers. Hosted providers get the audio over HTTPS and need nothing shared. If the owner picks local Whisper anyway (cost, privacy), run API, worker and `transcribe` on the same VM with the shared `cue-tmp` volume (compose profile `local-transcribe`), with a GPU for launch quality. The service never gets a published port: only the API and worker reach it, they send `AI_SERVICE_SECRET` as `X-Cue-Service-Secret` (the image runs with `NODE_ENV=production` and refuses to start without it), and it reads only files under `/work/tmp` (realpath checked, so `../` and symlinks out are refused; `transcription-service/service_guard.py`).
+
+### Media server (MediaMTX) security
+
+The private test stream and the webinar audience feed are pushed by egress to Cue's own MediaMTX and watched over HLS. The HLS address contains the feed's path key, so every watcher knows it: the path key must never be enough to publish. Production uses `deploy/mediamtx/mediamtx.yml`, never the repository's dev `mediamtx.yml` (which lets anyone publish):
+
+- **Publish needs the publish account.** `cue-publisher`, password from `MTX_AUTHINTERNALUSERS_0_PASS` (compose: `MEDIA_PUBLISH_PASS`). Until it is set, the file's password is a hash of random bytes nobody kept, so nothing can publish. The backend adds `?user=<MEDIA_PUBLISH_USER>&pass=<MEDIA_PUBLISH_PASS>` to every test-stream and audience push (`backend/src/utils/mediaPublish.ts`); logs and Sentry keep only the host of an rtmp address. Generate it on its own: `openssl rand -hex 32`. It is separate from every HLS path key.
+- **Publisher only from private addresses** (`ips`: loopback and RFC 1918).
+- **Everyone else reads only**, and only HLS is reachable: RTSP, WebRTC, SRT, the control API, metrics and playback are off; RTMP (1935) is published on **loopback only** next to self-hosted egress. With egress on another machine, publish 1935 on the private interface and firewall it to the egress host. With LiveKit Cloud egress (no private network), 1935 has to be public: keep the password, set the publisher's `ips` to LiveKit's egress ranges or `[]`, and accept that anyone with a path key could also read that feed over RTMP (the same picture HLS already gives them).
+- **No takeover**: `overridePublisher: no`, so a second publisher on a live path is refused.
+- **Only Cue's paths**: `live/test-<24 hex>` and `audience/<16-64 base64url>`; `TEST_STREAM_RTMP_URL` must end in `/live` and `AUDIENCE_RTMP_URL` in `/audience`.
+- HLS CORS only for the app origin (`MTX_HLSALLOWORIGINS=https://<APP_DOMAIN>`).
+- MediaMTX is pinned to 1.21.3: it reads the array setting `MTX_AUTHINTERNALUSERS_0_PASS` from env (1.9.3 ignored it) and expands `$NAME` in the file, which is why the path patterns end with `\z`, not `$`.
+- `scripts/deploy/__checks__/mediamtx-config.check.mjs` (run-checks) fails if any of this regresses. Verified locally (section 12).
 
 ## 2. Processes
 
@@ -85,7 +98,7 @@ Do these in order; each step names the owner item it needs.
 12. **Smoke test** (section 10) with a dedicated account. Add the real domains to `PRODUCTION_HOSTS` in `scripts/load/lib/guard.mjs` before any load test.
 13. **Monitoring**: uptime checks on the API and worker health routes, Sentry DSNs, alerts from docs/OPS_MONITORING.md; first restore drill (`npm run backup:verify` on the worker) within a week.
 
-Self-hosted variant: one VM (8+ vCPU, 16+ GB) with Docker, ports 80/443/1935/tcp, 7881/tcp, 3478/udp, 5349/tcp, 50000-60000/udp open; copy `deploy/settings/*.example` to `*.env` and `deploy/livekit/*.yaml` with real values; `docker compose -f deploy/compose.app.yml -f deploy/compose.selfhost.yml --env-file deploy/settings/compose.env up -d`. In `backend.env`: `MONGODB_URI=mongodb://cue:<pw>@mongo:27017/cue?authSource=admin`, `REDIS_HOST=redis`, `REDIS_PASSWORD=<pw>`, `LIVEKIT_WS_URL=wss://lk.<domain>`, `TRUST_PROXY=1`. Egress and LiveKit share the same Redis (loopback port).
+Self-hosted variant: one VM (8+ vCPU, 16+ GB) with Docker, ports 80/443/tcp, 7881/tcp, 3478/udp, 5349/tcp, 50000-60000/udp open; copy `deploy/settings/*.example` to `*.env` and `deploy/livekit/*.yaml` with real values; `docker compose -f deploy/compose.app.yml -f deploy/compose.selfhost.yml --env-file deploy/settings/compose.env up -d`. In `backend.env`: `MONGODB_URI=mongodb://cue:<pw>@mongo:27017/cue?authSource=admin`, `REDIS_HOST=redis`, `REDIS_PASSWORD=<pw>`, `LIVEKIT_WS_URL=wss://lk.<domain>`, `TRUST_PROXY=1`, `TEST_STREAM_RTMP_URL=rtmp://127.0.0.1:1935/live`, `MEDIA_PUBLISH_PASS` (same as in `compose.env`). Egress and LiveKit share the same Redis (loopback port). RTMP 1935 stays closed to the internet (section 1, "Media server").
 
 ## 5. Domains and DNS
 
@@ -95,7 +108,7 @@ Self-hosted variant: one VM (8+ vCPU, 16+ GB) with Docker, ports 80/443/1935/tcp
 | `api.<domain>` | API load balancer | REST, Socket.io, webhooks, OAuth callbacks, podcast feeds (`/api/pod`), `PUBLIC_API_URL` |
 | `lk.<domain>` | LiveKit Cloud (CNAME, custom domain) or the self-hosted VM | `LIVEKIT_WS_URL` (optional with Cloud: the `*.livekit.cloud` address works) |
 | `turn.<domain>` | self-hosted VM only | TURN/TLS (`deploy/livekit/livekit.yaml`); LiveKit Cloud runs its own |
-| `media.<domain>` | MediaMTX VM | RTMP in (`:1935`), HLS out (`TEST_STREAM_*`, `AUDIENCE_*`) |
+| `media.<domain>` | MediaMTX VM | HLS out over HTTPS (`TEST_STREAM_PLAYER_URL`, `AUDIENCE_HLS_URL`); RTMP in (`:1935`) only from egress, never public (section 1) |
 | `staging.`, `api.staging.` | staging copies | same shape |
 | `<domain>` (apex), `www` | marketing site or redirect to `app` | privacy/terms pages for platform reviews |
 | mail records | email provider | SPF, DKIM, return-path, DMARC (OWNER_ACTIONS 2.7) |
@@ -209,6 +222,7 @@ On this Mac (Docker in Colima, arm64, 2 CPUs / 4 GB): every image above except t
 - `docker stop` on API and worker: `Shutdown: SIGTERM received, draining` then `Shutdown: done` within 2-4 s, exit code 0.
 - Web container: `/`, `/status`, `/signin`, `/egress`, `/pricing` 200; static chunks and `public/mediapipe` served; `X-Frame-Options`, CSP `frame-ancestors`, HSTS headers present. The `next build` inside Docker needed `--build-arg BUILD_HEAP_MB=3072` on this 4 GB VM (about 15 minutes); give the production builder 8 GB and keep the default.
 - TTS and translation containers: `/health` 200.
+- Security fixes (same day, after review): with the production MediaMTX config (1.21.3, password from env), an RTMP push with no login, a wrong password, the read-only `any` account, or to a path outside `live/`/`audience/` was refused; the right login published; a second publisher on the live path was refused (`overridePublisher: no`); HLS read worked with CORS for the app origin only. Without the env password, the right password was refused too (the file's placeholder matches nothing). The transcription image refused to start without `AI_SERVICE_SECRET`; with it, `/transcribe` without or with a wrong header answered 401, a path outside `/work/tmp` (`/etc/passwd`, a `../` escape) 400, and a file in the shared folder was transcribed.
 - Not covered locally: LiveKit + egress (`compose.selfhost.yml`), Caddy and TLS, the GPU image, real R2 CORS, a real browser session against the containers.
 
 ## 13. Environment
@@ -217,7 +231,7 @@ On this Mac (Docker in Colima, arm64, 2 CPUs / 4 GB): every image above except t
 
 <!-- env:begin (generated by scripts/deploy/env-doc.mjs; do not edit by hand) -->
 
-181 variables, read by both the API and the worker (same image, same settings). "required" = the process refuses to start without it.
+184 variables, read by both the API and the worker (same image, same settings). "required" = the process refuses to start without it.
 
 
 #### Core, processes, Redis, uploads, backups, streams
@@ -259,6 +273,8 @@ On this Mac (Docker in Colima, arm64, 2 CPUs / 4 GB): every image above except t
 | `TEST_STREAM_PLAYER_URL` |  | (empty) | Player address for TEST_STREAM_RTMP_URL (HLS over HTTPS). |
 | `AUDIENCE_RTMP_URL` |  | (empty) | The webinar watch page's own feed (large-audience view-only mode): where the program egress also sends (rtmp://host/app; the webinar's secret key is added) and the same server's HLS base (<base>/<key>/index.m3u8). Empty keeps it off. |
 | `AUDIENCE_HLS_URL` |  | (empty) | HLS base address for AUDIENCE_RTMP_URL. |
+| `MEDIA_PUBLISH_USER` |  | `cue-publisher` | The media server's publish account (deploy/mediamtx/mediamtx.yml): added to every test-stream and audience push as ?user=&pass=. Empty: no credential (local dev). |
+| `MEDIA_PUBLISH_PASS` |  | (empty) | Password of MEDIA_PUBLISH_USER; the same value as the server's MTX_AUTHINTERNALUSERS_0_PASS. Random, never the HLS path key. |
 
 #### Sign-in tokens
 
@@ -407,6 +423,7 @@ On this Mac (Docker in Colima, arm64, 2 CPUs / 4 GB): every image above except t
 | `TRANSLATION_SERVICE_URL` |  | `http://localhost:5003` | TRANSLATE_PROVIDER=local-dev only (refused in production). |
 | `TRANSLATION_HEALTH_URL` |  | `http://localhost:5003/health` | Health address of TRANSLATION_SERVICE_URL. |
 | `TTS_SERVICE_URL` |  | `http://localhost:5001` | TTS_PROVIDER=local-dev only (refused in production). |
+| `AI_SERVICE_SECRET` |  | (empty) | Shared secret for the local Python services (transcription, translation, voices), sent as X-Cue-Service-Secret; they refuse calls without it in production. |
 | `TRANSCRIBE_PROVIDER` |  | `local` | AI providers (services/aiProviders/, docs/AI_PROVIDERS.md). Which one runs each feature; a missing key keeps that feature in its "not set up" state. In production `local-dev` translation and TTS are refused (licences). |
 | `TRANSLATE_PROVIDER` |  | `local-dev` | local-dev (dev only) \| deepl \| google-cloud (docs/AI_PROVIDERS.md). |
 | `TTS_PROVIDER` |  | `local-dev` | local-dev (dev only) \| elevenlabs \| azure \| google. |
@@ -476,4 +493,7 @@ Baked into the bundle by `next build` (Vercel project settings, or `--build-arg`
 | transcription | `WHISPER_BEAM_SIZE`, `WHISPER_VAD`, `WHISPER_CPU_THREADS`, `WHISPER_NUM_WORKERS` | 5, off, min(8, CPUs), 1 | `transcription-service/engines.py` |
 | transcription | `BACKEND_URL`, `TRANSCRIPTION_WEBHOOK_SECRET` | `http://localhost:8000` | progress posts to the API |
 | transcription | `HF_HOME` | `/models` | model cache (volume) |
-| all three | `SENTRY_DSN`, `NODE_ENV` | | error reports |
+| transcription | `ALLOWED_AUDIO_DIRS` | `/work/tmp` in production, the temp folder in development | folders `audio_path` may point into (`os.pathsep`-separated; realpath checked) |
+| all three | `AI_SERVICE_SECRET` | (none) | must equal the backend's; work routes (`/transcribe`, `/translate`, `/generate`, `/clone`, `/preview`) answer 401 without `X-Cue-Service-Secret`; **required** (refuses to start) when `NODE_ENV` or `FLASK_ENV` is `production`; unset in local development = open |
+| all three | `HOST` | `127.0.0.1` | local `python app.py` listens on this machine only; images run gunicorn on 0.0.0.0 inside their network and are never published (`-p 127.0.0.1:...` at most) |
+| all three | `SENTRY_DSN`, `NODE_ENV` | | error reports; `NODE_ENV=production` is the default in the transcription images |

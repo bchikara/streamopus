@@ -1,4 +1,4 @@
-import { chunkText, isRecord, readJson, str } from './shared';
+import { chunkText, isRecord, readJson, serviceHeaders, str } from './shared';
 import { ProviderError, type Fetcher, type Translator } from './types';
 
 /**
@@ -78,7 +78,7 @@ export function translateUrl(base: string): string {
   return root.endsWith('/translate') ? root : `${root}/translate`;
 }
 
-export function localDevTranslator(baseUrl: string, fetcher: Fetcher): Translator {
+export function localDevTranslator(baseUrl: string, fetcher: Fetcher, secret?: string): Translator {
   const url = translateUrl(baseUrl);
   return {
     id: 'local-dev', label: 'Local translation service (dev only)',
@@ -87,7 +87,7 @@ export function localDevTranslator(baseUrl: string, fetcher: Fetcher): Translato
       try {
         res = await fetcher(url, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: serviceHeaders(secret),
           body: JSON.stringify({ text, targetLanguage: target, sourceLanguage: source ?? 'en' }),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });

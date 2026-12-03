@@ -12,6 +12,12 @@ export interface SecretSettings {
   WATCH_TOKEN_SECRET: string;
   PODCAST_STATS_SALT: string;
   PUBLIC_API_URL: string;
+  /** Media server and local AI services (security review 2026-12-02); optional so older callers still type-check. */
+  TEST_STREAM_RTMP_URL?: string;
+  AUDIENCE_RTMP_URL?: string;
+  MEDIA_PUBLISH_PASS?: string;
+  TRANSCRIBE_PROVIDER?: string;
+  AI_SERVICE_SECRET?: string;
 }
 
 /** The secret new watch links are signed with. */
@@ -38,6 +44,8 @@ export function secretWarnings(e: SecretSettings): SecretWarning[] {
   const out: SecretWarning[] = [];
   if (!e.WATCH_TOKEN_SECRET) out.push({ level: 'warn', message: 'WATCH_TOKEN_SECRET is not set: webinar watch links are signed with JWT_SECRET, so rotating JWT_SECRET breaks them. Set it (old links keep working).' });
   if (!e.PODCAST_STATS_SALT) out.push({ level: 'warn', message: 'PODCAST_STATS_SALT is not set: podcast listener hashes use JWT_SECRET. Set its own value.' });
+  if ((e.TEST_STREAM_RTMP_URL || e.AUDIENCE_RTMP_URL) && !e.MEDIA_PUBLISH_PASS) out.push({ level: 'error', message: 'MEDIA_PUBLISH_PASS is not set: pushes to the media server carry no publish login, so the production MediaMTX (deploy/mediamtx) refuses them. Set it to the server\'s publish password.' });
+  if (e.TRANSCRIBE_PROVIDER === 'local' && !e.AI_SERVICE_SECRET) out.push({ level: 'error', message: 'AI_SERVICE_SECRET is not set: the transcription service refuses calls without it in production. Set the same value on both.' });
   if (!e.PUBLIC_API_URL) out.push({ level: 'error', message: 'PUBLIC_API_URL is not set: podcast feed and episode links cannot be built (the Host header is never trusted in production). Set it to the API\'s public https address.' });
   return out;
 }

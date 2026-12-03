@@ -391,6 +391,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/health/__checks__/health-aggregate.check.ts']],
   ['backend', 'npx', ['tsx', 'src/config/__checks__/process-role.check.ts']],
   ['scripts', 'node', ['deploy/__checks__/deploy-env.check.mjs']],
+  ['backend', 'npx', ['tsx', '../scripts/deploy/__checks__/mediamtx-config.check.mjs']],
+  ['scripts', 'node', ['deploy/__checks__/service-guard.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-staff.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/monitoring/__checks__/sentry-scrub.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/analytics/__checks__/analytics-catalogue.check.ts']],

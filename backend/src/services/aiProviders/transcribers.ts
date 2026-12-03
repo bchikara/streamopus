@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import type { Transcript } from '../../types/services';
-import { buildTranscript, isRecord, languageCode, num, readJson, speakerLabeler, str, type RawWord } from './shared';
+import { buildTranscript, isRecord, languageCode, num, readJson, serviceHeaders, speakerLabeler, str, type RawWord } from './shared';
 import { ProviderError, type Fetcher, type Sleeper, type TranscribeInput, type Transcriber } from './types';
 
 /**
@@ -42,7 +42,7 @@ export function fromLocal(body: unknown): Transcript {
   return buildTranscript(str(t.language) ?? 'en', words, num(t.duration));
 }
 
-export function localTranscriber(baseUrl: string, deps: Pick<TranscriberDeps, 'fetch'>): Transcriber {
+export function localTranscriber(baseUrl: string, deps: Pick<TranscriberDeps, 'fetch'>, secret?: string): Transcriber {
   const root = baseUrl.replace(/\/$/, '');
   return {
     id: 'local', label: 'Local Whisper (faster-whisper)', mode: 'pieces',
@@ -51,7 +51,7 @@ export function localTranscriber(baseUrl: string, deps: Pick<TranscriberDeps, 'f
       try {
         res = await deps.fetch(`${root}/transcribe`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: serviceHeaders(secret),
           body: JSON.stringify({ audio_path: input.file, language: input.language ?? null, recording_id: input.recordingId ?? null }),
           signal: timeout(input),
         });

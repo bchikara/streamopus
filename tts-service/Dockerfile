@@ -6,7 +6,7 @@
 # CPU only on purpose: it never serves production traffic.
 #
 #   docker build -t cue-tts tts-service
-#   docker run -p 5001:5001 -v tts-models:/models cue-tts
+#   docker run -p 127.0.0.1:5001:5001 -e AI_SERVICE_SECRET=... -v tts-models:/models cue-tts   (secret required with NODE_ENV=production)
 
 FROM python:3.10-slim-bookworm AS build
 RUN apt-get update \
@@ -31,7 +31,7 @@ RUN apt-get update \
 COPY --from=build /opt/venv /opt/venv
 
 WORKDIR /app
-COPY app.py .
+COPY app.py service_guard.py ./
 RUN useradd --system --uid 10001 --home /app cue \
  && mkdir -p /models /tmp/tts-outputs \
  && chown -R cue /models /tmp/tts-outputs

@@ -46,17 +46,9 @@ interface Env {
   UPLOAD_MAX_GB: number;
   /** Start the transcript by itself once an added file is ready (the plan's AI minutes still apply). */
   UPLOAD_AUTO_TRANSCRIBE: boolean;
-  /**
-   * TEST ONLY: let imports from a link reach private, loopback and link-local
-   * addresses and any port (the e2e test serves its file from localhost). Never
-   * honoured in production, whatever it is set to.
-   */
+  /** TEST ONLY: let imports from a link reach private, loopback and link-local addresses and any port (the e2e test serves its file from localhost). Never honoured in production, whatever it is set to. */
   URL_IMPORT_ALLOW_PRIVATE: boolean;
-  /**
-   * Add recordings > From Google Drive: the browser API key the Google Picker
-   * needs (restrict it to the site's address and the Picker API). With
-   * GOOGLE_CLIENT_ID it turns the Drive option on; empty keeps it "not set up".
-   */
+  /** Add recordings > From Google Drive: the browser API key the Google Picker needs (restrict it to the site's address and the Picker API). With GOOGLE_CLIENT_ID it turns the Drive option on; empty keeps it "not set up". */
   GOOGLE_PICKER_API_KEY: string;
   /** Add recordings > From Dropbox: the Dropbox app key for the Chooser. Empty keeps it "not set up". */
   DROPBOX_APP_KEY: string;
@@ -82,14 +74,14 @@ interface Env {
   TEST_STREAM_RTMP_URL: string;
   /** Player address for TEST_STREAM_RTMP_URL (HLS over HTTPS). */
   TEST_STREAM_PLAYER_URL: string;
-  /**
-   * The webinar watch page's own feed (large-audience view-only mode): where the
-   * program egress also sends (rtmp://host/app; the webinar's secret key is added)
-   * and the same server's HLS base (<base>/<key>/index.m3u8). Empty keeps it off.
-   */
+  /** The webinar watch page's own feed (large-audience view-only mode): where the program egress also sends (rtmp://host/app; the webinar's secret key is added) and the same server's HLS base (<base>/<key>/index.m3u8). Empty keeps it off. */
   AUDIENCE_RTMP_URL: string;
   /** HLS base address for AUDIENCE_RTMP_URL. */
   AUDIENCE_HLS_URL: string;
+  /** The media server's publish account (deploy/mediamtx/mediamtx.yml): added to every test-stream and audience push as ?user=&pass=. Empty: no credential (local dev). */
+  MEDIA_PUBLISH_USER: string;
+  /** Password of MEDIA_PUBLISH_USER; the same value as the server's MTX_AUTHINTERNALUSERS_0_PASS. Random, never the HLS path key. */
+  MEDIA_PUBLISH_PASS: string;
 
   /** Signs sign-in tokens (and keys the monitoring hashes). Random, 32+ bytes, never reused. */
   JWT_SECRET: string;
@@ -301,11 +293,9 @@ interface Env {
   TRANSLATION_HEALTH_URL: string;
   /** TTS_PROVIDER=local-dev only (refused in production). */
   TTS_SERVICE_URL: string;
-  /**
-   * AI providers (services/aiProviders/, docs/AI_PROVIDERS.md). Which one runs
-   * each feature; a missing key keeps that feature in its "not set up" state.
-   * In production `local-dev` translation and TTS are refused (licences).
-   */
+  /** Shared secret for the local Python services (transcription, translation, voices), sent as X-Cue-Service-Secret; they refuse calls without it in production. */
+  AI_SERVICE_SECRET: string;
+  /** AI providers (services/aiProviders/, docs/AI_PROVIDERS.md). Which one runs each feature; a missing key keeps that feature in its "not set up" state. In production `local-dev` translation and TTS are refused (licences). */
   TRANSCRIBE_PROVIDER: string;
   /** local-dev (dev only) | deepl | google-cloud (docs/AI_PROVIDERS.md). */
   TRANSLATE_PROVIDER: string;
@@ -349,11 +339,7 @@ interface Env {
   TAVUS_API_KEY: string;
   /** Anthropic API key for AI writing (titles, descriptions, tags). Empty keeps those features off (503). */
   ANTHROPIC_API_KEY: string;
-  /**
-   * Stripe billing (config/billing.ts). Without the secret key, the webhook
-   * secret and at least one price, payments are "not set up": everyone stays
-   * on their current plan and the Billing page says so.
-   */
+  /** Stripe billing (config/billing.ts). Without the secret key, the webhook secret and at least one price, payments are "not set up": everyone stays on their current plan and the Billing page says so. */
   STRIPE_SECRET_KEY: string;
   /** Signing secret of the billing webhook <API>/api/billing/webhook. */
   STRIPE_WEBHOOK_SECRET: string;
@@ -375,11 +361,7 @@ interface Env {
   STRIPE_TRIAL_DAYS: number;
   /** Days a past-due subscription keeps its plan before the account drops to Free. */
   BILLING_GRACE_DAYS: number;
-  /**
-   * Creators selling webinar tickets (config/payments.ts): signing secret of
-   * the Connect webhook endpoint (events from connected accounts). With
-   * STRIPE_SECRET_KEY, selling is "set up"; without either it is off.
-   */
+  /** Creators selling webinar tickets (config/payments.ts): signing secret of the Connect webhook endpoint (events from connected accounts). With STRIPE_SECRET_KEY, selling is "set up"; without either it is off. */
   STRIPE_CONNECT_WEBHOOK_SECRET: string;
   /** Cue's fee on each ticket, in percent (owner decision; PRODUCT_VISION says 5). */
   TICKET_FEE_PERCENT: number;
@@ -432,6 +414,8 @@ export const env: Env = {
   TEST_STREAM_PLAYER_URL: optional('TEST_STREAM_PLAYER_URL', ''),
   AUDIENCE_RTMP_URL: optional('AUDIENCE_RTMP_URL', ''),
   AUDIENCE_HLS_URL: optional('AUDIENCE_HLS_URL', ''),
+  MEDIA_PUBLISH_USER: optional('MEDIA_PUBLISH_USER', 'cue-publisher'),
+  MEDIA_PUBLISH_PASS: optional('MEDIA_PUBLISH_PASS', ''),
 
   JWT_SECRET: required('JWT_SECRET'),
   JWT_REFRESH_SECRET: required('JWT_REFRESH_SECRET'),
@@ -553,6 +537,7 @@ export const env: Env = {
   TRANSLATION_SERVICE_URL: optional('TRANSLATION_SERVICE_URL', 'http://localhost:5003'),
   TRANSLATION_HEALTH_URL: optional('TRANSLATION_HEALTH_URL', 'http://localhost:5003/health'),
   TTS_SERVICE_URL: optional('TTS_SERVICE_URL', 'http://localhost:5001'),
+  AI_SERVICE_SECRET: optional('AI_SERVICE_SECRET', ''),
   TRANSCRIBE_PROVIDER: optional('TRANSCRIBE_PROVIDER', 'local'),
   TRANSLATE_PROVIDER: optional('TRANSLATE_PROVIDER', 'local-dev'),
   TTS_PROVIDER: optional('TTS_PROVIDER', 'local-dev'),

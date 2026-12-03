@@ -54,6 +54,9 @@ services:
       WHISPER_MODEL: ${WHISPER_MODEL:-small}
       BACKEND_URL: http://api:8000
       TRANSCRIPTION_WEBHOOK_SECRET: ${TRANSCRIPTION_WEBHOOK_SECRET:-}
+      # The image runs with NODE_ENV=production: it refuses to start without the secret the backend sends.
+      AI_SERVICE_SECRET: ${AI_SERVICE_SECRET:-}
+    # No published port: only the API and worker reach it, on the compose network.
     volumes:
       - cue-tmp:/work/tmp
       - whisper-models:/models

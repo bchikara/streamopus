@@ -65,13 +65,22 @@ services:
       - ./livekit/egress.yaml:/etc/egress.yaml:ro
 
   mediamtx:
-    image: bluenviron/mediamtx:1.9.3
+    # Production config (deploy/mediamtx/mediamtx.yml): only the publish account may push; the
+    # repository's dev mediamtx.yml lets anyone publish and is never used here.
+    image: bluenviron/mediamtx:1.21.3
     restart: unless-stopped
+    environment:
+      # Same value as the backend's MEDIA_PUBLISH_PASS (added to every push as ?user=&pass=).
+      MTX_AUTHINTERNALUSERS_0_PASS: ${MEDIA_PUBLISH_PASS:?set MEDIA_PUBLISH_PASS}
+      MTX_HLSALLOWORIGINS: https://${APP_DOMAIN:?set APP_DOMAIN}
     ports:
-      - "1935:1935"            # RTMP in (OBS test streams, egress pushes the webinar feed)
-      - "127.0.0.1:8888:8888"  # HLS out, published through Caddy on MEDIA_DOMAIN
+      # RTMP in on loopback only: egress runs on this VM (host network). With egress on another
+      # machine, publish it on the private interface instead and firewall 1935 to the egress host.
+      - "127.0.0.1:1935:1935"
+      # HLS out, published through Caddy on MEDIA_DOMAIN.
+      - "127.0.0.1:8888:8888"
     volumes:
-      - ../mediamtx.yml:/mediamtx.yml:ro
+      - ./mediamtx/mediamtx.yml:/mediamtx.yml:ro
 
   caddy:
     image: caddy:2.8

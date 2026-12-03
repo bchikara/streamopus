@@ -5,7 +5,7 @@
 # (services/aiProviders/config.ts). Production uses DeepL or Google Cloud Translation (no container).
 #
 #   docker build -t cue-translate translation-service
-#   docker run -p 5003:5003 cue-translate
+#   docker run -p 127.0.0.1:5003:5003 -e AI_SERVICE_SECRET=... cue-translate   (secret required with NODE_ENV=production)
 
 FROM python:3.11-slim-bookworm
 
@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt gunicorn==23.0.0
-COPY app.py .
+COPY app.py service_guard.py ./
 
 RUN useradd --system --uid 10001 --home /app cue
 USER cue
