@@ -14,6 +14,8 @@ export interface Publisher {
   quietHours: { on: boolean; startMinute: number; endMinute: number };
   timeZone: string | null; hasSlots: boolean; canEdit: boolean; aiCopy: boolean;
   accounts: PublisherAccount[]; unavailable: Array<{ id: string; name: string }>; pending: number;
+  /** Platforms the Publisher can post to and their state here ('ready' or 'not-set-up'); absent from an older server. */
+  platforms?: Array<{ id: string; name: string; state: string }>;
   lastRun: { at: string; drafted: number; autoApproved: number; skipped: number; note: string } | null;
 }
 

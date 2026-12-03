@@ -3,6 +3,8 @@
  * its status line, an account's mode, quiet hours and log kinds.
  */
 
+import { availabilityOf, comingSoonLine } from '../availability';
+
 export type PublisherMode = 'off' | 'drafts' | 'auto';
 
 export interface WorkerState { enabled: boolean; paused: boolean; pending: number; autoAccounts: number; draftAccounts: number }
@@ -44,4 +46,18 @@ export function agoLabel(iso: string, now = Date.now()): string {
 export function draftTitle(platform: string, fields: Record<string, unknown>, fallback: string): string {
   const v = platform === 'youtube' ? fields.title : fields.caption;
   return typeof v === 'string' && v.trim() ? v : fallback;
+}
+
+/**
+ * The Publisher settings line when no account is connected, by the platforms'
+ * availability (lib/availability.ts; Buffer's channel picker: networks that
+ * are not live read "Coming soon" with nothing to press). Some ready: name
+ * them and where to connect. None ready: publishing is coming soon, so the
+ * line never sends anyone to a Settings page that cannot connect anything.
+ */
+export function noAccountsLine(platforms: Array<{ name: string; state: string }> | undefined): { kind: 'connect' | 'soon'; text: string } {
+  const ready = (platforms ?? []).filter((p) => availabilityOf(p.state, false) === 'connect').map((p) => p.name);
+  if (!ready.length) return { kind: 'soon', text: comingSoonLine('Publishing to your accounts', 'Clips are still found and scored, ready for when it arrives.') };
+  const names = ready.length === 1 ? ready[0] : `${ready.slice(0, -1).join(', ')} or ${ready[ready.length - 1]}`;
+  return { kind: 'connect', text: `Connect ${names} in Settings > Publishing accounts first.` };
 }

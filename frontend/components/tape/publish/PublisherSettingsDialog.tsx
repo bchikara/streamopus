@@ -7,7 +7,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from
 import { Switch } from '../settings/parts';
 import { PlatformMark } from './PlatformMark';
 import { savePublisher, savePublisherAccount, type Publisher, type PublisherAccount } from '@/lib/social/publisherApi';
-import { hhmm, MODE_LABEL, toMinute, type PublisherMode } from '@/lib/social/publisherWords';
+import { hhmm, MODE_LABEL, noAccountsLine, toMinute, type PublisherMode } from '@/lib/social/publisherWords';
 import type { SocialPlatform } from '@/lib/social/socialApi';
 
 /**
@@ -15,7 +15,9 @@ import type { SocialPlatform } from '@/lib/social/socialApi';
  * per connected account, never globally, and each account carries its own
  * guardrails (the score it approves at, posts a day and a week). Quiet hours
  * and the drafting score bar are the workspace's. A platform without an
- * adapter on this server is listed as not available yet, never offered.
+ * adapter is listed as not available yet, never offered. With no account
+ * connected, the line follows the platforms' availability (noAccountsLine):
+ * Connect when one can be connected here, Coming soon when none can yet.
  */
 
 const MODES: PublisherMode[] = ['off', 'drafts', 'auto'];
@@ -73,6 +75,7 @@ export function PublisherSettingsDialog({ publisher, open, onClose, onSaved }: {
   const [accounts, setAccounts] = useState(publisher.accounts);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const empty = noAccountsLine(publisher.platforms);
 
   const save = async () => {
     setBusy(true); setProblem('');
@@ -116,7 +119,7 @@ export function PublisherSettingsDialog({ publisher, open, onClose, onSaved }: {
         </div>
         {accounts.length
           ? <ul className={LIST_CARD} aria-label="Accounts">{accounts.map((a) => <AccountSettings key={a.accountId} acc={a} onChange={(n) => setAccounts((all) => all.map((x) => (x.accountId === n.accountId ? n : x)))} />)}</ul>
-          : <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px]">Connect a YouTube channel or TikTok account in Settings &gt; Publishing accounts first.</p>}
+          : <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px]" data-testid={`publisher-no-accounts-${empty.kind}`}>{empty.text}</p>}
         {publisher.unavailable.length > 0 && <p className="text-[13px] text-[#6B6F76]">Not available yet: {publisher.unavailable.map((u) => u.name).join(', ')}.</p>}
       </div>
     </Modal>
