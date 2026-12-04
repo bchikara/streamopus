@@ -8,6 +8,7 @@ import { PollAirView, QuestionAirView } from './InteractWidgets';
 import { ChatAirView } from './ChatAirWidget';
 import { SocialView } from './SocialView';
 import { BoardWidget } from './BoardView';
+import { PackArt, styledGraphic } from './packArt/PackArt';
 
 /**
  * Widgets Cue draws itself, inside the scene renderer, so they appear in the
@@ -110,19 +111,22 @@ function GoalBar({ p }: { p: Layer['props'] }) {
  */
 export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: boolean; now?: number; title?: { brand: Brand; canvas: { w: number; h: number }; asset: (src: string) => string } }) {
   const p = layer.props;
+  const brand = title?.brand ?? DEFAULT_BRAND;
   switch (String(p.kind)) {
+    // Show packs (lib/packs): art drawn by Cue's own code, and lower thirds and moments in the pack's style.
+    case 'art': return <PackArt layer={layer} brand={brand} />;
     case 'title': return title ? <TitleView layer={layer} {...title} /> : null;
     case 'clock': return <ClockView p={p} at={now} />;
-    case 'lowerThird': return <LowerThird p={p} />;
+    case 'lowerThird': return styledGraphic('lowerThird', layer, brand) ?? <LowerThird p={p} />;
     case 'ticker': return <Ticker p={p} id={layer.id} />;
     case 'goal': return <GoalBar p={p} />;
-    case 'moment': return <Moment p={p} />;
+    case 'moment': return styledGraphic('moment', layer, brand) ?? <Moment p={p} />;
     case 'poll': return <PollAirView p={p} />;
     case 'question': return <QuestionAirView p={p} />;
     case 'chat': return <ChatAirView p={p} />;
     // The studio whiteboard (components/stage/BoardView.tsx), from the board the renderer holds.
     case 'whiteboard': return <BoardWidget />;
-    case 'social': return <SocialView p={p} brand={title?.brand ?? DEFAULT_BRAND} edit={edit} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />;
+    case 'social': return <SocialView p={p} brand={brand} edit={edit} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />;
     // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
     case 'custom': return <iframe title={layer.name} srcDoc={`<style>html,body{margin:0;overflow:hidden;background:transparent}</style>${String(p.html)}`} scrolling="no" sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;
     default: return <Countdown p={p} edit={edit} at={now} />;

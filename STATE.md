@@ -8,6 +8,13 @@ _Last updated: 2026-12-02 (merge queue: yt-chat-shared, CI hardening, take sync,
 
 ## START HERE
 
+**2026-12-02: show packs phase 1 (branch `worktree-agent-ae651498a7a756ed7`, NOT merged, waiting for owner approval).** Research, the format, the sandbox and import design, and one built-in pack, "Neon Vice": `docs/THEME_PACKS.md` (owner questions in section 9; screenshots in `docs/theme-packs/`). Built:
+- Setups > New setup shows "Show packs", then a preview (palettes, handle, stinger), then Use. That makes a brand kit plus five ordinary scenes through the existing REST.
+- Widget kind `art`, the brand's `graphics` and `pack`, and the stinger transition `art`, all drawn by Cue's own code (`components/stage/packArt/`).
+- The check `lib/packs/__checks__/packs.check.mjs`.
+
+Not built: the Look tab, the live switch, the customizer beyond the preview, import and its sandbox, and the builder. Tracker items: show-packs, show-pack-import, theme-customizer, theme-builder, theme-gallery-sharing.
+
 **2026-12-02: navigation and Settings reorganised (UX/IA branch `worktree-agent-af9732a27698ed42f`, merged).**
 - **Publish is its own place** in the app bar (`/dashboard/publish`, `components/tape/publish/PublishPage.tsx`): Posts, Comments (the Engager) and Results moved out of Library. Library is material only: Sessions, Edits, Assets, Avatar (AI avatar videos, creator-stack), Meeting notes (once the account has a meeting), and Podcasts past a divider. Old `/dashboard/library?tab=posts|comments|results` links redirect to the same tab in Publish (`lib/nav/oldRoutes.ts`).
 - **Settings is grouped** (`frontend/lib/settings/sections.ts`, pinned by `lib/settings/__checks__/sections.check.mjs`; search box and ⌘K entries per section): Workspace (Account, Sign-in & security, What you make, Notifications, Team, Activity, Plan & billing, Get paid), Connections (Publishing accounts, Live sources, Alert sources, Meeting tools), Meetings (Meeting rules), This device (Audio, Video, Keyboard shortcuts, Accessibility), Privacy & AI (Privacy & data, AI services), Developer (API keys and webhooks). Renamed: Connected accounts -> Publishing accounts (a Twitch sign-in lands on Live sources), Connected tools -> Meeting tools, Meetings -> Meeting rules; old `?s=connected|tools|meetings` links still work through `ALIASES`. A new section goes into a group there, never into a flat list.

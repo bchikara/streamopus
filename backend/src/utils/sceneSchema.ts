@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { FONTS } from './brandSchema';
 import { bool, colour, media, num, oneOf, str } from './sceneFields';
 import { alertLayerProps } from './alertLayer';
+import { ART_IDS, ART_VARIANTS, STINGER_ARTS, WIDGET_STYLES } from './packArt';
 
 /**
  * Scenes made of layers (OBS-style, docs/setups/06-customization-obs-streamlabs.md).
@@ -37,13 +38,14 @@ export type Filter = { id: string } & (
   | { type: 'mask'; on: boolean; shape: 'circle' | 'rounded' | 'pill' | 'hexagon' | 'diamond' }
   | { type: 'shadow'; on: boolean; size: number; color: string });
 /** How a scene comes on screen (OBS transitions), and the key that switches to it live. */
-export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
+/** `art`: a show pack's procedural stinger (utils/packArt.ts), played instead of a video `src`. */
+export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number; art?: string }
 /** Where a layer sits on the 9:16 canvas when the host placed it by hand (frontend lib/stage/vertical.ts). */
 export type Placement = Partial<Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'crop' | 'visible'>>;
 export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
-export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social', 'whiteboard'] as const;
+export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social', 'whiteboard', 'art'] as const;
 /** Animated in and out (frontend lib/stage/motion.ts) and the media carousel's transitions (lib/stage/carousel.ts). */
 export const MOTION_STYLES = ['none', 'fade', 'slideLeft', 'slideBottom', 'wipe', 'pop', 'type'] as const;
 export const CAROUSEL_TRANSITIONS = ['cut', 'fade', 'slide', 'wipe'] as const;
@@ -113,8 +115,16 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
         layout: oneOf(p.layout, ['cycle', 'row'] as const, 'cycle'), seconds: num(p.seconds, 2, 60, 5),
         only: str(p.only, 120).split(',').filter((x) => (SOCIAL_PLATFORMS as readonly string[]).includes(x)).join(','),
       } : {}),
+      ...packProps(p),
     };
   }
+}
+
+/** Show pack fields (utils/packArt.ts): which art piece and its time of day, and a lower third's own style (else the brand's). Only kept when set. */
+function packProps(p: Record<string, unknown>): Layer['props'] {
+  if (p.kind === 'art') return { art: oneOf(p.art, ART_IDS, ART_IDS[0]), variant: oneOf(p.variant, ART_VARIANTS, 'dusk') };
+  if (p.kind === 'lowerThird' && p.style !== undefined) return { style: oneOf(p.style, WIDGET_STYLES, 'plain') };
+  return {};
 }
 
 /** A graphic's in and out animation; only kept when one is set, so other layers are cleaned exactly as before. */
@@ -143,7 +153,8 @@ function filter(raw: unknown): Filter | null {
 
 function transition(raw: unknown): Transition {
   const t = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return { type: oneOf(t.type, ['cut', 'fade', 'slide', 'stinger'] as const, 'fade'), ms: num(t.ms, 0, 5000, 300), src: media(t.src), cutAt: num(t.cutAt, 0, 10000, 500) };
+  const art = (STINGER_ARTS as readonly string[]).includes(String(t.art)) ? String(t.art) : '';
+  return { type: oneOf(t.type, ['cut', 'fade', 'slide', 'stinger'] as const, 'fade'), ms: num(t.ms, 0, 5000, 300), src: media(t.src), cutAt: num(t.cutAt, 0, 10000, 500), ...(art ? { art } : {}) };
 }
 
 function layer(raw: unknown): Layer | null {

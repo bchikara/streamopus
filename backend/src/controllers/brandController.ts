@@ -10,7 +10,7 @@ import { can } from '../utils/workspaceRoles';
 
 /** REST for brand kits (owner's own only). Saving a brand updates any live stream that uses it. */
 
-const shape = (b: IBrand) => ({ id: String(b._id), name: b.name, colors: b.colors, fonts: b.fonts, nameTag: b.nameTag, frame: b.frame, logo: b.logo, handles: b.handles ?? {} });
+const shape = (b: IBrand) => ({ id: String(b._id), name: b.name, colors: b.colors, fonts: b.fonts, nameTag: b.nameTag, frame: b.frame, logo: b.logo, handles: b.handles ?? {}, ...(b.graphics ? { graphics: b.graphics } : {}), ...(b.pack ? { pack: b.pack } : {}) });
 /** The brand kit when the caller may do what the request does in its workspace (services/workspaceAccess.ts). */
 async function mine(req: Request): Promise<IBrand | null> {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return null;
