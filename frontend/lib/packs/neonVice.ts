@@ -28,7 +28,7 @@ function scenes(): Record<PackSlot, Scene> {
     startingSoon: scene('Starting soon', '1', [
       sky('dusk'),
       sign('Starting soon', 'The city wakes up'),
-      L('widget', 'Countdown', { x: 38, y: 52, w: 24, h: 13, radius: 12 }, { kind: 'countdown', title: '', text: 'Here we go', color: '@text', accent: '@primary', background: '#00000000', size: 4 }),
+      L('widget', 'Countdown', { x: 38, y: 52, w: 24, h: 13, radius: 12 }, { kind: 'countdown', title: '', text: 'Here we go', color: '@text', accent: '@primary', background: '@background:cc', size: 4 }),
       bar('Channel', 'Live soon', '@yourchannel', { x: 32, y: 84, w: 36, h: 6 }),
     ]),
     live: scene('Live', '2', [
@@ -63,6 +63,7 @@ export const NEON_VICE: ShowPack = {
   version: '0.1.0',
   mood: 'Retro city nights: a sunset over a lit skyline, glass and neon.',
   forWho: 'Gaming and late-night shows',
+  category: 'gaming',
   legal: 'Original art made for Cue. Inspired by a mood only: no game names, logos, characters, UI, fonts or music.',
   brand: {
     name: 'Neon Vice',

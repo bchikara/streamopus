@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import type { BrandKit } from '../utils/brandSchema';
+import { WIDGET_STYLES } from '../utils/packArt';
 
 /** A user's brand kit, shared by any of their setups (utils/brandSchema.ts). */
 export interface IBrand extends Document, BrandKit {
@@ -20,7 +21,7 @@ const BrandSchema = new Schema<IBrand>({
   frame: { type: Schema.Types.Mixed, required: true },
   logo: { type: String, default: '' },
   handles: { type: Schema.Types.Mixed, default: {} },
-  graphics: { type: String, enum: ['plain', 'neon'] },
+  graphics: { type: String, enum: [...WIDGET_STYLES] },
   pack: { type: String, maxlength: 40 },
 }, { timestamps: true });
 

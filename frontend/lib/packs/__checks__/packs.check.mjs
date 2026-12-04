@@ -19,14 +19,14 @@ let fail = 0;
 const t = (name, ok, extra = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 
 const same = (a, b) => JSON.stringify([...a]) === JSON.stringify([...b]);
-t('art ids mirror the backend', same(art.ART_IDS, backArt.ART_IDS) && same(art.STINGER_ARTS, backArt.STINGER_ARTS) && same(art.WIDGET_STYLES, backArt.WIDGET_STYLES) && same(art.ART_VARIANTS, backArt.ART_VARIANTS));
+t('art ids mirror the backend', same(art.ART_IDS, backArt.ART_IDS) && same(art.PACK_ARTS, backArt.PACK_ARTS) && same(art.STINGER_ARTS, backArt.STINGER_ARTS) && same(art.WIDGET_STYLES, backArt.WIDGET_STYLES) && same(art.ART_VARIANTS, backArt.ART_VARIANTS));
 
 // The gameplay centre, in percent of 1920x1080: x 400-1400, y 160-800.
 const CENTRE = { x1: 400 / 19.2, x2: 1400 / 19.2, y1: 160 / 10.8, y2: 800 / 10.8 };
 const hitsCentre = (l) => l.x < CENTRE.x2 && l.x + l.w > CENTRE.x1 && l.y < CENTRE.y2 && l.y + l.h > CENTRE.y1;
 /** 22 px on a 1920 canvas, in canvas-width units (cqw) as layer sizes are. */
 const MIN_TEXT = 22 / 19.2;
-const BANNED = /\b(gta|grand theft|vice city|leonida|rockstar|tsushima|sucker punch|wukong|black myth|phantom blade|a way out|hazelight|samurai jack)\b/i;
+const BANNED = /\b(gta|grand theft|vice city|leonida|rockstar|tsushima|sucker punch|wukong|black myth|phantom blade|a way out|hazelight|samurai jack|sekiro|fromsoftware|nioh|okami|ghost of|jin sakai|marvel|dc comics|spider-?man|batman|borderlands|god of war|kratos|street fighter|mortal kombat|cnn|bbc|bloomberg|sky news|fox news|reuters|espn|joe rogan|late show|tonight show|ted talks?|streamyard|streamlabs|twitch)\b/i;
 
 for (const pack of packs.SHOW_PACKS) {
   const scenes = pack.scenes();
@@ -51,11 +51,20 @@ for (const pack of packs.SHOW_PACKS) {
   const layers = built.flatMap((s) => s.layers.map((l) => ({ s, l })));
   t(`${pack.id}: every art layer names a piece Cue draws`, layers.filter(({ l }) => l.props.kind === 'art').every(({ l }) => art.isArtId(l.props.art)));
   const live = built[types.PACK_SLOTS.indexOf('live')];
-  const blocking = live.layers.filter((l) => l.visible && !['display', 'screen', 'audio', 'desktop'].includes(l.type) && hitsCentre(l));
-  t(`${pack.id}: Live keeps the gameplay centre clear`, blocking.length === 0, blocking.map((l) => l.name).join(', '));
+  // Gaming packs keep the game clear of everything; talk packs may put the people there (they are the show), never graphics.
+  const content = pack.category === 'talk' ? ['display', 'screen', 'audio', 'desktop', 'grid', 'person'] : ['display', 'screen', 'audio', 'desktop'];
+  const background = (l) => l.props.kind === 'art' && art.isDecorArt(l.props.art) && l.x === 0 && l.y === 0 && l.w === 100 && l.h === 100 && l.locked;
+  // A frame drawn exactly around a content layer only paints its edges, so it may share that layer's box.
+  const sameBox = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+  const framesContent = (l) => /\.frame$/.test(String(l.props.art)) && live.layers.some((o) => content.includes(o.type) && sameBox(o, l));
+  const blocking = live.layers.filter((l) => l.visible && !content.includes(l.type) && !background(l) && !framesContent(l) && hitsCentre(l));
+  t(`${pack.id}: Live keeps the ${pack.category === 'talk' ? 'centre free of graphics' : 'gameplay centre clear'}`, blocking.length === 0, blocking.map((l) => l.name).join(', '));
+  t(`${pack.id}: a gaming Live scene shows the game full screen`, pack.category !== 'gaming' || live.layers.some((l) => l.type === 'display' && l.w === 100 && l.h === 100));
   const small = layers.filter(({ l }) => (l.type === 'text' || (l.type === 'widget' && l.props.kind !== 'art')) && Number(l.props.size) < MIN_TEXT);
-  const smallArt = layers.filter(({ l }) => l.props.kind === 'art' && l.props.art !== 'neonVice.sky' && l.props.art !== 'neonVice.frame' && Number(l.props.size) * 0.8 < MIN_TEXT);
+  const smallArt = layers.filter(({ l }) => l.props.kind === 'art' && !art.isDecorArt(l.props.art) && Number(l.props.size) * 0.8 < MIN_TEXT);
   t(`${pack.id}: text at least 22 px at 1080p`, small.length === 0 && smallArt.length === 0, [...small, ...smallArt].map(({ s, l }) => `${s.name}/${l.name}`).join(', '));
+  const bare = layers.filter(({ l }) => l.props.kind === 'countdown' && !String(l.props.background).startsWith('@'));
+  t(`${pack.id}: the countdown has a backing in the pack's colours, so it reads over the art`, bare.length === 0, bare.map(({ s, l }) => `${s.name}/${l.name}`).join(', '));
   const hexColours = layers.filter(({ l }) => ['color', 'accent', 'background', 'textColor', 'stroke'].some((k) => typeof l.props[k] === 'string' && /^#[0-9a-f]{6}$/i.test(l.props[k]) && !/^#0{6}(00)?$/i.test(l.props[k])));
   t(`${pack.id}: colours are brand tokens, so palettes recolour everything`, hexColours.length === 0, hexColours.map(({ s, l }) => `${s.name}/${l.name}`).join(', '));
 
@@ -73,9 +82,16 @@ for (const pack of packs.SHOW_PACKS) {
   const words = JSON.stringify({ name: pack.name, mood: pack.mood, presets: pack.presets, fields: pack.fields, scenes: built.map((s) => [s.name, s.layers.map((l) => [l.name, l.props.title, l.props.subtitle, l.props.text])]) });
   t(`${pack.id}: no third-party game names or studios`, !BANNED.test(words), (words.match(BANNED) ?? [''])[0]);
   t(`${pack.id}: has a legal statement and a version`, pack.legal.length > 20 && /^\d+\.\d+\.\d+$/.test(pack.version));
+  const own = pack.stinger.art.split('.')[0];
+  t(`${pack.id}: art, stinger and style are all its own`, layers.filter(({ l }) => l.props.kind === 'art').every(({ l }) => String(l.props.art).startsWith(own + '.')) && art.STYLE_ART[pack.brand.graphics] === own);
+  t(`${pack.id}: a category, three palettes, presets and the handle field`, ['gaming', 'talk'].includes(pack.category) && pack.palettes.length === 3 && pack.presets.lowerThirds.length > 0 && pack.presets.moments.length > 0 && pack.fields.some((f) => f.key === 'channel'));
+  t(`${pack.id}: fonts are on Cue's loadable list`, brandSchema.FONTS.includes(pack.brand.fonts.heading) && brandSchema.FONTS.includes(pack.brand.fonts.body));
 }
 
 t('pack ids are unique', new Set(packs.SHOW_PACKS.map((p) => p.id)).size === packs.SHOW_PACKS.length);
+t('4 to 6 packs, at least 2 not for gaming (owner, 2026-12-03)', packs.SHOW_PACKS.length >= 4 && packs.SHOW_PACKS.length <= 6 && packs.SHOW_PACKS.filter((p) => p.category === 'talk').length >= 2);
+t('every art set has a pack that uses it', art.PACK_ARTS.every((n) => packs.SHOW_PACKS.some((p) => p.stinger.art.startsWith(n + '.'))));
+t('every pack style survives the server', art.WIDGET_STYLES.filter((s) => s !== 'plain').every((g) => brandSchema.sanitizeBrand({ graphics: g }).graphics === g) && brandSchema.sanitizeBrand({ graphics: 'evil' }).graphics === undefined);
 t('unknown art and stinger ids are dropped by the server', (() => {
   const s = schema.sanitizeScenes([{ id: 'a', name: 'A', layers: [{ id: 'w', type: 'widget', props: { kind: 'art', art: 'evil.script' } }], transition: { type: 'stinger', ms: 900, cutAt: 400, art: '<script>' } }]);
   return s[0].layers[0].props.art === art.ART_IDS[0] && s[0].transition.art === undefined;

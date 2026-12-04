@@ -2,7 +2,7 @@
 
 Tracker: `show-packs` (P2), `show-pack-import` (P1), `theme-customizer` (P1), `theme-builder` (P2), `theme-gallery-sharing` (P3). Owner decisions are dated 2026-12-02.
 
-**Status: phase 1.** This is research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. Import, the customizer UI beyond the preview, the builder and live switching are designed here but **not built**. They wait for owner approval (section 12).
+**Status: phase 2a (2026-12-03): six built-in packs, see section 8b.** Phase 1 was research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. Import, the customizer UI beyond the preview, the builder and live switching are designed here but **not built**. They wait for owner approval (section 12).
 
 Background: `docs/research/STREAM_CONTROL_PANEL.md` sections 1.5, 3.4 "Game IP" and 4.3/4.6. The owner's own tool is `~/Desktop/Project/kazenomichi-broadcast`. It was read only, and none of its art was copied.
 
@@ -405,6 +405,38 @@ All screens use the tape theme and the shared styles in `components/tape/ui.ts` 
   - The Starting soon countdown box was made transparent after the shots were taken.
 
 ---
+
+## 8b. Phase 2a: five more built-in packs (2026-12-03)
+
+Owner decisions (2026-12-03): launch with 4 to 6 packs, at least 2 not for gaming; live switching allowed with one confirm and the pack's stinger; packs are free on every plan; original names and art only.
+
+**The six packs** (gallery order, `lib/packs/index.ts SHOW_PACKS`):
+
+| Pack | For | Look | Live scene | Lower third / moment | Stinger | Palettes |
+|---|---|---|---|---|---|---|
+| Neon Vice | gaming | retro city sunset, glass and neon | game full screen | leaning glass card / neon sign | five leaning bands | Dusk, Ultraviolet, Sunburst |
+| Samurai Dawn | gaming | ink wash on paper, rising sun, grass in the wind, petals | game full screen, camera in brush strokes | ink brush stroke with a red seal / red ink splash | ink and red strokes sweep, the sun stamps | Dawn, Moonlit, Autumn |
+| Ink and Steel | gaming | comic panels: halftone, speed lines, riveted steel | game full screen, camera in a comic panel | yellow caption box + steel strip / starburst | three tilted panels slam in, a burst | Classic, Cold steel, Rust |
+| Clean Studio | talk | quiet editorial: big flush-left type, one accent rule | everyone in a grid over the backdrop, episode line | white card with an accent rule / pull quote | panels rise, a hairline draws | Paper, Ink, Sage |
+| Warm Room | talk | wood panels, a lamp's glow, a shelf, soft lights | everyone in a grid over the room | stitched leather card / speech bubble | warm rings bloom from the centre | Lamplight, Evergreen, Rosewood |
+| Signal | talk | broadcast desk: deep blue, turning wire globe, ticker | shared screen large, host and guests in a column, ticker | two-tier news strap / breaking banner | stacked bars sweep, a ring locks on | Night desk, Daybreak, Mono |
+
+**Format changes**
+- `ShowPack.category`: `gaming` or `talk`. Talk packs may put people (grid, person) in the Live centre, never graphics; gaming packs keep the game centre clear of everything and show the game full screen.
+- Art ids are `<pack art>.<piece>` with the same four pieces for every pack (`sky`, `frame`, `sign`, `bar`; `lib/packs/art.ts`, mirrored in `backend/src/utils/packArt.ts`). Stingers: `neonVice.slash`, `samuraiDawn.brush`, `inkSteel.panels`, `cleanStudio.wipe`, `warmRoom.iris`, `signal.sweep`. Brand `graphics` (the lower third and moment style): `neon`, `ink`, `comic`, `clean`, `warm`, `signal` (`STYLE_ART` maps each to its art set). The server keeps them (`sanitizeBrand`, `models/Brand.ts` enum).
+- Each pack's art is one set (`components/stage/packArt/kit.tsx PackArtSet`: Sky, Frame, Sign, Bar, LowerThird, Moment, Stinger, keyframes), registered in `PackArt.tsx`. Files: `SamuraiDawn.tsx`, `InkSteel.tsx`, `CleanStudio.tsx`, `WarmRoom.tsx`, `Signal.tsx` (Neon Vice unchanged). Brush edges are static SVG masks (`kit.tsx Ink`), never animated filters.
+- Manifests: `lib/packs/{samuraiDawn,inkSteel,cleanStudio,warmRoom,signal}.ts` with shared builders in `lib/packs/build.ts` (`standardFields` gives every pack the same five words; Clean Studio adds the episode title, Signal the ticker).
+- Gallery: chips "All / Gaming / Talk and podcasts" over the pack cards (Streamlabs' and Canva's category filters), and each card names who the pack is for.
+
+**Check** (`packs.check.mjs`) now also checks: the art set, stinger and style all belong to the pack; a category, three palettes, presets and the handle field; fonts on Cue's list; 4 to 6 packs with at least 2 talk packs; every art set used; every pack style survives the server; more banned names (games, comics publishers and heroes, news networks, talk shows, other stream tools).
+
+**Screenshots** (`docs/theme-packs/`, isolated stack, `/egress` at 1920x1080, each pack applied through the real gallery): `<pack>-stream-1-starting-soon` to `-5-offline`, `<pack>-stream-stinger` (a frame near the cut), `<pack>-stream-graphics` (a lower third and a moment fired from the Show panel on the Live scene), `<pack>-preview`, and `06-gallery-six-packs`, `07-gallery-talk-filter`. Neon Vice's stream shots are the phase 1 ones.
+
+**Gaps**
+- Headless Chrome cannot share a screen, so gaming Live scenes show the brand background where the game would be, and Signal's screen area is empty.
+- Countdown: every pack's countdown sits on a backing in its own colours (checked), so the time reads over the art; with no time set it draws nothing on air (no empty box; `WidgetView` Countdown), and "Set a time" shows only in the editor and gallery. The Starting soon shots (all six, Neon Vice included) are taken with the Show panel countdown running.
+- Sign second lines: Neon Vice's now sits on a dark glass strip with a brighter tube colour (it was dim teal over the striped sun); Warm Room's is brighter with a soft shadow. The others already sit on a backing (Samurai Dawn paper tag, Ink and Steel caption box, Signal strip) or on a plain backdrop (Clean Studio).
+- Not built here (another agent's phase 2 work): the Look tab, the Show panel Look card and live switching.
 
 ## 9. Owner questions before phase 2
 
