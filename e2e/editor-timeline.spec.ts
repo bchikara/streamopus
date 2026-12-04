@@ -131,7 +131,10 @@ test('timeline: multi-select, group delete with one undo, markers, marquee, chap
     await expect(page.getByTestId('edit-chapter')).toHaveCount(2);
     await page.getByRole('tab', { name: 'Chapters' }).click();
     await expect(page.getByTestId('edit-youtube-checks')).toContainText('Add 1 more');
-    await seek(page, 2 * third);
+    // 10 s after the stored middle chapter: the server moves a start onto the word starting there when
+    // that keeps the gaps (CI's take stored 10 as 10.025), and C refuses a chapter under 10 s from it.
+    const middle = (await chaptersOf(page, takeId)).find((c) => c.title === 'E2E middle')?.start ?? third;
+    await seek(page, Math.max(2 * third, middle + third + 0.05));
     await page.keyboard.press('c');
     await expect(page.getByTestId('edit-chapter')).toHaveCount(3);
     await expect.poll(async () => (await chaptersOf(page, takeId)).length).toBe(3);
