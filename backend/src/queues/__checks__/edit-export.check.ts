@@ -50,12 +50,16 @@ const sleep = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
 interface Json { [key: string]: unknown }
 interface ExportView { id: string; status: string; progress: number; durationSec?: number; skipped?: string[]; error?: string; files?: Array<{ name: string; sizeBytes: number; personId?: string }>; loudness?: { integrated: number; truePeak: number } }
 
+/** A kept-alive socket the API already closed (idle past its 5 s keep-alive while ffmpeg measured frames here) resets before any answer: send once more. */
+const resetBeforeAnswer = (e: unknown) => ['ECONNRESET', 'UND_ERR_SOCKET'].includes(((e as { cause?: { code?: string } }).cause?.code) ?? '');
+
 async function http(method: string, url: string, token?: string, body?: unknown) {
-  const res = await fetch(`${API}${url}`, {
+  const send = () => fetch(`${API}${url}`, {
     method, redirect: 'manual',
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
+  const res = await send().catch((e: unknown) => { if (resetBeforeAnswer(e)) return send(); throw e; });
   const text = await res.text();
   let json: Json = {};
   try { json = JSON.parse(text) as Json; } catch { /* not JSON */ }
