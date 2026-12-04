@@ -7,6 +7,7 @@
    "version": "0.1.0",
    "mood": "Retro city nights: a sunset over a lit skyline, glass and neon.",
    "forWho": "Gaming and late-night shows",
+   "category": "gaming",
    "legal": "Original art made for Cue. Inspired by a mood only: no game names, logos, characters, UI, fonts or music.",
    "brand": {
     "name": "Neon Vice",
@@ -292,7 +293,7 @@
         "target": 100,
         "color": "@text",
         "accent": "@primary",
-        "background": "#00000000",
+        "background": "@background:cc",
         "size": 4,
         "speed": 40,
         "html": ""
@@ -1034,6 +1035,5256 @@
      },
      "pack": {
       "id": "neon-vice",
+      "slot": "offline",
+      "version": "0.1.0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "samurai-dawn",
+   "name": "Samurai Dawn",
+   "version": "0.1.0",
+   "mood": "Ink wash on paper: a rising sun, tall grass in the wind, falling petals.",
+   "forWho": "Story games, action and calm late streams",
+   "category": "gaming",
+   "legal": "Original art made for Cue. Inspired by a mood only: no game names, logos, characters, crests, script, UI, fonts or music.",
+   "brand": {
+    "name": "Samurai Dawn",
+    "colors": {
+     "accent": "#C8102E",
+     "primary": "#5B4636",
+     "background": "#F3EAD7",
+     "surface": "#E4D5B7",
+     "text": "#17130F"
+    },
+    "fonts": {
+     "heading": "Playfair Display",
+     "body": "Manrope"
+    },
+    "nameTag": "minimal",
+    "frame": {
+     "radius": 4,
+     "border": 0,
+     "color": "@text"
+    },
+    "logo": "",
+    "handles": {},
+    "graphics": "ink",
+    "pack": "samurai-dawn"
+   },
+   "palettes": [
+    {
+     "id": "dawn",
+     "name": "Dawn",
+     "colors": {}
+    },
+    {
+     "id": "moonlit",
+     "name": "Moonlit",
+     "colors": {
+      "accent": "#D8C38E",
+      "primary": "#9FB0CC",
+      "background": "#121827",
+      "surface": "#222B40",
+      "text": "#EFE8D8"
+     }
+    },
+    {
+     "id": "autumn",
+     "name": "Autumn",
+     "colors": {
+      "accent": "#D2561E",
+      "primary": "#6B3E26",
+      "background": "#F4E3C8",
+      "surface": "#E8CFA6",
+      "text": "#2A1A10"
+     }
+    }
+   ],
+   "stinger": {
+    "art": "samuraiDawn.brush",
+    "ms": 1200,
+    "cutAt": 600
+   },
+   "presets": {
+    "lowerThirds": [
+     {
+      "title": "A new arrival",
+      "subtitle": "Welcome to the road"
+     },
+     {
+      "title": "Duel won",
+      "subtitle": "Clean and patient"
+     },
+     {
+      "title": "Now playing",
+      "subtitle": "Tonight’s chapter"
+     }
+    ],
+    "moments": [
+     "One strike",
+     "Flawless",
+     "Honour",
+     "So close",
+     "Perfect parry"
+    ],
+    "ticker": [
+     "Sharpen up. The road continues soon.",
+     "Follow so you never miss a dawn"
+    ]
+   },
+   "fields": [
+    {
+     "key": "channel",
+     "label": "Your handle",
+     "value": "@yourchannel",
+     "max": 40,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Channel",
+       "prop": "text"
+      },
+      {
+       "slot": "live",
+       "layer": "Live bar",
+       "prop": "text"
+      },
+      {
+       "slot": "ending",
+       "layer": "Follow",
+       "prop": "text"
+      }
+     ]
+    },
+    {
+     "key": "starting",
+     "label": "Starting soon line",
+     "value": "The wind is rising",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "brb",
+     "label": "Break line",
+     "value": "A short rest by the fire",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "brb",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "ending",
+     "label": "Ending line",
+     "value": "Thank you for walking with us",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "ending",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "schedule",
+     "label": "Schedule",
+     "value": "Next stream: Friday, 8 PM",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "offline",
+       "layer": "Schedule",
+       "prop": "text"
+      }
+     ]
+    }
+   ],
+   "scenes": [
+    {
+     "id": "slot-startingSoon",
+     "name": "Starting soon",
+     "hotkey": "1",
+     "layers": [
+      {
+       "id": "layer-startingSoon-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 10,
+       "y": 6,
+       "w": 80,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Starting soon",
+        "subtitle": "The wind is rising",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7.5,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Countdown",
+       "type": "widget",
+       "name": "Countdown",
+       "x": 38,
+       "y": 57,
+       "w": 24,
+       "h": 12,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 12,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "countdown",
+        "title": "",
+        "subtitle": "",
+        "text": "Here we go",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@primary",
+        "background": "@background:e6",
+        "size": 4,
+        "speed": 40,
+        "html": ""
+       },
+       "pack": {
+        "key": "Countdown"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Channel",
+       "type": "widget",
+       "name": "Channel",
+       "x": 33,
+       "y": 82,
+       "w": 34,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Soon",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Channel"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1200,
+      "src": "",
+      "cutAt": 600,
+      "art": "samuraiDawn.brush"
+     },
+     "pack": {
+      "id": "samurai-dawn",
+      "slot": "startingSoon",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-live",
+     "name": "Live",
+     "hotkey": "2",
+     "layers": [
+      {
+       "id": "layer-live-Game",
+       "type": "display",
+       "name": "Game",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "fit": "contain",
+        "audio": true
+       },
+       "pack": {
+        "key": "Game"
+       }
+      },
+      {
+       "id": "layer-live-Host_camera",
+       "type": "person",
+       "name": "Host camera",
+       "x": 74.5,
+       "y": 67,
+       "w": 23.5,
+       "h": 29,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 4,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "bind": "host",
+        "nameTag": false
+       },
+       "pack": {
+        "key": "Host camera"
+       }
+      },
+      {
+       "id": "layer-live-Camera_frame",
+       "type": "widget",
+       "name": "Camera frame",
+       "x": 74.5,
+       "y": 67,
+       "w": 23.5,
+       "h": 29,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.frame"
+       },
+       "pack": {
+        "key": "Camera frame"
+       }
+      },
+      {
+       "id": "layer-live-Guests",
+       "type": "grid",
+       "name": "Guests",
+       "x": 1.5,
+       "y": 10,
+       "w": 18,
+       "h": 40,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "nameTags": true,
+        "layout": "auto",
+        "fit": "fill",
+        "edge": false,
+        "avoid": true
+       },
+       "pack": {
+        "key": "Guests"
+       }
+      },
+      {
+       "id": "layer-live-Live_bar",
+       "type": "widget",
+       "name": "Live bar",
+       "x": 1.5,
+       "y": 2.5,
+       "w": 24,
+       "h": 6,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Live",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Live bar"
+       }
+      },
+      {
+       "id": "layer-live-Alerts",
+       "type": "alerts",
+       "name": "Alerts",
+       "x": 75,
+       "y": 3,
+       "w": 23,
+       "h": 14,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "readAloud": false,
+        "textColor": "@text",
+        "background": "@background:e6",
+        "size": 2.2,
+        "followOn": true,
+        "followText": "{name} just followed",
+        "followColor": "#C7F000",
+        "followMs": 5000,
+        "followSound": "",
+        "subscribeOn": true,
+        "subscribeText": "{name} just subscribed",
+        "subscribeColor": "#5CE1E6",
+        "subscribeMs": 6000,
+        "subscribeSound": "",
+        "tipOn": true,
+        "tipText": "{name} tipped {amount}",
+        "tipColor": "#FFD23F",
+        "tipMs": 7000,
+        "tipSound": "",
+        "raidOn": true,
+        "raidText": "{name} is raiding with {amount} viewers",
+        "raidColor": "#FF8A3D",
+        "raidMs": 8000,
+        "raidSound": "",
+        "commandOn": true,
+        "commandText": "{name} used {message}",
+        "commandColor": "#FFFFFF",
+        "commandMs": 4000,
+        "commandSound": ""
+       },
+       "pack": {
+        "key": "Alerts"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1200,
+      "src": "",
+      "cutAt": 600,
+      "art": "samuraiDawn.brush"
+     },
+     "pack": {
+      "id": "samurai-dawn",
+      "slot": "live",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-brb",
+     "name": "Be right back",
+     "hotkey": "3",
+     "layers": [
+      {
+       "id": "layer-brb-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-brb-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 10,
+       "y": 6,
+       "w": 80,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Be right back",
+        "subtitle": "A short rest by the fire",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7.5,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-brb-Ticker",
+       "type": "widget",
+       "name": "Ticker",
+       "x": 0,
+       "y": 93,
+       "w": 100,
+       "h": 7,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "ticker",
+        "title": "",
+        "subtitle": "",
+        "text": "Sharpen up. The road continues soon.",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background:e6",
+        "size": 1.8,
+        "speed": 30,
+        "html": ""
+       },
+       "pack": {
+        "key": "Ticker"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1200,
+      "src": "",
+      "cutAt": 600,
+      "art": "samuraiDawn.brush"
+     },
+     "pack": {
+      "id": "samurai-dawn",
+      "slot": "brb",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-ending",
+     "name": "Ending",
+     "hotkey": "4",
+     "layers": [
+      {
+       "id": "layer-ending-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-ending-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 10,
+       "y": 6,
+       "w": 80,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Until next dawn",
+        "subtitle": "Thank you for walking with us",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7.5,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-ending-Follow",
+       "type": "widget",
+       "name": "Follow",
+       "x": 33,
+       "y": 62,
+       "w": 34,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Follow",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Follow"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1200,
+      "src": "",
+      "cutAt": 600,
+      "art": "samuraiDawn.brush"
+     },
+     "pack": {
+      "id": "samurai-dawn",
+      "slot": "ending",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-offline",
+     "name": "Offline",
+     "hotkey": "5",
+     "layers": [
+      {
+       "id": "layer-offline-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-offline-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 10,
+       "y": 6,
+       "w": 80,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Offline",
+        "subtitle": "The camp is quiet",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 8.5,
+        "speed": 40,
+        "html": "",
+        "art": "samuraiDawn.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-offline-Schedule",
+       "type": "text",
+       "name": "Schedule",
+       "x": 20,
+       "y": 58,
+       "w": 60,
+       "h": 8,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "text": "Next stream: Friday, 8 PM",
+        "size": 2.2,
+        "color": "@primary",
+        "weight": 600,
+        "align": "center",
+        "background": "#00000000",
+        "font": "@body"
+       },
+       "pack": {
+        "key": "Schedule"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1200,
+      "src": "",
+      "cutAt": 600,
+      "art": "samuraiDawn.brush"
+     },
+     "pack": {
+      "id": "samurai-dawn",
+      "slot": "offline",
+      "version": "0.1.0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ink-and-steel",
+   "name": "Ink and Steel",
+   "version": "0.1.0",
+   "mood": "Comic panels: halftone skies, speed lines, riveted steel and caption boxes.",
+   "forWho": "Action, fighting and boss-fight streams",
+   "category": "gaming",
+   "legal": "Original art made for Cue. Inspired by a mood only: no publisher, hero, game names, logos, characters, UI, lettering fonts or music.",
+   "brand": {
+    "name": "Ink and Steel",
+    "colors": {
+     "accent": "#FFCC00",
+     "primary": "#E63946",
+     "background": "#16181D",
+     "surface": "#3B414B",
+     "text": "#F7F3EA"
+    },
+    "fonts": {
+     "heading": "Oswald",
+     "body": "Montserrat"
+    },
+    "nameTag": "box",
+    "frame": {
+     "radius": 2,
+     "border": 0,
+     "color": "@accent"
+    },
+    "logo": "",
+    "handles": {},
+    "graphics": "comic",
+    "pack": "ink-and-steel"
+   },
+   "palettes": [
+    {
+     "id": "classic",
+     "name": "Classic",
+     "colors": {}
+    },
+    {
+     "id": "cold-steel",
+     "name": "Cold steel",
+     "colors": {
+      "accent": "#4CC9F0",
+      "primary": "#F72585",
+      "background": "#0E1424",
+      "surface": "#334155"
+     }
+    },
+    {
+     "id": "rust",
+     "name": "Rust",
+     "colors": {
+      "accent": "#F4A261",
+      "primary": "#B23A48",
+      "background": "#1C1411",
+      "surface": "#4A3B33"
+     }
+    }
+   ],
+   "stinger": {
+    "art": "inkSteel.panels",
+    "ms": 1100,
+    "cutAt": 550
+   },
+   "presets": {
+    "lowerThirds": [
+     {
+      "title": "New ally",
+      "subtitle": "Joined the crew"
+     },
+     {
+      "title": "Boss down",
+      "subtitle": "First try"
+     },
+     {
+      "title": "Now playing",
+      "subtitle": "Chapter one"
+     }
+    ],
+    "moments": [
+     "Bam",
+     "Critical hit",
+     "K.O.",
+     "Comeback",
+     "Total chaos"
+    ],
+    "ticker": [
+     "To be continued in a moment. Stay on this page.",
+     "Follow for the next issue"
+    ]
+   },
+   "fields": [
+    {
+     "key": "channel",
+     "label": "Your handle",
+     "value": "@yourchannel",
+     "max": 40,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Channel",
+       "prop": "text"
+      },
+      {
+       "slot": "live",
+       "layer": "Live bar",
+       "prop": "text"
+      },
+      {
+       "slot": "ending",
+       "layer": "Follow",
+       "prop": "text"
+      }
+     ]
+    },
+    {
+     "key": "starting",
+     "label": "Starting soon line",
+     "value": "Issue one begins",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "brb",
+     "label": "Break line",
+     "value": "Meanwhile, back at base",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "brb",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "ending",
+     "label": "Ending line",
+     "value": "Thanks for reading along",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "ending",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "schedule",
+     "label": "Schedule",
+     "value": "Next stream: Friday, 8 PM",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "offline",
+       "layer": "Schedule",
+       "prop": "text"
+      }
+     ]
+    }
+   ],
+   "scenes": [
+    {
+     "id": "slot-startingSoon",
+     "name": "Starting soon",
+     "hotkey": "1",
+     "layers": [
+      {
+       "id": "layer-startingSoon-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 8,
+       "y": 16,
+       "w": 84,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Starting soon",
+        "subtitle": "Issue one begins",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7.5,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Countdown",
+       "type": "widget",
+       "name": "Countdown",
+       "x": 38,
+       "y": 56,
+       "w": 24,
+       "h": 12,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 12,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "countdown",
+        "title": "",
+        "subtitle": "",
+        "text": "Here we go",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@primary",
+        "background": "@background:e6",
+        "size": 4,
+        "speed": 40,
+        "html": ""
+       },
+       "pack": {
+        "key": "Countdown"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Channel",
+       "type": "widget",
+       "name": "Channel",
+       "x": 32,
+       "y": 75,
+       "w": 36,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Next",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Channel"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1100,
+      "src": "",
+      "cutAt": 550,
+      "art": "inkSteel.panels"
+     },
+     "pack": {
+      "id": "ink-and-steel",
+      "slot": "startingSoon",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-live",
+     "name": "Live",
+     "hotkey": "2",
+     "layers": [
+      {
+       "id": "layer-live-Game",
+       "type": "display",
+       "name": "Game",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "fit": "contain",
+        "audio": true
+       },
+       "pack": {
+        "key": "Game"
+       }
+      },
+      {
+       "id": "layer-live-Host_camera",
+       "type": "person",
+       "name": "Host camera",
+       "x": 74.5,
+       "y": 67,
+       "w": 23.5,
+       "h": 29,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 2,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "bind": "host",
+        "nameTag": false
+       },
+       "pack": {
+        "key": "Host camera"
+       }
+      },
+      {
+       "id": "layer-live-Camera_frame",
+       "type": "widget",
+       "name": "Camera frame",
+       "x": 74.5,
+       "y": 67,
+       "w": 23.5,
+       "h": 29,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.frame"
+       },
+       "pack": {
+        "key": "Camera frame"
+       }
+      },
+      {
+       "id": "layer-live-Guests",
+       "type": "grid",
+       "name": "Guests",
+       "x": 1.5,
+       "y": 10,
+       "w": 18,
+       "h": 40,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "nameTags": true,
+        "layout": "auto",
+        "fit": "fill",
+        "edge": false,
+        "avoid": true
+       },
+       "pack": {
+        "key": "Guests"
+       }
+      },
+      {
+       "id": "layer-live-Live_bar",
+       "type": "widget",
+       "name": "Live bar",
+       "x": 1.5,
+       "y": 2.5,
+       "w": 24,
+       "h": 6,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Live",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Live bar"
+       }
+      },
+      {
+       "id": "layer-live-Alerts",
+       "type": "alerts",
+       "name": "Alerts",
+       "x": 75,
+       "y": 3,
+       "w": 23,
+       "h": 14,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "readAloud": false,
+        "textColor": "@text",
+        "background": "@background:e6",
+        "size": 2.2,
+        "followOn": true,
+        "followText": "{name} just followed",
+        "followColor": "#C7F000",
+        "followMs": 5000,
+        "followSound": "",
+        "subscribeOn": true,
+        "subscribeText": "{name} just subscribed",
+        "subscribeColor": "#5CE1E6",
+        "subscribeMs": 6000,
+        "subscribeSound": "",
+        "tipOn": true,
+        "tipText": "{name} tipped {amount}",
+        "tipColor": "#FFD23F",
+        "tipMs": 7000,
+        "tipSound": "",
+        "raidOn": true,
+        "raidText": "{name} is raiding with {amount} viewers",
+        "raidColor": "#FF8A3D",
+        "raidMs": 8000,
+        "raidSound": "",
+        "commandOn": true,
+        "commandText": "{name} used {message}",
+        "commandColor": "#FFFFFF",
+        "commandMs": 4000,
+        "commandSound": ""
+       },
+       "pack": {
+        "key": "Alerts"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1100,
+      "src": "",
+      "cutAt": 550,
+      "art": "inkSteel.panels"
+     },
+     "pack": {
+      "id": "ink-and-steel",
+      "slot": "live",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-brb",
+     "name": "Be right back",
+     "hotkey": "3",
+     "layers": [
+      {
+       "id": "layer-brb-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-brb-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 8,
+       "y": 16,
+       "w": 84,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Be right back",
+        "subtitle": "Meanwhile, back at base",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7.5,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-brb-Ticker",
+       "type": "widget",
+       "name": "Ticker",
+       "x": 0,
+       "y": 80,
+       "w": 100,
+       "h": 7,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "ticker",
+        "title": "",
+        "subtitle": "",
+        "text": "To be continued in a moment. Stay on this page.",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@surface:e6",
+        "size": 1.8,
+        "speed": 30,
+        "html": ""
+       },
+       "pack": {
+        "key": "Ticker"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1100,
+      "src": "",
+      "cutAt": 550,
+      "art": "inkSteel.panels"
+     },
+     "pack": {
+      "id": "ink-and-steel",
+      "slot": "brb",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-ending",
+     "name": "Ending",
+     "hotkey": "4",
+     "layers": [
+      {
+       "id": "layer-ending-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-ending-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 8,
+       "y": 16,
+       "w": 84,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "The end",
+        "subtitle": "Thanks for reading along",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 8,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-ending-Follow",
+       "type": "widget",
+       "name": "Follow",
+       "x": 32,
+       "y": 62,
+       "w": 36,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Follow",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Follow"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1100,
+      "src": "",
+      "cutAt": 550,
+      "art": "inkSteel.panels"
+     },
+     "pack": {
+      "id": "ink-and-steel",
+      "slot": "ending",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-offline",
+     "name": "Offline",
+     "hotkey": "5",
+     "layers": [
+      {
+       "id": "layer-offline-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-offline-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 8,
+       "y": 16,
+       "w": 84,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Offline",
+        "subtitle": "Next issue soon",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 8.5,
+        "speed": 40,
+        "html": "",
+        "art": "inkSteel.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-offline-Schedule",
+       "type": "text",
+       "name": "Schedule",
+       "x": 20,
+       "y": 60,
+       "w": 60,
+       "h": 8,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "text": "Next stream: Friday, 8 PM",
+        "size": 2.2,
+        "color": "@primary",
+        "weight": 600,
+        "align": "center",
+        "background": "#00000000",
+        "font": "@body"
+       },
+       "pack": {
+        "key": "Schedule"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1100,
+      "src": "",
+      "cutAt": 550,
+      "art": "inkSteel.panels"
+     },
+     "pack": {
+      "id": "ink-and-steel",
+      "slot": "offline",
+      "version": "0.1.0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "clean-studio",
+   "name": "Clean Studio",
+   "version": "0.1.0",
+   "mood": "Quiet and editorial: big type, generous space, one accent rule.",
+   "forWho": "Podcasts, interviews and webinars",
+   "category": "talk",
+   "legal": "Original design made for Cue. No third-party names, logos, layouts or fonts beyond Cue’s own font list.",
+   "brand": {
+    "name": "Clean Studio",
+    "colors": {
+     "accent": "#E4572E",
+     "primary": "#4A4E55",
+     "background": "#F6F4F0",
+     "surface": "#FFFFFF",
+     "text": "#111214"
+    },
+    "fonts": {
+     "heading": "Manrope",
+     "body": "Inter"
+    },
+    "nameTag": "pill",
+    "frame": {
+     "radius": 14,
+     "border": 0,
+     "color": "@text"
+    },
+    "logo": "",
+    "handles": {},
+    "graphics": "clean",
+    "pack": "clean-studio"
+   },
+   "palettes": [
+    {
+     "id": "paper",
+     "name": "Paper",
+     "colors": {}
+    },
+    {
+     "id": "ink",
+     "name": "Ink",
+     "colors": {
+      "accent": "#7DD3FC",
+      "primary": "#A1A1AA",
+      "background": "#101113",
+      "surface": "#1C1D21",
+      "text": "#F4F4F2"
+     }
+    },
+    {
+     "id": "sage",
+     "name": "Sage",
+     "colors": {
+      "accent": "#3F7D58",
+      "primary": "#56604F",
+      "background": "#EEF1EA",
+      "surface": "#FBFCF9",
+      "text": "#151A14"
+     }
+    }
+   ],
+   "stinger": {
+    "art": "cleanStudio.wipe",
+    "ms": 900,
+    "cutAt": 450
+   },
+   "presets": {
+    "lowerThirds": [
+     {
+      "title": "Your guest",
+      "subtitle": "What they do"
+     },
+     {
+      "title": "Your name",
+      "subtitle": "Host"
+     },
+     {
+      "title": "Topic",
+      "subtitle": "What we are talking about"
+     }
+    ],
+    "moments": [
+     "Great point",
+     "Worth a clip",
+     "Say that again",
+     "Big idea",
+     "Ask us"
+    ],
+    "ticker": [
+     "New episodes every week",
+     "Ask a question in the chat"
+    ]
+   },
+   "fields": [
+    {
+     "key": "channel",
+     "label": "Your handle",
+     "value": "@yourchannel",
+     "max": 40,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Channel",
+       "prop": "text"
+      },
+      {
+       "slot": "live",
+       "layer": "Live bar",
+       "prop": "text"
+      },
+      {
+       "slot": "ending",
+       "layer": "Follow",
+       "prop": "text"
+      }
+     ]
+    },
+    {
+     "key": "starting",
+     "label": "Starting soon line",
+     "value": "Episode starts in a moment",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "brb",
+     "label": "Break line",
+     "value": "A short pause",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "brb",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "ending",
+     "label": "Ending line",
+     "value": "See you next episode",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "ending",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "schedule",
+     "label": "Schedule",
+     "value": "Next episode: Tuesday, 10 AM",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "offline",
+       "layer": "Schedule",
+       "prop": "text"
+      }
+     ]
+    },
+    {
+     "key": "episode",
+     "label": "Episode title",
+     "value": "Episode 12: The long game",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "live",
+       "layer": "Episode",
+       "prop": "text"
+      }
+     ]
+    }
+   ],
+   "scenes": [
+    {
+     "id": "slot-startingSoon",
+     "name": "Starting soon",
+     "hotkey": "1",
+     "layers": [
+      {
+       "id": "layer-startingSoon-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 5,
+       "y": 22,
+       "w": 62,
+       "h": 38,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Starting soon",
+        "subtitle": "Episode starts in a moment",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6.5,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Countdown",
+       "type": "widget",
+       "name": "Countdown",
+       "x": 6.5,
+       "y": 62,
+       "w": 22,
+       "h": 12,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 12,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "countdown",
+        "title": "",
+        "subtitle": "",
+        "text": "Here we go",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@primary",
+        "background": "@surface:f2",
+        "size": 3.6,
+        "speed": 40,
+        "html": ""
+       },
+       "pack": {
+        "key": "Countdown"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Channel",
+       "type": "widget",
+       "name": "Channel",
+       "x": 6.5,
+       "y": 79,
+       "w": 30,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Listen",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Channel"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 900,
+      "src": "",
+      "cutAt": 450,
+      "art": "cleanStudio.wipe"
+     },
+     "pack": {
+      "id": "clean-studio",
+      "slot": "startingSoon",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-live",
+     "name": "Live",
+     "hotkey": "2",
+     "layers": [
+      {
+       "id": "layer-live-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-live-Everyone",
+       "type": "grid",
+       "name": "Everyone",
+       "x": 4,
+       "y": 11,
+       "w": 92,
+       "h": 71,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "nameTags": true,
+        "layout": "auto",
+        "fit": "fill",
+        "edge": false,
+        "avoid": true
+       },
+       "pack": {
+        "key": "Everyone"
+       }
+      },
+      {
+       "id": "layer-live-Live_bar",
+       "type": "widget",
+       "name": "Live bar",
+       "x": 4,
+       "y": 2.5,
+       "w": 26,
+       "h": 6,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Live",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Live bar"
+       }
+      },
+      {
+       "id": "layer-live-Episode",
+       "type": "text",
+       "name": "Episode",
+       "x": 4,
+       "y": 87,
+       "w": 64,
+       "h": 6,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "text": "Episode 12: The long game",
+        "size": 2,
+        "color": "@primary",
+        "weight": 600,
+        "align": "left",
+        "background": "#00000000",
+        "font": "@body"
+       },
+       "pack": {
+        "key": "Episode"
+       }
+      },
+      {
+       "id": "layer-live-Alerts",
+       "type": "alerts",
+       "name": "Alerts",
+       "x": 72,
+       "y": 84,
+       "w": 24,
+       "h": 11,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "readAloud": false,
+        "textColor": "@text",
+        "background": "@background:e6",
+        "size": 2.2,
+        "followOn": true,
+        "followText": "{name} just followed",
+        "followColor": "#C7F000",
+        "followMs": 5000,
+        "followSound": "",
+        "subscribeOn": true,
+        "subscribeText": "{name} just subscribed",
+        "subscribeColor": "#5CE1E6",
+        "subscribeMs": 6000,
+        "subscribeSound": "",
+        "tipOn": true,
+        "tipText": "{name} tipped {amount}",
+        "tipColor": "#FFD23F",
+        "tipMs": 7000,
+        "tipSound": "",
+        "raidOn": true,
+        "raidText": "{name} is raiding with {amount} viewers",
+        "raidColor": "#FF8A3D",
+        "raidMs": 8000,
+        "raidSound": "",
+        "commandOn": true,
+        "commandText": "{name} used {message}",
+        "commandColor": "#FFFFFF",
+        "commandMs": 4000,
+        "commandSound": ""
+       },
+       "pack": {
+        "key": "Alerts"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 900,
+      "src": "",
+      "cutAt": 450,
+      "art": "cleanStudio.wipe"
+     },
+     "pack": {
+      "id": "clean-studio",
+      "slot": "live",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-brb",
+     "name": "Be right back",
+     "hotkey": "3",
+     "layers": [
+      {
+       "id": "layer-brb-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-brb-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 5,
+       "y": 22,
+       "w": 62,
+       "h": 38,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Be right back",
+        "subtitle": "A short pause",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6.5,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 900,
+      "src": "",
+      "cutAt": 450,
+      "art": "cleanStudio.wipe"
+     },
+     "pack": {
+      "id": "clean-studio",
+      "slot": "brb",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-ending",
+     "name": "Ending",
+     "hotkey": "4",
+     "layers": [
+      {
+       "id": "layer-ending-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-ending-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 5,
+       "y": 22,
+       "w": 62,
+       "h": 38,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Thanks for listening",
+        "subtitle": "See you next episode",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-ending-Follow",
+       "type": "widget",
+       "name": "Follow",
+       "x": 6.5,
+       "y": 68,
+       "w": 30,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Follow",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Follow"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 900,
+      "src": "",
+      "cutAt": 450,
+      "art": "cleanStudio.wipe"
+     },
+     "pack": {
+      "id": "clean-studio",
+      "slot": "ending",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-offline",
+     "name": "Offline",
+     "hotkey": "5",
+     "layers": [
+      {
+       "id": "layer-offline-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-offline-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 5,
+       "y": 22,
+       "w": 62,
+       "h": 38,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Offline",
+        "subtitle": "New episodes every week",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7,
+        "speed": 40,
+        "html": "",
+        "art": "cleanStudio.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-offline-Schedule",
+       "type": "text",
+       "name": "Schedule",
+       "x": 6.5,
+       "y": 64,
+       "w": 60,
+       "h": 7,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "text": "Next episode: Tuesday, 10 AM",
+        "size": 2.2,
+        "color": "@primary",
+        "weight": 600,
+        "align": "left",
+        "background": "#00000000",
+        "font": "@body"
+       },
+       "pack": {
+        "key": "Schedule"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 900,
+      "src": "",
+      "cutAt": 450,
+      "art": "cleanStudio.wipe"
+     },
+     "pack": {
+      "id": "clean-studio",
+      "slot": "offline",
+      "version": "0.1.0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "warm-room",
+   "name": "Warm Room",
+   "version": "0.1.0",
+   "mood": "Cosy and lamp-lit: wood panels, a shelf of books, soft lights.",
+   "forWho": "Talk shows, chats and cosy streams",
+   "category": "talk",
+   "legal": "Original art made for Cue. No third-party names, logos, sets, characters or fonts beyond Cue’s own font list.",
+   "brand": {
+    "name": "Warm Room",
+    "colors": {
+     "accent": "#FFB347",
+     "primary": "#E3B98A",
+     "background": "#2B1C13",
+     "surface": "#4A3022",
+     "text": "#FFF4E3"
+    },
+    "fonts": {
+     "heading": "Playfair Display",
+     "body": "Manrope"
+    },
+    "nameTag": "pill",
+    "frame": {
+     "radius": 18,
+     "border": 0,
+     "color": "@accent"
+    },
+    "logo": "",
+    "handles": {},
+    "graphics": "warm",
+    "pack": "warm-room"
+   },
+   "palettes": [
+    {
+     "id": "lamplight",
+     "name": "Lamplight",
+     "colors": {}
+    },
+    {
+     "id": "evergreen",
+     "name": "Evergreen",
+     "colors": {
+      "accent": "#F2C14E",
+      "primary": "#A9CBA4",
+      "background": "#14231C",
+      "surface": "#22392D"
+     }
+    },
+    {
+     "id": "rosewood",
+     "name": "Rosewood",
+     "colors": {
+      "accent": "#FF9E7A",
+      "primary": "#E8B4B8",
+      "background": "#2B1418",
+      "surface": "#48242B"
+     }
+    }
+   ],
+   "stinger": {
+    "art": "warmRoom.iris",
+    "ms": 1000,
+    "cutAt": 500
+   },
+   "presets": {
+    "lowerThirds": [
+     {
+      "title": "Tonight’s guest",
+      "subtitle": "What they do"
+     },
+     {
+      "title": "Your name",
+      "subtitle": "Your host"
+     },
+     {
+      "title": "On the couch",
+      "subtitle": "Tonight’s topic"
+     }
+    ],
+    "moments": [
+     "Ha!",
+     "Story time",
+     "No way",
+     "Hot take",
+     "Love this"
+    ],
+    "ticker": [
+     "Pull up a chair, we start soon",
+     "Send a question for the couch"
+    ]
+   },
+   "fields": [
+    {
+     "key": "channel",
+     "label": "Your handle",
+     "value": "@yourchannel",
+     "max": 40,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Channel",
+       "prop": "text"
+      },
+      {
+       "slot": "live",
+       "layer": "Live bar",
+       "prop": "text"
+      },
+      {
+       "slot": "ending",
+       "layer": "Follow",
+       "prop": "text"
+      }
+     ]
+    },
+    {
+     "key": "starting",
+     "label": "Starting soon line",
+     "value": "Pull up a chair",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "brb",
+     "label": "Break line",
+     "value": "Topping up the tea",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "brb",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "ending",
+     "label": "Ending line",
+     "value": "Thanks for staying up with us",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "ending",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "schedule",
+     "label": "Schedule",
+     "value": "Next show: Thursday, 9 PM",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "offline",
+       "layer": "Schedule",
+       "prop": "text"
+      }
+     ]
+    }
+   ],
+   "scenes": [
+    {
+     "id": "slot-startingSoon",
+     "name": "Starting soon",
+     "hotkey": "1",
+     "layers": [
+      {
+       "id": "layer-startingSoon-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 26,
+       "w": 58,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Starting soon",
+        "subtitle": "Pull up a chair",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6.5,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Countdown",
+       "type": "widget",
+       "name": "Countdown",
+       "x": 21,
+       "y": 61,
+       "w": 24,
+       "h": 12,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 12,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "countdown",
+        "title": "",
+        "subtitle": "",
+        "text": "Here we go",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@primary",
+        "background": "@surface:e6",
+        "size": 3.8,
+        "speed": 40,
+        "html": ""
+       },
+       "pack": {
+        "key": "Countdown"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Channel",
+       "type": "widget",
+       "name": "Channel",
+       "x": 13,
+       "y": 79,
+       "w": 40,
+       "h": 7,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Tonight",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Channel"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "warmRoom.iris"
+     },
+     "pack": {
+      "id": "warm-room",
+      "slot": "startingSoon",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-live",
+     "name": "Live",
+     "hotkey": "2",
+     "layers": [
+      {
+       "id": "layer-live-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-live-Everyone",
+       "type": "grid",
+       "name": "Everyone",
+       "x": 4,
+       "y": 11,
+       "w": 92,
+       "h": 72,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "nameTags": true,
+        "layout": "auto",
+        "fit": "fill",
+        "edge": false,
+        "avoid": true
+       },
+       "pack": {
+        "key": "Everyone"
+       }
+      },
+      {
+       "id": "layer-live-Live_bar",
+       "type": "widget",
+       "name": "Live bar",
+       "x": 4,
+       "y": 2.5,
+       "w": 28,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Live",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Live bar"
+       }
+      },
+      {
+       "id": "layer-live-Alerts",
+       "type": "alerts",
+       "name": "Alerts",
+       "x": 72,
+       "y": 84,
+       "w": 24,
+       "h": 11,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "readAloud": false,
+        "textColor": "@text",
+        "background": "@background:e6",
+        "size": 2.2,
+        "followOn": true,
+        "followText": "{name} just followed",
+        "followColor": "#C7F000",
+        "followMs": 5000,
+        "followSound": "",
+        "subscribeOn": true,
+        "subscribeText": "{name} just subscribed",
+        "subscribeColor": "#5CE1E6",
+        "subscribeMs": 6000,
+        "subscribeSound": "",
+        "tipOn": true,
+        "tipText": "{name} tipped {amount}",
+        "tipColor": "#FFD23F",
+        "tipMs": 7000,
+        "tipSound": "",
+        "raidOn": true,
+        "raidText": "{name} is raiding with {amount} viewers",
+        "raidColor": "#FF8A3D",
+        "raidMs": 8000,
+        "raidSound": "",
+        "commandOn": true,
+        "commandText": "{name} used {message}",
+        "commandColor": "#FFFFFF",
+        "commandMs": 4000,
+        "commandSound": ""
+       },
+       "pack": {
+        "key": "Alerts"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "warmRoom.iris"
+     },
+     "pack": {
+      "id": "warm-room",
+      "slot": "live",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-brb",
+     "name": "Be right back",
+     "hotkey": "3",
+     "layers": [
+      {
+       "id": "layer-brb-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-brb-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 26,
+       "w": 58,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Be right back",
+        "subtitle": "Topping up the tea",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6.5,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "warmRoom.iris"
+     },
+     "pack": {
+      "id": "warm-room",
+      "slot": "brb",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-ending",
+     "name": "Ending",
+     "hotkey": "4",
+     "layers": [
+      {
+       "id": "layer-ending-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-ending-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 26,
+       "w": 58,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Goodnight",
+        "subtitle": "Thanks for staying up with us",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-ending-Follow",
+       "type": "widget",
+       "name": "Follow",
+       "x": 13,
+       "y": 66,
+       "w": 40,
+       "h": 7,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Follow",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Follow"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "warmRoom.iris"
+     },
+     "pack": {
+      "id": "warm-room",
+      "slot": "ending",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-offline",
+     "name": "Offline",
+     "hotkey": "5",
+     "layers": [
+      {
+       "id": "layer-offline-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-offline-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 26,
+       "w": 58,
+       "h": 34,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Offline",
+        "subtitle": "The lamp is off for now",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7,
+        "speed": 40,
+        "html": "",
+        "art": "warmRoom.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-offline-Schedule",
+       "type": "text",
+       "name": "Schedule",
+       "x": 4,
+       "y": 62,
+       "w": 58,
+       "h": 8,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "text": "Next show: Thursday, 9 PM",
+        "size": 2.2,
+        "color": "@primary",
+        "weight": 600,
+        "align": "center",
+        "background": "#00000000",
+        "font": "@body"
+       },
+       "pack": {
+        "key": "Schedule"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "warmRoom.iris"
+     },
+     "pack": {
+      "id": "warm-room",
+      "slot": "offline",
+      "version": "0.1.0"
+     }
+    }
+   ]
+  },
+  {
+   "id": "signal",
+   "name": "Signal",
+   "version": "0.1.0",
+   "mood": "A broadcast desk: deep blue, a turning wire globe, news straps and a ticker.",
+   "forWho": "Tech talks, news, webinars and launches",
+   "category": "talk",
+   "legal": "Original design made for Cue. No real network, channel or brand names, logos, layouts or fonts beyond Cue’s own font list.",
+   "brand": {
+    "name": "Signal",
+    "colors": {
+     "accent": "#E63946",
+     "primary": "#4CC9F0",
+     "background": "#0A0F1C",
+     "surface": "#15223D",
+     "text": "#FFFFFF"
+    },
+    "fonts": {
+     "heading": "Oswald",
+     "body": "Inter"
+    },
+    "nameTag": "bar",
+    "frame": {
+     "radius": 2,
+     "border": 0,
+     "color": "@primary"
+    },
+    "logo": "",
+    "handles": {},
+    "graphics": "signal",
+    "pack": "signal"
+   },
+   "palettes": [
+    {
+     "id": "night-desk",
+     "name": "Night desk",
+     "colors": {}
+    },
+    {
+     "id": "daybreak",
+     "name": "Daybreak",
+     "colors": {
+      "accent": "#D62828",
+      "primary": "#1D4ED8",
+      "background": "#E9EEF5",
+      "surface": "#FFFFFF",
+      "text": "#0B1320"
+     }
+    },
+    {
+     "id": "mono",
+     "name": "Mono",
+     "colors": {
+      "accent": "#FFD60A",
+      "primary": "#C9CDD2",
+      "background": "#101010",
+      "surface": "#242424"
+     }
+    }
+   ],
+   "stinger": {
+    "art": "signal.sweep",
+    "ms": 1000,
+    "cutAt": 500
+   },
+   "presets": {
+    "lowerThirds": [
+     {
+      "title": "Your guest",
+      "subtitle": "Role, company"
+     },
+     {
+      "title": "Your name",
+      "subtitle": "Host"
+     },
+     {
+      "title": "Up next",
+      "subtitle": "The next topic"
+     }
+    ],
+    "moments": [
+     "Breaking",
+     "Just in",
+     "Big news",
+     "Demo time",
+     "Q and A"
+    ],
+    "ticker": [
+     "Welcome to the show. Questions in the chat are read live. Follow for the next broadcast.",
+     "Ask your question in the chat"
+    ]
+   },
+   "fields": [
+    {
+     "key": "channel",
+     "label": "Your handle",
+     "value": "@yourchannel",
+     "max": 40,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Channel",
+       "prop": "text"
+      },
+      {
+       "slot": "live",
+       "layer": "Live bar",
+       "prop": "text"
+      },
+      {
+       "slot": "ending",
+       "layer": "Follow",
+       "prop": "text"
+      }
+     ]
+    },
+    {
+     "key": "starting",
+     "label": "Starting soon line",
+     "value": "Live in a moment",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "brb",
+     "label": "Break line",
+     "value": "Stay with us",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "brb",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "ending",
+     "label": "Ending line",
+     "value": "Thanks for tuning in",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "ending",
+       "layer": "Sign",
+       "prop": "subtitle"
+      }
+     ]
+    },
+    {
+     "key": "schedule",
+     "label": "Schedule",
+     "value": "Next broadcast: Monday, 6 PM",
+     "max": 60,
+     "targets": [
+      {
+       "slot": "offline",
+       "layer": "Schedule",
+       "prop": "text"
+      }
+     ]
+    },
+    {
+     "key": "ticker",
+     "label": "Ticker",
+     "value": "Welcome to the show. Questions in the chat are read live. Follow for the next broadcast.",
+     "max": 200,
+     "targets": [
+      {
+       "slot": "startingSoon",
+       "layer": "Ticker",
+       "prop": "text"
+      },
+      {
+       "slot": "live",
+       "layer": "Ticker",
+       "prop": "text"
+      },
+      {
+       "slot": "brb",
+       "layer": "Ticker",
+       "prop": "text"
+      }
+     ]
+    }
+   ],
+   "scenes": [
+    {
+     "id": "slot-startingSoon",
+     "name": "Starting soon",
+     "hotkey": "1",
+     "layers": [
+      {
+       "id": "layer-startingSoon-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 24,
+       "w": 58,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Starting soon",
+        "subtitle": "Live in a moment",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6.5,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Countdown",
+       "type": "widget",
+       "name": "Countdown",
+       "x": 5.5,
+       "y": 62,
+       "w": 22,
+       "h": 12,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 12,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "countdown",
+        "title": "",
+        "subtitle": "",
+        "text": "Here we go",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@primary",
+        "background": "@surface:e6",
+        "size": 3.8,
+        "speed": 40,
+        "html": ""
+       },
+       "pack": {
+        "key": "Countdown"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Channel",
+       "type": "widget",
+       "name": "Channel",
+       "x": 5.5,
+       "y": 78,
+       "w": 34,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Next",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "signal.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Channel"
+       }
+      },
+      {
+       "id": "layer-startingSoon-Ticker",
+       "type": "widget",
+       "name": "Ticker",
+       "x": 0,
+       "y": 92.5,
+       "w": 100,
+       "h": 7.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "ticker",
+        "title": "",
+        "subtitle": "",
+        "text": "Welcome to the show. Questions in the chat are read live. Follow for the next broadcast.",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@surface:e6",
+        "size": 1.8,
+        "speed": 30,
+        "html": ""
+       },
+       "pack": {
+        "key": "Ticker"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "signal.sweep"
+     },
+     "pack": {
+      "id": "signal",
+      "slot": "startingSoon",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-live",
+     "name": "Live",
+     "hotkey": "2",
+     "layers": [
+      {
+       "id": "layer-live-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-live-Screen",
+       "type": "display",
+       "name": "Screen",
+       "x": 2.5,
+       "y": 10.5,
+       "w": 70.5,
+       "h": 79.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "fit": "contain",
+        "audio": true
+       },
+       "pack": {
+        "key": "Screen"
+       }
+      },
+      {
+       "id": "layer-live-Screen_frame",
+       "type": "widget",
+       "name": "Screen frame",
+       "x": 2.5,
+       "y": 10.5,
+       "w": 70.5,
+       "h": 79.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "signal.frame"
+       },
+       "pack": {
+        "key": "Screen frame"
+       }
+      },
+      {
+       "id": "layer-live-Host_camera",
+       "type": "person",
+       "name": "Host camera",
+       "x": 75,
+       "y": 10.5,
+       "w": 22.5,
+       "h": 31,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 2,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "bind": "host",
+        "nameTag": true
+       },
+       "pack": {
+        "key": "Host camera"
+       }
+      },
+      {
+       "id": "layer-live-Camera_frame",
+       "type": "widget",
+       "name": "Camera frame",
+       "x": 75,
+       "y": 10.5,
+       "w": 22.5,
+       "h": 31,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "signal.frame"
+       },
+       "pack": {
+        "key": "Camera frame"
+       }
+      },
+      {
+       "id": "layer-live-Guests",
+       "type": "grid",
+       "name": "Guests",
+       "x": 75,
+       "y": 45,
+       "w": 22.5,
+       "h": 45,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "nameTags": true,
+        "layout": "auto",
+        "fit": "fill",
+        "edge": false,
+        "avoid": true
+       },
+       "pack": {
+        "key": "Guests"
+       }
+      },
+      {
+       "id": "layer-live-Live_bar",
+       "type": "widget",
+       "name": "Live bar",
+       "x": 2.5,
+       "y": 2.5,
+       "w": 28,
+       "h": 6,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Live",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "signal.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Live bar"
+       }
+      },
+      {
+       "id": "layer-live-Alerts",
+       "type": "alerts",
+       "name": "Alerts",
+       "x": 66,
+       "y": 1.5,
+       "w": 31.5,
+       "h": 7.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "readAloud": false,
+        "textColor": "@text",
+        "background": "@background:e6",
+        "size": 2.2,
+        "followOn": true,
+        "followText": "{name} just followed",
+        "followColor": "#C7F000",
+        "followMs": 5000,
+        "followSound": "",
+        "subscribeOn": true,
+        "subscribeText": "{name} just subscribed",
+        "subscribeColor": "#5CE1E6",
+        "subscribeMs": 6000,
+        "subscribeSound": "",
+        "tipOn": true,
+        "tipText": "{name} tipped {amount}",
+        "tipColor": "#FFD23F",
+        "tipMs": 7000,
+        "tipSound": "",
+        "raidOn": true,
+        "raidText": "{name} is raiding with {amount} viewers",
+        "raidColor": "#FF8A3D",
+        "raidMs": 8000,
+        "raidSound": "",
+        "commandOn": true,
+        "commandText": "{name} used {message}",
+        "commandColor": "#FFFFFF",
+        "commandMs": 4000,
+        "commandSound": ""
+       },
+       "pack": {
+        "key": "Alerts"
+       }
+      },
+      {
+       "id": "layer-live-Ticker",
+       "type": "widget",
+       "name": "Ticker",
+       "x": 0,
+       "y": 92.5,
+       "w": 100,
+       "h": 7.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "ticker",
+        "title": "",
+        "subtitle": "",
+        "text": "Welcome to the show. Questions in the chat are read live. Follow for the next broadcast.",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@surface:e6",
+        "size": 1.8,
+        "speed": 30,
+        "html": ""
+       },
+       "pack": {
+        "key": "Ticker"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "signal.sweep"
+     },
+     "pack": {
+      "id": "signal",
+      "slot": "live",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-brb",
+     "name": "Be right back",
+     "hotkey": "3",
+     "layers": [
+      {
+       "id": "layer-brb-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-brb-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 24,
+       "w": 58,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Be right back",
+        "subtitle": "Stay with us",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6.5,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-brb-Ticker",
+       "type": "widget",
+       "name": "Ticker",
+       "x": 0,
+       "y": 92.5,
+       "w": 100,
+       "h": 7.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "ticker",
+        "title": "",
+        "subtitle": "",
+        "text": "Welcome to the show. Questions in the chat are read live. Follow for the next broadcast.",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@surface:e6",
+        "size": 1.8,
+        "speed": 30,
+        "html": ""
+       },
+       "pack": {
+        "key": "Ticker"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "signal.sweep"
+     },
+     "pack": {
+      "id": "signal",
+      "slot": "brb",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-ending",
+     "name": "Ending",
+     "hotkey": "4",
+     "layers": [
+      {
+       "id": "layer-ending-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sky",
+        "variant": "dusk"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-ending-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 24,
+       "w": 58,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "That’s the show",
+        "subtitle": "Thanks for tuning in",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 6.5,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-ending-Follow",
+       "type": "widget",
+       "name": "Follow",
+       "x": 5.5,
+       "y": 66,
+       "w": 34,
+       "h": 6.5,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Follow",
+        "subtitle": "",
+        "text": "@yourchannel",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 1.6,
+        "speed": 40,
+        "html": "",
+        "art": "signal.bar",
+        "motionIn": "slideBottom",
+        "motionOut": "slideBottom",
+        "motionMs": 500,
+        "motionDelay": 300
+       },
+       "pack": {
+        "key": "Follow"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "signal.sweep"
+     },
+     "pack": {
+      "id": "signal",
+      "slot": "ending",
+      "version": "0.1.0"
+     }
+    },
+    {
+     "id": "slot-offline",
+     "name": "Offline",
+     "hotkey": "5",
+     "layers": [
+      {
+       "id": "layer-offline-Background",
+       "type": "widget",
+       "name": "Background",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": true,
+       "props": {
+        "kind": "art",
+        "title": "",
+        "subtitle": "",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 3,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sky",
+        "variant": "night"
+       },
+       "pack": {
+        "key": "Background"
+       }
+      },
+      {
+       "id": "layer-offline-Sign",
+       "type": "widget",
+       "name": "Sign",
+       "x": 4,
+       "y": 24,
+       "w": 58,
+       "h": 36,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "kind": "art",
+        "title": "Off air",
+        "subtitle": "Back on schedule soon",
+        "text": "",
+        "until": 0,
+        "hour12": false,
+        "tz": "UTC",
+        "current": 0,
+        "target": 100,
+        "color": "@text",
+        "accent": "@accent",
+        "background": "@background",
+        "size": 7,
+        "speed": 40,
+        "html": "",
+        "art": "signal.sign",
+        "motionIn": "fade",
+        "motionOut": "fade",
+        "motionMs": 600,
+        "motionDelay": 0
+       },
+       "pack": {
+        "key": "Sign"
+       }
+      },
+      {
+       "id": "layer-offline-Schedule",
+       "type": "text",
+       "name": "Schedule",
+       "x": 5.5,
+       "y": 64,
+       "w": 56,
+       "h": 7,
+       "rotation": 0,
+       "crop": {
+        "t": 0,
+        "r": 0,
+        "b": 0,
+        "l": 0
+       },
+       "opacity": 1,
+       "radius": 0,
+       "visible": true,
+       "locked": false,
+       "props": {
+        "text": "Next broadcast: Monday, 6 PM",
+        "size": 2.2,
+        "color": "@primary",
+        "weight": 600,
+        "align": "left",
+        "background": "#00000000",
+        "font": "@body"
+       },
+       "pack": {
+        "key": "Schedule"
+       }
+      }
+     ],
+     "transition": {
+      "type": "stinger",
+      "ms": 1000,
+      "src": "",
+      "cutAt": 500,
+      "art": "signal.sweep"
+     },
+     "pack": {
+      "id": "signal",
       "slot": "offline",
       "version": "0.1.0"
      }
