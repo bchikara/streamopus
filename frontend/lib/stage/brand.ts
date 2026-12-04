@@ -25,6 +25,10 @@ export interface Brand {
   logo: string;
   /** The host's social handles (lib/stage/handles.ts), drawn by the Social handles widget. */
   handles?: SocialHandles;
+  /** How lower thirds and moments are drawn: plain, or a show pack's style (lib/packs/art.ts). Absent = plain. */
+  graphics?: 'plain' | 'neon';
+  /** The show pack this brand was made from (docs/THEME_PACKS.md). */
+  pack?: string;
 }
 
 export const DEFAULT_BRAND: Brand = {

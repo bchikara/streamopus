@@ -1,0 +1,40 @@
+import type { Brand } from '../stage/brand';
+import type { Scene } from '../stage/scene';
+import { NEON_VICE } from './neonVice';
+import { PACK_SLOTS, packTransition, type PackChoice, type PackSlot, type ShowPack } from './types';
+
+/**
+ * Cue's own show packs and the pure steps of applying one
+ * (docs/THEME_PACKS.md). Applying never runs pack code: it turns the
+ * manifest plus the creator's choices into a brand kit and ordinary scenes.
+ */
+
+export const SHOW_PACKS: ShowPack[] = [NEON_VICE];
+export const packById = (id: string | undefined): ShowPack | undefined => SHOW_PACKS.find((p) => p.id === id);
+
+/** The pack's brand with the chosen palette, logo and name. */
+export function packBrand(pack: ShowPack, choice: PackChoice = {}): Brand {
+  const palette = pack.palettes.find((p) => p.id === choice.palette);
+  return {
+    ...pack.brand,
+    name: choice.brandName?.trim().slice(0, 60) || pack.brand.name,
+    colors: { ...pack.brand.colors, ...(palette?.colors ?? {}) },
+    logo: choice.logo ?? pack.brand.logo,
+  };
+}
+
+/** Each slot's scene with the creator's words written in and the pack's stinger set, in run order. */
+export function packScenes(pack: ShowPack, choice: PackChoice = {}): Scene[] {
+  const built = pack.scenes();
+  for (const f of pack.fields) {
+    const value = (choice.values?.[f.key] ?? f.value).slice(0, f.max);
+    for (const t of f.targets) {
+      const layer = built[t.slot].layers.find((l) => l.name === t.layer);
+      if (layer) layer.props = { ...layer.props, [t.prop]: value };
+    }
+  }
+  return PACK_SLOTS.map((slot) => ({ ...built[slot], transition: packTransition(pack) }));
+}
+
+/** The hero scene for a gallery card. */
+export const packHero = (pack: ShowPack, slot: PackSlot = 'startingSoon'): Scene => ({ ...pack.scenes()[slot], transition: packTransition(pack) });

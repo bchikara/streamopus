@@ -32,7 +32,8 @@ export type Filter = { id: string } & (
   | { type: 'shadow'; on: boolean; size: number; color: string });
 export type FilterType = Filter['type'];
 /** How a scene comes on screen (OBS transitions). */
-export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number }
+/** `art`: a show pack's procedural stinger (lib/packs/art.ts), played instead of a video `src`. */
+export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number; art?: string }
 export const DEFAULT_TRANSITION: Transition = { type: 'fade', ms: 300, src: '', cutAt: 500 };
 /** Where a layer sits on one canvas; the 9:16 canvas may override these per layer (lib/stage/vertical.ts). */
 export const PLACEMENT = ['x', 'y', 'w', 'h', 'rotation', 'crop', 'visible'] as const;
