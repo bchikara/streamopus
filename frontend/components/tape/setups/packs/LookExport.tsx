@@ -6,6 +6,7 @@ import type { Brand } from '@/lib/stage/brand';
 import type { LookInfo } from '@/lib/packs/look';
 import { exportImported, listImported, setupImport, updateSetupPack, type ImportedPack } from '@/lib/packs/imported';
 import { lookPackJson, lookPackZip, saveFile } from '@/lib/packs/lookFile';
+import type { BuiltEntry } from '@/lib/packs/built';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP } from '../../ui';
 import { listSetups, type Setup } from '../api';
 
@@ -36,6 +37,29 @@ export function ExportLook({ info, brand }: { info: LookInfo; brand: Brand }) {
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={save} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Export as .cuepack</button>
         <p role="status" aria-live="polite" className="text-[13px] text-[#4A4E55]">{saved ? `Saved ${saved}.` : 'Your colours, fonts and words, with no code. Your logo and handles stay here.'}</p>
+      </div>
+    </section>
+  );
+}
+
+/** A pack made in the builder: its latest version as a .cuepack (the server writes it; no keys or ids). */
+export function ExportBuilt({ entry }: { entry: BuiltEntry }) {
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    const r = await exportImported(entry.packId, entry.versionId);
+    setBusy(false);
+    if ('error' in r) { setNote(r.error); return; }
+    saveFile(r.blob, r.name);
+    setNote(`Saved ${r.name}.`);
+  };
+  return (
+    <section className="space-y-2">
+      <h2 className={H}>Your pack</h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" disabled={busy} onClick={() => void save()} className={BTN_SECONDARY}>{busy ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />} Export {entry.pack.version} as .cuepack</button>
+        <p role="status" aria-live="polite" className="text-[13px] text-[#4A4E55]">{note ?? 'Made in Cue: its scenes, pictures and videos, with no code. Private to this workspace.'}</p>
       </div>
     </section>
   );

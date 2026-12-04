@@ -23,7 +23,7 @@ export const ACTIVITY_ACTIONS = [
   'approval.requested', 'approval.approved', 'approval.changes_requested', 'approval.withdrawn', 'approval.reopened',
   'api_key.created', 'api_key.revoked', 'api_key.rolled',
   'webhook.created', 'webhook.deleted', 'webhook.secret_rolled', 'webhook.disabled',
-  'pack.imported', 'pack.version_added', 'pack.disabled', 'pack.enabled', 'pack.deleted', 'pack.setup_updated', 'pack.exported',
+  'pack.imported', 'pack.version_added', 'pack.disabled', 'pack.enabled', 'pack.deleted', 'pack.setup_updated', 'pack.exported', 'pack.built',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 

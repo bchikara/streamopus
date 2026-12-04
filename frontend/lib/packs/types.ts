@@ -46,7 +46,8 @@ export interface ShowPack {
   palettes: PackPalette[];
   /** A fresh copy of every slot's scene, in the pack's own brand tokens. */
   scenes: () => Record<PackSlot, Scene>;
-  stinger: { art: StingerArt; ms: number; cutAt: number };
+  /** One of Cue's drawn stingers (`art`), or, for a pack made in the builder, its own video (`src`, `@pack/<key>/<file>`). */
+  stinger: { art?: StingerArt; src?: string; ms: number; cutAt: number };
   presets: { lowerThirds: Array<{ title: string; subtitle: string }>; moments: string[]; ticker: string[] };
   fields: PackField[];
 }
@@ -55,4 +56,4 @@ export interface ShowPack {
 export interface PackChoice { palette?: string; values?: Record<string, string>; logo?: string; brandName?: string }
 
 /** The scene transition every slot gets: the pack's stinger. */
-export const packTransition = (p: ShowPack): Transition => ({ type: 'stinger', ms: p.stinger.ms, src: '', cutAt: p.stinger.cutAt, art: p.stinger.art });
+export const packTransition = (p: ShowPack): Transition => ({ type: 'stinger', ms: p.stinger.ms, src: p.stinger.src ?? '', cutAt: p.stinger.cutAt, ...(p.stinger.art ? { art: p.stinger.art } : {}) });

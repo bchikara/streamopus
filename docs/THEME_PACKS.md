@@ -2,7 +2,7 @@
 
 Tracker: `show-packs` (P2), `show-pack-import` (P1), `theme-customizer` (P1), `theme-builder` (P2), `theme-gallery-sharing` (P3). Owner decisions are dated 2026-12-02.
 
-**Status: phase 1, 2a, 2b and 2c.** Phase 1 was research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. **Phase 2a (2026-12-03): six built-in packs**, see section 8b. **Phase 2c (2026-12-03): bring-your-own import** (section 10): `.cuepack` and the owner's theme folders, the sandbox origin, the runtime shim and the "Yours" row. **Phase 2b (2026-12-03): the Setups Look tab, the Show panel Look card with live switching, pack updates and layer detaching** (section 11). The builder is designed here but not built.
+**Status: phase 1, 2a, 2b and 2c.** Phase 1 was research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. **Phase 2a (2026-12-03): six built-in packs**, see section 8b. **Phase 2c (2026-12-03): bring-your-own import** (section 10): `.cuepack` and the owner's theme folders, the sandbox origin, the runtime shim and the "Yours" row. **Phase 2b (2026-12-03): the Setups Look tab, the Show panel Look card with live switching, pack updates and layer detaching** (section 11). **Theme builder (2026-12-04): built**, see section 13.
 
 Background: `docs/research/STREAM_CONTROL_PANEL.md` sections 1.5, 3.4 "Game IP" and 4.3/4.6. The owner's own tool is `~/Desktop/Project/kazenomichi-broadcast`. It was read only, and none of its art was copied.
 
@@ -607,7 +607,7 @@ The decisions to make are in the phase 1 report. They are also listed here so th
 - **Font parsing**: fonts are checked by signature (wOF2/wOFF) only, not parsed. **ClamAV** is not wired. The **photosensitivity flash check** is not built.
 - **Alert queue**: the frame's `done` is accepted but Cue's server alert queue still times alerts by template length. It does not wait for the pack.
 - **UI**: "Update to x.y.z", the takedown buttons, "Remove pack" and the takedown list were built 2026-12-04 (section 12); the Look tab and live switch in phase 2b (section 11).
-- **Export**: `.cuepack` export was built 2026-12-04 (section 12). The builder (P2) is not built.
+- **Export**: `.cuepack` export was built 2026-12-04 (section 12). The builder (P2) was built 2026-12-04 (section 13).
 - Tested against MinIO and local Chrome. Real R2, a real second domain with TLS, and real LiveKit egress have not been tried.
 
 ## 11. Phase 2b: Look tab, live switching, pack updates (built 2026-12-03)
@@ -698,3 +698,52 @@ Design-inspiration, per surface:
 - Imported (sandboxed) packs: their stinger is a video, so the overlay link still fades between their scenes (sound policy); their manifest presets are not offered as Show panel chips.
 - Export of an imported pack carries what the import stored (SVGs already cleaned, theme imports already rewritten), not the original upload.
 - A look pack's colours apply after the setup is made (a second server call); if that call fails the setup keeps the palette's colours.
+
+## 13. Theme builder (built 2026-12-04)
+
+Tracker `theme-builder` (P2): "Create a full theme inside Cue starting from a template or blank: design each scene (starting soon, live, BRB, ending, offline), upload art/video loops, pick widget styles and a stinger, then save it as your own private pack and export it."
+
+### 13.1 Design
+
+Design-inspiration:
+- Keynote's "Save Theme" and Canva's "Publish as brand template": the theme is designed in the normal editor and saved from it; only the theme-level choices are asked for at save time. Adopted: the existing scene editor is the builder, with a "Save as pack" sheet. Rejected: a separate multi-step builder that duplicates the scene editor.
+- OWN3D's Scene Builder and Streamlabs' theme editors: style, colours and transition chips beside a live preview. Adopted in the sheet (preview of the picked screen in the chosen colours and style).
+- Canva's "Create a design" from a template and Figma's end-of-row "+" tile: "Make your own" sits in the gallery's "Yours" row, beside Import, with the starting points as chips on the card.
+
+Flow (flow-simplicity), intent "my own show look" to outcome "a private pack in Yours":
+1. New setup, "Make your own", one chip (Blank or one of the six packs): a setup is made from it and the scene editor opens with "Save as pack" as its main (lime) action.
+2. Design the scenes with the editor's own tools (uploads, text, widgets, art).
+3. "Save as pack": everything is pre-filled from the setup and the pack it came from (name, screens by tag or name, stinger, style, colours, fonts, palettes, words, presets).
+4. "Save pack".
+That is 4 presses besides the design work. A new version is 2 presses from the same setup ("Save as pack" defaults to "Next version of X", then "Save new version"); setups move with the Look tab's existing "Review update" and "Update to x.y.z" (2 presses).
+
+### 13.2 How it works
+
+- **Format.** A builder pack is a `ShowPack` row (`kind: 'built'`, `sourceSetupId`) with `ShowPackVersion`s whose manifest has contract `cue-build-1` and a `build` section (`utils/packBuild.ts`): base pack, category, mood, brand kit (no logo or handles), palettes ("Main" plus the kept ones), fields, the five slot scenes, the stinger (a drawn art id, or a video file of the pack) and the Show panel presets. It carries no code: no slots, no theme layers.
+- **Save** (`POST /api/packs/build`, editors, `fullAccountOnly`, `packBuildLimiter` 30 an hour, appended after the existing limiters; `services/packs/buildPack.ts`). The request is the creator's choices only (`utils/packBuildRequest.ts`). The scenes are read from the saved setup, which must be one the person may edit and must live in the current workspace (else 404). Each slot scene is cleaned with the scene rules and refused when it holds a web page layer, an imported theme screen, a scene source or a custom HTML widget. The server tags every scene and layer itself (pack id, slot, version; layer keys from names), drops device names and ids, account binds and widget HTML. Field targets must name a real layer and a prop it has.
+- **Files** (`services/packs/buildMedia.ts`). Every picture, video and sound the scenes or the stinger use becomes the pack's own file at `@pack/<new key>/assets/<sha>.<ext>`, typed by content with the import's rules (`utils/packFiles.ts`: extension must agree, SVG re-serialised), videos and sounds probed, the import's limits (15 MB a file, 50 MB and 400 files a pack), stored at `packs/<workspaceId>/<sha256>`. The limits come first (security review 2026-12-04): more distinct files than a pack may hold is refused before any file is read, and a running byte total caps each read at what is left of the 50 MB, so no upload is buffered, typed or probed past the budget. Sources: a scene upload (`/api/setups/assets/<uuid>.<ext>`) or a file of an active version of a pack that is on in the same workspace (reused by hash). A web link or another workspace's key is refused. Blocked hashes are refused; a takedown is honoured by slug and by content (the scenes and stinger hashed without the version key, pack id and version, so the same scenes saved again under another name are refused; security review 2026-12-04), and a new pack never takes a taken-down slug.
+- **Versions.** A new pack is 1.0.0; each save to it is the next minor version beside the old ones (10 at most). Setups keep their version until "Update to x.y.z".
+- **Look changes** (`services/packs/packFinder.ts`). The server's restyle (`services/packLook.ts`) finds Cue's packs and the builder packs of the setup's own workspace, at the version each scene names, so the guard (`utils/packLookRules.ts`) checks pack-owned layers against that version's stored manifest. Palettes, words, fonts, logo and "Update to x.y.z" work as for Cue's packs. An update keeps only words the creator typed; words left at the old version's default take the new version's (`updatedWords`, server and browser).
+- **Workspace privacy.** On setup save, `@pack/<key>/` media in any layer prop (not only theme layers and stingers) of a version outside the setup's workspace is dropped (`services/packs/setupLayers.ts`).
+- **Browser** (`lib/packs/built.ts`): each built pack's latest version becomes an ordinary `ShowPack` registered by id (`useWorkspacePacks`), so `packById`, the gallery preview and "Use", the Look tab and the Show panel presets treat it like Cue's own. The server never trusts these: it rebuilds from its stored manifests.
+- **Export and import.** Export (the Look tab's "Export x.y.z as .cuepack", or the card's Export) writes `pack.json` with `"kind": "build"` and the pack's files; the version key is written as `@self/`. Import of such a file (`utils/packManifest.ts fromBuild`, `utils/packBuildImport.ts`) allows only `pack.json` and media under `assets/`, reads the build with the builder's own rules (any scene, file reference or layer that would be refused on save refuses the import), retags it, and refuses a built-in pack id. A code pack cannot claim `cue-build-1`, and an imported pack and a builder pack never share an id in a workspace.
+- Activity: `pack.built` (new pack), `pack.version_added` (new version).
+
+Files: backend `utils/packBuild.ts`, `utils/packBuildRequest.ts`, `utils/packBuildImport.ts`, `services/packs/buildPack.ts`, `services/packs/buildMedia.ts`, `services/packs/packFinder.ts`; frontend `lib/packs/builder.ts`, `lib/packs/built.ts`, `lib/packs/useWorkspacePacks.ts`, `components/tape/setups/packs/SavePackSheet.tsx`, `SavePackParts.tsx`, the "Make your own" card in `YourPacks.tsx`, "Save as pack" in `scenes/SceneEditor.tsx`.
+
+### 13.3 Verified
+
+- `backend/src/utils/__checks__/pack-build.check.ts` (refused layers, the request read as choices, tags and private parts, fields, media, the look rules with a builder pack incl. a forged pack-claimed layer, export without the key and import round trip, hostile imports).
+- `backend/src/services/packs/__checks__/pack-build-db.check.ts` ('db': scenes from the setup not the request, uploads copied and SVG cleaned under the workspace, next version reusing files, another workspace's file, links, web layers, mistyped and oversized files, a picture as stinger, one scene on two screens, imported or foreign or turned-off packs, the finder per workspace, setup save dropping foreign pack files).
+- `frontend/lib/packs/__checks__/builder.check.mjs` (browser and server agree: slots, layer keys, a browser-made setup is pack-owned to the server, "Update to 1.1.0" offered, the server update and the browser preview match, typed words kept, a video stinger).
+- `e2e/show-pack-builder.spec.ts` on an isolated stack (own Mongo database, redis-server, MinIO container, LiveKit, API with the pack origin on its own port, `next dev`): Make your own from Neon Vice; a picture and new words on Be right back and a text added in the editor; "Save as pack" with an uploaded WebM stinger; a setup made from the pack in "Yours"; on air, the stream page shows the pack, a scene switch plays the pack's video stinger from the pack origin and the picture loads; the pack saved again (1.1.0) with new words; the second setup's Look tab offers the update and, after it, the stream shows the new words. Screenshots `docs/theme-packs/tb-*.jpg` (the Next.js dev badge shows in the dashboard shots).
+
+### 13.4 Gaps
+
+- Words and presets: the sheet offers the base pack's fields (or one line per screen for Blank) and keeps the base pack's presets; it does not edit the field list or the preset lines.
+- Palettes: the base pack's other palettes can be kept or dropped; a new palette cannot be made in the sheet (the colours of the pack itself are edited there).
+- "Change pack" (dialog and the Show panel Look card) lists Cue's packs only; a builder pack is used from the gallery, then updated from the Look tab.
+- A producer from another account does not see the host's builder-pack presets in the Show panel (the registry is the viewer's own workspace).
+- The image pipeline: scene uploads are read by their Cue upload name; those names are not secret, but they are 128-bit random and already served without an account.
+- Not tried against real R2 or a real second domain; the e2e ran on `next dev`.
+

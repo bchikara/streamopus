@@ -18,6 +18,8 @@ import type { PackFileKind } from '../utils/packFiles';
  */
 
 export type PackStatus = 'active' | 'disabled';
+/** `imported`: a .cuepack or theme folder (may run sandboxed code); `built`: made in Cue's theme builder, code-free (utils/packBuild.ts). */
+export type PackKind = 'imported' | 'built';
 
 export interface IShowPack extends Document {
   workspaceId: mongoose.Types.ObjectId;
@@ -28,6 +30,9 @@ export interface IShowPack extends Document {
   disabledBy?: mongoose.Types.ObjectId;
   disabledAt?: Date;
   latestSeq: number;
+  kind: PackKind;
+  /** Built packs: the setup it was last saved from, so the builder offers "new version" there (never exported). */
+  sourceSetupId?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,6 +46,8 @@ const ShowPackSchema = new Schema<IShowPack>({
   disabledBy: { type: Schema.Types.ObjectId, ref: 'User' },
   disabledAt: Date,
   latestSeq: { type: Number, default: 0 },
+  kind: { type: String, enum: ['imported', 'built'], default: 'imported' },
+  sourceSetupId: { type: Schema.Types.ObjectId, ref: 'Setup' },
 }, { timestamps: true });
 ShowPackSchema.index({ workspaceId: 1, slug: 1 }, { unique: true });
 

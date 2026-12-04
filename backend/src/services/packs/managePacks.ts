@@ -23,7 +23,8 @@ export interface VersionView {
   manifest: IShowPackVersion['manifest']; scan: IShowPackVersion['scan']; frameBase: string;
 }
 /** `removable`: whether the person asking may remove it (takedown.ts mayRemovePack); absent when no viewer was given. */
-export interface PackView { id: string; slug: string; name: string; status: string; private: true; versions: VersionView[]; latest: string | null; removable?: boolean }
+/** `kind`: imported, or made in Cue's theme builder; `sourceSetupId`: (built) the setup it was last saved from. */
+export interface PackView { id: string; slug: string; name: string; status: string; private: true; kind: 'imported' | 'built'; sourceSetupId?: string; versions: VersionView[]; latest: string | null; removable?: boolean }
 export interface PackViewer { userId: string; manager: boolean }
 
 export const frameBase = (key: string): string => `${env.PACK_CONTENT_ORIGIN}/p/${key}/`;
@@ -40,7 +41,7 @@ export async function listPacks(workspaceId: Id, viewer?: PackViewer): Promise<P
     const mine = versions.filter((v) => String(v.packId) === String(p._id));
     const latest = mine.find((v) => v.status === 'active');
     const removable = viewer ? { removable: mayRemovePack({ manager: viewer.manager, importer: String(p.userId) === viewer.userId, status: p.status }) } : {};
-    return { id: String(p._id), slug: p.slug, name: p.name, status: p.status, private: true as const, versions: mine.map(versionView), latest: latest ? String(latest._id) : null, ...removable };
+    return { id: String(p._id), slug: p.slug, name: p.name, status: p.status, private: true as const, kind: p.kind ?? 'imported', ...(p.sourceSetupId ? { sourceSetupId: String(p.sourceSetupId) } : {}), versions: mine.map(versionView), latest: latest ? String(latest._id) : null, ...removable };
   }).filter((p) => p.versions.length > 0);
 }
 

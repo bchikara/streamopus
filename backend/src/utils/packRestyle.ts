@@ -90,6 +90,23 @@ export function carriedWords(from: PackManifest | undefined, to: PackManifest, s
   return out;
 }
 
+/**
+ * The words that stay through an update to a newer version of the same pack:
+ * only words the creator typed (different from the old version's default);
+ * words left at the old default take the new version's own, so a pack made
+ * in the builder can change its words in a new version. Mirrors frontend
+ * lib/packs/look.ts updatedWords.
+ */
+export function updatedWords(from: PackManifest | undefined, to: PackManifest, scenes: Scene[]): Record<string, string> {
+  const typed = fieldValues(from ?? to, scenes);
+  const out: Record<string, string> = {};
+  for (const f of to.fields) {
+    const old = (from ?? to).fields.find((x) => x.key === f.key);
+    if (old && typed[f.key] !== old.value) out[f.key] = typed[f.key];
+  }
+  return out;
+}
+
 /** Words written into the pack-owned layers each field names (only those layers, only those props). */
 export function writeFields(scenes: Scene[], pack: PackManifest, values: Record<string, string>): Scene[] {
   return scenes.map((s) => {

@@ -80,6 +80,22 @@ export function carriedWords(from: ShowPack | undefined, to: ShowPack, scenes: S
   return out;
 }
 
+/**
+ * The words that stay through an update to a newer version of the same pack:
+ * only those the creator typed (different from the old version's default).
+ * Mirrors backend utils/packRestyle.ts updatedWords.
+ */
+export function updatedWords(from: ShowPack | undefined, to: ShowPack, scenes: Scene[]): Record<string, string> {
+  const base = from ?? to;
+  const typed = fieldValues(base, scenes);
+  const out: Record<string, string> = {};
+  for (const f of to.fields) {
+    const old = base.fields.find((x) => x.key === f.key);
+    if (old && typed[f.key] !== old.value) out[f.key] = typed[f.key];
+  }
+  return out;
+}
+
 export function readLook(scenes: Scene[], brand: Brand | null): LookInfo {
   const tagged = scenes.filter((s) => s.pack);
   const packId = tagged[0]?.pack?.id ?? brand?.pack;

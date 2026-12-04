@@ -3,8 +3,10 @@ import Brand from '../models/Brand';
 import Setup, { type ISetup } from '../models/Setup';
 import { sanitizeScenes, type Scene } from '../utils/sceneSchema';
 import { sanitizeBrand, type BrandKit } from '../utils/brandSchema';
-import { isPackSwitch, lookChangeProblem, readIntent, reuseBrand } from '../utils/packLookRules';
-import { carriedWords, fieldValues, lookBrandKit, packManifest, restyleScenes, writeFields, type LookIntent, type LookSummary, type PackManifest } from '../utils/packRestyle';
+import { isPackSwitch, lookChangeProblem, readIntent, reuseBrand, type FindPack } from '../utils/packLookRules';
+import { carriedWords, fieldValues, updatedWords, lookBrandKit, restyleScenes, writeFields, type LookIntent, type LookSummary, type PackManifest } from '../utils/packRestyle';
+import { packFinder } from './packs/packFinder';
+import { setupWorkspaceId } from './setupDestinations';
 import { refreshLiveSessions } from '../controllers/setupController';
 import { refreshOverlay } from './overlayLink';
 import { sessionOnAir } from './stageState';
@@ -48,31 +50,39 @@ async function storeBrand(setup: ISetup, incoming: BrandKit): Promise<BrandKit &
 }
 
 /** The setup's scenes after the intent, built from the manifest. A change of pack carries only the words the creator typed. */
-function lookScenes(before: Scene[], intent: LookIntent, pack: PackManifest, oldPackId: string | undefined): { scenes: Scene[]; summary: LookSummary | null } {
-  const words = intent.mode === 'change' ? carriedWords(packManifest(oldPackId), pack, before) : fieldValues(pack, before);
+function lookScenes(before: Scene[], intent: LookIntent, pack: PackManifest, old: Scene['pack'], find: FindPack): { scenes: Scene[]; summary: LookSummary | null } {
+  const was = find(old?.id, old?.version);
+  const words = intent.mode === 'change' ? carriedWords(was, pack, before) : intent.mode === 'update' ? updatedWords(was?.id === pack.id ? was : undefined, pack, before) : fieldValues(pack, before);
   const values = { ...words, ...(intent.fields ?? {}) };
   if (intent.mode === 'tune') return { scenes: intent.fields ? writeFields(before, pack, values) : before, summary: null };
   return restyleScenes(before, pack, values, intent.mode);
 }
 
+/** Cue's packs and this setup's workspace packs made in the builder, for every pack the setup, its kit or the request names. */
+async function finderFor(setup: ISetup, before: Scene[], body: Record<string, unknown>, current: BrandKit | null): Promise<FindPack> {
+  const ids = [body.packId, current?.pack, ...before.map((s) => s.pack?.id)];
+  return packFinder(await setupWorkspaceId(setup), ids);
+}
+
 export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions = {}): Promise<LookOutcome> {
-  const read = readIntent(body);
-  if (typeof read === 'string') return { ok: false, status: 400, message: read };
-  const { intent, pack } = read;
   const raw = isObj(body) ? body : {};
-  if (!opts.live && typeof raw.scenesRev === 'number' && raw.scenesRev !== (setup.scenesRev ?? 0)) {
-    return { ok: false, status: 409, message: 'These scenes were changed in another tab or device.', setup };
-  }
   // Compared in the same cleaned shape, so older rows saved before a field existed still match.
   const cleaned = sanitizeScenes(Array.isArray(setup.scenes) ? setup.scenes : []);
   const before: Scene[] = typeof cleaned === 'string' ? [] : cleaned;
-  const built = lookScenes(before, intent, pack, before.find((s) => s.pack)?.pack?.id);
-  const scenes = sanitizeScenes(built.scenes);
-  if (typeof scenes === 'string') return { ok: false, status: 400, message: scenes };
-  const problem = lookChangeProblem(before, scenes);
-  if (problem) return { ok: false, status: 400, message: problem };
   const doc = setup.brandId ? await Brand.findById(setup.brandId).lean() : null;
   const current = doc ? sanitizeBrand(doc) : null;
+  const find = await finderFor(setup, before, raw, current);
+  const read = readIntent(body, find);
+  if (typeof read === 'string') return { ok: false, status: 400, message: read };
+  const { intent, pack } = read;
+  if (!opts.live && typeof raw.scenesRev === 'number' && raw.scenesRev !== (setup.scenesRev ?? 0)) {
+    return { ok: false, status: 409, message: 'These scenes were changed in another tab or device.', setup };
+  }
+  const built = lookScenes(before, intent, pack, before.find((s) => s.pack)?.pack, find);
+  const scenes = sanitizeScenes(built.scenes);
+  if (typeof scenes === 'string') return { ok: false, status: 400, message: scenes };
+  const problem = lookChangeProblem(before, scenes, find);
+  if (problem) return { ok: false, status: 400, message: problem };
   const brand = lookBrandKit(pack, intent, current, Boolean(opts.live));
   const switched = isPackSwitch({ scenes: before, brand: current }, { scenes, brand });
   if (opts.live && switched && raw.confirm !== true) {

@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 import type { Layer, Scene } from '@/lib/stage/scene';
 import { storedZip } from './zip';
+import type { BuiltManifest } from './built';
 
 /**
  * Imported show packs (docs/THEME_PACKS.md 3.3, 7.5): private to the
@@ -27,9 +28,11 @@ export interface ImportedManifest {
   stinger: { file: string; cutAt: number; ms: number } | null; fallback: { still?: string; loop?: string };
   /** A code-free look pack (lib/packs/lookFile.ts): one of Cue's own packs with a creator's choices; no slots. */
   look?: { base: string; palette: string; colors: Partial<Record<'accent' | 'primary' | 'background' | 'surface' | 'text', string>>; fonts: { heading?: string; body?: string }; fields: Record<string, string> };
+  /** A pack made in Cue's theme builder (lib/packs/built.ts): its five scenes, brand, palettes, words and stinger; no slots, no code. */
+  build?: BuiltManifest;
 }
 export interface PackVersion { id: string; seq: number; version: string; key: string; status: 'pending' | 'active' | 'disabled'; createdAt: string; manifest: ImportedManifest; scan: PackScan; frameBase: string }
-export interface ImportedPack { id: string; slug: string; name: string; status: 'active' | 'disabled'; private: true; versions: PackVersion[]; latest: string | null; /** Whether this person may remove it (the importer while it is on; owners and admins always). */ removable?: boolean }
+export interface ImportedPack { id: string; slug: string; name: string; status: 'active' | 'disabled'; private: true; /** Imported, or made in Cue's theme builder. */ kind?: 'imported' | 'built'; /** Built packs: the setup it was last saved from. */ sourceSetupId?: string; versions: PackVersion[]; latest: string | null; /** Whether this person may remove it (the importer while it is on; owners and admins always). */ removable?: boolean }
 /** What this person may do with the workspace's packs: owners and admins turn them off and on and see takedowns; editors import and export. */
 export interface PackRights { manage: boolean; edit: boolean }
 export interface Takedown { id: string; slug: string; name: string; at: string }

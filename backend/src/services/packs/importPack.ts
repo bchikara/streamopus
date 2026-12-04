@@ -8,7 +8,10 @@ import { checkSound } from '../soundFiles';
 import { playableVideo } from '../setupAssets';
 import { putBuffer } from '../r2Service';
 import { takenDown } from './takedown';
-import { PackBlock, ShowPack, ShowPackVersion, type IShowPackVersion, type PackScanResult } from '../../models/ShowPack';
+import { PackBlock, ShowPack, ShowPackVersion, type IShowPackVersion, type PackKind, type PackScanResult } from '../../models/ShowPack';
+import { BUILD_CONTRACT, buildManifest } from '../../utils/packBuild';
+import { readBuildImport } from '../../utils/packBuildImport';
+import { BUILTIN_IDS } from '../../utils/packBuildRequest';
 
 /**
  * Import of a show pack (docs/THEME_PACKS.md 3.3), step one: unpack safely
@@ -32,7 +35,7 @@ const refuse = (message: string, problems: string[] = [], status = 400): ImportR
 export const blobKey = (workspaceId: string, sha256: string): string => `packs/${workspaceId}/${sha256}`;
 
 /** Videos must play in every browser and the stream's Chrome; sounds must be sounds. */
-async function probe(file: TypedFile): Promise<string | null> {
+export async function probe(file: TypedFile): Promise<string | null> {
   if (file.kind === 'video') {
     const v = await playableVideo(file.data, file.path.endsWith('.webm') ? 'webm' : 'mp4');
     return v.ok ? null : `${file.path}: ${v.message}`;
@@ -77,8 +80,11 @@ async function blocked(archive: string, typed: TypedFile[]): Promise<boolean> {
 
 /** The pack row for this id in the workspace (made on first import), or why not. */
 async function packFor(workspaceId: mongoose.Types.ObjectId, userId: string, m: PackManifest): Promise<{ id: mongoose.Types.ObjectId; name: string; existing: boolean } | string> {
-  const found = await ShowPack.findOne({ workspaceId, slug: m.id }).select('_id name status').lean<{ _id: mongoose.Types.ObjectId; name: string; status: string }>();
+  const kind: PackKind = m.contract === BUILD_CONTRACT ? 'built' : 'imported';
+  const found = await ShowPack.findOne({ workspaceId, slug: m.id }).select('_id name status kind').lean<{ _id: mongoose.Types.ObjectId; name: string; status: string; kind?: PackKind }>();
   if (found) {
+    // A pack made in Cue and an imported one never share an id: versions of one pack are all of one kind.
+    if ((found.kind ?? 'imported') !== kind) return kind === 'built' ? 'An imported pack in this workspace already uses this id.' : 'A pack made in Cue in this workspace already uses this id. Change the id in pack.json.';
     if (found.status === 'disabled') return 'This pack was turned off in this workspace. An admin can turn it back on first.';
     const versions = await ShowPackVersion.countDocuments({ packId: found._id, status: { $ne: 'pending' } });
     if (versions >= MAX_VERSIONS_PER_PACK) return `A pack keeps up to ${MAX_VERSIONS_PER_PACK} versions. Remove the pack and import it again.`;
@@ -86,7 +92,7 @@ async function packFor(workspaceId: mongoose.Types.ObjectId, userId: string, m: 
   }
   if ((await ShowPack.countDocuments({ workspaceId })) >= MAX_PACKS_PER_WORKSPACE) return `A workspace holds up to ${MAX_PACKS_PER_WORKSPACE} imported packs. Remove one first.`;
   try {
-    const made = await ShowPack.create({ workspaceId, userId, slug: m.id, name: m.name });
+    const made = await ShowPack.create({ workspaceId, userId, slug: m.id, name: m.name, kind });
     return { id: made._id as mongoose.Types.ObjectId, name: m.name, existing: false };
   } catch {
     const again = await ShowPack.findOne({ workspaceId, slug: m.id }).select('_id name').lean<{ _id: mongoose.Types.ObjectId; name: string }>();
@@ -102,21 +108,33 @@ export async function importPack(input: { buffer: Buffer; userId: string; worksp
   if (!read.ok) return refuse(read.message);
   const { typed, problems } = await typeAll(read.files);
   if (problems.length) return refuse(problems.length === 1 ? problems[0] : `${problems.length} files cannot be used.`, problems);
+  const key = randomBytes(16).toString('hex');
+  const manifest = withBuild(read.manifest, read.buildRaw, typed, key);
+  if (typeof manifest === 'string') return refuse(manifest);
   const archiveSha256 = createHash('sha256').update(input.buffer).digest('hex');
   if (await blocked(archiveSha256, typed)) return refuse('Cue has turned this pack off.', [], 403);
-  if (await takenDown(input.workspaceId, read.manifest.id, archiveSha256)) return refuse('An owner or admin turned this pack off in this workspace. Ask them to clear it first.', [], 403);
+  if (await takenDown(input.workspaceId, manifest.id, archiveSha256)) return refuse('An owner or admin turned this pack off in this workspace. Ask them to clear it first.', [], 403);
   const scan = scanOf(typed, read.dropped);
-  const pack = await packFor(input.workspaceId, input.userId, read.manifest);
+  const pack = await packFor(input.workspaceId, input.userId, manifest);
   if (typeof pack === 'string') return refuse(pack, [], 409);
   const ws = String(input.workspaceId);
   for (const f of typed) await putBuffer(blobKey(ws, f.sha256), f.data, f.mime);
   const version = await ShowPackVersion.create({
-    packId: pack.id, workspaceId: input.workspaceId, userId: input.userId, seq: await nextSeq(pack.id), version: read.manifest.version,
-    key: randomBytes(16).toString('hex'), status: 'pending', manifest: read.manifest,
+    packId: pack.id, workspaceId: input.workspaceId, userId: input.userId, seq: await nextSeq(pack.id), version: manifest.version,
+    key, status: 'pending', manifest,
     files: typed.map((f) => ({ path: f.path, kind: f.kind, mime: f.mime, bytes: f.bytes, sha256: f.sha256 })),
     archiveSha256, scan, pendingUntil: new Date(Date.now() + PENDING_MS),
   });
   return { ok: true, version, packName: pack.name, isNewVersionOf: pack.existing ? pack.name : null };
+}
+
+/** A pack made in Cue's builder: its build checked with the builder's own rules and its files moved to `key`; any other pack as it is. */
+function withBuild(m: PackManifest, raw: unknown, typed: TypedFile[], key: string): PackManifest | string {
+  if (m.contract !== BUILD_CONTRACT) return m;
+  if (m.id.length > 40) return 'A pack made in Cue has an id of up to 40 characters.';
+  if (BUILTIN_IDS.has(m.id)) return 'This pack uses the id of one of Cue\'s own packs. Change the id in pack.json.';
+  const build = readBuildImport(raw, m, typed, key);
+  return typeof build === 'string' ? build : buildManifest({ slug: m.id, name: m.name, version: m.version, build });
 }
 
 /** The next free sequence number of a pack (pending rows that expired leave gaps). */

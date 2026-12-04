@@ -8,6 +8,8 @@ import { can } from '../utils/workspaceRoles';
 import { VIEW_ONLY_MESSAGE, canOnDoc, workspaceScope } from '../services/workspaceAccess';
 import { recordActivity } from '../services/activity';
 import { importPack } from '../services/packs/importPack';
+import { savePackFromSetup } from '../services/packs/buildPack';
+import { setupWorkspaceId } from '../services/setupDestinations';
 import { exportPack } from '../services/packs/exportPack';
 import { clearTakedown, listTakedowns, mayRemovePack } from '../services/packs/takedown';
 import { refreshLiveSessions } from './setupController';
@@ -84,6 +86,30 @@ export const postImport = async (req: Request, res: Response): Promise<void> => 
   } catch (error) {
     logger.error('Pack import failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not import the pack. Try again.' });
+  }
+};
+
+/**
+ * "Save as pack" from the scene editor (docs/THEME_PACKS.md 13): editors of the
+ * workspace, from a setup they may edit that lives in this same workspace.
+ * Body: the builder's choices (utils/packBuildRequest.ts); the scenes are read
+ * from the saved setup. Answers the new version and the workspace's packs.
+ */
+export const postBuild = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'edit');
+  if (!scope) return;
+  try {
+    const setupId = typeof req.body?.setupId === 'string' && mongoose.Types.ObjectId.isValid(req.body.setupId) ? req.body.setupId : null;
+    const setup = setupId ? await Setup.findById(setupId) : null;
+    const userId = String(req.user?.userId);
+    if (!setup || !(await canOnDoc(userId, setup, 'edit')) || (await setupWorkspaceId(setup)) !== String(scope.ws._id)) { res.status(404).json({ success: false, message: 'Setup not found in this workspace.' }); return; }
+    const r = await savePackFromSetup({ setup, userId, ws: scope.ws._id, body: req.body });
+    if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
+    log(req, r.isNew ? 'pack.built' : 'pack.version_added', scope.ws._id, { id: r.pack._id, name: r.pack.name }, `version ${r.version.version}`);
+    res.status(201).json({ success: true, version: versionView(r.version), packId: String(r.pack._id), packs: await listPacks(scope.ws._id, viewerOf(req, scope.role)) });
+  } catch (error) {
+    logger.error('Pack build failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not save the pack. Try again.' });
   }
 };
 

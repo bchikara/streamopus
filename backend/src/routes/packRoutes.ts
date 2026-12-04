@@ -1,15 +1,16 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
-import { packExportLimiter, packImportLimiter } from '../middleware/rateLimit';
+import { packBuildLimiter, packExportLimiter, packImportLimiter } from '../middleware/rateLimit';
 import {
-  blockPackHash, cancelImport, getPackExport, getTakedowns, removeTakedown, confirmImport, getPacks, packUpload, postImport, removePack, setStatus, updateSetupToLatest,
+  blockPackHash, cancelImport, postBuild, getPackExport, getTakedowns, removeTakedown, confirmImport, getPacks, packUpload, postImport, removePack, setStatus, updateSetupToLatest,
 } from '../controllers/packController';
 
 /** Imported show packs, private to the current workspace (controllers/packController.ts). */
 const router = Router();
 router.get('/', protect, getPacks);
 router.post('/import', protect, fullAccountOnly, packImportLimiter, packUpload, postImport);
+router.post('/build', protect, fullAccountOnly, packBuildLimiter, postBuild);
 router.post('/imports/:versionId/confirm', protect, fullAccountOnly, confirmImport);
 router.delete('/imports/:versionId', protect, cancelImport);
 router.post('/block', protect, blockPackHash);

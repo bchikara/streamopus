@@ -44,7 +44,7 @@ async function removePack(page: Page, slug: string): Promise<void> {
 async function openNewSetup(page: Page): Promise<void> {
   await page.goto('/dashboard/setups');
   await page.getByRole('button', { name: 'New setup' }).first().click({ timeout: 120_000 });
-  await expect(page.getByRole('region', { name: 'Your show packs' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('region', { name: 'Your packs' })).toBeVisible({ timeout: 60_000 });
 }
 
 const packFrame = (page: Page, key: string, slot: string): Frame | undefined => page.frames().find((f) => f.url().startsWith(`${PACK_ORIGIN}/p/${key}/_cue/${slot}`));
