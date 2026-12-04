@@ -158,14 +158,48 @@ function colourOf(v: FfprobeStream): SegmentProbe['colour'] {
   return Object.keys(set).length ? set : undefined;
 }
 
+/** The primaries and transfer a matrix implies, for a file that names only its matrix (Chrome's WebM: smpte170m). */
+const IMPLIED: Record<string, { primaries: string; transfer: string }> = {
+  smpte170m: { primaries: 'smpte170m', transfer: 'smpte170m' },
+  bt470bg: { primaries: 'bt470bg', transfer: 'smpte170m' },
+  bt709: { primaries: 'bt709', transfer: 'bt709' },
+};
+
 /**
- * Output tags for a re-encoded picture: the first segment's own (the filters only scale, pad and pace, so the numbers
- * keep their meaning). Without them the file says nothing, and players guess differently: Chrome reads an untagged
- * H.264 picture as BT.709 while ffmpeg (the export) reads it as BT.601, so a BT.601 camera (Chrome's own recorder
- * tags its WebM smpte170m) looked different in the editor than in the export. Copy keeps the tags already.
+ * The colour a re-encoded picture is tagged with: the first segment's own (the filters only scale, pad and pace, so
+ * the numbers keep their meaning), with the primaries and transfer its matrix implies filled in when the file leaves
+ * them out. Without tags players guess differently: Chrome reads an untagged H.264 picture as BT.709 while ffmpeg
+ * (the export) reads it as BT.601, so a BT.601 camera looked different in the editor than in the export. The matrix
+ * alone is not enough either: Linux Chrome (measured 2026-12-04, Chrome 156/158) ignores a BT.601 matrix whose
+ * primaries and transfer are unspecified and decodes the picture as BT.709 (Chrome's fake-camera green 0,136,0 drawn
+ * as 0,77,0); with all four set it draws 0,136,0 like macOS Chrome and ffmpeg. Copy keeps the file's tags as they are.
  */
-export function colourArgs(probes: SegmentProbe[]): string[] {
+export function takeColour(probes: SegmentProbe[]): SegmentProbe['colour'] {
   const c = probes.find((p) => p.video && p.colour)?.colour;
+  if (!c) return undefined;
+  const implied = c.space ? IMPLIED[c.space] : undefined;
+  return { ...c, primaries: c.primaries ?? implied?.primaries, transfer: c.transfer ?? implied?.transfer };
+}
+
+/**
+ * The tags as a last filter step. ffmpeg 7+ takes an encoder's colour from the frames and drops `-color_primaries`
+ * / `-color_trc` given only as output options when the frames say "unknown", so the frames themselves carry them.
+ */
+export function colourFilter(probes: SegmentProbe[]): string | null {
+  const c = takeColour(probes);
+  if (!c) return null;
+  const set = [
+    c.space ? `colorspace=${c.space}` : '',
+    c.primaries ? `color_primaries=${c.primaries}` : '',
+    c.transfer ? `color_trc=${c.transfer}` : '',
+    c.range ? `range=${c.range}` : '',
+  ].filter(Boolean);
+  return set.length ? `setparams=${set.join(':')}` : null;
+}
+
+/** The same tags as output options (the H.264 header and, with `+write_colr`, the MP4's colr box). */
+export function colourArgs(probes: SegmentProbe[]): string[] {
+  const c = takeColour(probes);
   if (!c) return [];
   return [
     ...(c.space ? ['-colorspace', c.space] : []),
@@ -325,8 +359,10 @@ export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = [])
     }
   });
 
-  const outs = `${hasVideo ? '[v]' : ''}${hasAudio ? '[a]' : ''}`;
+  const tag = hasVideo ? colourFilter(probes) : null;
+  const outs = `${hasVideo ? (tag ? '[vc]' : '[v]') : ''}${hasAudio ? '[a]' : ''}`;
   parts.push(`${labels.join('')}concat=n=${pieces}:v=${hasVideo ? 1 : 0}:a=${hasAudio ? 1 : 0}${outs}`);
+  if (tag) parts.push(`[vc]${tag}[v]`);
   return { filter: parts.join(';'), hasVideo, hasAudio };
 }
 
@@ -350,7 +386,7 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   // directly, and every seek, scrub and reversed clip decodes from the keyframe before it (x264's default is 250 frames).
   if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)', ...colourArgs(probes));
   if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
-  args.push('-movflags', '+faststart', outputPath);
+  args.push('-movflags', hasVideo && takeColour(probes) ? '+faststart+write_colr' : '+faststart', outputPath);
   await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
   return { outputPath, mimeType: hasVideo ? 'video/mp4' : 'audio/mp4' };
 }
