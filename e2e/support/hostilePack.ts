@@ -62,7 +62,7 @@ export function mount(ctx) {
 }
 `;
 
-function storedZip(files: Array<{ path: string; data: Buffer }>): Buffer {
+export function storedZip(files: Array<{ path: string; data: Buffer }>): Buffer {
   const locals: Buffer[] = [];
   const cens: Buffer[] = [];
   let offset = 0;

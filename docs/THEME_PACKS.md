@@ -603,11 +603,11 @@ The decisions to make are in the phase 1 report. They are also listed here so th
 - **WebGL in real egress is unmeasured**: the budget swap is tested with a busy loop in local Chrome only. The shim's `perf` count can be faked by a hostile pack. The host's lag measure is only reliable while the host and the pack share a renderer thread; Chrome's isolation of sandboxed frames may split them. A per-container CPU limit on egress is still advised.
 - **Self-navigation**: the host's `frame-src` blocks the request, and the second `load` cuts the pack. The e2e saw no request leave.
 - **DNS prefetch / `<link rel=preconnect>`**: CSP `default-src 'none'` and `X-DNS-Prefetch-Control: off` cover what Chrome honours; other browsers may still resolve a name.
-- **Pending imports that expire** (TTL) leave their stored files. A sweep of unreferenced `packs/<ws>/<sha>` keys is not built. Explicit Cancel removes them.
+- **Pending imports that expire**: swept hourly since 2026-12-04 (section 12).
 - **Font parsing**: fonts are checked by signature (wOF2/wOFF) only, not parsed. **ClamAV** is not wired. The **photosensitivity flash check** is not built.
 - **Alert queue**: the frame's `done` is accepted but Cue's server alert queue still times alerts by template length. It does not wait for the pack.
-- **UI not built**: an "Update to x.y.z" button on setups (the REST endpoint exists), the takedown buttons (REST exists; admins have no screen yet), "Remove pack", and the Look tab and live switch (phase 2).
-- **Export**: `.cuepack` export and the builder (P2) are not built.
+- **UI**: "Update to x.y.z", the takedown buttons, "Remove pack" and the takedown list were built 2026-12-04 (section 12); the Look tab and live switch in phase 2b (section 11).
+- **Export**: `.cuepack` export was built 2026-12-04 (section 12). The builder (P2) is not built.
 - Tested against MinIO and local Chrome. Real R2, a real second domain with TLS, and real LiveKit egress have not been tried.
 
 ## 11. Phase 2b: Look tab, live switching, pack updates (built 2026-12-03)
@@ -653,5 +653,48 @@ Defaults set for this phase (the owner can change them):
 
 - The e2e switches on air between two shipped packs, Neon Vice to Signal (staging branch `theme-stack`, 2026-12-04). Fixed 2026-12-04: on a change of pack the old pack's untouched default words carried into the new pack (Signal showed "The city wakes up"). Now only words the creator typed travel: a field both packs have whose words differ from the old pack's default (`carriedWords`, server `utils/packRestyle.ts` and browser `lib/packs/look.ts`); everything else takes the new pack's own words; a retired old pack carries nothing. `look.check.mjs` covers both sides (defaults not carried, typed words and the handle carried) and the e2e asserts Signal's own words on the stream.
 - A scene that was not made from a pack does not play a stinger on a switch (nothing on it changes but the brand colours).
-- The overlay link (OBS) gets the restyle through its feed, but its stinger was not checked.
-- Pack presets (Show panel lower thirds, moments, ticker) still do not follow the pack.
+- The overlay link (OBS): fixed 2026-12-04, it now plays the pack's stinger on a switch (section 12).
+- Pack presets (Show panel lower thirds, moments, ticker): follow the pack since 2026-12-04 (section 12).
+
+## 12. Follow-ups (built 2026-12-04)
+
+Design-inspiration, per surface:
+- Show panel presets: StreamYard's banner list and vMix title presets (the ready-made items are the show's own, one press puts one on air). Adopted: the chips are the on-air pack's words, with a "From [pack]" line; rejected: a separate "pack presets" card.
+- Pack management on the "Yours" cards: Chrome's extensions page (each card ends in Export, Remove and an on/off switch) and GitHub's in-place destructive confirm. Takedowns that outlive a removed pack: GitHub's blocked users list (a row with Clear). Rejected: a separate admin screen and a blocking modal.
+- "Update to x.y.z" on the Look tab: VS Code's extension row (the update button sits on the item that is out of date). Export: Figma's and Canva's Export (a secondary button; the resolved state names the saved file).
+
+### 12.1 Show panel presets follow the pack
+
+- `lib/packs/presets.ts showPresets(scenes, brand)`: the on-air setup's pack (`readLook`) gives the Moment chips, Lower third chips (one press fills the fields and puts it on air) and Ticker chips (one press puts the line on air); a setup with no pack keeps Cue's generic moments. `ShowPanel` reads them from the stage state, so a pack switch changes them for the host and every producer at once.
+- Style: the fired lower third and moment already used the brand's `graphics` (`PackArt.styledGraphic`). The ticker now does too: `components/stage/packArt/PackTicker.tsx` draws the band, type, edge and tag of each of the six packs from the brand's colours, so the Show panel's ticker and a pack scene's own ticker follow a pack switch or a palette. A brand with no pack style keeps Cue's plain ticker. The same `WidgetView` runs on the studio program, `/egress` and the overlay link.
+- Imported packs: their own scenes get the presets over the bridge (unchanged). The Show panel chips use Cue's built-in packs only; an imported pack's manifest presets are not shown as chips (gap).
+
+### 12.2 Imported pack management
+
+- REST: `GET /api/packs` now also answers `can: {manage, edit}` and each pack's `removable` (server-side `mayRemovePack`). New `GET /api/packs/:packId/export[?version=]` (editors, `fullAccountOnly`, `packExportLimiter` 30 an hour, activity `pack.exported`).
+- "Yours" cards (`components/tape/setups/packs/PackManage.tsx`): Export, Remove (in-place confirm) and, for owners and admins, the on/off switch (a takedown). Under the row, owners and admins see "Turned off in this workspace": takedowns whose pack was removed, each with Clear.
+- Look tab of a setup made from an imported pack (`packs/LookExport.tsx ImportedLook`): the pack, the version the setup uses, "Update to x.y.z" when a newer version was added (`POST /api/packs/:id/update-setup`), and "Export x.y.z as .cuepack".
+
+### 12.3 `.cuepack` export
+
+- Imported pack (`utils/packExport.ts`, `services/packs/exportPack.ts`): a `pack.json` written from the stored manifest plus the version's own files. Security: the pack is found in the caller's workspace first; files are read only from `packs/<that workspace>/<sha256>` by the hashes the version lists, and each is checked against its hash (a mismatch is refused, never substituted); a turned-off, blocked or pending version is not exported; no version key, pack-origin address, workspace or user id is written; the download name is the id and version only. A theme folder converted on import exports in Cue's own format; it imports again as the same pack.
+- Built-in pack with your choices (`lib/packs/lookFile.ts`, made in the browser): a code-free look pack, `pack.json` with `"kind": "look"`, the base pack id, palette, the creator's own colours (token by token), fonts and the pack's words. Never the logo, handles or brand name. Import (`utils/packLookFile.ts`, `packManifest.ts fromLook`): only `pack.json` is allowed (any other file is refused, so it cannot carry code), the base must be one of Cue's packs, palette, colours, fonts and words are kept only where they fit the base, and a code pack cannot claim the look contract (`cue-look-1`). In the gallery a look pack shows its base pack's Starting soon in its colours and opens the base pack's preview with the look's choices; "Use" makes the setup from Cue's own manifest, then applies the look's own colours and fonts through the Look tab's server-built tune.
+
+### 12.4 Expired imports
+
+- `queues/packSweepQueue.ts` (Bull repeatable, hourly, only with `PACK_CONTENT_ORIGIN`) runs `services/packs/sweep.ts`: removes pending versions past their hour (and their pack when it has no other), pack rows with no version older than 2 h, and stored files under `packs/<ws>/` that no version of that workspace lists and that are older than 2 h (`utils/packSweepRules.ts`). Takedown rows are never swept.
+
+### 12.5 Overlay link stinger
+
+- Checked: it did not play. `utils/overlayLayers.ts graphicsOnly` turned every stinger into a fade and dropped the scene's pack tag, so `SceneTransition` saw no change of look. Now a pack stinger (`art`, drawn by Cue, no sound) stays a stinger with no video, and the pack tag is kept; a video stinger still becomes a fade (sound). The overlay link plays the new pack's stinger and swaps under it, like `/egress`.
+
+### 12.6 Checks and e2e
+
+- `backend/src/utils/__checks__/pack-export.check.ts` (round trip through the import's own readers, both formats, no key or ids, look packs, the sweep's file choice), `backend/src/services/packs/__checks__/pack-export-db.check.ts` ('db': own-workspace reads only, hash check, off/blocked/pending refused, the sweep), `frontend/lib/packs/__checks__/presets.check.mjs` (presets per pack and after a switch, the ticker in all six styles and recoloured by a palette, plain stays plain, the look export read by the server), `overlay-link.check.ts` (pack stinger and tag kept).
+- `e2e/show-pack-followups.spec.ts`: Show panel presets, fired graphics in the pack style on `/egress` and the overlay link, a pack switch with the stinger on the overlay link; Export, update, turn off, remove and clear on imported packs; a look exported, imported and used. Screenshots `docs/theme-packs/fu-*.jpg`.
+
+### 12.7 Gaps
+
+- Imported (sandboxed) packs: their stinger is a video, so the overlay link still fades between their scenes (sound policy); their manifest presets are not offered as Show panel chips.
+- Export of an imported pack carries what the import stored (SVGs already cleaned, theme imports already rewritten), not the original upload.
+- A look pack's colours apply after the setup is made (a second server call); if that call fails the setup keeps the palette's colours.
