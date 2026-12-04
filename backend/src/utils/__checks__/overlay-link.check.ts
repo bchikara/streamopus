@@ -68,6 +68,9 @@ t('nested scene filtered the same way', g.nested?.[0]?.layers.map((l) => l.type)
 t('stinger (video with sound) becomes a fade', g.transition?.type === 'fade' && g.transition.src === '');
 t('9:16 placements kept only for kept layers', Boolean(g.vertical) && !(cam.id in (g.vertical ?? {})) && lt.id in (g.vertical ?? {}));
 t('saved scene is not changed', scene.layers.length === 6 && scene.transition?.type === 'stinger' && vid.muted === false);
+const packed = graphicsOnly({ ...scene, pack: { id: 'signal', slot: 'live', version: '1.0.0' }, transition: { type: 'stinger', ms: 1200, src: 'x.webm', cutAt: 560, art: 'signal.sweep' } });
+t('a pack stinger (art, no sound) stays a stinger with no video', packed.transition?.type === 'stinger' && packed.transition.art === 'signal.sweep' && packed.transition.src === '' && packed.transition.cutAt === 560);
+t('the scene keeps its pack tag, so a pack switch plays the stinger on the overlay page', packed.pack?.id === 'signal');
 t('fade and cut transitions unchanged', graphicsOnly({ ...scene, transition: { type: 'cut', ms: 0, src: '', cutAt: 0 } }).transition?.type === 'cut');
 
 // Payload from the stage state

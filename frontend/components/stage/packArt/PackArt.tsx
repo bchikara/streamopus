@@ -11,6 +11,7 @@ import { INK_STEEL_ART } from './InkSteel';
 import { CLEAN_STUDIO_ART } from './CleanStudio';
 import { WARM_ROOM_ART } from './WarmRoom';
 import { SIGNAL_ART } from './Signal';
+import { PackTicker } from './PackTicker';
 
 /**
  * Draws a show pack's art by id (lib/packs/art.ts). Packs are data: a scene
@@ -62,10 +63,21 @@ export function PackArt({ layer, brand }: { layer: Layer; brand: Brand }) {
   );
 }
 
+/** The pack art set a graphic is drawn in: the layer's own style, else the brand's; null for Cue's plain look. */
+function styleArt(layer: Layer, brand: Brand): PackArtName | null {
+  const style = String(layer.props.style ?? brand.graphics ?? 'plain');
+  return Object.hasOwn(STYLE_ART, style) ? STYLE_ART[style as keyof typeof STYLE_ART] : null;
+}
+
+/** A ticker (the Show panel's or a scene's own) in the pack's style; null when the style is Cue's plain one. */
+export function styledTicker(layer: Layer, brand: Brand) {
+  const name = styleArt(layer, brand);
+  return name ? <PackTicker name={name} c={artColors(brand)} p={layer.props} id={layer.id} /> : null;
+}
+
 /** The lower third or moment in a pack's style; null when the style is Cue's plain one. */
 export function styledGraphic(kind: 'lowerThird' | 'moment', layer: Layer, brand: Brand) {
-  const style = String(layer.props.style ?? brand.graphics ?? 'plain');
-  const name = Object.hasOwn(STYLE_ART, style) ? STYLE_ART[style as keyof typeof STYLE_ART] : null;
+  const name = styleArt(layer, brand);
   if (!name) return null;
   const set = ART_SETS[name];
   const c = artColors(brand);

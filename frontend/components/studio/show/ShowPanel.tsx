@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Sheet } from '@/components/cue/Sheet';
 import { BTN_SECONDARY, INPUT } from '@/components/tape/ui';
 import type { ShowState } from '@/lib/stage/show';
@@ -11,6 +11,7 @@ import { OverlayLinkPanel } from '@/components/tape/setups/OverlayLinkPanel';
 import { GraphicsCard } from './GraphicsCard';
 import { AlertsCard } from './AlertsCard';
 import { LookCard } from './LookCard';
+import { showPresets, type ShowPresets } from '@/lib/packs/presets';
 
 /**
  * The Show panel: run the show live, not just design it
@@ -47,12 +48,20 @@ function GoalCard({ show, run, busy }: { show: ShowState | null; run: Run; busy:
   );
 }
 
-function TickerCard({ show, run, busy }: { show: ShowState | null; run: Run; busy: boolean }) {
+function TickerCard({ show, run, busy, presets }: { show: ShowState | null; run: Run; busy: boolean; presets: ShowPresets }) {
   const ticker = show?.ticker ?? { on: false, text: '' };
   const [text, setText] = useState(ticker.text);
   const changed = text.trim() !== ticker.text;
   return (
     <Card title="Ticker" status={<OnAirSwitch label="Ticker on air" on={ticker.on} disabled={busy || (!ticker.on && !text.trim())} onChange={(on) => void run({ type: 'ticker', on, text: text.trim() })} />}>
+      {presets.ticker.length > 0 && (
+        <div role="group" aria-label="Ready-made ticker lines" className="flex flex-wrap gap-2">
+          {presets.ticker.map((line) => (
+            <button key={line} type="button" disabled={busy} aria-pressed={ticker.on && ticker.text === line} onClick={() => { setText(line); void run({ type: 'ticker', on: true, text: line }); }}
+              className={`${BTN_SECONDARY} ${TAP} max-w-full truncate px-4 aria-pressed:bg-black aria-pressed:text-white`}>{line}</button>
+          ))}
+        </div>
+      )}
       <textarea aria-label="Ticker text" value={text} maxLength={280} rows={2} onChange={(e) => setText(e.target.value)} placeholder="Next up, links, a schedule" className={`${INPUT} resize-none`} />
       {changed && <button type="button" disabled={busy} onClick={() => void run({ type: 'ticker', text: text.trim() })} className={`${BTN_SECONDARY} ${TAP} w-full`}>{ticker.on ? 'Update on air' : 'Save text'}</button>}
     </Card>
@@ -68,6 +77,9 @@ function OverlayLinkCard() {
 export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClose: () => void; studio: StudioShow }) {
   const { show, offset, run, busy } = studio;
   const clean = Boolean(show?.clean);
+  // The on-air setup's show pack gives the cards its own words (lib/packs/presets.ts); a pack switch changes them for everyone.
+  const live = useStageState()?.scene;
+  const presets = useMemo(() => showPresets(live?.scenes ?? [], live?.brand ?? null), [live?.scenes, live?.brand]);
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" docked title="Show">
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6">
@@ -78,12 +90,12 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
           </div>
           <OnAirSwitch label="Clean feed" on={clean} disabled={busy} onChange={(on) => void run({ type: 'clean', on })} />
         </section>
-        <MomentCard show={show} run={run} busy={busy} />
+        <MomentCard show={show} run={run} busy={busy} presets={presets} />
         <AlertsCard alerts={studio.alerts} layers={studio.layers} />
-        <LowerThirdCard show={show} offset={offset} run={run} busy={busy} />
+        <LowerThirdCard show={show} offset={offset} run={run} busy={busy} presets={presets} />
         <CountdownCard show={show} offset={offset} run={run} busy={busy} />
         <GoalCard show={show} run={run} busy={busy} />
-        <TickerCard show={show} run={run} busy={busy} />
+        <TickerCard show={show} run={run} busy={busy} presets={presets} />
         {isOpen && <OverlayLinkCard />}
         <GraphicsCard layers={studio.layers} show={show} run={run} busy={busy} />
         {isOpen && <LookCard />}

@@ -2,9 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, FolderOpen, Upload } from 'lucide-react';
-import { cancelImport, confirmImport, latestOf, listImported, sendImport, zipFolder, type ImportedPack, type PackVersion, type PendingImport } from '@/lib/packs/imported';
+import { cancelImport, confirmImport, latestOf, listImported, sendImport, zipFolder, type ImportedPack, type PackRights, type PackVersion, type PendingImport } from '@/lib/packs/imported';
+import { SceneRenderer } from '@/components/stage/SceneRenderer';
+import { packById, packHero } from '@/lib/packs';
+import { lookPreviewBrand } from '@/lib/packs/lookFile';
 import { CARD_NEW, CARD_PICK, FOCUS } from '../../ui';
 import { Checking, Refused, ScanSheet } from './ImportSheet';
+import { PackActions, Takedowns } from './PackManage';
 
 /**
  * The gallery's "Yours" row (docs/THEME_PACKS.md 7.5): imported packs, each
@@ -17,7 +21,15 @@ import { Checking, Refused, ScanSheet } from './ImportSheet';
 
 type Step = { k: 'idle' } | { k: 'checking'; name: string } | { k: 'scan'; pending: PendingImport } | { k: 'refused'; message: string; problems: string[] };
 
+/** A look pack is drawn as its base pack's Starting soon in the creator's colours and fonts. */
+function LookSwatch({ v }: { v: PackVersion }) {
+  const base = packById(v.manifest.look?.base);
+  if (!base || !v.manifest.look) return null;
+  return <span aria-hidden className="pointer-events-none block overflow-hidden rounded-[12px]"><SceneRenderer tiles={[]} scene={packHero(base)} mode="edit" brand={lookPreviewBrand(base, v.manifest.look)} /></span>;
+}
+
 function Swatches({ v }: { v: PackVersion }) {
+  if (v.manifest.look) return <LookSwatch v={v} />;
   const tokens = v.manifest.tokens ?? {};
   const colors = [v.manifest.accent, ...Object.values(tokens)].slice(0, 6);
   return (
@@ -28,12 +40,13 @@ function Swatches({ v }: { v: PackVersion }) {
   );
 }
 
-function PackCard({ pack, onOpen, disabled }: { pack: ImportedPack; onOpen: (v: PackVersion) => void; disabled: boolean }) {
-  const v = latestOf(pack);
+function PackCard({ pack, onOpen, disabled, can, onPacks }: { pack: ImportedPack; onOpen: (v: PackVersion) => void; disabled: boolean; can: PackRights; onPacks: (p: ImportedPack[]) => void }) {
+  const v = latestOf(pack) ?? pack.versions[0];
   if (!v) return null;
   const off = pack.status === 'disabled';
+  const look = v.manifest.look ? packById(v.manifest.look.base) : undefined;
   return (
-    <li>
+    <li className="flex flex-col">
       <button type="button" disabled={disabled || off} onClick={() => onOpen(v)} className={`flex w-full flex-col text-left disabled:opacity-60 ${CARD_PICK}`} data-imported-pack={pack.slug}>
         <Swatches v={v} />
         <span className="mt-3 flex flex-wrap items-center gap-2 px-1.5">
@@ -41,9 +54,10 @@ function PackCard({ pack, onOpen, disabled }: { pack: ImportedPack; onOpen: (v: 
           <span className="rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[11px] font-semibold">Private</span>
           <span className="text-[12px] text-[#6B6F76]">v{v.version}</span>
         </span>
-        <span className="mt-1 block px-1.5 text-[14px] text-[#4A4E55]">{off ? 'Turned off by an admin' : `${Object.keys(v.manifest.slots).length} scenes, imported`}</span>
+        <span className="mt-1 block px-1.5 text-[14px] text-[#4A4E55]">{off ? 'Turned off by an admin' : look ? `${look.name} with your colours and words, no code` : `${Object.keys(v.manifest.slots).length} scenes, imported`}</span>
         {!off && <span className="mt-3 flex items-center gap-1.5 px-1.5 pb-1 text-[14px] font-semibold text-[#6B6F76]">Preview <ArrowRight size={15} aria-hidden /></span>}
       </button>
+      <PackActions pack={pack} can={can} onPacks={onPacks} />
     </li>
   );
 }
@@ -72,9 +86,12 @@ function ImportCard({ onFile, onFolder, disabled }: { onFile: (f: File) => void;
 export function YourPacks({ open, busy, onOpen }: { open: boolean; busy: boolean; onOpen: (v: PackVersion) => void }) {
   const [packs, setPacks] = useState<ImportedPack[]>([]);
   const [off, setOff] = useState(false);
+  const [can, setCan] = useState<PackRights>({ manage: false, edit: false });
+  const [changes, setChanges] = useState(0);
   const [step, setStep] = useState<Step>({ k: 'idle' });
   const [adding, setAdding] = useState(false);
-  useEffect(() => { if (open) void listImported().then((r) => { setPacks(r.packs); setOff(r.off); }); else setStep({ k: 'idle' }); }, [open]);
+  useEffect(() => { if (open) void listImported().then((r) => { setPacks(r.packs); setOff(r.off); setCan(r.can); }); else setStep({ k: 'idle' }); }, [open]);
+  const onPacks = (next: ImportedPack[]) => { setPacks(next); setChanges((n) => n + 1); };
   if (off) return null;
 
   const scan = async (blob: Blob, name: string) => {
@@ -98,10 +115,11 @@ export function YourPacks({ open, busy, onOpen }: { open: boolean; busy: boolean
       {step.k === 'refused' && <Refused message={step.message} problems={step.problems} onRetry={() => setStep({ k: 'idle' })} />}
       {step.k === 'idle' && (
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {packs.map((p) => <PackCard key={p.id} pack={p} onOpen={onOpen} disabled={busy} />)}
+          {packs.map((p) => <PackCard key={p.id} pack={p} onOpen={onOpen} disabled={busy} can={can} onPacks={onPacks} />)}
           <ImportCard disabled={busy} onFile={(f) => void scan(f, f.name)} onFolder={(fs) => void zipFolder(fs).then((z) => scan(z, `${(fs[0] as File & { webkitRelativePath?: string }).webkitRelativePath?.split('/')[0] || 'theme'}.zip`))} />
         </ul>
       )}
+      {step.k === 'idle' && can.manage && <Takedowns packs={packs} refreshKey={changes} />}
     </section>
   );
 }

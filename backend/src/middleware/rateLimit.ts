@@ -576,3 +576,17 @@ export const packImportLimiter = rateLimit({
   keyGenerator: (req) => `pack:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of pack imports in an hour. Try again later.' },
 });
+
+/**
+ * Show pack exports (routes/packRoutes.ts GET /:packId/export), per signed-in
+ * person: each reads up to 50 MB from storage and builds the archive in memory.
+ * Appended last so every older limiter keeps its Redis name.
+ */
+export const packExportLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `packexp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of pack exports in an hour. Try again later.' },
+});

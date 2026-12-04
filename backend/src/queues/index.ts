@@ -18,6 +18,7 @@ import './footageQueue';
 import './mediaPrepareQueue';
 import './meetingReminderQueue';
 import './multitrackSyncQueue';
+import './packSweepQueue';
 import './podcastQueue';
 import './programRecordingQueue';
 import './publisherQueue';

@@ -7,7 +7,8 @@ import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
 import { CARD_NEW, CARD_PICK, DIALOG, FOCUS } from '../ui';
 import { SHOW_PACKS, packBrand, packHero } from '@/lib/packs';
 import { CATEGORY_LABEL, type PackCategory, type PackChoice, type ShowPack } from '@/lib/packs/types';
-import { PackPreview } from './packs/PackPreview';
+import { PackPreview, type LookStart } from './packs/PackPreview';
+import { packById } from '@/lib/packs';
 import { YourPacks } from './packs/YourPacks';
 import { ImportedPreview } from './packs/ImportedPreview';
 import type { PackVersion } from '@/lib/packs/imported';
@@ -52,9 +53,18 @@ function PackCard({ pack, onOpen, disabled }: { pack: ShowPack; onOpen: () => vo
   );
 }
 
+/** A look pack opens its base pack's preview with the look's choices. */
+function LookPreview({ version, onBack, onUse, busy }: { version: PackVersion; onBack: () => void; onUse: (c: PackChoice) => void; busy: boolean }) {
+  const look = version.manifest.look;
+  const base = packById(look?.base);
+  if (!look || !base) return <p className="text-[14px] text-[#4A4E55]">This look is made from a show pack Cue no longer offers.</p>;
+  const start: LookStart = { name: version.manifest.name, palette: look.palette, values: look.fields, colors: look.colors, fonts: look.fonts };
+  return <PackPreview pack={base} look={start} onBack={onBack} onUse={onUse} busy={busy} />;
+}
+
 const TILES: StageTile[] = [{ key: 'h', name: 'You', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
 
-export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; /** Make a setup from a show pack with the creator's choices. */ onPack?: (pack: ShowPack, choice: PackChoice) => void; /** Make a setup from an imported pack (docs/THEME_PACKS.md 7.5). */ onImported?: (v: PackVersion, palette: string) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
+export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, onLook, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; /** Make a setup from a show pack with the creator's choices. */ onPack?: (pack: ShowPack, choice: PackChoice) => void; /** Make a setup from an imported pack (docs/THEME_PACKS.md 7.5). */ onImported?: (v: PackVersion, palette: string) => void; /** Make a setup from a code-free look pack: its base pack with the look's choices. */ onLook?: (v: PackVersion, choice: PackChoice) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   const [hover, setHover] = useState<string | null>(null);
@@ -76,7 +86,8 @@ export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, bu
       <p role="status" className="sr-only">{busy ? 'Opening the editor' : ''}</p>
       <div className="max-h-[72vh] overflow-y-auto px-6 pb-6 pt-3">
         {open && pack && onPack && <PackPreview pack={pack} onBack={() => setPack(null)} onUse={(c) => onPack(pack, c)} busy={busy === pack.id} />}
-        {open && imported && onImported && <ImportedPreview version={imported} onBack={() => setMine2(null)} onUse={(palette) => onImported(imported, palette)} busy={busy === imported.id} />}
+        {open && imported && imported.manifest.look && onLook && <LookPreview version={imported} onBack={() => setMine2(null)} onUse={(c) => onLook(imported, c)} busy={busy === imported.id} />}
+        {open && imported && !imported.manifest.look && onImported && <ImportedPreview version={imported} onBack={() => setMine2(null)} onUse={(palette) => onImported(imported, palette)} busy={busy === imported.id} />}
         {open && !picked && onImported && <YourPacks open={open} busy={!!busy} onOpen={setMine2} />}
         {open && !picked && onPack && (
           <section aria-label="Show packs" className="mb-6">
