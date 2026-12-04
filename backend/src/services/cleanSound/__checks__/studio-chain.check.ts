@@ -8,14 +8,16 @@
 // the original, keep its length, have the noise between "sentences" lower against the voice (more at
 // a higher strength), and land on the voice loudness target (or the peak ceiling). The same graph with
 // the processed share set to 0 must give back the original sample for sample, and an edit at
-// strength 0 must export the file as recorded (no copy).
+// strength 0 must export the file as recorded (no copy). RNNoise must give the same sound in every
+// ffmpeg process (ffmpeg's arnndn before the 2026 fixes did not, see ../make.ts).
 
-import { execFileSync, spawnSync } from 'child_process';
+import { execFile, execFileSync, spawnSync } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import mongoose from 'mongoose';
-import { CLEAN_ENGINE, STUDIO_DEFAULT, STUDIO_ENGINE, cleanKeys, cleanStrengthFor, cleanStrengthOf, engineOf, isCurrent, isStrength, strengthKey, VOICE_LUFS, VOICE_PEAK } from '../chain';
+import { CLEAN_ENGINE, HIGHPASS_HZ, MODEL_PATH, STUDIO_DEFAULT, decodeFilter, filterPath, STUDIO_ENGINE, cleanKeys, cleanStrengthFor, cleanStrengthOf, engineOf, isCurrent, isStrength, strengthKey, VOICE_LUFS, VOICE_PEAK } from '../chain';
 import { makeCleanCopy } from '../make';
 import { STUDIO_DELAY, preGain, studioCompressor, studioEq, studioGraph, studioWet } from '../studio';
 import { voiceInput } from '../../export/cleanVoices';
@@ -102,6 +104,22 @@ async function zeroExportsOriginal(input: string): Promise<void> {
   check(got === raw, 'strength 0: the export reads the file as recorded');
 }
 
+/**
+ * ffmpeg's arnndn before the 2026-07/10 fixes read floats past its arrays, so
+ * one process could clean differently from another (Ubuntu 24.04's ffmpeg:
+ * one of two results per process). Eight processes at once must agree.
+ */
+async function sameInEveryProcess(input: string): Promise<void> {
+  const graph = `[0:a:0]${decodeFilter(0)},highpass=f=${HIGHPASS_HZ},arnndn=m=${filterPath(MODEL_PATH)}[o]`;
+  const once = () => new Promise<string>((resolve, reject) => {
+    execFile('ffmpeg', ['-v', 'error', '-i', input, '-filter_complex', graph, '-map', '[o]', '-f', 'f32le', '-'], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024 },
+      (err, out) => (err ? reject(err) : resolve(createHash('sha256').update(out).digest('hex'))));
+  });
+  const results = new Set(await Promise.all(Array.from({ length: 8 }, once)));
+  const version = execFileSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8' }).split('\n')[0];
+  check(results.size === 1, 'RNNoise gives the same sound in every ffmpeg process (needs an ffmpeg with the arnndn fixes of 2026, make.ts)', { results: results.size, of: 8, version });
+}
+
 async function studioCopy(input: string, amount: number): Promise<{ y: Float32Array; flac: string; m4a?: string; measured: number; gainDb: number }> {
   const out = path.join(dir, `s${amount}`);
   fs.mkdirSync(out);
@@ -116,6 +134,7 @@ async function run(): Promise<void> {
   const hx = samples(input, 'highpass=f=80');
   const before = voiceDb(x) - gapDb(x);
   dryEqualsOriginal(input, x);
+  await sameInEveryProcess(input);
   await zeroExportsOriginal(input);
   const gained: Record<number, number> = {};
   for (const amount of [30, 60, 100]) {
@@ -134,7 +153,7 @@ async function run(): Promise<void> {
   check(gained[30] >= 2.5, 's30: the noise floor drops', gained[30]);
   check(gained[60] >= 10, 's60 (default): the noise floor drops clearly', gained[60]);
   check(gained[100] > gained[60] && gained[60] > gained[30], 'more strength, lower noise', gained);
-  // The level is measured in one ffmpeg pass and applied in the next: both must process the sound the same way.
+  // Made again in other ffmpeg processes, the copy is the same file.
   const again = await makeCleanCopy({ input, leadSec: 0, durationSec: 12.5, strength: 's100', outDir: fs.mkdtempSync(path.join(dir, 'again-')), preview: false, signal: new AbortController().signal });
   const first = path.join(dir, 's100', 'clean-s100.flac');
   const same = fs.readFileSync(first).equals(fs.readFileSync(again.flac));
