@@ -16,7 +16,8 @@ import { openMorePanel } from './support/studioPanels';
 
 /** The live board lives in Redis (services/whiteboardStore.ts): start each test from an empty one. */
 function resetBoard(): void {
-  try { redisCli('DEL', `studio:board:${E2E.sessionId}`); } catch { /* no redis-cli here: the test clears the page itself */ }
+  // Not optional: a board the test before left open hides "Open whiteboard" and openBoard waits forever.
+  redisCli('DEL', `studio:board:${E2E.sessionId}`);
   mongo(`db.whiteboards.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
 }
 

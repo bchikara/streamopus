@@ -86,7 +86,11 @@ async function sharpness(page: Page, which: 'raw' | 'sent' | 'recorded'): Promis
 
 test.beforeEach(() => resetSession());
 
-test('blur from the green room is on the published camera and in the local recording', async ({ page }) => {
+// @needs-gpu: the blur runs MediaPipe with the GPU delegate (lib/video/CameraEffectController.ts). On CI's
+// 2-CPU runner without a GPU it runs on software WebGL and starves the page: in run 47008595550 a click
+// took 128-229 s and a 4 s wait 11 s, and the test ran out of 10 minutes twice. Runs on the dev Macs.
+test('blur from the green room is on the published camera and in the local recording @needs-gpu', async ({ page }) => {
+  test.setTimeout(600_000);
   await installSpies(page);
   await signIn(page);
   await page.goto(`/studio/${E2E.sessionId}`);

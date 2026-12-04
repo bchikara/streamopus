@@ -29,6 +29,9 @@ permissions:
 jobs:
   frontend:
     name: Frontend (types, lint, build)
+    # A pull request from a branch of this repository is already tested by its push run
+    # (same commit, same checks on the pull request); only forks run on pull_request.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -58,6 +61,9 @@ jobs:
 
   backend:
     name: Backend (types, lint)
+    # A pull request from a branch of this repository is already tested by its push run
+    # (same commit, same checks on the pull request); only forks run on pull_request.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -72,6 +78,9 @@ jobs:
 
   checks:
     name: Checks (no services, then Mongo + Redis)
+    # A pull request from a branch of this repository is already tested by its push run
+    # (same commit, same checks on the pull request); only forks run on pull_request.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -93,7 +102,9 @@ jobs:
       - uses: ./.github/actions/media-tools
       - uses: ./.github/actions/node-deps
       - name: Checks (the R2 ones run in "API checks")
-        run: node scripts/run-checks.mjs --services
+        run: |
+          bash scripts/ci/watch-resources.sh 10 &
+          node scripts/run-checks.mjs --services
 
   api-checks:
     name: API checks (R2 checks on MinIO, smoke test)
@@ -164,7 +175,9 @@ jobs:
             || echo "::warning::Making the shared takes failed; specs that need them will skip or fail"
           node scripts/ci/e2e-takes.mjs --transcript || echo "::warning::Could not look up the shared takes"
       - name: Browser tests
-        run: npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --shard=${{ matrix.shard }}/4
+        run: |
+          bash scripts/ci/watch-resources.sh 20 &
+          npx playwright test -c e2e/playwright.ci.config.ts --project=chrome --shard=${{ matrix.shard }}/4
       - name: Keep the shard's report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -172,6 +185,8 @@ jobs:
           name: blob-report-${{ matrix.shard }}
           path: e2e/.blob-report
           retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true
       - name: Keep traces, screenshots and server logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -181,6 +196,8 @@ jobs:
             e2e/.results
             ${{ runner.temp }}/cue-e2e
           retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true
 
   e2e-report:
     name: Browser tests report
@@ -243,3 +260,5 @@ jobs:
             e2e/.results
             ${{ runner.temp }}/cue-e2e
           retention-days: 7
+          # .blob-report and .results start with a dot: upload-artifact@v4 skips those unless told.
+          include-hidden-files: true

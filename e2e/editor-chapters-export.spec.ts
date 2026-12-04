@@ -95,7 +95,11 @@ test('chapters export: edit starts in the panel, markers to chapters, MP3 with I
     await selectRange(page, 2, 5);
     await page.keyboard.press('Delete');
     await saved(page);
-    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue(timecode(moved - 3));
+    // Where the stored start lands after the cut as saved (the drag picks about 2-5 s, to the pixel).
+    const { clips } = (await api(page, 'GET', `/api/edits/${editId}`)).body!.edit!.doc as unknown as { clips: Array<{ start: number; end: number }> };
+    const edited = clips.filter((c) => c.start < moved).reduce((sum, c) => sum + Math.min(c.end, moved) - c.start, 0);
+    expect(edited).toBeCloseTo(moved - 3, 0);
+    await expect(page.getByLabel('Start of the chapter E2E middle')).toHaveValue(timecode(edited));
 
     // Podcast preset: MP3 with chapters.
     await page.getByTestId('export-open').click();

@@ -42,6 +42,11 @@ export interface SegmentProbe {
    * differently segment to segment.
    */
   fps?: number;
+  /**
+   * How the picture's numbers are to be read (ffprobe names, e.g. smpte170m / tv), when the file says. Kept out of
+   * `video` like `fps`: a stream copy keeps the file's own tags.
+   */
+  colour?: { space?: string; range?: string; primaries?: string; transfer?: string };
 }
 
 export interface StitchedTake {
@@ -94,6 +99,10 @@ interface FfprobeStream {
   channels?: number;
   r_frame_rate?: string;
   avg_frame_rate?: string;
+  color_space?: string;
+  color_range?: string;
+  color_primaries?: string;
+  color_transfer?: string;
 }
 
 /**
@@ -115,7 +124,7 @@ async function measureDurationSec(filePath: string): Promise<number> {
 export async function probeSegment(filePath: string): Promise<SegmentProbe> {
   const { stdout } = await execFileAsync('ffprobe', ffArgs('ffprobe', [
     '-v', 'error',
-    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels,r_frame_rate,avg_frame_rate',
+    '-show_entries', 'format=duration:stream=codec_type,codec_name,width,height,sample_rate,channels,r_frame_rate,avg_frame_rate,color_space,color_range,color_primaries,color_transfer',
     '-of', 'json', filePath,
   ]));
   const parsed = JSON.parse(stdout) as { format?: { duration?: string }; streams?: FfprobeStream[] };
@@ -129,14 +138,41 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
     : await measureDurationSec(filePath);
 
   const fps = v ? streamFps(v) ?? await countFps(filePath, durationSec) : undefined;
+  const colour = v ? colourOf(v) : undefined;
   return {
     path: filePath,
     durationSec,
     ...(fps ? { fps } : {}),
+    ...(colour ? { colour } : {}),
     order: streams.map((s) => s.codec_type).filter((t) => t === 'video' || t === 'audio').join(','),
     video: v ? { codec: String(v.codec_name), width: Number(v.width), height: Number(v.height) } : undefined,
     audio: a ? { codec: String(a.codec_name), sampleRate: Number(a.sample_rate), channels: Number(a.channels) } : undefined,
   };
+}
+
+const known = (v: string | undefined): string | undefined => (v && v !== 'unknown' && v !== 'unspecified' && v !== 'reserved' ? v : undefined);
+
+function colourOf(v: FfprobeStream): SegmentProbe['colour'] {
+  const c = { space: known(v.color_space), range: known(v.color_range), primaries: known(v.color_primaries), transfer: known(v.color_transfer) };
+  const set = Object.fromEntries(Object.entries(c).filter(([, x]) => x !== undefined)) as NonNullable<SegmentProbe['colour']>;
+  return Object.keys(set).length ? set : undefined;
+}
+
+/**
+ * Output tags for a re-encoded picture: the first segment's own (the filters only scale, pad and pace, so the numbers
+ * keep their meaning). Without them the file says nothing, and players guess differently: Chrome reads an untagged
+ * H.264 picture as BT.709 while ffmpeg (the export) reads it as BT.601, so a BT.601 camera (Chrome's own recorder
+ * tags its WebM smpte170m) looked different in the editor than in the export. Copy keeps the tags already.
+ */
+export function colourArgs(probes: SegmentProbe[]): string[] {
+  const c = probes.find((p) => p.video && p.colour)?.colour;
+  if (!c) return [];
+  return [
+    ...(c.space ? ['-colorspace', c.space] : []),
+    ...(c.range ? ['-color_range', c.range] : []),
+    ...(c.primaries ? ['-color_primaries', c.primaries] : []),
+    ...(c.transfer ? ['-color_trc', c.transfer] : []),
+  ];
 }
 
 /** A header with no usable rate: count the picture's packets (demux only, no decode). */
@@ -310,7 +346,9 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   const args = ['-hide_banner', '-loglevel', 'error', '-y'];
   probes.forEach((p) => args.push('-i', p.path));
   args.push('-filter_complex', filter);
-  if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p');
+  // A keyframe every second, as the browser copy of an added file has (media/proxy.ts): the editor plays this file
+  // directly, and every seek, scrub and reversed clip decodes from the keyframe before it (x264's default is 250 frames).
+  if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)', ...colourArgs(probes));
   if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
   args.push('-movflags', '+faststart', outputPath);
   await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });

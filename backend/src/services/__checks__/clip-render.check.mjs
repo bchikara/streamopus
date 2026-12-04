@@ -18,6 +18,7 @@
 //      Reverting the guard fails case 4.
 
 import { execSync } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -113,7 +114,7 @@ console.log('\n4. failures throw and leave nothing behind');
 
 console.log('\n5. cropBias moves the crop window');
 {
-  const md5 = (p) => execSync(`md5 -q "${p}"`).toString().trim();
+  const md5 = (p) => createHash('md5').update(fs.readFileSync(p)).digest('hex');
   const left = await renderClip({ sourcePath: landscape, startSec: 2, endSec: 3, cropBias: 0 });
   const right = await renderClip({ sourcePath: landscape, startSec: 2, endSec: 3, cropBias: 1 });
   ok('left-biased and right-biased cuts differ', md5(left.outputPath) !== md5(right.outputPath));

@@ -62,9 +62,10 @@ function rmsIn(file: string, from: number, to: number): number {
   return Math.sqrt(sum / Math.max(1, s.length)) / 32768;
 }
 
-/** Seeks the paused editor and waits for its pictures to land. */
+/** Seeks the paused editor and waits for its pictures to land (after two frames: the player sends its seeks on its next frame, not inside seek()). */
 async function showAt(page: Page, t: number): Promise<void> {
   await seek(page, t);
+  await page.evaluate(() => new Promise<void>((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); }));
   await page.waitForFunction(() => [...document.querySelectorAll('video')].every((v) => v.readyState >= 2 && !v.seeking), undefined, { timeout: 20_000 });
   await page.evaluate(() => new Promise<void>((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); }));
   await page.waitForTimeout(250);
