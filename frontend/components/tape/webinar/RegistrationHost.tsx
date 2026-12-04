@@ -13,6 +13,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, CHIP, FOCUS } from '../ui';
 import { RegistrationSettings } from './RegistrationSettings';
 import { RegistrantsTable } from './RegistrantsTable';
 import { CertificatesSection } from './CertificatesSection';
+import { AttendeeAnalytics } from './AttendeeAnalytics';
 import { loadSettings, saveSettings, type Choices, type WebinarSettings } from './api';
 
 /**
@@ -88,6 +89,10 @@ export function RegistrationHost({ sessionId }: { sessionId: string }) {
             <section aria-label="Registrants" className="space-y-3">
               <h2 className="text-[18px] font-semibold">Registrants</h2>
               <RegistrantsTable sessionId={sessionId} title={name} retentionDays={w.retentionDays} exported={Boolean(w.exportedAt)} onExported={() => update({ ...w, exportedAt: new Date().toISOString() })} />
+            </section>
+            <section aria-label="Attendee analytics" className="space-y-3">
+              <h2 className="text-[18px] font-semibold">Attendees</h2>
+              <AttendeeAnalytics sessionId={sessionId} title={name} />
             </section>
             <section aria-label="Certificates" className="space-y-3">
               <h2 className="text-[18px] font-semibold">Certificates</h2>

@@ -99,6 +99,8 @@ export interface RecordingStartedPayload {
   recommendedQuality?: RecordingQualityHint;
   /** The take records mics only (audio-only mode). Set by the server from the session. */
   audioOnly?: boolean;
+  /** False: the webinar's recording policy keeps guests from recording a local copy. */
+  guestLocal?: boolean;
 }
 
 export interface RecordingStoppedPayload {
@@ -143,6 +145,7 @@ export interface ServerToClientEvents {
     participantJoinTime: number;
     recommendedQuality: RecordingQualityHint;
     audioOnly?: boolean;
+    guestLocal?: boolean;
   }) => void;
   'recording-mode': (payload: { sessionId: string; audioOnly: boolean }) => void;
 }

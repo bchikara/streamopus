@@ -8,6 +8,12 @@ _Last updated: 2026-12-02 (production hosting prepared in code, see START HERE; 
 
 ## START HERE
 
+**2026-12-03: webinars finished (branch `worktree-agent-a4539c3d03cdcc9fb`, merged).** Details in backend/CLAUDE.md "Email and invites" (Waiting room, Attendee analytics, Recording policy).
+- **Waiting room** (web-waiting-room): from N minutes before the start the watch page is a starting-soon scene with a music loop (three beds generated in the browser, or one of the host's own sounds, with volume) and, on Cue's own player, the audience chat; going live swaps the frame in place, the chat carries on and the music stops. Settings in Registration > Waiting room.
+- **Attendee analytics** (web-attendee-analytics): Attendees section on the webinar page, host only: registered / attended / replay, join-leave and minutes, peak, chat/questions/upvotes/votes/hands, engagement score with its formula shown, CSV. Watch pages now send heartbeats whether or not certificates are on (said on the page; consent text still needs the owner's wording, DATA_RETENTION M7).
+- **Recording policy** (web-recording-policy): only the host records; no local copies on guests' devices (their segments refused); viewer email watermark on the player and replay (a deterrent, not DRM).
+- **Breakouts** (web-breakouts): first multi-user run, host + 3 guests in real browsers (`e2e/studio-breakouts-multi.spec.ts`, LiveKit membership per room, 5 min timer, manual moves) passed; nothing needed fixing.
+
 **2026-12-02: show packs phase 1 (branch `worktree-agent-ae651498a7a756ed7`, merged).** Research, the format, the sandbox and import design, and one built-in pack, "Neon Vice": `docs/THEME_PACKS.md` (owner questions in section 9; screenshots in `docs/theme-packs/`). Built:
 - Setups > New setup shows "Show packs", then a preview (palettes, handle, stinger), then Use. That makes a brand kit plus five ordinary scenes through the existing REST.
 - Widget kind `art`, the brand's `graphics` and `pack`, and the stinger transition `art`, all drawn by Cue's own code (`components/stage/packArt/`).

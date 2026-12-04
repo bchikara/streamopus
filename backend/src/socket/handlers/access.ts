@@ -1,5 +1,7 @@
 import { Socket } from 'socket.io';
 import { findSessionRole, type SessionRole } from '../../services/sessionAccess';
+import { policyForSession } from '../../services/recordingPolicy';
+import { mayControlRecording } from '../../utils/recordingPolicy';
 
 /**
  * Every studio event names a session. The caller's identity comes from the
@@ -31,6 +33,18 @@ export async function roleIn(socket: Socket, sessionId: unknown): Promise<Sessio
 export async function runsSession(socket: Socket, sessionId: unknown): Promise<boolean> {
   const role = await roleIn(socket, sessionId);
   return role === 'host' || role === 'producer';
+}
+
+/**
+ * May start, stop, pause or count down a take: the host, or a producer unless
+ * the webinar's recording policy says host only (utils/recordingPolicy.ts).
+ * 'refused' when the caller runs the show but the policy keeps them out, so
+ * the handler can say why.
+ */
+export async function controlsRecording(socket: Socket, sessionId: unknown): Promise<'yes' | 'no' | 'refused'> {
+  const role = await roleIn(socket, sessionId);
+  if (role !== 'host' && role !== 'producer') return 'no';
+  return mayControlRecording(role, await policyForSession(sessionId)) ? 'yes' : 'refused';
 }
 
 export async function hostsSession(socket: Socket, sessionId: unknown): Promise<boolean> {

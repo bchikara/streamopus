@@ -9,7 +9,9 @@ import { startProgramRecording, stopProgramRecording } from '../../services/prog
 import { rememberAudioOnlyTake } from '../../services/recordingMode';
 import { startBackupCopies, stopBackupCopies } from '../../services/backupCopy';
 import { endTakeOnSession, resetTakeControl, takeControlPayload } from '../../services/takeControl';
-import { roleIn, runsSession } from './access';
+import { controlsRecording, roleIn } from './access';
+import { policyForSession } from '../../services/recordingPolicy';
+import { HOST_ONLY_MESSAGE } from '../../utils/recordingPolicy';
 import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
@@ -34,6 +36,11 @@ export function recordingSyncPayload(session: ISession, sessionId: string) {
     // Paused, earlier pauses and a running countdown, so a joiner shows "Paused" or the right number (services/takeControl.ts).
     ...takeControlPayload(session),
   };
+}
+
+/** recording-state-sync with the policy's word on guests' local copies (utils/recordingPolicy.ts). */
+export async function recordingSyncWithPolicy(session: ISession, sessionId: string) {
+  return { ...recordingSyncPayload(session, sessionId), guestLocal: (await policyForSession(sessionId)).guestLocal };
 }
 
 /**
@@ -62,7 +69,9 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
     // Read before any await: the take's start must not move with how long the checks below take.
     const startedAt = takeStartAt(Date.now(), data.recordedForMs);
     try {
-      if (!(await runsSession(socket, sessionId))) return;
+      const may = await controlsRecording(socket, sessionId);
+      if (may === 'refused') return void socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: HOST_ONLY_MESSAGE });
+      if (may !== 'yes') return;
 
       const session = await Session.findById(sessionId);
       // A meeting is never recorded: transcript only.
@@ -117,6 +126,8 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         audioOnly,
         // The server's clock now, so every device places the take's start on its own clock.
         serverNow: Date.now(),
+        // Off: guests' and producers' browsers keep no local copy (the upload is refused anyway).
+        guestLocal: (await policyForSession(sessionId)).guestLocal,
       });
       track(session.userId, 'recording_started', { audio_only: audioOnly, rehearsal: Boolean(rehearsal.value.rehearsalTake) }, { dedupeKey: recordingId });
 
@@ -134,7 +145,10 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
   socket.on('stop-recording', async (data: { sessionId: string; recordingId: string }) => {
     const { sessionId, recordingId } = data;
     try {
-      if (!(await runsSession(socket, sessionId))) return;
+      const may = await controlsRecording(socket, sessionId);
+      // No recordingId: nothing this tab started needs winding down, the take runs on.
+      if (may === 'refused') return void socket.emit('recording-blocked', { sessionId, waitingFor: [], message: HOST_ONLY_MESSAGE });
+      if (may !== 'yes') return;
 
       const session = await Session.findById(sessionId);
       if (!session) return;
@@ -163,7 +177,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       if (!(await roleIn(socket, sessionId))) return;
       const session = await Session.findById(sessionId);
       if (!session) return;
-      socket.emit('recording-state-sync', recordingSyncPayload(session, sessionId));
+      socket.emit('recording-state-sync', await recordingSyncWithPolicy(session, sessionId));
     } catch (error) {
       logger.error('Error querying recording state', { sessionId, error: (error as Error).message });
     }
