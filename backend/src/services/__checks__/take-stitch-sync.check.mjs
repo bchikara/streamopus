@@ -45,12 +45,15 @@ const FRAME = 1 / FPS;
 const SEG_SECS = 1.5;
 const HOLE_MS = 100;
 
-/** A WebM segment as MediaRecorder streams it: flat grey picture of `grey` (0-255) and a tone, or the tone alone. */
+/**
+ * A WebM segment as MediaRecorder streams it: flat grey picture of `grey` (0-255) and a tone, or the tone alone. The
+ * picture is tagged BT.601 limited range, as Chrome's recorder tags its WebM.
+ */
 function segment(name, grey, { video = true } = {}) {
   const out = path.join(work, name);
   const hex = grey.toString(16).padStart(2, '0');
   const v = video ? `-f lavfi -i color=c=0x${hex}${hex}${hex}:s=320x180:r=${FPS}:d=${SEG_SECS}` : '';
-  const codecs = `${video ? '-c:v libvpx -b:v 300k -deadline realtime -cpu-used 8' : ''} -c:a libopus`;
+  const codecs = `${video ? '-c:v libvpx -b:v 300k -deadline realtime -cpu-used 8 -colorspace smpte170m -color_range tv' : ''} -c:a libopus`;
   execSync(`ffmpeg -hide_banner -loglevel error -y ${v} -f lavfi -i sine=frequency=440:duration=${SEG_SECS} ${codecs} -f webm pipe:1 > "${out}"`, { shell: '/bin/sh' });
   return out;
 }
@@ -110,6 +113,11 @@ console.log('\n2. stitched take: picture and sound of each segment where the rec
 {
   const t = await svc.stitchTakeSegments(segs, startsMs);
   ok('re-encoded (holes to fill)', t.mode === 'reencode', t.mode);
+  // Untagged, Chrome reads an H.264 picture as BT.709 and ffmpeg (the export) as BT.601: the editor then shows other colours.
+  const colour = JSON.parse(execSync(`ffprobe -v error -select_streams v:0 -show_entries stream=color_space,color_range -of json "${t.outputPath}"`).toString()).streams[0];
+  ok('the picture keeps the segments\' colour tags (smpte170m, tv)', colour.color_space === 'smpte170m' && colour.color_range === 'tv', JSON.stringify(colour));
+  const keys = execSync(`ffprobe -v error -select_streams v:0 -show_entries packet=pts_time,flags -of csv=p=0 "${t.outputPath}"`).toString().split('\n').filter((l) => l.includes('K')).map((l) => Number(l.split(',')[0]));
+  ok('a keyframe every second (seeking in the editor stays quick)', keys.every((k, i) => i === 0 || k - keys[i - 1] <= 1 + FRAME), JSON.stringify(keys));
   const secs = streamSecs(t.outputPath);
   console.log(`  picture ${secs.video.toFixed(3)} s, sound ${secs.audio.toFixed(3)} s, take ${lastEnd.toFixed(3)} s`);
   ok(`picture is the take's length (${lastEnd.toFixed(2)} s, within a frame)`, Math.abs(secs.video - lastEnd) <= FRAME, `got ${secs.video}`);

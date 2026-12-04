@@ -113,6 +113,31 @@ function renderChecks(dir: string): void {
   fs.rmSync(take, { force: true });
 }
 
+/**
+ * A dissolve from a picture outside the legal range: Chrome's test camera stores its green as Y=U=V=0, which a player
+ * shows as RGB (0,136,0) after clipping; the other side is a legal grey (RGB about 128). The preview mixes the two
+ * pictures (TransitionLayer.tsx), so half way it shows about (64,132,64); mixing the YUV numbers instead gives R = 0.
+ */
+function outOfRangeChecks(dir: string): void {
+  const raw = path.join(dir, 'illegal.yuv');
+  const take = path.join(dir, 'illegal.mp4');
+  const W = 128;
+  const H = 72;
+  const frame = (y: number, c: number) => Buffer.concat([Buffer.alloc(W * H, y), Buffer.alloc((W * H) / 2, c)]);
+  fs.writeFileSync(raw, Buffer.concat([...Array.from({ length: 60 }, () => frame(0, 0)), ...Array.from({ length: 60 }, () => frame(126, 128))]));
+  ff(['-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-s', `${W}x${H}`, '-r', '30', '-i', raw, '-c:v', 'libx264', '-qp', '0', '-g', '1', '-pix_fmt', 'yuv420p', take]);
+  const d = doc({ clips: [{ id: 'a', start: 0, end: 1 }, { id: 'b', start: 3, end: 4 }], transitions: [{ clip: 'b', kind: 'dissolve', dur: 0.5 }] }, 4);
+  const plan = planTimeline(d, planSources({ ...take1, duration: 4 }), '720p');
+  const [chunk] = planChunks(plan.segments);
+  const out = path.join(dir, 'illegal-dissolve.mp4');
+  execFileSync('ffmpeg', chunkArgs(chunk, plan.canvas, () => take, out), { stdio: 'ignore' });
+  const rgb = ff(['-i', out, '-vf', 'select=eq(n\\,30),scale=64:36:flags=area', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+  const o = (18 * 64 + 32) * 3;
+  const mid = [rgb[o], rgb[o + 1], rgb[o + 2]];
+  check(near(mid[0], 64, 8) && near(mid[1], 132, 8) && near(mid[2], 64, 8), 'dissolve: half way between a clipped picture and grey, the export mixes the pictures as the preview does', mid);
+  for (const f of [raw, take, out]) fs.rmSync(f, { force: true });
+}
+
 const samplesOf = (file: string): Int16Array => { const b = fs.readFileSync(file); return new Int16Array(b.buffer, b.byteOffset, Math.floor(b.length / 2)); };
 const rms = (a: Int16Array, from: number, to: number) => { let s = 0; for (let i = from; i < to; i++) s += a[i] * a[i]; return Math.sqrt(s / Math.max(1, to - from)); };
 /** Strength of one frequency in a stretch (Goertzel), as an amplitude. */
@@ -166,6 +191,7 @@ async function main(): Promise<void> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-transitions-'));
   try {
     renderChecks(dir);
+    outOfRangeChecks(dir);
     await audioChecks(dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

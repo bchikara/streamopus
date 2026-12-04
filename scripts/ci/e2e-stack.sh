@@ -62,6 +62,8 @@ R2_BUCKET_NAME=cue-e2e
 EMAIL_MODE=outbox
 URL_IMPORT_ALLOW_PRIVATE=1
 REC_BACKUP_ENABLED=false
+AUDIENCE_RTMP_URL=rtmp://cue-rtmp:1935/studio_audience
+AUDIENCE_HLS_URL=http://localhost:8888/studio_audience
 ENV
   # Media work finds OpenCV through SUBJECT_PYTHON (set by the media-tools action in CI).
   if [ -n "${SUBJECT_PYTHON:-}" ]; then echo "SUBJECT_PYTHON=$SUBJECT_PYTHON" >> backend/.env; fi

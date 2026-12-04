@@ -60,10 +60,10 @@ export function meOf(r: Pick<IRegistrant, 'audience'>, now = Date.now()): Attend
 type AudiencePath = 'mutedAt' | 'handAt' | 'invitedAt' | 'joinedAt';
 
 /** Sets or clears audience fields on one registrant of this session; the row after, or null. */
-export async function setAudience(sessionId: string, registrantId: string, change: Partial<Record<AudiencePath, Date | null>>): Promise<IRegistrant | null> {
+export async function setAudience(sessionId: string, registrantId: string, change: Partial<Record<AudiencePath, Date | null>>, inc?: Record<'audience.hands', number>): Promise<IRegistrant | null> {
   if (!oid(sessionId) || !oid(registrantId)) return null;
   const set = Object.fromEntries(Object.entries(change).map(([k, v]) => [`audience.${k}`, v]));
-  return Registrant.findOneAndUpdate({ _id: registrantId, sessionId }, { $set: set }, { new: true });
+  return Registrant.findOneAndUpdate({ _id: registrantId, sessionId }, { $set: set, ...(inc ? { $inc: inc } : {}) }, { new: true });
 }
 
 export interface AttendeeRow { registrantId: string; name: string; handAt: number | null; muted: boolean; invite: AttendeeMe['invite'] }

@@ -6,6 +6,10 @@ import { publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../se
 import { openByToken, replayLink, watchView } from '../services/webinarWatch';
 import { googleCalendarLink, webinarIcs, type WebinarEvent } from '../services/webinarIcs';
 import { logger } from '../utils/logger';
+import { SoundFile } from '../models/SoundFile';
+import type { SoundFormat } from '../services/soundFiles';
+import { sendSound } from '../services/soundStream';
+import { waitingRoomOf } from '../utils/waitingRoomRules';
 
 /**
  * The audience's side, no sign-in: the registration page, registering, the
@@ -94,6 +98,24 @@ export const getWatchIcs = async (req: Request, res: Response): Promise<void> =>
     const slot = slotOf(o.session);
     sendIcs(res, webinarIcs({ uid: `webinar-${String(o.r._id)}`, title: o.session.name, start: slot.start, end: slot.end, url: watchLinkOf(o.r), description: o.session.description }));
   } catch (e) { fail(res, 'Watch calendar failed')(e); }
+};
+
+/**
+ * GET /api/webinars/watch/:token/music — the host's own waiting-room music
+ * (one of their uploaded sounds), for their registrants only, until the show
+ * is over. Built-in music is made in the browser and never asks here.
+ */
+export const getWaitingMusic = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openByToken(req.params.token);
+    if (!o) { gone(res); return; }
+    const music = waitingRoomOf(o.w.waitingRoom).music;
+    const over = o.session.status === 'ended' || o.session.status === 'cancelled' || Date.now() >= slotOf(o.session).end;
+    const s = music.kind === 'upload' && music.soundId && !over
+      ? await SoundFile.findOne({ _id: music.soundId, userId: o.w.userId }).select('file format').lean<{ file: string; format: SoundFormat }>()
+      : null;
+    if (!s || !(await sendSound(req, res, s))) res.status(404).json({ success: false, message: 'No music for this event.' });
+  } catch (e) { fail(res, 'Waiting music failed')(e); }
 };
 
 /** GET /api/webinars/watch/:token/replay — 302 to a signed link; ?json=1 answers with it instead. */

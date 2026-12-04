@@ -77,6 +77,10 @@ function readEdit(raw: unknown): ChapterEdit | null {
  * Check a list the user edited: every chapter has a name and a time inside
  * the take, the first starts at 0:00, and starts are at least 10 s apart
  * (what YouTube accepts). Returned in time order, snapped to word starts.
+ * A start snaps only to a word start that keeps the 10 s gap to the chapter
+ * before it (as placed) and after it (as asked), or stays as typed when no
+ * word in reach does, so a list that keeps the rules is never refused because
+ * of the snap (two chapters typed exactly 10 s apart stay 10 s apart).
  */
 export function checkChapterEdits(input: unknown, durationSec: number, words: ITranscriptWord[] = []): EditCheck {
   if (!Array.isArray(input)) return { ok: false, message: 'Send the chapters as a list.' };

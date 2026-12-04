@@ -172,6 +172,12 @@ async function main(): Promise<void> {
   check(!checkChapterEdits([{ start: 0, title: 'A' }, { start: four.duration + 5, title: 'B' }], four.duration, w).ok, 'a chapter after the end was accepted');
   check(!checkChapterEdits({ start: 0 }, four.duration, w).ok, 'a non-list was accepted');
   check(!checkChapterEdits([{ start: -1, title: 'A' }], four.duration, w).ok, 'a negative time was accepted');
+  // A word starting just before the 10 s mark must not turn a list typed exactly 10 s apart into a refusal.
+  const closeWords: ITranscriptWord[] = [9.98, 15.2, 19.97].map((start) => ({ start, end: start + 0.3, text: 'word', confidence: 0.9 }));
+  const apart = checkChapterEdits([{ start: 0, title: 'A' }, { start: 10, title: 'B' }, { start: 20, title: 'C' }], 30, closeWords);
+  check(apart.ok && apart.chapters.map((c) => c.startSec).join() === '0,10,20', 'a list 10 s apart was refused or snapped closer than 10 s');
+  const roomy = checkChapterEdits([{ start: 0, title: 'A' }, { start: 15, title: 'B' }], 30, closeWords);
+  check(roomy.ok && roomy.chapters[1].startSec === 15.2, 'a start with room around it was not snapped to the word');
   const emptied = checkChapterEdits([], four.duration, w);
   check(emptied.ok && emptied.chapters.length === 0, 'removing every chapter must be allowed');
   check(snapToWordStart(500, w) === 500, 'a time far from any word must stay where it is');

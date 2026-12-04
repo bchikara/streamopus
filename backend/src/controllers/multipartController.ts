@@ -11,6 +11,8 @@ import { canInProject } from '../services/workspaceAccess';
 import { logger } from '../utils/logger';
 import { cleanFingerprint, cleanPartSize } from '../services/multipartResume/resumable';
 import { listOpenUploads } from '../services/multipartResume/openUploads';
+import { policyForSession } from '../services/recordingPolicy';
+import { mayRecordLocally, NO_LOCAL_MESSAGE } from '../utils/recordingPolicy';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -40,6 +42,12 @@ function phoneMayStart(req: Request, input: { projectId?: string; sessionId?: st
   if (input.sessionId || input.recordingClientId || input.multitrack !== undefined || String(input.projectId ?? '') !== phone.projectId) {
     throw new HttpError(403, 'This link only adds files to its show.');
   }
+}
+
+/** A take segment from someone the session's recording policy keeps from recording locally (403). Exported for its check. */
+export async function refuseLocalCopy(sessionId: string, userId: string): Promise<void> {
+  const access = await findSessionRole(sessionId, userId);
+  if (access && !mayRecordLocally(access.role, await policyForSession(sessionId))) throw new HttpError(403, NO_LOCAL_MESSAGE);
 }
 
 function handle(fn: (req: Request) => Promise<unknown>) {
@@ -82,6 +90,8 @@ export const initiate = handle(async (req) => {
   const ownsShow = Boolean(input.projectId) && await canInProject(me(req), input.projectId, 'edit');
   const isTakeSegment = Boolean(input.sessionId && input.recordingClientId && input.streamType) && Number.isInteger(Number(input.segmentIndex));
   if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
+  // The webinar's recording policy may keep guests' local copies off (utils/recordingPolicy.ts): their segments are refused.
+  if (isTakeSegment && input.sessionId) await refuseLocalCopy(input.sessionId, me(req));
   // One file of several imported together: only into an empty slot of a take in this person's show.
   if (input.multitrack !== undefined) {
     const slot = parseSlot(input.multitrack);

@@ -1,16 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Award, ExternalLink } from 'lucide-react';
+import { Award, ExternalLink, Maximize } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS_DARK } from '../ui';
 import { CalendarButtons, EventShell, Notice } from './EventShell';
 import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
 import { publicPdfUrl } from './certApi';
 import { usePageVisible, useWatchBeat, useWatchPresence } from './useWatchBeat';
 import { AudienceLive } from './audience/AudienceLive';
+import { StartingSoon } from './waiting/StartingSoon';
+import { Watermark } from './Watermark';
+import { useCountdown, usePassed } from './waiting/useCountdown';
 
 /**
  * A registrant's own watch page (YouTube premieres and StreamYard On-Air:
@@ -19,42 +22,59 @@ import { AudienceLive } from './audience/AudienceLive';
  * 30 seconds; nothing blocks. The replay plays from Cue's storage through a
  * short signed link. Unsubscribe is one button here (?unsubscribe=1 from the
  * email), with undo, never a GET that unsubscribes on a link preview.
- * With attendance certificates on, the page sends a heartbeat every 30 s
- * while the live show is in front or the replay plays (useWatchBeat), and
- * shows the certificate once it is issued.
+ * The page sends a heartbeat every 30 s while the live show is in front or
+ * the replay plays (useWatchBeat): it counts watch time for certificates and
+ * the host's attendee analytics (said under the page), and shows the
+ * certificate once it is issued. From a set time before the start
+ * (Webinar.waitingRoom) the countdown becomes the waiting room: the
+ * starting-soon scene with the host's music and, on Cue's own player, the
+ * audience chat that carries on into the show.
  */
 
-function useCountdown(start: number): string {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
-  const left = Math.max(0, start - now);
-  const d = Math.floor(left / 86400000); const h = Math.floor(left / 3600000) % 24; const m = Math.floor(left / 60000) % 60; const s = Math.floor(left / 1000) % 60;
-  if (left === 0) return 'Starting any moment';
-  return d ? `Starts in ${d} d ${h} h` : h ? `Starts in ${h} h ${m} min` : `Starts in ${m} min ${String(s).padStart(2, '0')} s`;
-}
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
-function Upcoming({ w }: { w: WatchView }) {
+function Upcoming({ w, onOpen }: { w: WatchView; onOpen: () => void }) {
   const countdown = useCountdown(w.start);
+  const opensAt = w.waiting?.opensAt ?? w.start;
+  const opened = usePassed(opensAt);
+  // The waiting room opened while the page was open: read the page again (chat and music turn on).
+  const asked = useRef(false);
+  useEffect(() => { if (opened && !asked.current) { asked.current = true; onOpen(); } }, [opened, onOpen]);
+  const extras = [w.waiting?.music.kind !== 'none' ? 'music' : '', w.audience?.on && w.audience.chat && w.waiting?.chat ? 'chat' : ''].filter(Boolean).join(' and ');
   return (
     <section className="space-y-4 rounded-[20px] border-2 border-black bg-white p-5 shadow-[0_4px_0_0_#000] sm:p-6">
       <p className="font-tape-display text-[28px] font-medium tabular-nums" aria-live="off">{countdown}</p>
       <p className="text-[16px] text-[#4A4E55]">You are registered, {w.name}. Come back to this page when it starts; it turns into the live show by itself.</p>
+      {w.waiting && <p className="text-[15px] text-[#4A4E55]">The waiting room opens at {clock(opensAt)}{extras ? ` with ${extras}` : ''}.</p>}
       <CalendarButtons calendar={w.calendar} />
     </section>
+  );
+}
+
+/** Before the show inside the waiting room, and while live on Cue's own player: one layout, so chat carries on. */
+function AudienceRoom({ w, token, onRefresh, phase }: { w: WatchView; token: string; onRefresh: () => void; phase: 'waiting' | 'live' }) {
+  const music = w.waiting?.music ?? { kind: 'none' as const, bed: 'calm' as const, volume: 0 };
+  const closed = w.audience?.chat && !w.chatOpen ? (w.waiting?.chat ? `Chat opens at ${clock(w.waiting.opensAt)}.` : 'Chat opens when the show starts.') : undefined;
+  return (
+    <AudienceLive token={token} title={w.title} name={w.name} onRefresh={onRefresh}
+      phase={phase} chatClosed={closed} watermark={w.watermark} scene={{ host: w.host, start: w.start, accent: w.brand.accent, music }} />
   );
 }
 
 function Live({ w, token }: { w: WatchView; token: string }) {
   const v = w.live;
   const visible = usePageVisible();
-  useWatchBeat(token, w.certificates ? 'live' : null, visible);
+  // Watch time for certificates and the host's attendee analytics.
+  useWatchBeat(token, 'live', visible);
   useWatchPresence(token, visible);
   if (v?.embedUrl) {
     return (
       <section aria-label="Live now" className="space-y-3">
         <p className="flex items-center gap-2 text-[15px] font-semibold"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]" /> Live now</p>
-        <div className="aspect-video overflow-hidden rounded-[16px] border-2 border-black bg-black">
-          <iframe src={v.embedUrl} title={w.title} className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        <div className="relative aspect-video overflow-hidden rounded-[16px] border-2 border-black bg-black">
+          {/* With the watermark on, the embed stays in the page: its own full screen would leave the watermark behind. */}
+          <iframe src={v.embedUrl} title={w.title} className="h-full w-full" allow={w.watermark ? 'autoplay; encrypted-media' : 'autoplay; encrypted-media; picture-in-picture; fullscreen'} allowFullScreen={!w.watermark} referrerPolicy="strict-origin-when-cross-origin" />
+          <Watermark text={w.watermark} />
         </div>
         {v.linkUrl && <a href={v.linkUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}><ExternalLink size={15} /> Watch on {v.platform}</a>}
       </section>
@@ -70,15 +90,39 @@ function Live({ w, token }: { w: WatchView; token: string }) {
   );
 }
 
+/**
+ * The replay's frame. With the watermark on, the video's own full screen and
+ * picture-in-picture are off (they would show the picture without it) and full
+ * screen is offered on the frame instead, watermark included.
+ */
+function ReplayFrame({ watermark, children }: { watermark?: string | null; children: ReactNode }) {
+  const frame = useRef<HTMLDivElement | null>(null);
+  return (
+    <div ref={frame} className="relative overflow-hidden rounded-[16px] border-2 border-black bg-black">
+      {children}
+      <Watermark text={watermark} />
+      {watermark && (
+        <button type="button" onClick={() => void frame.current?.requestFullscreen?.().catch(() => undefined)} aria-label="Full screen"
+          className={`absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS_DARK}`}>
+          <Maximize size={16} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Replay({ w, token }: { w: WatchView; token: string }) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  useWatchBeat(token, w.certificates ? 'replay' : null, playing);
+  useWatchBeat(token, 'replay', playing);
   const expires = w.replay?.expiresAt ? new Date(w.replay.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : null;
   return (
     <section aria-label="Replay" className="space-y-3">
       <p className="text-[15px] font-semibold">Replay{expires ? ` · available until ${expires}` : ''}</p>
-      <video controls playsInline preload="metadata" src={apiUrl(`/api/webinars/watch/${token}/replay`)} onError={() => setFailed(true)} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onWaiting={() => setPlaying(false)} className="aspect-video w-full rounded-[16px] border-2 border-black bg-black" />
+      <ReplayFrame watermark={w.watermark}>
+        <video controls playsInline preload="metadata" src={apiUrl(`/api/webinars/watch/${token}/replay`)} onError={() => setFailed(true)} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
+          {...(w.watermark ? { controlsList: 'nofullscreen nodownload', disablePictureInPicture: true } : {})} className="aspect-video w-full bg-black" />
+      </ReplayFrame>
       {failed && <p role="status" className="text-[15px] text-[#4A4E55]">The replay did not load. Refresh the page to try again.</p>}
     </section>
   );
@@ -86,9 +130,13 @@ function Replay({ w, token }: { w: WatchView; token: string }) {
 
 function Body({ w, token, onRefresh }: { w: WatchView; token: string; onRefresh: () => void }) {
   switch (w.state) {
-    case 'upcoming': return <Upcoming w={w} />;
+    case 'upcoming':
+      if (!w.waiting?.open) return <Upcoming w={w} onOpen={onRefresh} />;
+      return w.audience?.on
+        ? <AudienceRoom w={w} token={token} onRefresh={onRefresh} phase="waiting" />
+        : <StartingSoon token={token} title={w.title} host={w.host} start={w.start} accent={w.brand.accent} music={w.waiting.music} />;
     case 'live': return w.audience?.on
-      ? <AudienceLive token={token} title={w.title} name={w.name} certificates={w.certificates} onRefresh={onRefresh} />
+      ? <AudienceRoom w={w} token={token} onRefresh={onRefresh} phase="live" />
       : <Live w={w} token={token} />;
     case 'replay': return <Replay w={w} token={token} />;
     case 'expired': return <Notice title="The replay has ended" body="The host made the replay available for a limited time, and that time is over." />;
@@ -142,6 +190,7 @@ export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubsc
       {w.certificate && <CertificateCard code={w.certificate} />}
       {w.description && <p className="mt-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{w.description}</p>}
       <Subscription token={token} initial={w.unsubscribed} ask={askUnsubscribe || w.unsubscribed} />
+      <p className="mt-6 text-[13px] text-[#4A4E55]">{w.host} sees when you watched, for how long, and what you posted in chat, questions and polls.</p>
     </EventShell>
   );
 }

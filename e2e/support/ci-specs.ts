@@ -27,4 +27,4 @@ export const OTHER_BROWSER_TESTS = ['a guest can join without camera or mic'];
  * Tag a single test with one of these in its title (e.g. "... @needs-egress")
  * and CI leaves it out without leaving out its whole file.
  */
-export const CI_SKIP_TAGS = /@needs-(transcription|egress|macos|tts|llm)\b/;
+export const CI_SKIP_TAGS = /@needs-(transcription|egress|macos|tts|llm|gpu)\b/;

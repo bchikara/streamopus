@@ -17,6 +17,10 @@ import { logger } from '../utils/logger';
 import { holdsSeat, sanitizeTickets, TICKET_DEFAULTS, type PaymentStatus, type TicketSettings } from '../utils/payments/ticketRules';
 import { paymentsConfig, SELLING_NOT_SET_UP } from '../config/payments';
 import PayoutAccount from '../models/PayoutAccount';
+import { SoundFile } from '../models/SoundFile';
+import { waitingRoomOf, waitingRoomPatch } from '../utils/waitingRoomRules';
+import { analyticsCsv, webinarAnalytics } from '../services/webinarAnalytics';
+import { recordingPolicyOf, recordingPolicyPatch } from '../utils/recordingPolicy';
 
 /**
  * The host's side of registration: settings (fields, capacity, reminders,
@@ -45,6 +49,8 @@ async function settingsOf(w: IWebinar, session: ISession) {
     retentionDays: w.retentionDays, exportedAt: w.exportedAt ?? null, purgedAt: w.purgedAt ?? null,
     audience: audienceOf(w.audience),
     tickets: w.tickets ?? TICKET_DEFAULTS,
+    waitingRoom: waitingRoomOf(w.waitingRoom),
+    recordingPolicy: recordingPolicyOf(w.recordingPolicy),
   };
 }
 
@@ -83,6 +89,19 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
     const t = await ticketsPatch(body.tickets, session);
     if (typeof t === 'string') return t;
     set.tickets = t;
+  }
+  if ('recordingPolicy' in body) {
+    const prev = (await Webinar.findOne({ sessionId: session._id }).select('recordingPolicy').lean<{ recordingPolicy?: unknown }>())?.recordingPolicy;
+    const rp = recordingPolicyPatch(body.recordingPolicy, prev);
+    if (!rp) return 'The recording settings were not understood.';
+    set.recordingPolicy = rp;
+  }
+  if ('waitingRoom' in body) {
+    const prev = (await Webinar.findOne({ sessionId: session._id }).select('waitingRoom').lean<{ waitingRoom?: unknown }>())?.waitingRoom;
+    const wr = waitingRoomPatch(body.waitingRoom, prev);
+    if (typeof wr === 'string') return wr;
+    if (wr.music.soundId && !(await SoundFile.exists({ _id: wr.music.soundId, userId: session.userId }))) return 'That sound is not in your library.';
+    set.waitingRoom = wr;
   }
   if ('brandId' in body) {
     const id = typeof body.brandId === 'string' && mongoose.Types.ObjectId.isValid(body.brandId) ? body.brandId : null;
@@ -176,4 +195,30 @@ export const deleteRegistrant = async (req: Request, res: Response): Promise<voi
     if (r.deletedCount && heldSeat) await Webinar.updateOne({ _id: w._id, registered: { $gt: 0 } }, { $inc: { registered: -1 } });
     res.json({ success: true, removed: r.deletedCount === 1 });
   } catch (e) { fail(res, 'Registrant removal failed')(e); }
+};
+
+/** GET /api/webinars/session/:sessionId/analytics — attendee analytics, host only (services/webinarAnalytics.ts). */
+export const getAnalytics = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
+    if (!session || !w) { notFound(res); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, analytics: await webinarAnalytics(w, session) });
+  } catch (e) { fail(res, 'Webinar analytics read failed')(e); }
+};
+
+/** GET /api/webinars/session/:sessionId/analytics.csv — one row per registrant. Does not change how long registrants are kept. */
+export const getAnalyticsCsv = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
+    if (!session || !w) { notFound(res); return; }
+    const csv = analyticsCsv(await webinarAnalytics(w, session));
+    const file = `${session.name.replace(/[^\w -]+/g, '').trim().slice(0, 60) || 'webinar'} attendees.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(`﻿${csv}`);
+  } catch (e) { fail(res, 'Webinar analytics export failed')(e); }
 };

@@ -2,8 +2,10 @@
  * End-to-end check for studio take assembly (docs/STUDIO_FUNCTIONAL_GAPS.md S-1, slice 3).
  *
  *   run:  npx tsx src/queues/__checks__/take-assembly.check.ts
- *   needs: local mongod on :27017 (a database of its own, utils/__checks__/checkDb), Redis,
- *          ffmpeg, and the R2 credentials in .env. Every R2 object it writes
+ *   needs: local mongod on :27017 (a database of its own, utils/__checks__/checkDb),
+ *          redis-server on PATH (it starts its own on a free port: on the shared Redis a
+ *          running API's take-assembly worker takes these jobs and fails them against its
+ *          own database), ffmpeg, and the R2 credentials in .env. Every R2 object it writes
  *          is deleted at the end, pass or fail.
  *
  * Drives the REAL path: the take-complete HTTP handler (409 on a gap, 202
@@ -13,7 +15,8 @@
  */
 import dotenv from 'dotenv';
 dotenv.config();
-import { execSync } from 'child_process';
+import { execSync, spawn, spawnSync, type ChildProcess } from 'child_process';
+import net from 'net';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -49,7 +52,36 @@ function makeSegment(dir: string, name: string, secs: number, size: string, audi
   return out;
 }
 
+const freePort = () => new Promise<number>((resolve, reject) => {
+  const srv = net.createServer();
+  srv.once('error', reject);
+  srv.listen(0, '127.0.0.1', () => {
+    const { port } = srv.address() as net.AddressInfo;
+    srv.close(() => resolve(port));
+  });
+});
+
+/** Its own redis-server, so no other process's workers see this check's jobs. Read before the queues are imported. */
+async function ownRedis(): Promise<ChildProcess> {
+  if (spawnSync('redis-server', ['--version']).status !== 0) throw new Error('redis-server is not on PATH (brew install redis / apt install redis-server)');
+  const port = await freePort();
+  const child = spawn('redis-server', ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'], { stdio: 'ignore' });
+  process.env.REDIS_HOST = '127.0.0.1';
+  process.env.REDIS_PORT = String(port);
+  const end = Date.now() + 5000;
+  while (Date.now() < end) {
+    const up = await new Promise<boolean>((r) => { const s = net.connect(port, '127.0.0.1', () => { s.end(); r(true); }); s.on('error', () => r(false)); });
+    if (up) return child;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  child.kill();
+  throw new Error(`redis-server did not start on ${port}`);
+}
+
+let redis: ChildProcess | null = null;
+
 async function main() {
+  redis = await ownRedis();
   await openCheckDb('take-assembly');
   const { MultipartUpload } = await import('../../models/MultipartUpload');
   const { Recording, Project } = await import('../../models/Project');
@@ -209,10 +241,12 @@ async function main() {
   }
 
   process.stdout.write(`\n${pass} passed, ${fail} failed\n`);
+  redis?.kill();
   process.exit(fail ? 1 : 0);
 }
 
 main().catch((err) => {
   process.stderr.write(`check crashed: ${(err as Error).stack}\n`);
+  redis?.kill();
   process.exit(1);
 });

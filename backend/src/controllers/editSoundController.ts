@@ -1,11 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
-import { pipeline } from 'stream/promises';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { Edit } from '../models/Project';
 import { SoundFile, type ISoundFile } from '../models/SoundFile';
-import { checkSound, MAX_SOUND_BYTES, PEAKS_PER_SEC, removeStoredSound, SOUND_KEY_PREFIX, SOUND_MIME, storeSound, type SoundFormat } from '../services/soundFiles';
-import { streamService } from '../services/streamService';
+import { checkSound, MAX_SOUND_BYTES, PEAKS_PER_SEC, removeStoredSound, SOUND_MIME, storeSound, type SoundFormat } from '../services/soundFiles';
+import { sendSound } from '../services/soundStream';
 import { logger } from '../utils/logger';
 import { assetOwnerFor } from '../services/assets/owner';
 import { registerAsset } from '../services/assets/registry';
@@ -132,15 +131,6 @@ export const deleteSound = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
-function byteRange(header: string | undefined, size: number): { start: number; end: number } | null | 'bad' {
-  if (!header) return null;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (!m || (m[1] === '' && m[2] === '')) return 'bad';
-  const start = m[1] === '' ? Math.max(0, size - Number(m[2])) : Number(m[1]);
-  const end = m[1] === '' || m[2] === '' ? size - 1 : Math.min(size - 1, Number(m[2]));
-  return start <= end && start < size ? { start, end } : 'bad';
-}
-
 /** GET /api/edit-sounds/file/:file: the sound itself, with ranges, for its owner only (the editor's preview plays it). */
 export const playSound = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -148,18 +138,7 @@ export const playSound = async (req: Request, res: Response): Promise<void> => {
     if (typeof file !== 'string' || !/^[0-9a-f-]{36}\.(mp3|wav|m4a|ogg|aac)$/.test(file)) { notFound(res); return; }
     const s = await SoundFile.findOne({ file, userId: userIdOf(req) }).select('file format').lean<{ file: string; format: SoundFormat }>();
     if (!s) { notFound(res); return; }
-    const key = `${SOUND_KEY_PREFIX}${s.file}`;
-    const info = await streamService.getR2FileInfo(key);
-    if (!info.exists || info.size === 0) { notFound(res); return; }
-    const range = byteRange(req.headers.range, info.size);
-    if (range === 'bad') { res.status(416).setHeader('Content-Range', `bytes */${info.size}`).end(); return; }
-    res.setHeader('Accept-Ranges', 'bytes');
-    res.setHeader('Content-Type', SOUND_MIME[s.format]);
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-    if (range) { res.status(206).setHeader('Content-Range', `bytes ${range.start}-${range.end}/${info.size}`); }
-    res.setHeader('Content-Length', range ? range.end - range.start + 1 : info.size);
-    const body = await streamService.createR2ReadStream(key, range?.start, range?.end);
-    await pipeline(body, res).catch(() => undefined);
+    if (!(await sendSound(req, res, s))) notFound(res);
   } catch (error) {
     logger.error('playSound failed', error as Error);
     if (!res.headersSent) res.status(500).json({ success: false, message: 'Could not play the sound.' });

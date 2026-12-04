@@ -144,13 +144,15 @@ test('motion: pick in the inspector, scrub and play, reload, export 720p, frames
     expect(out?.transform).toMatch(/^matrix\(1, 0, 0, 1, [1-9]/);
 
     // Play through the entry: the box moves only between 2.0 and 2.5 s, and through several states.
+    // Sampled until the clock is past 2.7 s, not for a fixed time: after play() the clock holds until every element
+    // has landed and buffered (player/engine.ts), which on a slow machine takes a good part of a second.
     await seek(page, 1.6);
     const samples = await page.evaluate(async () => {
       const p = (window as unknown as { __cuePlayer: { time: number; play(): void; pause(): void } }).__cuePlayer;
       const list: Array<{ t: number; clip: string | null }> = [];
       p.play();
       const t0 = performance.now();
-      while (performance.now() - t0 < 1500) {
+      while (p.time <= 2.7 && performance.now() - t0 < 8000) {
         const el = document.querySelector<HTMLElement>('[data-testid="edit-overlays"] [data-motion="moving"]');
         list.push({ t: p.time, clip: el ? el.style.clipPath : null });
         await new Promise((r) => requestAnimationFrame(r));

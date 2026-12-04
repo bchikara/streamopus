@@ -11,6 +11,8 @@ import { usePageVisible, useWatchBeat, useWatchPresence } from '../useWatchBeat'
 import { AudienceSide } from './AudienceSide';
 import { AudienceStage } from './AudienceStage';
 import { useAudience } from './useAudience';
+import { StartingSoon } from '../waiting/StartingSoon';
+import type { WaitingMusicSetting } from '../api';
 
 /**
  * The live show for a large audience (Zoom Webinars attendee view, YouTube
@@ -19,9 +21,24 @@ import { useAudience } from './useAudience';
  * chat, Q&A and polls. Raise hand asks to speak; the host's "Invite to stage"
  * shows here as a banner (Zoom's "promote to panelist" prompt, never a modal
  * over the show) with the name to join under, then the green room as a guest.
+ * Before the show the same layout is the waiting room: the starting-soon
+ * scene in the player's frame and the same chat beside it, so the pre-show
+ * conversation carries on into the live chat without a reload (Crowdcast's one
+ * chat before, during and after). The socket and the chat list stay mounted
+ * across the switch; only the frame changes.
  */
 
-interface Props { token: string; title: string; name: string; certificates: boolean; onRefresh: () => void }
+export interface WaitingScene { host: string; start: number; accent: string; music: WaitingMusicSetting }
+
+interface Props {
+  token: string; title: string; name: string; onRefresh: () => void;
+  /** 'waiting': the starting-soon scene; 'live': the player. */
+  phase: 'waiting' | 'live';
+  scene: WaitingScene;
+  /** Why chat is not open yet, when it is on for the event but closed now. */
+  chatClosed?: string;
+  watermark?: string | null;
+}
 
 async function acceptStage(token: string, name: string): Promise<{ sessionId: string } | string> {
   const r = await fetch(apiUrl(`/api/webinars/watch/${encodeURIComponent(token)}/stage`), {
@@ -67,13 +84,14 @@ function InviteBanner({ token, defaultName }: { token: string; defaultName: stri
   );
 }
 
-export function AudienceLive({ token, title, name, certificates, onRefresh }: Props) {
+export function AudienceLive({ token, title, name, onRefresh, phase, scene, chatClosed, watermark }: Props) {
   const a = useAudience(token, 'watch', onRefresh);
-  // Attendance certificates count live time while the page is in front, as on the embedded player.
+  const live = phase === 'live';
+  // Live watch time (certificates and the host's attendee analytics) while the page is in front, as on the embedded player.
   const visible = usePageVisible();
-  useWatchBeat(token, certificates ? 'live' : null, visible);
+  useWatchBeat(token, live ? 'live' : null, visible);
   // Counted as a live viewer (ana-live-viewers), as on the embedded player.
-  useWatchPresence(token, visible);
+  useWatchPresence(token, live && visible);
   const [handNote, setHandNote] = useState('');
   const toggleHand = async () => {
     const r = await a.setHand(!a.me.hand);
@@ -84,15 +102,17 @@ export function AudienceLive({ token, title, name, certificates, onRefresh }: Pr
       {a.me.invite === 'open' && <InviteBanner token={token} defaultName={name} />}
       <div className="grid gap-4 lg:h-[min(70vh,640px)] lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-3">
-          <AudienceStage title={title} connected={a.connected} watch={a.watch} unwatch={a.unwatch} onGone={onRefresh} />
-          <div className="flex flex-wrap items-center gap-3">
+          {live
+            ? <AudienceStage title={title} connected={a.connected} watch={a.watch} unwatch={a.unwatch} onGone={onRefresh} watermark={watermark} />
+            : <StartingSoon token={token} title={title} {...scene} />}
+          {live && <div className="flex flex-wrap items-center gap-3">
             <button type="button" aria-pressed={a.me.hand} disabled={!a.connected} onClick={() => void toggleHand()} className={a.me.hand ? `${BTN_SECONDARY} !bg-black !text-white` : BTN_SECONDARY}>
               <Hand size={15} aria-hidden="true" /> {a.me.hand ? 'Lower hand' : 'Raise hand'}
             </button>
             <p role="status" className="text-[14px] text-[#4A4E55]">{handNote || (a.me.hand ? 'The host sees your hand and may invite you to the stage.' : '')}</p>
-          </div>
+          </div>}
         </div>
-        <AudienceSide chat={a.chat} chatOn={a.chatOn} muted={a.me.muted} view={a.view} sendChat={a.sendChat} act={a.act} />
+        <AudienceSide chat={a.chat} chatOn={a.chatOn} muted={a.me.muted} closed={chatClosed} view={a.view} sendChat={a.sendChat} act={a.act} />
       </div>
     </div>
   );

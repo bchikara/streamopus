@@ -208,6 +208,9 @@ function backgroundChain(i: AudiogramGraphInput, l: AudiogramLayout): string {
  * they grow from the middle. Line: the sound wave itself, centred. Both read
  * the sound as one channel: with stereo (every extracted voice is) each filter
  * draws the second channel in its own default colour and the bars come out white.
+ * The bars are trimmed to the cut: ffmpeg 6.1 (Ubuntu 24.04) ends showfreqs with a
+ * timestamp far past the sound (2,644 s for 6 s), and fps then repeats the last
+ * frame up to it, about 80,000 frames held in memory (3.5 GB, more on longer cuts).
  */
 function waveChain(i: AudiogramGraphInput, l: AudiogramLayout): string {
   const color = ffColor(i.style.waveColor);
@@ -215,7 +218,7 @@ function waveChain(i: AudiogramGraphInput, l: AudiogramLayout): string {
     return `[wsrc]aformat=channel_layouts=mono,showwaves=s=${l.waveW}x${l.waveH}:mode=cline:rate=${AUDIOGRAM_FPS}:scale=sqrt:draw=full:colors=${color},format=rgba[wave]`;
   }
   const half = even(l.waveH / 2);
-  return `[wsrc]aresample=11025,aformat=channel_layouts=mono,showfreqs=s=${l.bars}x64:mode=bar:ascale=sqrt:fscale=log:win_size=1024:colors=${color},fps=${AUDIOGRAM_FPS},`
+  return `[wsrc]aresample=11025,aformat=channel_layouts=mono,showfreqs=s=${l.bars}x64:mode=bar:ascale=sqrt:fscale=log:win_size=1024:colors=${color},fps=${AUDIOGRAM_FPS},trim=duration=${sec(i.durationSec)},`
     + `scale=${l.waveW}:${half}:flags=neighbor,drawgrid=w=${l.barStep}:h=ih+2:t=${l.barGap}:color=black@0:replace=1,format=rgba,split[wtop][wlow];`
     + '[wlow]vflip[wflip];[wtop][wflip]vstack[wave]';
 }

@@ -29,15 +29,18 @@ export interface IRegistrant extends Document {
   /**
    * Watch time for attendance certificates, kept to the minimum: seconds
    * watched live and on the replay, and the last credited beat
-   * (services/certificateService.ts recordBeat). Deleted with the registrant.
+   * (services/certificateService.ts recordBeat). Also the first and last
+   * credited live and replay beat, which the host's attendee analytics show
+   * as join and leave times. Deleted with the registrant.
    */
-  watch?: { liveSec: number; replaySec: number; beatAt?: Date | null };
+  watch?: { liveSec: number; replaySec: number; beatAt?: Date | null; liveFirstAt?: Date; liveLastAt?: Date; replayFirstAt?: Date; replayLastAt?: Date };
   /**
    * The view-only audience (utils/audienceRules.ts): muted from chat by the
    * host, hand raised, invited to the stage and when that invite was used.
+   * `hands` counts raised hands for the host's attendee analytics.
    * Deleted with the registrant.
    */
-  audience?: { mutedAt?: Date | null; handAt?: Date | null; invitedAt?: Date | null; joinedAt?: Date | null };
+  audience?: { mutedAt?: Date | null; handAt?: Date | null; invitedAt?: Date | null; joinedAt?: Date | null; hands?: number };
   /**
    * A paid registration (utils/payments/ticketRules.ts). Absent = free. Stripe
    * ids, amounts and the state only; card and billing details stay at Stripe.
@@ -88,12 +91,18 @@ const RegistrantSchema = new Schema<IRegistrant>({
     liveSec: { type: Number, default: 0 },
     replaySec: { type: Number, default: 0 },
     beatAt: { type: Date, default: null },
+    // No defaults: $min/$max on a missing field sets it, on null it would keep null.
+    liveFirstAt: { type: Date },
+    liveLastAt: { type: Date },
+    replayFirstAt: { type: Date },
+    replayLastAt: { type: Date },
   },
   audience: {
     mutedAt: { type: Date, default: null },
     handAt: { type: Date, default: null },
     invitedAt: { type: Date, default: null },
     joinedAt: { type: Date, default: null },
+    hands: { type: Number, default: 0 },
   },
   payment: {
     type: new Schema({

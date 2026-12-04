@@ -21,7 +21,7 @@ import type { Answer } from './useAudience';
 type Tab = 'chat' | 'qa' | 'polls';
 const NOTICE_MS = 5_000;
 
-function ChatTab({ chat, chatOn, muted, send }: { chat: ChatLine[]; chatOn: boolean; muted: boolean; send: (text: string) => Promise<boolean> }) {
+function ChatTab({ chat, chatOn, muted, closed, send }: { chat: ChatLine[]; chatOn: boolean; muted: boolean; closed?: string; send: (text: string) => Promise<boolean> }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLOListElement | null>(null);
@@ -44,7 +44,9 @@ function ChatTab({ chat, chatOn, muted, send }: { chat: ChatLine[]; chatOn: bool
         {chat.length === 0 && <li className="text-[14px] text-[#4A4E55]">No messages yet. Say hello.</li>}
         {chat.map((l) => <li key={l.id} className="break-words text-[14px] leading-snug"><span className="font-semibold">{l.name}</span> {l.text}</li>)}
       </ol>
-      {muted
+      {closed
+        ? <p className="px-1 text-[13px] text-[#4A4E55]">{closed}</p>
+        : muted
         ? <p className="px-1 text-[13px] text-[#4A4E55]">The host turned off chat for you.</p>
         : (
           <form onSubmit={(e) => void submit(e)} className="flex items-center gap-2">
@@ -64,10 +66,12 @@ function PollsTab({ view, act }: { view: InteractView; act: (a: InteractAction) 
 
 interface Props {
   chat: ChatLine[]; chatOn: boolean; muted: boolean; view: InteractView | null;
+  /** Chat is on for the event but not open yet (before the waiting room, or no pre-show chat): why, instead of the box. */
+  closed?: string;
   sendChat: (text: string) => Promise<Answer>; act: (a: InteractAction) => Promise<Answer>;
 }
 
-export function AudienceSide({ chat, chatOn, muted, view, sendChat, act: sendAct }: Props) {
+export function AudienceSide({ chat, chatOn, muted, closed, view, sendChat, act: sendAct }: Props) {
   const [tab, setTab] = useState<Tab>('chat');
   const [notice, setNotice] = useState('');
   useEffect(() => {
@@ -95,7 +99,7 @@ export function AudienceSide({ chat, chatOn, muted, view, sendChat, act: sendAct
       </div>
       {notice && <p role="status" className="rounded-[12px] border-[1.5px] border-black/15 bg-white px-3 py-2 text-[13px]">{notice}</p>}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'chat' ? <ChatTab chat={chat} chatOn={chatOn} muted={muted} send={send} />
+        {tab === 'chat' ? <ChatTab chat={chat} chatOn={chatOn} muted={muted} closed={closed} send={send} />
           : !view ? <p className="px-1 text-[14px] text-[#4A4E55]">Loading questions and polls.</p>
             : tab === 'qa' ? <QaTab view={view} crew={false} sessionId={view.sessionId} act={act} />
               : <PollsTab view={view} act={act} />}

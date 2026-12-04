@@ -174,7 +174,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       roomRecordingRef.current = true;
       onRecordingStateChange(true);
       if (typeof data.audioOnly === 'boolean') recordingModeStore.set(data.audioOnly);
-      const decision = takeStartDecision({ role, onStage: onStageNow(), recordingTakeId: recordingOrchestrator.getRecordingTakeId(), takeId: data.recordingId });
+      const decision = takeStartDecision({ role, onStage: onStageNow(), recordingTakeId: recordingOrchestrator.getRecordingTakeId(), takeId: data.recordingId, guestLocal: data.guestLocal });
       if (decision === 'already-recording') localChange.current?.(true);
       if (decision !== 'start') return;
       // Placed on the take's start, not on when the message got here: the server may take seconds to pass the start on,
@@ -193,6 +193,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       recordingStartTime?: number | null;
       participantJoinTime?: number;
       audioOnly?: boolean;
+      guestLocal?: boolean;
     }) => {
       if (typeof data.audioOnly === 'boolean') recordingModeStore.set(data.audioOnly);
       // Now that the room said which take is running, anything else left in the crash journal can be recovered.
@@ -205,7 +206,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       if (!data.recordingInProgress || !data.recordingId) return;
       roomRecordingRef.current = true;
       onRecordingStateChange(true);
-      if (takeStartDecision({ role, onStage: onStageNow(), recordingTakeId: recordingOrchestrator.getRecordingTakeId(), takeId: data.recordingId }) !== 'start') return;
+      if (takeStartDecision({ role, onStage: onStageNow(), recordingTakeId: recordingOrchestrator.getRecordingTakeId(), takeId: data.recordingId, guestLocal: data.guestLocal }) !== 'start') return;
       pendingRef.current = { recordingId: data.recordingId, sessionId: data.sessionId, quality: data.recommendedQuality, origin: takeOriginFrom(data), since: Date.now() };
       setPendingTick((t) => t + 1);
       setTimeout(() => setPendingTick((t) => t + 1), MEDIA_WAIT_MS + 50);

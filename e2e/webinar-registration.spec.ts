@@ -111,7 +111,8 @@ test('register signed out, confirmation, watch link before and after, CSV, close
 
     // Host: the table and the CSV.
     await page.reload();
-    await expect(page.getByRole('cell', { name: email })).toBeVisible({ timeout: 30_000 });
+    // exact: the Attendees section (attendee analytics) also shows the person, name and email in one cell.
+    await expect(page.getByRole('cell', { name: email, exact: true })).toBeVisible({ timeout: 30_000 });
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()]);
     const csv = fs.readFileSync(await download.path() as string, 'utf8');
     expect(csv).toContain('"Company"');

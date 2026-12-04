@@ -6,12 +6,14 @@ import { waitingMessage } from '../../utils/recordingConsent';
 import { closedPauses, takeControlPayload } from '../../services/takeControl';
 import { countdownSeconds, liveCountdown, pauseVerdict } from '../../utils/takePauses';
 import { consentGate } from './recordingHandlers';
-import { runsSession, socketUserId } from './access';
+import { controlsRecording, socketUserId } from './access';
+import { HOST_ONLY_MESSAGE } from '../../utils/recordingPolicy';
 
 /**
  * The countdown before a take and pausing a take (utils/takePauses.ts).
- * Whoever may start and stop a take may do these too (host, or a producer:
- * runsSession, the same rule as start-recording). Times are the server's, so
+ * Whoever may start and stop a take may do these too (host, or a producer
+ * unless the webinar's recording policy is host only: controlsRecording, the
+ * same rule as start-recording). Times are the server's, so
  * every screen shows the same number and someone joining mid-countdown or
  * mid-pause sees where the room is (recording-state-sync carries both).
  *
@@ -25,7 +27,9 @@ function registerCountdown(io: Server, socket: Socket): void {
   socket.on('start-countdown', async (data: { sessionId: string; seconds?: unknown }) => {
     const sessionId = data?.sessionId;
     try {
-      if (!(await runsSession(socket, sessionId))) return;
+      const may = await controlsRecording(socket, sessionId);
+      if (may === 'refused') return void socket.emit('recording-blocked', { sessionId, waitingFor: [], message: HOST_ONLY_MESSAGE });
+      if (may !== 'yes') return;
       const session = await Session.findById(sessionId);
       if (!session || session.recordingActive || session.kind === 'meeting') return;
       const now = Date.now();
@@ -53,7 +57,7 @@ function registerCountdown(io: Server, socket: Socket): void {
   socket.on('cancel-countdown', async (data: { sessionId: string }) => {
     const sessionId = data?.sessionId;
     try {
-      if (!(await runsSession(socket, sessionId))) return;
+      if ((await controlsRecording(socket, sessionId)) !== 'yes') return;
       const result = await Session.updateOne(
         { _id: sessionId, recordingActive: { $ne: true }, recordingCountdown: { $exists: true } },
         { $unset: { recordingCountdown: 1 } },
@@ -70,7 +74,7 @@ function registerPause(io: Server, socket: Socket): void {
   const change = (want: 'pause' | 'resume') => async (data: { sessionId: string; recordingId: string }) => {
     const sessionId = data?.sessionId;
     try {
-      if (!(await runsSession(socket, sessionId))) return;
+      if ((await controlsRecording(socket, sessionId)) !== 'yes') return;
       const session = await Session.findById(sessionId);
       if (!session) return;
       const pausedAt = session.recordingPausedAt ? session.recordingPausedAt.getTime() : null;
