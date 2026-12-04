@@ -13,6 +13,7 @@ import { measurePair, type SoundReader } from './syncMath';
 import { alignPlan, syncFiles, type AlignedFile, type SyncInput } from './syncPlan';
 import { renderArgs, runFfmpeg } from './alignRender';
 import { createTracks, existingTracks, shiftWords, updateTracks, type Built } from './multitrackTracks';
+import { probeColour } from '../media/colourTags';
 
 /**
  * The sync job of a multitrack import (queue: queues/multitrackSyncQueue.ts).
@@ -99,8 +100,10 @@ async function build(w: Work, rec: IRecording, f: IMultitrackFile, at: AlignedFi
   if (at.padSec <= PLACE_EPS_SEC && at.k === 1 && playsAsIs(f, picture) && !(f.kind === 'video' && !picture)) {
     return { key: f.r2Key as string, size: f.size, mimeType: f.mimeType ?? (picture ? 'video/mp4' : 'audio/mpeg'), picture, durationSec };
   }
-  const out = renderArgs(await localOf(w, f), path.join(w.dir, `aligned-${f.slot}`), {
-    picture, hasAudio: f.hasAudio !== false, sampleRate: f.sampleRate, audioCodec: f.audioCodec, padSec: at.padSec, k: at.k,
+  const local = await localOf(w, f);
+  const colour = picture ? await probeColour(local) : undefined;
+  const out = renderArgs(local, path.join(w.dir, `aligned-${f.slot}`), {
+    picture, hasAudio: f.hasAudio !== false, sampleRate: f.sampleRate, audioCodec: f.audioCodec, padSec: at.padSec, k: at.k, ...(colour ? { colour } : {}),
   });
   await runFfmpeg(out.args);
   const file = out.args[out.args.length - 1];

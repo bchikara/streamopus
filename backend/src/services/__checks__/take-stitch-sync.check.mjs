@@ -168,6 +168,32 @@ console.log('\n4. sound only: placed the same way');
   svc.removeStitchOutput(t.outputPath);
 }
 
+console.log('\n5. colour: a BT.601 camera keeps its colours in every player');
+{
+  // Chrome's fake camera: green 0,136,0, recorded as Chrome's MediaRecorder does (BT.601 limited, only the matrix
+  // and range tagged). Linux Chrome reads an H.264 file whose primaries and transfer are unspecified as BT.709 (green
+  // drawn 0,77,0), so the re-encode must carry all four tags, in the H.264 header and the MP4's colr box.
+  const green = (name) => {
+    const out = path.join(work, name);
+    execSync(`ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=0x008800:s=320x180:r=${FPS}:d=${SEG_SECS} -f lavfi -i sine=frequency=440:duration=${SEG_SECS} -vf scale=out_color_matrix=bt601:out_range=tv,format=yuv420p -c:v libvpx -b:v 300k -deadline realtime -cpu-used 8 -colorspace smpte170m -color_range tv -c:a libopus -f webm pipe:1 > "${out}"`, { shell: '/bin/sh' });
+    return out;
+  };
+  const cams = [green('g0.webm'), green('g1.webm')];
+  const t = await svc.stitchTakeSegments(cams, [0, SEG_SECS * 1000 + HOLE_MS]);
+  ok('re-encoded (a hole to fill)', t.mode === 'reencode', t.mode);
+  const tags = JSON.parse(execSync(`ffprobe -v error -select_streams v:0 -show_entries stream=color_space,color_range,color_primaries,color_transfer -of json "${t.outputPath}"`).toString()).streams[0];
+  ok('matrix, primaries and transfer all smpte170m, range tv', tags.color_space === 'smpte170m' && tags.color_primaries === 'smpte170m' && tags.color_transfer === 'smpte170m' && tags.color_range === 'tv', JSON.stringify(tags));
+  ok('the MP4 carries a colr box (nclx)', fs.readFileSync(t.outputPath).includes(Buffer.from('nclx')));
+  const rgb = (file, matrix) => [...execSync(`ffmpeg -v error -ss 0.5 -i "${file}" -frames:v 1 -vf "crop=2:2:160:90,scale=${matrix ? `in_color_matrix=${matrix}:` : ''}out_range=pc,format=rgb24" -f rawvideo -`)].slice(0, 3);
+  const source = rgb(cams[0]);
+  const stitched = rgb(t.outputPath);
+  const as709 = rgb(t.outputPath, 'bt709');
+  console.log(`  source ${source}, stitched (as tagged, the export) ${stitched}, the same read as BT.709 ${as709}`);
+  ok('the export reads the stitched take as the camera recorded it (within 3 levels)', stitched.every((v, i) => Math.abs(v - source[i]) <= 3), `${stitched} vs ${source}`);
+  ok('read as BT.709 it would be visibly off (the case the tags prevent)', Math.abs(as709[1] - source[1]) > 20, `${as709} vs ${source}`);
+  svc.removeStitchOutput(t.outputPath);
+}
+
 fs.rmSync(bundle, { force: true });
 fs.rmSync(work, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);

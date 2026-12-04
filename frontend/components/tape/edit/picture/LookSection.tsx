@@ -35,7 +35,7 @@ function thumbOf(f: Frame, base: Float32Array, look: LookRef | null): string | n
   const img = g.createImageData(f.w, f.h);
   for (let i = 0, o = 0; i < base.length; i += 3, o += 4) {
     const v = lut ? applyLook(lut, 1, [base[i], base[i + 1], base[i + 2]]) : [base[i], base[i + 1], base[i + 2]];
-    // The frame holds the file's values; the page shows a video through Chrome's turn (pictureDisplay.ts).
+    // The frame holds the file's values; the page shows a video through the browser's measured turn (videoTurn.ts).
     img.data[o] = displayTurn(v[0]) * 255; img.data[o + 1] = displayTurn(v[1]) * 255; img.data[o + 2] = displayTurn(v[2]) * 255; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);

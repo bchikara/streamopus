@@ -2,8 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
 import { signIn } from './support/helpers';
-import { api, editorUp, saved, seek } from './support/editor';
-import { displayUnturn } from '../frontend/lib/edit/pictureDisplay';
+import { api, editorUp, saved, seek, unturnTable } from './support/editor';
 
 /**
  * A camera's background in the editor (components/tape/edit/picture/BackgroundSection.tsx, background/) and in the
@@ -79,7 +78,7 @@ async function previewAt(page: Page, t: number, name: string): Promise<Pixels> {
   const file = test.info().outputPath(`${name}.png`);
   await page.locator('[data-canvas]').screenshot({ path: file });
   const shot = pixels(file);
-  const back = Array.from({ length: 256 }, (_, v) => Math.round(displayUnturn(v / 255) * 255));
+  const back = await unturnTable(page);
   for (let i = 0; i < shot.data.length; i++) shot.data[i] = back[shot.data[i]];
   return shot;
 }

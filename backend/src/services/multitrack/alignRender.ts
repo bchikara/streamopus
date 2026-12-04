@@ -1,6 +1,7 @@
 import { spawn } from 'child_process';
 import { padSamples } from './syncPlan';
 import { ffArgs } from '../../utils/ffmpegInput';
+import { colourArgs, colourMovflags, withColour, type VideoColour } from '../media/colourTags';
 
 /**
  * Writes one file of a multitrack import at its place on the take, the way a
@@ -20,6 +21,8 @@ export interface RenderSpec {
   padSec: number;
   /** Duration factor (1 = as recorded). */
   k: number;
+  /** The picture's colour tags (media/colourTags.ts probeColour), kept on the re-encoded file. */
+  colour?: VideoColour;
 }
 
 export interface RenderOut { args: string[]; ext: string; mimeType: string }
@@ -68,15 +71,15 @@ export function renderArgs(input: string, outBase: string, spec: RenderSpec): Re
   if (spec.picture) {
     const stretch = spec.k !== 1 ? `setpts=(PTS-STARTPTS)*${spec.k}` : 'setpts=PTS-STARTPTS';
     const pad = spec.padSec > 0 ? `,tpad=start_duration=${spec.padSec}:color=black` : '';
-    filters.push(`[0:v:0]${stretch}${pad}[v]`);
+    filters.push(`[0:v:0]${withColour(`${stretch}${pad}`, spec.colour)}[v]`);
   }
   if (spec.hasAudio) filters.push(`[0:a:0]${audioChain(spec, sr)}[a]`);
   if (filters.length) args.push('-filter_complex', filters.join(';'));
   if (spec.picture) {
-    args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p');
+    args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...colourArgs(spec.colour));
     if (spec.hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '192k', '-ar', String(sr));
     const out = `${outBase}.mp4`;
-    args.push('-movflags', '+faststart', out);
+    args.push('-movflags', colourMovflags(spec.colour), out);
     return { args, ext: 'mp4', mimeType: 'video/mp4' };
   }
   const sound = soundCodec(spec);

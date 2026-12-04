@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import { countedFps, outputFps, streamFps } from './media/frameRate';
 import { ffArgs } from '../utils/ffmpegInput';
+import { colourArgs as colourOutArgs, colourFilter as colourStep, colourMovflags, colourOf as colourOfStream, fullColour, type VideoColour } from './media/colourTags';
 
 const execFileAsync = promisify(execFile);
 
@@ -46,7 +47,7 @@ export interface SegmentProbe {
    * How the picture's numbers are to be read (ffprobe names, e.g. smpte170m / tv), when the file says. Kept out of
    * `video` like `fps`: a stream copy keeps the file's own tags.
    */
-  colour?: { space?: string; range?: string; primaries?: string; transfer?: string };
+  colour?: VideoColour;
 }
 
 export interface StitchedTake {
@@ -138,7 +139,7 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
     : await measureDurationSec(filePath);
 
   const fps = v ? streamFps(v) ?? await countFps(filePath, durationSec) : undefined;
-  const colour = v ? colourOf(v) : undefined;
+  const colour = v ? colourOfStream(v) : undefined;
   return {
     path: filePath,
     durationSec,
@@ -150,30 +151,16 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
   };
 }
 
-const known = (v: string | undefined): string | undefined => (v && v !== 'unknown' && v !== 'unspecified' && v !== 'reserved' ? v : undefined);
-
-function colourOf(v: FfprobeStream): SegmentProbe['colour'] {
-  const c = { space: known(v.color_space), range: known(v.color_range), primaries: known(v.color_primaries), transfer: known(v.color_transfer) };
-  const set = Object.fromEntries(Object.entries(c).filter(([, x]) => x !== undefined)) as NonNullable<SegmentProbe['colour']>;
-  return Object.keys(set).length ? set : undefined;
+/** The colour a re-encoded take is tagged with: the first segment's own, completed (media/colourTags.ts). */
+export function takeColour(probes: SegmentProbe[]): SegmentProbe['colour'] {
+  return fullColour(probes.find((p) => p.video && p.colour)?.colour);
 }
 
-/**
- * Output tags for a re-encoded picture: the first segment's own (the filters only scale, pad and pace, so the numbers
- * keep their meaning). Without them the file says nothing, and players guess differently: Chrome reads an untagged
- * H.264 picture as BT.709 while ffmpeg (the export) reads it as BT.601, so a BT.601 camera (Chrome's own recorder
- * tags its WebM smpte170m) looked different in the editor than in the export. Copy keeps the tags already.
- */
-export function colourArgs(probes: SegmentProbe[]): string[] {
-  const c = probes.find((p) => p.video && p.colour)?.colour;
-  if (!c) return [];
-  return [
-    ...(c.space ? ['-colorspace', c.space] : []),
-    ...(c.range ? ['-color_range', c.range] : []),
-    ...(c.primaries ? ['-color_primaries', c.primaries] : []),
-    ...(c.transfer ? ['-color_trc', c.transfer] : []),
-  ];
-}
+/** The tags as a last filter step (media/colourTags.ts colourFilter). */
+export const colourFilter = (probes: SegmentProbe[]): string | null => colourStep(takeColour(probes));
+
+/** The same tags as output options. */
+export const colourArgs = (probes: SegmentProbe[]): string[] => colourOutArgs(takeColour(probes));
 
 /** A header with no usable rate: count the picture's packets (demux only, no decode). */
 async function countFps(filePath: string, durationSec: number): Promise<number | undefined> {
@@ -325,8 +312,10 @@ export function buildReencodeFilter(probes: SegmentProbe[], gaps: number[] = [])
     }
   });
 
-  const outs = `${hasVideo ? '[v]' : ''}${hasAudio ? '[a]' : ''}`;
+  const tag = hasVideo ? colourFilter(probes) : null;
+  const outs = `${hasVideo ? (tag ? '[vc]' : '[v]') : ''}${hasAudio ? '[a]' : ''}`;
   parts.push(`${labels.join('')}concat=n=${pieces}:v=${hasVideo ? 1 : 0}:a=${hasAudio ? 1 : 0}${outs}`);
+  if (tag) parts.push(`[vc]${tag}[v]`);
   return { filter: parts.join(';'), hasVideo, hasAudio };
 }
 
@@ -350,7 +339,7 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   // directly, and every seek, scrub and reversed clip decodes from the keyframe before it (x264's default is 250 frames).
   if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)', ...colourArgs(probes));
   if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
-  args.push('-movflags', '+faststart', outputPath);
+  args.push('-movflags', hasVideo ? colourMovflags(takeColour(probes)) : '+faststart', outputPath);
   await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
   return { outputPath, mimeType: hasVideo ? 'video/mp4' : 'audio/mp4' };
 }

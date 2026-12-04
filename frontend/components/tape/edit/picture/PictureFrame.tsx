@@ -3,6 +3,8 @@
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode, type PointerEvent } from 'react';
 import { colorNeutral, framingNeutral, placement, type Picture, type Placement, type Size } from '@/lib/edit/picture';
 import { filterSpec, type FilterSpec } from '@/lib/edit/pictureDisplay';
+import { useVideoTurn } from '@/lib/edit/useVideoTurn';
+import type { TurnPoints } from '@/lib/edit/videoTurn';
 import { usePictureUi, type PictureTool } from './pictureUi';
 import { colourAt, grab, tileToFrame } from './sample';
 import { BackgroundLayer } from '../background/BackgroundLayer';
@@ -77,14 +79,14 @@ function SvgFilter({ id, spec }: { id: string; spec: FilterSpec }) {
 }
 
 /**
- * The SVG filters for a picture's colour (lib/edit/pictureDisplay.ts): `id` for the tile (drawn by the page, after Chrome's
- * BT.709-to-sRGB turn) and `id-raw` for a canvas holding the file's own values (draw.ts). Kept while the
- * settings are (the preview re-renders every frame).
+ * The SVG filters for a picture's colour (lib/edit/pictureDisplay.ts): `id` for the tile (drawn by the page, after the
+ * browser's own video curve, `turn`, lib/edit/videoTurn.ts) and `id-raw` for a canvas holding the file's own values
+ * (draw.ts). Kept while the settings and the curve are (the preview re-renders every frame).
  */
-const ColorDefs = memo(function ColorDefs({ id, picture }: { id: string; picture: Picture }) {
+const ColorDefs = memo(function ColorDefs({ id, picture, turn }: { id: string; picture: Picture; turn: TurnPoints }) {
   return (
     <svg width="0" height="0" className="absolute" aria-hidden>
-      <SvgFilter id={id} spec={filterSpec(picture)} />
+      <SvgFilter id={id} spec={filterSpec(picture, false, turn)} />
       <SvgFilter id={`${id}-raw`} spec={filterSpec(picture, true)} />
     </svg>
   );
@@ -126,6 +128,7 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const ui = usePictureUi();
+  const turn = useVideoTurn();
   const tile = useBoxSize(box);
   const src = useSourceSize(host);
   const attach = useCallback((el: HTMLDivElement | null) => { setHost(el); hostRef(el); }, [hostRef]);
@@ -144,7 +147,7 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
   const transform = pic && (pic.rotate || pic.flipH || pic.flipV) ? `scale(${pic.flipH ? -1 : 1}, ${pic.flipV ? -1 : 1}) rotate(${pic.rotate ?? 0}deg)` : undefined;
   return (
     <div ref={setBox} className="absolute inset-0 overflow-hidden" data-picture={framed || colored ? 'set' : undefined}>
-      {colored && pic && <ColorDefs id={filterId} picture={pic} />}
+      {colored && pic && <ColorDefs id={filterId} picture={pic} turn={turn.points} />}
       <div className="absolute" style={outer ?? { inset: 0 }}>
         <div className="absolute" style={{ ...inner, transform, filter: colored ? `url(#${filterId})` : undefined }}>
           <div ref={attach} className="absolute inset-0">{children}</div>

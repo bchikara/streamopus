@@ -4,6 +4,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import type { MediaProbe } from './probe';
 import { ffArgs } from '../../utils/ffmpegInput';
+import { colourArgs, colourFilter, colourMovflags } from './colourTags';
 
 /**
  * The browser copy of an uploaded file: H.264/AAC MP4 at most 720p on its
@@ -21,21 +22,24 @@ const SCALE = `scale=w='if(gte(iw,ih),-2,trunc(min(${PROXY_SHORT_SIDE},iw)/2)*2)
 export function proxyArgs(input: string, output: string, probe: MediaProbe, remux = false): string[] {
   const head = ['-hide_banner', '-nostats', '-y', '-i', input];
   const tail = ['-movflags', '+faststart', '-progress', 'pipe:1', output];
+  const tagged = ['-movflags', colourMovflags(probe.colour), '-progress', 'pipe:1', output];
   // Same streams, index moved to the front; the rotation stays as metadata, which browsers apply.
   if (remux) return [...head, ...(probe.kind === 'audio' ? ['-map', '0:a:0', '-vn'] : ['-map', '0:v:0', '-map', '0:a:0?']), '-c', 'copy', ...tail];
   if (probe.kind === 'audio') {
     return [...head, '-map', '0:a:0', '-vn', '-c:a', 'aac', '-b:a', '192k', ...tail];
   }
-  const filters = [SCALE, ...((probe.fps ?? 0) > 60 ? ['fps=60'] : []), 'format=yuv420p'];
+  // The copy keeps the original's colour tags, completed (colourTags.ts): a Chrome WebM names only its BT.601 matrix.
+  const tag = colourFilter(probe.colour);
+  const filters = [SCALE, ...((probe.fps ?? 0) > 60 ? ['fps=60'] : []), 'format=yuv420p', ...(tag ? [tag] : [])];
   return [
     ...head,
     '-map', '0:v:0', '-map', '0:a:0?',
     '-vf', filters.join(','),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-profile:v', 'high',
-    '-force_key_frames', 'expr:gte(t,n_forced*1)',
+    '-force_key_frames', 'expr:gte(t,n_forced*1)', ...colourArgs(probe.colour),
     '-metadata:s:v:0', 'rotate=0',
     '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
-    ...tail,
+    ...tagged,
   ];
 }
 

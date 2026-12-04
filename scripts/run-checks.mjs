@@ -291,6 +291,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/cleanSound/__checks__/clean-chain.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/cleanSound/__checks__/studio-chain.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/media/__checks__/media-preview.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/media/__checks__/colour-tags.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/multipartResume/__checks__/resumable-uploads.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/multitrack/__checks__/multitrack-sync.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/multitrack/__checks__/angle-sync.check.ts']],

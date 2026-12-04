@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { E2E, mongo } from './helpers';
+import { displayUnturn } from '../../frontend/lib/edit/pictureDisplay';
+import type { TurnPoints } from '../../frontend/lib/edit/videoTurn';
 
 /** Shared by the editor's layout and overlay specs: the test take, the edits API and the page's own probes. */
 
@@ -102,4 +104,15 @@ export function removeAssets(urls: string[]): void {
   // r2Service reads its keys when imported, so .env must load first; tsx hands the module back as `default`.
   const code = `import('dotenv/config').then(() => import('./src/services/r2Service')).then(async (mod) => { const m = mod.deleteObject ? mod : mod.default; for (const k of ${JSON.stringify(keys)}) await m.deleteObject(k); process.exit(0); }).catch(() => process.exit(1));`;
   try { execFileSync('npx', ['tsx', '-e', code], { cwd: path.join(__dirname, '../../backend'), stdio: 'ignore', timeout: 60_000 }); } catch { /* storage not reachable: the files are unreferenced and harmless */ }
+}
+
+/**
+ * Shown value -> the file's value, through the curve this browser draws video with, as the editor measured it
+ * (frontend lib/edit/videoTurn.ts: macOS Chrome's BT.709-to-sRGB turn, none on Linux). Takes a preview screenshot back
+ * to the file's values, like the export's frames.
+ */
+export async function unturnTable(page: Page): Promise<number[]> {
+  await expect(page.locator('html[data-video-turn-source]')).toHaveCount(1, { timeout: 30_000 });
+  const points = JSON.parse(await page.evaluate(() => document.documentElement.dataset.videoTurn ?? '[[0,0],[255,255]]')) as TurnPoints;
+  return Array.from({ length: 256 }, (_, v) => Math.round(displayUnturn(v / 255, points) * 255));
 }
