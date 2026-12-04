@@ -1,0 +1,430 @@
+# Show packs (theme packs)
+
+Tracker: `show-packs` (P2), `show-pack-import` (P1), `theme-customizer` (P1), `theme-builder` (P2), `theme-gallery-sharing` (P3). Owner decisions are dated 2026-12-02.
+
+**Status: phase 1.** This is research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. Import, the customizer UI beyond the preview, the builder and live switching are designed here but **not built**. They wait for owner approval (section 12).
+
+Background: `docs/research/STREAM_CONTROL_PANEL.md` sections 1.5, 3.4 "Game IP" and 4.3/4.6. The owner's own tool is `~/Desktop/Project/kazenomichi-broadcast`. It was read only, and none of its art was copied.
+
+---
+
+## 1. Rules (owner, 2026-12-02)
+
+**Cue's own packs**
+- Original names and original art. A pack may take a *mood* from a game, but never its name, logo, characters, UI or HUD, fonts or music. Examples:
+  - "Neon Vice" (retro city nights)
+  - "Samurai Dawn" (ink-wash, wind and grass)
+  - "Ink and Steel" (myth-action)
+  - The aim is 4 to 6 packs.
+- Every pack carries a `legal` line.
+- `lib/packs/__checks__/packs.check.mjs` fails the build if a pack's visible words name a game, a studio or a known place from a game.
+
+**Imported packs**
+- Imported packs, such as the owner's game-named ones, are private to the account or workspace that imported them.
+- They are never listed publicly, shared through a link or offered in a gallery.
+- `theme-gallery-sharing` (P3) is for original work only and needs a legal review before it opens.
+
+**Pack rules** (the owner's own, kept):
+- Keep the gameplay centre clear on overlay scenes: x 400 to 1400 and y 160 to 800 at 1920x1080. In canvas percent that is x 20.8 to 72.9 and y 14.8 to 74.
+- On-stream text is at least 22 px at 1080p. That is 1.15 canvas-width units (cqw), the unit layer sizes use.
+- Loops animate transform and opacity only, and stop under reduced motion in the studio. The stream keeps them.
+- Particle caps: 30 on overlays, 60 on full-screen scenes.
+- Fonts are self-hosted or from Cue's loadable list.
+
+---
+
+## 2. Research: how stream tools do themes
+
+Sources are labelled **CONFIRMED** (official docs or code read) or **REPORTED** (third-party pages or search snippets). A 403 on Streamlabs, StreamYard and Nerd or Die support pages meant some facts came from snippets only.
+
+### 2.1 What a complete theme contains
+
+| Product | What a theme includes | Apply | Customise |
+|---|---|---|---|
+| **Streamlabs Desktop** | "Overlays" are the screens (Starting soon, BRB, Ending), the live layout, webcam frames and labels. "Widget themes" restyle the alert box, event list, chat box and goal. Further categories: reactive overlays and "Dual Output" (horizontal and vertical at once). CONFIRMED [streamlabs.com/themes](https://streamlabs.com/themes) | "Select and Install", then a popup offers the matching alert and widget themes. One click makes a scene collection. The full library needs Ultra. | No first-party recolour. Guides use Hue or Color Correction filters per source, which fail on pre-rendered webm stingers. REPORTED ([streamspell](https://www.streamspell.com/post/how-to-customize-overlay-colors-in-obs-streamlabs), [NoD](https://nerdordie.com/blog/tutorials/using-color-filters-to-enhance-your-overlay/)) |
+| **StreamElements** | A gallery with Alerts, Themes and Widgets sections. A sample theme has 5 scenes: Starting Soon, BRB, Stream Ended, Chatting and more. REPORTED [widgets.streamelements.com](https://widgets.streamelements.com/theme/pride-animated-package) | A link that imports into "My Overlays". | Overlay editor, plus widget fields. |
+| **OWN3D Pro** | An OBS plugin library. Install adds OBS scenes plus editable sources, and alerts switch on automatically. CONFIRMED [own3d.tv](https://own3d.tv/en/blog/own3d-pro/own3d-pro-setup-explanation/) | One button per design. You add your own camera and capture by hand. | The Scene Builder edits colours, fonts, text, frames and backgrounds. REPORTED [help.own3d.tv](https://help.own3d.tv/hc/en-us/articles/16762857993629-OWN3D-Pro-Scene-Builder) |
+| **Nerd or Die** | Animated parts ship as WEBM. Packs also include fonts to install and the design files. REPORTED [nerdordie.com](https://nerdordie.com/how-to-set-up-live-stream-overlays-and-alerts/) | Streamlabs: an `.overlay` quick import. StreamElements: a "Setup All Scenes" link. OBS: manual or scene-collection import. "Super Charged" import is Windows only. | Mostly by editing files or using colour filters. Also sells an "Advanced Overlay Maker" inside Streamlabs. |
+| **Visuals by Impulse** | Now sold on the Elgato Marketplace: visualsbyimpulse.com redirects there (CONFIRMED). Elgato documents per-app scene-collection imports. REPORTED | `.overlay` for Streamlabs, `.json` for OBS. | Files. |
+| **StreamYard** | A Brand holds logo, colours, a "theme" (the style of comments and banners), overlays, backgrounds, banners, ticker and name tags. CONFIRMED [streamyard.com/branding](https://streamyard.com/branding) | Pick a brand. Up to 10 brand folders, with assets clicked on live. REPORTED | Colours and logo. Limits: logo 200x200, overlays 1280x720, image 20 MB, GIF 3 MB, video under 200 MB, 100 overlays per folder. REPORTED [support](https://support.streamyard.com/hc/en-us/articles/360052275112-How-Many-Overlays-Can-I-Upload) |
+
+**The common shape:**
+- A complete theme is the scene run (Starting soon, Live, BRB, Ending, Offline/Intermission), plus alerts, lower thirds or labels, a chat box, a stinger and a webcam frame.
+- Apply is one click and makes scenes.
+- Customising is weak everywhere except OWN3D's builder. Hue filters break on video, and Streamlabs paywalls the library.
+
+**Cue's opening:**
+- Packs are tokens plus Cue-drawn art, so a colour change recolours every layer, the stinger included.
+- They work in a browser studio, where no competitor has real themes. StreamYard's "theme" is only a brand colour scheme.
+
+### 2.2 Bringing your own theme: formats, code, limits, security
+
+**Formats**
+- **Streamlabs `.overlay`** is a zip with `config.json` at its root plus the asset files. Export leaves out capture sources. Import extracts with `extractZipNoSymlinks()`, which rejects symlinks and any path escaping the target folder (zip-slip). CONFIRMED in the open-source desktop code ([overlays.ts](https://github.com/streamlabs/desktop/blob/master/app/services/scene-collections/overlays.ts), `app/util/extract-zip.ts`).
+  - Node types include image, video, text, webcam, widget, streamlabel, transition, smartBrowserSource and game-capture.
+  - Fonts may need installing before import. REPORTED
+- **OBS** reads Streamlabs collections. CONFIRMED [obsproject.com/kb/scene-collections](https://obsproject.com/kb/scene-collections)
+- **Streamlabs imports StreamElements overlays** when you paste your SE JWT. REPORTED [streamlabs.com/streamelements-importer](https://streamlabs.com/streamelements-importer)
+  - Lesson: never ask for an account credential to import art.
+
+**Custom code**
+- **StreamElements custom widget**: HTML, CSS, JS, fields JSON and data. CONFIRMED [widget-structure](https://docs.streamelements.com/overlays/widget-structure), [custom-widget](https://docs.streamelements.com/overlays/custom-widget)
+  - It runs "in protected sandbox", with no cookies, `console` or IndexedDB.
+  - External scripts and CSS imports are allowed, so the network is open.
+  - It gets `onWidgetLoad` (field data) and `onEventReceived` (alerts, chat, `kvstore:update`).
+  - `SE_API.store` is shared across all of the account's widgets, and its keys can never be deleted.
+  - Fields include image, video and sound pickers, `googleFont` and colour. A raw file input is not supported.
+- **Streamlabs**: the Alert Box has a per-type "Custom HTML/CSS/JS" toggle, and the Custom Widget listens to most events with no built-in queue. REPORTED
+  - App-store apps declare permissions in `manifest.json`, are served from Streamlabs' CDN, and are reviewed. REPORTED [slobs-platform docs](https://slobs-platform.readme.io/docs)
+  - No CSP or sandbox details are published.
+
+**Upload limits**
+- Streamlabs alert media: gif, jpeg, png, webm and mp4, 200 KB to 45 MB. Sounds: mp3, ogg and wav. REPORTED, possibly dated.
+- StreamElements publishes no size limit.
+
+**OBS browser source**
+- It is CEF, from a URL or a local file. CONFIRMED [obsproject.com/kb/browser-source](https://obsproject.com/kb/browser-source)
+- `window.obsstudio` has permission levels 0 to 5. The default is "read OBS status", and level 5 can start or stop the stream and recording. CONFIRMED [obs-browser](https://github.com/obsproject/obs-browser)
+- **OBS runs CEF with `--no-sandbox`.** In 2024 a proof of concept chained three things into code execution on the streamer's machine. REPORTED [lilting.ch](https://lilting.ch/en/articles/obs-browser-source-page-permission-cef-sandbox)
+  - an overlay XSS (chat inserted with `innerHTML`)
+  - a V8 bug (CVE-2024-7971)
+  - the missing sandbox
+
+**Credentials in URLs**
+- Streamlabs widget URLs embed a legacy account token. CONFIRMED [dev.streamlabs.com](https://dev.streamlabs.com/v1/reference/legacytoken)
+- A theme or widget URL must never carry an account credential. Cue's overlay link already uses a per-setup, rotatable, read-only secret.
+
+**Licences**
+- Streamlabs purchases are a licence to use on Streamlabs only. Copying is barred, and Ultra themes stop when Ultra ends. REPORTED [terms](https://streamlabs.com/terms)
+- On the Elgato Marketplace, a refund revokes the licence. REPORTED
+- **Assume paid pack art is per-buyer and not redistributable:**
+  - A user may import their *own* purchased files privately, the way they already use them in OBS.
+  - Cue never re-hosts them publicly.
+
+**Not resolved:**
+- StreamElements' iframe, CSP and network policy, and its size limits.
+- A current official Streamlabs size ceiling.
+- Whether StreamYard can switch a whole brand live outside webinars.
+- Nerd or Die's product licence.
+
+### 2.3 Patterns adopted for Cue (design-inspiration)
+
+- **Gallery to preview to apply** (Streamlabs' theme page, Keynote and Google Slides theme chooser): a big live preview of every screen, colour variants as swatches, words kept. One click makes the setup. Rejected: installing straight from the card without a preview, which makes it a blind buy.
+- **Restyle, not replace** (Google Slides "change theme", StreamYard brands): switching a setup's pack swaps tokens and pack layers and keeps the creator's own layers.
+- **Customise through tokens** (OWN3D Scene Builder, Canva brand kit): colours, fonts, logo and a few named words. Never hue filters.
+- **Live switch with one stinger** (the owner's tool plays each scene's exit, then reloads into the new theme): confirm on air, cover with the stinger, swap under it.
+- **Imported code isolated like an app store, not like OBS.** Imported JS runs only in an opaque-origin iframe with a strict CSP and no network. Rejected: the StreamElements model (scripts open to the network) and OBS's unsandboxed CEF.
+
+---
+
+## 3. One pack format for three sources
+
+The same manifest serves all three: built-in packs (Cue's own), imported packs (a user's file, private) and customised packs (a creator's choices over either). Code in `frontend/lib/packs/types.ts` (`ShowPack`) is the v1 shape. The import file is the same shape as JSON.
+
+```
+ShowPack v1
+  id, name, version (semver), mood, forWho, legal
+  format: 1                         // pack format version (import checks this)
+  origin: 'builtin' | 'imported'    // imported: ownerId + workspaceId, private
+  brand: BrandKit + { graphics: 'plain' | 'neon' | ..., pack: id }
+  palettes: [{ id, name, colors: Partial<brand colours> }]
+  scenes: { startingSoon, live, brb, ending, offline, liveNoCam?, intermission? }  // Cue Scene[] (layers)
+  stinger: { art } | { src: asset, cutAt }      // procedural (built-in) or a video (imported)
+  presets: { lowerThirds[], moments[], ticker[] }   // Show panel presets
+  fields: [{ key, label, value, max, targets: [{ slot, layer, prop }] }]   // the customizer's words
+  assets?: { [name]: { file, type, bytes, sha256 } }    // imported only
+  code?: { [slot]: { entry, contract: 'kazenomichi-1.1' | 'cue-widget-1' } }   // imported only, sandboxed
+```
+
+### 3.1 What each part maps onto in Cue (nothing new to render)
+
+| Pack part | Becomes |
+|---|---|
+| `brand` (+ palette) | A brand kit (`models/Brand.ts`). Its colour, font, logo and name-tag tokens recolour every layer. Two new optional fields: `graphics` (how fired lower thirds and moments are drawn) and `pack` (which pack it came from). |
+| `scenes` | Ordinary setup scenes (`Setup.scenes`), saved through `sanitizeScenes`. Hotkeys 1 to 5. Every layer stays editable in the scene editor. |
+| Art | A new widget kind **`art`** with an `art` id and a `variant`. Cue's own code draws it (`components/stage/packArt/`) from the brand's colours. Unknown ids are dropped on save (`backend/src/utils/packArt.ts`). |
+| Lower third and moment style | `brand.graphics` (or a lower-third layer's own `style`). `WidgetView` draws the pack's style for scene widgets *and* for graphics fired from the Show panel. |
+| Stinger | The scene transition `{ type: 'stinger', art }`. `SceneTransition` draws a procedural stinger in brand colours instead of a video. Imported packs use their exported WebM as the existing video `src`. |
+| `presets` | The Show panel's lower-third, moment and ticker presets (phase 2: today the Show panel keeps its own last-used values). |
+| `fields` | The words written into the named layers on apply, and later by the customizer. |
+| Alerts, countdown, goal, ticker, socials | The existing layer types (`alerts`, `widget` kinds) with token colours, so the live show (`lib/stage/show.ts`) drives them. |
+
+### 3.2 Built-in packs carry no code
+
+- A built-in pack is data. Its look comes from a small set of art pieces and styles that ship with Cue, are reviewed like any other code and are drawn by `SceneRenderer`.
+- The stream renderer therefore never runs pack-supplied JavaScript, and recolouring costs nothing.
+- The cost is that each new pack's art is a Cue code change. That is about 150 to 300 lines per pack (Neon Vice: `NeonVice.tsx` plus `NeonSlash.tsx`), reviewed and checked by `packs.check.mjs`.
+
+### 3.3 Imported packs: files, limits, scanning
+
+**Single file**
+- The file is `.cuepack`, a zip with `pack.json` at its root and `assets/` and `code/` folders, the same idea as Streamlabs' `.overlay`. Export from Cue writes the same file.
+- Owned assets are bundled. Brand logos and fonts are bundled only if the user uploaded them.
+
+**Limits** (proposed):
+- 50 MB per pack and 15 MB per file.
+- At most 400 files and 5 packs per account on Free.
+- Images: png, jpg, webp, gif and svg. SVG is re-serialised with scripts, `foreignObject`, event attributes and external references removed.
+- Video: webm and mp4, which must probe as video through `services/media/admit.ts`.
+- Fonts: woff2 and woff, parsed as fonts.
+- Audio: mp3, ogg, wav and m4a.
+- Code: js, mjs, css, html and json.
+- Nothing else is allowed. No executables, archives inside archives or source maps.
+
+**Unzip rules:**
+- No symlinks, no `..` and no absolute paths (zip-slip, as Streamlabs does).
+- Cap the uncompressed total and the compression ratio (zip bombs).
+- Normalise names to `[\w.-/]`.
+- Every file is typed by its content, never its extension (the existing upload admission).
+
+**Scanning**
+- Type sniffing, the SVG sanitiser and font parsing.
+- The size and dimension caps.
+- A static scan of code for network and escape attempts: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `navigator.sendBeacon`, `window.open`, `top.`, `parent.` outside the bridge, and absolute URLs. A hit is **reported** to the uploader as "this pack tries to reach the internet; it will be blocked". The sandbox blocks it anyway, so the scan is advice, not the control.
+- Optional malware scanning (ClamAV) on assets, for workspaces.
+
+**Versioning**
+- `format` is the pack-format version, and Cue refuses a newer one with a plain message.
+- `version` is the pack's own semver.
+- Re-importing the same `id` makes a new version beside the old. Setups keep the version they used until the owner chooses "Update to 1.2.0", which shows what changes.
+- Packs are stored as R2 blobs keyed by sha256 under the workspace, plus a `ShowPack` row: owner, workspace, visibility (`private` only for now), versions and scan results.
+
+---
+
+## 4. Apply, switch live and customise
+
+### 4.1 Apply (built: new setup from a pack)
+
+- **Setups > New setup > Show packs > [pack] > preview > Use [pack]**, implemented in `SetupsPage.createFromPack`:
+  1. `POST /api/brands` with the pack brand (palette, name, pack id and graphics style).
+  2. `POST /api/setups` with the pack's five scenes, after the fields are written in.
+  3. `PUT /api/setups/:id {brandId}`.
+  4. Open the scene editor.
+- The scenes are ordinary layers, saved through `sanitizeScenes` like any template. Neither apply nor this branch adds a new endpoint.
+- **Restyle an existing setup** (phase 2, the Setups detail "Look" tab), in Google Slides' "change theme" pattern:
+  - The pack's scenes are matched by slot. Scenes are tagged with `pack: { id, slot }` on apply, so they can be found again.
+  - Pack-owned layers (tagged `packLayer: true`) are replaced, and the creator's own layers are kept in place.
+  - The dialog lists what changes before anything is saved. It never overwrites silently.
+
+### 4.2 Switch live (phase 2), host and producer
+
+A **Look** card in the Show panel holds the setup's pack and palette chips. It also offers "Switch every scene to [pack]".
+
+**On air** it asks once: "Switch every scene to Ink and Steel now? Viewers see the change." Then the server:
+1. Sends a `show` data message `{ kind: 'pack-switch', at }`. Every renderer, the studio program and the stream page, plays the *new* pack's stinger at `at`.
+2. At the stinger's cut point it swaps the session's live brand and the setup's scene set in `stageState`, using the room-metadata mirror that already carries `brand` and `scene`. The change happens under the cover.
+3. Writes nothing to the saved setup unless the host chooses "Save to setup". That is the docs/setups rule: live changes never edit the saved setup.
+
+More details:
+- **Who:** the host or a producer, through `runner()` like `scene:set`. A palette-only switch needs no stinger: tokens change, and widgets re-render with their own short fade.
+- **Same-pack palette or words:** applied at once, like a brand save today (`refreshLiveSessions`).
+- **The overlay link** gets the new brand through the same feed (`services/overlayFeed.ts`).
+
+### 4.3 Customise (`theme-customizer`, P1)
+
+Three depths. The owner picks how far phase 2 goes.
+1. **Colours, logo and name.** The palette swatches plus a full colour editor are the existing Brand tab, which already recolours every scene. The preview already has palettes.
+2. **Words.** The pack's `fields` are one form, written into the named layers. The preview already has "Your handle". Layout and art are untouched, as `packs.check.mjs` checks.
+3. **Fonts.**
+   - Built-in packs: any font from Cue's list.
+   - Imported packs: their bundled fonts, or an uploaded woff2.
+   - "Reset to pack" restores the pack's brand values.
+
+**Breaking-proof:**
+- The customizer only edits brand tokens and field values.
+- Layout, art ids and motion remain the pack's.
+- Anything deeper happens in the scene editor, where the layer stops being "pack-owned" and a later restyle keeps it.
+
+### 4.4 Builder (`theme-builder`, P2)
+
+- The builder is the existing scene editor plus a "Save as pack" step. It names the five slots, picks a stinger (a video upload or a Cue procedural one) and the fields, and exports `.cuepack`.
+- No code: users build with Cue's layers and art pieces.
+- Its output is an imported-style pack *without* a `code` section, so it can later be shared in a public gallery (`theme-gallery-sharing`, P3) once moderated.
+
+---
+
+## 5. Imported code: the sandbox (design for `show-pack-import`, needs a security review)
+
+### 5.1 Threat model
+
+**Attacker:**
+- an uploader who imports a malicious pack, or is tricked into it (a pack sold or shared as "free GTA overlay");
+- or a pack whose JS is fine but which renders attacker-controlled text: chat names and alert messages, the 2024 OBS XSS chain.
+
+**Targets:**
+1. The Cue app origin: session cookies and tokens, the REST API acting as the user, stream keys and social tokens behind it.
+2. The stream renderer (egress Chrome on Cue's servers): its LiveKit token, the room's media, other tenants on the same machine, internal network and cloud metadata endpoints.
+3. Viewers: phishing text, flashing content, crypto mining in the streamer's browser source.
+4. Cue's costs: CPU and GPU-heavy packs in egress.
+
+### 5.2 Controls (all required before import ships)
+
+**Isolation**
+- Imported code runs only inside `<iframe sandbox="allow-scripts">`: no `allow-same-origin`, no forms, no popups, no top navigation, no downloads. It is served from a separate registrable domain, for example `cuepack-usercontent.net`, never a subdomain of the app. The frame gets an opaque origin: no cookies, storage or access to the parent DOM.
+- **CSP on every pack response:**
+  ```
+  default-src 'none'; script-src <pack-origin>/<packId>/<version>/ 'unsafe-eval'?; style-src <same> 'unsafe-inline'; img-src <same> data: blob:; font-src <same>; media-src <same> blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'
+  ```
+  - No network at all (`connect-src 'none'`).
+  - The owner's packs need no network: none of their js or css references an http(s) URL. An allow-list per pack is a later, reviewed option and is off by default.
+  - `'unsafe-eval'` stays off unless a known library needs it.
+- **Permissions-Policy**: camera, microphone, geolocation, payment, usb, serial, hid, clipboard, display-capture and fullscreen all `()`.
+- **Bridge.** One `postMessage` channel with a fixed schema. Cue sends `{ state, event }`; the pack can send only `{ ready, done:<eventId>, error }`. Cue validates every message, and the pack never receives a token, an id that grants anything, a URL with a secret, or other people's data. Chat and alert text arrive already sanitised, and the runtime shim's helpers only set `textContent` (the owner's `esc()`).
+
+**Stream renderer**
+- Packs are served from a pack origin the egress network policy allows. The egress container gets no route to Cue's internal services or cloud metadata from frames: an egress-side network policy, not only CSP.
+- Per-frame CPU and GPU budget: the frame is torn down and replaced with the pack's static fallback when it exceeds N ms of main-thread time per second, or when it fails `ready` within 5 s.
+- WebGL needs measuring in egress Chrome (likely software rendering).
+
+**Studio and preview**
+- Same frame and CSP. The frame is never given focus traps or pointer capture beyond its box, and it cannot open dialogs.
+
+**Content**
+- Photosensitivity: a flash check on the preview capture (more than 3 large luminance flips per second warns).
+- Packs are private to the uploader's account or workspace. Nothing imported is public.
+- Takedown: a workspace admin can disable a pack, and Cue staff can disable a pack hash everywhere.
+
+**Audit**
+- Import, version change and enable or disable are activity lines (`services/activity.ts`). Scan results are stored with the version.
+
+**Why not OBS's model:** OBS runs CEF without a sandbox on the user's own machine. Cue runs the code on its servers, for many tenants, beside media and credentials, so the bar is the app-store bar: isolated origin, no network, reviewed bridge.
+
+### 5.3 Running an imported pack (shape)
+
+- A new layer type, **`theme`** (or a `web` subtype), points at `{ packId, version, slot }`. `LayerStage` renders it as the sandboxed iframe at the layer box, in the studio and in egress alike.
+- A full-screen slot is a `theme` layer at 0,0,100,100 under the people layers.
+- An overlay slot is a `theme` layer over the game.
+
+---
+
+## 6. The owner's packs: migration and converter feasibility
+
+**Studied** (read only): `core/theme-contract/contract.js` v1.1.0, `docs/THEME_GUIDE.md`, `core/runtime/boot.js`, and `themes/gta-vi` (file list, `theme.json`, `scenes/stinger.js`, DESIGN.md).
+
+**Shape of a pack:**
+- `theme.json` and `scenes/<slot>.js` for 8 slots (journey, gameplay, gameplay-nocam, brb, ending, offline, audio, stinger), plus css, fonts (woff2), js and plates (jpg).
+- Each scene module exports `mount(ctx)` and returns hooks.
+- Packs import Cue-agnostic helpers by absolute URL (`/core/runtime/core.js`, `timer.js`, `state-shape.js`) and use the globals `gsap` and `CustomEase`.
+- **No network**: no http(s) URL in any theme js or css.
+- **5 of 6 use WebGL** (`js/gl/gl.js`).
+- Sizes: 0.7 MB (A Way Out) to 4.3 MB (Wukong).
+- Each has an exported `exports/stinger.webm` and `stinger-light.webm`.
+
+**Converter: feasible.** About 6 to 9 days after the sandbox exists:
+
+| Their contract | Cue |
+|---|---|
+| `theme.json` id, name, version, accent, tokens, palettes, copy, moments, lowerThirds, ticker, webcam, legal | `pack.json`: brand from `accent` and `tokens` (mapped to accent, primary, background, surface and text by name or contrast), palettes as palette ids (the pack's own CSS handles them via `data-theme`), and the presets and copy as fields. |
+| Slots journey, gameplay, gameplay-nocam, brb, ending, offline | Scenes Starting soon, Live (theme layer + host camera at `webcam` x/y/w/h + alerts), Live no cam, BRB, Ending, Offline, each a `theme` layer at the slot. |
+| `audio` slot (TTS) | Dropped: Cue's alert voice plays TTS (`services/alerts/alertPipeline.ts`). |
+| `stinger` slot | `exports/stinger.webm` uploaded as the stinger video `src`, with `cutAt` read from the comment in `stinger.js` (for example 560 ms). |
+| `/core/runtime/*.js` imports, `window.gsap` | Served by Cue on the pack origin as a **runtime shim**: the same helper API (`h`, `esc`, `flags`, `mountElapsed`, `scheduleLine`) and GSAP vendored. `boot.js` is replaced: no `/api/boot` fetch and no WebSocket; state and events arrive over the postMessage bridge. |
+| `ctx.store` keys (nowPlaying, handle, socials, schedule, show, goal, viewers, credits, brbMessage, ...) | Filled from Cue: the brand handles, the session's show state (`lib/stage/show.ts`: countdown, goal, ticker, clean), the pack fields, and the viewer count where known. |
+| Hooks `onWelcome` / `onBatch` / `onSuperChat` | Cue alerts (`alerts` data topic): follow and subscribe become onWelcome, tip becomes onSuperChat, and 3 or more queued become onBatch. The frame answers `done` so Cue's queue waits, which is the owner's Promise pattern. |
+| `onMoment`, `onLowerThird`, `onCountdown`, `onGoalUpdate`, `onThemeExit` | The Show panel's moment and lower third, `show.countdown` ticks, `show.goal`, and a pack switch with the 2.5 s exit rule. |
+
+**What blocks a working import prototype today** (why phase 1 did not build it):
+1. **No sandbox origin yet.** Serving pack files needs a second domain with its own TLS, CSP headers and storage path. Running them on the app origin, even for a demo, would break the rule this design exists for, so it was not done.
+2. **No `theme` layer and no runtime shim** (sections 5.3 and 6). About 3 days.
+3. **WebGL in egress is unmeasured.** The packs' GL worlds may run on software rendering in egress Chrome. The plan is to measure CPU per frame on the egress box before accepting full-screen GL slots. Overlay slots are DOM and GSAP only and should be fine.
+4. **The security review** asked for by `show-pack-import` must sign off sections 3.3 and 5 first.
+
+---
+
+## 7. UI design
+
+All screens use the tape theme and the shared styles in `components/tape/ui.ts` (`CARD_PICK`, `DIALOG`, `BTN_PRIMARY`, `INPUT`).
+
+1. **Gallery** (built): Setups > New setup opens a "Show packs" row above "Show types". A pack card is a live render of its Starting soon scene in the pack's brand, with its name, a black "Show pack" tag, its mood and "Preview". References: the Streamlabs theme library, Canva styles. Shot: `01-gallery.png`.
+2. **Preview** (built):
+   - A big live preview with a strip of the five scenes; picking one plays the pack's stinger into it.
+   - Overlay scenes are shown over a stand-in for the game, the owner's "preview over a gameplay frame".
+   - On the right: palette swatches, "Your handle", the lime **Use [pack]**, "Play the stinger", and the legal line.
+   - Shots: `02`, `03`, `04`.
+3. **Setups detail > Look tab** (phase 2): the current pack, palette and fields, "Change pack" (the gallery in restyle mode, showing what changes), and "Reset to pack". It sits beside the existing Brand tab: Brand is the full token editor, Look is the pack-level view.
+4. **Show panel > Look card** (phase 2): palette chips (apply at once) and pack chips (on air: confirm once, then the stinger). Producers see it too. On a phone it sits under "More".
+5. **My themes** (phase 2, `show-pack-import`):
+   - A "Yours" row at the top of the gallery lists imported and built packs, each with a "Private" chip and its version.
+   - **Import** is a card at the end of that row. It opens a file picker for `.cuepack`, or a folder with `theme.json` for the owner's format, and shows the scan: "48 files, 2.6 MB. Fonts: 9. Code: runs isolated, no internet." Then it previews in the sandbox. Import is never one click: the scan sheet has an explicit "Add to my themes".
+   - Failure states: one calm line per problem ("This pack tries to reach the internet; Cue blocks that" and "stinger.webm is not a video") with the file name. Red only for a refusal.
+6. **Builder entry points** (P2): "Save as pack" in the scene editor's setup menu, and "Make your own" as the last card in the gallery.
+
+---
+
+## 8. What phase 1 built (files)
+
+**Backend**
+- `backend/src/utils/packArt.ts`: art ids, stinger arts, widget styles and variants.
+- `backend/src/utils/sceneSchema.ts`: widget kind `art` (`art`, `variant`), a lower third `style`, and transition `art`. Unknown values are dropped.
+- `backend/src/utils/brandSchema.ts`, `backend/src/models/Brand.ts` and `backend/src/controllers/brandController.ts`: brand `graphics` and `pack`.
+
+**Frontend**
+- `frontend/lib/packs/{types,art,neonVice,index}.ts`: the format, the Neon Vice manifest, and `packBrand` and `packScenes`.
+- `frontend/components/stage/packArt/{NeonVice,NeonSlash,PackArt}.tsx`: the art, the lower-third and moment style, and the stinger.
+- `WidgetView.tsx` (the `art` kind, styled lower third and moment) and `SceneTransition.tsx` / `SceneRenderer.tsx` (the procedural stinger in brand colours).
+- `components/tape/setups/NewSetupDialog.tsx`, `packs/PackPreview.tsx` and `SetupsPage.tsx` (`createFromPack`).
+
+**Check**
+- `frontend/lib/packs/__checks__/packs.check.mjs`, in `scripts/run-checks.mjs`. It checks:
+  - every slot, with hotkeys 1 to 5;
+  - the stinger on every scene;
+  - that the server keeps every pack field and the stinger art;
+  - that art ids are known;
+  - the clear centre and the 22 px minimum;
+  - that colours are tokens;
+  - that fields land without moving layout;
+  - that palettes and the brand survive `sanitizeBrand`;
+  - that no game or studio names appear;
+  - that unknown art and stinger ids are dropped by the server.
+
+**Neon Vice**
+- Five scenes:
+  - Starting soon: a dusk sky, a sign, a countdown and a handle bar.
+  - Live: game capture, host camera in a neon frame, guests at the left edge, a live bar and alerts top right, all outside the centre box.
+  - BRB: a night sky, a sign and a ticker.
+  - Ending: dusk, a sign and a follow bar.
+  - Offline: night, a sign and the schedule.
+- The lower third and moments are in its style, including those fired from the Show panel.
+- The "slash" stinger: five leaning bands and a striped sun.
+- Three palettes: Dusk, Ultraviolet and Sunburst.
+- Five customise fields.
+
+**Verified on an isolated stack**
+- The stack: its own Mongo, a throwaway Redis, its own LiveKit, the API and the web app on spare ports.
+- Playwright made a setup from the pack through the real dialog, then opened the studio with that setup on air and switched scenes with hotkeys 1 to 5.
+- A hidden renderer joined the room and opened the stream page (`/egress`, the page LiveKit egress records), with screenshots at 1920x1080. These screenshots are in `docs/theme-packs/`:
+  - `01-gallery`, `02-pack-preview`, `03-pack-preview-ultraviolet` and `04-preview-stinger-mid`: the gallery and the preview.
+  - `05-scene-editor`.
+  - `studio-1-starting-soon` and `studio-2-live`: the studio program.
+  - `stream-1..5-*`: the stream renderer, one per scene.
+  - `stream-stinger-0450/0700/0950`: the stinger on the stream at about 450, 700 and 950 ms after the switch.
+  - `stream-live-lower-third`: a lower third fired from the Show panel, drawn in the pack's style.
+- Known gaps in the shots:
+  - Headless Chrome cannot share a screen, so the Live scene's game capture is empty on the stream. The preview shows the Live scene over a stand-in for the game instead.
+  - A lower third fired in an earlier run was still on air, set to "Stay", while the scenes were shot. It stays on air across scene changes, as the Show panel intends.
+  - The Starting soon countdown box was made transparent after the shots were taken.
+
+---
+
+## 9. Owner questions before phase 2
+
+The decisions to make are in the phase 1 report. They are also listed here so they live with the design:
+
+1. **Pack list and names.**
+   - Ship Neon Vice + Samurai Dawn + Ink and Steel + which of the following? "Clean Studio" (podcast), "Warm Room" (talk), "Signal" (webinar), "Night Drive", "Paper Cut".
+   - Are 4 to 6 at launch right, and should at least two be non-gaming?
+2. **Customisation depth for P1:** colours + logo + words (the fields), or fonts too? Should a creator be able to move pack layers and still get pack updates (layer tagging), or does moving a layer detach it?
+3. **Gallery placement:**
+   - Inside "New setup" only (built now)?
+   - Also a "Looks" tab on Setups, and a Look card in the Show panel for live switching?
+   - Does the Brand tab merge into Look?
+4. **Live switching:** on air with one confirm and a stinger (proposed), or off-air only at first?
+5. **Import scope and policy:**
+   - Accept the owner's folder format directly (the converter), `.cuepack` only, or both?
+   - Private per account, or per workspace?
+   - The limits in 3.3?
+   - May imported packs ever reach the network (an allow-list), or never?
+6. **Sandbox origin:** approve a separate domain for pack content (for example `cuepack-usercontent.net`) and the egress network policy work.
+7. **WebGL packs in the cloud renderer:** allow full-screen GL slots after measuring, or require imported full-screen slots to fall back to a still or video loop in the stream?
+8. **Paid packs:** is the pack gallery free on every plan, or are some packs on paid plans? Streamlabs paywalls themes, and that is a common user complaint.
+9. **Legal:** counsel review of pack naming ("Neon Vice" evokes a game title; the owner chose it) and of the private-import policy before any public gallery.
