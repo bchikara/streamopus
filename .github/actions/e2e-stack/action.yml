@@ -34,6 +34,18 @@ runs:
         # Word splitting is wanted: "webkit firefox" is two browsers.
         # shellcheck disable=SC2086
         if [ -n "$EXTRA_BROWSERS" ]; then npx playwright install --with-deps $EXTRA_BROWSERS; fi
+    # Firefox keeps an AudioContext suspended on a machine with no sound output at all (the
+    # runner has none; every real computer has one), so its Lossless recorder never got a
+    # sample. A PulseAudio null sink is that output. Chrome needs none (fake devices).
+    - name: Sound output for Firefox (PulseAudio null sink)
+      if: contains(inputs.browsers, 'firefox')
+      shell: bash
+      run: |
+        sudo apt-get install -y -qq --no-install-recommends pulseaudio
+        pulseaudio --start --exit-idle-time=-1
+        pactl load-module module-null-sink sink_name=cue_null
+        pactl set-default-sink cue_null
+        pactl info | grep -E 'Default (Sink|Sample)'
     - name: Web app production build (from the frontend job)
       uses: actions/download-artifact@v4
       with:
