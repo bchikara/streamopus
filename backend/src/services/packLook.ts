@@ -3,31 +3,36 @@ import Brand from '../models/Brand';
 import Setup, { type ISetup } from '../models/Setup';
 import { sanitizeScenes, type Scene } from '../utils/sceneSchema';
 import { sanitizeBrand, type BrandKit } from '../utils/brandSchema';
-import { isPackSwitch, lookChangeProblem, mergeLookBrand, reuseBrand } from '../utils/packLookRules';
+import { isPackSwitch, lookChangeProblem, readIntent, reuseBrand } from '../utils/packLookRules';
+import { fieldValues, lookBrandKit, restyleScenes, writeFields, type LookIntent, type LookSummary, type PackManifest } from '../utils/packRestyle';
 import { refreshLiveSessions } from '../controllers/setupController';
 import { refreshOverlay } from './overlayLink';
 import { sessionOnAir } from './stageState';
 
 /**
- * Changing a setup's look (docs/THEME_PACKS.md section 4): the Setups Look
- * tab and the Show panel's Look card. One write: the restyled scenes and the
- * brand kit. From the Show panel the change goes to air at once: the on-air
+ * Changing a setup's look (docs/THEME_PACKS.md section 10): the Setups Look
+ * tab and the Show panel's Look card. The request says what the creator chose
+ * (`mode`, `packId`, palette, colours, fonts, words, logo); the scenes and the
+ * brand kit are built here from Cue's own pack manifests
+ * (utils/packRestyle.ts) and checked (utils/packLookRules.ts) before one
+ * write. From the Show panel the change goes to air at once: the on-air
  * scene's pin (services/stageState.ts onAirVersion) is dropped, so every
  * renderer gets the restyled scene through the usual stage state; a scene
- * whose pack changed plays the new pack's stinger as it arrives
- * (frontend components/stage/SceneTransition.tsx), the same way a scene
- * switch does. A switch of pack on air needs `confirm` (owner, 2026-12-03).
+ * whose pack changed plays the new pack's stinger as it arrives (frontend
+ * components/stage/SceneTransition.tsx). A switch of pack on air needs
+ * `confirm` (owner, 2026-12-03).
  */
 
-export interface LookInput { scenes: unknown; brand: unknown; scenesRev?: unknown; confirm?: unknown }
 export type LookOutcome =
-  | { ok: true; setup: ISetup; brand: BrandKit & { id: string }; switched: boolean }
+  | { ok: true; setup: ISetup; brand: BrandKit & { id: string }; switched: boolean; summary: LookSummary | null }
   | { ok: false; status: number; message: string; needsConfirm?: boolean; setup?: ISetup };
 
 interface ApplyOptions {
   /** The Show panel: the change goes to air, a pack switch on air must be confirmed, the creator's name and logo stay. */
   live?: { sessionId: string };
 }
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 async function storeBrand(setup: ISetup, incoming: BrandKit): Promise<BrandKit & { id: string }> {
   const doc = setup.brandId ? await Brand.findById(setup.brandId) : null;
@@ -42,22 +47,34 @@ async function storeBrand(setup: ISetup, incoming: BrandKit): Promise<BrandKit &
   return { ...incoming, id: String(made._id) };
 }
 
-export async function applyLook(setup: ISetup, input: LookInput, opts: ApplyOptions = {}): Promise<LookOutcome> {
-  const scenes = sanitizeScenes(input.scenes);
-  if (typeof scenes === 'string') return { ok: false, status: 400, message: scenes };
+/** The setup's scenes after the intent, built from the manifest. */
+function lookScenes(before: Scene[], intent: LookIntent, pack: PackManifest): { scenes: Scene[]; summary: LookSummary | null } {
+  const values = { ...fieldValues(pack, before), ...(intent.fields ?? {}) };
+  if (intent.mode === 'tune') return { scenes: intent.fields ? writeFields(before, pack, values) : before, summary: null };
+  return restyleScenes(before, pack, values, intent.mode);
+}
+
+export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions = {}): Promise<LookOutcome> {
+  const read = readIntent(body);
+  if (typeof read === 'string') return { ok: false, status: 400, message: read };
+  const { intent, pack } = read;
+  const raw = isObj(body) ? body : {};
+  if (!opts.live && typeof raw.scenesRev === 'number' && raw.scenesRev !== (setup.scenesRev ?? 0)) {
+    return { ok: false, status: 409, message: 'These scenes were changed in another tab or device.', setup };
+  }
   // Compared in the same cleaned shape, so older rows saved before a field existed still match.
   const cleaned = sanitizeScenes(Array.isArray(setup.scenes) ? setup.scenes : []);
   const before: Scene[] = typeof cleaned === 'string' ? [] : cleaned;
+  const built = lookScenes(before, intent, pack);
+  const scenes = sanitizeScenes(built.scenes);
+  if (typeof scenes === 'string') return { ok: false, status: 400, message: scenes };
   const problem = lookChangeProblem(before, scenes);
   if (problem) return { ok: false, status: 400, message: problem };
-  if (!opts.live && typeof input.scenesRev === 'number' && input.scenesRev !== (setup.scenesRev ?? 0)) {
-    return { ok: false, status: 409, message: 'These scenes were changed in another tab or device.', setup };
-  }
   const doc = setup.brandId ? await Brand.findById(setup.brandId).lean() : null;
   const current = doc ? sanitizeBrand(doc) : null;
-  const brand = mergeLookBrand(current, sanitizeBrand(input.brand), Boolean(opts.live));
+  const brand = lookBrandKit(pack, intent, current, Boolean(opts.live));
   const switched = isPackSwitch({ scenes: before, brand: current }, { scenes, brand });
-  if (opts.live && switched && input.confirm !== true) {
+  if (opts.live && switched && raw.confirm !== true) {
     const s = await Session.findById(opts.live.sessionId).select('recordingActive recordProgram audioOnly').lean();
     if (s && await sessionOnAir(opts.live.sessionId, s)) return { ok: false, status: 409, needsConfirm: true, message: 'You are on air. Viewers see the change.' };
   }
@@ -70,5 +87,5 @@ export async function applyLook(setup: ISetup, input: LookInput, opts: ApplyOpti
   if (opts.live) await Session.updateOne({ _id: opts.live.sessionId }, { $unset: { 'live.pinned': 1 } });
   await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
   if (setup.overlayHash) await refreshOverlay(String(setup._id));
-  return { ok: true, setup, brand: stored, switched };
+  return { ok: true, setup, brand: stored, switched, summary: built.summary };
 }

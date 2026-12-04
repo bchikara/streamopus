@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useStageState } from '@/lib/studio/stageStore';
 import { SHOW_PACKS, packBrand } from '@/lib/packs';
-import { lookBrand, readLook, restyle } from '@/lib/packs/look';
+import { readLook } from '@/lib/packs/look';
 import type { ShowPack } from '@/lib/packs/types';
 import { sessionLook } from '@/components/tape/setups/lookApi';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
@@ -42,14 +42,14 @@ export function LookCard() {
   const palette = async (id: string) => {
     if (!info.pack) return;
     setBusy(`palette:${id}`); setError(null);
-    const r = await sessionLook(sessionId, scenes, lookBrand(info.pack, id, brand));
+    const r = await sessionLook(sessionId, { mode: 'tune', packId: info.pack.id, version: info.pack.version, palette: id });
     setBusy(null);
     if (!r.setup) setError(r.error ?? 'Could not change the colours.');
   };
   const switchTo = async (pack: ShowPack, confirm: boolean) => {
     setBusy(`pack:${pack.id}`); setError(null);
-    const change = restyle(scenes, brand, pack, { palette: pack.palettes[0]?.id, values: info.values }, 'change');
-    const r = await sessionLook(sessionId, change.scenes, change.brand, confirm);
+    // Only the choice goes to the server, which builds the scenes from Cue's own pack.
+    const r = await sessionLook(sessionId, { mode: 'change', packId: pack.id, version: pack.version, palette: pack.palettes[0]?.id }, confirm);
     setBusy(null);
     if (r.needsConfirm) { setAsk(pack); return; }
     setAsk(null);

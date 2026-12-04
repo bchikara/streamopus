@@ -8,6 +8,7 @@ import type { Brand } from '@/lib/stage/brand';
 import type { Scene } from '@/lib/stage/scene';
 import { SHOW_PACKS, packBrand, packHero } from '@/lib/packs';
 import { restyle, type LookChange, type LookInfo } from '@/lib/packs/look';
+import type { LookIntent } from '../lookApi';
 import { OVERLAY_SLOTS, type PackSlot, type ShowPack } from '@/lib/packs/types';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD_PICK, DIALOG, FOCUS } from '../../ui';
 
@@ -16,7 +17,8 @@ import { BTN_PRIMARY, BTN_SECONDARY, CARD_PICK, DIALOG, FOCUS } from '../../ui';
  * Pattern: Google Slides' "change theme" (the theme is swapped, the slides
  * keep their words) with a review step before anything is saved, as Figma
  * does for library updates: the right column says exactly what changes,
- * what is kept and what is not touched. Nothing is written until Apply.
+ * what is kept and what is not touched. Nothing is written until Apply,
+ * and Apply sends only the choice: the server builds the scenes itself.
  */
 
 const TILES: StageTile[] = [{ key: 'h', name: 'You', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
@@ -37,7 +39,7 @@ function Summary({ change, pack, palette, update }: { change: LookChange; pack: 
   );
 }
 
-function Review({ pack, mode, scenes, brand, info, busy, onBack, onApply }: { pack: ShowPack; mode: 'change' | 'update'; scenes: Scene[]; brand: Brand | null; info: LookInfo; busy: boolean; onBack?: () => void; onApply: (c: LookChange) => void }) {
+function Review({ pack, mode, scenes, brand, info, busy, onBack, onApply }: { pack: ShowPack; mode: 'change' | 'update'; scenes: Scene[]; brand: Brand | null; info: LookInfo; busy: boolean; onBack?: () => void; onApply: (i: LookIntent) => void }) {
   const samePack = info.pack?.id === pack.id;
   const [palette, setPalette] = useState((samePack ? info.palette : null) ?? pack.palettes[0]?.id ?? '');
   const change = useMemo(() => restyle(scenes, brand, pack, { palette, values: info.values }, mode), [scenes, brand, pack, palette, info.values, mode]);
@@ -62,14 +64,14 @@ function Review({ pack, mode, scenes, brand, info, busy, onBack, onApply }: { pa
           </div>
         )}
         <Summary change={change} pack={pack} palette={palette} update={mode === 'update'} />
-        <button type="button" disabled={busy} onClick={() => onApply(change)} className={`${BTN_PRIMARY} w-full`}>{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Applying</> : mode === 'update' ? `Update to ${pack.version}` : `Apply ${pack.name}`}</button>
+        <button type="button" disabled={busy} onClick={() => onApply({ mode, packId: pack.id, version: pack.version, ...(mode === 'change' ? { palette } : {}) })} className={`${BTN_PRIMARY} w-full`}>{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Applying</> : mode === 'update' ? `Update to ${pack.version}` : `Apply ${pack.name}`}</button>
         <p className="text-[12px] leading-relaxed text-[#6B6F76]">{pack.legal}</p>
       </div>
     </div>
   );
 }
 
-export function ChangePackDialog({ open, mode, scenes, brand, info, busy, error, onClose, onApply }: { open: boolean; mode: 'change' | 'update'; scenes: Scene[]; brand: Brand | null; info: LookInfo; busy: boolean; error: string | null; onClose: () => void; onApply: (c: LookChange) => void }) {
+export function ChangePackDialog({ open, mode, scenes, brand, info, busy, error, onClose, onApply }: { open: boolean; mode: 'change' | 'update'; scenes: Scene[]; brand: Brand | null; info: LookInfo; busy: boolean; error: string | null; onClose: () => void; onApply: (i: LookIntent) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [pick, setPick] = useState<ShowPack | null>(null);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); if (!open) setPick(null); }, [open]);

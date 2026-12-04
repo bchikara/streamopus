@@ -2,14 +2,15 @@
  * Changing a setup's look against a real Mongo (services/packLook.ts applyLook,
  * docs/THEME_PACKS.md section 4):
  *
+ * - the request is a choice only: the server builds the scenes from its own
+ *   manifest; scenes sent in the body are never used, an unknown pack is refused
  * - a palette change from the Setups tab updates the setup's own pack kit in place
  * - a pack switch from the Show panel off air applies at once, keeps the
- *   creator's logo, and drops the on-air pin so the restyle goes out
- * - the same switch while a stream runs answers needsConfirm and writes
- *   nothing; with confirm it applies
- * - a kit shared with another setup gets a new kit on a pack switch, so the
- *   sister setup keeps its look
- * - a change to the creator's own layer is refused (what a producer could send)
+ *   creator's logo and own layer, and drops the on-air pin so it goes out
+ * - on air: a palette needs no confirm (and cannot change the logo); a pack
+ *   switch answers needsConfirm and writes nothing; with confirm it applies
+ * - a kit shared with another setup gets a new kit on a pack switch
+ * - an update brings the pack scenes to the manifest version
  * - a stale scenes revision from the Setups tab is 409
  *
  *   run:   npx tsx src/services/__checks__/pack-look-db.check.ts
@@ -57,11 +58,9 @@ process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 process.env.EMAIL_MODE = 'outbox';
 
-const base = { rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false };
-const art = (id: string, key: string, x: number) => ({ ...base, id, type: 'widget', name: key, x, y: 10, w: 30, h: 20, props: { kind: 'art', art: 'neonVice.sign', variant: 'dusk', title: 'Hi', subtitle: '', color: '@text' }, pack: { key } });
-const mine = { ...base, id: 'mine', type: 'text', name: 'Sponsor', x: 70, y: 80, w: 20, h: 6, props: { text: 'Thanks', size: 3, color: '#ffffff' } };
-const scene = (pack: string, x: number) => [{ id: 'sc1', name: 'Starting soon', hotkey: '1', layers: [art('a1', 'Sign', x), mine], transition: { type: 'stinger', ms: 1200, src: '', cutAt: 600, art: 'neonVice.slash' }, pack: { id: pack, slot: 'startingSoon', version: '0.1.0' } }];
-const kit = (pack: string, accent: string, logo = '') => ({ name: pack, colors: { accent, primary: '#2DE2E6', background: '#140A26', surface: '#2A1450', text: '#FFF4FA' }, fonts: { heading: 'Bebas Neue', body: 'Space Grotesk' }, nameTag: 'bar', frame: { radius: 16, border: 0, color: '@accent' }, logo, handles: {}, graphics: 'neon', pack });
+const mine = { rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false, id: 'mine', type: 'text', name: 'Sponsor', x: 70, y: 80, w: 20, h: 6, props: { text: 'Thanks', size: 3, color: '#ffffff' } };
+const logo = '/api/setups/assets/logo.png';
+type Doc = { pack?: { id: string; slot: string }; id: string; layers: Array<{ id: string; x: number; type: string; pack?: { key: string } }>; transition?: { art?: string } };
 
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
@@ -72,61 +71,81 @@ async function main(): Promise<void> {
     const { default: Brand } = await import('../../models/Brand');
     const { StreamRun } = await import('../../models/Usage');
     const { applyLook } = await import('../packLook');
+    const { packManifest, packBrand, restyleScenes } = await import('../../utils/packRestyle');
     await Promise.all([Session.init(), Setup.init(), Brand.init(), StreamRun.init()]);
 
+    // A Neon Vice setup built by the server, with the creator's own layer on Starting soon.
+    const NV = packManifest('neon-vice')!;
+    const built = restyleScenes([], NV, {}, 'change').scenes.map((s) => (s.pack?.slot === 'startingSoon' ? { ...s, layers: [...s.layers, mine] } : s));
     const userId = new mongoose.Types.ObjectId();
-    const logo = '/api/setups/assets/logo.png';
-    const brand = await Brand.create({ ...kit('neon-vice', '#FF3EA5', logo), userId });
-    const setup = await Setup.create({ userId, name: 'Show', isDefault: true, scenes: scene('neon-vice', 8), brandId: brand._id });
-    const session = await Session.create({ userId, name: 'Live', date: new Date(), startTime: '15:00', endTime: '16:00', timezone: 'UTC', status: 'active', live: { setupId: setup._id, sceneId: 'sc1', at: Date.now(), pinned: { sceneId: 'sc1', scene: scene('neon-vice', 8)[0], at: new Date() } } });
+    const brand = await Brand.create({ ...packBrand(NV, 'dusk'), logo, userId });
+    const setup = await Setup.create({ userId, name: 'Show', isDefault: true, scenes: built, brandId: brand._id });
+    const firstId = built[0].id;
+    const session = await Session.create({ userId, name: 'Live', date: new Date(), startTime: '15:00', endTime: '16:00', timezone: 'UTC', status: 'active', live: { setupId: setup._id, sceneId: firstId, at: Date.now(), pinned: { sceneId: firstId, scene: built[0], at: new Date() } } });
+    const live = { live: { sessionId: String(session._id) } };
+    const scenesOf = async () => ((await Setup.findById(setup._id).lean())?.scenes ?? []) as unknown as Doc[];
+    /** The setup put on a pack Cue no longer has, so the next change is a real pack switch. */
+    const retire = async () => {
+      const s = await Setup.findById(setup._id);
+      s!.set('scenes', (s!.scenes as unknown as Doc[]).map((x) => (x.pack ? { ...x, pack: { ...x.pack, id: 'retired-pack' } } : x)));
+      s!.markModified('scenes');
+      await s!.save();
+      await Brand.updateOne({ _id: s!.brandId }, { $set: { pack: 'retired-pack' } });
+    };
 
-    // 1. Palette from the Setups tab: the same kit, new colours, nothing else.
-    const pal = await applyLook(setup, { scenes: scene('neon-vice', 8), brand: kit('neon-vice', '#9D4DFF', logo), scenesRev: 0 });
+    // 1. Palette from the Setups tab: the same kit, new colours, scenes untouched.
+    const pal = await applyLook(setup, { mode: 'tune', packId: 'neon-vice', palette: 'ultraviolet', scenesRev: 0 });
     check(pal.ok && !pal.switched && pal.brand.id === String(brand._id), 'palette reuses the setup\'s pack kit', pal);
-    check((await Brand.findById(brand._id).lean())?.colors.accent === '#9D4DFF', 'palette saved on the kit');
+    check((await Brand.findById(brand._id).lean())?.colors.accent === NV.palettes.find((p) => p.id === 'ultraviolet')?.colors.accent, 'palette saved on the kit');
     check(Boolean((await Session.findById(session._id).lean())?.live?.pinned), 'the Setups tab keeps the on-air pin');
 
-    // 2. Stale revision from the Setups tab.
-    const stale = await applyLook(setup, { scenes: scene('neon-vice', 8), brand: kit('neon-vice', '#9D4DFF', logo), scenesRev: 0 });
+    // 2. Stale revision; unknown pack; a forged scenes list in the body is ignored.
+    const stale = await applyLook(setup, { mode: 'tune', packId: 'neon-vice', palette: 'dusk', scenesRev: 0 });
     check(!stale.ok && stale.status === 409, 'a stale scenes revision is 409', stale);
+    const unknown = await applyLook(setup, { mode: 'change', packId: 'evil-pack' }, live);
+    check(!unknown.ok && unknown.status === 400, 'an unknown pack is refused', unknown);
+    const forged = [{ ...built[0], layers: [{ ...mine, id: 'evil', type: 'web', props: { url: 'https://evil.example', widget: '' }, pack: { key: 'Sign' } }] }];
+    const ignored = await applyLook((await Setup.findById(setup._id))!, { mode: 'tune', packId: 'neon-vice', fields: { channel: '@me' }, scenes: forged }, live);
+    const afterForge = await scenesOf();
+    check(ignored.ok && !afterForge.some((s) => s.layers.some((l) => l.type === 'web')) && afterForge.some((s) => s.layers.some((l) => l.id === 'mine')), 'scenes sent in the body are never used', afterForge.map((s) => s.layers.map((l) => l.type)));
 
-    // 3. Pack switch from the Show panel, off air: applies, logo kept, pin dropped.
-    const sw = await applyLook(setup, { scenes: scene('check-dawn', 12), brand: kit('check-dawn', '#E0B040') }, { live: { sessionId: String(session._id) } });
+    // 3. Pack switch from the Show panel, off air: built by the server, logo kept, pin dropped.
+    await retire();
+    const sw = await applyLook((await Setup.findById(setup._id))!, { mode: 'change', packId: 'neon-vice', palette: 'sunburst' }, live);
     check(sw.ok && sw.switched, 'switch off air applies without a confirm', sw);
-    const after = await Setup.findById(setup._id).lean();
-    const s0 = (after?.scenes as Array<{ pack?: { id: string }; layers: Array<{ id: string; x: number }> }>)[0];
-    check(s0.pack?.id === 'check-dawn' && s0.layers.find((l) => l.id === 'a1')?.x === 12, 'setup scenes restyled', s0);
-    check(s0.layers.find((l) => l.id === 'mine')?.x === 70, 'own layer kept where the creator put it');
-    const kitNow = await Brand.findById(after?.brandId).lean();
-    check(kitNow?.pack === 'check-dawn' && kitNow.logo === logo, 'Show panel switch keeps the creator\'s logo', kitNow);
+    const s0 = (await scenesOf()).find((s) => s.pack?.slot === 'startingSoon')!;
+    check(s0.pack?.id === 'neon-vice' && s0.transition?.art === 'neonVice.slash' && s0.layers.find((l) => l.id === 'mine')?.x === 70, 'scenes restyled on the server, own layer kept', s0);
+    const kitNow = await Brand.findById((await Setup.findById(setup._id).lean())?.brandId).lean();
+    check(kitNow?.pack === 'neon-vice' && kitNow.logo === logo, 'Show panel switch keeps the creator\'s logo', kitNow);
     check(!(await Session.findById(session._id).lean())?.live?.pinned, 'the switch goes to air (pin dropped)');
 
-    // 4. On air: needs a confirm, writes nothing, then applies with it.
+    // 4. On air: a palette needs no confirm; a pack switch asks, writes nothing, then applies with the confirm.
     await StreamRun.create({ egressId: 'eg-look', userId, sessionId: String(session._id), startedAt: new Date() });
-    const fresh = await Setup.findById(setup._id);
-    const ask = await applyLook(fresh!, { scenes: scene('neon-vice', 8), brand: kit('neon-vice', '#FF3EA5') }, { live: { sessionId: String(session._id) } });
+    const palOnAir = await applyLook((await Setup.findById(setup._id))!, { mode: 'tune', packId: 'neon-vice', palette: 'dusk', logo: '/api/setups/assets/other.png' }, live);
+    check(palOnAir.ok && !palOnAir.switched && palOnAir.brand.logo === logo, 'a palette on air needs no confirm and the Show panel cannot change the logo', palOnAir);
+    await retire();
+    const ask = await applyLook((await Setup.findById(setup._id))!, { mode: 'change', packId: 'neon-vice' }, live);
     check(!ask.ok && ask.needsConfirm === true && ask.status === 409, 'switch on air asks for a confirm', ask);
-    check(((await Setup.findById(setup._id).lean())?.scenes as Array<{ pack?: { id: string } }>)[0].pack?.id === 'check-dawn', 'nothing written before the confirm');
-    const palOnAir = await applyLook(fresh!, { scenes: scene('check-dawn', 12), brand: kit('check-dawn', '#111111') }, { live: { sessionId: String(session._id) } });
-    check(palOnAir.ok && !palOnAir.switched, 'a palette on air needs no confirm', palOnAir);
-    const again = await Setup.findById(setup._id);
-    const yes = await applyLook(again!, { scenes: scene('neon-vice', 8), brand: kit('neon-vice', '#FF3EA5'), confirm: true }, { live: { sessionId: String(session._id) } });
+    check((await scenesOf()).every((s) => !s.pack || s.pack.id === 'retired-pack'), 'nothing written before the confirm');
+    const yes = await applyLook((await Setup.findById(setup._id))!, { mode: 'change', packId: 'neon-vice', confirm: true }, live);
     check(yes.ok && yes.switched, 'switch on air applies with the confirm', yes);
 
     // 5. Shared kit: a pack switch makes a new kit, the sister setup keeps its look.
+    await retire();
     const sharedKit = (await Setup.findById(setup._id).lean())?.brandId;
-    const sister = await Setup.create({ userId, name: 'Sister', isDefault: false, scenes: scene('neon-vice', 8), brandId: sharedKit });
+    const sister = await Setup.create({ userId, name: 'Sister', isDefault: false, scenes: built, brandId: sharedKit });
     const cur = await Setup.findById(setup._id);
-    const split = await applyLook(cur!, { scenes: scene('check-dawn', 12), brand: kit('check-dawn', '#E0B040'), scenesRev: cur!.scenesRev });
+    const split = await applyLook(cur!, { mode: 'change', packId: 'neon-vice', scenesRev: cur!.scenesRev });
     check(split.ok && split.brand.id !== String(sharedKit), 'a shared kit is not restyled under a new pack', split);
-    check((await Brand.findById(sharedKit).lean())?.pack === 'neon-vice' && String((await Setup.findById(sister._id).lean())?.brandId) === String(sharedKit), 'the sister setup keeps its kit');
+    check((await Brand.findById(sharedKit).lean())?.pack === 'retired-pack' && String((await Setup.findById(sister._id).lean())?.brandId) === String(sharedKit), 'the sister setup keeps its kit');
 
-    // 6. The creator's own layer cannot be changed through a look change.
+    // 6. Update: the setup on an older version; the server brings it to the manifest's.
     const cur2 = await Setup.findById(setup._id);
-    const bad = scene('check-dawn', 12);
-    bad[0].layers = bad[0].layers.map((l) => (l.id === 'mine' ? { ...l, x: 5 } : l));
-    const refused = await applyLook(cur2!, { scenes: bad, brand: kit('check-dawn', '#E0B040') }, { live: { sessionId: String(session._id) } });
-    check(!refused.ok && refused.status === 400, 'a change to the creator\'s layer is refused', refused);
+    cur2!.set('scenes', (cur2!.scenes as unknown as Doc[]).map((x) => (x.pack ? { ...x, pack: { ...x.pack, version: '0.0.1' } } : x)));
+    cur2!.markModified('scenes');
+    await cur2!.save();
+    const up = await applyLook(cur2!, { mode: 'update', packId: 'neon-vice', scenesRev: cur2!.scenesRev });
+    check(up.ok && (await scenesOf()).every((s) => !s.pack || (s.pack as unknown as { version: string }).version === NV.version), 'update brings every pack scene to the manifest version', up);
   } finally {
     await closeCheckDb();
     redis.kill();

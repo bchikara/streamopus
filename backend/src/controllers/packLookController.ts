@@ -12,8 +12,10 @@ import { logger } from '../utils/logger';
  * A setup's look (docs/THEME_PACKS.md section 4): `PUT /api/setups/:id/look`
  * from the Setups Look tab (people who may edit the setup), and
  * `POST /api/sessions/:id/look` from the studio Show panel (the host or a
- * producer; the session's own setup, straight to air). Body: the restyled
- * `scenes`, the `brand`, and `confirm` for a pack switch on air.
+ * producer; the session's own setup, straight to air). Body: what the
+ * creator chose, `{mode: change|update|tune, packId, version?, palette?,
+ * colors?, fonts?, fields?, logo?, confirm?, scenesRev?}`; the server builds
+ * the scenes and brand itself (services/packLook.ts).
  */
 
 async function answer(res: Response, out: LookOutcome): Promise<void> {
@@ -21,7 +23,7 @@ async function answer(res: Response, out: LookOutcome): Promise<void> {
     res.status(out.status).json({ success: false, message: out.message, ...(out.needsConfirm ? { needsConfirm: true } : {}), ...(out.setup ? { setup: await listedWithAccounts(out.setup) } : {}) });
     return;
   }
-  res.json({ success: true, setup: await listedWithAccounts(out.setup), brand: out.brand, switched: out.switched });
+  res.json({ success: true, setup: await listedWithAccounts(out.setup), brand: out.brand, switched: out.switched, summary: out.summary });
 }
 
 export const putSetupLook = async (req: Request, res: Response): Promise<void> => {

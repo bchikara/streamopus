@@ -7,7 +7,7 @@ import { SceneRenderer } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
 import { COLOR_TOKENS, DEFAULT_BRAND, FONTS, TOKEN_LABEL, fontsHref, type Brand } from '@/lib/stage/brand';
 import type { Scene } from '@/lib/stage/scene';
-import { lookBrand, readLook, resetLayer, restoreRemoved, writeFields, type LookChange, type LookInfo } from '@/lib/packs/look';
+import { lookBrand, readLook, resetLayer, restoreRemoved, type LookInfo } from '@/lib/packs/look';
 import { packBrand } from '@/lib/packs';
 import type { ShowPack } from '@/lib/packs/types';
 import { BTN_PRIMARY, BTN_SECONDARY, BTN_PRIMARY_SM, CHIP, FOCUS, INPUT, LIST_CARD } from '../ui';
@@ -15,7 +15,7 @@ import { EmptyState } from '../states/EmptyState';
 import { sample } from './scenes/EditorCanvas';
 import { FilePick } from './scenes/SourceFields';
 import { saveScenes, type Setup } from './api';
-import { saveLook } from './lookApi';
+import { saveLook, type LookIntent } from './lookApi';
 import { ChangePackDialog } from './packs/ChangePackDialog';
 
 /**
@@ -24,7 +24,7 @@ import { ChangePackDialog } from './packs/ChangePackDialog';
  * colour variants, content kept) with Figma's overrides (a moved layer is
  * marked and can be reset) and library updates (an "update available" row,
  * reviewed before it applies). Every choice here saves at once, like the
- * theme panel; the Brand tab stays the full token editor with its own Save,
+ * theme panel (only the choice is sent; the server builds the scenes); the Brand tab stays the full token editor with its own Save,
  * so the two are linked, not merged (two save models in one screen confuse).
  */
 
@@ -46,7 +46,7 @@ function Words({ pack, info, onSave }: { pack: ShowPack; info: LookInfo; onSave:
   );
 }
 
-function Colours({ pack, info, brand, onBrand }: { pack: ShowPack; info: LookInfo; brand: Brand; onBrand: (b: Brand) => void }) {
+function Colours({ pack, info, brand, onTune }: { pack: ShowPack; info: LookInfo; brand: Brand; onTune: (t: Omit<LookIntent, 'mode' | 'packId'>) => void }) {
   const [open, setOpen] = useState(false);
   // The token editor shows when asked for, or when the colours already are the creator's own.
   const custom = open || info.palette === null;
@@ -57,7 +57,7 @@ function Colours({ pack, info, brand, onBrand }: { pack: ShowPack; info: LookInf
         {pack.palettes.map((p) => {
           const c = packBrand(pack, { palette: p.id }).colors;
           return (
-            <button key={p.id} type="button" role="radio" aria-checked={info.palette === p.id} onClick={() => { setOpen(false); onBrand(lookBrand(pack, p.id, brand)); }} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[14px] font-medium aria-checked:bg-black aria-checked:text-white ${FOCUS}`}>
+            <button key={p.id} type="button" role="radio" aria-checked={info.palette === p.id} onClick={() => { setOpen(false); onTune({ palette: p.id }); }} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[14px] font-medium aria-checked:bg-black aria-checked:text-white ${FOCUS}`}>
               <span aria-hidden className="flex">{[c.accent, c.primary, c.background].map((x) => <span key={x} className="-ml-1 h-3.5 w-3.5 rounded-full ring-2 ring-white first:ml-0" style={{ background: x }} />)}</span>{p.name}
             </button>
           );
@@ -68,7 +68,7 @@ function Colours({ pack, info, brand, onBrand }: { pack: ShowPack; info: LookInf
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {COLOR_TOKENS.map((t) => (
             <label key={t} className="flex items-center gap-2 rounded-[12px] border-[1.5px] border-[#E3E5E8] p-2 text-[14px]">
-              <input type="color" value={brand.colors[t].slice(0, 7)} onChange={(e) => onBrand({ ...brand, colors: { ...brand.colors, [t]: e.target.value } })} className="h-8 w-10 rounded-[8px]" />{TOKEN_LABEL[t]}
+              <input type="color" value={brand.colors[t].slice(0, 7)} onChange={(e) => onTune({ colors: { [t]: e.target.value } })} className="h-8 w-10 rounded-[8px]" />{TOKEN_LABEL[t]}
             </label>
           ))}
         </div>
@@ -135,9 +135,9 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
   const brand = current ?? (pack ? lookBrand(pack, undefined, null) : DEFAULT_BRAND);
   const preview = setup.scenes.find((s) => s.pack?.slot === 'startingSoon') ?? setup.scenes.find((s) => s.pack) ?? setup.scenes[0];
 
-  const apply = async (scenes: Scene[], b: Brand): Promise<boolean> => {
+  const apply = async (intent: LookIntent): Promise<boolean> => {
     setState('saving'); setError(null);
-    const r = await saveLook(setup.id, scenes, b, setup.scenesRev ?? 0);
+    const r = await saveLook(setup.id, intent, setup.scenesRev ?? 0);
     if (r.conflict) onSetup(r.conflict);
     if (!r.setup || !r.brand) { setState('error'); setError(r.error ?? 'Could not change the look.'); return false; }
     onSetup(r.setup);
@@ -145,7 +145,8 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
     setState('saved');
     return true;
   };
-  const applyChange = async (c: LookChange) => { if (await apply(c.scenes, c.brand)) setDialog(null); };
+  const applyChange = async (i: LookIntent) => { if (await apply(i)) setDialog(null); };
+  const tune = (t: Omit<LookIntent, 'mode' | 'packId'>) => { if (pack) void apply({ mode: 'tune', packId: pack.id, version: pack.version, ...t }); };
   // Per-layer fixes are ordinary scene edits (the creator's own action), saved like the scene editor saves.
   const editScenes = async (scenes: Scene[]) => {
     setState('saving');
@@ -156,7 +157,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
     if (!pack) return;
     setConfirmReset(false);
     const defaults = Object.fromEntries(pack.fields.map((f) => [f.key, f.value]));
-    void apply(writeFields(setup.scenes, pack, defaults), { ...lookBrand(pack, pack.palettes[0]?.id, brand), fonts: pack.brand.fonts });
+    tune({ palette: pack.palettes[0]?.id, fonts: pack.brand.fonts, fields: defaults });
   };
 
   return (
@@ -169,14 +170,14 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
             action={<button type="button" onClick={() => setDialog('change')} className={BTN_PRIMARY}>Use a show pack</button>} />
         )}
         {pack && <PackHeader info={info} onChange={() => setDialog('change')} onUpdate={() => setDialog('update')} />}
-        {pack && <Colours pack={pack} info={info} brand={brand} onBrand={(b) => void apply(setup.scenes, b)} />}
-        {pack && <Words pack={pack} info={info} onSave={(v) => void apply(writeFields(setup.scenes, pack, v), brand)} />}
+        {pack && <Colours pack={pack} info={info} brand={brand} onTune={tune} />}
+        {pack && <Words pack={pack} info={info} onSave={(v) => tune({ fields: v })} />}
         {pack && (
           <section className="grid grid-cols-2 gap-3">
             <h2 className={`${H} col-span-2`}>Fonts</h2>
             {(['heading', 'body'] as const).map((k) => (
               <label key={k} className="block text-[13px] text-[#4A4E55]">{k === 'heading' ? 'Headings' : 'Body and name tags'}
-                <select value={brand.fonts[k]} onChange={(e) => void apply(setup.scenes, { ...brand, fonts: { ...brand.fonts, [k]: e.target.value } })} className={`${INPUT} mt-1`} style={{ fontFamily: `'${brand.fonts[k]}'` }}>
+                <select value={brand.fonts[k]} onChange={(e) => tune({ fonts: { [k]: e.target.value } })} className={`${INPUT} mt-1`} style={{ fontFamily: `'${brand.fonts[k]}'` }}>
                   {FONTS.map((f) => <option key={f} value={f}>{f}</option>)}
                 </select>
               </label>
@@ -189,7 +190,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
             <div className="flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element -- the creator's own uploaded file */}
               {brand.logo ? <img src={assetUrl(brand.logo)} alt="Brand logo" className="h-12 max-w-[140px] rounded-[8px] bg-[#F1F2F4] object-contain p-1" /> : <span className="text-[14px] text-[#6B6F76]">No logo yet.</span>}
-              <div className="w-40"><FilePick want="image" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" label={brand.logo ? 'Replace logo' : 'Upload logo'} onFiles={(u) => { if (u[0]) void apply(setup.scenes, { ...brand, logo: u[0] }); }} /></div>
+              <div className="w-40"><FilePick want="image" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" label={brand.logo ? 'Replace logo' : 'Upload logo'} onFiles={(u) => { if (u[0]) tune({ logo: u[0] }); }} /></div>
             </div>
           </section>
         )}

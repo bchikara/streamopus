@@ -2,8 +2,9 @@
 // Changing a setup's look (docs/THEME_PACKS.md section 4, lib/packs/look.ts + backend utils/packLookRules.ts):
 // apply a pack to a setup without one, switch pack (the creator's own layers and scenes stay byte for byte,
 // pack layers are replaced, the new stinger is set), palette and words changes, detach on move and delete in
-// the scene editor, an update that leaves detached layers alone, reset to pack, and the server guard that
-// refuses anything beyond pack-owned parts (what a producer could send from the Show panel).
+// the scene editor, an update that leaves detached layers alone, reset to pack; then the server side
+// (backend utils/packRestyle.ts + packLookRules.ts): it builds the same restyle from its own manifest, reads only
+// the creator's choice, and its guard refuses forged pack layers, transitions, nested scenes and placements.
 import { execSync } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -13,6 +14,7 @@ const bundle = (src, name) => { const out = path.join(dir, name); execSync(`npx 
 const look = await import(bundle('lib/packs/look.ts', 'pack-look.mjs'));
 const packs = await import(bundle('lib/packs/index.ts', 'packs-look-index.mjs'));
 const rules = await import(bundle('../backend/src/utils/packLookRules.ts', 'pack-look-rules.mjs'));
+const server = await import(bundle('../backend/src/utils/packRestyle.ts', 'pack-restyle.mjs'));
 const schema = await import(bundle('../backend/src/utils/sceneSchema.ts', 'scene-schema-look.mjs'));
 const brandSchema = await import(bundle('../backend/src/utils/brandSchema.ts', 'brand-schema-look.mjs'));
 let fail = 0;
@@ -56,7 +58,6 @@ t('switch: scene ids, names and keys kept', sw.scenes.every((s, i) => s.id === s
 t('switch: pack tags now name the new pack', sw.scenes.filter((s) => s.pack).every((s) => s.pack.id === 'check-dawn' && s.pack.version === '1.0.0'));
 t('switch: brand is the new pack with the creator\'s logo and handles', sw.brand.pack === 'check-dawn' && sw.brand.colors.accent === '#E0B040' && sw.brand.logo === brand.logo && sw.brand.handles.x === 'me');
 t('switch: the creator\'s words carried over', look.fieldValues(OTHER, sw.scenes).channel === '@me');
-t('switch: guard allows it', guard(setup, sw.scenes) === null, guard(setup, sw.scenes) ?? '');
 const kitBefore = brandSchema.sanitizeBrand(brand);
 t('switch is a pack switch (needs a confirm on air)', rules.isPackSwitch({ scenes: saved(setup), brand: kitBefore }, { scenes: saved(sw.scenes), brand: brandSchema.sanitizeBrand(sw.brand) }));
 
@@ -96,7 +97,6 @@ t('update: the moved layer is exactly as the creator left it', JSON.stringify(up
 t('update: one Sign only (the pack does not add its own back)', upSky.layers.filter((l) => l.pack?.key === 'Sign').length === 1);
 t('update: the deleted layer is not brought back', !upSky.layers.some((l) => l.pack?.key === 'Channel') && upSky.pack.removed?.[0] === 'Channel');
 t('update keeps the creator\'s colours', up.brand === brand);
-t('update: guard allows it', guard(savedDetached, up.scenes) === null, guard(savedDetached, up.scenes) ?? '');
 
 // 7. Reset to pack and bring back.
 const reset = look.resetLayer(savedDetached, sky.id, sign.id, uInfo.values);
@@ -110,26 +110,72 @@ t('bring back restores deleted pack layers', back.find((s) => s.id === sky.id).l
 const sw2 = look.restyle(savedDetached, brand, OTHER, { palette: 'day', values: uInfo.values }, 'change');
 const sw2Sky = sw2.scenes.find((s) => s.id === sky.id);
 t('switch replaces a moved pack layer: one Sign, in the new pack', sw2Sky.layers.filter((l) => l.name === 'Sign').length === 1 && !sw2Sky.layers.some((l) => l.id === sign.id && l.x === sign.x + 10) && sw2.summary.replacedEdited === 1);
-t('switch after a move: guard allows replacing the old pack layer', guard(savedDetached, sw2.scenes) === null, guard(savedDetached, sw2.scenes) ?? '');
-const keepOwn = sw2.scenes.map((s) => (s.id !== sky.id ? s : { ...s, layers: [...s.layers, { ...myText, id: 'own-in-sky' }] }));
-t('guard: still refuses a stray own layer under a pack change', /only add pack layers/.test(guard(savedDetached, keepOwn) ?? ''));
 
-// 9. The guard refuses more than a look change.
-const tamperOwn = sw.scenes.map((s) => (s.id !== live.id ? s : { ...s, layers: s.layers.map((l) => (l.id === 'mytext' ? { ...l, x: 50 } : l)) }));
-t('guard: refuses a change to the creator\'s layer', /your own layer/.test(guard(setup, tamperOwn) ?? ''));
-t('guard: refuses dropping a scene', /cannot remove/.test(guard(setup, sw.scenes.filter((s) => s.id !== 'own1')) ?? ''));
-t('guard: refuses renaming a scene', /rename/.test(guard(setup, sw.scenes.map((s) => (s.id === 'own1' ? { ...s, name: 'X' } : s))) ?? ''));
-const stray = sw.scenes.map((s) => (s.id !== live.id ? s : { ...s, layers: [...s.layers, { ...myText, id: 'stray' }] }));
-t('guard: refuses adding a non-pack layer', /only add pack layers/.test(guard(setup, stray) ?? ''));
-const retag = sw.scenes.map((s) => (s.id !== live.id ? s : { ...s, layers: s.layers.map((l) => (l.id === 'mytext' ? { ...l, pack: { key: 'Sponsor' } } : l)) }));
-t('guard: refuses turning the creator\'s layer into a pack layer', /your own layer/.test(guard(setup, retag) ?? ''));
-t('guard: refuses an added scene that is not a pack scene', /only add pack scenes/.test(guard(setup, [...setup, { ...own, id: 'sneak' }]) ?? ''));
+// 9. The server builds the restyle itself from its manifest; it matches the browser's preview.
+const SNV = server.packManifest('neon-vice');
+t('the server has every built-in pack at the same version', packs.SHOW_PACKS.every((p) => server.packManifest(p.id)?.version === p.version));
+const shape = (scenes) => saved(scenes).map((s) => ({ ...s, id: '', layers: s.layers.map((l) => ({ ...l, id: '' })) }));
+const sApplied = server.restyleScenes(saved([own]), SNV, {}, 'change');
+const cApplied = look.restyle([own], null, NV, {}, 'change');
+t('server and browser build the same apply', JSON.stringify(shape(sApplied.scenes)) === JSON.stringify(shape(cApplied.scenes)));
+t('server apply passes its own guard', guard([own], sApplied.scenes) === null, guard([own], sApplied.scenes) ?? '');
 
-// 10. Brand rules on the server.
-const merged = rules.mergeLookBrand(kitBefore, brandSchema.sanitizeBrand({ ...sw.brand, logo: '' }), true);
-t('Show panel keeps the creator\'s logo and handles', merged.logo === kitBefore.logo && merged.handles.x === 'me' && merged.pack === 'check-dawn');
+// The setup on a retired pack (an id Cue no longer has), with the creator's own layer, then switched to Neon Vice on the server.
+const retired = saved(setup).map((s) => (s.pack ? { ...s, pack: { ...s.pack, id: 'retired-pack' }, layers: s.layers.map((l) => (l.pack?.key === 'Sign' && s.pack.slot === 'startingSoon' ? { ...l, x: l.x + 4, pack: { key: 'Sign', edited: true } } : l)) } : s));
+const sSwitch = server.restyleScenes(retired, SNV, server.fieldValues(SNV, retired), 'change');
+const sLive = sSwitch.scenes.find((s) => s.id === live.id);
+t('server switch: own layer kept byte for byte', JSON.stringify(sLive.layers.find((l) => l.id === 'mytext')) === JSON.stringify(retired.find((s) => s.id === live.id).layers.find((l) => l.id === 'mytext')));
+t('server switch: one Sign on Starting soon (the moved old one replaced)', sSwitch.scenes.find((s) => s.id === sky.id).layers.filter((l) => l.pack?.key === 'Sign').length === 1);
+t('server switch passes its guard', guard(retired, sSwitch.scenes) === null, guard(retired, sSwitch.scenes) ?? '');
+t('server switch is a pack switch', rules.isPackSwitch({ scenes: retired, brand: kitBefore }, { scenes: saved(sSwitch.scenes), brand: server.packBrand(SNV) }));
+
+// Update on the server: the setup on an older version, a moved and a deleted layer.
+const older = savedDetached.map((s) => (s.pack ? { ...s, pack: { ...s.pack, version: '0.0.1' } } : s));
+const sUp = server.restyleScenes(older, SNV, server.fieldValues(SNV, older), 'update');
+const sUpSky = sUp.scenes.find((s) => s.id === sky.id);
+t('server update keeps the moved layer and does not bring the deleted one back', JSON.stringify(sUpSky.layers.find((l) => l.id === sign.id)) === JSON.stringify(older.find((s) => s.id === sky.id).layers.find((l) => l.id === sign.id)) && !sUpSky.layers.some((l) => l.pack?.key === 'Channel'));
+t('server update passes its guard', guard(older, sUp.scenes) === null, guard(older, sUp.scenes) ?? '');
+const sWords = server.writeFields(saved(setup), SNV, { channel: '@server' });
+t('server words pass the guard', guard(setup, sWords) === null && server.fieldValues(SNV, sWords).channel === '@server');
+
+// 10. Forged results are refused (what a producer could have sent before the server built the scenes).
+const swSaved = saved(sSwitch.scenes);
+const at = (scenes, id, fn) => scenes.map((s) => (s.id === id ? fn(s) : s));
+const web = { ...myText, id: 'evil', type: 'web', name: 'Sign', props: { url: 'https://evil.example/x', widget: '' }, pack: { key: 'Sign' } };
+t('guard: refuses a forged pack-tagged browser layer', /not Neon Vice's layer/.test(guard(retired, at(swSaved, live.id, (s) => ({ ...s, layers: [...s.layers, web] }))) ?? ''));
+const art = swSaved.find((s) => s.id === sky.id).layers.find((l) => l.pack?.key === 'City sky');
+t('guard: refuses a pack layer changed from the manifest', /not Neon Vice's layer/.test(guard(retired, at(swSaved, sky.id, (s) => ({ ...s, layers: s.layers.map((l) => (l.id === art.id ? { ...l, w: 50 } : l)) }))) ?? ''));
+t('guard: refuses an unknown key tagged as the pack\'s', /not Neon Vice's layer/.test(guard(retired, at(swSaved, sky.id, (s) => ({ ...s, layers: [...s.layers, { ...art, id: 'x2', pack: { key: 'Billboard' } }] }))) ?? ''));
+t('guard: refuses a pack scene with a video stinger', /own transition/.test(guard(retired, at(swSaved, sky.id, (s) => ({ ...s, transition: { type: 'stinger', ms: 1200, src: '/api/setups/assets/evil.webm', cutAt: 600 } }))) ?? ''));
+t('guard: refuses a changed transition on a non-pack scene', /not a pack scene/.test(guard(setup, at(saved(setup), 'own1', (s) => ({ ...s, transition: { type: 'cut', ms: 0, src: '', cutAt: 0 } }))) ?? ''));
+// Saving drops `nested` (it is rebuilt for the stream), so this one is checked on the raw result.
+t('guard: refuses a changed nested scene', /inside it/.test(rules.lookChangeProblem(saved(setup), at(saved(setup), 'own1', (s) => ({ ...s, nested: [{ id: 'n1', name: 'N', layers: [web] }] }))) ?? ''));
+t('guard: refuses a pack tag put on a non-pack scene', /not a pack scene/.test(guard(setup, at(saved(setup), 'own1', (s) => ({ ...s, pack: { id: 'neon-vice', slot: 'live', version: SNV.version } }))) ?? ''));
+t('guard: refuses moving a layer on a non-pack scene in 9:16', /not a pack scene/.test(guard(setup, at(saved(setup), 'own1', (s) => ({ ...s, vertical: { mine: { x: 10 } } }))) ?? ''));
+const ownVertical = at(saved(sWords), live.id, (s) => ({ ...s, square: { mytext: { x: 3 } } }));
+t('guard: refuses moving the creator\'s layer in a pack scene in 1:1', /move your own layers/.test(guard(setup, ownVertical) ?? ''));
+const packOwnedId = saved(setup).find((s) => s.id === live.id).layers.find((l) => l.pack?.key === 'Live bar').id;
+t('guard: allows 9:16 placement of a pack layer', guard(setup, at(saved(sWords), live.id, (s) => ({ ...s, vertical: { [packOwnedId]: { x: 3 } } }))) === null);
+t('guard: refuses a changed own layer', /your own layer/.test(guard(setup, at(saved(sWords), live.id, (s) => ({ ...s, layers: s.layers.map((l) => (l.id === 'mytext' ? { ...l, x: 50 } : l)) }))) ?? ''));
+t('guard: refuses dropping a scene', /cannot remove/.test(guard(setup, saved(sWords).filter((s) => s.id !== 'own1')) ?? ''));
+t('guard: refuses renaming a scene', /rename/.test(guard(setup, at(saved(sWords), 'own1', (s) => ({ ...s, name: 'X' }))) ?? ''));
+t('guard: refuses an added scene that is not a pack scene', /only add pack scenes/.test(guard(setup, [...saved(setup), { ...own, id: 'sneak' }]) ?? ''));
+t('guard: refuses an added "pack" scene with a forged layer', /not Neon Vice's layer/.test(guard(setup, [...saved(setup), { ...saved(sApplied.scenes).find((s) => s.pack), id: 'sneak2', layers: [web] }]) ?? ''));
+
+// 11. The request is read as a choice only.
+t('intent: an unknown pack is refused', typeof rules.readIntent({ mode: 'change', packId: 'evil' }) === 'string');
+t('intent: an unknown palette is refused', typeof rules.readIntent({ mode: 'tune', packId: 'neon-vice', palette: 'evil' }) === 'string');
+t('intent: another version is refused', /Reload/.test(String(rules.readIntent({ mode: 'update', packId: 'neon-vice', version: '9.9.9' }))));
+const read = rules.readIntent({ mode: 'tune', packId: 'neon-vice', scenes: [{ id: 'x' }], fields: { channel: 'x'.repeat(99), nope: 'y' }, colors: { accent: '#123456', text: 'red' } });
+t('intent: scenes in the body are ignored, words capped, only known fields and hex colours', typeof read !== 'string' && !('scenes' in read.intent) && read.intent.fields.channel.length === 40 && !('nope' in read.intent.fields) && read.intent.colors.accent === '#123456' && !('text' in read.intent.colors));
+
+// 12. Brand rules on the server.
+const tuned = server.lookBrandKit(SNV, { mode: 'tune', packId: 'neon-vice', palette: 'ultraviolet', logo: '/api/setups/assets/evil.png' }, kitBefore, true);
+t('Show panel palette: new colours, logo and fonts kept', tuned.colors.accent === SNV.palettes.find((p) => p.id === 'ultraviolet').colors.accent && tuned.logo === kitBefore.logo && tuned.fonts.heading === kitBefore.fonts.heading);
+const changed = server.lookBrandKit(SNV, { mode: 'change', packId: 'neon-vice', palette: 'dusk' }, { ...kitBefore, pack: 'retired-pack', name: 'Old' }, true);
+t('change: the pack\'s kit with the creator\'s logo and handles', changed.pack === 'neon-vice' && changed.name === 'Neon Vice' && changed.logo === kitBefore.logo && changed.handles.x === 'me');
 t('a pack kit used only here is reused', rules.reuseBrand({ pack: 'neon-vice' }, false, 'check-dawn') && !rules.reuseBrand({ pack: 'neon-vice' }, true, 'check-dawn') && rules.reuseBrand({ pack: 'neon-vice' }, true, 'neon-vice') && !rules.reuseBrand({}, false, 'neon-vice'));
-t('versions compare', look.newerVersion('0.10.0', '0.9.9') && !look.newerVersion('1.0.0', '1.0.0') && look.newerVersion('1.0.1', '1.0.0'));
+t('versions compare', look.newerVersion('0.10.0', '0.9.9') && !look.newerVersion('1.0.0', '1.0.0') && look.newerVersion('1.0.1', '1.0.0') && server.newerVersion('0.10.0', '0.9.9'));
 
 console.log(fail ? `\n${fail} failed` : '\nall passed');
 process.exit(fail ? 1 : 0);
