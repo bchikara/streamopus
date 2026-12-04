@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Award, ExternalLink } from 'lucide-react';
+import { Award, ExternalLink, Maximize } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
-import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS_DARK } from '../ui';
 import { CalendarButtons, EventShell, Notice } from './EventShell';
 import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
 import { publicPdfUrl } from './certApi';
 import { usePageVisible, useWatchBeat, useWatchPresence } from './useWatchBeat';
 import { AudienceLive } from './audience/AudienceLive';
 import { StartingSoon } from './waiting/StartingSoon';
+import { Watermark } from './Watermark';
 import { useCountdown, usePassed } from './waiting/useCountdown';
 
 /**
@@ -56,7 +57,7 @@ function AudienceRoom({ w, token, onRefresh, phase }: { w: WatchView; token: str
   const closed = w.audience?.chat && !w.chatOpen ? (w.waiting?.chat ? `Chat opens at ${clock(w.waiting.opensAt)}.` : 'Chat opens when the show starts.') : undefined;
   return (
     <AudienceLive token={token} title={w.title} name={w.name} onRefresh={onRefresh}
-      phase={phase} chatClosed={closed} scene={{ host: w.host, start: w.start, accent: w.brand.accent, music }} />
+      phase={phase} chatClosed={closed} watermark={w.watermark} scene={{ host: w.host, start: w.start, accent: w.brand.accent, music }} />
   );
 }
 
@@ -70,8 +71,10 @@ function Live({ w, token }: { w: WatchView; token: string }) {
     return (
       <section aria-label="Live now" className="space-y-3">
         <p className="flex items-center gap-2 text-[15px] font-semibold"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]" /> Live now</p>
-        <div className="aspect-video overflow-hidden rounded-[16px] border-2 border-black bg-black">
-          <iframe src={v.embedUrl} title={w.title} className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        <div className="relative aspect-video overflow-hidden rounded-[16px] border-2 border-black bg-black">
+          {/* With the watermark on, the embed stays in the page: its own full screen would leave the watermark behind. */}
+          <iframe src={v.embedUrl} title={w.title} className="h-full w-full" allow={w.watermark ? 'autoplay; encrypted-media' : 'autoplay; encrypted-media; picture-in-picture; fullscreen'} allowFullScreen={!w.watermark} referrerPolicy="strict-origin-when-cross-origin" />
+          <Watermark text={w.watermark} />
         </div>
         {v.linkUrl && <a href={v.linkUrl} target="_blank" rel="noreferrer" className={BTN_SECONDARY}><ExternalLink size={15} /> Watch on {v.platform}</a>}
       </section>
@@ -87,6 +90,27 @@ function Live({ w, token }: { w: WatchView; token: string }) {
   );
 }
 
+/**
+ * The replay's frame. With the watermark on, the video's own full screen and
+ * picture-in-picture are off (they would show the picture without it) and full
+ * screen is offered on the frame instead, watermark included.
+ */
+function ReplayFrame({ watermark, children }: { watermark?: string | null; children: ReactNode }) {
+  const frame = useRef<HTMLDivElement | null>(null);
+  return (
+    <div ref={frame} className="relative overflow-hidden rounded-[16px] border-2 border-black bg-black">
+      {children}
+      <Watermark text={watermark} />
+      {watermark && (
+        <button type="button" onClick={() => void frame.current?.requestFullscreen?.().catch(() => undefined)} aria-label="Full screen"
+          className={`absolute right-3 top-3 z-20 grid h-9 w-9 place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS_DARK}`}>
+          <Maximize size={16} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Replay({ w, token }: { w: WatchView; token: string }) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -95,7 +119,10 @@ function Replay({ w, token }: { w: WatchView; token: string }) {
   return (
     <section aria-label="Replay" className="space-y-3">
       <p className="text-[15px] font-semibold">Replay{expires ? ` · available until ${expires}` : ''}</p>
-      <video controls playsInline preload="metadata" src={apiUrl(`/api/webinars/watch/${token}/replay`)} onError={() => setFailed(true)} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onWaiting={() => setPlaying(false)} className="aspect-video w-full rounded-[16px] border-2 border-black bg-black" />
+      <ReplayFrame watermark={w.watermark}>
+        <video controls playsInline preload="metadata" src={apiUrl(`/api/webinars/watch/${token}/replay`)} onError={() => setFailed(true)} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
+          {...(w.watermark ? { controlsList: 'nofullscreen nodownload', disablePictureInPicture: true } : {})} className="aspect-video w-full bg-black" />
+      </ReplayFrame>
       {failed && <p role="status" className="text-[15px] text-[#4A4E55]">The replay did not load. Refresh the page to try again.</p>}
     </section>
   );

@@ -6,6 +6,7 @@ import { BTN_PRIMARY, INPUT, LIST_CARD } from '../ui';
 import { FieldsEditor } from './FieldsEditor';
 import { RemindersEditor } from './RemindersEditor';
 import { AudienceSettingsRow, audienceDraftOf, audiencePatchOf, type AudienceDraft } from './AudienceSettingsRow';
+import { RecordingPolicyRow, policyDraftOf, policyPatchOf, type PolicyDraft } from './RecordingPolicyRow';
 import { WaitingRoomRow, waitingDraftOf, waitingPatchOf, type WaitingDraft } from './WaitingRoomRow';
 import { TicketsRow, ticketsDraftOf, ticketsPatchOf, type TicketsDraft } from './TicketsRow';
 import { saveSettings, type Choices, type WebinarField, type WebinarSettings } from './api';
@@ -17,7 +18,7 @@ import { saveSettings, type Choices, type WebinarField, type WebinarSettings } f
  * effect at once.
  */
 
-interface Draft extends AudienceDraft, TicketsDraft, WaitingDraft {
+interface Draft extends AudienceDraft, TicketsDraft, WaitingDraft, PolicyDraft {
   capacity: string; fields: WebinarField[]; reminderOffsets: number[]; liveEmail: boolean; watchUrl: string;
   replayEnabled: boolean; exportId: string; expiresDays: string; brandId: string; retentionDays: string;
 }
@@ -25,7 +26,7 @@ interface Draft extends AudienceDraft, TicketsDraft, WaitingDraft {
 const draftOf = (w: WebinarSettings): Draft => ({
   capacity: w.capacity ? String(w.capacity) : '', fields: w.fields, reminderOffsets: w.reminderOffsets, liveEmail: w.liveEmail, watchUrl: w.watchUrl,
   replayEnabled: w.replay.enabled, exportId: w.replay.exportId ?? '', expiresDays: w.replay.expiresDays ? String(w.replay.expiresDays) : '',
-  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience), ...ticketsDraftOf(w.tickets), ...waitingDraftOf(w.waitingRoom),
+  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience), ...ticketsDraftOf(w.tickets), ...waitingDraftOf(w.waitingRoom), ...policyDraftOf(w.recordingPolicy),
 });
 
 const num = (v: string): number | null => (v.trim() && Number(v) >= 1 ? Math.floor(Number(v)) : null);
@@ -34,7 +35,7 @@ function patchOf(d: Draft): Record<string, unknown> {
   return {
     capacity: num(d.capacity), fields: d.fields, reminderOffsets: d.reminderOffsets, liveEmail: d.liveEmail, watchUrl: d.watchUrl.trim(),
     replay: { enabled: d.replayEnabled, exportId: d.exportId || null, expiresDays: num(d.expiresDays) },
-    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d), ...ticketsPatchOf(d), ...waitingPatchOf(d),
+    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d), ...ticketsPatchOf(d), ...waitingPatchOf(d), ...policyPatchOf(d),
   };
 }
 
@@ -98,6 +99,7 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
         <AudienceSettingsRow d={d} set={set} />
         <WaitingRoomRow d={d} set={set} audienceChat={d.audienceOn && d.audienceChat} />
         <ReplayRow d={d} set={set} choices={choices} />
+        <RecordingPolicyRow d={d} onChange={set} />
         <Row title="Look" hint="The page and emails use this brand kit's logo and accent colour.">
           <select aria-label="Brand kit" value={d.brandId} onChange={(e) => set({ brandId: e.target.value })} className={`${INPUT} max-w-[320px]`}>
             <option value="">Automatic (the setup's or your newest)</option>

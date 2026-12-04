@@ -16,11 +16,18 @@ export interface TakeStartInput {
   readonly recordingTakeId: string | null;
   /** The take the room started. */
   readonly takeId: string;
+  /**
+   * The webinar's recording policy lets guests keep a local copy (backend
+   * utils/recordingPolicy.ts). False: a guest's browser records nothing; the
+   * server refuses their segments anyway. Absent = allowed (older servers).
+   */
+  readonly guestLocal?: boolean;
 }
 
 export function takeStartDecision(input: TakeStartInput): TakeStartDecision {
   if (input.role === 'producer') return 'not-recorded';
   if (input.role === 'guest' && !input.onStage) return 'not-recorded';
+  if (input.role === 'guest' && input.guestLocal === false) return 'not-recorded';
   // The host who pressed Record started locally already; the room's echo must not restart it.
   if (input.recordingTakeId === input.takeId) return 'already-recording';
   return 'start';

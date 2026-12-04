@@ -37,6 +37,7 @@ interface Props {
   scene: WaitingScene;
   /** Why chat is not open yet, when it is on for the event but closed now. */
   chatClosed?: string;
+  watermark?: string | null;
 }
 
 async function acceptStage(token: string, name: string): Promise<{ sessionId: string } | string> {
@@ -83,7 +84,7 @@ function InviteBanner({ token, defaultName }: { token: string; defaultName: stri
   );
 }
 
-export function AudienceLive({ token, title, name, onRefresh, phase, scene, chatClosed }: Props) {
+export function AudienceLive({ token, title, name, onRefresh, phase, scene, chatClosed, watermark }: Props) {
   const a = useAudience(token, 'watch', onRefresh);
   const live = phase === 'live';
   // Live watch time (certificates and the host's attendee analytics) while the page is in front, as on the embedded player.
@@ -102,7 +103,7 @@ export function AudienceLive({ token, title, name, onRefresh, phase, scene, chat
       <div className="grid gap-4 lg:h-[min(70vh,640px)] lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-3">
           {live
-            ? <AudienceStage title={title} connected={a.connected} watch={a.watch} unwatch={a.unwatch} onGone={onRefresh} />
+            ? <AudienceStage title={title} connected={a.connected} watch={a.watch} unwatch={a.unwatch} onGone={onRefresh} watermark={watermark} />
             : <StartingSoon token={token} title={title} {...scene} />}
           {live && <div className="flex flex-wrap items-center gap-3">
             <button type="button" aria-pressed={a.me.hand} disabled={!a.connected} onClick={() => void toggleHand()} className={a.me.hand ? `${BTN_SECONDARY} !bg-black !text-white` : BTN_SECONDARY}>

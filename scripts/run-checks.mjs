@@ -352,6 +352,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/waiting-room.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/attendee-analytics.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/webinar-analytics-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/recording-policy-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/guest-live-view.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/recording-consent.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/retention.check.ts']],

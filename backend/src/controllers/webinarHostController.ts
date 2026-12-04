@@ -20,6 +20,7 @@ import PayoutAccount from '../models/PayoutAccount';
 import { SoundFile } from '../models/SoundFile';
 import { waitingRoomOf, waitingRoomPatch } from '../utils/waitingRoomRules';
 import { analyticsCsv, webinarAnalytics } from '../services/webinarAnalytics';
+import { recordingPolicyOf, recordingPolicyPatch } from '../utils/recordingPolicy';
 
 /**
  * The host's side of registration: settings (fields, capacity, reminders,
@@ -49,6 +50,7 @@ function settingsOf(w: IWebinar, session: ISession) {
     audience: audienceOf(w.audience),
     tickets: w.tickets ?? TICKET_DEFAULTS,
     waitingRoom: waitingRoomOf(w.waitingRoom),
+    recordingPolicy: recordingPolicyOf(w.recordingPolicy),
   };
 }
 
@@ -87,6 +89,12 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
     const t = await ticketsPatch(body.tickets, session);
     if (typeof t === 'string') return t;
     set.tickets = t;
+  }
+  if ('recordingPolicy' in body) {
+    const prev = (await Webinar.findOne({ sessionId: session._id }).select('recordingPolicy').lean<{ recordingPolicy?: unknown }>())?.recordingPolicy;
+    const rp = recordingPolicyPatch(body.recordingPolicy, prev);
+    if (!rp) return 'The recording settings were not understood.';
+    set.recordingPolicy = rp;
   }
   if ('waitingRoom' in body) {
     const prev = (await Webinar.findOne({ sessionId: session._id }).select('waitingRoom').lean<{ waitingRoom?: unknown }>())?.waitingRoom;

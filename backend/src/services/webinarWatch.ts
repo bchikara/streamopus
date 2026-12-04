@@ -13,6 +13,7 @@ import { replayAccess, watchState, type WatchState } from '../utils/webinarRules
 import { liveView, type LiveView } from '../utils/watchEmbed';
 import { audienceFeedConfigured, audienceSettingsOf } from './audience/feed';
 import { hasAccess } from '../utils/payments/ticketRules';
+import { recordingPolicyOf } from '../utils/recordingPolicy';
 import { audienceChatOpen, waitingOpen, waitingOpensAt, waitingRoomOf, type WaitingMusic } from '../utils/waitingRoomRules';
 
 /**
@@ -81,6 +82,8 @@ export interface WatchView {
   chatOpen: boolean;
   /** The waiting room: when it opens, whether it is open now, pre-show chat and the music (utils/waitingRoomRules.ts). */
   waiting: { opensAt: number; open: boolean; chat: boolean; music: Omit<WaitingMusic, 'soundId'> };
+  /** The host turned on the viewer watermark (utils/recordingPolicy.ts): the registrant's own email, drawn over the player and replay. */
+  watermark: string | null;
 }
 
 /** The waiting room part of the watch page; the uploaded sound plays from GET /watch/:token/music. */
@@ -112,6 +115,7 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
     certificates: Boolean(w.certificate?.enabled),
     audience: { on: audienceFeedConfigured() && audienceSettingsOf(w).enabled, chat: audienceSettingsOf(w).chat },
     ...waitingOf(w, session, state, live, now),
+    watermark: recordingPolicyOf(w.recordingPolicy).watermark ? r.email : null,
     certificate: (await Certificate.findOne({ webinarId: w._id, registrantId: r._id, revokedAt: { $exists: false } }).select('code').lean<{ code: string }>())?.code ?? null,
   };
 }

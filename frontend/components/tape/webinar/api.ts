@@ -41,7 +41,11 @@ export interface WatchView {
   chatOpen?: boolean;
   /** The waiting room (backend utils/waitingRoomRules.ts): opens `opensAt`, pre-show chat, music. */
   waiting?: { opensAt: number; open: boolean; chat: boolean; music: WaitingMusicSetting };
+  /** The viewer's own email to draw over the player and replay (the host's watermark setting), else null. */
+  watermark?: string | null;
 }
+
+export interface RecordingPolicy { hostOnly: boolean; guestLocal: boolean; watermark: boolean }
 
 export type WaitingMusicKind = 'none' | 'bed' | 'upload';
 export interface WaitingMusicSetting { kind: WaitingMusicKind; bed: MusicBed; volume: number }
@@ -55,6 +59,7 @@ export interface WebinarSettings {
   audience?: { enabled: boolean; capacity: number; chat: boolean };
   tickets?: TicketSettings;
   waitingRoom?: WaitingRoomSettings;
+  recordingPolicy?: RecordingPolicy;
 }
 export interface Choices { brands: Array<{ id: string; name: string }>; exports: Array<{ id: string; name: string; at: string | null }> }
 export interface RegistrantRow {

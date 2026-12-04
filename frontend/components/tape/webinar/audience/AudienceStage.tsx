@@ -4,6 +4,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { nextPhase, retryDelayMs, slateCopy, type PlayerPhase } from '@/lib/webinar/audience';
 import { HlsPlayer } from './HlsPlayer';
+import { Watermark } from '../Watermark';
 import type { Admission } from './useAudience';
 
 /**
@@ -22,6 +23,8 @@ interface Props {
   unwatch: () => void;
   /** The stream stopped under the player: the page reads its state again (ended, replay). */
   onGone: () => void;
+  /** The viewer's email to draw over the picture (Watermark.tsx), when the host turned it on. */
+  watermark?: string | null;
 }
 
 function Slate({ phase }: { phase: PlayerPhase }) {
@@ -73,12 +76,13 @@ function useAdmission(connected: boolean, watch: Props['watch'], onGone: () => v
   return { phase, player, onPlaying, onStall, onFail };
 }
 
-export function AudienceStage({ title, connected, watch, unwatch, onGone }: Props) {
+export function AudienceStage({ title, connected, watch, unwatch, onGone, watermark }: Props) {
   const { phase, player, onPlaying, onStall, onFail } = useAdmission(connected, watch, onGone);
   useEffect(() => () => unwatch(), [unwatch]);
   return (
     <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border-2 border-black bg-black">
       {player && phase !== 'ended' && <HlsPlayer src={player.src} script={player.script} title={title} onPlaying={onPlaying} onStall={onStall} onFail={onFail} />}
+      {phase !== 'ended' && <Watermark text={watermark} />}
       <Slate phase={phase} />
       {phase === 'stalled' && (
         <span role="status" className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-medium text-black">
