@@ -65,7 +65,7 @@ async function phoneGuest(browser: Browser, device: (typeof devices)[string], na
   return ctx;
 }
 
-test('iPhone guest: join, green room, backstage, on stage', async ({ page: host }) => {
+test('iPhone guest: join, green room, backstage, on stage @needs-webkit-camera', async ({ page: host }) => {
   const safari = await webkit.launch({ channel: undefined, args: [] });
   try {
     await hostEntersStudio(host);
