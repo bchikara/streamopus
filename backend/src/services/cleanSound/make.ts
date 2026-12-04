@@ -76,16 +76,19 @@ async function measure(r: Run, graph: string, from: number, to: number): Promise
   return loudnessOf(done.stderr);
 }
 
+/** The unlevelled float WAV between the two passes, in the job's own folder; makeCleanCopy removes it on every path. */
+const rawOf = (m: MakeInput): string => path.join(m.outDir, `clean-${m.strength}.raw.wav`);
+
 /** Cleans once: the graph's `[clean]` is measured and kept, unlevelled, as a float WAV (the input of `write`). */
 async function clean(m: MakeInput, r: Run, graph: string, from: number, to: number): Promise<Loudness & { raw: string }> {
-  const raw = path.join(m.outDir, `clean-${m.strength}.raw.wav`);
+  const raw = rawOf(m);
   const done = await runFfmpeg([...BASE, '-loglevel', 'info', '-progress', 'pipe:1', ...r.input,
     '-filter_complex', `${graph};[clean]asplit=2[keep][level];[level]ebur128=peak=true[out]`,
     '-map', '[keep]', '-c:a', 'pcm_f32le', '-rf64', 'auto', raw, '-map', '[out]', '-f', 'null', '-'], { ...r.opts, onTime: r.step(from, to) });
   return { ...loudnessOf(done.stderr), raw };
 }
 
-/** Writes the cleaned sound with the level gain as the lossless copy and, when asked, the preview copy; the float WAV is removed. */
+/** Writes the cleaned sound with the level gain as the lossless copy and, when asked, the preview copy. */
 async function write(m: MakeInput, r: Run, raw: string, gainDb: number, from: number): Promise<{ flac: string; m4a?: string }> {
   const flac = path.join(m.outDir, `clean-${m.strength}.flac`);
   const m4a = path.join(m.outDir, `clean-${m.strength}.m4a`);
@@ -95,11 +98,7 @@ async function write(m: MakeInput, r: Run, raw: string, gainDb: number, from: nu
       '-map', '[f]', '-c:a', 'flac', '-sample_fmt', 's16', '-ar', String(CLEAN_RATE), '-ac', '1', flac,
       '-map', '[p]', '-c:a', 'aac', '-b:a', '96k', '-ar', String(CLEAN_RATE), '-ac', '1', '-movflags', '+faststart', m4a]
     : ['-filter_complex', graph, '-map', '[clean]', '-c:a', 'flac', '-sample_fmt', 's16', '-ar', String(CLEAN_RATE), '-ac', '1', flac];
-  try {
-    await runFfmpeg([...BASE, '-loglevel', 'error', '-progress', 'pipe:1', '-i', raw, ...outputs], { ...r.opts, onTime: r.step(from, 1) });
-  } finally {
-    fs.rmSync(raw, { force: true });
-  }
+  await runFfmpeg([...BASE, '-loglevel', 'error', '-progress', 'pipe:1', '-i', raw, ...outputs], { ...r.opts, onTime: r.step(from, 1) });
   return { flac, ...(m.preview ? { m4a } : {}) };
 }
 
@@ -113,7 +112,16 @@ async function makeStudioCopy(m: MakeInput, r: Run, modelPath?: string): Promise
   return { ...files, lufs: measured.integrated, truePeak: measured.truePeak, gainDb: Math.round((pre + gainDb) * 100) / 100 };
 }
 
+/** The cleaned copy; the float WAV between the passes is removed whether it succeeds, fails or is cancelled. */
 export async function makeCleanCopy(m: MakeInput, modelPath?: string): Promise<MadeCopy> {
+  try {
+    return await makeCopy(m, modelPath);
+  } finally {
+    fs.rmSync(rawOf(m), { force: true });
+  }
+}
+
+async function makeCopy(m: MakeInput, modelPath?: string): Promise<MadeCopy> {
   const r = runOf(m);
   if (isStudio(m.strength)) return makeStudioCopy(m, r, modelPath);
   const measured = await clean(m, r, cleanGraph(m.leadSec, m.strength, 0, modelPath), 0, 0.85);

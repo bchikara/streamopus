@@ -120,6 +120,20 @@ async function sameInEveryProcess(input: string): Promise<void> {
   check(results.size === 1, 'RNNoise gives the same sound in every ffmpeg process (needs an ffmpeg with the arnndn fixes of 2026, make.ts)', { results: results.size, of: 8, version });
 }
 
+/** The float WAV between make.ts's passes is gone after a copy, and after a copy stopped while it is being written. */
+async function noFloatWavLeft(input: string): Promise<void> {
+  const leftovers = (d: string) => fs.readdirSync(d).filter((f) => f.endsWith('.raw.wav'));
+  check(['s30', 's60', 's100'].every((s) => leftovers(path.join(dir, s)).length === 0), 'no float WAV is left beside a finished copy');
+  const out = fs.mkdtempSync(path.join(dir, 'stopped-'));
+  const control = new AbortController();
+  const raw = path.join(out, 'clean-s60.raw.wav');
+  const watch = setInterval(() => { if (fs.existsSync(raw)) control.abort(); }, 5);
+  const ended = await makeCleanCopy({ input, leadSec: 0, durationSec: 12.5, strength: 's60', outDir: out, preview: false, signal: control.signal })
+    .then(() => 'finished', (e: unknown) => (e as Error).name || 'failed');
+  clearInterval(watch);
+  check(control.signal.aborted && ended !== 'finished' && leftovers(out).length === 0, 'stopped while the float WAV is written: it is removed', { aborted: control.signal.aborted, ended, left: leftovers(out) });
+}
+
 async function studioCopy(input: string, amount: number): Promise<{ y: Float32Array; flac: string; m4a?: string; measured: number; gainDb: number }> {
   const out = path.join(dir, `s${amount}`);
   fs.mkdirSync(out);
@@ -156,6 +170,7 @@ async function run(): Promise<void> {
   // Made again in other ffmpeg processes, the copy is the same file.
   const again = await makeCleanCopy({ input, leadSec: 0, durationSec: 12.5, strength: 's100', outDir: fs.mkdtempSync(path.join(dir, 'again-')), preview: false, signal: new AbortController().signal });
   const first = path.join(dir, 's100', 'clean-s100.flac');
+  await noFloatWavLeft(input);
   const same = fs.readFileSync(first).equals(fs.readFileSync(again.flac));
   check(same, 's100 made twice from the same file comes out the same', { first: lufsOf(first), again: lufsOf(again.flac), measured: [again.lufs, again.gainDb] });
 }
