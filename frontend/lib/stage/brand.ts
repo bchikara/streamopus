@@ -1,5 +1,6 @@
 import type { Layer } from './scene';
 import type { SocialHandles } from './handles';
+import type { WidgetStyle } from '../packs/art';
 
 /**
  * A brand kit (docs/setups/02 and 05), mirrors backend utils/brandSchema.ts.
@@ -26,7 +27,7 @@ export interface Brand {
   /** The host's social handles (lib/stage/handles.ts), drawn by the Social handles widget. */
   handles?: SocialHandles;
   /** How lower thirds and moments are drawn: plain, or a show pack's style (lib/packs/art.ts). Absent = plain. */
-  graphics?: 'plain' | 'neon';
+  graphics?: WidgetStyle;
   /** The show pack this brand was made from (docs/THEME_PACKS.md). */
   pack?: string;
 }

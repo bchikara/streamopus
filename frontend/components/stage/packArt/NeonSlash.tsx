@@ -1,6 +1,6 @@
 'use client';
 
-import type { ArtColors } from './NeonVice';
+import type { ArtColors } from './kit';
 
 /**
  * Neon Vice's stinger: five leaning bands in the brand's colours sweep in

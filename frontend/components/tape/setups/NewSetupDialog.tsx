@@ -6,7 +6,7 @@ import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer'
 import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
 import { CARD_NEW, CARD_PICK, DIALOG, FOCUS } from '../ui';
 import { SHOW_PACKS, packBrand, packHero } from '@/lib/packs';
-import type { PackChoice, ShowPack } from '@/lib/packs/types';
+import { CATEGORY_LABEL, type PackCategory, type PackChoice, type ShowPack } from '@/lib/packs/types';
 import { PackPreview } from './packs/PackPreview';
 import { YourPacks } from './packs/YourPacks';
 import { ImportedPreview } from './packs/ImportedPreview';
@@ -20,8 +20,22 @@ import type { PackVersion } from '@/lib/packs/imported';
  * Stream keys come later, so nothing blocks starting.
  * Show packs come first (Streamlabs' theme library, Canva's styles): a
  * pack opens a preview of its whole scene run and colours before it is
- * used (docs/THEME_PACKS.md).
+ * used (docs/THEME_PACKS.md). With game and talk packs side by side, a row
+ * of chips narrows them by show type (Streamlabs' and Canva's category
+ * filters), and each card names who it is for.
  */
+
+const FILTERS: Array<{ id: PackCategory | 'all'; label: string }> = [{ id: 'all', label: 'All' }, { id: 'gaming', label: CATEGORY_LABEL.gaming }, { id: 'talk', label: CATEGORY_LABEL.talk }];
+
+function PackFilter({ value, onChange }: { value: PackCategory | 'all'; onChange: (v: PackCategory | 'all') => void }) {
+  return (
+    <div role="radiogroup" aria-label="Show type" className="flex flex-wrap gap-1.5">
+      {FILTERS.map((f) => (
+        <button key={f.id} type="button" role="radio" aria-checked={value === f.id} onClick={() => onChange(f.id)} className={`rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-semibold aria-checked:bg-black aria-checked:text-white ${FOCUS}`}>{f.label}</button>
+      ))}
+    </div>
+  );
+}
 
 function PackCard({ pack, onOpen, disabled }: { pack: ShowPack; onOpen: () => void; disabled: boolean }) {
   const hero = packHero(pack);
@@ -31,6 +45,7 @@ function PackCard({ pack, onOpen, disabled }: { pack: ShowPack; onOpen: () => vo
         <span className="pointer-events-none block overflow-hidden rounded-[12px]" aria-hidden><SceneRenderer tiles={TILES} scene={hero} mode="edit" brand={packBrand(pack)} /></span>
         <span className="mt-3 flex items-center gap-2 px-1.5"><span className="font-tape-display text-[20px] font-medium leading-tight">{pack.name}</span><span className="rounded-full bg-black px-2 py-0.5 text-[11px] font-semibold text-white">Show pack</span></span>
         <span className="mt-1 block px-1.5 text-[14px] text-[#4A4E55]">{pack.mood}</span>
+        <span className="mt-1 block px-1.5 text-[13px] text-[#6B6F76]">{pack.forWho}</span>
         <span className="mt-3 flex items-center gap-1.5 px-1.5 pb-1 text-[14px] font-semibold text-[#6B6F76]">Preview <ArrowRight size={15} aria-hidden /></span>
       </button>
     </li>
@@ -45,6 +60,7 @@ export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, bu
   const [hover, setHover] = useState<string | null>(null);
   const [pack, setPack] = useState<ShowPack | null>(null);
   const [imported, setMine2] = useState<PackVersion | null>(null);
+  const [kind, setKind] = useState<PackCategory | 'all'>('all');
   useEffect(() => { if (!open) { setPack(null); setMine2(null); } }, [open]);
   const picked = pack || imported;
   return (
@@ -64,8 +80,11 @@ export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, bu
         {open && !picked && onImported && <YourPacks open={open} busy={!!busy} onOpen={setMine2} />}
         {open && !picked && onPack && (
           <section aria-label="Show packs" className="mb-6">
-            <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]">Show packs</h3>
-            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{SHOW_PACKS.map((p) => <PackCard key={p.id} pack={p} disabled={!!busy} onOpen={() => setPack(p)} />)}</ul>
+            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <h3 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]">Show packs</h3>
+              <PackFilter value={kind} onChange={setKind} />
+            </div>
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{SHOW_PACKS.filter((p) => kind === 'all' || p.category === kind).map((p) => <PackCard key={p.id} pack={p} disabled={!!busy} onOpen={() => setPack(p)} />)}</ul>
             <h3 className="mb-2 mt-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]">Show types</h3>
           </section>
         )}

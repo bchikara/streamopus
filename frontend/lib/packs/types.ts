@@ -18,6 +18,9 @@ export const SLOT_LABEL: Record<PackSlot, string> = { startingSoon: 'Starting so
 /** Full-screen slots paint the whole frame; overlay slots sit on top of the show and keep the centre clear. */
 export const OVERLAY_SLOTS: readonly PackSlot[] = ['live'];
 
+export type PackCategory = 'gaming' | 'talk';
+export const CATEGORY_LABEL: Record<PackCategory, string> = { gaming: 'Gaming', talk: 'Talk and podcasts' };
+
 /** A colour variant of the pack: only the tokens it changes. */
 export interface PackPalette { id: string; name: string; colors: Partial<Record<ColorToken, string>> }
 
@@ -35,6 +38,8 @@ export interface ShowPack {
   /** One line on the mood, shown in the gallery. */
   mood: string;
   forWho: string;
+  /** Who it is made for, for the gallery's filter: game streams, or talk (podcasts, webinars, shows). Talk packs may put people in the Live centre. */
+  category: PackCategory;
   /** Statement that the pack uses no third-party names, logos, characters, UI, fonts or music. */
   legal: string;
   brand: Omit<Brand, 'id'>;

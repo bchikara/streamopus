@@ -1,6 +1,11 @@
 import type { Brand } from '../stage/brand';
 import type { Scene } from '../stage/scene';
 import { NEON_VICE } from './neonVice';
+import { SAMURAI_DAWN } from './samuraiDawn';
+import { INK_AND_STEEL } from './inkSteel';
+import { CLEAN_STUDIO } from './cleanStudio';
+import { WARM_ROOM } from './warmRoom';
+import { SIGNAL } from './signal';
 import { PACK_SLOTS, packTransition, type PackChoice, type PackSlot, type ShowPack } from './types';
 
 /**
@@ -9,7 +14,8 @@ import { PACK_SLOTS, packTransition, type PackChoice, type PackSlot, type ShowPa
  * manifest plus the creator's choices into a brand kit and ordinary scenes.
  */
 
-export const SHOW_PACKS: ShowPack[] = [NEON_VICE];
+/** Gallery order: the gaming packs, then the talk packs. */
+export const SHOW_PACKS: ShowPack[] = [NEON_VICE, SAMURAI_DAWN, INK_AND_STEEL, CLEAN_STUDIO, WARM_ROOM, SIGNAL];
 export const packById = (id: string | undefined): ShowPack | undefined => SHOW_PACKS.find((p) => p.id === id);
 
 /** The pack's brand with the chosen palette, logo and name. */

@@ -42,12 +42,13 @@ function Countdown({ p, edit, at }: { p: Layer['props']; edit: boolean; at?: num
   // The Show panel's paused countdown (lib/stage/show.ts): a fixed time left.
   const paused = typeof p.paused === 'number' && p.paused >= 0 ? p.paused : null;
   const done = paused === null && until > 0 && until <= now;
+  const text = paused !== null ? remaining(paused) : until === 0 ? (edit ? 'Set a time' : '') : done ? String(p.text || 'Starting now') : remaining(until - now);
+  // No time set on air: nothing at all, not an empty backing box over the scene.
+  if (!text && !p.title) return null;
   return (
     <div className="flex h-full w-full flex-col items-center justify-center text-center" style={{ color: String(p.color), ...box(String(p.background)) }}>
       {p.title && <span style={{ fontSize: `${Number(p.size) * 0.4}cqw`, fontWeight: 600, opacity: 0.85 }}>{String(p.title)}</span>}
-      <span style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: String(p.accent), lineHeight: 1.1 }}>
-        {paused !== null ? remaining(paused) : until === 0 ? (edit ? 'Set a time' : '') : done ? String(p.text || 'Starting now') : remaining(until - now)}
-      </span>
+      <span style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: String(p.accent), lineHeight: 1.1 }}>{text}</span>
     </div>
   );
 }

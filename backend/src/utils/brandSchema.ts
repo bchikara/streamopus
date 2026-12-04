@@ -61,7 +61,7 @@ export function sanitizeBrand(input: unknown): BrandKit {
     frame: { radius: num(fr.radius, 0, 48, d.frame.radius), border: num(fr.border, 0, 12, d.frame.border), color: isColorToken(fr.color) ? String(fr.color) : hex(fr.color, d.frame.color) },
     logo,
     handles: normalizeHandles(b.handles),
-    ...(b.graphics === 'neon' ? { graphics: 'neon' as const } : {}),
+    ...(b.graphics !== 'plain' && (WIDGET_STYLES as readonly string[]).includes(String(b.graphics)) ? { graphics: b.graphics as BrandKit['graphics'] } : {}),
     ...(typeof b.pack === 'string' && /^[a-z0-9-]{1,40}$/.test(b.pack) ? { pack: b.pack } : {}),
   };
 }

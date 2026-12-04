@@ -14,7 +14,7 @@ import type { Layer } from '@/lib/stage/scene';
  * studio; the stream renderer keeps them.
  */
 
-export interface ArtColors { accent: string; primary: string; background: string; text: string; heading: string }
+import type { ArtColors } from './kit';
 
 const mix = (a: string, b: string, pct: number) => `color-mix(in srgb, ${a} ${pct}%, ${b})`;
 /** The warm half of the sun: the accent pulled toward a fixed gold, so it follows the brand. */
@@ -129,7 +129,8 @@ export function NeonSign({ c, p }: { c: ArtColors; p: Layer['props'] }) {
   return (
     <div className="nv-loop flex h-full w-full flex-col items-center justify-center text-center" style={{ animation: 'nv-strike 1.6s linear both' }}>
       <span style={{ fontFamily: c.heading, fontSize: `${size}cqw`, lineHeight: 0.95, letterSpacing: '0.04em', textTransform: 'uppercase', color: mix(c.text, c.accent, 80), textShadow: glow(c.accent, 1.3) }}>{String(p.title || p.text || 'Starting soon')}</span>
-      {p.subtitle && <span className="mt-[1cqw]" style={{ fontSize: `${Math.max(1.3, size * 0.3)}cqw`, letterSpacing: '0.3em', textTransform: 'uppercase', color: c.primary, textShadow: glow(c.primary, 0.6) }}>{String(p.subtitle)}</span>}
+      {/* A dark glass strip behind the second line, so it reads over the striped sun in every palette. */}
+      {p.subtitle && <span className="mt-[1cqw] rounded-[0.4cqw] px-[1.2cqw] py-[0.3cqw]" style={{ fontSize: `${Math.max(1.3, size * 0.3)}cqw`, fontWeight: 600, letterSpacing: '0.3em', textTransform: 'uppercase', color: mix(c.primary, '#ffffff', 75), background: mix(c.background, 'transparent', 78), textShadow: glow(c.primary, 0.45) }}>{String(p.subtitle)}</span>}
     </div>
   );
 }
