@@ -29,11 +29,18 @@ export function Keyframes({ editor, overlay }: { editor: Editor; overlay: EditOv
   const keys = overlay.keys ?? [];
   const onKey = clock !== null && keys.some((k) => Math.abs(k.t - clock) < KEY_SNAP_SEC);
   const commit = (next: ReturnType<typeof addKey>, label: string) => { if (next) store.commit(next, label); };
+  // The key goes where the playhead is now: the rendered time lags a seek by up to a frame of the throttle,
+  // and a click in that gap put the keyframe at the previous playhead (the same live read as OverlayHandles).
+  const addHere = () => {
+    const live = player.time;
+    const at = overlayClock(store.current(), overlay, live);
+    if (at !== null) commit(addKey(store.current(), overlay.id, at), `Keyframe at ${timecode(live, true)}`);
+  };
   const seen = seenFor(doc, overlay);
   return (
     <div className="space-y-2" data-testid="edit-keyframes">
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" data-testid="key-add" disabled={clock === null || onKey} onClick={() => clock !== null && commit(addKey(doc, overlay.id, clock), `Keyframe at ${timecode(t, true)}`)} className={SMALL}>
+        <button type="button" data-testid="key-add" disabled={clock === null || onKey} onClick={addHere} className={SMALL}>
           <Diamond size={12} aria-hidden /> {onKey ? 'Keyframe here' : 'Add keyframe'}
         </button>
         {keys.length > 0 && <button type="button" onClick={() => commit(clearKeys(doc, overlay.id), 'Removed all keyframes')} className={SMALL}>Remove all</button>}

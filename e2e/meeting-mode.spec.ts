@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chromium, type Browser } from '@playwright/test';
+import { chromium, type Browser, type Page } from '@playwright/test';
 import { test, expect } from './support/test';
 import { guestLeavesGreenRoom, mongo, signIn, SIGNED_OUT } from './support/helpers';
 
@@ -37,6 +37,27 @@ function latestMeetingSession(): { id: string; token: string } {
   return JSON.parse(mongo('const s=db.sessions.find({kind:"meeting"}).sort({createdAt:-1}).limit(1).toArray()[0]; print(JSON.stringify({id:String(s._id),token:s.shareToken}))')) as { id: string; token: string };
 }
 
+/**
+ * The host's "Enter studio". When it does not come (seen intermittently on CI-like stacks, never
+ * reproduced locally), the failure carries what the green room showed: its buttons and their state,
+ * the page's text, the console and failed requests, and a screenshot, so the next failure explains itself.
+ */
+async function enterStudio(host: Page, log: string[]): Promise<void> {
+  try {
+    await host.getByRole('button', { name: /Enter studio|Join now/i }).first().click({ timeout: 120_000 });
+  } catch (err) {
+    const state = await host.evaluate(() => ({
+      url: location.href,
+      buttons: [...document.querySelectorAll('button')].map((b) => `${(b.textContent ?? '').trim().slice(0, 60)}${b.disabled ? ' [disabled]' : ''}`).filter(Boolean),
+      text: (document.querySelector('main') ?? document.body).innerText.slice(0, 2000),
+    })).catch((e: unknown) => ({ url: host.url(), buttons: [] as string[], text: `page not readable: ${String(e)}` }));
+    await host.screenshot({ path: test.info().outputPath('enter-studio-missing.png') }).catch(() => undefined);
+    const report = [`url: ${state.url}`, `buttons: ${state.buttons.join(' | ')}`, `text:\n${state.text}`, `console and network:\n${log.slice(-60).join('\n')}`].join('\n');
+    await test.info().attach('enter-studio-missing.txt', { body: report, contentType: 'text/plain' });
+    throw new Error(`"Enter studio" did not come within 120 s.\n${report}\n${String(err)}`);
+  }
+}
+
 let guestBrowser: Browser | null = null;
 let made: { id: string; token: string } | null = null;
 
@@ -49,13 +70,18 @@ test.afterEach(async () => {
 
 test('meeting: notice for everyone, no Record, live transcript with speakers, pause, opt-out, saved page', async ({ page: host }) => {
   test.setTimeout(420_000);
+  const hostLog: string[] = [];
+  host.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') hostLog.push(`${m.type()}: ${m.text().slice(0, 400)}`); });
+  host.on('pageerror', (e) => hostLog.push(`pageerror: ${e.message.slice(0, 400)}`));
+  host.on('requestfailed', (r) => hostLog.push(`requestfailed: ${r.method()} ${r.url().slice(0, 200)} ${r.failure()?.errorText ?? ''}`));
+  host.on('response', (r) => { if (r.status() >= 400 && r.url().includes('/api/')) hostLog.push(`http ${r.status()}: ${r.request().method()} ${r.url().slice(0, 200)}`); });
   await signIn(host);
   await host.goto('/dashboard');
   await host.getByRole('button', { name: /Start a meeting/ }).click();
   await host.waitForURL(/\/studio\//, { timeout: 60_000 });
   made = latestMeetingSession();
   await expect(host.getByTestId('green-room-meeting')).toContainText(NOTICE);
-  await host.getByRole('button', { name: /Enter studio|Join now/i }).first().click({ timeout: 120_000 });
+  await enterStudio(host, hostLog);
   await expect(host.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
 
   // The notice on arrival and the lasting chip. Nothing that records or composes a show.

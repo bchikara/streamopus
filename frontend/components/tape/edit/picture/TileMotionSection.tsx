@@ -74,7 +74,7 @@ export function TileMotionSection({ editor, target }: { editor: Editor; target: 
   return (
     <Section title="Tile keyframes" aside={keys.length > 0 ? <button type="button" className="text-[12px] font-medium underline" onClick={() => { const next = clearTileKeys(store.doc, target.personId, kind); if (next) store.commit(next, `Removed ${target.name}’s tile keyframes`); }}>Remove all</button> : undefined}>
       <div data-testid="tile-keyframes" className="space-y-2">
-        <button type="button" data-testid="tile-key-add" disabled={onKey} className={SMALL} onClick={() => { const next = addTileKey(store.doc, target.personId, kind, at); if (next) store.commit(next, `Tile keyframe at ${timecode(t, true)}`); }}>
+        <button type="button" data-testid="tile-key-add" disabled={onKey} className={SMALL} onClick={() => { const live = player.time; const doc = store.current(); const next = addTileKey(doc, target.personId, kind, Math.round(editedToSource(doc, live) * 1000) / 1000); if (next) store.commit(next, `Tile keyframe at ${timecode(live, true)}`); }}>
           <Diamond size={12} aria-hidden /> {onKey ? 'Keyframe here' : 'Add keyframe'}
         </button>
         <p className="text-[12px] leading-snug text-[#4A4E55]">

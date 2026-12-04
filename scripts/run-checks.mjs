@@ -275,6 +275,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-4k.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-options-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-codecs.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-workdirs.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-codecs-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-rules.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/edit/__checks__/media-bin.check.mjs']],
