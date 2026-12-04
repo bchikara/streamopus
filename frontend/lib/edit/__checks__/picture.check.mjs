@@ -3,7 +3,8 @@
 // left out and Reset gives back the very same document; per-source settings; punch-ins added,
 // changed and removed; the framing window (crop, rotate, zoom, focus) and the punch-in's move;
 // white balance from a clicked colour makes that colour grey; the preview's filter (pictureDisplay.ts)
-// turned through Chrome's measured video curve equals the plain colour on the file's values.
+// turned through the browser's video curve (macOS's or none) equals the plain colour on the file's values; the curve
+// read from probe bars (videoTurn.ts).
 import { registerHooks } from 'node:module';
 registerHooks({ resolve(spec, ctx, next) { try { return next(spec, ctx); } catch (e) { if (spec.startsWith('.') && !spec.endsWith('.ts')) return next(`${spec}.ts`, ctx); throw e; } } });
 const P = await import('../picture.ts');
@@ -62,20 +63,34 @@ t('too dark to tell: no white balance', P.whiteBalanceFrom([0.02, 0.01, 0.0]) ==
 t('neutral picture changes nothing', [0, 0.2, 0.5, 0.9].every((v) => near(P.applyColor({}, [v, v, v])[0], v, 1e-9)));
 t('contrast never clips the ends', near(P.applyColor({ contrast: 1 }, [1, 1, 1])[0], 1) && near(P.applyColor({ contrast: 1 }, [0, 0, 0])[0], 0));
 
-// The preview's filter: the drawn picture, through the filter, is the drawn picture of the coloured file.
+// The preview's filter: the drawn picture, through the filter, is the drawn picture of the coloured file,
+// for macOS Chrome's turn and for none (Linux Chrome), whichever this browser measures (videoTurn.ts).
+const VT = await import('../videoTurn.ts');
 const pic = { exposure: 0.4, temperature: 0.3 };
-const spec = DSP.filterSpec(pic);
-let worst = 0;
-for (let i = 0; i <= 255; i += 5) {
-  const raw = i / 255;
-  const drawn = DSP.displayTurn(raw);
-  const k = Math.round(drawn * 255);
-  const filtered = spec.last[Math.round(spec.first[0][k] * 255)];
-  const wanted = DSP.displayTurn(P.applyColor(pic, [raw, raw, raw])[0]);
-  worst = Math.max(worst, Math.abs(filtered - wanted) * 255);
+for (const [name, points] of [['macOS turn', VT.MAC_TURN], ['no turn', VT.NO_TURN]]) {
+  const spec = DSP.filterSpec(pic, false, points);
+  let worst = 0;
+  for (let i = 0; i <= 255; i += 5) {
+    const raw = i / 255;
+    const drawn = DSP.displayTurn(raw, points);
+    const k = Math.round(drawn * 255);
+    const filtered = spec.last[Math.round(spec.first[0][k] * 255)];
+    const wanted = DSP.displayTurn(P.applyColor(pic, [raw, raw, raw])[0], points);
+    worst = Math.max(worst, Math.abs(filtered - wanted) * 255);
+  }
+  t(`${name}: preview filter on what the browser draws = the browser drawing the coloured file, within 3 levels`, worst <= 3, `${worst.toFixed(2)} levels`);
+  t(`${name}: turn and its inverse agree`, [0.1, 0.3, 0.5, 0.8].every((v) => near(DSP.displayUnturn(DSP.displayTurn(v, points), points), v, 0.01)));
 }
-t('preview filter on what Chrome draws = Chrome drawing the coloured file, within 3 levels', worst <= 3, `${worst.toFixed(2)} levels`);
-t('Chrome turn and its inverse agree', [0.1, 0.3, 0.5, 0.8].every((v) => near(DSP.displayUnturn(DSP.displayTurn(v)), v, 0.01)));
+t('no turn: the preview filter is the plain colour', (() => { const a = DSP.filterSpec(pic, false, VT.NO_TURN); const b = DSP.filterSpec(pic, true); return a.first.every((ch, c) => ch.every((v, i) => near(v, b.first[c][i], 1e-9))) && a.last.every((v, i) => near(v, i / 255, 1e-9)); })());
+
+// Measuring the turn (videoTurn.ts pointsFromSamples): bars read on a canvas (the file's values) and through WebGPU (shown).
+const bars = Array.from({ length: 32 }, (_, i) => Math.round((i * 255) / 31));
+const macShown = bars.map((v) => Math.round(DSP.displayTurn(v / 255, VT.MAC_TURN) * 255));
+const measured = VT.pointsFromSamples(bars, macShown);
+t('macOS readings give a curve within a level of the stored one', [16, 64, 128, 200].every((v) => Math.abs(DSP.displayTurn(v / 255, measured) - DSP.displayTurn(v / 255, VT.MAC_TURN)) * 255 <= 1.5));
+t('Linux readings (within 2 levels) give no turn', VT.pointsFromSamples(bars, bars.map((v, i) => v + (i % 3) - 1)) === VT.NO_TURN);
+t('too few readings give no turn', VT.pointsFromSamples([1, 2], [3, 4]) === VT.NO_TURN);
+t('a curve from readings is increasing and ends at 0 and 255', measured[0][0] === 0 && measured.at(-1)[0] === 255 && measured.every((p, i) => i === 0 || (p[0] > measured[i - 1][0] && p[1] >= measured[i - 1][1])));
 
 if (fail) { console.log(`${fail} FAILED`); process.exit(1); }
 console.log('ALL PASS');

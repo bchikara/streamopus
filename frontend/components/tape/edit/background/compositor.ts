@@ -11,8 +11,9 @@ import type { Lut } from '@/lib/edit/looks';
  *   picture's curves and saturation, lib/edit/pictureDisplay.ts raw tables; then a camera's look, a 3D LUT read
  *   tetrahedrally as lib/edit/looks.ts lutAt and ffmpeg's lut3d, mixed by its intensity; then the grade, lib/edit/grade.ts:
  *   curves and wheels as 8-bit tables, the HSL secondary's LUT read the same way) -> over the background (blur of the
- *   picture, a colour, an image) or see-through (canvas) -> Chrome's video turn, so it looks as the exported file
- *   will when played (the tile's video element gets that turn from Chrome itself).
+ *   picture, a colour, an image) or see-through (canvas) -> the browser's video turn (lib/edit/videoTurn.ts, measured; none
+ *   on Linux Chrome), so it looks as the exported file
+ *   will when played (the tile's video element gets that turn from the browser itself).
  *
  * The shader's key, despill and edge lines are lib/edit/background.ts keyDistance/keyAlpha, despill and edgeAlpha.
  */

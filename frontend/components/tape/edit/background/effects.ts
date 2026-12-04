@@ -2,7 +2,7 @@ import { gaussianKernel, type EffectPlan } from '@/lib/edit/grade';
 
 /**
  * The preview's picture effects (lib/edit/grade.ts): one WebGL2 context drawing a finished tile (the compositor's
- * output, before Chrome's video turn) through blur, sharpen, glow and vignette, in that order, then the turn. Each
+ * output, before the browser's video turn, lib/edit/videoTurn.ts) through blur, sharpen, glow and vignette, in that order, then the turn. Each
  * step is grade.ts applyEffects, the maths the export's filters are measured against (backend
  * services/export/__checks__/export-grade.check.ts):
  *   blur      a separable Gaussian with the reference's own taps (gaussianKernel), edges held

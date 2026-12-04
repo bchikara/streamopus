@@ -3,8 +3,7 @@ import fs from 'node:fs';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
 import { signIn } from './support/helpers';
-import { api, editorUp, saved, seek, selectRange } from './support/editor';
-import { displayUnturn } from '../frontend/lib/edit/pictureDisplay';
+import { api, editorUp, saved, seek, selectRange, unturnTable } from './support/editor';
 
 /**
  * A person's picture in the editor (components/tape/edit/picture/, lib/edit/picture.ts) and in the
@@ -17,7 +16,7 @@ import { displayUnturn } from '../frontend/lib/edit/pictureDisplay';
  * - reload: everything is still set;
  * - export 720p: the white square is neutral, the red square is where an upright picture has it,
  *   the punch-in pushes in by its amount; preview and export compared on the same moments (the preview's
- *   screenshot taken back through Chrome's video curve, lib/edit/pictureDisplay.ts, to the file's values).
+ *   screenshot taken back through the browser's measured video curve, lib/edit/videoTurn.ts, to the file's values).
  * Everything goes into a new show "E2E picture ..." deleted at the end (with its recording, edit and export).
  */
 
@@ -91,9 +90,10 @@ async function previewAt(page: Page, t: number, name: string): Promise<Pixels> {
   await page.waitForTimeout(900);
   const file = test.info().outputPath(`${name}.png`);
   await page.locator('[data-canvas]').screenshot({ path: file });
-  // Chrome draws video through its BT.709-to-sRGB turn; back to the file's own values, like the export's frames here.
+  // The browser may draw video through a curve of its own (macOS Chrome: BT.709 to sRGB; Linux: none), as the editor
+  // measured it; back to the file's own values, like the export's frames here.
   const shot = pixels(file);
-  const back = Array.from({ length: 256 }, (_, v) => Math.round(displayUnturn(v / 255) * 255));
+  const back = await unturnTable(page);
   for (let i = 0; i < shot.data.length; i++) shot.data[i] = back[shot.data[i]];
   return shot;
 }
@@ -114,11 +114,7 @@ async function exportVideo(page: Page): Promise<string> {
   return file;
 }
 
-// @needs-macos: the preview's colour filter (frontend/lib/edit/pictureDisplay.ts TURN) and this spec's
-// displayUnturn use the curve macOS Chrome applies to video on screen (stored 128 drawn as 139). Linux
-// Chrome draws a video's own colours, so on CI the white-balanced preview is off by that curve (spread
-// 11, limit 10; measured 2026-12-02). Run it on CI once TURN is measured per platform.
-test('picture: white balance by clicking, exposure, turn an upload upright, punch-in, reload, export 720p @needs-macos', async ({ page }) => {
+test('picture: white balance by clicking, exposure, turn an upload upright, punch-in, reload, export 720p', async ({ page }) => {
   test.setTimeout(1_200_000);
   await signIn(page);
   const fixture = makeFixture();
