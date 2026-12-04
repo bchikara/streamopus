@@ -485,6 +485,8 @@ The decisions to make are in the phase 1 report. They are also listed here so th
 - Takedown and audit:
   - Owners and admins turn a pack off or on (`/api/packs/:id/disable|enable`). It stops loading at once on this process and within 5 s elsewhere.
   - Cue staff (`SUPPORT_STAFF_IDS`/`ADMIN_USER_ID`) block a sha256 everywhere (`POST /api/packs/block`).
+  - A takedown outlives the pack (security review fix, 2026-12-03). Turning a pack off writes a workspace `PackTakedown` row with the pack id and every archive hash it was imported from. While that row exists, an import with the same id or archive is refused, even after the pack was removed. Only owners and admins clear it, by turning the pack back on or with `GET/DELETE /api/packs/takedowns[/:id]`.
+  - A pack that was turned off can be removed only by an owner or admin, never by its importer (`takedown.ts mayRemovePack`).
   - Activity lines (type `pack`): `pack.imported`, `pack.version_added`, `pack.disabled`, `pack.enabled`, `pack.deleted`, `pack.setup_updated`. Scan results are stored with the version.
 - REST `/api/packs`: `GET /`, `POST /import` (multipart `file`, `packImportLimiter` 20 an hour, appended after the existing named limiters), `POST /imports/:versionId/confirm`, `DELETE /imports/:versionId`, `POST /:packId/disable|enable|update-setup`, `DELETE /:packId`, `POST /block`.
 
@@ -536,6 +538,7 @@ The decisions to make are in the phase 1 report. They are also listed here so th
   - every CSP directive and the Permissions-Policy;
   - shell JSON breakout;
   - a live pack-origin server: headers on runtime files and on a 410, no cookies, 405 on POST, 404 for anything else.
+- `backend/src/services/packs/__checks__/pack-takedown-db.check.ts` ('db'): the importer cannot remove a turned-off pack; after removal, the same archive or the same id is refused; another workspace is not affected; clearing the takedown or turning the pack back on lets it in.
 - `frontend/lib/packs/__checks__/bridge.check.mjs`:
   - forged messages are refused: wrong window, a real origin, extra fields, unknown kinds, bad ids, out-of-range numbers;
   - text is cleaned, and the state carries no ids, tokens or addresses;

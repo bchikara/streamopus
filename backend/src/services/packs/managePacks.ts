@@ -4,6 +4,7 @@ import Setup from '../../models/Setup';
 import { deleteObject } from '../r2Service';
 import { blobKey } from './importPack';
 import { forgetKeys } from './packStore';
+import { clearTakedownOf, recordTakedown } from './takedown';
 import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 
@@ -80,6 +81,8 @@ export async function setPackStatus(pack: IShowPack, on: boolean, userId: string
   pack.status = on ? 'active' : 'disabled';
   if (on) { pack.disabledBy = undefined; pack.disabledAt = undefined; } else { pack.disabledBy = new mongoose.Types.ObjectId(userId); pack.disabledAt = new Date(); }
   await pack.save();
+  // The takedown outlives the pack: removing it and importing the same content again stays refused.
+  if (on) await clearTakedownOf(pack); else await recordTakedown(pack, userId);
   const keys = (await ShowPackVersion.find({ packId: pack._id }).select('key').lean<Array<{ key: string }>>()).map((v) => v.key);
   forgetKeys(keys);
 }

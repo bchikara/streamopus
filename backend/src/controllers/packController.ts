@@ -8,6 +8,7 @@ import { can } from '../utils/workspaceRoles';
 import { VIEW_ONLY_MESSAGE, canOnDoc, workspaceScope } from '../services/workspaceAccess';
 import { recordActivity } from '../services/activity';
 import { importPack } from '../services/packs/importPack';
+import { clearTakedown, listTakedowns, mayRemovePack } from '../services/packs/takedown';
 import { refreshLiveSessions } from './setupController';
 import Setup from '../models/Setup';
 import { isStaff } from '../services/support/supportStaff';
@@ -103,7 +104,11 @@ export const removePack = async (req: Request, res: Response): Promise<void> => 
   if (!scope) return;
   const pack = await packIn(scope.ws._id, req.params.packId);
   if (!pack) { res.status(404).json({ success: false, message: 'Pack not found.' }); return; }
-  if (String(pack.userId) !== String(req.user?.userId) && !can(scope.role, 'members')) { res.status(403).json({ success: false, message: 'Only the person who imported it, the owner or an admin can remove this pack.' }); return; }
+  // A pack an owner or admin turned off is removed only by an owner or admin (its takedown stays either way, services/packs/takedown.ts).
+  if (!mayRemovePack({ manager: can(scope.role, 'members'), importer: String(pack.userId) === String(req.user?.userId), status: pack.status })) {
+    res.status(403).json({ success: false, message: pack.status === 'disabled' ? 'This pack was turned off. Only the owner or an admin can remove it.' : 'Only the person who imported it, the owner or an admin can remove this pack.' });
+    return;
+  }
   await deletePack(pack);
   log(req, 'pack.deleted', scope.ws._id, { id: pack._id, name: pack.name });
   res.json({ success: true, packs: await listPacks(scope.ws._id) });
@@ -133,4 +138,18 @@ export const blockPackHash = async (req: Request, res: Response): Promise<void> 
   const versions = await blockHash(sha, typeof req.body?.reason === 'string' ? req.body.reason : '', String(req.user?.userId));
   logger.warn('Pack hash blocked by staff', { by: req.user?.userId, versions });
   res.json({ success: true, versions });
+};
+
+/** Takedowns of this workspace that outlive their pack (owners and admins). */
+export const getTakedowns = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'members');
+  if (!scope) return;
+  res.json({ success: true, takedowns: await listTakedowns(scope.ws._id) });
+};
+
+export const removeTakedown = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'members');
+  if (!scope) return;
+  if (!(await clearTakedown(scope.ws._id, req.params.id))) { res.status(404).json({ success: false, message: 'Takedown not found.' }); return; }
+  res.json({ success: true });
 };

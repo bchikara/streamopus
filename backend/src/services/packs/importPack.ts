@@ -7,6 +7,7 @@ import { scanCode } from '../../utils/packScan';
 import { checkSound } from '../soundFiles';
 import { playableVideo } from '../setupAssets';
 import { putBuffer } from '../r2Service';
+import { takenDown } from './takedown';
 import { PackBlock, ShowPack, ShowPackVersion, type IShowPackVersion, type PackScanResult } from '../../models/ShowPack';
 
 /**
@@ -103,6 +104,7 @@ export async function importPack(input: { buffer: Buffer; userId: string; worksp
   if (problems.length) return refuse(problems.length === 1 ? problems[0] : `${problems.length} files cannot be used.`, problems);
   const archiveSha256 = createHash('sha256').update(input.buffer).digest('hex');
   if (await blocked(archiveSha256, typed)) return refuse('Cue has turned this pack off.', [], 403);
+  if (await takenDown(input.workspaceId, read.manifest.id, archiveSha256)) return refuse('An owner or admin turned this pack off in this workspace. Ask them to clear it first.', [], 403);
   const scan = scanOf(typed, read.dropped);
   const pack = await packFor(input.workspaceId, input.userId, read.manifest);
   if (typeof pack === 'string') return refuse(pack, [], 409);

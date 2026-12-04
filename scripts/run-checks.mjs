@@ -207,6 +207,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/overlay-link.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-zip.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-files.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-takedown-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/presenter-annotate.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/whiteboard.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/media-playback.check.ts']],

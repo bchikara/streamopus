@@ -91,6 +91,25 @@ const PackBlockSchema = new Schema<IPackBlock>({
   by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 
+/**
+ * A workspace takedown that outlives the pack (security review 2026-12-03): when an
+ * owner or admin turns a pack off, its id and every archive hash it was imported
+ * from are kept here, so removing the pack and importing the same content again
+ * does not get around the takedown. Only an owner or admin clears it (turning the
+ * pack back on, or clearing the takedown after the pack is gone).
+ */
+export interface IPackTakedown extends Document { workspaceId: mongoose.Types.ObjectId; slug: string; name: string; archiveHashes: string[]; by: mongoose.Types.ObjectId; createdAt: Date }
+const PackTakedownSchema = new Schema<IPackTakedown>({
+  workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
+  slug: { type: String, required: true, maxlength: 48 },
+  name: { type: String, maxlength: 60, default: '' },
+  archiveHashes: { type: [String], default: [] },
+  by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+}, { timestamps: true });
+PackTakedownSchema.index({ workspaceId: 1, slug: 1 }, { unique: true });
+PackTakedownSchema.index({ workspaceId: 1, archiveHashes: 1 });
+
 export const ShowPack = mongoose.model<IShowPack>('ShowPack', ShowPackSchema);
 export const ShowPackVersion = mongoose.model<IShowPackVersion>('ShowPackVersion', ShowPackVersionSchema);
 export const PackBlock = mongoose.model<IPackBlock>('PackBlock', PackBlockSchema);
+export const PackTakedown = mongoose.model<IPackTakedown>('PackTakedown', PackTakedownSchema);
