@@ -20,6 +20,8 @@ const BrandSchema = new Schema<IBrand>({
   frame: { type: Schema.Types.Mixed, required: true },
   logo: { type: String, default: '' },
   handles: { type: Schema.Types.Mixed, default: {} },
+  graphics: { type: String, enum: ['plain', 'neon'] },
+  pack: { type: String, maxlength: 40 },
 }, { timestamps: true });
 
 export default mongoose.model<IBrand>('Brand', BrandSchema);

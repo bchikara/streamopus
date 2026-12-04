@@ -5,6 +5,9 @@ import { ArrowRight, Loader2, Plus, X } from 'lucide-react';
 import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer';
 import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
 import { CARD_NEW, CARD_PICK, DIALOG, FOCUS } from '../ui';
+import { SHOW_PACKS, packBrand, packHero } from '@/lib/packs';
+import type { PackChoice, ShowPack } from '@/lib/packs/types';
+import { PackPreview } from './packs/PackPreview';
 
 /**
  * Start a setup: one click on a starting point creates it and opens the scene
@@ -12,14 +15,33 @@ import { CARD_NEW, CARD_PICK, DIALOG, FOCUS } from '../ui';
  * Streamlabs themes install in one click into your scenes). No name to type
  * first: it is named after the template and renamed in the editor's title.
  * Stream keys come later, so nothing blocks starting.
+ * Show packs come first (Streamlabs' theme library, Canva's styles): a
+ * pack opens a preview of its whole scene run and colours before it is
+ * used (docs/THEME_PACKS.md).
  */
+
+function PackCard({ pack, onOpen, disabled }: { pack: ShowPack; onOpen: () => void; disabled: boolean }) {
+  const hero = packHero(pack);
+  return (
+    <li>
+      <button type="button" disabled={disabled} onClick={onOpen} className={`flex w-full flex-col text-left disabled:opacity-60 ${CARD_PICK}`}>
+        <span className="pointer-events-none block overflow-hidden rounded-[12px]" aria-hidden><SceneRenderer tiles={TILES} scene={hero} mode="edit" brand={packBrand(pack)} /></span>
+        <span className="mt-3 flex items-center gap-2 px-1.5"><span className="font-tape-display text-[20px] font-medium leading-tight">{pack.name}</span><span className="rounded-full bg-black px-2 py-0.5 text-[11px] font-semibold text-white">Show pack</span></span>
+        <span className="mt-1 block px-1.5 text-[14px] text-[#4A4E55]">{pack.mood}</span>
+        <span className="mt-3 flex items-center gap-1.5 px-1.5 pb-1 text-[14px] font-semibold text-[#6B6F76]">Preview <ArrowRight size={15} aria-hidden /></span>
+      </button>
+    </li>
+  );
+}
 
 const TILES: StageTile[] = [{ key: 'h', name: 'You', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
 
-export function NewSetupDialog({ open, onClose, onCreate, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
+export function NewSetupDialog({ open, onClose, onCreate, onPack, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; /** Make a setup from a show pack with the creator's choices. */ onPack?: (pack: ShowPack, choice: PackChoice) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   const [hover, setHover] = useState<string | null>(null);
+  const [pack, setPack] = useState<ShowPack | null>(null);
+  useEffect(() => { if (!open) setPack(null); }, [open]);
   return (
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-labelledby="new-setup-title" aria-describedby="new-setup-desc" className={`m-auto w-[min(1040px,calc(100vw-32px))] p-0 text-black backdrop:bg-black/30 ${DIALOG}`}>
       <div className="flex items-start gap-3 px-6 pb-2 pt-5">
@@ -32,7 +54,15 @@ export function NewSetupDialog({ open, onClose, onCreate, busy, error, mine = []
       {error && <p role="alert" className="mx-6 mt-2 rounded-[12px] bg-[#FFF1EE] px-3 py-2 text-[14px] text-[#7A1A0B]">{error}</p>}
       <p role="status" className="sr-only">{busy ? 'Opening the editor' : ''}</p>
       <div className="max-h-[72vh] overflow-y-auto px-6 pb-6 pt-3">
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {open && pack && onPack && <PackPreview pack={pack} onBack={() => setPack(null)} onUse={(c) => onPack(pack, c)} busy={busy === pack.id} />}
+        {open && !pack && onPack && (
+          <section aria-label="Show packs" className="mb-6">
+            <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]">Show packs</h3>
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{SHOW_PACKS.map((p) => <PackCard key={p.id} pack={p} disabled={!!busy} onOpen={() => setPack(p)} />)}</ul>
+            <h3 className="mb-2 mt-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]">Show types</h3>
+          </section>
+        )}
+        <ul className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 ${pack ? 'hidden' : ''}`}>
           {[...mine, ...SCENE_TEMPLATES].map((t) => {
             const scenes = t.scenes();
             const working = busy === t.id;
