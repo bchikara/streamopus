@@ -6,7 +6,7 @@ import { getData } from '@/lib/net/loadError';
  * and one show's history for the Library. Newest first, paged by `before`.
  */
 
-export type ActivityType = 'show' | 'take' | 'edit' | 'export' | 'review' | 'member' | 'setup' | 'live' | 'approval' | 'developer';
+export type ActivityType = 'show' | 'take' | 'edit' | 'export' | 'review' | 'member' | 'setup' | 'live' | 'approval' | 'developer' | 'pack';
 
 export interface ActivityEntry {
   id: string; action: string; type: ActivityType; actor: { id: string | null; name: string };
@@ -19,7 +19,7 @@ export interface ActivityFilter { actor?: string; type?: ActivityType | ''; from
 
 export const TYPE_LABEL: Record<ActivityType, string> = {
   show: 'Shows', take: 'Takes', edit: 'Edits', export: 'Exports', review: 'Review links and comments', member: 'People',
-  setup: 'Setups', live: 'Going live', approval: 'Approvals', developer: 'API keys and webhooks',
+  setup: 'Setups', live: 'Going live', approval: 'Approvals', developer: 'API keys and webhooks', pack: 'Show packs',
 };
 
 const pick = (b: Record<string, unknown>): ActivityPage | undefined =>

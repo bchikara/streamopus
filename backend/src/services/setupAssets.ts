@@ -69,7 +69,7 @@ function withTemp<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 const PLAYABLE = new Set(['h264', 'vp8', 'vp9', 'av1']);
 
 /** Checks a video's codec and, for a QuickTime file, rewraps it as MP4. Answers the bytes to store. */
-async function playableVideo(buffer: Buffer, ext: 'mp4' | 'webm' | 'mov'): Promise<{ ok: true; bytes: Buffer; ext: 'mp4' | 'webm' } | { ok: false; message: string }> {
+export async function playableVideo(buffer: Buffer, ext: 'mp4' | 'webm' | 'mov'): Promise<{ ok: true; bytes: Buffer; ext: 'mp4' | 'webm' } | { ok: false; message: string }> {
   return withTemp(async (dir) => {
     const input = path.join(dir, `in.${ext}`);
     fs.writeFileSync(input, buffer);

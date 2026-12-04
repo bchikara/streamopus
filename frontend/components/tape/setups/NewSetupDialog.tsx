@@ -8,6 +8,9 @@ import { CARD_NEW, CARD_PICK, DIALOG, FOCUS } from '../ui';
 import { SHOW_PACKS, packBrand, packHero } from '@/lib/packs';
 import type { PackChoice, ShowPack } from '@/lib/packs/types';
 import { PackPreview } from './packs/PackPreview';
+import { YourPacks } from './packs/YourPacks';
+import { ImportedPreview } from './packs/ImportedPreview';
+import type { PackVersion } from '@/lib/packs/imported';
 
 /**
  * Start a setup: one click on a starting point creates it and opens the scene
@@ -36,12 +39,14 @@ function PackCard({ pack, onOpen, disabled }: { pack: ShowPack; onOpen: () => vo
 
 const TILES: StageTile[] = [{ key: 'h', name: 'You', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
 
-export function NewSetupDialog({ open, onClose, onCreate, onPack, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; /** Make a setup from a show pack with the creator's choices. */ onPack?: (pack: ShowPack, choice: PackChoice) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
+export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; /** Make a setup from a show pack with the creator's choices. */ onPack?: (pack: ShowPack, choice: PackChoice) => void; /** Make a setup from an imported pack (docs/THEME_PACKS.md 7.5). */ onImported?: (v: PackVersion, palette: string) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   const [hover, setHover] = useState<string | null>(null);
   const [pack, setPack] = useState<ShowPack | null>(null);
-  useEffect(() => { if (!open) setPack(null); }, [open]);
+  const [imported, setMine2] = useState<PackVersion | null>(null);
+  useEffect(() => { if (!open) { setPack(null); setMine2(null); } }, [open]);
+  const picked = pack || imported;
   return (
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-labelledby="new-setup-title" aria-describedby="new-setup-desc" className={`m-auto w-[min(1040px,calc(100vw-32px))] p-0 text-black backdrop:bg-black/30 ${DIALOG}`}>
       <div className="flex items-start gap-3 px-6 pb-2 pt-5">
@@ -55,14 +60,16 @@ export function NewSetupDialog({ open, onClose, onCreate, onPack, busy, error, m
       <p role="status" className="sr-only">{busy ? 'Opening the editor' : ''}</p>
       <div className="max-h-[72vh] overflow-y-auto px-6 pb-6 pt-3">
         {open && pack && onPack && <PackPreview pack={pack} onBack={() => setPack(null)} onUse={(c) => onPack(pack, c)} busy={busy === pack.id} />}
-        {open && !pack && onPack && (
+        {open && imported && onImported && <ImportedPreview version={imported} onBack={() => setMine2(null)} onUse={(palette) => onImported(imported, palette)} busy={busy === imported.id} />}
+        {open && !picked && onImported && <YourPacks open={open} busy={!!busy} onOpen={setMine2} />}
+        {open && !picked && onPack && (
           <section aria-label="Show packs" className="mb-6">
             <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]">Show packs</h3>
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{SHOW_PACKS.map((p) => <PackCard key={p.id} pack={p} disabled={!!busy} onOpen={() => setPack(p)} />)}</ul>
             <h3 className="mb-2 mt-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]">Show types</h3>
           </section>
         )}
-        <ul className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 ${pack ? 'hidden' : ''}`}>
+        <ul className={`grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 ${picked ? 'hidden' : ''}`}>
           {[...mine, ...SCENE_TEMPLATES].map((t) => {
             const scenes = t.scenes();
             const working = busy === t.id;

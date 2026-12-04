@@ -2,7 +2,7 @@
 
 Tracker: `show-packs` (P2), `show-pack-import` (P1), `theme-customizer` (P1), `theme-builder` (P2), `theme-gallery-sharing` (P3). Owner decisions are dated 2026-12-02.
 
-**Status: phase 1.** This is research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. Import, the customizer UI beyond the preview, the builder and live switching are designed here but **not built**. They wait for owner approval (section 12).
+**Status: phase 1 plus phase 2c.** Phase 1 is research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. **Phase 2c (2026-12-03): bring-your-own import is built** (section 10): `.cuepack` and the owner's theme folders, the sandbox origin, the runtime shim and the "Yours" row. The customizer beyond the preview, the builder and live switching are still designed only.
 
 Background: `docs/research/STREAM_CONTROL_PANEL.md` sections 1.5, 3.4 "Game IP" and 4.3/4.6. The owner's own tool is `~/Desktop/Project/kazenomichi-broadcast`. It was read only, and none of its art was copied.
 
@@ -428,3 +428,142 @@ The decisions to make are in the phase 1 report. They are also listed here so th
 7. **WebGL packs in the cloud renderer:** allow full-screen GL slots after measuring, or require imported full-screen slots to fall back to a still or video loop in the stream?
 8. **Paid packs:** is the pack gallery free on every plan, or are some packs on paid plans? Streamlabs paywalls themes, and that is a common user complaint.
 9. **Legal:** counsel review of pack naming ("Neon Vice" evokes a game title; the owner chose it) and of the private-import policy before any public gallery.
+
+---
+
+## 10. Phase 2c: bring-your-own import (built 2026-12-03)
+
+### 10.1 Decisions
+
+**Owner (2026-12-03):**
+- Accept both formats: Cue's `.cuepack` zip and the owner's theme folder (converted on import).
+- A separate registrable domain for pack content is approved. Working name `cuepack-usercontent.net`, set as `PACK_CONTENT_ORIGIN`. In dev it is `http://127.0.0.1:<PACK_CONTENT_PORT>`, which is a different site from `localhost`.
+- Packs are free. There is no plan gate.
+
+**Defaults set for this phase** (the lead's, open to the owner):
+- Imports are private to the workspace that imported them. Anyone in the workspace sees them in "Yours", and nothing is listed anywhere else.
+- Imported packs get no network at all. There is no allow-list.
+- Limits: 50 MB per pack, 15 MB per file, 400 files. A workspace holds 20 packs, and a pack keeps 10 versions.
+- WebGL is allowed after a CPU budget check, and the pack falls back to a still or loop video when it fails. The frame is replaced when:
+  - it is not `ready` within 5 s;
+  - Cue's host page stops sending its heartbeat for 3 s;
+  - the main thread loses more than 400 ms a second (host lag) or 450 ms (the shim's own count) three times.
+  - The fallback is the pack's still (`plates/*`), else its stinger or loop video, else a plain background. Overlay slots fall back to nothing, so the game stays visible.
+
+### 10.2 What was built
+
+**Import pipeline (backend)**
+- `utils/packZip.ts`: Cue's own safe zip reader, with no zip library. It trusts only the central directory, and each local header must match it. It refuses:
+  - symlinks, devices, encryption and zip64;
+  - methods other than stored or deflate;
+  - `..`, absolute paths, drive letters, backslashes and control characters;
+  - names outside `[\w.-/]`, more than 8 levels deep, and duplicate names that differ only by case.
+  - It also caps the per-file and overall compression ratio (zip bombs), caps inflate at the declared size, checks the CRC, and enforces the limits above.
+- `utils/packFiles.ts`: every file is typed by content, and its extension must agree. It refuses:
+  - nested archives (zip, gzip, 7z, rar, bz2, xz, tar) and programs (PE, ELF, Mach-O, wasm);
+  - source maps.
+  - Pack HTML is kept only as text and served `text/plain`.
+- `utils/svgClean.ts`: SVGs are re-serialised from an allow-list. Scripts, foreignObject, `on*` attributes, `javascript:` and outside `href`/`url()` are removed, and a DOCTYPE or ENTITY is refused.
+- `utils/packManifest.ts`: reads `pack.json` (format 1; a newer format is refused in plain words) or converts `theme.json`:
+  - slots map to scenes: journey becomes Starting soon, gameplay becomes Live (overlay), gameplay-nocam becomes Live no cam, and brb, ending and offline keep their names;
+  - the `audio` slot, notes, build scripts, Streamlabs skins and extra exports are dropped, and listed in the scan as "Left out";
+  - `/themes/<id>/` imports are made relative;
+  - the stinger is `exports/stinger.webm`, with `cutAt` and length read from `scenes/stinger.js`.
+- `services/packs/importPack.ts`:
+  - videos must probe as H.264/VP8/VP9/AV1 (`setupAssets.playableVideo`), and sounds through `checkSound`;
+  - blocked hashes are refused;
+  - files are stored per workspace at `packs/<workspaceId>/<sha256>`;
+  - the import is kept as a **pending** version (TTL 1 h) until "Add to my themes".
+- `utils/packScan.ts`: the static scan. It only warns, with one line per kind per file:
+  - network: fetch, XHR, WebSocket, EventSource, beacons, RTCPeerConnection, WebTransport;
+  - escape: parent/top/opener, cookies;
+  - storage, eval, popups and outside URLs.
+- Versions (`models/ShowPack.ts`): one `ShowPack` per workspace and id, and one `ShowPackVersion` per import with its own random 128-bit `key`.
+  - A re-import of the same id is a new version beside the old one.
+  - A setup's theme layers name a version's key, so the setup keeps that version until `POST /api/packs/:id/update-setup` moves its layers and stinger to the latest one.
+- On setup save, theme layers and pack stingers whose key is not in the setup's own workspace are dropped (`services/packs/setupLayers.ts`).
+- Takedown and audit:
+  - Owners and admins turn a pack off or on (`/api/packs/:id/disable|enable`). It stops loading at once on this process and within 5 s elsewhere.
+  - Cue staff (`SUPPORT_STAFF_IDS`/`ADMIN_USER_ID`) block a sha256 everywhere (`POST /api/packs/block`).
+  - Activity lines (type `pack`): `pack.imported`, `pack.version_added`, `pack.disabled`, `pack.enabled`, `pack.deleted`, `pack.setup_updated`. Scan results are stored with the version.
+- REST `/api/packs`: `GET /`, `POST /import` (multipart `file`, `packImportLimiter` 20 an hour, appended after the existing named limiters), `POST /imports/:versionId/confirm`, `DELETE /imports/:versionId`, `POST /:packId/disable|enable|update-setup`, `DELETE /:packId`, `POST /block`.
+
+**Sandbox origin**
+- `services/packs/origin.ts` runs in-process in dev (`PACK_CONTENT_PORT`), or as `node dist/packOrigin.js` on its own host in production. It answers GET and HEAD only and never sets a cookie. An unknown, pending, turned-off, removed or blocked key answers 410.
+- Two frames, both `sandbox="allow-scripts"` without `allow-same-origin`, so the origin is opaque:
+  1. **Host** (`/h/<key>/<slot>`): Cue's `pack-runtime/core/host/host.js`.
+     - CSP `frame-src <origin>/p/<key>/` only, so the pack cannot navigate its frame to another site, and `frame-ancestors` is FRONTEND_URL plus `PACK_FRAME_ANCESTORS`.
+     - It relays the bridge with a fixed schema and rate limits the pack (40 messages a second; past 400 the pack is cut).
+     - It sends a heartbeat with its own main-thread lag.
+     - A second `load` of the pack frame (the pack navigated) removes the pack and reports `fail`.
+  2. **Pack** (`/p/<key>/_cue/<slot>`): CSP `default-src 'none'`, `connect-src 'none'`, `frame-src`/`child-src`/`worker-src`/`object-src`/`manifest-src 'none'`, `form-action 'none'` and `base-uri 'none'`.
+     - Scripts come only from the pack's path, `/core/runtime/` and `/vendor/gsap/`; styles, images, fonts and media only from the pack's path (plus `data:`/`blob:` for pictures and fonts). No `unsafe-eval`.
+     - The CSP header also carries `sandbox allow-scripts`, so the URL opened top-level is sandboxed too.
+- Every answer carries:
+  - a Permissions-Policy denying camera, microphone, display capture, geolocation, payment, USB, serial, HID, Bluetooth, MIDI, clipboard, fullscreen and the rest;
+  - `nosniff`, `Referrer-Policy: no-referrer`, `X-DNS-Prefetch-Control: off`;
+  - `Access-Control-Allow-Origin: *`, because module scripts and fonts load with CORS from origin "null", with no credentials.
+- `pack-runtime/core/runtime/guard.js` runs before any pack code. It removes RTCPeerConnection and the rest of WebRTC (ICE is not covered by CSP), WebTransport, workers, BroadcastChannel, `sendBeacon` and `window.open`.
+- The bridge (`frontend/lib/packs/bridge.ts`):
+  - **Down:** `state` (countdown, goal, ticker, clean feed, handle, socials, palette) and `event` (alert, moment, lower third).
+  - **Up:** only `ready`, `done:<id>`, `error` and `perf`, plus the host's `beat` and `fail`.
+  - The app accepts a message only when it comes from the host frame's window with origin `"null"` and matches the schema exactly.
+  - Text is cleaned before it is sent: no control or direction characters, no `<>`, capped.
+  - No token, id, address or URL with a secret is ever sent.
+  - Cue's own lower third, moment, goal or countdown is not drawn twice under a pack slot that draws it.
+- `/egress`, the studio, the scene editor and the overlay link draw the same `PackFrame` (`components/stage/PackFrame.tsx`) through the new layer type `theme` (`utils/themeLayer.ts`). The overlay link keeps overlay slots only.
+
+**Runtime shim** (`backend/pack-runtime/`, served on the pack origin)
+- `/core/runtime/core.js`, `timer.js`, `state-shape.js` and `store.js` keep the theme contract's helper API (`h`, `esc`, `flags`, `applyPalette`, `batchNames`, `formatClock`, `mountElapsed`, `scheduleLine`). They were written for Cue.
+- GSAP 3.15 and CustomEase are vendored under `/vendor/gsap/` (GSAP standard licence).
+- `cue-boot.js` replaces `boot.js`: no `/api/boot` and no WebSocket. The config comes from the page, and the store is fed from Cue's show state over the bridge:
+  - follows and raids become `onWelcome` subscriber, subscriptions become member, tips become `onSuperChat`, and 3 or more in a row become `onBatch`, one at a time with the Promise wait;
+  - moment, lower third, countdown ticks (4 a second plus `zero`), goal (always/off), clean feed and palette are fed the same way.
+
+**UI** (design-inspiration: Chrome's "Add extension" review, Figma and Canva's end-of-row "+" tile, Vercel's one-line build log)
+- Setups > New setup has a "Yours" row with imported packs, each with "Private", its version and "Preview". The last card is Import, with a `.cuepack file` button and a `Theme folder` button (the folder is zipped in the browser by `lib/packs/zip.ts`).
+- The scan sheet appears in place. It shows files and size, scenes, fonts and pictures, "Code: runs isolated, with no internet and no access to your account. Private to this workspace.", a WebGL note, one line per finding with its file, and "Left out: N files". Then Cancel or **Add to my themes**.
+- A refused pack shows one red line, each problem with its file, and "Choose another". Red is used only there.
+- The imported preview runs the pack's real screens in the sandbox, one at a time, with palettes and **Use [name]**. That makes a brand kit and one scene per slot. Live and Live no cam put the game capture and the host camera (Live only) at the pack's webcam rectangle under the overlay. Every scene gets the pack's stinger video.
+
+### 10.3 Checks that prove each control
+
+- `backend/src/utils/__checks__/pack-zip.check.ts`: the malicious-zip corpus (zip-slip, absolute, drive letter, backslash, control characters, odd names, symlink, device, encryption, unknown method, header/index mismatch, bad CRC, inflate past declared size, zip64, split, per-file bomb, per-file, total and count limits, duplicate case, depth, empty).
+- `backend/src/utils/__checks__/pack-files.check.ts`:
+  - content typing, the SVG sanitiser and the scan;
+  - both manifest formats and the converter;
+  - the `PACK_CONTENT_ORIGIN` site rules;
+  - every CSP directive and the Permissions-Policy;
+  - shell JSON breakout;
+  - a live pack-origin server: headers on runtime files and on a 410, no cookies, 405 on POST, 404 for anything else.
+- `frontend/lib/packs/__checks__/bridge.check.mjs`:
+  - forged messages are refused: wrong window, a real origin, extra fields, unknown kinds, bad ids, out-of-range numbers;
+  - text is cleaned, and the state carries no ids, tokens or addresses;
+  - events go once, and graphics are not drawn twice;
+  - pack file addresses never leave the pack path;
+  - imported scenes survive `sanitizeScenes`, while forged keys, slots, paths and stinger sources are cleaned;
+  - the zip CRC is correct.
+- `e2e/show-pack-import.spec.ts`:
+  1. A converted copy of `themes/a-way-out` (copied to a scratch folder) is imported through the Theme folder picker, scanned, added, previewed and used. Its Starting soon and Live scenes render in the pack frame on `/egress`.
+  2. A hostile pack (`e2e/support/hostilePack.ts`) runs in the scene editor on the app origin with a test cookie and a `localStorage` secret set:
+     - inside its frame it cannot read cookies, `localStorage`, `sessionStorage` or the parent or top document;
+     - it has no RTCPeerConnection, and `window.open` returns null;
+     - fetch (the API with cookies included), dynamic import and workers fail;
+     - nothing reaches the test's exfiltration server: fetch, XHR, WebSocket, EventSource, beacon, picture, style, frame, form, import or self-navigation;
+     - forged `fail`/`done` messages sent straight to the app window change nothing;
+     - the frame that navigated itself is cut and replaced;
+     - a pack that burns the main thread is swapped for its still;
+     - the CSP, host CSP and Permissions-Policy headers are present.
+
+### 10.4 Gaps (not done here)
+
+- **Egress network policy** (5.2, "Stream renderer") is infrastructure: egress Chrome must reach only the app, LiveKit and the pack origin, never internal services or cloud metadata. CSP stops the pack's own requests; an egress-side policy is still needed for defence in depth. It is listed for the owner in DEPLOY.md.
+- **WebGL in real egress is unmeasured**: the budget swap is tested with a busy loop in local Chrome only. The shim's `perf` count can be faked by a hostile pack. The host's lag measure is only reliable while the host and the pack share a renderer thread; Chrome's isolation of sandboxed frames may split them. A per-container CPU limit on egress is still advised.
+- **Self-navigation**: the host's `frame-src` blocks the request, and the second `load` cuts the pack. The e2e saw no request leave.
+- **DNS prefetch / `<link rel=preconnect>`**: CSP `default-src 'none'` and `X-DNS-Prefetch-Control: off` cover what Chrome honours; other browsers may still resolve a name.
+- **Pending imports that expire** (TTL) leave their stored files. A sweep of unreferenced `packs/<ws>/<sha>` keys is not built. Explicit Cancel removes them.
+- **Font parsing**: fonts are checked by signature (wOF2/wOFF) only, not parsed. **ClamAV** is not wired. The **photosensitivity flash check** is not built.
+- **Alert queue**: the frame's `done` is accepted but Cue's server alert queue still times alerts by template length. It does not wait for the pack.
+- **UI not built**: an "Update to x.y.z" button on setups (the REST endpoint exists), the takedown buttons (REST exists; admins have no screen yet), "Remove pack", and the Look tab and live switch (phase 2).
+- **Export**: `.cuepack` export and the builder (P2) are not built.
+- Tested against MinIO and local Chrome. Real R2, a real second domain with TLS, and real LiveKit egress have not been tried.

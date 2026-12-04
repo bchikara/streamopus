@@ -25,6 +25,8 @@ import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { noOperators } from './middleware/noOperators';
+import packRoutes from './routes/packRoutes';
+import { startPackOrigin } from './services/packs/origin';
 import http from 'http';
 import https from 'https';
 import fs from 'fs';
@@ -238,6 +240,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/setups', setupRoutes);
   app.use('/api/overlay', overlayRoutes);
   app.use('/api/brands', brandRoutes);
+  app.use('/api/packs', packRoutes);
   app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
   app.use('/api/caption-styles', captionStyleRoutes);
@@ -298,6 +301,8 @@ startServer()
     // Per instance: it sweeps the sessions this instance's sockets started.
     startAlertSourceSweep();
     installShutdown([{ name: 'sockets and HTTP', run: closeSocket }]);
+    // Dev and single-host runs: imported show pack files on their own origin (PACK_CONTENT_PORT; production runs dist/packOrigin.js).
+    startPackOrigin();
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {

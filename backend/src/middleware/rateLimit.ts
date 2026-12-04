@@ -562,3 +562,17 @@ export const avatarVideoLimiter = rateLimit({
   keyGenerator: (req) => `avvideo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of avatar videos in an hour. Try again later.' },
 });
+
+/**
+ * Show pack imports (routes/packRoutes.ts), per signed-in person: each one
+ * unpacks up to 50 MB, probes its videos and writes to storage, so a few an
+ * hour is plenty. Appended last so every older limiter keeps its Redis name.
+ */
+export const packImportLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 20,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `pack:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of pack imports in an hour. Try again later.' },
+});

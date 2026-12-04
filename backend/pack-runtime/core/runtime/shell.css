@@ -1,0 +1,9 @@
+/* Cue pack shell: a fixed 1920x1080 transparent stage. Everything visual beyond this belongs to the pack. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+.stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+.is-overlay .stage > * { transition: opacity 0.35s ease; }
+.is-clean .stage > :not(.cam) { opacity: 0; }
+.is-static *, .is-static *::before, .is-static *::after { animation: none !important; transition: none !important; }
+.debug-layer { position: absolute; inset: 0; pointer-events: none; z-index: 9999; }
+.debug-grid { position: absolute; inset: 0; background: linear-gradient(rgba(255, 200, 80, 0.22) 1px, transparent 1px) 0 0 / 64px 64px, linear-gradient(90deg, rgba(255, 200, 80, 0.22) 1px, transparent 1px) 0 0 / 64px 64px; }

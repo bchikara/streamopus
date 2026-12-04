@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import { protect } from '../middleware/authMiddleware';
+import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { packImportLimiter } from '../middleware/rateLimit';
+import {
+  blockPackHash, cancelImport, confirmImport, getPacks, packUpload, postImport, removePack, setStatus, updateSetupToLatest,
+} from '../controllers/packController';
+
+/** Imported show packs, private to the current workspace (controllers/packController.ts). */
+const router = Router();
+router.get('/', protect, getPacks);
+router.post('/import', protect, fullAccountOnly, packImportLimiter, packUpload, postImport);
+router.post('/imports/:versionId/confirm', protect, fullAccountOnly, confirmImport);
+router.delete('/imports/:versionId', protect, cancelImport);
+router.post('/block', protect, blockPackHash);
+router.post('/:packId/disable', protect, setStatus(false));
+router.post('/:packId/enable', protect, setStatus(true));
+router.post('/:packId/update-setup', protect, updateSetupToLatest);
+router.delete('/:packId', protect, removePack);
+export default router;

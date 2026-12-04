@@ -5,7 +5,7 @@ export default tseslint.config(
     // `__checks__` holds standalone dev verification scripts (run by hand via
     // tsx, never imported by the app). They print to stdout by design, so the
     // no-console rule doesn't apply — same rationale as `tests/**`.
-    ignores: ['dist/**', 'node_modules/**', 'tests/**', 'src/**/__checks__/**', 'temp/**', 'uploads/**', '*.js', 'eslint.config.mjs'],
+    ignores: ['dist/**', 'node_modules/**', 'tests/**', 'src/**/__checks__/**', 'temp/**', 'uploads/**', 'pack-runtime/vendor/**', '*.js', 'eslint.config.mjs'],
   },
   ...tseslint.configs.recommended,
   {

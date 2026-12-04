@@ -10,6 +10,7 @@ export const LAYER_TYPES = [
   'person', 'grid', 'screen',
   'camera', 'display', 'audio', 'desktop',
   'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', 'scene', 'alerts',
+  'theme', // one screen of an imported show pack, drawn in the sandboxed pack frame (components/stage/PackFrame.tsx)
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -130,6 +131,8 @@ export function newLayer(type: LayerType, at: Partial<Layer> = {}): Layer {
     widget: { name: 'Widget', x: 30, y: 40, w: 40, h: 20, props: { ...WIDGET_DEFAULTS } },
     // Top centre, where stream alerts usually pop (Streamlabs' alert box default).
     alerts: { name: 'Alerts', x: 25, y: 6, w: 50, h: 18, props: { ...ALERT_LAYER_DEFAULTS } },
+    // Made only by applying an imported pack (lib/packs/imported.ts); full canvas.
+    theme: { name: 'Show pack screen', x: 0, y: 0, w: 100, h: 100, props: { key: '', slot: 'startingSoon', overlay: false, palette: '', still: '', loop: '', background: '#0A0A0A' } },
   };
   return { ...base, ...byType[type], ...at };
 }

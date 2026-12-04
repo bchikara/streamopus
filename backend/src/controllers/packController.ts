@@ -1,0 +1,136 @@
+import type { NextFunction, Request, Response } from 'express';
+import mongoose from 'mongoose';
+import multer from 'multer';
+import { env } from '../config/env';
+import { logger } from '../utils/logger';
+import { PACK_LIMITS } from '../utils/packZip';
+import { can } from '../utils/workspaceRoles';
+import { VIEW_ONLY_MESSAGE, canOnDoc, workspaceScope } from '../services/workspaceAccess';
+import { recordActivity } from '../services/activity';
+import { importPack } from '../services/packs/importPack';
+import { refreshLiveSessions } from './setupController';
+import Setup from '../models/Setup';
+import { isStaff } from '../services/support/supportStaff';
+import type { ActivityAction } from '../utils/activityRules';
+import {
+  blockHash, cancelVersion, confirmVersion, deletePack, listPacks, moveSetupToLatest, packIn, setPackStatus, versionIn, versionView,
+} from '../services/packs/managePacks';
+
+/**
+ * REST for imported show packs (docs/THEME_PACKS.md 3.3, 5, 7.5). Everything is
+ * private to the caller's current workspace: listing, import (editors), "Add
+ * to my themes", turning a pack off or on (owners and admins: takedown),
+ * removal, and moving a setup to the latest version. Cue staff can block a
+ * hash everywhere. Pack files themselves are served only by the pack origin.
+ */
+
+const NOT_SET_UP = 'Importing your own show packs is coming soon to Cue.';
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: PACK_LIMITS.maxTotalBytes, files: 1, fields: 2 } }).single('file');
+
+export function packUpload(req: Request, res: Response, next: NextFunction): void {
+  upload(req, res, (error: unknown) => {
+    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') { res.status(413).json({ success: false, message: 'A pack can be up to 50 MB.' }); return; }
+    if (error || !req.file) { res.status(400).json({ success: false, message: 'Choose one .cuepack file or a theme folder.' }); return; }
+    next();
+  });
+}
+
+function log(req: Request, action: ActivityAction, workspaceId: mongoose.Types.ObjectId, pack: { id: unknown; name: string }, detail?: string): void {
+  void recordActivity({ actorId: String(req.user?.userId), action, target: { kind: 'pack', id: pack.id, name: pack.name }, where: { workspaceId }, ...(detail ? { detail } : {}) });
+}
+
+async function scopeFor(req: Request, res: Response, action: 'view' | 'edit' | 'members') {
+  if (!env.PACK_CONTENT_ORIGIN) { res.status(503).json({ success: false, code: 'not-set-up', message: NOT_SET_UP }); return null; }
+  const scope = await workspaceScope(String(req.user?.userId));
+  if (!can(scope.role, action)) {
+    res.status(403).json({ success: false, message: action === 'members' ? 'Only the workspace owner and admins can turn packs off or on.' : VIEW_ONLY_MESSAGE });
+    return null;
+  }
+  return scope;
+}
+
+export const getPacks = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'view');
+  if (!scope) return;
+  res.json({ success: true, packs: await listPacks(scope.ws._id), origin: env.PACK_CONTENT_ORIGIN });
+};
+
+export const postImport = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'edit');
+  if (!scope || !req.file) return;
+  try {
+    const r = await importPack({ buffer: req.file.buffer, userId: String(req.user?.userId), workspaceId: scope.ws._id });
+    if (!r.ok) { res.status(r.status).json({ success: false, message: r.message, problems: r.problems }); return; }
+    res.status(201).json({ success: true, import: { ...versionView(r.version), packId: String(r.version.packId), packName: r.packName, newVersionOf: r.isNewVersionOf } });
+  } catch (error) {
+    logger.error('Pack import failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not import the pack. Try again.' });
+  }
+};
+
+export const confirmImport = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'edit');
+  if (!scope) return;
+  const v = await versionIn(scope.ws._id, req.params.versionId);
+  if (!v) { res.status(404).json({ success: false, message: 'That import has expired. Import the pack again.' }); return; }
+  const wasPending = v.status === 'pending';
+  const done = await confirmVersion(v);
+  if (wasPending) log(req, done.seq > 1 ? 'pack.version_added' : 'pack.imported', scope.ws._id, { id: done.packId, name: done.manifest.name }, `version ${done.version}`);
+  res.json({ success: true, packs: await listPacks(scope.ws._id) });
+};
+
+export const cancelImport = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'edit');
+  if (!scope) return;
+  const v = await versionIn(scope.ws._id, req.params.versionId);
+  if (v) await cancelVersion(v);
+  res.json({ success: true });
+};
+
+export const setStatus = (on: boolean) => async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'members');
+  if (!scope) return;
+  const pack = await packIn(scope.ws._id, req.params.packId);
+  if (!pack) { res.status(404).json({ success: false, message: 'Pack not found.' }); return; }
+  await setPackStatus(pack, on, String(req.user?.userId));
+  log(req, on ? 'pack.enabled' : 'pack.disabled', scope.ws._id, { id: pack._id, name: pack.name });
+  res.json({ success: true, packs: await listPacks(scope.ws._id) });
+};
+
+export const removePack = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'edit');
+  if (!scope) return;
+  const pack = await packIn(scope.ws._id, req.params.packId);
+  if (!pack) { res.status(404).json({ success: false, message: 'Pack not found.' }); return; }
+  if (String(pack.userId) !== String(req.user?.userId) && !can(scope.role, 'members')) { res.status(403).json({ success: false, message: 'Only the person who imported it, the owner or an admin can remove this pack.' }); return; }
+  await deletePack(pack);
+  log(req, 'pack.deleted', scope.ws._id, { id: pack._id, name: pack.name });
+  res.json({ success: true, packs: await listPacks(scope.ws._id) });
+};
+
+export const updateSetupToLatest = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'edit');
+  if (!scope) return;
+  const pack = await packIn(scope.ws._id, req.params.packId);
+  const setupId = typeof req.body?.setupId === 'string' && mongoose.Types.ObjectId.isValid(req.body.setupId) ? new mongoose.Types.ObjectId(req.body.setupId) : null;
+  const setup = setupId ? await Setup.findById(setupId) : null;
+  if (!pack || !setup || !(await canOnDoc(String(req.user?.userId), setup, 'edit'))) { res.status(404).json({ success: false, message: 'Pack or setup not found.' }); return; }
+  const r = await moveSetupToLatest(pack, setup._id as mongoose.Types.ObjectId);
+  if (!r) { res.status(409).json({ success: false, message: 'This pack has no version to update to.' }); return; }
+  if (r.changed) {
+    await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+    log(req, 'pack.setup_updated', scope.ws._id, { id: pack._id, name: pack.name }, `${setup.name} to ${r.version}`);
+  }
+  res.json({ success: true, changed: r.changed, version: r.version });
+};
+
+/** Cue staff only (SUPPORT_STAFF_IDS / ADMIN_USER_ID): block a pack hash everywhere. */
+export const blockPackHash = async (req: Request, res: Response): Promise<void> => {
+  if (!isStaff(req.user?.userId)) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+  const sha = typeof req.body?.sha256 === 'string' ? req.body.sha256.toLowerCase() : '';
+  if (!/^[0-9a-f]{64}$/.test(sha)) { res.status(400).json({ success: false, message: 'Give the sha256 of the pack or one of its files.' }); return; }
+  const versions = await blockHash(sha, typeof req.body?.reason === 'string' ? req.body.reason : '', String(req.user?.userId));
+  logger.warn('Pack hash blocked by staff', { by: req.user?.userId, versions });
+  res.json({ success: true, versions });
+};

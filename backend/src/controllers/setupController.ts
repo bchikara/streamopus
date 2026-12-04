@@ -12,6 +12,7 @@ import Brand from '../models/Brand';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
+import { keepOwnPackRefs } from '../services/packs/setupLayers';
 import { refreshOverlay } from '../services/overlayLink';
 import { actionFor, canOnDoc, homeFilter, sameHome, VIEW_ONLY_MESSAGE, workspaceScope } from '../services/workspaceAccess';
 import { can } from '../utils/workspaceRoles';
@@ -88,8 +89,10 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
     // A setup can start from scenes alone (a template); destinations can be added before going live.
     const destinations = req.body?.destinations === undefined ? [] : await buildDestinations(req.body.destinations, String(req.user?.userId), String(scope.ws._id));
     if (typeof destinations === 'string') { res.status(400).json({ success: false, message: destinations }); return; }
-    const scenes = req.body?.scenes === undefined ? undefined : sanitizeScenes(req.body.scenes);
-    if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
+    const cleaned = req.body?.scenes === undefined ? undefined : sanitizeScenes(req.body.scenes);
+    if (typeof cleaned === 'string') { res.status(400).json({ success: false, message: cleaned }); return; }
+    // Imported show packs stay in their workspace (services/packs/setupLayers.ts).
+    const scenes = cleaned && await keepOwnPackRefs(cleaned, scope.ws._id);
     const first = (await Setup.countDocuments(scope.filter)) === 0;
     const setup = await Setup.create({
       ...scope.fields, name, destinations, isDefault: first,
@@ -135,8 +138,9 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       else { res.status(400).json({ success: false, message: 'That brand is not yours.' }); return; }
     }
     if (req.body?.scenes !== undefined) {
-      const scenes = sanitizeScenes(req.body.scenes);
-      if (typeof scenes === 'string') { res.status(400).json({ success: false, message: scenes }); return; }
+      const cleaned = sanitizeScenes(req.body.scenes);
+      if (typeof cleaned === 'string') { res.status(400).json({ success: false, message: cleaned }); return; }
+      const scenes = await keepOwnPackRefs(cleaned, await setupWorkspaceId(setup));
       // Optimistic concurrency: the editor says which revision it edited; a newer one on the server wins unless it forces.
       const base = req.body.scenesRev;
       if (typeof base === 'number' && base !== (setup.scenesRev ?? 0) && req.body.force !== true) {

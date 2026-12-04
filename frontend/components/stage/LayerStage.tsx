@@ -1,6 +1,7 @@
 'use client';
 
 import { AlertView } from './AlertView';
+import { PackFrame } from './PackFrame';
 import { useEffect, useRef } from 'react';
 import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
@@ -258,6 +259,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     }
     case 'widget': return <div className="h-full w-full" style={{ fontFamily: brandFont('@body', ctx.brand) }}><WidgetView layer={layer} edit={ctx.mode === 'edit'} now={ctx.clock} title={{ brand: ctx.brand, canvas: ctx.canvas, asset: ctx.asset }} /></div>;
     case 'alerts': return <AlertView layer={layer} edit={ctx.mode === 'edit'} output={Boolean(ctx.output)} asset={ctx.asset} />;
+    case 'theme': return <PackFrame layer={layer} brand={ctx.brand} />;
     case 'grid': return <PeopleGrid layer={layer} box={ctx.gridBox.get(layer.id) ?? layer} ctx={ctx} />;
   }
 }
