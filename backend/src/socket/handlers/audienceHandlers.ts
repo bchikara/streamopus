@@ -12,6 +12,7 @@ import { audiencePlayerFor, audienceSettingsOf } from '../../services/audience/f
 import { chatHistory, meOf, postChat, setAudience } from '../../services/audience/attendees';
 import { pushChat, pushCrewPeople, pushMe, watchingNow, watchingRoomOf } from '../../services/audience/push';
 import { isStreaming } from '../../services/webinarWatch';
+import { chatGate } from '../../services/audience/chatGate';
 import { interactChanged } from './interactHandlers';
 import type { AudienceIdentity } from '../audienceSocket';
 
@@ -65,8 +66,8 @@ async function onWatch(io: Server, socket: Socket, who: AudienceIdentity, ack: A
 }
 
 async function onChat(io: Server, who: AudienceIdentity, text: unknown, ack: Ack): Promise<void> {
-  const w = await Webinar.findById(who.webinarId).select('audience userId');
-  if (!w || !audienceSettingsOf(w).chat) { ack({ ok: false, message: 'Chat is off for this event.' }); return; }
+  const gate = await chatGate(who);
+  if (!gate.open) { ack({ ok: false, message: gate.message }); return; }
   if (!(await allowed('chat', who, ack))) return;
   const r = await Registrant.findById(who.registrantId).select('webinarId sessionId userId name');
   if (!r) { ack({ ok: false, message: 'This watch link no longer works.' }); return; }

@@ -17,6 +17,8 @@ import { logger } from '../utils/logger';
 import { holdsSeat, sanitizeTickets, TICKET_DEFAULTS, type PaymentStatus, type TicketSettings } from '../utils/payments/ticketRules';
 import { paymentsConfig, SELLING_NOT_SET_UP } from '../config/payments';
 import PayoutAccount from '../models/PayoutAccount';
+import { SoundFile } from '../models/SoundFile';
+import { waitingRoomOf, waitingRoomPatch } from '../utils/waitingRoomRules';
 
 /**
  * The host's side of registration: settings (fields, capacity, reminders,
@@ -45,6 +47,7 @@ function settingsOf(w: IWebinar, session: ISession) {
     retentionDays: w.retentionDays, exportedAt: w.exportedAt ?? null, purgedAt: w.purgedAt ?? null,
     audience: audienceOf(w.audience),
     tickets: w.tickets ?? TICKET_DEFAULTS,
+    waitingRoom: waitingRoomOf(w.waitingRoom),
   };
 }
 
@@ -83,6 +86,13 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
     const t = await ticketsPatch(body.tickets, session);
     if (typeof t === 'string') return t;
     set.tickets = t;
+  }
+  if ('waitingRoom' in body) {
+    const prev = (await Webinar.findOne({ sessionId: session._id }).select('waitingRoom').lean<{ waitingRoom?: unknown }>())?.waitingRoom;
+    const wr = waitingRoomPatch(body.waitingRoom, prev);
+    if (typeof wr === 'string') return wr;
+    if (wr.music.soundId && !(await SoundFile.exists({ _id: wr.music.soundId, userId: session.userId }))) return 'That sound is not in your library.';
+    set.waitingRoom = wr;
   }
   if ('brandId' in body) {
     const id = typeof body.brandId === 'string' && mongoose.Types.ObjectId.isValid(body.brandId) ? body.brandId : null;

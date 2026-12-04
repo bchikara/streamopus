@@ -9,7 +9,7 @@ import {
 } from '../controllers/certificateHostController';
 import { getPublicPdf, getVerify, postHeartbeat } from '../controllers/certificatePublicController';
 import { getCheckoutState, postRefund, postRefundAll } from '../controllers/paymentsController';
-import { getPublicIcs, getPublicPage, getReplay, getWatch, getWatchIcs, postRegister, postSubscription } from '../controllers/webinarPublicController';
+import { getPublicIcs, getPublicPage, getReplay, getWaitingMusic, getWatch, getWatchIcs, postRegister, postSubscription } from '../controllers/webinarPublicController';
 
 /** Webinar registration, reminders, watch and replay (services/webinar*.ts). */
 const router = express.Router();
@@ -22,6 +22,7 @@ router.post('/public/:publicId/checkout/:checkoutId', watchLimiter, getCheckoutS
 router.get('/watch/:token', watchLimiter, getWatch);
 router.get('/watch/:token/event.ics', watchLimiter, getWatchIcs);
 router.get('/watch/:token/replay', watchLimiter, getReplay);
+router.get('/watch/:token/music', watchLimiter, getWaitingMusic);
 router.post('/watch/:token/subscription', watchLimiter, postSubscription);
 // The view-only audience: accept the host's invite to the stage (seated as a named guest).
 router.post('/watch/:token/stage', watchLimiter, optionalAuth, postAcceptStage);

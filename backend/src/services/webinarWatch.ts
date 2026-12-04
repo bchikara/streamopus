@@ -13,6 +13,7 @@ import { replayAccess, watchState, type WatchState } from '../utils/webinarRules
 import { liveView, type LiveView } from '../utils/watchEmbed';
 import { audienceFeedConfigured, audienceSettingsOf } from './audience/feed';
 import { hasAccess } from '../utils/payments/ticketRules';
+import { audienceChatOpen, waitingOpen, waitingOpensAt, waitingRoomOf, type WaitingMusic } from '../utils/waitingRoomRules';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -76,6 +77,22 @@ export interface WatchView {
   certificate: string | null;
   /** View-only audience mode (services/audience/feed.ts): the page plays Cue's own feed and opens chat, Q&A, polls and hands. */
   audience: { on: boolean; chat: boolean };
+  /** The audience chat takes lines now (pre-show chat in the waiting room, or the live show). */
+  chatOpen: boolean;
+  /** The waiting room: when it opens, whether it is open now, pre-show chat and the music (utils/waitingRoomRules.ts). */
+  waiting: { opensAt: number; open: boolean; chat: boolean; music: Omit<WaitingMusic, 'soundId'> };
+}
+
+/** The waiting room part of the watch page; the uploaded sound plays from GET /watch/:token/music. */
+function waitingOf(w: IWebinar, session: ISession, state: WatchState, live: boolean, now: number): Pick<WatchView, 'chatOpen' | 'waiting'> {
+  const slot = slotOf(session);
+  const wr = waitingRoomOf(w.waitingRoom);
+  const audience = audienceSettingsOf(w);
+  const { kind, bed, volume } = wr.music;
+  return {
+    chatOpen: audienceChatOpen({ chatOn: audience.chat, preShow: wr.chat, streaming: live, cancelled: session.status === 'cancelled', now, start: slot.start, slotEnd: slot.end, settings: wr }),
+    waiting: { opensAt: waitingOpensAt(slot.start, wr), open: waitingOpen({ state, start: slot.start, now, settings: wr }), chat: wr.chat, music: { kind, bed, volume } },
+  };
 }
 
 export async function watchView(o: Opened, now = Date.now()): Promise<WatchView> {
@@ -94,6 +111,7 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
     unsubscribed: Boolean(r.unsubscribedAt),
     certificates: Boolean(w.certificate?.enabled),
     audience: { on: audienceFeedConfigured() && audienceSettingsOf(w).enabled, chat: audienceSettingsOf(w).chat },
+    ...waitingOf(w, session, state, live, now),
     certificate: (await Certificate.findOne({ webinarId: w._id, registrantId: r._id, revokedAt: { $exists: false } }).select('code').lean<{ code: string }>())?.code ?? null,
   };
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Award, ExternalLink } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
@@ -11,6 +11,8 @@ import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
 import { publicPdfUrl } from './certApi';
 import { usePageVisible, useWatchBeat, useWatchPresence } from './useWatchBeat';
 import { AudienceLive } from './audience/AudienceLive';
+import { StartingSoon } from './waiting/StartingSoon';
+import { useCountdown, usePassed } from './waiting/useCountdown';
 
 /**
  * A registrant's own watch page (YouTube premieres and StreamYard On-Air:
@@ -21,26 +23,39 @@ import { AudienceLive } from './audience/AudienceLive';
  * email), with undo, never a GET that unsubscribes on a link preview.
  * With attendance certificates on, the page sends a heartbeat every 30 s
  * while the live show is in front or the replay plays (useWatchBeat), and
- * shows the certificate once it is issued.
+ * shows the certificate once it is issued. From a set time before the start
+ * (Webinar.waitingRoom) the countdown becomes the waiting room: the
+ * starting-soon scene with the host's music and, on Cue's own player, the
+ * audience chat that carries on into the show.
  */
 
-function useCountdown(start: number): string {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, []);
-  const left = Math.max(0, start - now);
-  const d = Math.floor(left / 86400000); const h = Math.floor(left / 3600000) % 24; const m = Math.floor(left / 60000) % 60; const s = Math.floor(left / 1000) % 60;
-  if (left === 0) return 'Starting any moment';
-  return d ? `Starts in ${d} d ${h} h` : h ? `Starts in ${h} h ${m} min` : `Starts in ${m} min ${String(s).padStart(2, '0')} s`;
-}
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
-function Upcoming({ w }: { w: WatchView }) {
+function Upcoming({ w, onOpen }: { w: WatchView; onOpen: () => void }) {
   const countdown = useCountdown(w.start);
+  const opensAt = w.waiting?.opensAt ?? w.start;
+  const opened = usePassed(opensAt);
+  // The waiting room opened while the page was open: read the page again (chat and music turn on).
+  const asked = useRef(false);
+  useEffect(() => { if (opened && !asked.current) { asked.current = true; onOpen(); } }, [opened, onOpen]);
+  const extras = [w.waiting?.music.kind !== 'none' ? 'music' : '', w.audience?.on && w.audience.chat && w.waiting?.chat ? 'chat' : ''].filter(Boolean).join(' and ');
   return (
     <section className="space-y-4 rounded-[20px] border-2 border-black bg-white p-5 shadow-[0_4px_0_0_#000] sm:p-6">
       <p className="font-tape-display text-[28px] font-medium tabular-nums" aria-live="off">{countdown}</p>
       <p className="text-[16px] text-[#4A4E55]">You are registered, {w.name}. Come back to this page when it starts; it turns into the live show by itself.</p>
+      {w.waiting && <p className="text-[15px] text-[#4A4E55]">The waiting room opens at {clock(opensAt)}{extras ? ` with ${extras}` : ''}.</p>}
       <CalendarButtons calendar={w.calendar} />
     </section>
+  );
+}
+
+/** Before the show inside the waiting room, and while live on Cue's own player: one layout, so chat carries on. */
+function AudienceRoom({ w, token, onRefresh, phase }: { w: WatchView; token: string; onRefresh: () => void; phase: 'waiting' | 'live' }) {
+  const music = w.waiting?.music ?? { kind: 'none' as const, bed: 'calm' as const, volume: 0 };
+  const closed = w.audience?.chat && !w.chatOpen ? (w.waiting?.chat ? `Chat opens at ${clock(w.waiting.opensAt)}.` : 'Chat opens when the show starts.') : undefined;
+  return (
+    <AudienceLive token={token} title={w.title} name={w.name} certificates={w.certificates} onRefresh={onRefresh}
+      phase={phase} chatClosed={closed} scene={{ host: w.host, start: w.start, accent: w.brand.accent, music }} />
   );
 }
 
@@ -86,9 +101,13 @@ function Replay({ w, token }: { w: WatchView; token: string }) {
 
 function Body({ w, token, onRefresh }: { w: WatchView; token: string; onRefresh: () => void }) {
   switch (w.state) {
-    case 'upcoming': return <Upcoming w={w} />;
+    case 'upcoming':
+      if (!w.waiting?.open) return <Upcoming w={w} onOpen={onRefresh} />;
+      return w.audience?.on
+        ? <AudienceRoom w={w} token={token} onRefresh={onRefresh} phase="waiting" />
+        : <StartingSoon token={token} title={w.title} host={w.host} start={w.start} accent={w.brand.accent} music={w.waiting.music} />;
     case 'live': return w.audience?.on
-      ? <AudienceLive token={token} title={w.title} name={w.name} certificates={w.certificates} onRefresh={onRefresh} />
+      ? <AudienceRoom w={w} token={token} onRefresh={onRefresh} phase="live" />
       : <Live w={w} token={token} />;
     case 'replay': return <Replay w={w} token={token} />;
     case 'expired': return <Notice title="The replay has ended" body="The host made the replay available for a limited time, and that time is over." />;

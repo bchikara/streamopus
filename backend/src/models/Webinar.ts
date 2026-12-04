@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { DEFAULT_OFFSETS, DEFAULT_RETENTION_DAYS, type WebinarField } from '../utils/webinarRules';
 import { AUDIENCE_DEFAULTS } from '../utils/audienceRules';
 import { DEFAULT_DESIGN, type CertificateDesign } from '../utils/certificateRules';
+import { MUSIC_BEDS, WAITING_DEFAULTS, type WaitingRoomSettings } from '../utils/waitingRoomRules';
 import { REFUND_POLICIES, TICKET_CURRENCIES, TICKET_DEFAULTS, type TicketSettings } from '../utils/payments/ticketRules';
 
 /**
@@ -48,6 +49,8 @@ export interface IWebinar extends Document {
   audience: { enabled: boolean; capacity: number; chat: boolean; streamKey?: string };
   /** Paid tickets and paid replays (utils/payments/ticketRules.ts), sold on the host's Stripe account. */
   tickets: TicketSettings;
+  /** The starting-soon scene, its music and pre-show chat (utils/waitingRoomRules.ts). */
+  waitingRoom?: WaitingRoomSettings;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -109,6 +112,16 @@ const WebinarSchema = new Schema<IWebinar>({
     currency: { type: String, enum: [...TICKET_CURRENCIES], default: TICKET_DEFAULTS.currency },
     refundPolicy: { type: String, enum: [...REFUND_POLICIES], default: TICKET_DEFAULTS.refundPolicy },
     replaySales: { type: Boolean, default: TICKET_DEFAULTS.replaySales },
+  },
+  waitingRoom: {
+    opensMin: { type: Number, default: WAITING_DEFAULTS.opensMin },
+    chat: { type: Boolean, default: WAITING_DEFAULTS.chat },
+    music: {
+      kind: { type: String, enum: ['none', 'bed', 'upload'], default: WAITING_DEFAULTS.music.kind },
+      bed: { type: String, enum: [...MUSIC_BEDS], default: WAITING_DEFAULTS.music.bed },
+      soundId: { type: String, default: null },
+      volume: { type: Number, default: WAITING_DEFAULTS.music.volume },
+    },
   },
 }, { timestamps: true, minimize: false });
 

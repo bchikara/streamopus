@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import { failureOfResponse } from '@/lib/net/loadError';
+import type { MusicBed } from '@/lib/webinar/musicBeds';
 
 /**
  * Webinar registration, watch and host settings over REST (backend
@@ -36,7 +37,15 @@ export interface WatchView {
   certificate: string | null;
   /** View-only audience mode: the page plays Cue's own feed with chat, Q&A, polls and raise hand. */
   audience?: { on: boolean; chat: boolean };
+  /** The audience chat takes lines now (pre-show in the waiting room, or live). */
+  chatOpen?: boolean;
+  /** The waiting room (backend utils/waitingRoomRules.ts): opens `opensAt`, pre-show chat, music. */
+  waiting?: { opensAt: number; open: boolean; chat: boolean; music: WaitingMusicSetting };
 }
+
+export type WaitingMusicKind = 'none' | 'bed' | 'upload';
+export interface WaitingMusicSetting { kind: WaitingMusicKind; bed: MusicBed; volume: number }
+export interface WaitingRoomSettings { opensMin: number; chat: boolean; music: WaitingMusicSetting & { soundId: string | null } }
 
 export interface WebinarSettings {
   publicId: string; url: string; open: boolean; state: RegistrationState; capacity: number | null; registered: number;
@@ -45,6 +54,7 @@ export interface WebinarSettings {
   exportedAt: string | null; purgedAt: string | null;
   audience?: { enabled: boolean; capacity: number; chat: boolean };
   tickets?: TicketSettings;
+  waitingRoom?: WaitingRoomSettings;
 }
 export interface Choices { brands: Array<{ id: string; name: string }>; exports: Array<{ id: string; name: string; at: string | null }> }
 export interface RegistrantRow {
