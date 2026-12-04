@@ -558,6 +558,11 @@ The decisions to make are in the phase 1 report. They are also listed here so th
      - a pack that burns the main thread is swapped for its still;
      - the CSP, host CSP and Permissions-Policy headers are present.
 
+**Run (2026-12-03, isolated stack: own mongod, redis-server, MinIO container, LiveKit, API with the pack origin, `next dev`):**
+- Both e2e tests passed, and the checks are green.
+- `docs/theme-packs/import-pack-hostile-scan.jpg` shows the scan sheet for the hostile pack. `import-pack-hostile-editor.jpg` shows its frame running while the frame that navigated itself is replaced by a plain background.
+- Screenshots of the owner's converted theme (scan, preview, `/egress` Starting soon and Live) were checked during the run but are not committed, because they show a game-named private import.
+
 ### 10.4 Gaps (not done here)
 
 - **Egress network policy** (5.2, "Stream renderer") is infrastructure: egress Chrome must reach only the app, LiveKit and the pack origin, never internal services or cloud metadata. CSP stops the pack's own requests; an egress-side policy is still needed for defence in depth. It is listed for the owner in DEPLOY.md.

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { ShowPack, ShowPackVersion, PackBlock, type IShowPack, type IShowPackVersion } from '../../models/ShowPack';
+import { ShowPack, ShowPackVersion, PackBlock, PackTakedown, type IShowPack, type IShowPackVersion } from '../../models/ShowPack';
 import Setup from '../../models/Setup';
 import { deleteObject } from '../r2Service';
 import { blobKey } from './importPack';
@@ -120,4 +120,13 @@ export async function blockHash(sha256: string, reason: string, by: string): Pro
   const hit = await ShowPackVersion.find({ $or: [{ archiveSha256: sha256 }, { 'files.sha256': sha256 }] }).select('key').lean<Array<{ key: string }>>();
   forgetKeys(hit.map((v) => v.key));
   return hit.length;
+}
+
+/** A removed workspace takes its imported packs, their files and its takedowns with it (account deletion, services/workspaceCleanup.ts). */
+export async function deletePacksOfWorkspaces(workspaceIds: Id[]): Promise<void> {
+  if (!workspaceIds.length) return;
+  for (const pack of await ShowPack.find({ workspaceId: { $in: workspaceIds } })) await deletePack(pack);
+  // Pending imports of a pack row already gone, and the takedowns.
+  for (const v of await ShowPackVersion.find({ workspaceId: { $in: workspaceIds }, status: 'pending' })) await cancelVersion(v);
+  await PackTakedown.deleteMany({ workspaceId: { $in: workspaceIds } });
 }

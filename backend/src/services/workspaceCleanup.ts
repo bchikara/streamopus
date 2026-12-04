@@ -3,6 +3,8 @@ import { Workspace, WorkspaceInvite } from '../models/Workspace';
 import { Edit, Export, Project } from '../models/Project';
 import Setup from '../models/Setup';
 import Brand from '../models/Brand';
+import { ShowPack } from '../models/ShowPack';
+import { deletePacksOfWorkspaces } from './packs/managePacks';
 import { QuoteCard } from '../models/QuoteCard';
 import type { WorkspaceRole } from '../utils/workspaceRoles';
 import { logger } from '../utils/logger';
@@ -55,6 +57,7 @@ async function keepTeamWork(uid: Id): Promise<void> {
       Project.updateMany(mine, { $set: { userId: t.ownerId } }),
       Setup.updateMany(mine, { $set: { userId: t.ownerId } }),
       Brand.updateMany(mine, { $set: { userId: t.ownerId } }),
+      ShowPack.updateMany(mine, { $set: { userId: t.ownerId } }),
       Edit.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
       Export.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
       QuoteCard.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
@@ -79,6 +82,8 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     deleteMetricsOf({ workspaceIds: gone }),
     // API keys, webhook endpoints and their delivery logs go with the workspace.
     deleteDeveloperOfWorkspaces(gone),
+    // Imported show packs (rows, files in storage, takedowns) go with the workspace.
+    deletePacksOfWorkspaces(gone),
     Workspace.updateMany({ 'members.userId': uid }, { $pull: { members: { userId: uid } } }),
     Workspace.deleteMany({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }),
     WorkspaceInvite.deleteMany({ $or: [{ invitedBy: uid }, { workspaceId: { $in: alone } }] }),
