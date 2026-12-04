@@ -11,6 +11,7 @@ import { recoverSocialPosts } from '../queues/socialPublishQueue';
 import { recoverWebhookDeliveries } from '../queues/webhookQueue';
 import { recoverMeetingReminders } from '../queues/meetingReminderQueue';
 import { recoverPublisher } from '../queues/publisherQueue';
+import { startPackSweep } from '../queues/packSweepQueue';
 import { startMetricsSweep } from '../queues/socialMetricsQueue';
 import { startExportRecovery } from '../queues/editExportQueue';
 import { logger } from '../utils/logger';
@@ -48,6 +49,8 @@ function startLoops(): void {
   void startDailyBackup().catch(failed('Backup schedule'));
   // Results of published posts, read on a schedule by their age (services/social/metrics).
   void startMetricsSweep().catch(failed('Post results schedule'));
+  // Show pack imports scanned but never added: their rows and stored files (services/packs/sweep.ts).
+  void startPackSweep().catch(failed('Pack import sweep schedule'));
 }
 
 export async function startBackgroundWork(): Promise<void> {

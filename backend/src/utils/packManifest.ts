@@ -11,11 +11,13 @@
  * Checked by utils/__checks__/pack-files.check.ts.
  */
 
+import { lookFilesProblem, readLookChoice, type PackLook } from './packLookFile';
+
 export const PACK_FORMAT = 1;
 export const IMPORT_SLOTS = ['startingSoon', 'live', 'liveNoCam', 'brb', 'ending', 'offline'] as const;
 export type ImportSlot = (typeof IMPORT_SLOTS)[number];
 export const OVERLAY_IMPORT_SLOTS: readonly ImportSlot[] = ['live', 'liveNoCam'];
-export const CONTRACTS = ['kazenomichi-1.1', 'cue-widget-1'] as const;
+export const CONTRACTS = ['kazenomichi-1.1', 'cue-widget-1', 'cue-look-1'] as const;
 export type Contract = (typeof CONTRACTS)[number];
 
 export interface Rect { x: number; y: number; width: number; height: number }
@@ -28,6 +30,8 @@ export interface PackManifest {
   slots: Partial<Record<ImportSlot, { entry: string; overlay: boolean }>>;
   stinger: { file: string; cutAt: number; ms: number } | null;
   fallback: { still?: string; loop?: string };
+  /** A code-free look pack (utils/packLookFile.ts): Cue's own pack `base` with the creator's choices; no slots, no files. */
+  look?: PackLook;
 }
 export type Read = { ok: true; manifest: PackManifest; files: Map<string, Buffer>; dropped: string[] } | { ok: false; message: string };
 
@@ -134,11 +138,23 @@ function fromTheme(raw: Record<string, unknown>, files: Map<string, Buffer>): Re
   return finish({ ...base, contract: 'kazenomichi-1.1', css, slots, stinger, fallback: { ...(still ? { still } : {}), ...(stinger ? { loop: stinger.file } : {}) } }, files, dropped);
 }
 
+/** A code-free look pack: only pack.json, naming one of Cue's own packs and the creator's choices. */
+function fromLook(raw: Record<string, unknown>, files: Map<string, Buffer>): Read {
+  const extra = lookFilesProblem([...files.keys()]);
+  if (extra) return { ok: false, message: extra };
+  const look = readLookChoice(raw.look);
+  if (typeof look === 'string') return { ok: false, message: look };
+  const base = common({ ...raw, ...(isObj(raw.presets) ? raw.presets : {}) });
+  if (typeof base === 'string') return { ok: false, message: base };
+  return { ok: true, manifest: { ...base, contract: 'cue-look-1', css: [], options: {}, slots: {}, stinger: null, fallback: {}, look }, files, dropped: [] };
+}
+
 function fromCuepack(raw: Record<string, unknown>, files: Map<string, Buffer>): Read {
   if (raw.format !== PACK_FORMAT) return { ok: false, message: typeof raw.format === 'number' && raw.format > PACK_FORMAT ? 'This pack was made for a newer Cue. Update Cue and try again.' : 'pack.json needs "format": 1.' };
+  if (raw.kind === 'look') return fromLook(raw, files);
   const base = common({ ...raw, ...(isObj(raw.brand) ? { accent: raw.brand.accent, tokens: raw.brand.tokens } : {}), ...(isObj(raw.presets) ? raw.presets : {}) });
   if (typeof base === 'string') return { ok: false, message: base };
-  const contract = (CONTRACTS as readonly string[]).includes(String(raw.contract)) ? (raw.contract as Contract) : 'cue-widget-1';
+  const contract = (CONTRACTS as readonly string[]).includes(String(raw.contract)) && raw.contract !== 'cue-look-1' ? (raw.contract as Contract) : 'cue-widget-1';
   const slots: PackManifest['slots'] = {};
   if (isObj(raw.slots)) for (const s of IMPORT_SLOTS) {
     const v = raw.slots[s];

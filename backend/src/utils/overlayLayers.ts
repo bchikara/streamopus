@@ -35,15 +35,20 @@ function keepPlacements<T>(map: Record<string, T> | undefined, ids: Set<string>)
 
 /**
  * The scene with only its graphics. Scene sources stay (their nested scenes
- * are filtered the same way); a stinger transition becomes a fade, since a
- * stinger is a video with sound.
+ * are filtered the same way); a stinger video becomes a fade, since it has
+ * sound. A show pack's stinger (`art`) is drawn by Cue with no sound, so it
+ * stays, and so does the scene's pack tag: the overlay page plays the new
+ * pack's stinger on a pack switch like the stream does (docs/THEME_PACKS.md 11.5).
  */
 export function graphicsOnly(scene: Scene, depth = 0): Scene {
   const layers = scene.layers.filter((l) => isGraphicLayer(l) || (l.type === 'scene' && depth < 4)).map(quiet);
   const ids = new Set(layers.map((l) => l.id));
-  const transition = scene.transition?.type === 'stinger' ? { ...scene.transition, type: 'fade' as const, src: '', ms: Math.min(scene.transition.ms, 600) } : scene.transition;
+  const t = scene.transition;
+  const transition = t?.type === 'stinger' && t.art ? { ...t, src: '' }
+    : t?.type === 'stinger' ? { type: 'fade' as const, ms: Math.min(t.ms, 600), src: '', cutAt: t.cutAt } : t;
   const out: Scene = { id: scene.id, name: scene.name, layers };
   if (transition) out.transition = transition;
+  if (scene.pack) out.pack = scene.pack;
   if (scene.nested) out.nested = scene.nested.map((n) => graphicsOnly(n, depth + 1));
   const vertical = keepPlacements(scene.vertical, ids);
   const square = keepPlacements(scene.square, ids);

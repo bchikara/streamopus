@@ -4,7 +4,7 @@ import Setup from '../../models/Setup';
 import { deleteObject } from '../r2Service';
 import { blobKey } from './importPack';
 import { forgetKeys } from './packStore';
-import { clearTakedownOf, recordTakedown } from './takedown';
+import { clearTakedownOf, mayRemovePack, recordTakedown } from './takedown';
 import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 
@@ -22,7 +22,9 @@ export interface VersionView {
   id: string; seq: number; version: string; key: string; status: string; createdAt: string;
   manifest: IShowPackVersion['manifest']; scan: IShowPackVersion['scan']; frameBase: string;
 }
-export interface PackView { id: string; slug: string; name: string; status: string; private: true; versions: VersionView[]; latest: string | null }
+/** `removable`: whether the person asking may remove it (takedown.ts mayRemovePack); absent when no viewer was given. */
+export interface PackView { id: string; slug: string; name: string; status: string; private: true; versions: VersionView[]; latest: string | null; removable?: boolean }
+export interface PackViewer { userId: string; manager: boolean }
 
 export const frameBase = (key: string): string => `${env.PACK_CONTENT_ORIGIN}/p/${key}/`;
 
@@ -31,13 +33,14 @@ export function versionView(v: IShowPackVersion): VersionView {
 }
 
 /** The workspace's packs, newest version first; pending scans are not listed. */
-export async function listPacks(workspaceId: Id): Promise<PackView[]> {
+export async function listPacks(workspaceId: Id, viewer?: PackViewer): Promise<PackView[]> {
   const packs = await ShowPack.find({ workspaceId }).sort({ createdAt: 1 }).lean<Array<IShowPack & { _id: Id }>>();
   const versions = await ShowPackVersion.find({ workspaceId, status: { $ne: 'pending' } }).sort({ seq: -1 });
   return packs.map((p) => {
     const mine = versions.filter((v) => String(v.packId) === String(p._id));
     const latest = mine.find((v) => v.status === 'active');
-    return { id: String(p._id), slug: p.slug, name: p.name, status: p.status, private: true as const, versions: mine.map(versionView), latest: latest ? String(latest._id) : null };
+    const removable = viewer ? { removable: mayRemovePack({ manager: viewer.manager, importer: String(p.userId) === viewer.userId, status: p.status }) } : {};
+    return { id: String(p._id), slug: p.slug, name: p.name, status: p.status, private: true as const, versions: mine.map(versionView), latest: latest ? String(latest._id) : null, ...removable };
   }).filter((p) => p.versions.length > 0);
 }
 

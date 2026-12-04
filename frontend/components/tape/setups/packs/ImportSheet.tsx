@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2, ShieldCheck } from 'lucide-react';
+import { packById } from '@/lib/packs';
 import { SCAN_LINE, type PendingImport } from '@/lib/packs/imported';
 import { BTN_PRIMARY, BTN_SECONDARY, LIST_CARD } from '../../ui';
 
@@ -19,15 +20,20 @@ const size = (b: number) => (b >= MB ? `${(b / MB).toFixed(1)} MB` : `${Math.max
 export function ScanSheet({ pending, busy, onAdd, onCancel }: { pending: PendingImport; busy: boolean; onAdd: () => void; onCancel: () => void }) {
   const s = pending.scan;
   const slots = Object.keys(pending.manifest.slots).length;
+  const look = pending.manifest.look ? packById(pending.manifest.look.base)?.name ?? 'a Cue pack' : null;
   return (
     <section aria-labelledby="scan-title" className="rounded-[20px] border-2 border-black bg-white p-5 shadow-[0_4px_0_0_#000]">
       <h3 id="scan-title" className="font-tape-display text-[24px] font-medium leading-tight">
         {pending.newVersionOf ? `${pending.manifest.name} ${pending.version}: a new version` : pending.manifest.name}
       </h3>
-      <p className="mt-1 text-[15px] text-[#4A4E55]" data-scan-summary>
-        {s.files} files, {size(s.bytes)}. {slots} {slots === 1 ? 'scene' : 'scenes'}{pending.manifest.stinger ? ' and a stinger' : ''}. Fonts: {s.counts.font}. Pictures: {s.counts.image}.
-      </p>
-      <p className="mt-3 flex items-start gap-2 text-[15px]"><ShieldCheck size={18} className="mt-0.5 shrink-0" aria-hidden /> Code: runs isolated, with no internet and no access to your account. Private to this workspace.</p>
+      {look ? (
+        <p className="mt-1 text-[15px] text-[#4A4E55]" data-scan-summary>A look made from {look}: its colours, fonts and words. No files.</p>
+      ) : (
+        <p className="mt-1 text-[15px] text-[#4A4E55]" data-scan-summary>
+          {s.files} files, {size(s.bytes)}. {slots} {slots === 1 ? 'scene' : 'scenes'}{pending.manifest.stinger ? ' and a stinger' : ''}. Fonts: {s.counts.font}. Pictures: {s.counts.image}.
+        </p>
+      )}
+      <p className="mt-3 flex items-start gap-2 text-[15px]"><ShieldCheck size={18} className="mt-0.5 shrink-0" aria-hidden /> {look ? 'No code: Cue draws it with its own pack.' : 'Code: runs isolated, with no internet and no access to your account.'} Private to this workspace.</p>
       {s.webgl && <p className="mt-2 text-[14px] text-[#4A4E55]">Uses 3D graphics (WebGL). If the stream server cannot keep up, Cue shows the pack&apos;s still picture instead.</p>}
       {s.warnings.length > 0 && (
         <ul className={`mt-4 ${LIST_CARD}`} aria-label="What the scan found">

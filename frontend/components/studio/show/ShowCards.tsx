@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import { countdownLeft, lowerThirdVisible, type ShowState } from '@/lib/stage/show';
+import { GENERIC_PRESETS, type ShowPresets } from '@/lib/packs/presets';
 import type { ShowAction } from './useStudioShow';
 
 /**
@@ -48,15 +49,17 @@ export function Card({ title, keyHint, status, children }: { title: string; keyH
 /** "On air" chip: black, never red (red is for live/danger only, and the stream's own ON AIR lives in the top bar). */
 const OnAir = ({ text = 'On air' }: { text?: string }) => <span className="rounded-full bg-black px-2.5 py-0.5 text-[12px] font-semibold text-[#C7F000]">{text}</span>;
 
-const MOMENT_PRESETS = ['Let’s go', 'Big moment', 'Thank you!', 'Welcome in'];
+/** Which pack the ready-made words come from, so a creator knows why they changed after a pack switch. */
+const PackNote = ({ presets }: { presets: ShowPresets }) => (presets.pack ? <p className="text-[12px] text-[#4A4E55]">From {presets.pack.name}</p> : null);
 
-export function MomentCard({ show, run, busy }: { show: ShowState | null; run: Run; busy: boolean }) {
+export function MomentCard({ show, run, busy, presets: words = GENERIC_PRESETS }: { show: ShowState | null; run: Run; busy: boolean; presets?: ShowPresets }) {
   const [text, setText] = useState('');
   const fire = async (t: string) => { if (t.trim() && (await run({ type: 'moment', text: t.trim() }))) setText(''); };
-  const presets = Array.from(new Set([show?.lastMoment, ...MOMENT_PRESETS].filter((x): x is string => Boolean(x)))).slice(0, 5);
+  const presets = Array.from(new Set([show?.lastMoment, ...words.moments].filter((x): x is string => Boolean(x)))).slice(0, 6);
   return (
     <Card title="Moment" keyHint="F">
-      <div className="flex flex-wrap gap-2">
+      <PackNote presets={words} />
+      <div role="group" aria-label="Ready-made moments" className="flex flex-wrap gap-2">
         {presets.map((p) => <button key={p} type="button" disabled={busy} onClick={() => void fire(p)} className={`${SECOND} px-4`}>{p}</button>)}
       </div>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void fire(text); }}>
@@ -69,7 +72,7 @@ export function MomentCard({ show, run, busy }: { show: ShowState | null; run: R
 
 const LT_SECONDS: Array<[number, string]> = [[5, '5s'], [8, '8s'], [15, '15s'], [0, 'Stay']];
 
-export function LowerThirdCard({ show, offset, run, busy }: { show: ShowState | null; offset: number; run: Run; busy: boolean }) {
+export function LowerThirdCard({ show, offset, run, busy, presets = GENERIC_PRESETS }: { show: ShowState | null; offset: number; run: Run; busy: boolean; presets?: ShowPresets }) {
   const last = show?.lowerThird ?? null;
   const [title, setTitle] = useState(last?.title ?? '');
   const [subtitle, setSubtitle] = useState(last?.subtitle ?? '');
@@ -79,6 +82,14 @@ export function LowerThirdCard({ show, offset, run, busy }: { show: ShowState | 
   const left = visible && last?.until ? clockText(last.until - offset - now) : null;
   return (
     <Card title="Lower third" keyHint="L" status={visible ? <OnAir text={left ? `On air · ${left}` : 'On air'} /> : undefined}>
+      {presets.lowerThirds.length > 0 && (
+        <div role="group" aria-label="Ready-made lower thirds" className="flex flex-wrap gap-2">
+          {/* One press fills the fields and puts it on air (StreamYard's banner list). */}
+          {presets.lowerThirds.map((p) => (
+            <button key={`${p.title}|${p.subtitle}`} type="button" disabled={busy} title={p.subtitle} onClick={() => { setTitle(p.title); setSubtitle(p.subtitle); void run({ type: 'lowerThird', title: p.title, subtitle: p.subtitle, seconds }); }} className={`${SECOND} px-4`}>{p.title}</button>
+          ))}
+        </div>
+      )}
       <input aria-label="Name" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Name" className={`${INPUT} ${TAP}`} />
       <input aria-label="Second line" value={subtitle} maxLength={120} onChange={(e) => setSubtitle(e.target.value)} placeholder="Title, topic or handle" className={`${INPUT} ${TAP}`} />
       <div role="radiogroup" aria-label="How long it stays" className={SEGMENTED}>

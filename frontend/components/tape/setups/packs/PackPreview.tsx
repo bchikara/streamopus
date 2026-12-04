@@ -6,6 +6,8 @@ import { SceneRenderer, type StageTile } from '@/components/stage/SceneRenderer'
 import { assetUrl } from '@/lib/stage/assets';
 import { packBrand, packScenes } from '@/lib/packs';
 import { OVERLAY_SLOTS, PACK_SLOTS, SLOT_LABEL, type PackChoice, type ShowPack } from '@/lib/packs/types';
+import { lookPreviewBrand } from '@/lib/packs/lookFile';
+import type { Brand, ColorToken } from '@/lib/stage/brand';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../../ui';
 
 /**
@@ -29,12 +31,16 @@ function SampleGame({ label }: { label: boolean }) {
 
 const TILES: StageTile[] = [{ key: 'h', name: 'You', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
 
-export function PackPreview({ pack, onBack, onUse, busy }: { pack: ShowPack; onBack: () => void; onUse: (choice: PackChoice) => void; busy: boolean }) {
-  const [palette, setPalette] = useState(pack.palettes[0]?.id ?? '');
-  const [handle, setHandle] = useState(pack.fields.find((f) => f.key === 'channel')?.value ?? '');
+/** A look pack's choices (lib/packs/lookFile.ts) shown on top of its base pack: palette, words, the creator's own colours and fonts. */
+export interface LookStart { name: string; palette: string; values: Record<string, string>; colors: Partial<Record<ColorToken, string>>; fonts: Partial<Brand['fonts']> }
+
+export function PackPreview({ pack, onBack, onUse, busy, look }: { pack: ShowPack; onBack: () => void; onUse: (choice: PackChoice) => void; busy: boolean; look?: LookStart }) {
+  const [palette, setPalette] = useState(look?.palette || pack.palettes[0]?.id || '');
+  const [handle, setHandle] = useState(look?.values.channel ?? pack.fields.find((f) => f.key === 'channel')?.value ?? '');
   const [slot, setSlot] = useState(0);
-  const choice: PackChoice = useMemo(() => ({ palette, values: handle ? { channel: handle } : undefined }), [palette, handle]);
-  const brand = useMemo(() => packBrand(pack, choice), [pack, choice]);
+  const choice: PackChoice = useMemo(() => ({ palette, values: { ...(look?.values ?? {}), ...(handle ? { channel: handle } : {}) } }), [palette, handle, look]);
+  // The look's own colours apply only while its own palette is picked; another palette shows that palette.
+  const brand = useMemo(() => (look && palette === look.palette ? lookPreviewBrand(pack, look) : packBrand(pack, choice)), [pack, choice, look, palette]);
   const scenes = useMemo(() => packScenes(pack, choice), [pack, choice]);
   // Stable ids per slot, so changing a word re-draws in place and only a slot change plays the stinger.
   const shown = useMemo(() => scenes.map((s, i) => ({ ...s, id: `pack-preview-${i}` })), [scenes]);
@@ -61,7 +67,8 @@ export function PackPreview({ pack, onBack, onUse, busy }: { pack: ShowPack; onB
       </div>
       <div className="space-y-4">
         <div>
-          <h3 className="font-tape-display text-[28px] font-medium leading-tight">{pack.name}</h3>
+          <h3 className="font-tape-display text-[28px] font-medium leading-tight">{look?.name ?? pack.name}</h3>
+          {look && <p className="mt-1 text-[13px] font-medium">Your look, made from {pack.name}. Private to this workspace.</p>}
           <p className="mt-1 text-[14px] text-[#4A4E55]">{pack.mood}</p>
           <p className="mt-1 text-[13px] text-[#6B6F76]">{pack.forWho} · five scenes, a stinger, lower thirds and moments in its style</p>
         </div>
@@ -83,7 +90,7 @@ export function PackPreview({ pack, onBack, onUse, busy }: { pack: ShowPack; onB
           <input value={handle} maxLength={40} onChange={(e) => setHandle(e.target.value)} className={INPUT} />
         </label>
         <p className="text-[13px] text-[#4A4E55]">Makes a new setup with these scenes and a {pack.name} brand kit. Change colours, fonts, logo and words any time after.</p>
-        <button type="button" disabled={busy} onClick={() => onUse(choice)} className={`${BTN_PRIMARY} w-full`}>{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Making your setup</> : <>Use {pack.name}</>}</button>
+        <button type="button" disabled={busy} onClick={() => onUse(choice)} className={`${BTN_PRIMARY} w-full`}>{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Making your setup</> : <>Use {look?.name ?? pack.name}</>}</button>
         <button type="button" onClick={() => setSlot((slot + 1) % shown.length)} className={`${BTN_SECONDARY} w-full`}>Play the stinger</button>
         <p className="text-[12px] leading-relaxed text-[#6B6F76]">{pack.legal}</p>
       </div>

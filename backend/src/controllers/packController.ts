@@ -8,6 +8,7 @@ import { can } from '../utils/workspaceRoles';
 import { VIEW_ONLY_MESSAGE, canOnDoc, workspaceScope } from '../services/workspaceAccess';
 import { recordActivity } from '../services/activity';
 import { importPack } from '../services/packs/importPack';
+import { exportPack } from '../services/packs/exportPack';
 import { clearTakedown, listTakedowns, mayRemovePack } from '../services/packs/takedown';
 import { refreshLiveSessions } from './setupController';
 import Setup from '../models/Setup';
@@ -51,10 +52,26 @@ async function scopeFor(req: Request, res: Response, action: 'view' | 'edit' | '
   return scope;
 }
 
+/** What the list tells this person they may do: owners and admins turn packs off and on and see takedowns; `removable` is per pack. */
+const viewerOf = (req: Request, role: Parameters<typeof can>[0]) => ({ userId: String(req.user?.userId), manager: can(role, 'members') });
+
 export const getPacks = async (req: Request, res: Response): Promise<void> => {
   const scope = await scopeFor(req, res, 'view');
   if (!scope) return;
-  res.json({ success: true, packs: await listPacks(scope.ws._id), origin: env.PACK_CONTENT_ORIGIN });
+  const viewer = viewerOf(req, scope.role);
+  res.json({ success: true, packs: await listPacks(scope.ws._id, viewer), origin: env.PACK_CONTENT_ORIGIN, can: { manage: viewer.manager, edit: can(scope.role, 'edit') } });
+};
+
+/** `.cuepack` of a pack of this workspace (editors): its own files and a pack.json made from its manifest, no keys or ids. */
+export const getPackExport = async (req: Request, res: Response): Promise<void> => {
+  const scope = await scopeFor(req, res, 'edit');
+  if (!scope) return;
+  const pack = await packIn(scope.ws._id, req.params.packId);
+  if (!pack) { res.status(404).json({ success: false, message: 'Pack not found.' }); return; }
+  const r = await exportPack(pack, req.query.version);
+  if (!r.ok) { res.status(r.status).json({ success: false, message: r.message }); return; }
+  log(req, 'pack.exported', scope.ws._id, { id: pack._id, name: pack.name });
+  res.set('Content-Type', 'application/zip').set('Content-Disposition', `attachment; filename="${r.name}"`).set('Access-Control-Expose-Headers', 'Content-Disposition').set('Cache-Control', 'no-store').set('X-Content-Type-Options', 'nosniff').send(r.body);
 };
 
 export const postImport = async (req: Request, res: Response): Promise<void> => {
@@ -78,7 +95,7 @@ export const confirmImport = async (req: Request, res: Response): Promise<void> 
   const wasPending = v.status === 'pending';
   const done = await confirmVersion(v);
   if (wasPending) log(req, done.seq > 1 ? 'pack.version_added' : 'pack.imported', scope.ws._id, { id: done.packId, name: done.manifest.name }, `version ${done.version}`);
-  res.json({ success: true, packs: await listPacks(scope.ws._id) });
+  res.json({ success: true, packs: await listPacks(scope.ws._id, viewerOf(req, scope.role)) });
 };
 
 export const cancelImport = async (req: Request, res: Response): Promise<void> => {
@@ -96,7 +113,7 @@ export const setStatus = (on: boolean) => async (req: Request, res: Response): P
   if (!pack) { res.status(404).json({ success: false, message: 'Pack not found.' }); return; }
   await setPackStatus(pack, on, String(req.user?.userId));
   log(req, on ? 'pack.enabled' : 'pack.disabled', scope.ws._id, { id: pack._id, name: pack.name });
-  res.json({ success: true, packs: await listPacks(scope.ws._id) });
+  res.json({ success: true, packs: await listPacks(scope.ws._id, viewerOf(req, scope.role)) });
 };
 
 export const removePack = async (req: Request, res: Response): Promise<void> => {
@@ -111,7 +128,7 @@ export const removePack = async (req: Request, res: Response): Promise<void> => 
   }
   await deletePack(pack);
   log(req, 'pack.deleted', scope.ws._id, { id: pack._id, name: pack.name });
-  res.json({ success: true, packs: await listPacks(scope.ws._id) });
+  res.json({ success: true, packs: await listPacks(scope.ws._id, viewerOf(req, scope.role)) });
 };
 
 export const updateSetupToLatest = async (req: Request, res: Response): Promise<void> => {

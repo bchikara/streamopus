@@ -17,6 +17,7 @@ import { FilePick } from './scenes/SourceFields';
 import { saveScenes, type Setup } from './api';
 import { saveLook, type LookIntent } from './lookApi';
 import { ChangePackDialog } from './packs/ChangePackDialog';
+import { ExportLook, ImportedLook } from './packs/LookExport';
 
 /**
  * A setup's Look tab (docs/THEME_PACKS.md section 7.3): the show pack level
@@ -134,6 +135,8 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
   const pack = info.pack;
   const brand = current ?? (pack ? lookBrand(pack, undefined, null) : DEFAULT_BRAND);
   const preview = setup.scenes.find((s) => s.pack?.slot === 'startingSoon') ?? setup.scenes.find((s) => s.pack) ?? setup.scenes[0];
+  // A setup made from an imported pack: its screens are theme layers (lib/packs/imported.ts).
+  const imported = !pack && setup.scenes.some((s) => s.layers.some((l) => l.type === 'theme'));
 
   const apply = async (intent: LookIntent): Promise<boolean> => {
     setState('saving'); setError(null);
@@ -164,8 +167,9 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <link rel="stylesheet" href={fontsHref(DEFAULT_BRAND, [...FONTS])} />
       <div className="space-y-6">
-        {!pack && info.packId && <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">This setup was made with a show pack Cue no longer offers. Its scenes keep working; pick another pack to restyle them.</p>}
-        {!pack && (
+        {imported && <ImportedLook setup={setup} onSetup={onSetup} />}
+        {!pack && !imported && info.packId && <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">This setup was made with a show pack Cue no longer offers. Its scenes keep working; pick another pack to restyle them.</p>}
+        {!pack && !imported && (
           <EmptyState icon={<Palette size={20} />} title="No show pack on this setup." body="A show pack restyles every pack scene at once: art, colours, fonts and a stinger. Your own scenes and layers stay."
             action={<button type="button" onClick={() => setDialog('change')} className={BTN_PRIMARY}>Use a show pack</button>} />
         )}
@@ -194,6 +198,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
             </div>
           </section>
         )}
+        {pack && <ExportLook info={info} brand={brand} />}
         {pack && <Edited info={info} onReset={(sid, lid) => void editScenes(resetLayer(setup.scenes, sid, lid, info.values))} onRestore={() => void editScenes(restoreRemoved(setup.scenes, info.values))} />}
         {pack && (
           <div className="flex flex-wrap items-center gap-3 border-t border-[#E3E5E8] pt-4">
