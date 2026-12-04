@@ -651,7 +651,7 @@ Defaults set for this phase (the owner can change them):
 
 ### 11.5 Gaps
 
-- Only one built-in pack ships today, so the e2e switches from a setup renamed to a retired pack id into Neon Vice; the five new packs being added will give real pack-to-pack switches.
+- The e2e switches on air between two shipped packs, Neon Vice to Signal (staging branch `theme-stack`, 2026-12-04). Open: on a change of pack, the old pack's default words (never edited by the creator) carry into the new pack as if they were the creator's, e.g. Signal shows "The city wakes up"; `fieldValues` reads the old scenes by the new pack's field targets.
 - A scene that was not made from a pack does not play a stinger on a switch (nothing on it changes but the brand colours).
 - The overlay link (OBS) gets the restyle through its feed, but its stinger was not checked.
 - Pack presets (Show panel lower thirds, moments, ticker) still do not follow the pack.

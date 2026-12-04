@@ -14,10 +14,7 @@ import { dropSetups, rendererToken } from './support/scenes';
  *   then, on air, the host switches the pack: one inline confirm, the new
  *   pack's stinger plays on the stream page and the stream shows the new pack.
  *
- * Cue ships one built-in pack today (more are being added beside this work),
- * so the "before" pack for the switch is the same setup with its scenes and kit
- * renamed to a retired pack id: the switch then restyles every scene into Neon
- * Vice exactly as a switch between two shipped packs would.
+ * The switch goes between two shipped packs: Neon Vice to Signal.
  * Screenshots go to docs/theme-packs/2b-*.jpg.
  */
 
@@ -125,15 +122,9 @@ test('Look tab, pack update, palette from the producer and a pack switch on air 
     await shot(pCard, '05-producer-look-card');
     await shot(egress, '06-stream-ultraviolet');
 
-    // 6. The setup now on a retired pack (see the header).
-    mongo(`const s=db.setups.findOne({_id:ObjectId("${setupId}")}); s.scenes.forEach(x=>{ if(x.pack){ x.pack.id="e2e-retired"; x.transition={type:"fade",ms:300,src:"",cutAt:500}; } }); db.setups.updateOne({_id:s._id},{$set:{scenes:s.scenes}}); db.brands.updateOne({_id:s.brandId},{$set:{pack:"e2e-retired",colors:{accent:"#3DDC84",primary:"#FFFFFF",background:"#0E2A1E",surface:"#1C3D2E",text:"#FFFFFF"}}})`);
-    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$unset:{"live.pinned":1},$set:{"live.at":Date.now()}})`);
-    // The host rejoining re-sends the stage state, so the room (and the stream page) picks the changed setup up.
-    await host.reload();
-    await host.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 }).catch(() => undefined);
-    await expect(host.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
+    // 6. The host's Look card, still on Neon Vice.
     const hCard = await showPanel(host);
-    await expect.poll(async () => (await egressLook(egress)).pack, { timeout: 60_000 }).toBe('e2e-retired');
+    await expect(hCard.getByRole('button', { name: /Signal/ })).toBeVisible({ timeout: 60_000 });
     await shot(egress, '07-stream-before-switch');
 
     // 7. On air: the finished-show recording composing the scene counts as on air (backend stageState sessionOnAir).
@@ -141,11 +132,11 @@ test('Look tab, pack update, palette from the producer and a pack switch on air 
     // client resumes a take it finds running when it joins, so the flags go on after the host is in.
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{recordingActive:true,recordProgram:true}})`);
     // Host switches the pack on air: asked once, then the stinger covers the swap on the stream.
-    await hCard.getByRole('button', { name: /Neon Vice/ }).click();
-    const ask = hCard.getByRole('alertdialog', { name: /Switch to Neon Vice on air/ });
+    await hCard.getByRole('button', { name: /Signal/ }).click();
+    const ask = hCard.getByRole('alertdialog', { name: /Switch to Signal on air/ });
     await expect(ask).toBeVisible({ timeout: 30_000 });
     await shot(hCard, '08-confirm-on-air');
-    expect((await egressLook(egress)).pack, 'nothing changes before the confirm').toBe('e2e-retired');
+    expect((await egressLook(egress)).pack, 'nothing changes before the confirm').toBe('neon-vice');
     const sampling = sampleLook(egress, 5000);
     const midShots = (async () => {
       await egress.waitForSelector('[data-stinger]', { timeout: 15_000 });
@@ -157,16 +148,16 @@ test('Look tab, pack update, palette from the producer and a pack switch on air 
     await midShots;
     const firstStinger = frames.findIndex((f) => f.stinger);
     expect(firstStinger, 'the stinger plays on the stream page').toBeGreaterThanOrEqual(0);
-    const firstNew = frames.findIndex((f) => f.pack === 'neon-vice');
+    const firstNew = frames.findIndex((f) => f.pack === 'signal');
     expect(firstNew, 'the stream shows the new pack').toBeGreaterThan(firstStinger);
     expect(frames[firstNew].stinger, 'the swap happens under the stinger').toBe(true);
-    await expect.poll(async () => egressLook(egress), { timeout: 30_000 }).toMatchObject({ pack: 'neon-vice', stinger: false });
+    await expect.poll(async () => egressLook(egress), { timeout: 30_000 }).toMatchObject({ pack: 'signal', stinger: false });
     await shot(egress, '10-stream-after-switch');
     const saved = JSON.parse(mongo(`const s=db.setups.findOne({_id:ObjectId("${setupId}")}); print(JSON.stringify({packs:[...new Set(s.scenes.map(x=>x.pack&&x.pack.id))], art:s.scenes[0].transition.art, kit:db.brands.findOne({_id:s.brandId}).pack}))`)) as { packs: string[]; art: string; kit: string };
-    expect(saved).toEqual({ packs: ['neon-vice'], art: 'neonVice.slash', kit: 'neon-vice' });
+    expect(saved).toEqual({ packs: ['signal'], art: 'signal.sweep', kit: 'signal' });
     // The producer's card follows through the shared stage state.
-    await expect(pCard.getByText('Neon Vice', { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(pCard.getByRole('radio', { name: /Dusk/ })).toBeVisible();
+    await expect(pCard.getByText('Signal', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(pCard.getByRole('radio', { name: /Night desk/ })).toBeVisible();
   } finally {
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{recordingActive:false},$unset:{recordProgram:1}})`);
     mongo(`const u=db.users.findOne({email:"${E2E.email}"}); db.brands.deleteMany({userId:u._id,createdAt:{$gt:new Date(${since})}})`);
