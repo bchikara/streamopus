@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import { countedFps, outputFps, streamFps } from './media/frameRate';
 import { ffArgs } from '../utils/ffmpegInput';
+import { colourArgs as colourOutArgs, colourFilter as colourStep, colourMovflags, colourOf as colourOfStream, fullColour, type VideoColour } from './media/colourTags';
 
 const execFileAsync = promisify(execFile);
 
@@ -46,7 +47,7 @@ export interface SegmentProbe {
    * How the picture's numbers are to be read (ffprobe names, e.g. smpte170m / tv), when the file says. Kept out of
    * `video` like `fps`: a stream copy keeps the file's own tags.
    */
-  colour?: { space?: string; range?: string; primaries?: string; transfer?: string };
+  colour?: VideoColour;
 }
 
 export interface StitchedTake {
@@ -138,7 +139,7 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
     : await measureDurationSec(filePath);
 
   const fps = v ? streamFps(v) ?? await countFps(filePath, durationSec) : undefined;
-  const colour = v ? colourOf(v) : undefined;
+  const colour = v ? colourOfStream(v) : undefined;
   return {
     path: filePath,
     durationSec,
@@ -150,64 +151,16 @@ export async function probeSegment(filePath: string): Promise<SegmentProbe> {
   };
 }
 
-const known = (v: string | undefined): string | undefined => (v && v !== 'unknown' && v !== 'unspecified' && v !== 'reserved' ? v : undefined);
-
-function colourOf(v: FfprobeStream): SegmentProbe['colour'] {
-  const c = { space: known(v.color_space), range: known(v.color_range), primaries: known(v.color_primaries), transfer: known(v.color_transfer) };
-  const set = Object.fromEntries(Object.entries(c).filter(([, x]) => x !== undefined)) as NonNullable<SegmentProbe['colour']>;
-  return Object.keys(set).length ? set : undefined;
-}
-
-/** The primaries and transfer a matrix implies, for a file that names only its matrix (Chrome's WebM: smpte170m). */
-const IMPLIED: Record<string, { primaries: string; transfer: string }> = {
-  smpte170m: { primaries: 'smpte170m', transfer: 'smpte170m' },
-  bt470bg: { primaries: 'bt470bg', transfer: 'smpte170m' },
-  bt709: { primaries: 'bt709', transfer: 'bt709' },
-};
-
-/**
- * The colour a re-encoded picture is tagged with: the first segment's own (the filters only scale, pad and pace, so
- * the numbers keep their meaning), with the primaries and transfer its matrix implies filled in when the file leaves
- * them out. Without tags players guess differently: Chrome reads an untagged H.264 picture as BT.709 while ffmpeg
- * (the export) reads it as BT.601, so a BT.601 camera looked different in the editor than in the export. The matrix
- * alone is not enough either: Linux Chrome (measured 2026-12-04, Chrome 156/158) ignores a BT.601 matrix whose
- * primaries and transfer are unspecified and decodes the picture as BT.709 (Chrome's fake-camera green 0,136,0 drawn
- * as 0,77,0); with all four set it draws 0,136,0 like macOS Chrome and ffmpeg. Copy keeps the file's tags as they are.
- */
+/** The colour a re-encoded take is tagged with: the first segment's own, completed (media/colourTags.ts). */
 export function takeColour(probes: SegmentProbe[]): SegmentProbe['colour'] {
-  const c = probes.find((p) => p.video && p.colour)?.colour;
-  if (!c) return undefined;
-  const implied = c.space ? IMPLIED[c.space] : undefined;
-  return { ...c, primaries: c.primaries ?? implied?.primaries, transfer: c.transfer ?? implied?.transfer };
+  return fullColour(probes.find((p) => p.video && p.colour)?.colour);
 }
 
-/**
- * The tags as a last filter step. ffmpeg 7+ takes an encoder's colour from the frames and drops `-color_primaries`
- * / `-color_trc` given only as output options when the frames say "unknown", so the frames themselves carry them.
- */
-export function colourFilter(probes: SegmentProbe[]): string | null {
-  const c = takeColour(probes);
-  if (!c) return null;
-  const set = [
-    c.space ? `colorspace=${c.space}` : '',
-    c.primaries ? `color_primaries=${c.primaries}` : '',
-    c.transfer ? `color_trc=${c.transfer}` : '',
-    c.range ? `range=${c.range}` : '',
-  ].filter(Boolean);
-  return set.length ? `setparams=${set.join(':')}` : null;
-}
+/** The tags as a last filter step (media/colourTags.ts colourFilter). */
+export const colourFilter = (probes: SegmentProbe[]): string | null => colourStep(takeColour(probes));
 
-/** The same tags as output options (the H.264 header and, with `+write_colr`, the MP4's colr box). */
-export function colourArgs(probes: SegmentProbe[]): string[] {
-  const c = takeColour(probes);
-  if (!c) return [];
-  return [
-    ...(c.space ? ['-colorspace', c.space] : []),
-    ...(c.range ? ['-color_range', c.range] : []),
-    ...(c.primaries ? ['-color_primaries', c.primaries] : []),
-    ...(c.transfer ? ['-color_trc', c.transfer] : []),
-  ];
-}
+/** The same tags as output options. */
+export const colourArgs = (probes: SegmentProbe[]): string[] => colourOutArgs(takeColour(probes));
 
 /** A header with no usable rate: count the picture's packets (demux only, no decode). */
 async function countFps(filePath: string, durationSec: number): Promise<number | undefined> {
@@ -386,7 +339,7 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   // directly, and every seek, scrub and reversed clip decodes from the keyframe before it (x264's default is 250 frames).
   if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)', ...colourArgs(probes));
   if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
-  args.push('-movflags', hasVideo && takeColour(probes) ? '+faststart+write_colr' : '+faststart', outputPath);
+  args.push('-movflags', hasVideo ? colourMovflags(takeColour(probes)) : '+faststart', outputPath);
   await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
   return { outputPath, mimeType: hasVideo ? 'video/mp4' : 'audio/mp4' };
 }

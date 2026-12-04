@@ -1,4 +1,5 @@
 import type { TimelinePiece } from './plan';
+import { colourArgs, colourFilter, colourMovflags, type VideoColour } from '../media/colourTags';
 
 /**
  * The ffmpeg command that joins a person's own file and their backup files
@@ -17,6 +18,8 @@ export interface PatchInput {
   has: { local: { video: boolean; audio: boolean }; backup: Array<{ video: boolean; audio: boolean }> };
   /** The output's frame and rate (the person's own file's: a 60 fps take stays 60); null for a sound-only output. */
   frame: { width: number; height: number; fps?: number } | null;
+  /** The picture's colour tags (the person's own file's, else the backup's), kept on the output (media/colourTags.ts). */
+  colour?: VideoColour;
 }
 
 const num = (n: number): string => String(Math.round(n * 1000) / 1000);
@@ -61,9 +64,11 @@ export function buildPatchArgs(timeline: ReadonlyArray<TimelinePiece>, input: Pa
     return addSource(b, i, path, p.fromSec, p.toSec, input.has.backup[p.piece] ?? { video: true, audio: true }, input.frame);
   });
   const v = input.frame ? 1 : 0;
-  b.parts.push(`${b.labels.join('')}concat=n=${timeline.length}:v=${v}:a=1${v ? '[v]' : ''}[a]`);
+  const tag = v ? colourFilter(input.colour) : null;
+  b.parts.push(`${b.labels.join('')}concat=n=${timeline.length}:v=${v}:a=1${v ? (tag ? '[vc]' : '[v]') : ''}[a]`);
+  if (tag) b.parts.push(`[vc]${tag}[v]`);
   const args = ['-hide_banner', '-loglevel', 'error', '-y', ...b.inputs, '-filter_complex', b.parts.join(';')];
-  if (input.frame) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p');
-  args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', outputPath);
+  if (input.frame) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...colourArgs(input.colour));
+  args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k', '-movflags', input.frame ? colourMovflags(input.colour) : '+faststart', outputPath);
   return args;
 }

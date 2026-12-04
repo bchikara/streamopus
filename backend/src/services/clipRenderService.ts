@@ -12,6 +12,7 @@ import { logoFilter, musicGraph, zoomFilter } from './clipExtrasGraph';
 import type { FrameKey } from '../utils/autoFrame';
 import { frameCropOffsets } from './clipAutoFrame/filter';
 import { ffArgs } from '../utils/ffmpegInput';
+import { colourArgs, colourFilter, colourMovflags, probeColour, withColour, type VideoColour } from './media/colourTags';
 
 // No shell: paths and file names are arguments, never parsed as commands.
 const execFileAsync = promisify(execFile);
@@ -66,6 +67,8 @@ export interface RenderClipParams {
   captionsPath?: string;
   /** Hook, end card, auto-zoom and music (utils/clipExtras.ts); absent: the plain cut, the same graph as before extras existed. */
   extras?: RenderExtras;
+  /** The source's colour tags (media/colourTags.ts), kept on the clip; renderClip reads them when not given. */
+  colour?: VideoColour;
 }
 
 /** The extras of one shape, ready to render (services/clipExtrasPrep.ts makes them). */
@@ -294,20 +297,21 @@ export function buildRenderArgs(params: RenderClipParams, aspect: AspectId, outp
   const durationSec = params.endSec - params.startSec;
   const ex = params.extras;
   const { files, cwd } = assFiles(params);
+  const tag = colourFilter(params.colour);
   const chain = videoChain(params, aspect, files);
   const head = ['-hide_banner', '-loglevel', 'error', '-y', '-ss', params.startSec.toFixed(3), '-i', params.sourcePath];
   const tail = [
-    '-c:v', 'libx264', '-crf', String(VIDEO_CRF), '-preset', String(VIDEO_PRESET), '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-crf', String(VIDEO_CRF), '-preset', String(VIDEO_PRESET), '-pix_fmt', 'yuv420p', ...colourArgs(params.colour),
     '-c:a', 'aac', '-b:a', String(AUDIO_BITRATE),
     // faststart puts the moov atom first so the clip streams without a full
     // download — it plays in a browser preview immediately.
-    '-movflags', '+faststart',
+    '-movflags', colourMovflags(params.colour),
     outputPath,
   ];
   const used = [ex?.zoom?.length ? 'zoom' : '', ex?.cardsPath && files.includes(ex.cardsPath) ? 'cards' : '', ex?.logo ? 'logo' : '', ex?.music ? 'music' : ''].filter(Boolean);
   const captioned = Boolean(params.captionsPath && files.includes(params.captionsPath));
   if (!ex?.logo && !ex?.music) {
-    return { args: [...head, '-t', durationSec.toFixed(3), '-vf', chain, ...tail], cwd, captioned, extras: used };
+    return { args: [...head, '-t', durationSec.toFixed(3), '-vf', withColour(chain, params.colour), ...tail], cwd, captioned, extras: used };
   }
   const inputs: string[] = [];
   let next = 1;
@@ -315,7 +319,9 @@ export function buildRenderArgs(params: RenderClipParams, aspect: AspectId, outp
   if (ex.music) inputs.push('-stream_loop', '-1', '-i', ex.music.path);
   const logoInput = ex.logo ? next++ : -1;
   if (ex.logo) inputs.push('-loop', '1', '-i', ex.logo.path);
-  const graph = [ex.logo ? `[0:v]${chain}[base];${logoFilter(logoInput, 'base', 'vout', ASPECTS[aspect], ex.logo.fromSec)}` : `[0:v]${chain}[vout]`];
+  const graph = [ex.logo
+    ? `[0:v]${chain}[base];${logoFilter(logoInput, 'base', tag ? 'vlogo' : 'vout', ASPECTS[aspect], ex.logo.fromSec)}${tag ? `;[vlogo]${tag}[vout]` : ''}`
+    : `[0:v]${withColour(chain, params.colour)}[vout]`];
   if (ex.music) graph.push(musicGraph({ musicInput, level: ex.music.level, duck: ex.music.duck, lengthSec: durationSec, voice: ex.voice !== false }));
   const args = [
     ...head, ...inputs, '-t', durationSec.toFixed(3),
@@ -347,7 +353,8 @@ export async function renderClip(params: RenderClipParams): Promise<RenderedClip
   fs.mkdirSync(outDir, { recursive: true });
   const outputPath = path.join(outDir, `clip_${uuidv4()}_${aspect.replace(':', 'x')}.mp4`);
 
-  const plan = buildRenderArgs(params, aspect, outputPath);
+  const colour = params.colour ?? await probeColour(sourcePath);
+  const plan = buildRenderArgs({ ...params, ...(colour ? { colour } : {}) }, aspect, outputPath);
   const startedAt = Date.now();
   try {
     await runFfmpeg(plan.args, durationSec, renderTimeoutMs(durationSec), params.onProgress, plan.cwd);

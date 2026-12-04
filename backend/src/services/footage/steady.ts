@@ -2,6 +2,7 @@ import { spawnSync } from 'child_process';
 import path from 'path';
 import { runFfmpeg } from '../export/ffmpegRun';
 import { inputOptions } from '../export/planChunks';
+import { colourArgs, colourMovflags, probeColour, withColour } from '../media/colourTags';
 import type { SteadyStrength } from '../../utils/keepInFrame';
 import { ffArgs } from '../../utils/ffmpegInput';
 
@@ -76,11 +77,13 @@ export async function makeSteadyCopy(m: SteadyInput): Promise<string> {
   const trf = path.join(m.outDir, `motion-${m.strength}.trf`);
   const out = path.join(m.outDir, `steady-${m.strength}.mp4`);
   const two = hasVidstab();
+  // The copy keeps the original's colour tags, completed (media/colourTags.ts).
+  const colour = await probeColour(m.input, inputOptions(m.input));
   if (two) await runFfmpeg([...BASE, '-loglevel', 'error', '-progress', 'pipe:1', ...input, '-map', '0:v:0', '-vf', detectFilter(m.strength, trf), '-f', 'null', '-'], { ...opts, onTime: step(0, 0.35) });
   await runFfmpeg([
     ...BASE, '-loglevel', 'error', '-progress', 'pipe:1', ...input, '-map', '0:v:0', '-map', '0:a:0?',
-    '-vf', two ? transformFilter(m.strength, trf, m.fps) : deshakeFilter(m.strength), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-fps_mode', 'passthrough',
-    '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out,
+    '-vf', withColour(two ? transformFilter(m.strength, trf, m.fps) : deshakeFilter(m.strength), colour), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-fps_mode', 'passthrough', ...colourArgs(colour),
+    '-c:a', 'aac', '-b:a', '160k', '-movflags', colourMovflags(colour), out,
   ], { ...opts, onTime: step(two ? 0.35 : 0, 1) });
   return out;
 }

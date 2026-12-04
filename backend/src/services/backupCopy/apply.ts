@@ -13,6 +13,7 @@ import { backupCoverage, buildTimeline, decideFallback, timelineLength, wallToAc
 import { buildPatchArgs } from './patchArgs';
 import type { RecordingBackupCopy } from '../../types/backupCopy';
 import { ffArgs } from '../../utils/ffmpegInput';
+import { probeColour } from '../media/colourTags';
 
 /**
  * Using a person's backup copy (plan.ts): deciding from what is stored, then
@@ -78,12 +79,14 @@ export async function renderWithBackup(
     const fps = local?.frame?.fps;
     const frame = soundOnly || !frameOf ? null : { width: even(frameOf.width), height: even(frameOf.height), ...(fps ? { fps } : {}) };
     const timeline = buildTimeline(local, decision.stretches, pieces, copy.cuts ?? []);
+    const colour = frame ? (local?.frame ? await probeColour(local.path) : undefined) ?? probes.find((p) => p.colour)?.colour : undefined;
     const outputPath = path.join(workDir, frame ? 'take.mp4' : 'take.m4a');
     const args = buildPatchArgs(timeline, {
       localPath: local?.path ?? null,
       backupPaths,
       has: { local: { video: Boolean(local?.frame), audio: Boolean(local?.hasAudio) }, backup: probes.map((p) => ({ video: Boolean(p.video), audio: Boolean(p.audio) })) },
       frame,
+      ...(colour ? { colour } : {}),
     }, outputPath);
     await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
     const out = await probeSegment(outputPath);

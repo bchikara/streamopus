@@ -1,5 +1,6 @@
 import { spawn } from 'child_process';
 import { ffArgs } from '../../utils/ffmpegInput';
+import { colourOf, type ColourFields, type VideoColour } from './colourTags';
 
 /**
  * What an uploaded file really is, read from its content with ffprobe (never
@@ -33,9 +34,11 @@ export interface MediaProbe {
   channels?: number;
   /** When the file says it was made (container or stream creation_time), ISO 8601. */
   createdAt?: string;
+  /** The picture's colour tags, when it states any (colourTags.ts). */
+  colour?: VideoColour;
 }
 
-interface RawStream {
+interface RawStream extends ColourFields {
   codec_type?: string; codec_name?: string; width?: number; height?: number; pix_fmt?: string;
   avg_frame_rate?: string; r_frame_rate?: string; sample_rate?: string; channels?: number; duration?: string;
   disposition?: { attached_pic?: number }; tags?: { rotate?: string; creation_time?: string };
@@ -160,6 +163,8 @@ export function parseProbe(raw: RawProbe): MediaProbe | null {
       width: turned ? video.height : video.width, height: turned ? video.width : video.height,
       fps: rate(video.avg_frame_rate) ?? rate(video.r_frame_rate),
     });
+    const colour = colourOf(video);
+    if (colour) probe.colour = colour;
   }
   if (audio) Object.assign(probe, { audioCodec: audio.codec_name, sampleRate: num(audio.sample_rate) || undefined, channels: audio.channels });
   return probe;
