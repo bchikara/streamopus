@@ -590,3 +590,10 @@ export const packExportLimiter = rateLimit({
   keyGenerator: (req) => `packexp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of pack exports in an hour. Try again later.' },
 });
+
+/** "Save as pack" (routes/packRoutes.ts), per person: each save types and stores every file of five scenes; 30 an hour. */
+export const packBuildLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `packbuild:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of pack saves in an hour. Try again later.' },
+});

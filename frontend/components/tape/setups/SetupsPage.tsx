@@ -10,6 +10,7 @@ import { NewSetupDialog } from './NewSetupDialog';
 import { importedBrand, importedScenes, type PackVersion } from '@/lib/packs/imported';
 import { packBrand, packById, packScenes } from '@/lib/packs';
 import { saveLook } from './lookApi';
+import { blankScenes } from '@/lib/packs/builder';
 import type { PackChoice, ShowPack } from '@/lib/packs/types';
 import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
@@ -173,6 +174,18 @@ export function SetupsPage() {
     router.push(`/dashboard/setups/${r.setup.id}/scenes`);
   };
 
+  /** Theme builder: a setup to design the pack in (from a pack, or five blank screens), opened with "Save as pack" as the main action. */
+  const makeOwn = async (base: ShowPack | null) => {
+    const name = uniqueName(base ? `My ${base.name}` : 'My show pack');
+    setBusy(base ? `make-${base.id}` : 'make-blank'); setCreateError(null);
+    const b = base ? await saveBrand(packBrand(base)) : null;
+    if (b && !b.brand) { setBusy(null); setCreateError(b.error ?? 'Could not start the pack.'); return; }
+    const r = await createFromScenes(name, base ? packScenes(base) : blankScenes());
+    if (r.setup && b?.brand?.id) { await setSetupBrand(r.setup.id, b.brand.id); setBrands((l) => [...l, b.brand!]); }
+    if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not start the pack.'); return; }
+    router.push(`/dashboard/setups/${r.setup.id}/scenes?build=1`);
+  };
+
   /** An imported pack (docs/THEME_PACKS.md 7.5): its brand kit and one scene per screen, each a sandboxed theme layer. */
   const createFromImported = async (v: PackVersion, palette: string) => {
     setBusy(v.id); setCreateError(null);
@@ -217,7 +230,7 @@ export function SetupsPage() {
         {setups && !current && (setups.length === 0 ? <NoSetups onCreate={(t) => void create(t)} onPick={() => setCreating(true)} busy={busy} error={createError} /> : <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />)}
         {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} onTemplate={(x) => setTemplates((l) => [x, ...l])} />}
       </main>
-      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} onPack={(p, c) => void createFromPack(p, c)} onImported={(v, palette) => void createFromImported(v, palette)} onLook={(v, c) => void createFromLook(v, c)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
+      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} onPack={(p, c) => void createFromPack(p, c)} onImported={(v, palette) => void createFromImported(v, palette)} onLook={(v, c) => void createFromLook(v, c)} onMake={(base) => void makeOwn(base)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { packById } from '@/lib/packs';
 import { YourPacks } from './packs/YourPacks';
 import { ImportedPreview } from './packs/ImportedPreview';
 import type { PackVersion } from '@/lib/packs/imported';
+import { builtPack } from '@/lib/packs/built';
 
 /**
  * Start a setup: one click on a starting point creates it and opens the scene
@@ -64,7 +65,7 @@ function LookPreview({ version, onBack, onUse, busy }: { version: PackVersion; o
 
 const TILES: StageTile[] = [{ key: 'h', name: 'You', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest', stream: null, cameraOn: false }];
 
-export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, onLook, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; /** Make a setup from a show pack with the creator's choices. */ onPack?: (pack: ShowPack, choice: PackChoice) => void; /** Make a setup from an imported pack (docs/THEME_PACKS.md 7.5). */ onImported?: (v: PackVersion, palette: string) => void; /** Make a setup from a code-free look pack: its base pack with the look's choices. */ onLook?: (v: PackVersion, choice: PackChoice) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
+export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, onLook, onMake, busy, error, mine = [] }: { open: boolean; onClose: () => void; onCreate: (t: SceneTemplate | null) => void; /** Make a setup from a show pack with the creator's choices. */ onPack?: (pack: ShowPack, choice: PackChoice) => void; /** Theme builder: a setup to design a pack in, from a starting point (docs/THEME_PACKS.md 13). */ onMake?: (base: ShowPack | null) => void; /** Make a setup from an imported pack (docs/THEME_PACKS.md 7.5). */ onImported?: (v: PackVersion, palette: string) => void; /** Make a setup from a code-free look pack: its base pack with the look's choices. */ onLook?: (v: PackVersion, choice: PackChoice) => void; busy: string | null; error: string | null; /** The user's own setup templates, listed first. */ mine?: SceneTemplate[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   const [hover, setHover] = useState<string | null>(null);
@@ -73,6 +74,8 @@ export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, on
   const [kind, setKind] = useState<PackCategory | 'all'>('all');
   useEffect(() => { if (!open) { setPack(null); setMine2(null); } }, [open]);
   const picked = pack || imported;
+  // A pack made in the builder previews and is used exactly like Cue's own (lib/packs/built.ts).
+  const built = imported?.manifest.build ? builtPack(imported) : null;
   return (
     <dialog ref={ref} onClose={onClose} onCancel={onClose} aria-labelledby="new-setup-title" aria-describedby="new-setup-desc" className={`m-auto w-[min(1040px,calc(100vw-32px))] p-0 text-black backdrop:bg-black/30 ${DIALOG}`}>
       <div className="flex items-start gap-3 px-6 pb-2 pt-5">
@@ -87,8 +90,9 @@ export function NewSetupDialog({ open, onClose, onCreate, onPack, onImported, on
       <div className="max-h-[72vh] overflow-y-auto px-6 pb-6 pt-3">
         {open && pack && onPack && <PackPreview pack={pack} onBack={() => setPack(null)} onUse={(c) => onPack(pack, c)} busy={busy === pack.id} />}
         {open && imported && imported.manifest.look && onLook && <LookPreview version={imported} onBack={() => setMine2(null)} onUse={(c) => onLook(imported, c)} busy={busy === imported.id} />}
-        {open && imported && !imported.manifest.look && onImported && <ImportedPreview version={imported} onBack={() => setMine2(null)} onUse={(palette) => onImported(imported, palette)} busy={busy === imported.id} />}
-        {open && !picked && onImported && <YourPacks open={open} busy={!!busy} onOpen={setMine2} />}
+        {open && built && onPack && <PackPreview pack={built} onBack={() => setMine2(null)} onUse={(c) => onPack(built, c)} busy={busy === built.id} />}
+        {open && imported && !imported.manifest.look && !imported.manifest.build && onImported && <ImportedPreview version={imported} onBack={() => setMine2(null)} onUse={(palette) => onImported(imported, palette)} busy={busy === imported.id} />}
+        {open && !picked && onImported && <YourPacks open={open} busy={!!busy} onOpen={setMine2} onMake={onMake} />}
         {open && !picked && onPack && (
           <section aria-label="Show packs" className="mb-6">
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">

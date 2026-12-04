@@ -20,11 +20,14 @@ import { packManifest, type LookIntent, type PackManifest } from './packRestyle'
  */
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** Finds a pack's manifest by id (and version, for a workspace's own built packs): Cue's packs, or the setup's workspace packs made in the builder (services/packs/packFinder.ts). */
+export type FindPack = (id: unknown, version?: string) => PackManifest | undefined;
+const builtinOnly: FindPack = (id) => packManifest(id);
 const PLACEMENTS = ['vertical', 'square'] as const;
 
 /** A pack-owned layer as the manifest has it, with the field words it may carry left out. */
-function manifestShape(l: Layer, scene: Scene): string | null {
-  const pack = packManifest(scene.pack?.id);
+function manifestShape(l: Layer, scene: Scene, find: FindPack): string | null {
+  const pack = find(scene.pack?.id, scene.pack?.version);
   const ref = pack?.scenes.find((x) => x.pack?.slot === scene.pack?.slot)?.layers.find((x) => x.pack?.key === l.pack?.key);
   if (!pack || !ref) return null;
   const words = new Set(pack.fields.flatMap((f) => f.targets.filter((t) => t.slot === scene.pack?.slot && t.layer === l.pack?.key).map((t) => t.prop)));
@@ -32,12 +35,12 @@ function manifestShape(l: Layer, scene: Scene): string | null {
   return strip(ref) === strip(l) ? strip(l) : null;
 }
 
-function packSceneProblem(n: Scene): string | null {
-  const pack = packManifest(n.pack?.id);
+function packSceneProblem(n: Scene, find: FindPack): string | null {
+  const pack = find(n.pack?.id, n.pack?.version);
   const ref = pack?.scenes.find((x) => x.pack?.slot === n.pack?.slot);
   if (!pack || !ref || n.pack?.version !== pack.version) return `"${n.name}" names a pack Cue does not have.`;
   if (!same(n.transition, ref.transition)) return `"${n.name}" can only take ${pack.name}'s own transition.`;
-  const bad = n.layers.find((l) => packOwned(l) && manifestShape(l, n) === null);
+  const bad = n.layers.find((l) => packOwned(l) && manifestShape(l, n, find) === null);
   return bad ? `"${bad.name}" in "${n.name}" is not ${pack.name}'s layer.` : null;
 }
 
@@ -50,7 +53,7 @@ function placementProblem(s: Scene, n: Scene): string | null {
   return null;
 }
 
-function existingSceneProblem(s: Scene, n: Scene): string | null {
+function existingSceneProblem(s: Scene, n: Scene, find: FindPack): string | null {
   if (n.name !== s.name || (n.hotkey ?? '') !== (s.hotkey ?? '')) return `A look change cannot rename "${s.name}" or change its key.`;
   if (!same(s.nested, n.nested)) return `A look change cannot change what "${s.name}" shows inside it.`;
   // Not a pack scene: nothing about it may change.
@@ -66,23 +69,23 @@ function existingSceneProblem(s: Scene, n: Scene): string | null {
   const had = new Set(s.layers.map((l) => l.id));
   const stray = n.layers.find((l) => !had.has(l.id) && !packOwned(l));
   if (stray) return `A look change can only add pack layers ("${stray.name}" is not one).`;
-  return placementProblem(s, n) ?? packSceneProblem(n);
+  return placementProblem(s, n) ?? packSceneProblem(n, find);
 }
 
 /** Why this change is more than a look change, or null when it only restyles with Cue's own pack parts. */
-export function lookChangeProblem(before: Scene[], after: Scene[]): string | null {
+export function lookChangeProblem(before: Scene[], after: Scene[], find: FindPack = builtinOnly): string | null {
   const next = new Map(after.map((s) => [s.id, s]));
   for (const s of before) {
     const n = next.get(s.id);
     if (!n) return `A look change cannot remove the scene "${s.name}".`;
-    const problem = existingSceneProblem(s, n);
+    const problem = existingSceneProblem(s, n, find);
     if (problem) return problem;
   }
   const known = new Set(before.map((s) => s.id));
   for (const s of after) {
     if (known.has(s.id)) continue;
     if (!s.pack || !s.layers.every(packOwned) || s.vertical || s.square || s.nested) return `A look change can only add pack scenes ("${s.name}" is not one).`;
-    const problem = packSceneProblem(s);
+    const problem = packSceneProblem(s, find);
     if (problem) return problem;
   }
   return null;
@@ -113,10 +116,10 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** The request read as an intent against a built-in pack, or why it cannot be. */
-export function readIntent(body: unknown): { intent: LookIntent; pack: PackManifest } | string {
+export function readIntent(body: unknown, find: FindPack = builtinOnly): { intent: LookIntent; pack: PackManifest } | string {
   const b = isObj(body) ? body : {};
   const mode = b.mode === 'change' || b.mode === 'update' || b.mode === 'tune' ? b.mode : null;
-  const pack = packManifest(b.packId);
+  const pack = find(b.packId);
   if (!mode || !pack) return 'Pick one of Cue\'s show packs.';
   if (typeof b.version === 'string' && b.version !== pack.version) return `Cue now has ${pack.name} ${pack.version}. Reload and try again.`;
   const intent: LookIntent = { mode, packId: pack.id };

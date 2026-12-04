@@ -17,7 +17,9 @@ import { FilePick } from './scenes/SourceFields';
 import { saveScenes, type Setup } from './api';
 import { saveLook, type LookIntent } from './lookApi';
 import { ChangePackDialog } from './packs/ChangePackDialog';
-import { ExportLook, ImportedLook } from './packs/LookExport';
+import { ExportBuilt, ExportLook, ImportedLook } from './packs/LookExport';
+import { useWorkspacePacks } from '@/lib/packs/useWorkspacePacks';
+import { builtEntry } from '@/lib/packs/built';
 
 /**
  * A setup's Look tab (docs/THEME_PACKS.md section 7.3): the show pack level
@@ -127,7 +129,10 @@ function PackHeader({ info, onChange, onUpdate }: { info: LookInfo; onChange: ()
 
 export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; brands: Brand[]; onBrands: (b: Brand[]) => void; onSetup: (s: Setup) => void }) {
   const current = brands.find((b) => b.id === setup.brandId) ?? null;
-  const info = useMemo(() => readLook(setup.scenes, current), [setup.scenes, current]);
+  // Packs made in the builder are found once the workspace's packs are loaded (lib/packs/built.ts).
+  const { tick } = useWorkspacePacks();
+  const info = useMemo(() => readLook(setup.scenes, current), [setup.scenes, current, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
+  const built = builtEntry(info.pack?.id);
   const [state, setState] = useState<State>('idle');
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'change' | 'update' | null>(null);
@@ -198,7 +203,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
             </div>
           </section>
         )}
-        {pack && <ExportLook info={info} brand={brand} />}
+        {pack && (built ? <ExportBuilt entry={built} /> : <ExportLook info={info} brand={brand} />)}
         {pack && <Edited info={info} onReset={(sid, lid) => void editScenes(resetLayer(setup.scenes, sid, lid, info.values))} onRestore={() => void editScenes(restoreRemoved(setup.scenes, info.values))} />}
         {pack && (
           <div className="flex flex-wrap items-center gap-3 border-t border-[#E3E5E8] pt-4">

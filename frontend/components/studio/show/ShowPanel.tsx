@@ -1,5 +1,6 @@
 'use client';
 
+import { useWorkspacePacks } from '@/lib/packs/useWorkspacePacks';
 import { useMemo, useState } from 'react';
 import { Sheet } from '@/components/cue/Sheet';
 import { BTN_SECONDARY, INPUT } from '@/components/tape/ui';
@@ -79,7 +80,9 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
   const clean = Boolean(show?.clean);
   // The on-air setup's show pack gives the cards its own words (lib/packs/presets.ts); a pack switch changes them for everyone.
   const live = useStageState()?.scene;
-  const presets = useMemo(() => showPresets(live?.scenes ?? [], live?.brand ?? null), [live?.scenes, live?.brand]);
+  // A pack made in the theme builder gives its presets too, once the workspace's packs are loaded (lib/packs/built.ts).
+  const { tick } = useWorkspacePacks();
+  const presets = useMemo(() => showPresets(live?.scenes ?? [], live?.brand ?? null), [live?.scenes, live?.brand, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" docked title="Show">
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6">

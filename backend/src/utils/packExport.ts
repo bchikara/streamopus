@@ -16,6 +16,8 @@ import { writeStoredZip } from './packZip';
 export function packJsonOf(m: PackManifest): Record<string, unknown> {
   const presets = { moments: m.moments, lowerThirds: m.lowerThirds, ticker: m.ticker };
   if (m.look) return { format: 1, kind: 'look', id: m.id, name: m.name, version: m.version, legal: m.legal, look: m.look, presets };
+  // A pack made in Cue's builder: its own files are named `@self/<path>`, so the version key (the pack origin address) never leaves.
+  if (m.build) return { format: 1, kind: 'build', id: m.id, name: m.name, version: m.version, legal: m.legal, build: JSON.parse(JSON.stringify(m.build).replace(/@pack\/[0-9a-f]{32}\//g, '@self/')) as unknown, presets };
   return {
     format: 1, id: m.id, name: m.name, version: m.version, legal: m.legal, contract: m.contract,
     brand: { accent: m.accent, tokens: m.tokens }, palettes: m.palettes, copy: m.copy, webcam: m.webcam, chatSlot: m.chatSlot,

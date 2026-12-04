@@ -2,7 +2,10 @@
 
 import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Camera, Check, Crop, Image as ImageIcon, Keyboard, Monitor, Plus, Redo2, Type, Undo2, X } from 'lucide-react';
+import { ArrowLeft, Camera, Check, Crop, Image as ImageIcon, Keyboard, Monitor, Package, Plus, Redo2, Type, Undo2, X } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { SavePackSheet } from '../packs/SavePackSheet';
+import { useWorkspacePacks } from '@/lib/packs/useWorkspacePacks';
 import { heardOnly, type Layer, type LayerType, type Scene } from '@/lib/stage/scene';
 import { AddSourceDialog } from './AddSourceDialog';
 import { ContextMenu, type MenuState } from './ContextMenu';
@@ -121,6 +124,10 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [cropMode, setCropMode] = useState(false);
   const [sceneSettings, setSceneSettings] = useState(false);
+  // Theme builder (docs/THEME_PACKS.md 13): "Save as pack" turns these scenes into the workspace's own pack; made from "Make your own" it is the main action.
+  const [packing, setPacking] = useState(false);
+  const building = useSearchParams()?.get('build') === '1';
+  useWorkspacePacks();
   const [people, setPeople] = useStoredSize('people', 3, 1, 12);
   const [dockH, setDockH, resetDock] = useStoredSize('dock', 260, 140, 520);
   const [scenesW, setScenesW, resetScenes] = useStoredSize('scenes', 300, 200, 560);
@@ -129,7 +136,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   const fit = useFit(ASPECT[format]);
   const { notice, clearNotice } = w.doc;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2200); return () => window.clearTimeout(t); }, [notice, clearNotice]);
-  useEditorKeys(w.keys, adding || templates || menu !== null);
+  useEditorKeys(w.keys, adding || templates || packing || menu !== null);
   const openMenu = (layerId: string | null, x: number, y: number) => setMenu({ layerId, x, y });
   const menuLayer = menu?.layerId ? w.find(menu.layerId) : undefined;
   const { doc, scene, layer } = w;
@@ -178,6 +185,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
         )}
         <PeopleStepper value={people} onChange={setPeople} disabled={!scene.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)} />
         <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} aria-hidden />}{SAVE_TEXT[doc.save]}</p>
+        <button type="button" onClick={() => setPacking(true)} title="Save these scenes as your own show pack" className={`${building ? BTN_PRIMARY_SM : BTN_SECONDARY} ml-2 whitespace-nowrap !py-1.5 !text-[13px]`}><Package size={14} aria-hidden /> Save as pack</button>
         <EditorGoLive setupId={setupId} name={setupName} saved={doc.save === 'saved'} />
         <Link href={`/dashboard/setups?setup=${setupId}`} className={`${BTN_SECONDARY} ml-2 !py-1.5 !text-[13px] font-semibold`}>Done</Link>
       </header>
@@ -234,6 +242,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
           </>
         )}
       </div>
+      <SavePackSheet open={packing} onClose={() => setPacking(false)} setupId={setupId} scenes={w.realDoc.scenes} brand={brand} ready={doc.save === 'saved'} />
       <AddSourceDialog open={adding} scenes={doc.scenes} currentSceneId={scene.id} onClose={() => setAdding(false)} onAdd={w.layerOps.addKind} onReuse={w.layerOps.reuse} />
       <ContextMenu menu={menu} hidden={menuLayer ? !menuLayer.visible : false} locked={Boolean(menuLayer?.locked)} canPaste={w.canPaste} onClose={() => setMenu(null)} onCommand={(c) => w.command(c, menu?.layerId ?? null)} />
       <TemplateDialog open={templates} onClose={() => setTemplates(false)} onPick={w.sceneOps.template} mine={mine.map(asSceneTemplate)}

@@ -8,6 +8,7 @@ import { WARM_ROOM } from './warmRoom';
 import { SIGNAL } from './signal';
 import { PACK_SLOTS, packTransition, type PackChoice, type PackSlot, type ShowPack } from './types';
 import { tagPackScene } from './tags';
+import { builtEntry } from './built';
 
 /**
  * Cue's own show packs and the pure steps of applying one
@@ -17,7 +18,8 @@ import { tagPackScene } from './tags';
 
 /** Gallery order: the gaming packs, then the talk packs. */
 export const SHOW_PACKS: ShowPack[] = [NEON_VICE, SAMURAI_DAWN, INK_AND_STEEL, CLEAN_STUDIO, WARM_ROOM, SIGNAL];
-export const packById = (id: string | undefined): ShowPack | undefined => SHOW_PACKS.find((p) => p.id === id);
+/** Cue's own pack, or one this workspace made in the theme builder (once loaded, lib/packs/useWorkspacePacks.ts). */
+export const packById = (id: string | undefined): ShowPack | undefined => SHOW_PACKS.find((p) => p.id === id) ?? builtEntry(id)?.pack;
 
 /** The pack's brand with the chosen palette, logo and name. */
 export function packBrand(pack: ShowPack, choice: PackChoice = {}): Brand {
