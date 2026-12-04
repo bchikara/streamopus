@@ -85,6 +85,23 @@ async function main(): Promise<void> {
   await refuse('a web page layer is refused', { Ending: [L('web', 'Page', { url: 'https://example.com' })] });
   await refuse('a file that is not what its name says is refused', { Live: [L('image', 'Fake', { src: `/api/setups/assets/${UUID(3)}.png` })] });
   await refuse('a file over 15 MB is refused', { Live: [L('image', 'Huge', { src: `/api/setups/assets/${UUID(4)}.png` })] });
+
+  // Limits before reading (security review 2026-12-04): a counting store that never hands out more than asked.
+  const { PACK_LIMITS } = await import('../../../utils/packZip');
+  const counted = { reads: 0, bytes: 0 };
+  const countingIo: Io = { ...io, read: async (k, max) => { counted.reads++; const b = store.get(k); if (!b || b.length > max) return null; counted.bytes += b.length; return b; } };
+  const uuidN = (n: number) => `${n.toString(16).padStart(8, '0')}-1111-2222-3333-444444444444`;
+  const many = Array.from({ length: 7 }, (_, s) => L('slideshow', `Slides ${s}`, { srcs: Array.from({ length: 60 }, (_, i) => `/api/setups/assets/${uuidN(1000 + s * 60 + i)}.png`).join('|') }));
+  const manySetup = await Setup.create({ userId: user, workspaceId: ws, name: 'Many', scenes: scenes({ Live: many }) });
+  const tooMany = await savePackFromSetup({ setup: manySetup, userId: String(user), ws, body: ask, io: countingIo });
+  t('a pack over the file count is refused before any file is read', !tooMany.ok && /up to 400 files/.test(tooMany.message) && counted.reads === 0, JSON.stringify({ counted, m: tooMany.ok ? '' : tooMany.message }));
+  const big = Buffer.concat([png, Buffer.alloc(14 * 1024 * 1024 - png.length, 7)]);
+  const bigRefs = Array.from({ length: 6 }, (_, i) => { const name = `${uuidN(5000 + i)}.png`; store.set(`${KEY_PREFIX}${name}`, Buffer.concat([big, Buffer.from([i])])); return name; });
+  const bigSetup = await Setup.create({ userId: user, workspaceId: ws, name: 'Big', scenes: scenes({ Live: bigRefs.map((n, i) => L('image', `Big ${i}`, { src: `/api/setups/assets/${n}` })) }) });
+  counted.reads = 0; counted.bytes = 0;
+  const tooBig = await savePackFromSetup({ setup: bigSetup, userId: String(user), ws, body: ask, io: countingIo });
+  t('a pack over the byte limit stops at the budget', !tooBig.ok && /up to 50 MB/.test(tooBig.message) && counted.bytes <= PACK_LIMITS.maxTotalBytes && counted.reads <= 6, JSON.stringify({ counted, m: tooBig.ok ? '' : tooBig.message }));
+  for (const n of bigRefs) store.delete(`${KEY_PREFIX}${n}`);
   await refuse('a picture cannot be the stinger', {}, { ...ask, stinger: { src: `/api/setups/assets/${UUID(1)}.png` } });
   await refuse('the same scene cannot fill two screens', {}, { ...ask, slots: { live: 's0' } });
   const imported = await ShowPack.create({ workspaceId: ws, userId: user, slug: 'imp', name: 'Imported' });

@@ -47,10 +47,20 @@ async function ownVersions(ws: Id, refs: string[]): Promise<Map<string, PackFile
   return new Map(versions.filter((v) => on.has(String(v.packId))).map((v) => [v.key, v.files]));
 }
 
-/** One scene upload read, typed and probed; the pack file row and the bytes to store. */
-async function fromUpload(file: string, io: BuildIo): Promise<{ row: PackFileRow; typed: TypedFile } | string> {
-  const data = await io.read(`${KEY_PREFIX}${file}`, PACK_LIMITS.maxFileBytes);
-  if (!data) return `${file} is missing or over ${PACK_LIMITS.maxFileBytes / MB} MB. A pack file can be up to ${PACK_LIMITS.maxFileBytes / MB} MB.`;
+const TOO_BIG = `A pack can be up to ${PACK_LIMITS.maxTotalBytes / MB} MB. Use smaller pictures or shorter videos.`;
+const TOO_MANY = `A pack can hold up to ${PACK_LIMITS.maxFiles} files.`;
+
+/**
+ * One scene upload read within what is left of the pack's budget (never more
+ * than a file may hold, never past the pack's total), then typed and probed.
+ * Nothing is buffered past the budget: the read itself stops there.
+ */
+async function fromUpload(file: string, io: BuildIo, left: number): Promise<{ row: PackFileRow; typed: TypedFile; read: number } | string> {
+  const max = Math.min(PACK_LIMITS.maxFileBytes, left);
+  const data = await io.read(`${KEY_PREFIX}${file}`, max);
+  const overPack = max < PACK_LIMITS.maxFileBytes;
+  if (!data) return overPack ? TOO_BIG : `${file} is missing or over ${PACK_LIMITS.maxFileBytes / MB} MB. A pack file can be up to ${PACK_LIMITS.maxFileBytes / MB} MB.`;
+  if (data.length > max) return overPack ? TOO_BIG : `${file} is over ${PACK_LIMITS.maxFileBytes / MB} MB.`;
   const ext = extOf(file);
   const t = typePackFile(`assets/upload.${ext}`, data);
   if (!t.ok) return t.message.replace(`assets/upload.${ext}`, file);
@@ -58,7 +68,7 @@ async function fromUpload(file: string, io: BuildIo): Promise<{ row: PackFileRow
   const probed = await io.probe(t.file);
   if (probed) return probed.replace(`assets/upload.${ext}`, file);
   const typed = { ...t.file, path: assetPath(t.file.sha256, ext) };
-  return { row: { path: typed.path, kind: typed.kind, mime: typed.mime, bytes: typed.bytes, sha256: typed.sha256 }, typed };
+  return { row: { path: typed.path, kind: typed.kind, mime: typed.mime, bytes: typed.bytes, sha256: typed.sha256 }, typed, read: data.length };
 }
 
 function fromOwnPack(ref: string, own: Map<string, PackFileRow[]>): PackFileRow | string {
@@ -69,32 +79,39 @@ function fromOwnPack(ref: string, own: Map<string, PackFileRow[]>): PackFileRow 
   return { ...row, path: assetPath(row.sha256, extOf(row.path)) };
 }
 
-/** Every file the scenes and stinger use, as the new version's own files at `@pack/<key>/assets/...`. Nothing is stored here. */
+/** Why a reference cannot be in a pack, decided before anything is read: a link, or not one of Cue's file addresses. */
+function kindProblem(ref: string): string | null {
+  if (UPLOAD.test(ref) || PACK_REF.test(ref)) return null;
+  return /^https:\/\//.test(ref) ? 'A pack keeps its own files: upload the picture or video instead of linking to it.' : 'A file in these scenes cannot go in a pack.';
+}
+
+/**
+ * Every file the scenes and stinger use, as the new version's own files at
+ * `@pack/<key>/assets/...`. Limits come first (security review 2026-12-04):
+ * too many files is refused before anything is read, and a running byte total
+ * stops at the pack's limit, each read capped at what is left, so no upload is
+ * buffered, typed or probed past the budget. Nothing is stored here.
+ */
 export async function gatherMedia(refs: string[], ws: Id, key: string, io: BuildIo = storageIo): Promise<Gathered> {
-  const own = await ownVersions(ws, refs);
+  const unique = [...new Set(refs)];
+  if (unique.length > PACK_LIMITS.maxFiles) return fail(TOO_MANY);
+  for (const ref of unique) { const p = kindProblem(ref); if (p) return fail(p); }
+  const own = await ownVersions(ws, unique);
   const map = new Map<string, string>();
   const rows = new Map<string, PackFileRow>();
   const fresh: TypedFile[] = [];
-  for (const ref of refs) {
+  let used = 0;
+  for (const ref of unique) {
     const upload = UPLOAD.exec(ref);
-    let row: PackFileRow | string;
-    if (upload) {
-      const r = await fromUpload(upload[1], io);
-      if (typeof r === 'string') return fail(r);
-      row = r.row;
-      if (!rows.has(row.path)) fresh.push(r.typed);
-    } else if (PACK_REF.test(ref)) {
-      row = fromOwnPack(ref, own);
-    } else {
-      row = /^https:\/\//.test(ref) ? 'A pack keeps its own files: upload the picture or video instead of linking to it.' : 'A file in these scenes cannot go in a pack.';
-    }
-    if (typeof row === 'string') return fail(row);
+    const r = upload ? await fromUpload(upload[1], io, PACK_LIMITS.maxTotalBytes - used) : fromOwnPack(ref, own);
+    if (typeof r === 'string') return fail(r);
+    const row = 'typed' in r ? r.row : r;
+    if ('typed' in r) { used += r.read; if (!rows.has(row.path)) fresh.push(r.typed); } else if (!rows.has(row.path)) used += row.bytes;
+    if (used > PACK_LIMITS.maxTotalBytes) return fail(TOO_BIG);
     rows.set(row.path, row);
     map.set(ref, `@pack/${key}/${row.path}`);
   }
   const all = [...rows.values()];
-  if (all.length > PACK_LIMITS.maxFiles) return fail(`A pack can hold up to ${PACK_LIMITS.maxFiles} files.`);
-  if (all.reduce((n, f) => n + f.bytes, 0) > PACK_LIMITS.maxTotalBytes) return fail(`A pack can be up to ${PACK_LIMITS.maxTotalBytes / MB} MB. Use smaller pictures or shorter videos.`);
   if (all.length && await PackBlock.exists({ sha256: { $in: all.map((f) => f.sha256) } })) return fail('Cue has turned off a file in these scenes.');
   return { ok: true, map, rows: all, fresh };
 }
