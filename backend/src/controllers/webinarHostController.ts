@@ -19,6 +19,7 @@ import { paymentsConfig, SELLING_NOT_SET_UP } from '../config/payments';
 import PayoutAccount from '../models/PayoutAccount';
 import { SoundFile } from '../models/SoundFile';
 import { waitingRoomOf, waitingRoomPatch } from '../utils/waitingRoomRules';
+import { analyticsCsv, webinarAnalytics } from '../services/webinarAnalytics';
 
 /**
  * The host's side of registration: settings (fields, capacity, reminders,
@@ -186,4 +187,30 @@ export const deleteRegistrant = async (req: Request, res: Response): Promise<voi
     if (r.deletedCount && heldSeat) await Webinar.updateOne({ _id: w._id, registered: { $gt: 0 } }, { $inc: { registered: -1 } });
     res.json({ success: true, removed: r.deletedCount === 1 });
   } catch (e) { fail(res, 'Registrant removal failed')(e); }
+};
+
+/** GET /api/webinars/session/:sessionId/analytics — attendee analytics, host only (services/webinarAnalytics.ts). */
+export const getAnalytics = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
+    if (!session || !w) { notFound(res); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, analytics: await webinarAnalytics(w, session) });
+  } catch (e) { fail(res, 'Webinar analytics read failed')(e); }
+};
+
+/** GET /api/webinars/session/:sessionId/analytics.csv — one row per registrant. Does not change how long registrants are kept. */
+export const getAnalyticsCsv = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const session = await ownSession(req);
+    const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
+    if (!session || !w) { notFound(res); return; }
+    const csv = analyticsCsv(await webinarAnalytics(w, session));
+    const file = `${session.name.replace(/[^\w -]+/g, '').trim().slice(0, 60) || 'webinar'} attendees.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${file}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(`﻿${csv}`);
+  } catch (e) { fail(res, 'Webinar analytics export failed')(e); }
 };

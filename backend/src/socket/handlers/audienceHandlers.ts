@@ -98,7 +98,7 @@ async function onInteract(io: Server, who: AudienceIdentity, raw: unknown, ack: 
 async function onHand(io: Server, who: AudienceIdentity, up: unknown, ack: Ack): Promise<void> {
   if (typeof up !== 'boolean') { ack({ ok: false, message: 'That request was not understood.' }); return; }
   if (up && !(await allowed('hand', who, ack))) return;
-  const r = await setAudience(who.sessionId, who.registrantId, { handAt: up ? new Date() : null });
+  const r = await setAudience(who.sessionId, who.registrantId, { handAt: up ? new Date() : null }, up ? { 'audience.hands': 1 } : undefined);
   if (!r) { ack({ ok: false, message: 'This watch link no longer works.' }); return; }
   pushMe(io, who.registrantId, meOf(r));
   pushCrewPeople(io, who.sessionId);

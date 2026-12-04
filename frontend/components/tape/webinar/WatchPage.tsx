@@ -21,9 +21,10 @@ import { useCountdown, usePassed } from './waiting/useCountdown';
  * 30 seconds; nothing blocks. The replay plays from Cue's storage through a
  * short signed link. Unsubscribe is one button here (?unsubscribe=1 from the
  * email), with undo, never a GET that unsubscribes on a link preview.
- * With attendance certificates on, the page sends a heartbeat every 30 s
- * while the live show is in front or the replay plays (useWatchBeat), and
- * shows the certificate once it is issued. From a set time before the start
+ * The page sends a heartbeat every 30 s while the live show is in front or
+ * the replay plays (useWatchBeat): it counts watch time for certificates and
+ * the host's attendee analytics (said under the page), and shows the
+ * certificate once it is issued. From a set time before the start
  * (Webinar.waitingRoom) the countdown becomes the waiting room: the
  * starting-soon scene with the host's music and, on Cue's own player, the
  * audience chat that carries on into the show.
@@ -54,7 +55,7 @@ function AudienceRoom({ w, token, onRefresh, phase }: { w: WatchView; token: str
   const music = w.waiting?.music ?? { kind: 'none' as const, bed: 'calm' as const, volume: 0 };
   const closed = w.audience?.chat && !w.chatOpen ? (w.waiting?.chat ? `Chat opens at ${clock(w.waiting.opensAt)}.` : 'Chat opens when the show starts.') : undefined;
   return (
-    <AudienceLive token={token} title={w.title} name={w.name} certificates={w.certificates} onRefresh={onRefresh}
+    <AudienceLive token={token} title={w.title} name={w.name} onRefresh={onRefresh}
       phase={phase} chatClosed={closed} scene={{ host: w.host, start: w.start, accent: w.brand.accent, music }} />
   );
 }
@@ -62,7 +63,8 @@ function AudienceRoom({ w, token, onRefresh, phase }: { w: WatchView; token: str
 function Live({ w, token }: { w: WatchView; token: string }) {
   const v = w.live;
   const visible = usePageVisible();
-  useWatchBeat(token, w.certificates ? 'live' : null, visible);
+  // Watch time for certificates and the host's attendee analytics.
+  useWatchBeat(token, 'live', visible);
   useWatchPresence(token, visible);
   if (v?.embedUrl) {
     return (
@@ -88,7 +90,7 @@ function Live({ w, token }: { w: WatchView; token: string }) {
 function Replay({ w, token }: { w: WatchView; token: string }) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
-  useWatchBeat(token, w.certificates ? 'replay' : null, playing);
+  useWatchBeat(token, 'replay', playing);
   const expires = w.replay?.expiresAt ? new Date(w.replay.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : null;
   return (
     <section aria-label="Replay" className="space-y-3">
@@ -161,6 +163,7 @@ export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubsc
       {w.certificate && <CertificateCard code={w.certificate} />}
       {w.description && <p className="mt-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{w.description}</p>}
       <Subscription token={token} initial={w.unsubscribed} ask={askUnsubscribe || w.unsubscribed} />
+      <p className="mt-6 text-[13px] text-[#4A4E55]">{w.host} sees when you watched, for how long, and what you posted in chat, questions and polls.</p>
     </EventShell>
   );
 }

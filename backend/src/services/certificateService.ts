@@ -73,7 +73,10 @@ export async function recordBeat(o: Opened, kind: BeatKind, now = Date.now()): P
     const c = creditBeat({ lastAt: watch.beatAt ? watch.beatAt.getTime() : null, now, totalSec: total, capSec: cap });
     if (c.advance) {
       const field = kind === 'live' ? 'watch.liveSec' : 'watch.replaySec';
-      const res = await Registrant.updateOne({ _id: r._id, 'watch.beatAt': watch.beatAt }, { $set: { 'watch.beatAt': new Date(now) }, $inc: { [field]: c.credit } });
+      const at = new Date(now);
+      const span = kind === 'live' ? { first: 'watch.liveFirstAt', last: 'watch.liveLastAt' } : { first: 'watch.replayFirstAt', last: 'watch.replayLastAt' };
+      // First and last beat: the join and leave times in the host's attendee analytics.
+      const res = await Registrant.updateOne({ _id: r._id, 'watch.beatAt': watch.beatAt }, { $set: { 'watch.beatAt': at }, $inc: { [field]: c.credit }, $min: { [span.first]: at }, $max: { [span.last]: at } });
       counted = res.modifiedCount === 1 && c.credit > 0;
       if (counted) watch[kind === 'live' ? 'liveSec' : 'replaySec'] += c.credit;
     }

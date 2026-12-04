@@ -31,7 +31,7 @@ import type { WaitingMusicSetting } from '../api';
 export interface WaitingScene { host: string; start: number; accent: string; music: WaitingMusicSetting }
 
 interface Props {
-  token: string; title: string; name: string; certificates: boolean; onRefresh: () => void;
+  token: string; title: string; name: string; onRefresh: () => void;
   /** 'waiting': the starting-soon scene; 'live': the player. */
   phase: 'waiting' | 'live';
   scene: WaitingScene;
@@ -83,12 +83,12 @@ function InviteBanner({ token, defaultName }: { token: string; defaultName: stri
   );
 }
 
-export function AudienceLive({ token, title, name, certificates, onRefresh, phase, scene, chatClosed }: Props) {
+export function AudienceLive({ token, title, name, onRefresh, phase, scene, chatClosed }: Props) {
   const a = useAudience(token, 'watch', onRefresh);
   const live = phase === 'live';
-  // Attendance certificates count live time while the page is in front, as on the embedded player.
+  // Live watch time (certificates and the host's attendee analytics) while the page is in front, as on the embedded player.
   const visible = usePageVisible();
-  useWatchBeat(token, live && certificates ? 'live' : null, visible);
+  useWatchBeat(token, live ? 'live' : null, visible);
   // Counted as a live viewer (ana-live-viewers), as on the embedded player.
   useWatchPresence(token, live && visible);
   const [handNote, setHandNote] = useState('');

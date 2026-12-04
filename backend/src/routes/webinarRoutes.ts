@@ -3,7 +3,7 @@ import { optionalAuth, protect } from '../middleware/authMiddleware';
 import { getAudience, postAcceptStage, postAttendeeAct, postHide } from '../controllers/audienceController';
 import { beatIpLimiter, beatLimiter, certificateLimiter, registerEmailLimiter, registerLimiter, viewerPingLimiter, watchLimiter } from '../middleware/rateLimit';
 import { pingWatchViewer } from '../controllers/viewerController';
-import { deleteRegistrant, getRegistrants, getRegistrantsCsv, getWebinar, putWebinar } from '../controllers/webinarHostController';
+import { deleteRegistrant, getAnalytics, getAnalyticsCsv, getRegistrants, getRegistrantsCsv, getWebinar, putWebinar } from '../controllers/webinarHostController';
 import {
   getAttendanceCsv, getCertificates, getHostPdf, postIssue, postIssueOne, postPreview, postResend, postRevoke, putDesign,
 } from '../controllers/certificateHostController';
@@ -37,6 +37,8 @@ router.get('/session/:sessionId', protect, getWebinar);
 router.put('/session/:sessionId', protect, putWebinar);
 router.get('/session/:sessionId/registrants', protect, getRegistrants);
 router.get('/session/:sessionId/registrants.csv', protect, getRegistrantsCsv);
+router.get('/session/:sessionId/analytics', protect, getAnalytics);
+router.get('/session/:sessionId/analytics.csv', protect, getAnalyticsCsv);
 router.delete('/session/:sessionId/registrants/:id', protect, deleteRegistrant);
 router.post('/session/:sessionId/registrants/:id/refund', protect, postRefund);
 router.post('/session/:sessionId/refunds', protect, postRefundAll);
