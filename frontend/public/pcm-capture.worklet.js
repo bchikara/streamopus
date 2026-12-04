@@ -1,10 +1,12 @@
 /* Lossless mic capture (lib/recording/PcmRecorder.ts): mixes the input to mono,
-   converts to 16-bit PCM and posts it in 100 ms blocks (4,800 frames at 48 kHz),
-   so the main thread handles ten small messages a second, not 375. */
+   converts to 16-bit PCM and posts it in 100 ms blocks (4,800 frames at 48 kHz,
+   `processorOptions.blockFrames` at another rate), so the main thread handles
+   ten small messages a second, not 375. */
 class PcmCaptureProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.block = new Int16Array(4800);
+    const frames = options && options.processorOptions && options.processorOptions.blockFrames;
+    this.block = new Int16Array(frames > 0 ? frames : 4800);
     this.filled = 0;
     this.port.onmessage = (e) => { if (e.data === 'flush') this.flush(); };
   }
