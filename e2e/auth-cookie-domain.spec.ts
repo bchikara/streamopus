@@ -84,6 +84,18 @@ test.afterAll(() => {
   mongo(`const ids = db.users.find({email:/@${DOMAIN.replace(/\./g, '\\\\.')}$/}).toArray().map((u) => u._id); db.sessions.deleteMany({userId:{$in:ids}}); db.refreshtokens.deleteMany({userId:{$in:ids}}); db.workspaces.deleteMany({ownerId:{$in:ids}}); db.users.deleteMany({_id:{$in:ids}})`);
 });
 
+/** Home with its app bar. A brand-new account first meets the two start questions (components/tape/onboarding/StartQuestions.tsx), again on each load until answered: skip them. */
+async function signedInHome(page: Page): Promise<void> {
+  const menu = page.getByRole('button', { name: 'Account menu' });
+  const skip = page.getByRole('button', { name: 'Skip for now' });
+  await expect(menu.or(skip)).toBeVisible({ timeout: 120_000 });
+  // A click before the page hydrates is lost: press Skip again until home shows.
+  await expect(async () => {
+    if (await skip.isVisible()) await skip.click();
+    await expect(menu).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 120_000 });
+}
+
 test('sign up, verify by link, dashboard and studio survive a reload, sign out ends it everywhere', async ({ browser }) => {
   const { ctx, page } = await newPerson(browser);
   const email = `domain-${Date.now()}@${DOMAIN}`;
@@ -107,10 +119,10 @@ test('sign up, verify by link, dashboard and studio survive a reload, sign out e
 
   // The dashboard's middleware sees the cookie: no bounce to /signin, before or after a reload.
   await page.goto('/dashboard');
-  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible({ timeout: 120_000 });
+  await signedInHome(page);
   expect(new URL(page.url()).pathname.startsWith('/dashboard')).toBe(true);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible({ timeout: 120_000 });
+  await signedInHome(page);
   expect(new URL(page.url()).pathname.startsWith('/dashboard')).toBe(true);
   await page.goto('/dashboard/settings');
   expect(new URL(page.url()).pathname).toBe('/dashboard/settings');
@@ -137,6 +149,7 @@ test('sign up, verify by link, dashboard and studio survive a reload, sign out e
 
   // Sign out from the account menu: both cookies gone on every host, every page signed out.
   await page.goto('/dashboard');
+  await signedInHome(page);
   await page.getByRole('button', { name: 'Account menu' }).click();
   const loggedOut = page.waitForResponse((r) => r.url().endsWith('/api/auth/logout'), { timeout: 30_000 });
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
