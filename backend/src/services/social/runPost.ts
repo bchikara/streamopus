@@ -12,6 +12,7 @@ import { logger } from '../../utils/logger';
 import { track } from '../analytics/track';
 import { publisherGate } from '../publisher/sendGuard';
 import { emitPostEvent } from '../webhooks/emit';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * One turn of a post in the publish queue: wait for its time, upload, then
@@ -116,7 +117,7 @@ async function onFailure(post: ISocialPost, error: unknown): Promise<number | nu
 export async function runPost(postId: string, http: Http = fetchHttp): Promise<number | null> {
   const post = await SocialPost.findById(postId);
   if (!post || !['scheduled', 'waiting', 'uploading', 'processing'].includes(post.status)) return null;
-  if (!platforms.get(post.platform)) return fail(post, `Publishing to ${post.platform} is not available on this server.`);
+  if (!platforms.get(post.platform)) return fail(post, comingSoon(`Publishing to ${post.platform}`));
   const now = Date.now();
   const wait = post.status === 'processing' ? 0 : waitMs(post, now);
   if (wait > 0) return wait;

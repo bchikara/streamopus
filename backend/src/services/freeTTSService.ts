@@ -10,6 +10,7 @@ import { speechFileName } from '../utils/uploadsAccess';
 import { NotSetUpError, ttsProvider } from './aiProviders';
 import type { TtsResult, VoiceGender } from './aiProviders/types';
 import type { FreeVoiceOption, GenerateFreeVoiceInput, GenerateFreeVoiceResult } from '../types/services';
+import { comingSoon } from '../utils/comingSoon';
 
 export type { FreeVoiceOption, GenerateFreeVoiceInput, GenerateFreeVoiceResult } from '../types/services';
 
@@ -70,7 +71,7 @@ export async function generateFreeTTSVoice(input: FreeVoiceRequest): Promise<Gen
     logger.info('TTS audio generated', { provider: provider.id, voiceId, fileSize: saved.size });
     return { success: true, message: 'Voice generated successfully', audioUrl: saved.file, duration, voiceName: voiceId, fileSize: saved.size };
   } catch (error) {
-    if (error instanceof NotSetUpError) return { success: false, message: 'AI voices are not set up on this server yet.' };
+    if (error instanceof NotSetUpError) return { success: false, message: comingSoon('AI voices', true) };
     logger.error('TTS voice generation failed:', error as Error);
     return { success: false, message: 'Voice generation failed' };
   }

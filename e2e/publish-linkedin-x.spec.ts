@@ -28,7 +28,7 @@ const ACCOUNTS = [
   { id: 'acc-li', platform: 'linkedin', name: 'Sam Lee', status: 'connected', connectedBy: 'You', mine: true, canDisconnect: true, connectedAt: NOW, organizations: [{ urn: 'urn:li:organization:42', name: 'Cue Studio' }] },
   { id: 'acc-x', platform: 'x', name: 'Sam', handle: '@samtalks', status: 'connected', connectedBy: 'You', mine: true, canDisconnect: true, connectedAt: NOW, textLimit: 280 },
 ];
-const off = (name: string) => ({ setUp: false, audited: false, message: `Publishing to ${name} is not set up on this server yet.`, reviewNote: '' });
+const off = (name: string) => ({ setUp: false, audited: false, message: `Publishing to ${name} is coming soon to Cue.`, reviewNote: '' });
 const PLATFORMS = {
   youtube: off('YouTube'), tiktok: off('TikTok'),
   linkedin: { setUp: true, audited: true, message: '', reviewNote: '', orgPosting: true },

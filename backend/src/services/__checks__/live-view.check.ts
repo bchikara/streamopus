@@ -5,7 +5,7 @@
 // Asserts: guests get only { live }; the crew gets egress ids, format and target server names; a stream
 // address never leaks its path (stream key) or credentials; the canvas comes from the egress layout.
 
-import { formatOfLayout, guestLiveView, livePushes, targetHost, type StreamState } from '../liveView';
+import { egressUnavailable, formatOfLayout, guestLiveView, livePushes, targetHost, type StreamState } from '../liveView';
 
 let failed = 0;
 const t = (name: string, ok: boolean): void => {
@@ -27,6 +27,10 @@ t('crew sees the canvas of each stream', crew.streams[1].format === 'portrait');
 t('crew sees failing targets', crew.streams[0].targets?.[1].failing === true);
 t('nothing active means not live', guestLiveView([{ ...streams[1] }]).live === false);
 t('no streams means not live', livePushes('S1', []).guests.live === false);
+t('no egress worker reads as unavailable', egressUnavailable(Object.assign(new Error('egress not connected (redis required)'), { status: 500, code: 'internal' })));
+t('a 503 from LiveKit reads as unavailable', egressUnavailable(Object.assign(new Error('x'), { status: 503 })));
+t('LiveKit not running reads as unavailable', egressUnavailable(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })));
+t('a real failure is still a failure', !egressUnavailable(Object.assign(new Error('permission denied'), { status: 401, code: 'unauthenticated' })) && !egressUnavailable(null));
 
 t('target host drops the key path', targetHost('rtmp://a.rtmp.youtube.com/live2/abcd-SECRET') === 'a.rtmp.youtube.com');
 t('target host drops credentials and port', targetHost('rtmps://user:pw@live-api-s.facebook.com:443/rtmp/KEY') === 'live-api-s.facebook.com');

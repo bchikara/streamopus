@@ -5,6 +5,7 @@ import { planFor } from '../usage';
 import { createLlmClient, type LlmClient } from './client';
 import { fetchTransport } from './transport';
 import type { CapCheck, UsageMeter } from './types';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * The app's language-model client: ANTHROPIC_API_KEY from env, usage rows in
@@ -15,7 +16,7 @@ import type { CapCheck, UsageMeter } from './types';
 export { LlmError, LLM_MODELS } from './types';
 export type { LlmClient } from './client';
 
-export const LLM_UNAVAILABLE_MESSAGE = 'AI writing is not set up on this server';
+export const LLM_UNAVAILABLE_MESSAGE = comingSoon('AI writing');
 
 const monthStart = (d = new Date()): Date => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 

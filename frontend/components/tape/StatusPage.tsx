@@ -6,6 +6,7 @@ import { LoadFailed } from './states/LoadFailed';
 import { LinesSkeleton } from './states/Skeleton';
 import { useApiData } from '@/lib/net/useApiData';
 import { getData } from '@/lib/net/loadError';
+import { AVAILABILITY_LABEL } from '@/lib/availability';
 
 /**
  * Public status page (/status). Statuspage / Instatus pattern: one overall
@@ -16,8 +17,10 @@ import { getData } from '@/lib/net/loadError';
  */
 
 type State = 'operational' | 'degraded' | 'outage';
+/** 'coming-soon': a part this Cue has not turned on yet (lib/availability.ts), muted like Buffer's not-yet networks, never "Working". */
+type Shown = State | 'coming-soon';
 interface Notice { level: 'maintenance' | 'degraded' | 'outage'; body: string; startedAt: string; resolvedAt: string | null }
-interface Status { overall: State; components: Array<{ id: string; label: string; state: State }>; notice: Notice | null; history: Notice[]; checkedAt: string }
+interface Status { overall: State; components: Array<{ id: string; label: string; state: Shown }>; notice: Notice | null; history: Notice[]; checkedAt: string }
 
 const load = (): Promise<Status> => getData('/api/status', (b) => (typeof b.overall === 'string' ? (b as unknown as Status) : undefined));
 
@@ -26,8 +29,8 @@ const HEADLINE: Record<State, string> = {
   degraded: 'Some things are slow or partly down.',
   outage: 'Part of Cue is down.',
 };
-const WORD: Record<State, string> = { operational: 'Working', degraded: 'Degraded', outage: 'Down' };
-const DOT: Record<State, string> = { operational: 'bg-[#C7F000] ring-1 ring-black', degraded: 'bg-black', outage: 'bg-[#FF3B1F]' };
+const WORD: Record<Shown, string> = { operational: 'Working', degraded: 'Degraded', outage: 'Down', 'coming-soon': AVAILABILITY_LABEL.soon };
+const DOT: Record<Shown, string> = { operational: 'bg-[#C7F000] ring-1 ring-black', degraded: 'bg-black', outage: 'bg-[#FF3B1F]', 'coming-soon': 'bg-white ring-1 ring-[#A3A7AE]' };
 const LEVEL: Record<Notice['level'], string> = { maintenance: 'Maintenance', degraded: 'Degraded', outage: 'Outage' };
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -52,7 +55,7 @@ function Body({ s }: { s: Status }) {
         {s.components.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-4 px-5 py-4 text-[16px]">
             <span>{c.label}</span>
-            <span className="flex items-center gap-2 text-[15px] text-[#4A4E55]"><span aria-hidden className={`h-2.5 w-2.5 rounded-full ${DOT[c.state]}`} />{WORD[c.state]}</span>
+            <span className="flex items-center gap-2 text-[15px] text-[#4A4E55]"><span aria-hidden className={`h-2.5 w-2.5 rounded-full ${DOT[c.state] ?? DOT.operational}`} />{WORD[c.state] ?? WORD.operational}</span>
           </li>
         ))}
       </ul>

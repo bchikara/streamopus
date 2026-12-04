@@ -7,6 +7,8 @@
  */
 
 export type ComponentState = 'operational' | 'degraded' | 'outage';
+/** A part this Cue has not turned on yet (utils/comingSoon.ts): shown as Coming soon, never Working, and left out of the overall line. */
+export type ShownState = ComponentState | 'coming-soon';
 
 export interface HealthLike {
   hard: Record<string, string>;
@@ -46,16 +48,19 @@ export interface PublicNotice { level: 'maintenance' | 'degraded' | 'outage'; bo
 
 export interface PublicStatus {
   overall: ComponentState;
-  components: Array<{ id: string; label: string; state: ComponentState }>;
+  components: Array<{ id: string; label: string; state: ShownState }>;
   notice: PublicNotice | null;
   history: PublicNotice[];
   checkedAt: string;
 }
 
-/** A notice raises the overall line to its level; maintenance counts as degraded. Health readings never lower it. */
-export function publicStatus(h: HealthLike | null, notice: PublicNotice | null, history: PublicNotice[], now: Date): PublicStatus {
-  const components = STATUS_COMPONENTS.map((c) => ({ id: c.id, label: c.label, state: h ? componentState(c, h) : 'operational' as ComponentState }));
-  let overall = components.reduce<ComponentState>((acc, c) => worst(acc, c.state), 'operational');
+/**
+ * A notice raises the overall line to its level; maintenance counts as degraded. Health readings never lower it.
+ * `soon`: ids of parts this Cue has not turned on (publishing with no platform set up), shown as Coming soon.
+ */
+export function publicStatus(h: HealthLike | null, notice: PublicNotice | null, history: PublicNotice[], now: Date, soon: ReadonlySet<string> = new Set()): PublicStatus {
+  const components = STATUS_COMPONENTS.map((c) => ({ id: c.id, label: c.label, state: soon.has(c.id) ? 'coming-soon' as const : h ? componentState(c, h) : 'operational' as ComponentState }));
+  let overall = components.reduce<ComponentState>((acc, c) => (c.state === 'coming-soon' ? acc : worst(acc, c.state)), 'operational');
   if (notice) overall = worst(overall, notice.level === 'outage' ? 'outage' : 'degraded');
   return { overall, components, notice, history, checkedAt: now.toISOString() };
 }

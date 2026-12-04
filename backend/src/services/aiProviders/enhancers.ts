@@ -38,7 +38,7 @@ export async function defaultSaveBody(res: Response, outPath: string): Promise<v
   await pipeline(Readable.fromWeb(res.body as unknown as WebReadableStream), fs.createWriteStream(outPath));
 }
 
-export const localEnhancer = (): Enhancer => ({ id: 'local', label: 'Cue audio enhance (ffmpeg on this server)', hosted: false });
+export const localEnhancer = (): Enhancer => ({ id: 'local', label: 'Cue audio enhance (built in)', hosted: false });
 
 function uuidOf(body: unknown): string {
   const data = isRecord(body) && isRecord(body.data) ? body.data : null;

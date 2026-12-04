@@ -61,7 +61,7 @@ test('show notes and posts: not set up without an AI key, starter without AI, ed
 
     const ai = await page.request.post(`${API}/api/recordings/${recId}/repurpose/blog/generate`, { data: { mode: 'ai' } });
     expect(ai.status()).toBe(503);
-    expect(await ai.json()).toMatchObject({ success: false, code: 'ai-unavailable', message: 'AI writing is not set up on this server' });
+    expect(await ai.json()).toMatchObject({ success: false, code: 'ai-unavailable', message: 'AI writing is coming soon to Cue.' });
     const bad = await page.request.post(`${API}/api/recordings/${recId}/repurpose/poem/generate`, { data: { mode: 'starter' } });
     expect(bad.status()).toBe(400);
 

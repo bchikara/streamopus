@@ -8,6 +8,7 @@ import { StreamRun } from '../models/Usage';
 import Certificate from '../models/Certificate';
 import { getPresignedDownloadUrl } from './r2Service';
 import { brandOf, hostNameOf, slotOf } from './webinarService';
+import { onAirIfEndedEarly } from './sessionIdle';
 import { hashWatchToken, looksLikeToken } from '../utils/watchToken';
 import { replayAccess, watchState, type WatchState } from '../utils/webinarRules';
 import { liveView, type LiveView } from '../utils/watchEmbed';
@@ -84,7 +85,8 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
   const live = await isStreaming(String(session._id));
   const file = w.replay.enabled ? await replayFile(w, session) : null;
   const access = replayAccess({ endedAt: endedAtOf(session), expiresDays: w.replay.expiresDays, now });
-  const state = watchState({ status: session.status, live, slotEnd: slot.end, now, replayEnabled: w.replay.enabled, replayReady: Boolean(file), replayOpen: access.open });
+  const wentOnAir = await onAirIfEndedEarly(session, slot.start, now);
+  const state = watchState({ status: session.status, live, slotStart: slot.start, slotEnd: slot.end, now, wentOnAir, replayEnabled: w.replay.enabled, replayReady: Boolean(file), replayOpen: access.open });
   await Registrant.updateOne({ _id: r._id }, { $set: { lastWatchedAt: new Date(now) } });
   return {
     title: session.name, description: session.description ?? '', host: await hostNameOf(w.userId), name: r.name,

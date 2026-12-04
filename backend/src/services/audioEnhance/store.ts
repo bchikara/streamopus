@@ -14,6 +14,7 @@ import { inputLink, uploadFile } from '../export/storage';
 import { deleteObject } from '../r2Service';
 import { TARGETS, VOICE_STRENGTH, enhanceKeys, sourceSignature, speakerSpread, type EnhanceTarget, type VoiceSource } from './plan';
 import { renderEnhance, type VoiceIn } from './render';
+import { comingSoon } from '../../utils/comingSoon';
 
 /**
  * Enhanced renditions as rows (models/AudioEnhance.ts): what the session page
@@ -143,7 +144,7 @@ interface Job { recordingId: string; target: EnhanceTarget; row: IAudioEnhance; 
 
 async function produce(j: Job, recording: OwnedRecording): Promise<void> {
   const enhancer = aiRegistry().enhancer;
-  if (!enhancer) throw new Error('audio enhance is not set up on this server');
+  if (!enhancer) throw new Error(comingSoon('Audio enhance'));
   const voices = await voicesOf(recording);
   if (sourceSignature(voices, enhancer.id) !== j.row.signature) throw new Error('the take changed while it was queued');
   const { list, durationSec } = await prepareVoices(voices);

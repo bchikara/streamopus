@@ -19,6 +19,7 @@ import { TwitchChatAdapter, type TwitchModerator } from './twitchAdapter';
 import { twitchModerator, twitchModOff } from './twitchModeration';
 import { FacebookChatAdapter } from './facebookAdapter';
 import { cueAdapter, KICK_REASON } from './platformDesigns';
+import { cueWiring } from './cueBridge';
 import { notConnected, type ChatAdapter, type ChatPlatform } from './types';
 import { chatWordsOf, maskerFor, EMPTY_WORDS } from './blockedWords';
 import { comingSoon } from '../../utils/comingSoon';
@@ -40,8 +41,8 @@ import { comingSoon } from '../../utils/comingSoon';
  *   (facebookAdapter.ts). Kick: not available (platformDesigns.ts).
  */
 
-const OFF = 'Platform chat is not turned on for this server yet.';
-const FB_OFF = 'Facebook live comments are not turned on for this server yet (they need Meta App Review).';
+const OFF = comingSoon('Reading platform chat here');
+const FB_OFF = comingSoon('Facebook live comments', true);
 const CHAT_DESTS: ChatPlatform[] = ['youtube', 'twitch', 'facebook', 'kick'];
 
 export interface LiveSetup { platforms: ChatPlatform[]; workspaceId: string; ownerId: string; brandId: string }
@@ -122,7 +123,8 @@ const BUILD: Record<Exclude<ChatPlatform, 'cue' | 'kick'>, (live: LiveSetup, ses
 
 /** One adapter per chat platform the stream goes to, plus the watch page. */
 export async function buildAdapters(sessionId: string, connect = env.STREAM_CHAT_CONNECT): Promise<ChatAdapter[]> {
-  const out: ChatAdapter[] = [cueAdapter()];
+  const wire = await cueWiring(sessionId).catch((error: Error) => { logger.warn('Stream chat: watch page chat not read', { sessionId, error: error.message }); return 'no-watch-page' as const; });
+  const out: ChatAdapter[] = [cueAdapter(wire)];
   let live: LiveSetup | null = null;
   try { live = await liveSetup(sessionId); } catch (error) { logger.warn('Stream chat: setup not read', { sessionId, error: (error as Error).message }); }
   if (!live) return out;

@@ -24,7 +24,7 @@ export interface IAudioEnhance extends Document {
   /** Who asked for it (the take's owner or a team editor). */
   userId: mongoose.Types.ObjectId;
   target: AudioEnhanceTarget;
-  /** `local` (ffmpeg on this server) or a hosted id (services/aiProviders, ENHANCE_PROVIDER). */
+  /** `local` (Cue's own ffmpeg) or a hosted id (services/aiProviders, ENHANCE_PROVIDER). */
   provider: string;
   signature: string;
   status: AudioEnhanceStatus;

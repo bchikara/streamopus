@@ -10,6 +10,7 @@ import { certificatePdf } from './certificatePdf';
 import { getSmallObject } from './r2Service';
 import { KEY_PREFIX, MAX_IMAGE_BYTES } from './setupAssets';
 import { brandOf, hostNameOf, slotOf, unsubscribeLinkOf } from './webinarService';
+import { bookedShowOver } from './sessionIdle';
 import { endedAtOf, type Opened } from './webinarWatch';
 import { pdfImageOf, type PdfImage } from '../utils/pdf/pdfImage';
 import {
@@ -49,7 +50,7 @@ export function attendanceFor(w: IWebinar, session: ISession, r: Pick<IRegistran
 async function beatAllowed(o: Opened, kind: BeatKind, now: number): Promise<{ ok: boolean; liveStartedAt: number | null }> {
   const run = await StreamRun.findOne({ sessionId: String(o.session._id), endedAt: { $exists: false } }).select('startedAt').lean<{ startedAt: Date }>();
   if (kind === 'live') return { ok: Boolean(run), liveStartedAt: run ? new Date(run.startedAt).getTime() : null };
-  const over = o.session.status === 'ended' || now >= slotOf(o.session).end;
+  const over = await bookedShowOver(o.session, slotOf(o.session), now);
   const open = replayAccess({ endedAt: endedAtOf(o.session), expiresDays: o.w.replay.expiresDays, now }).open;
   return { ok: !run && over && o.w.replay.enabled && open, liveStartedAt: null };
 }
@@ -166,7 +167,9 @@ export async function issueDueCertificates(w: IWebinar, session: ISession, now =
   if (!w.certificate?.enabled || session.status === 'cancelled') return 0;
   if (!force) {
     const live = Boolean(await StreamRun.exists({ sessionId: String(session._id), endedAt: { $exists: false } }));
-    if (!certificatesDue({ status: session.status, live, slotEnd: slotOf(session).end, now })) return 0;
+    // An 'ended' left by a test visit before the start is not the show being over (utils/idleClose.ts).
+    const status = session.status === 'ended' && !(await bookedShowOver(session, slotOf(session), now)) ? 'scheduled' : session.status;
+    if (!certificatesDue({ status, live, slotEnd: slotOf(session).end, now })) return 0;
   }
   const have = new Set((await Certificate.find({ webinarId: w._id }).select('registrantId').lean<Array<{ registrantId?: unknown }>>()).map((c) => String(c.registrantId)));
   const watched = await Registrant.find({ webinarId: w._id, $or: [{ 'watch.liveSec': { $gt: 0 } }, { 'watch.replaySec': { $gt: 0 } }] }).select('_id watch');

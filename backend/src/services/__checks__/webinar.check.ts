@@ -59,13 +59,16 @@ check(!validateAnswers(fields, { company: 'x'.repeat(501), terms: true }).ok, 'a
 check(normalEmail(' Sam@Example.TEST ') === 'sam@example.test' && normalEmail('not-an-email') === null && normalEmail(42) === null, 'email normalised or refused');
 
 // Capacity and states.
-const base = { open: true, capacity: 2, registered: 1, slotEnd: 2 * DAY, status: 'scheduled', now: DAY };
+const base = { open: true, capacity: 2, registered: 1, slotStart: 2 * DAY - HOUR, slotEnd: 2 * DAY, status: 'scheduled', now: DAY, wentOnAir: false };
 check(registrationState(base) === 'open', 'open with a seat left');
 check(registrationState({ ...base, registered: 2 }) === 'full', 'full at capacity');
 check(registrationState({ ...base, capacity: null, registered: 9999 }) === 'open', 'no capacity means no limit');
 check(registrationState({ ...base, open: false }) === 'closed', 'host closed it');
 check(registrationState({ ...base, now: 3 * DAY }) === 'ended', 'ended after the show');
 check(registrationState({ ...base, status: 'cancelled' }) === 'cancelled', 'cancelled show');
+check(registrationState({ ...base, status: 'ended' }) === 'open', 'an ended status left by a test visit before the start keeps registration open');
+check(registrationState({ ...base, status: 'ended', wentOnAir: true }) === 'ended', 'ended early after really going live closes registration');
+check(registrationState({ ...base, status: 'ended', now: 2 * DAY - 30 * MIN }) === 'ended', 'ended after the booked start closes registration');
 check(sanitizeCapacity(0) === null && sanitizeCapacity(12.7) === 12 && sanitizeCapacity('5') === null, 'capacity sanitised');
 
 // Reminder schedule.
@@ -106,10 +109,12 @@ const ra = replayAccess({ endedAt: end, expiresDays: 7, now: end + 6 * DAY });
 check(ra.open && ra.expiresAt === end + 7 * DAY, 'replay open within 7 days', ra);
 check(!replayAccess({ endedAt: end, expiresDays: 7, now: end + 7 * DAY }).open, 'replay closed at 7 days');
 check(replayAccess({ endedAt: end, expiresDays: null, now: end + 400 * DAY }).open, 'no expiry when unset');
-const ws = { status: 'scheduled', live: false, slotEnd: end, now: start - HOUR, replayEnabled: true, replayReady: false, replayOpen: true };
+const ws = { status: 'scheduled', live: false, slotStart: start, slotEnd: end, now: start - HOUR, wentOnAir: false, replayEnabled: true, replayReady: false, replayOpen: true };
 check(watchState(ws) === 'upcoming' && watchState({ ...ws, live: true }) === 'live', 'upcoming, then live');
 check(watchState({ ...ws, now: end + MIN }) === 'ended' && watchState({ ...ws, now: end + MIN, replayReady: true }) === 'replay', 'ended, then replay when ready');
-check(watchState({ ...ws, status: 'ended', replayReady: true, replayOpen: false }) === 'expired', 'expired replay');
+check(watchState({ ...ws, status: 'ended', now: end + MIN, replayReady: true, replayOpen: false }) === 'expired', 'expired replay');
+check(watchState({ ...ws, status: 'ended' }) === 'upcoming', 'a test visit\'s ended status before the start leaves the watch page upcoming');
+check(watchState({ ...ws, status: 'ended', wentOnAir: true }) === 'ended', 'ended early after going live is ended');
 check(registrantsDeleteAt({ endedAt: end, retentionDays: 30, exported: false }) === end + 30 * DAY && registrantsDeleteAt({ endedAt: end, retentionDays: 30, exported: true }) === null, 'retention: 30 days unless exported');
 
 // Tokens.

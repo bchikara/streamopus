@@ -13,7 +13,10 @@ import { chatHistory, meOf, postChat, setAudience } from '../../services/audienc
 import { pushChat, pushCrewPeople, pushMe, watchingNow, watchingRoomOf } from '../../services/audience/push';
 import { isStreaming } from '../../services/webinarWatch';
 import { interactChanged } from './interactHandlers';
+import { sendCueEvent, type Emit } from '../../services/streamChat/registry';
 import type { AudienceIdentity } from '../audienceSocket';
+
+const ioEmit = (io: Server): Emit => (room, event, payload) => { io.to(room).emit(event, payload); };
 
 /**
  * The view-only audience's socket events (watch pages; socket/audienceSocket.ts
@@ -74,6 +77,9 @@ async function onChat(io: Server, who: AudienceIdentity, text: unknown, ack: Ack
   if (!posted.ok) { ack({ ok: false, message: posted.message }); return; }
   pushChat(io, who.sessionId, posted.line);
   ack({ ok: true, id: posted.line.id });
+  // Into the crew's Stream chat with the Watch page badge (services/streamChat/registry.ts).
+  sendCueEvent(ioEmit(io), who.sessionId, { type: 'line', line: posted.line })
+    .catch((error: Error) => logger.warn('Watch page line not sent to Stream chat', { sessionId: who.sessionId, error: error.message }));
 }
 
 const limitOf = (type: string): SocketLimitKind => (type === 'qa:ask' ? 'question' : 'vote');

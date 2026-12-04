@@ -26,8 +26,8 @@ const pathOf = (route: Route) => new URL(route.request().url()).pathname;
 const OFF = { setUp: false, audited: false, message: '', reviewNote: '' };
 const ON = { setUp: true, audited: false, message: '' };
 const PLATFORMS = {
-  youtube: { ...OFF, message: 'Publishing to YouTube is not set up on this server yet.' },
-  tiktok: { ...OFF, message: 'Publishing to TikTok is not set up on this server yet.' },
+  youtube: { ...OFF, message: 'Publishing to YouTube is coming soon to Cue.' },
+  tiktok: { ...OFF, message: 'Publishing to TikTok is coming soon to Cue.' },
   instagram: { ...ON, reviewNote: 'Until Meta approves Cue, only people added to Cue\'s Meta app can connect an Instagram account.', postsPerDay: 50 },
   facebook: { ...ON, reviewNote: 'Until Meta approves Cue, only people added to Cue\'s Meta app can connect a Facebook Page.', reelsPerDay: 30 },
 };

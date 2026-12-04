@@ -10,6 +10,7 @@ import { recordActivity } from '../services/activity';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import Marker from '../models/Marker';
 import { FILLER_LANGS, findFillers } from '../utils/cleanupDetect';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * A take's transcript over REST, for the Library session page (it replaces
@@ -88,7 +89,7 @@ export const translateRecordingTranscript = async (req: Request, res: Response):
     if (language === t.language) { res.status(400).json({ success: false, message: 'That is the language it was spoken in' }); return; }
 
     // The service hands back the original text when it is down; say so instead.
-    if (!(await TranslationService.checkHealth())) { res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'Translation is not set up on this server.' }); return; }
+    if (!(await TranslationService.checkHealth())) { res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: comingSoon('Translation') }); return; }
     const text = await TranslationService.translateText(t.fullText, language, t.language || 'en');
 
     const entry = { language, fullText: text, translatedAt: new Date() };
@@ -97,7 +98,7 @@ export const translateRecordingTranscript = async (req: Request, res: Response):
     await t.save();
     res.json({ success: true, translation: { language, text, at: entry.translatedAt } });
   } catch (error) {
-    if (error instanceof NotSetUpError) { res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'Translation is not set up on this server.' }); return; }
+    if (error instanceof NotSetUpError) { res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: comingSoon('Translation') }); return; }
     logger.error('translateRecordingTranscript failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not translate the transcript' });
   }

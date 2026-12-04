@@ -7,6 +7,7 @@ import { downloadFromR2 } from './r2Service';
 import { sourceDuration } from './editSource';
 import { refuseAi } from './usage';
 import { configured } from './aiProviders';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * Starts a take's transcript: the Library's button (POST /api/recordings/:id/transcript)
@@ -16,7 +17,7 @@ import { configured } from './aiProviders';
 
 export type StartResult = { ok: true } | { ok: false; status: number; message: string; limit?: 'ai'; code?: 'ai-unavailable' };
 
-export const TRANSCRIPTION_OFF = 'Transcription is not set up on this server yet.';
+export const TRANSCRIPTION_OFF = comingSoon('Transcription');
 
 type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string; format?: string };
 

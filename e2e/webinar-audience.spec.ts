@@ -9,7 +9,9 @@ import { openMorePanel } from './support/studioPanels';
  * watch page chats, asks a question and raises a hand; the host, in a
  * separate browser context in the studio, sees the chat in the Attendees
  * panel and hides a line, sees the question in Polls and Q&A, and invites
- * the attendee to the stage, who then joins as a named guest.
+ * the attendee to the stage, who then joins as a named guest. The same chat
+ * reaches the crew's Stream chat with the Watch page badge, and a hide there
+ * hides the line on the watch page.
  *
  * Needs: the backend with EMAIL_MODE=outbox (the watch link is read from the
  * confirmation email) and AUDIENCE_RTMP_URL + AUDIENCE_HLS_URL set (the test
@@ -94,6 +96,19 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
     await expect(page.getByText('Hello from the audience')).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: 'Hide message from Ada Attendee' }).click();
     await expect(v.getByRole('list', { name: 'Chat' }).getByText('Hello from the audience')).toBeHidden({ timeout: 30_000 });
+
+    // The same chat in the crew's Stream chat, with the Watch page badge; hiding it there hides it on the watch page.
+    await page.getByRole('tablist', { name: 'Studio panels' }).getByRole('tab', { name: 'Chat', exact: true }).click();
+    await page.getByRole('tab', { name: 'Stream chat' }).click();
+    await expect(page.getByText('Hidden message from Ada Attendee')).toBeVisible({ timeout: 30_000 });
+    await v.getByLabel('Message').fill('Watch page line for Stream chat');
+    await v.getByRole('button', { name: 'Send' }).click();
+    const line = page.getByRole('listitem').filter({ hasText: 'Watch page line for Stream chat' });
+    await expect(line).toBeVisible({ timeout: 30_000 });
+    await expect(line.getByText('Watch page', { exact: true })).toBeVisible();
+    await line.hover();
+    await line.getByRole('button', { name: 'Hide message' }).click();
+    await expect(v.getByRole('list', { name: 'Chat' }).getByText('Watch page line for Stream chat')).toBeHidden({ timeout: 30_000 });
 
     // A question lands in the studio's Q&A queue.
     await v.getByRole('tab', { name: 'Q&A' }).click();

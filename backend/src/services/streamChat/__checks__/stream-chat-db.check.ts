@@ -7,6 +7,10 @@
  *  - the take's chat through the REST handlers (Library, editor): read with
  *    the workspace's blocked words masked, CSV and JSON export, delete
  *    (editors only; another account gets 404); blocked words PUT for owners;
+ *  - the watch page chat: the Stream chat chip is connected only for a
+ *    session whose watch page chat is on; a line posted on the watch page
+ *    joins the hub (read back when the panel opens, or live), is saved with
+ *    the take once, and a hide on either side hides the stored line too;
  *  - the lease: two instances' pollers on one session, one wins and polls,
  *    the other never does; when the leader stops renewing the other takes
  *    over after the TTL.
@@ -26,6 +30,9 @@ import type { Request, Response } from 'express';
 process.env.MONGODB_URI = checkDbUri('stream-chat');
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
+// The view-only audience feed is turned on for the watch page step (never contacted).
+process.env.AUDIENCE_RTMP_URL = 'rtmp://audience.invalid/live';
+process.env.AUDIENCE_HLS_URL = 'https://audience.invalid/hls';
 
 let failed = 0;
 let passed = 0;
@@ -186,6 +193,64 @@ async function leaseStep(port: number): Promise<void> {
   b.disconnect();
 }
 
+async function watchPageStep(session: Id, host: Id, made: { ids: Id[] }): Promise<void> {
+  const Webinar = (await import('../../../models/Webinar')).default;
+  const AudienceMessage = (await import('../../../models/AudienceMessage')).default;
+  const Registrant = (await import('../../../models/Registrant')).default;
+  const { cueWiring, cueBacklog, hideOnWatchPage } = await import('../cueBridge');
+  const { cueAdapter } = await import('../platformDesigns');
+  const { postChat, chatHistory } = await import('../../audience/attendees');
+  const { mongoSink } = await import('../persist');
+  const { StreamChatMessage } = await import('../../../models/StreamChatMessage');
+  const reg = await import('../registry');
+
+  check((await cueWiring(String(oid()))) === 'no-watch-page', 'no webinar: the watch page chip is not connected');
+  const w = await Webinar.create({ userId: host, sessionId: session, audience: { enabled: true, capacity: 100, chat: false } });
+  check((await cueWiring(String(session))) === 'chat-off', 'watch page chat off: not connected');
+  await Webinar.updateOne({ _id: w._id }, { $set: { 'audience.chat': true } });
+  check((await cueWiring(String(session))) === 'wired', 'watch page chat on: connected');
+
+  const rid = oid();
+  await Registrant.collection.insertOne({ _id: rid, webinarId: w._id, sessionId: session, userId: host, email: 'viewer@example.test', name: 'Viewer Vi', consentAt: new Date(), consentText: 'x', nonce: `n-${String(rid)}`, createdAt: new Date(), updatedAt: new Date() });
+  const r = { _id: rid, webinarId: w._id, sessionId: session, userId: host, name: 'Viewer Vi' };
+  const early = await postChat(r as never, 'hello before the panel');
+  check(early.ok, 'a watch page line is stored');
+  const back = await cueBacklog(String(session));
+  check(back.length === 1 && back[0].chat.platform === 'cue' && back[0].chat.externalId === (early.ok ? early.line.id : ''), 'read back for a hub that opens later', back);
+
+  reg.setStreamChatDepsForChecks({
+    build: async (id) => [cueAdapter(await cueWiring(id))], sink: mongoSink, cueBacklog, cueHidden: hideOnWatchPage,
+    masker: async () => (t: string) => t.replace(/pineapple/gi, '*********'),
+  });
+  const emit = () => undefined;
+  const snap = await reg.watchStreamChat(emit, String(session), 'sock-db');
+  check(snap.statuses.find((x) => x.platform === 'cue')?.state === 'connected', 'the chip says connected for a wired session');
+  check(snap.messages.some((m) => m.platform === 'cue' && m.author === 'Viewer Vi'), 'the earlier line is in Stream chat', snap.messages);
+  const live = await postChat(r as never, 'pineapple on stream please');
+  if (live.ok) await reg.sendCueEvent(emit, String(session), { type: 'line', line: live.line });
+  await pause(800);
+  const hubMsg = reg.hubOf(String(session))?.snapshot().messages.find((m) => live.ok && m.externalId === live.line.id);
+  check(hubMsg?.masked === '********* on stream please', 'blocked words mask the watch page line', hubMsg);
+  const rows = await StreamChatMessage.find({ sessionId: session, platform: 'cue' }).lean<Array<{ mid: string; text: string }>>();
+  check(rows.length === 1 && rows[0].text === 'pineapple on stream please', 'only the new line is saved with the take (the read-back one is not saved again)', rows);
+  if (hubMsg) await reg.actOnStreamChat(emit, String(session), { type: 'hide', id: hubMsg.id });
+  const stored = live.ok ? await AudienceMessage.findById(live.line.id).lean<{ hiddenAt?: Date | null }>() : null;
+  check(Boolean(stored?.hiddenAt), 'hidden in Stream chat: hidden on the watch page');
+  check(!(await chatHistory(String(session), false)).some((l) => live.ok && l.id === live.line.id), 'attendees no longer get it');
+  const savedHidden = await StreamChatMessage.findOne({ sessionId: session, mid: hubMsg?.id }).lean<{ hidden?: boolean }>();
+  check(savedHidden?.hidden === true, 'and the copy saved with the take is hidden');
+  if (early.ok) {
+    await hideOnWatchPage(String(session), early.line.id, true);
+    await reg.sendCueEvent(emit, String(session), { type: 'hidden', id: early.line.id, hidden: true });
+    check(reg.hubOf(String(session))?.snapshot().messages.find((m) => m.externalId === early.line.id)?.hidden === true, 'hidden on the watch page side: hidden in Stream chat');
+  }
+  reg.closeStreamChat(String(session));
+  await AudienceMessage.deleteMany({ sessionId: session });
+  await Registrant.deleteMany({ _id: rid });
+  await Webinar.deleteMany({ _id: w._id });
+  void made;
+}
+
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
   await openCheckDb('stream-chat');
@@ -200,6 +265,7 @@ async function main(): Promise<void> {
   try {
     await savingStep(session, host, rec, made);
     await restStep(session, host, rec, made);
+    await watchPageStep(session, host, made);
     await leaseStep(redis.port);
   } catch (error) {
     check(false, 'ran without throwing', (error as Error).stack);

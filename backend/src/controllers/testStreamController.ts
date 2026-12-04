@@ -5,6 +5,7 @@ import { findSessionRole } from '../services/sessionAccess';
 import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
 import { logger } from '../utils/logger';
 import { withPublishLogin } from '../utils/mediaPublish';
+import { comingSoon } from '../utils/comingSoon';
 
 /**
  * A private test of the real stream before going public (Go live research:
@@ -48,7 +49,7 @@ async function mayRun(req: Request, roomName: string): Promise<boolean> {
 /** POST /api/livekit/egress/test {roomName, format?} */
 export const startTestStream = async (req: Request, res: Response): Promise<void> => {
   try {
-    if (!testStreamOn()) { res.status(404).json({ error: 'Test streams are not set up on this server' }); return; }
+    if (!testStreamOn()) { res.status(404).json({ error: comingSoon('Private test streams', true) }); return; }
     const { roomName, format } = req.body as { roomName?: string; format?: string };
     if (!roomName || !(await mayRun(req, roomName))) { res.status(403).json({ error: 'Only the host or a producer can test the stream' }); return; }
     await stopRoom(roomName);

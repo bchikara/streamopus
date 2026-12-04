@@ -64,6 +64,8 @@ export interface PublisherView {
   timeZone: string | null; hasSlots: boolean; canEdit: boolean; aiCopy: boolean;
   accounts: AccountRow[];
   unavailable: Array<{ id: string; name: string }>;
+  /** Every platform the Publisher can post to and its state here, so screens say Connect or Coming soon (frontend lib/availability.ts). */
+  platforms: Array<{ id: string; name: string; state: 'ready' | 'not-set-up' }>;
   pending: number;
   lastRun: { at: string; drafted: number; autoApproved: number; skipped: number; note: string } | null;
 }
@@ -102,7 +104,8 @@ export async function publisherView(userId: string): Promise<PublisherView> {
   return {
     workspaceId: String(wsId), enabled: s.enabled, paused: s.paused, draftThreshold: s.draftThreshold, quietHours: s.quietHours,
     timeZone: schedule?.timeZone ?? null, hasSlots: Boolean(schedule?.slots.length), canEdit: can(role, 'edit'), aiCopy: llmAvailable(),
-    accounts: rows, unavailable: info.filter((p) => p.state === 'not-available').map((p) => ({ id: p.id, name: p.name })), pending,
+    accounts: rows, unavailable: info.filter((p) => p.state === 'not-available').map((p) => ({ id: p.id, name: p.name })),
+    platforms: info.flatMap((p) => (p.state === 'not-available' ? [] : [{ id: p.id, name: p.name, state: p.state }])), pending,
     lastRun: s.lastRun ? { ...s.lastRun, at: s.lastRun.at.toISOString() } : null,
   };
 }

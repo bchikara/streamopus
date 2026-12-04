@@ -23,6 +23,8 @@ export interface ActContext {
   hub: ChatHub;
   sink: ChatSink;
   sessionId: string;
+  /** A watch page line hidden or shown here is hidden or shown on the watch page too (the same stored line). */
+  cueHidden?: (lineId: string, hidden: boolean) => Promise<void>;
 }
 
 const REMOVED: Record<ModAction, Removed> = { delete: 'deleted', timeout: 'timeout', ban: 'ban' };
@@ -69,6 +71,9 @@ export async function applyAction(c: ActContext, a: StreamChatAction): Promise<A
     hub.setHidden(a.id, a.type === 'hide');
     c.emit('streamchat:hidden', { sessionId, id: a.id, hidden: a.type === 'hide' });
     mark(c, a.id, { hidden: a.type === 'hide' });
+    if (m.platform === 'cue' && m.externalId && c.cueHidden) {
+      await c.cueHidden(m.externalId, a.type === 'hide').catch((error: Error) => logger.warn('Watch page line not hidden there', { sessionId, error: error.message }));
+    }
     const current = await streamChatAirOf(sessionId);
     if (a.type === 'hide' && current?.id === a.id) { await setChatAir(sessionId, null); return { ok: true, air: true }; }
     return { ok: true };

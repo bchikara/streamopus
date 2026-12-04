@@ -110,6 +110,8 @@ async function offAndRoles(ctx: Ctx): Promise<void> {
   check((await runForRecording(String(ctx.recId), null)) === null, 'the Publisher is off until someone turns it on');
   const view = await settings.publisherView(ctx.viewer);
   check(!view.canEdit && view.accounts.length === 2 && view.unavailable.length === 0, 'a viewer reads it; every publish platform has an adapter, so none is listed as not available', view.unavailable);
+  const yt = view.platforms.find((p) => p.id === 'youtube');
+  check(view.platforms.length >= 6 && (yt?.state === 'ready' || yt?.state === 'not-set-up') && view.platforms.every((p) => p.state === 'ready' || p.state === 'not-set-up'), 'every publish platform is listed with Connect or Coming soon state for the screen', view.platforms);
   check(await statusOf(() => settings.saveSettings(ctx.viewer, { enabled: true })) === 403, 'a viewer cannot turn it on');
   check(await statusOf(() => settings.saveAccount(ctx.viewer, ctx.accB, { mode: 'auto' })) === 403, 'a viewer cannot turn on autopilot');
 }

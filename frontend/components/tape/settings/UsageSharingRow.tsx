@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { logger } from '@/lib/logger';
 import { useApiData } from '@/lib/net/useApiData';
+import { comingSoonLine } from '@/lib/availability';
 import { loadUsageSharing, saveUsageSharing, type UsageSharing } from '@/lib/analytics/preference';
 import { Row, Switch } from './parts';
 
@@ -32,6 +33,6 @@ export function UsageSharingRow() {
     });
   };
 
-  const hint = problem ?? (data.on ? HINT : `${HINT} Product analytics is not switched on for this server, so nothing is sent today.`);
+  const hint = problem ?? (data.on ? HINT : `${HINT} ${comingSoonLine('Product analytics', 'Nothing is sent today.')}`);
   return <Row title="Share product usage" hint={hint}><Switch label="Share product usage" on={data.share} onChange={set} /><span role="status" className="sr-only">{problem ?? ''}</span></Row>;
 }

@@ -93,8 +93,11 @@ export function FirstShowArt() {
       <rect x="320" y="420" width="70" height="18" rx="9" fill={INK} />
       <text x="355" y="433" fontSize="11" fontWeight={700} textAnchor="middle" {...T} fill="#fff">Guest</text>
 
-      <motion.circle cx="300" cy="500" r="40" fill="none" stroke={RED} strokeWidth={3}
-        animate={reduce ? undefined : { r: [32, 52], opacity: [0.7, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }} />
+      {/* The ring grows by scale, not by animating `r`: framer-motion writes r="undefined" on the first frame (console error on /signup). Radius 40: 32 -> 52 is 0.8 -> 1.3; the stroke keeps its width. */}
+      <motion.circle cx="300" cy="500" r="40" fill="none" stroke={RED} strokeWidth={3} vectorEffect="non-scaling-stroke"
+        style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+        initial={reduce ? false : { scale: 0.8, opacity: 0.7 }}
+        animate={reduce ? undefined : { scale: [0.8, 1.3], opacity: [0.7, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }} />
       <circle cx="300" cy="500" r="32" fill="#fff" {...S} />
       <circle cx="300" cy="500" r="20" fill={RED} />
       <motion.g animate={reduce ? undefined : { x: [0, -4, 0], y: [0, -4, 0] }} transition={{ duration: 1.6, repeat: Infinity }}>

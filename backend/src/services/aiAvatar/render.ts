@@ -166,7 +166,7 @@ export async function renderTurn(videoId: string, deps: RenderDeps = defaultRend
   const row = await AvatarVideo.findById(videoId);
   if (!row || row.status === 'ready' || row.status === 'failed') return 'done';
   const provider = deps.provider();
-  if (!provider) return fail(row._id, 'AI avatars were turned off on this server before the video was made.');
+  if (!provider) return fail(row._id, 'AI avatars were turned off in Cue before the video was made.');
   if (row.status === 'queued') return start(row, deps, provider);
   if (!row.providerVideoId) {
     // A crash between asking the provider and saving its answer: we cannot know whether it is rendering.

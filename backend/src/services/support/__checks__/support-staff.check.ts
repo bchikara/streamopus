@@ -108,6 +108,11 @@ function status(): void {
   const healthy: HealthLike = { hard: { mongodb: 'ok', redis: 'ok', storage: 'ok' }, soft: { livekit: 'ok', transcription: 'ok' }, queues: {} };
   const now = new Date('2026-11-30T10:00:00Z');
   check(publicStatus(healthy, null, [], now).overall === 'operational', 'all ok: operational');
+  const soon = publicStatus(healthy, null, [], now, new Set(['publishing']));
+  check(soon.components.find((c) => c.id === 'publishing')?.state === 'coming-soon' && soon.overall === 'operational', 'a part not turned on shows Coming soon, never Working, and leaves the overall line alone', soon.components);
+  const soonDown = publicStatus({ ...healthy, queues: { 'social-publish': { state: 'failing' } } }, null, [], now, new Set(['publishing']));
+  check(soonDown.overall === 'operational', 'a queue of a part not turned on does not raise the overall line', soonDown.overall);
+  check(publicStatus(healthy, null, [], now).components.find((c) => c.id === 'publishing')?.state === 'operational', 'publishing turned on: Working as before');
   const live = publicStatus({ ...healthy, soft: { ...healthy.soft, livekit: 'error' } }, null, [], now);
   check(live.overall === 'outage' && live.components.find((c) => c.id === 'live')?.state === 'outage', 'LiveKit down: live studio outage');
   const slow = publicStatus({ ...healthy, queues: { transcription: { state: 'backlog' } } }, null, [], now);

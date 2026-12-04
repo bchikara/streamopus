@@ -84,3 +84,16 @@ export function platformOf(url: string): string {
   try { host = new URL(url).hostname; } catch { /* not a URL: falls through to the generic name */ }
   return PLATFORMS.find(([re]) => re.test(host))?.[1] ?? 'Custom';
 }
+
+/**
+ * LiveKit answered that no egress worker is there (a dev server started
+ * without one: "egress not connected"), or LiveKit itself is unreachable.
+ * Nothing can be going out then, so the answer is "no streams", not a failure.
+ */
+export function egressUnavailable(error: unknown): boolean {
+  const e = error as { status?: number; code?: string; message?: string; cause?: { code?: string } } | null;
+  if (!e) return false;
+  if (e.status === 503 || e.code === 'unavailable') return true;
+  if (e.cause?.code === 'ECONNREFUSED') return true;
+  return /egress not connected|fetch failed|ECONNREFUSED/i.test(e.message ?? '');
+}

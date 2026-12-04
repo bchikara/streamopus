@@ -3,7 +3,8 @@ import { logger } from '../../utils/logger';
 import { broadcastStage } from '../../services/stageState';
 import { takeSocketToken } from '../../services/socketRateLimit';
 import { parseStreamChatAction, type StreamChatAction } from '../../services/streamChat/actions';
-import { actOnStreamChat, leadsStreamChat, onStreamChatStageChange, setStreamChatForward, unwatchStreamChat, watchStreamChat, type ActResult, type Emit } from '../../services/streamChat/registry';
+import { actOnStreamChat, applyCueEvent, leadsStreamChat, onStreamChatStageChange, setStreamChatForward, unwatchStreamChat, watchStreamChat, type ActResult, type Emit } from '../../services/streamChat/registry';
+import { parseCueEvent, type CueEvent } from '../../services/streamChat/cueEvents';
 import { runsSession, socketUserId } from './access';
 
 /**
@@ -54,6 +55,34 @@ function onForwarded(io: Server, p: Forwarded, answer: (r: ActResult | null) => 
   actOnStreamChat(emitter(io), p.sessionId, action).then(answer).catch((error: Error) => {
     logger.error('Forwarded stream chat action failed', { error: error.message });
     answer({ ok: false, message: 'That did not go through. Try again.' });
+  });
+}
+
+const FORWARD_CUE = 'streamchat:cue-forward';
+
+/** Sends a watch page line or hide to the instance leading the session; false when none took it. */
+function cueForwarder(io: Server) {
+  return (sessionId: string, event: CueEvent): Promise<boolean> => new Promise((resolve) => {
+    try {
+      const t = setTimeout(() => resolve(false), FORWARD_TIMEOUT_MS);
+      t.unref?.();
+      io.serverSideEmit(FORWARD_CUE, { sessionId, event }, (_error: Error | null, answers: unknown[]) => {
+        clearTimeout(t);
+        resolve((answers ?? []).some((x) => x === true));
+      });
+    } catch (error) {
+      logger.warn('Watch page chat not forwarded', { sessionId, error: (error as Error).message });
+      resolve(false);
+    }
+  });
+}
+
+function onCueForwarded(io: Server, p: { sessionId?: unknown; event?: unknown }, answer: (took: boolean) => void): void {
+  const event = parseCueEvent(p?.event);
+  if (typeof p?.sessionId !== 'string' || !event || !leadsStreamChat(p.sessionId)) { answer(false); return; }
+  applyCueEvent(emitter(io), p.sessionId, event).then(answer).catch((error: Error) => {
+    logger.error('Forwarded watch page chat failed', { error: error.message });
+    answer(false);
   });
 }
 
@@ -117,8 +146,9 @@ export function registerStreamChatHandlers(io: Server, socket: Socket): void {
   if (!hooked) {
     hooked = true;
     onStreamChatStageChange((sessionId) => { pushStage(io, sessionId); });
-    setStreamChatForward(forwarder(io));
+    setStreamChatForward(forwarder(io), cueForwarder(io));
     io.on(FORWARD, (p: Forwarded, answer: (r: ActResult | null) => void) => { if (typeof answer === 'function') onForwarded(io, p, answer); });
+    io.on(FORWARD_CUE, (p: { sessionId?: unknown; event?: unknown }, answer: (took: boolean) => void) => { if (typeof answer === 'function') onCueForwarded(io, p, answer); });
   }
   socket.on('streamchat:watch', (p: { sessionId?: unknown }) => {
     onWatch(io, socket, p).catch((error: Error) => logger.error('streamchat:watch failed', { error: error.message }));

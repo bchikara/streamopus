@@ -28,7 +28,7 @@ const FEATURES: Record<Kind, { title: string; what: string; plural?: boolean }> 
 };
 
 const WHY: Record<string, string> = {
-  licence: 'The local service is for development only and is turned off on this server.',
+  licence: 'Cue turns its development-only service off here.',
   'unknown-provider': 'The server names a service Cue does not know.',
   unreachable: 'The local service is not answering.',
 };
@@ -39,7 +39,7 @@ function line(p: Provider): string {
   // A kind this page does not know yet (the server adds services) still gets a row, never a crash.
   const f = FEATURES[p.kind] ?? { title: p.label, what: p.label };
   if (!p.ready) return notSetUpLine(f.what, WHY[p.reason ?? ''] ?? undefined, f.plural);
-  return `${p.label}${p.note ? `, ${p.note}` : ''}${p.hosted ? '' : ' (runs on this server)'}.`;
+  return `${p.label}${p.note ? `, ${p.note}` : ''}${p.hosted ? '' : ' (built into Cue)'}.`;
 }
 
 export function AiServicesSection() {

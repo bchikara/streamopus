@@ -3,6 +3,7 @@ import { getVoiceOptions, getVoiceOptionsByGender, generateAIVoice, generateVoic
 import { logger } from '../utils/logger';
 import type { GenerateVoiceInput } from '../types/services';
 import { SPEECH_UNAVAILABLE, ttsAvailable } from '../services/speechServices';
+import { comingSoon } from '../utils/comingSoon';
 
 export const listVoices = async (_req: Request, res: Response): Promise<void> => {
   try {
@@ -39,7 +40,7 @@ export const generateVoice = async (req: Request, res: Response): Promise<void> 
       return;
     }
     if (!(await ttsAvailable())) {
-      res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'AI voices are not set up on this server.' });
+      res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: comingSoon('AI voices', true) });
       return;
     }
     const result = await generateAIVoice({ ...(req.body as GenerateVoiceInput), ownerId: req.user?.userId ? String(req.user.userId) : undefined });
@@ -54,7 +55,7 @@ export const previewVoice = async (req: Request, res: Response): Promise<void> =
   try {
     const { id: voiceId } = req.params;
     if (!(await ttsAvailable())) {
-      res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: 'AI voices are not set up on this server.' });
+      res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: comingSoon('AI voices', true) });
       return;
     }
     const result = await generateVoicePreview(voiceId);

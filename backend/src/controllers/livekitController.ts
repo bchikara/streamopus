@@ -17,7 +17,7 @@ import { guestLiveView } from '../services/liveView';
 import { hostConnected } from '../services/hostPresence';
 import { hostSetupGroups, type CanvasGroup, type GoLiveWith } from '../services/hostSetups';
 import { mayStartStream } from '../utils/producerControl';
-import { listLiveStreams, pushLiveState } from '../services/liveStreams';
+import { listLiveStreams, liveStreamsOf, pushLiveState } from '../services/liveStreams';
 import { alertSourcesCheck, alertSourcesLive } from '../services/alerts/sources/wiring';
 import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
@@ -324,12 +324,13 @@ export const listEgress = async (req: Request, res: Response): Promise<void> => 
       res.status(403).json({ error: 'You are not on this session' });
       return;
     }
-    const streams = await listLiveStreams(roomName);
+    // No egress worker in LiveKit answers 200 with no streams and `egress: 'unavailable'` (services/liveStreams.ts), never a 500 every poll.
+    const { streams, egress } = await liveStreamsOf(roomName);
     // After a server restart the studio's poll picks the viewer count up again (no-op while it runs).
     if (streams.some((s) => s.active)) void ensureViewerRun(String(access.session._id), String(access.session.userId)).catch(() => undefined);
     // Guests learn only whether the show is live (services/liveView.ts); stream details stay with the crew.
     if (access.role !== 'host' && access.role !== 'producer') { res.json(guestLiveView(streams)); return; }
-    res.json({ streams });
+    res.json({ streams, egress });
   } catch (error) {
     logger.error('LiveKit egress list failed', error as Error);
     res.status(500).json({ error: 'Could not check the stream.' });

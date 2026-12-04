@@ -135,7 +135,7 @@ const SOCIAL: ConnectGuide[] = [
     ],
     fixes: [
       { see: 'Publishing to LinkedIn is coming soon to Cue.', fix: NOT_SET_UP },
-      { see: 'Posting as a Company Page is not turned on for this server. Post as yourself.', fix: 'This server does not have LinkedIn’s approval for Page posting. Post as yourself, or ask whoever runs Cue.' },
+      { see: 'Posting as a Company Page is coming soon to Cue. Post as yourself.', fix: 'Cue does not have LinkedIn’s approval for Page posting yet. Post as yourself, or ask whoever runs Cue.' },
       { see: 'Cue is missing permission to post for this account. Reconnect it in Settings > Publishing accounts.', fix: 'Press Reconnect on the LinkedIn card and press Allow.' },
       { see: 'LinkedIn says this is the same as a recent post. Change the text and try again.', fix: 'Edit the text of the post, then Try again.' },
     ],

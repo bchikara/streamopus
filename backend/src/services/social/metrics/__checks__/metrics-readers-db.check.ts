@@ -178,7 +178,7 @@ async function run(): Promise<void> {
   await SocialPost.updateOne({ _id: P.x }, { $set: { 'metrics.nextAt': new Date(NOW - 1) } });
   const r2 = await sweepMetrics();
   const xp = await post(P.x);
-  check(r2.failed === 0 && xp?.metrics?.failures === 0 && xp.metrics.nextAt?.getTime() === NOW + 7 * DAY && /paid X API plan/.test(xp.metrics.error ?? ''), 'x free plan: said, asked again in a week', { r2, m: xp?.metrics });
+  check(r2.failed === 0 && xp?.metrics?.failures === 0 && xp.metrics.nextAt?.getTime() === NOW + 7 * DAY && /X post results are coming soon to Cue/.test(xp.metrics.error ?? ''), 'x free plan: said, asked again in a week', { r2, m: xp?.metrics });
   check(xp?.metrics?.latest?.impressions === 4000, 'the last numbers stay');
 
   state.xMode = 'limit';
@@ -186,13 +186,13 @@ async function run(): Promise<void> {
   await sweepMetrics();
   check((await post(P.x))?.metrics?.nextAt?.getTime() === NOW + 600_000, 'x 429: waits for x-rate-limit-reset', (await post(P.x))?.metrics);
 
-  // LinkedIn not approved on this server.
+  // LinkedIn has not approved Cue's post analytics yet.
   useSweepDeps({ http: platformStub(state), now: NOW, cfg: config(false) });
   await SocialPost.updateOne({ _id: P.liMember }, { $set: { 'metrics.nextAt': new Date(NOW - 1) } });
   state.calls.length = 0;
   await sweepMetrics();
   const lp = await post(P.liMember);
-  check(!state.calls.some((c) => c.includes('linkedin')) && lp?.metrics?.nextAt?.getTime() === NOW + 7 * DAY && /approve/.test(lp.metrics.error ?? ''), 'linkedin not approved: no call, said, a week later', lp?.metrics);
+  check(!state.calls.some((c) => c.includes('linkedin')) && lp?.metrics?.nextAt?.getTime() === NOW + 7 * DAY && /coming soon to Cue/.test(lp.metrics.error ?? ''), 'linkedin not approved: no call, said, a week later', lp?.metrics);
 
   // Meta usage high: two Instagram batches, the second waits for Meta.
   state.metaUsage = 90;

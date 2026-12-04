@@ -427,6 +427,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/engage/__checks__/engage-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/publisher/__checks__/publisher-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-live-unique-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/session-idle-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/aiAvatar/__checks__/ai-avatar-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/ai-disclosure-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/publicApi/__checks__/public-api-db.check.ts'], 'db'],

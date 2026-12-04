@@ -6,9 +6,10 @@ import { retakesFor, sourceRetakes, wordsOf } from '../services/editRetakes';
 import { refineRetakes } from '../services/retakeRefine';
 import { getLlm, LlmError, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
 import { logger } from '../utils/logger';
+import { comingSoon } from '../utils/comingSoon';
 
 /** The calm line the editor shows when the optional AI check cannot run. */
-const AI_OFF = 'AI review is not set up on this server';
+const AI_OFF = comingSoon('AI review');
 
 /**
  * GET /api/edits/:id/retakes[?sources=id,id]
