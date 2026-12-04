@@ -153,6 +153,13 @@ test('Look tab, pack update, palette from the producer and a pack switch on air 
     expect(frames[firstNew].stinger, 'the swap happens under the stinger').toBe(true);
     await expect.poll(async () => egressLook(egress), { timeout: 30_000 }).toMatchObject({ pack: 'signal', stinger: false });
     await shot(egress, '10-stream-after-switch');
+    // Signal's own words on the stream: Neon Vice's untouched defaults never carry over (only typed words do).
+    const onStream = await egress.locator('[data-look="signal"]').innerText();
+    expect(onStream).toMatch(/live in a moment/i);
+    expect(onStream).not.toMatch(/the city wakes up/i);
+    expect(onStream).not.toMatch(/the night is young/i);
+    const words = JSON.parse(mongo(`const s=db.setups.findOne({_id:ObjectId("${setupId}")}); print(JSON.stringify(s.scenes.filter(x=>x.pack).flatMap(x=>x.layers.map(l=>[l.props.text,l.props.subtitle,l.props.title]).flat()).filter(Boolean)))`)) as string[];
+    expect(words.some((w) => /city wakes up|night is young|riding along/i.test(w)), words.join(' | ')).toBe(false);
     const saved = JSON.parse(mongo(`const s=db.setups.findOne({_id:ObjectId("${setupId}")}); print(JSON.stringify({packs:[...new Set(s.scenes.map(x=>x.pack&&x.pack.id))], art:s.scenes[0].transition.art, kit:db.brands.findOne({_id:s.brandId}).pack}))`)) as { packs: string[]; art: string; kit: string };
     expect(saved).toEqual({ packs: ['signal'], art: 'signal.sweep', kit: 'signal' });
     // The producer's card follows through the shared stage state.

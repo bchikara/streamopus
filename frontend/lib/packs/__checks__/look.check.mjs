@@ -177,5 +177,26 @@ t('change: the pack\'s kit with the creator\'s logo and handles', changed.pack =
 t('a pack kit used only here is reused', rules.reuseBrand({ pack: 'neon-vice' }, false, 'check-dawn') && !rules.reuseBrand({ pack: 'neon-vice' }, true, 'check-dawn') && rules.reuseBrand({ pack: 'neon-vice' }, true, 'neon-vice') && !rules.reuseBrand({}, false, 'neon-vice'));
 t('versions compare', look.newerVersion('0.10.0', '0.9.9') && !look.newerVersion('1.0.0', '1.0.0') && look.newerVersion('1.0.1', '1.0.0') && server.newerVersion('0.10.0', '0.9.9'));
 
+// 13. A change of pack carries only words the creator typed (Neon Vice to Signal, both shipped).
+const SIG = packs.packById('signal');
+const SSIG = server.packManifest('signal');
+const word = (scenes, slot, key, prop) => scenes.find((s) => s.pack?.slot === slot)?.layers.find((l) => l.pack?.key === key)?.props[prop];
+const sigDefault = (k) => SIG.fields.find((f) => f.key === k).value;
+const untouched = saved(packs.packScenes(NV));
+const typed = saved(look.writeFields(packs.packScenes(NV), NV, { ...look.fieldValues(NV, packs.packScenes(NV)), channel: '@mine', starting: 'Doors open soon' }));
+for (const [side, carry, restyleTo] of [
+  ['browser', (sc) => look.carriedWords(NV, SIG, sc), (sc, v) => look.restyle(sc, null, SIG, { values: v }, 'change').scenes],
+  ['server', (sc) => server.carriedWords(SNV, SSIG, sc), (sc, v) => server.restyleScenes(sc, SSIG, v, 'change').scenes],
+]) {
+  t(`${side}: untouched Neon Vice words are not carried`, Object.keys(carry(untouched)).length === 0, JSON.stringify(carry(untouched)));
+  const fresh = restyleTo(untouched, carry(untouched));
+  t(`${side}: Signal shows its own default words after the switch`, word(fresh, 'startingSoon', 'Sign', 'subtitle') !== 'The city wakes up' && ['startingSoon', 'brb'].every((slot) => word(fresh, slot, 'Ticker', 'text') === sigDefault('ticker')) && look.fieldValues(SIG, fresh).starting === sigDefault('starting'));
+  const words = carry(typed);
+  t(`${side}: typed words and the handle are carried`, words.channel === '@mine' && words.starting === 'Doors open soon' && !('brb' in words) && !('ticker' in words), JSON.stringify(words));
+  const moved = restyleTo(typed, words);
+  t(`${side}: the handle and typed line land in Signal`, look.fieldValues(SIG, moved).channel === '@mine' && look.fieldValues(SIG, moved).starting === 'Doors open soon' && look.fieldValues(SIG, moved).brb === sigDefault('brb'));
+}
+t('a retired pack carries nothing; the same pack carries every word', Object.keys(server.carriedWords(undefined, SSIG, typed)).length === 0 && server.carriedWords(SNV, SNV, typed).starting === 'Doors open soon');
+
 console.log(fail ? `\n${fail} failed` : '\nall passed');
 process.exit(fail ? 1 : 0);

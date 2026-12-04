@@ -4,7 +4,7 @@ import Setup, { type ISetup } from '../models/Setup';
 import { sanitizeScenes, type Scene } from '../utils/sceneSchema';
 import { sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 import { isPackSwitch, lookChangeProblem, readIntent, reuseBrand } from '../utils/packLookRules';
-import { fieldValues, lookBrandKit, restyleScenes, writeFields, type LookIntent, type LookSummary, type PackManifest } from '../utils/packRestyle';
+import { carriedWords, fieldValues, lookBrandKit, packManifest, restyleScenes, writeFields, type LookIntent, type LookSummary, type PackManifest } from '../utils/packRestyle';
 import { refreshLiveSessions } from '../controllers/setupController';
 import { refreshOverlay } from './overlayLink';
 import { sessionOnAir } from './stageState';
@@ -47,9 +47,10 @@ async function storeBrand(setup: ISetup, incoming: BrandKit): Promise<BrandKit &
   return { ...incoming, id: String(made._id) };
 }
 
-/** The setup's scenes after the intent, built from the manifest. */
-function lookScenes(before: Scene[], intent: LookIntent, pack: PackManifest): { scenes: Scene[]; summary: LookSummary | null } {
-  const values = { ...fieldValues(pack, before), ...(intent.fields ?? {}) };
+/** The setup's scenes after the intent, built from the manifest. A change of pack carries only the words the creator typed. */
+function lookScenes(before: Scene[], intent: LookIntent, pack: PackManifest, oldPackId: string | undefined): { scenes: Scene[]; summary: LookSummary | null } {
+  const words = intent.mode === 'change' ? carriedWords(packManifest(oldPackId), pack, before) : fieldValues(pack, before);
+  const values = { ...words, ...(intent.fields ?? {}) };
   if (intent.mode === 'tune') return { scenes: intent.fields ? writeFields(before, pack, values) : before, summary: null };
   return restyleScenes(before, pack, values, intent.mode);
 }
@@ -65,7 +66,7 @@ export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions
   // Compared in the same cleaned shape, so older rows saved before a field existed still match.
   const cleaned = sanitizeScenes(Array.isArray(setup.scenes) ? setup.scenes : []);
   const before: Scene[] = typeof cleaned === 'string' ? [] : cleaned;
-  const built = lookScenes(before, intent, pack);
+  const built = lookScenes(before, intent, pack, before.find((s) => s.pack)?.pack?.id);
   const scenes = sanitizeScenes(built.scenes);
   if (typeof scenes === 'string') return { ok: false, status: 400, message: scenes };
   const problem = lookChangeProblem(before, scenes);

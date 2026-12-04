@@ -71,6 +71,25 @@ export function fieldValues(pack: PackManifest, scenes: Scene[]): Record<string,
   return out;
 }
 
+/**
+ * The words that go with the creator to another pack: only fields both packs
+ * have (same key) whose words the creator changed from the old pack's own
+ * default. Everything else takes the new pack's own words, so an untouched
+ * "The city wakes up" never shows up in another pack's look. Same pack: every
+ * word as it stands. Old pack unknown (retired): none.
+ */
+export function carriedWords(from: PackManifest | undefined, to: PackManifest, scenes: Scene[]): Record<string, string> {
+  if (!from) return {};
+  if (from.id === to.id) return fieldValues(to, scenes);
+  const typed = fieldValues(from, scenes);
+  const out: Record<string, string> = {};
+  for (const f of to.fields) {
+    const old = from.fields.find((x) => x.key === f.key);
+    if (old && typed[f.key] !== old.value) out[f.key] = typed[f.key];
+  }
+  return out;
+}
+
 /** Words written into the pack-owned layers each field names (only those layers, only those props). */
 export function writeFields(scenes: Scene[], pack: PackManifest, values: Record<string, string>): Scene[] {
   return scenes.map((s) => {

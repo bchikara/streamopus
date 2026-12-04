@@ -7,7 +7,7 @@ import { assetUrl } from '@/lib/stage/assets';
 import type { Brand } from '@/lib/stage/brand';
 import type { Scene } from '@/lib/stage/scene';
 import { SHOW_PACKS, packBrand, packHero } from '@/lib/packs';
-import { restyle, type LookChange, type LookInfo } from '@/lib/packs/look';
+import { carriedWords, restyle, type LookChange, type LookInfo } from '@/lib/packs/look';
 import type { LookIntent } from '../lookApi';
 import { OVERLAY_SLOTS, type PackSlot, type ShowPack } from '@/lib/packs/types';
 import { BTN_PRIMARY, BTN_SECONDARY, CARD_PICK, DIALOG, FOCUS } from '../../ui';
@@ -42,7 +42,9 @@ function Summary({ change, pack, palette, update }: { change: LookChange; pack: 
 function Review({ pack, mode, scenes, brand, info, busy, onBack, onApply }: { pack: ShowPack; mode: 'change' | 'update'; scenes: Scene[]; brand: Brand | null; info: LookInfo; busy: boolean; onBack?: () => void; onApply: (i: LookIntent) => void }) {
   const samePack = info.pack?.id === pack.id;
   const [palette, setPalette] = useState((samePack ? info.palette : null) ?? pack.palettes[0]?.id ?? '');
-  const change = useMemo(() => restyle(scenes, brand, pack, { palette, values: info.values }, mode), [scenes, brand, pack, palette, info.values, mode]);
+  // A change of pack carries only the words the creator typed (the server does the same, utils/packRestyle.ts).
+  const values = useMemo(() => (mode === 'change' ? carriedWords(info.pack, pack, scenes) : info.values), [mode, info.pack, info.values, pack, scenes]);
+  const change = useMemo(() => restyle(scenes, brand, pack, { palette, values }, mode), [scenes, brand, pack, palette, values, mode]);
   const restyled = change.scenes.filter((s) => s.pack?.id === pack.id);
   const hero = restyled.find((s) => s.pack?.slot === 'startingSoon') ?? restyled[0];
   return (

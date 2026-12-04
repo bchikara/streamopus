@@ -61,6 +61,25 @@ export function fieldValues(pack: ShowPack, scenes: Scene[]): Record<string, str
   return out;
 }
 
+/**
+ * The words that go with the creator to another pack: only fields both packs
+ * have (same key) whose words the creator changed from the old pack's own
+ * default. Everything else takes the new pack's own words. Same pack: every
+ * word as it stands. Old pack unknown (retired): none. Mirrors backend
+ * utils/packRestyle.ts carriedWords.
+ */
+export function carriedWords(from: ShowPack | undefined, to: ShowPack, scenes: Scene[]): Record<string, string> {
+  if (!from) return {};
+  if (from.id === to.id) return fieldValues(to, scenes);
+  const typed = fieldValues(from, scenes);
+  const out: Record<string, string> = {};
+  for (const f of to.fields) {
+    const old = from.fields.find((x) => x.key === f.key);
+    if (old && typed[f.key] !== old.value) out[f.key] = typed[f.key];
+  }
+  return out;
+}
+
 export function readLook(scenes: Scene[], brand: Brand | null): LookInfo {
   const tagged = scenes.filter((s) => s.pack);
   const packId = tagged[0]?.pack?.id ?? brand?.pack;
