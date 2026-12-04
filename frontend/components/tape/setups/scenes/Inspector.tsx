@@ -83,10 +83,12 @@ function SceneInfo({ scene, onRename }: { scene: Scene; onRename: (n: string) =>
   );
 }
 
-export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene, onTest, onAlign }: {
+export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene, onTest, onAlign, onResetToPack }: {
   layer: Layer | null; scene: Scene; scenes: Scene[]; preview: Edit; commit: Edit; onRenameScene: (n: string) => void; onTest: (k: 'display' | 'desktop') => Promise<string | null>;
   /** Align to the canvas (Figma's align row for one object). */
   onAlign: (a: Align) => void;
+  /** A show pack layer the creator moved: put it back as the pack has it (Figma's "Reset" on an override). */
+  onResetToPack?: () => void;
 }) {
   if (!layer) return <SceneInfo scene={scene} onRename={onRenameScene} />;
   const kind = kindOf(layer);
@@ -101,6 +103,12 @@ export function Inspector({ layer, scene, scenes, preview, commit, onRenameScene
         <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[#C7F000]"><kind.Icon size={15} aria-hidden /></span>
         <input aria-label="Source name" value={layer.name} onChange={(e) => preview({ name: e.target.value })} onBlur={() => commit({})} className="min-w-0 flex-1 rounded-[6px] px-1 py-1 text-[14px] font-semibold outline-none hover:bg-[#F1F2F4] focus:bg-white focus:outline-2 focus:outline-black" />
       </div>
+      {layer.pack?.edited && onResetToPack && (
+        <div className="flex items-center gap-2 border-b border-[#E3E5E8] px-4 py-2.5 text-[13px] text-[#4A4E55]">
+          <span className="min-w-0 flex-1">Moved from the pack&apos;s place. Pack updates leave it as it is.</span>
+          <button type="button" onClick={onResetToPack} className={`shrink-0 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium text-black hover:bg-[#F6F7F8] ${FOCUS}`}>Reset to pack</button>
+        </div>
+      )}
       <Section title={`${kind.label} settings`}><SourceFields layer={layer} preview={preview} commit={commit} onTest={onTest} scenes={scenes.filter((s) => s.id !== scene.id)} /></Section>
       {ANIMATABLE.includes(layer.type) && !heardOnly(layer) && <Section title="Animation"><MotionSection layer={layer} preview={preview} commit={commit} /></Section>}
       {shows && (

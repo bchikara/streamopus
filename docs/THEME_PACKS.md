@@ -2,7 +2,7 @@
 
 Tracker: `show-packs` (P2), `show-pack-import` (P1), `theme-customizer` (P1), `theme-builder` (P2), `theme-gallery-sharing` (P3). Owner decisions are dated 2026-12-02.
 
-**Status: phase 1, phase 2a and phase 2c.** Phase 1 was research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. **Phase 2a (2026-12-03): six built-in packs**, see section 8b. **Phase 2c (2026-12-03): bring-your-own import is built** (section 10): `.cuepack` and the owner's theme folders, the sandbox origin, the runtime shim and the "Yours" row. The customizer beyond the preview, the builder and live switching are still designed only.
+**Status: phase 1, 2a, 2b and 2c.** Phase 1 was research, a design and one working built-in pack ("Neon Vice"). The pack is applied through the real setup and brand APIs and drawn by the real renderer: the studio program, the stream page (`/egress`) and the overlay link all use `SceneRenderer`. **Phase 2a (2026-12-03): six built-in packs**, see section 8b. **Phase 2c (2026-12-03): bring-your-own import** (section 10): `.cuepack` and the owner's theme folders, the sandbox origin, the runtime shim and the "Yours" row. **Phase 2b (2026-12-03): the Setups Look tab, the Show panel Look card with live switching, pack updates and layer detaching** (section 11). The builder is designed here but not built.
 
 Background: `docs/research/STREAM_CONTROL_PANEL.md` sections 1.5, 3.4 "Game IP" and 4.3/4.6. The owner's own tool is `~/Desktop/Project/kazenomichi-broadcast`. It was read only, and none of its art was copied.
 
@@ -206,7 +206,7 @@ ShowPack v1
   - Pack-owned layers (tagged `packLayer: true`) are replaced, and the creator's own layers are kept in place.
   - The dialog lists what changes before anything is saved. It never overwrites silently.
 
-### 4.2 Switch live (phase 2), host and producer
+### 4.2 Switch live (built in phase 2b, see section 11 for how it differs), host and producer
 
 A **Look** card in the Show panel holds the setup's pack and palette chips. It also offers "Switch every scene to [pack]".
 
@@ -442,6 +442,8 @@ Owner decisions (2026-12-03): launch with 4 to 6 packs, at least 2 not for gamin
 
 The decisions to make are in the phase 1 report. They are also listed here so they live with the design:
 
+**Answered 2026-12-03:** 2 (colours, logo, words and fonts; moving or deleting a layer detaches it), 3 (a Look tab on the setup and a Look card in the Show panel; Brand is linked, not merged), 4 (on air with one confirm and the stinger) and 8 (free on every plan). See section 11.
+
 1. **Pack list and names.**
    - Ship Neon Vice + Samurai Dawn + Ink and Steel + which of the following? "Clean Studio" (podcast), "Warm Room" (talk), "Signal" (webinar), "Night Drive", "Paper Cut".
    - Are 4 to 6 at launch right, and should at least two be non-gaming?
@@ -607,3 +609,49 @@ The decisions to make are in the phase 1 report. They are also listed here so th
 - **UI not built**: an "Update to x.y.z" button on setups (the REST endpoint exists), the takedown buttons (REST exists; admins have no screen yet), "Remove pack", and the Look tab and live switch (phase 2).
 - **Export**: `.cuepack` export and the builder (P2) are not built.
 - Tested against MinIO and local Chrome. Real R2, a real second domain with TLS, and real LiveKit egress have not been tried.
+
+## 11. Phase 2b: Look tab, live switching, pack updates (built 2026-12-03)
+
+### 11.1 Decisions
+
+Owner (2026-12-03):
+- Live switching is allowed on air with one confirm; the pack's stinger covers the switch. Palette changes apply at once.
+- Packs are free on every plan.
+
+Defaults set for this phase (the owner can change them):
+- Customising covers colours, logo, words and fonts.
+- Moving (or resizing or turning) a pack layer, or deleting it, detaches that one layer from pack updates (a newer version of the same pack). Changing to another pack still replaces it, since the old pack's art has no place in the new look. The scene editor shows a small "edited" mark on it and a "Reset to pack" action; the Look tab lists them under "Changed by you". Other edits to a pack layer (its words, its colour props) do not detach it, and a restyle replaces them, except the pack's own fields.
+- **The Brand tab is linked, not merged.** Look saves each choice at once; Brand is a draft with a Save button and a brand picker shared by several setups. Two save models in one tab would confuse, so Look has a "Name tags, frames and handles in Brand" link and Brand says "Made from a show pack. Change ... in Look" for a pack kit.
+- **A live switch changes the saved setup** (unlike section 4.2 step 3, which proposed a session-only look). A Brand save already changes live shows and persists; a session-only look would need its own copy of the scenes threaded through scene switching, Studio Mode, the overlay link and the next-scene store. The card says so: "Changes the setup's look for this show and the next." If the owner wants a session-only switch, it is a follow-up.
+- **No separate `pack-switch` data message.** The switch rides the existing stage state: the server saves the restyled scenes, drops the on-air pin and broadcasts. Every renderer (`SceneTransition`) treats "same scene, other pack" like a scene switch and plays the incoming scene's transition, which is the new pack's stinger. The outgoing scene keeps its old brand until the cut. A late joiner simply sees the new look.
+
+### 11.2 How it works
+
+- **Tags.** `packScenes` tags each scene `pack: {id, slot, version}` and each layer `pack: {key}` (`lib/packs/tags.ts`; backend `utils/packTags.ts` keeps them on save). A detached layer carries `pack.edited`; a deleted one is listed in the scene's `pack.removed`. The scene editor marks these on every committed edit (`markDetached` in `useSceneDoc`). A copied layer is never pack-owned.
+- **Restyle** (`lib/packs/look.ts`, Google Slides "change theme"): per slot, the old pack-owned layers are replaced by the new pack's at the depth of the first one; the creator's own layers keep their order; a layer of the old pack the creator moved is replaced too on a change of pack (keeping it drew two signs in testing), and kept on an update; scenes not made from a pack are never touched; slots the setup lacks are added on a change, never on an update. Layer ids are kept per key. The creator's words (the pack's fields), logo and handles carry over.
+- **Update:** the same pack at a newer version (`readLook().update`). Detached layers stay exactly as they are, deleted ones stay deleted, and the creator's colours and fonts stay.
+- **Server** (`services/packLook.ts`, `utils/packRestyle.ts`, `utils/packLookRules.ts`): `PUT /api/setups/:id/look` (Setups tab, editors, with the scenes revision) and `POST /api/sessions/:id/look` (Show panel, host or producer, the session's setup).
+  - **The request is the creator's choice only** (security review 2026-12-03): `{mode: change | update | tune, packId, version?, palette?, colors?, fonts?, fields?, logo?, confirm?}`. The server builds the scenes and the brand kit itself from Cue's own pack manifests, so no request can add a layer by calling it pack-owned. Scenes in the body are ignored. The browser's restyle (`lib/packs/look.ts`) is only the preview in the review dialog; `look.check.mjs` checks that both build the same result.
+  - The manifests live in `backend/src/utils/showPacks.generated.json`, written from `frontend/lib/packs` by `node scripts/packs/export-packs.mjs --write`. **Run it after adding or changing a pack**: `scripts/packs/__checks__/packs-export.check.mjs` fails while the file is out of date.
+  - Every result then passes a guard before it is saved. Scenes not made from a pack must stay byte for byte the same, including transition, 9:16 and 1:1 placement, nested scenes and tags. In a pack scene, every pack-owned layer must equal the manifest's layer for that pack, slot and key (only its id and the pack's field words may differ). The transition must be the pack's own stinger. The creator's layers must be unchanged, and their 9:16 and 1:1 placement may not move. Added scenes must be manifest scenes. When a scene changes pack, the old pack's layers, moved ones too, may go.
+  - A pack kit is changed in place when only this setup uses it or the pack stays the same; otherwise a new kit is made so sister setups keep their look. From the Show panel the creator's name, logo and handles always stay. A pack switch while a stream or the finished-show recording is on air answers 409 `needsConfirm` and writes nothing until `confirm: true`.
+  - "Reset to pack" and "Bring back" for one layer are ordinary scene edits by the setup's editor (the scene editor's own save), not look changes.
+
+### 11.3 Screens
+
+- **Setups > Look tab** (`components/tape/setups/LookPanel.tsx`): the pack (name, version, mood) and "Change pack"; an "Update available" row with "Review update"; palettes plus "Your own" colours; the pack's words (saved on leaving the field); fonts; logo; "Changed by you" (each moved layer with "Reset to pack", deleted layers with "Bring back"); "Reset look to [pack]" with an inline confirm. A setup without a pack gets an empty state with "Use a show pack".
+- **Change pack / Pack update** (`packs/ChangePackDialog.tsx`): the gallery, then a review with the restyled scenes and a "What changes" list (restyles, adds, keeps your layers, not touched, colours and fonts), then Apply. Nothing is written before Apply.
+- **Show panel > Look card** (`components/studio/show/LookCard.tsx`, host and producers): palette chips apply at once; "Switch every scene to" pack chips. On air the server asks, and the card shows one inline confirm ("Switch every scene to [pack] now? Viewers see the change, covered by its stinger.") with Keep and Switch now.
+
+### 11.4 Verified
+
+- `lib/packs/__checks__/look.check.mjs` (68 checks: apply, switch, palette, words, detach, update, reset, bring back; the server building the same restyle from its manifest; the guard refusing a forged pack-tagged browser layer, a changed manifest layer, an unknown key, a video stinger on a pack scene, a changed transition, nested scene, pack tag or 9:16 placement on a non-pack scene, the creator's 1:1 placement in a pack scene, and forged added scenes; the request read as a choice only) and `backend/src/services/__checks__/pack-look-db.check.ts` ('db', 17: scenes in the body never used, unknown pack refused, palette reuse, stale revision 409, switch off air, palette on air without confirm and without a logo change, confirm on air, shared kit split, update to the manifest version). `scripts/packs/__checks__/packs-export.check.mjs`: the server's manifests match `frontend/lib/packs`.
+- `e2e/show-pack-look.spec.ts` on an isolated stack: a Neon Vice setup made through the gallery, the Look tab, an update offered and applied with a moved layer kept; then host, producer and the stream page in three contexts: the producer's palette recolours the stream with no stinger, and the host's pack switch on air asks once, plays the stinger on the stream page and swaps under it. Screenshots `docs/theme-packs/2b-*.jpg`. It passed on the production build, then again on the dev server after the last fixes (one Sign after a switch, the colour editor closed for a named palette); the shots are from that last run, hence the Next.js dev badge in the corner of `2b-01`.
+- Regression: `studio-scene-sync.spec.ts` and `studio-show-panel.spec.ts` pass with the `SceneTransition` change.
+
+### 11.5 Gaps
+
+- Only one built-in pack ships today, so the e2e switches from a setup renamed to a retired pack id into Neon Vice; the five new packs being added will give real pack-to-pack switches.
+- A scene that was not made from a pack does not play a stinger on a switch (nothing on it changes but the brand colours).
+- The overlay link (OBS) gets the restyle through its feed, but its stinger was not checked.
+- Pack presets (Show panel lower thirds, moments, ticker) still do not follow the pack.

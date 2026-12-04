@@ -10,6 +10,8 @@ import { Mixer } from './Mixer';
 import { EditorCanvas } from './EditorCanvas';
 import { VerticalPreview } from './VerticalPreview';
 import { Inspector } from './Inspector';
+import { packById } from '@/lib/packs';
+import { fieldValues, resetLayer } from '@/lib/packs/look';
 import { LayerList, SceneList } from './SidePanels';
 import { TemplateDialog } from './TemplateDialog';
 import { useLocalSources } from './useLocalSources';
@@ -134,6 +136,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   if (!scene) return null;
   const preview = (id: string, p: Partial<Layer>) => doc.preview(patchLayer(doc.scenes, scene.id, id, p));
   const commit = (id: string, p: Partial<Layer>) => doc.commit(patchLayer(doc.scenes, scene.id, id, p));
+  // A moved show-pack layer back in the pack's place, with the creator's words (lib/packs/look.ts).
+  const resetToPack = (id: string) => { const pack = packById(scene.pack?.id); return pack ? () => doc.commit(resetLayer(doc.scenes, scene.id, id, fieldValues(pack, doc.scenes))) : undefined; };
   const previewMany = (p: Record<string, Partial<Layer>>) => doc.preview(patchLayers(doc.scenes, scene.id, p));
   const commitMany = (p: Record<string, Partial<Layer>>) => doc.commit(patchLayers(doc.scenes, scene.id, p));
   const many = w.selected.length > 1 ? w.layerOps.pick(w.selected) : [];
@@ -219,7 +223,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
               <button type="button" onClick={() => { w.setSelected([]); setSceneSettings(false); }} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} aria-hidden /></button>
               {layer ? (
                 <Inspector layer={layer} scene={scene} scenes={doc.scenes} onTest={local.preview} onRenameScene={(n) => w.sceneOps.rename(scene.id, n)} onAlign={(a) => w.layerOps.align([layer.id], a)}
-                  preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)} />
+                  preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)}
+                  onResetToPack={resetToPack(layer.id)} />
               ) : many.length === 0 ? (
                 <SceneSettings scene={scene} all={doc.scenes} onChange={(p) => w.sceneOps.update(scene.id, p)} onSavePreset={savePreset} />
               ) : (

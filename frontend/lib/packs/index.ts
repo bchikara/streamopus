@@ -7,6 +7,7 @@ import { CLEAN_STUDIO } from './cleanStudio';
 import { WARM_ROOM } from './warmRoom';
 import { SIGNAL } from './signal';
 import { PACK_SLOTS, packTransition, type PackChoice, type PackSlot, type ShowPack } from './types';
+import { tagPackScene } from './tags';
 
 /**
  * Cue's own show packs and the pure steps of applying one
@@ -39,7 +40,8 @@ export function packScenes(pack: ShowPack, choice: PackChoice = {}): Scene[] {
       if (layer) layer.props = { ...layer.props, [t.prop]: value };
     }
   }
-  return PACK_SLOTS.map((slot) => ({ ...built[slot], transition: packTransition(pack) }));
+  // Tagged so the setup's Look tab can restyle or update them later (lib/packs/look.ts).
+  return PACK_SLOTS.map((slot) => tagPackScene(pack, slot, { ...built[slot], transition: packTransition(pack) }));
 }
 
 /** The hero scene for a gallery card. */

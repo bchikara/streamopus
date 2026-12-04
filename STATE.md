@@ -8,6 +8,13 @@ _Last updated: 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-0
 
 ## START HERE
 
+**2026-12-03: show packs phase 2b (branch `worktree-agent-ac09fa2ee3fc3379c`, built on phase 1; on staging branch `theme-stack`, not yet on redesign-foundation).** `docs/THEME_PACKS.md` section 11.
+- Setups > **Look** tab (`components/tape/setups/LookPanel.tsx`): pack, Change pack with a "What changes" review (`packs/ChangePackDialog.tsx`), palettes and own colours, words, fonts, logo, "Update available" row, "Changed by you" (Reset to pack, Bring back), Reset look. Brand stays its own tab, linked both ways.
+- Show panel **Look** card (`components/studio/show/LookCard.tsx`, host and producers): palettes at once; a pack switch on air asks once inline, then the new pack's stinger covers the swap on every renderer (same stage state as a scene switch; `SceneTransition` treats a pack change as a transition).
+- Pack tags on scenes and layers; moving or deleting a pack layer detaches it ("edited" mark in the editor). Logic `lib/packs/look.ts`; server `PUT /api/setups/:id/look`, `POST /api/sessions/:id/look` (`services/packLook.ts`, guard `utils/packLookRules.ts`: only pack-owned parts may change).
+- Security review fix (same day): the look routes take only the creator's choice (`mode`, `packId`, palette, colours, fonts, words, logo); the server builds the scenes from `backend/src/utils/showPacks.generated.json` (`utils/packRestyle.ts`) and a guard checks every pack layer against it. **After adding or changing a pack run `node scripts/packs/export-packs.mjs --write`** (`packs-export.check.mjs` fails otherwise; the five new packs need it).
+- Decisions to confirm: a live switch saves to the setup (not session-only); Brand linked, not merged. Checks `lib/packs/__checks__/look.check.mjs`, `pack-look-db.check.ts`; e2e `e2e/show-pack-look.spec.ts`.
+
 **2026-12-03: show packs phase 2c, bring-your-own import (branch `worktree-agent-a7b8b4e6bc1aaafb3`, on top of phase 1; on staging branch `theme-stack`, not yet on redesign-foundation).** `docs/THEME_PACKS.md` section 10.
 - Import a `.cuepack`, or one of the owner's theme folders, which is converted. Imports are private to the workspace and versioned. A safe unzip is followed by content typing, SVG cleaning and a warn-only scan; there is takedown and an activity log. Pack code runs only on `PACK_CONTENT_ORIGIN` (its own domain; dev 127.0.0.1:PACK_CONTENT_PORT) in two sandboxed frames with a strict CSP and no network, and talks to the app over one validated bridge. A runtime shim and GSAP feed the theme contract's hooks. New layer type `theme`, the same on /egress.
 - UI: Setups > New setup > "Yours" row, an Import card, the scan sheet, the imported preview, then Use.
@@ -21,7 +28,7 @@ _Last updated: 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-0
 - Widget kind `art`, the brand's `graphics` and `pack`, and the stinger transition `art`, all drawn by Cue's own code (`components/stage/packArt/`).
 - The check `lib/packs/__checks__/packs.check.mjs`.
 
-Not built: the Look tab, the live switch, the customizer beyond the preview, and the builder. Tracker items: show-packs, show-pack-import, theme-customizer, theme-builder, theme-gallery-sharing.
+Not built: the builder (the Look tab, live switch and import are built in phases 2b and 2c above). Tracker items: show-packs, show-pack-import, theme-customizer, theme-builder, theme-gallery-sharing.
 
 **2026-12-02: production hosting prepared in code (branch `worktree-agent-a1cd4d750af8cee12`, merged).** Runbook `docs/DEPLOY.md`. Nothing deployed, no accounts.
 - Backend: one image `backend/Dockerfile` (build from the repo root with BuildKit), roles by `PROCESS_ROLE` (`all` default = as before; `api`; `worker` = `dist/worker.js`, health on 8001). Queues register through `workOn(q).process` (no-op on api); recoveries and timed loops moved to `startup/background.ts` (worker with `TIMED_LOOPS`, one process); graceful SIGTERM shutdown (`startup/shutdown.ts`, `/health/ready` 503 draining). All Redis clients through `config/redis.ts` (`REDIS_URL` rediss://, password, TLS: managed Redis works now). Stream usage settle claims its row (double count with two processes fixed). Backend declared two deps it used through the workspace (`@aws-sdk/client-s3`, `@mediapipe/tasks-vision`). Manual backups ship as `dist/backupCli.js`.

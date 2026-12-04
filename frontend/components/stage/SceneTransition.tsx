@@ -10,24 +10,30 @@ import { PackStinger } from './packArt/PackArt';
  * Slide, Stinger). The outgoing scene stays drawn underneath until the new
  * one has fully arrived; a stinger video plays on top and the scenes swap at
  * its cut point. A show pack's stinger (`art`) is drawn by Cue instead of a
- * video, in the brand's colours. Edits to the same scene never animate.
+ * video, in the brand's colours. Edits to the same scene never animate, but a
+ * scene restyled with another show pack plays the new pack's stinger, like a
+ * scene switch (docs/THEME_PACKS.md 4.2): the outgoing look keeps its own
+ * brand until the cut, so the swap happens under the cover.
  */
 
 const KEYFRAMES = '@keyframes cue-fade-in{from{opacity:0}to{opacity:1}}@keyframes cue-slide-in{from{transform:translateX(100%)}to{transform:none}}@keyframes cue-slide-out{from{transform:none}to{transform:translateX(-100%)}}';
 
-interface Shown { cur: Scene; prev: Scene | null; n: number; cutDone: boolean }
+interface Shown { cur: Scene; prev: Scene | null; n: number; cutDone: boolean; brand: Brand; prevBrand: Brand }
 
-export function SceneTransition({ scene, render, asset, animate, brand = DEFAULT_BRAND }: { scene: Scene; render: (s: Scene) => ReactNode; asset: (src: string) => string; animate: boolean; brand?: Brand }) {
-  const [shown, setShown] = useState<Shown>({ cur: scene, prev: null, n: 0, cutDone: true });
+/** Which scene and which pack look: a change of either is a transition. */
+const lookKey = (s: Scene) => `${s.id}|${s.pack?.id ?? ''}`;
+
+export function SceneTransition({ scene, render, asset, animate, brand = DEFAULT_BRAND }: { scene: Scene; render: (s: Scene, brand: Brand) => ReactNode; asset: (src: string) => string; animate: boolean; brand?: Brand }) {
+  const [shown, setShown] = useState<Shown>({ cur: scene, prev: null, n: 0, cutDone: true, brand, prevBrand: brand });
   const t = scene.transition ?? DEFAULT_TRANSITION;
 
   useEffect(() => {
     setShown((s) => {
-      if (s.cur.id === scene.id) return { ...s, cur: scene };
-      if (!animate || t.type === 'cut' || t.ms === 0) return { cur: scene, prev: null, n: s.n + 1, cutDone: true };
-      return { cur: scene, prev: s.cur, n: s.n + 1, cutDone: t.type !== 'stinger' };
+      if (lookKey(s.cur) === lookKey(scene)) return { ...s, cur: scene, brand, prevBrand: s.prev ? s.prevBrand : brand };
+      if (!animate || t.type === 'cut' || t.ms === 0) return { cur: scene, prev: null, n: s.n + 1, cutDone: true, brand, prevBrand: brand };
+      return { cur: scene, prev: s.cur, n: s.n + 1, cutDone: t.type !== 'stinger', brand, prevBrand: s.brand };
     });
-  }, [scene, animate, t.type, t.ms]);
+  }, [scene, animate, t.type, t.ms, brand]);
 
   useEffect(() => {
     if (!shown.prev) return;
@@ -44,10 +50,10 @@ export function SceneTransition({ scene, render, asset, animate, brand = DEFAULT
     <>
       <style>{KEYFRAMES}</style>
       {shown.prev && (
-        <div className="absolute inset-0" style={{ animation: t.type === 'slide' ? `cue-slide-out ${t.ms}ms cubic-bezier(.2,.8,.2,1) both` : undefined, zIndex: shown.cutDone ? 0 : 1 }}>{render(shown.prev)}</div>
+        <div className="absolute inset-0" style={{ animation: t.type === 'slide' ? `cue-slide-out ${t.ms}ms cubic-bezier(.2,.8,.2,1) both` : undefined, zIndex: shown.cutDone ? 0 : 1 }}>{render(shown.prev, shown.prevBrand)}</div>
       )}
-      {(shown.cutDone || !shown.prev) && <div key={shown.cur.id} className="absolute inset-0" style={{ animation: inAnim, zIndex: 1 }}>{render(shown.cur)}</div>}
-      {moving && t.type === 'stinger' && t.art && <PackStinger art={t.art} ms={t.ms} brand={brand} playKey={shown.n} />}
+      {(shown.cutDone || !shown.prev) && <div key={lookKey(shown.cur)} data-look={shown.cur.pack?.id ?? ''} className="absolute inset-0" style={{ animation: inAnim, zIndex: 1 }}>{render(shown.cur, brand)}</div>}
+      {moving && t.type === 'stinger' && t.art && <span data-stinger={t.art} data-stinger-play={shown.n} className="contents"><PackStinger art={t.art} ms={t.ms} brand={brand} playKey={shown.n} /></span>}
       {moving && t.type === 'stinger' && !t.art && t.src && (
         <video key={`st-${shown.n}`} src={asset(t.src)} autoPlay playsInline className="absolute inset-0 z-10 h-full w-full object-cover" />
       )}
