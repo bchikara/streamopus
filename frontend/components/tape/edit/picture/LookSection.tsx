@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, X } from 'lucide-react';
 import { applyColor, type Picture } from '@/lib/edit/picture';
 import { displayTurn } from '@/lib/edit/pictureDisplay';
+import { knownKind, videoTurn, type TurnPoints } from '@/lib/edit/videoTurn';
 import { BUILTIN_LOOKS, amountOf, applyLook, type LookRef } from '@/lib/edit/looks';
 import { deleteLook, listLooks, lutMissing, lutNow, onLutsChanged, uploadLook, type ImportedLook } from '@/lib/edit/looksApi';
 import { FOCUS } from '@/components/tape/ui';
@@ -25,7 +26,7 @@ import { grab, videoOf, type Frame } from './sample';
 const THUMB_W = 72;
 
 /** One thumbnail: the frame with the picture's colour, through a look (null: none), as the tile would show it. */
-function thumbOf(f: Frame, base: Float32Array, look: LookRef | null): string | null {
+function thumbOf(f: Frame, base: Float32Array, look: LookRef | null, turn: TurnPoints): string | null {
   const lut = look ? lutNow(look.id) : null;
   if (look && !lut) return null;
   const c = document.createElement('canvas');
@@ -36,7 +37,7 @@ function thumbOf(f: Frame, base: Float32Array, look: LookRef | null): string | n
   for (let i = 0, o = 0; i < base.length; i += 3, o += 4) {
     const v = lut ? applyLook(lut, 1, [base[i], base[i + 1], base[i + 2]]) : [base[i], base[i + 1], base[i + 2]];
     // The frame holds the file's values; the page shows a video through the browser's measured turn (videoTurn.ts).
-    img.data[o] = displayTurn(v[0]) * 255; img.data[o + 1] = displayTurn(v[1]) * 255; img.data[o + 2] = displayTurn(v[2]) * 255; img.data[o + 3] = 255;
+    img.data[o] = displayTurn(v[0], turn) * 255; img.data[o + 1] = displayTurn(v[1], turn) * 255; img.data[o + 2] = displayTurn(v[2], turn) * 255; img.data[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   return c.toDataURL();
@@ -59,7 +60,8 @@ function useThumbs(target: PictureTarget, ids: string[]): Record<string, string>
       base[o] = c[0]; base[o + 1] = c[1]; base[o + 2] = c[2];
     }
     const out: Record<string, string> = {};
-    for (const id of ['none', ...ids]) { const t = thumbOf(f, base, id === 'none' ? null : { id }); if (t) out[id] = t; }
+    const turn = videoTurn((v && knownKind(v.currentSrc)) || 'h264').points;
+    for (const id of ['none', ...ids]) { const t = thumbOf(f, base, id === 'none' ? null : { id }, turn); if (t) out[id] = t; }
     setThumbs(out);
     // `key` holds everything the thumbnails are made from.
     // eslint-disable-next-line react-hooks/exhaustive-deps

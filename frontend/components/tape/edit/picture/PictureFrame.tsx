@@ -44,6 +44,21 @@ function useSourceSize(host: HTMLDivElement | null): Size | null {
   return size;
 }
 
+/** The address the player's video element in `host` plays (it can arrive and change later). */
+function useVideoSrc(host: HTMLDivElement | null): string | null {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!host) return;
+    const read = () => setSrc(host.querySelector('video')?.currentSrc || null);
+    read();
+    host.addEventListener('loadedmetadata', read, true);
+    const mo = new MutationObserver(read);
+    mo.observe(host, { childList: true });
+    return () => { host.removeEventListener('loadedmetadata', read, true); mo.disconnect(); };
+  }, [host]);
+  return src;
+}
+
 function useBoxSize(el: HTMLDivElement | null): Size | null {
   const [size, setSize] = useState<Size | null>(null);
   useEffect(() => {
@@ -128,7 +143,8 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const ui = usePictureUi();
-  const turn = useVideoTurn();
+  // The curve of this tile's own source: H.264 and VP9 are turned on macOS, VP8 is not (lib/edit/videoTurn.ts).
+  const { turn, kind: videoKind } = useVideoTurn(useVideoSrc(host));
   const tile = useBoxSize(box);
   const src = useSourceSize(host);
   const attach = useCallback((el: HTMLDivElement | null) => { setHost(el); hostRef(el); }, [hostRef]);
@@ -146,7 +162,7 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
   const inner = outer && turned ? { left: (outer.width - outer.height) / 2, top: (outer.height - outer.width) / 2, width: outer.height, height: outer.width } : { left: 0, top: 0, width: '100%', height: '100%' };
   const transform = pic && (pic.rotate || pic.flipH || pic.flipV) ? `scale(${pic.flipH ? -1 : 1}, ${pic.flipV ? -1 : 1}) rotate(${pic.rotate ?? 0}deg)` : undefined;
   return (
-    <div ref={setBox} className="absolute inset-0 overflow-hidden" data-picture={framed || colored ? 'set' : undefined}>
+    <div ref={setBox} className="absolute inset-0 overflow-hidden" data-picture={framed || colored ? 'set' : undefined} data-video-kind={videoKind}>
       {colored && pic && <ColorDefs id={filterId} picture={pic} turn={turn.points} />}
       <div className="absolute" style={outer ?? { inset: 0 }}>
         <div className="absolute" style={{ ...inner, transform, filter: colored ? `url(#${filterId})` : undefined }}>

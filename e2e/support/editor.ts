@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { E2E, mongo } from './helpers';
 import { displayUnturn } from '../../frontend/lib/edit/pictureDisplay';
-import type { TurnPoints } from '../../frontend/lib/edit/videoTurn';
+import type { TurnKind, TurnPoints } from '../../frontend/lib/edit/videoTurn';
 
 /** Shared by the editor's layout and overlay specs: the test take, the edits API and the page's own probes. */
 
@@ -107,12 +107,15 @@ export function removeAssets(urls: string[]): void {
 }
 
 /**
- * Shown value -> the file's value, through the curve this browser draws video with, as the editor measured it
- * (frontend lib/edit/videoTurn.ts: macOS Chrome's BT.709-to-sRGB turn, none on Linux). Takes a preview screenshot back
- * to the file's values, like the export's frames.
+ * Shown value -> the file's value, through the curve this browser draws a kind of video with, as the editor measured it
+ * (frontend lib/edit/videoTurn.ts: on macOS H.264 and VP9 are turned BT.709 to sRGB, VP8 is not; none on Linux). Takes a
+ * preview screenshot back to the file's values, like the export's frames. The kind is the first tile's
+ * (PictureFrame data-video-kind) unless given.
  */
-export async function unturnTable(page: Page): Promise<number[]> {
-  await expect(page.locator('html[data-video-turn-source]')).toHaveCount(1, { timeout: 30_000 });
-  const points = JSON.parse(await page.evaluate(() => document.documentElement.dataset.videoTurn ?? '[[0,0],[255,255]]')) as TurnPoints;
+export async function unturnTable(page: Page, given?: TurnKind): Promise<number[]> {
+  const kind = given ?? ((await page.locator('[data-video-kind]').first().getAttribute('data-video-kind')) as TurnKind | null) ?? 'h264';
+  const key = kind === 'h264' ? 'video-turn' : `video-turn-${kind}`;
+  await expect(page.locator(`html[data-${key}-source]`)).toHaveCount(1, { timeout: 30_000 });
+  const points = JSON.parse(await page.evaluate((k) => document.documentElement.getAttribute(`data-${k}`) ?? '[[0,0],[255,255]]', key)) as TurnPoints;
   return Array.from({ length: 256 }, (_, v) => Math.round(displayUnturn(v / 255, points) * 255));
 }
