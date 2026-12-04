@@ -16,6 +16,8 @@ const covers = (l: Pick<Layer, 'x' | 'y' | 'w' | 'h'>): boolean => l.x <= 0.5 &&
 export function isGraphicLayer(l: Layer): boolean {
   if (l.type === 'text' || l.type === 'widget' || l.type === 'web') return true;
   if (l.type === 'image' || l.type === 'slideshow' || l.type === 'color') return !covers(l);
+  // An imported pack's overlay screen (theme layer, docs/THEME_PACKS.md 5.3) is a transparent graphic; its full-screen ones are backgrounds.
+  if (l.type === 'theme') return Boolean(l.props.overlay);
   // A video is a graphic only when it is a picture (not a Sound file) and not a background.
   if (l.type === 'video') return !l.props.sound && !covers(l);
   return false;

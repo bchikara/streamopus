@@ -70,6 +70,8 @@ COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=node:node /app/backend/node_modules ./backend/node_modules
 COPY --chown=node:node backend/package.json backend/package.json
 COPY --chown=node:node backend/assets backend/assets
+# The show pack runtime (served by dist/packOrigin.js on PACK_CONTENT_ORIGIN, docs/THEME_PACKS.md 6).
+COPY --chown=node:node backend/pack-runtime backend/pack-runtime
 COPY --from=build --chown=node:node /app/backend/dist backend/dist
 
 # Shared temp folder: with TRANSCRIBE_PROVIDER=local the transcription service reads files from here (same volume).

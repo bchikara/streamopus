@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 dotenv.config();
 
+import { packOrigin } from '../utils/packOrigin';
 import { bool, cookieDomain, emailMode, nodeEnv, num, optional, processRole, required, type EmailMode, type NodeEnv, type ProcessRole } from './envReaders';
 
 export type { ProcessRole } from './envReaders';
@@ -96,6 +97,12 @@ interface Env {
   FRONTEND_URL: string;
   /** Parent domain the sign-in cookie is shared on when the app and API are sibling hosts (.cue.example for app. and api.); empty = API host only. Must contain FRONTEND_URL and PUBLIC_API_URL. */
   COOKIE_DOMAIN: string;
+  /** Show pack content origin (docs/THEME_PACKS.md 5): imported pack files are served only from here, on a registrable domain of its own (cuepack-usercontent.net), never a subdomain of the app. Production: https and not the app's domain (refused at start-up). Dev: http://127.0.0.1:<PACK_CONTENT_PORT>, a different site from localhost. */
+  PACK_CONTENT_ORIGIN: string;
+  /** Port this process serves the pack origin on (services/packs/origin.ts); 0 = not here (production runs dist/packOrigin.js on its own host). */
+  PACK_CONTENT_PORT: number;
+  /** Extra origins allowed to frame pack content (space-separated), besides FRONTEND_URL: the address the stream renderer opens, when it differs. */
+  PACK_FRAME_ANCESTORS: string;
 
   /** Cloudflare R2 S3 endpoint (https://<account>.r2.cloudflarestorage.com). */
   R2_ENDPOINT: string;
@@ -426,6 +433,9 @@ export const env: Env = {
 
   FRONTEND_URL: optional('FRONTEND_URL', 'http://localhost:3000'),
   COOKIE_DOMAIN: cookieDomain(optional('COOKIE_DOMAIN', ''), IS_PROD),
+  PACK_CONTENT_ORIGIN: packOrigin(optional('PACK_CONTENT_ORIGIN', IS_PROD ? '' : 'http://127.0.0.1:5090'), optional('FRONTEND_URL', 'http://localhost:3000'), IS_PROD),
+  PACK_CONTENT_PORT: Math.max(0, Math.floor(num('PACK_CONTENT_PORT', 0))),
+  PACK_FRAME_ANCESTORS: optional('PACK_FRAME_ANCESTORS', ''),
 
   R2_ENDPOINT: IS_PROD ? required('R2_ENDPOINT') : optional('R2_ENDPOINT', ''),
   R2_ACCESS_KEY_ID: IS_PROD ? required('R2_ACCESS_KEY_ID') : optional('R2_ACCESS_KEY_ID', ''),

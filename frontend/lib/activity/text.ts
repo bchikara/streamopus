@@ -21,6 +21,8 @@ const VERB: Record<string, string> = {
   'api_key.created': 'made the API key', 'api_key.revoked': 'revoked the API key', 'api_key.rolled': 'rolled the API key',
   'webhook.created': 'added the webhook endpoint', 'webhook.deleted': 'removed the webhook endpoint',
   'webhook.secret_rolled': 'rolled the signing secret of', 'webhook.disabled': 'turned off the webhook endpoint',
+  'pack.imported': 'imported the show pack', 'pack.version_added': 'added a new version of the show pack', 'pack.disabled': 'turned off the show pack',
+  'pack.enabled': 'turned on the show pack', 'pack.deleted': 'removed the show pack', 'pack.setup_updated': 'updated a setup to the latest version of',
 };
 
 /** Actions whose target is the person themselves: no name after the verb. */

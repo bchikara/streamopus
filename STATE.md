@@ -2,11 +2,17 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-12-02 (production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
+_Last updated: 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-02: production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
 
 ---
 
 ## START HERE
+
+**2026-12-03: show packs phase 2c, bring-your-own import (branch `worktree-agent-a7b8b4e6bc1aaafb3`, on top of phase 1; on staging branch `theme-stack`, not yet on redesign-foundation).** `docs/THEME_PACKS.md` section 10.
+- Import a `.cuepack`, or one of the owner's theme folders, which is converted. Imports are private to the workspace and versioned. A safe unzip is followed by content typing, SVG cleaning and a warn-only scan; there is takedown and an activity log. Pack code runs only on `PACK_CONTENT_ORIGIN` (its own domain; dev 127.0.0.1:PACK_CONTENT_PORT) in two sandboxed frames with a strict CSP and no network, and talks to the app over one validated bridge. A runtime shim and GSAP feed the theme contract's hooks. New layer type `theme`, the same on /egress.
+- UI: Setups > New setup > "Yours" row, an Import card, the scan sheet, the imported preview, then Use.
+- Checks: `pack-zip`, `pack-files`, `bridge`. e2e `e2e/show-pack-import.spec.ts` passed on an isolated stack: the converted a-way-out copy renders on /egress, and the hostile pack is contained.
+- Owner/infra: the `cuepack-usercontent` domain with TLS, `node dist/packOrigin.js` on it, the egress network policy, and measuring WebGL in real egress. Gaps are in section 10.4.
 
 **2026-12-02: show packs phase 1 (branch `worktree-agent-ae651498a7a756ed7`, merged).** Research, the format, the sandbox and import design, and one built-in pack, "Neon Vice": `docs/THEME_PACKS.md` (owner questions in section 9; screenshots in `docs/theme-packs/`). Built:
 - Setups > New setup shows "Show packs", then a preview (palettes, handle, stinger), then Use. That makes a brand kit plus five ordinary scenes through the existing REST.

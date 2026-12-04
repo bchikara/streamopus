@@ -5,6 +5,7 @@ import { RoomEvent, type Room } from 'livekit-client';
 import type { Scene } from './scene';
 import { applyMedia, readMedia } from './playback';
 import { ALERTS_TOPIC, applyAlert, readAlertMessage, type AlertCue } from './alerts';
+import { applyPackFeed, packFeed } from '@/lib/packs/bridge';
 import { SHOW_TOPIC, applyShow, nextChange, readCue, type MomentCue, type ShowState } from './show';
 
 /**
@@ -68,5 +69,6 @@ export function useShowScene(scene: Scene | null, show: ShowState | null, offset
   // Without a scene a clip still airs, over the automatic layout (lib/stage/playback.ts applyMedia).
   const shown = useMemo(() => (scene ? applyShow(scene, show, { now, offset, moment }) : applyMedia(null, readMedia(show?.media), offset)), [scene, show, offset, moment, now]);
   // Clean feed has already hidden the Alerts layer with every other overlay, so nothing pops there.
-  return useMemo(() => applyAlert(shown, alert), [shown, alert]);
+  // An imported pack's theme layers get the same show, alert and fired graphics over the bridge (lib/packs/bridge.ts).
+  return useMemo(() => applyPackFeed(applyAlert(shown, alert), packFeed(show, offset, moment, alert, now)), [shown, alert, show, offset, moment, now]);
 }

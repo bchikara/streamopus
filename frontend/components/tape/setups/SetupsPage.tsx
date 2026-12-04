@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { NewSetupDialog } from './NewSetupDialog';
+import { importedBrand, importedScenes, type PackVersion } from '@/lib/packs/imported';
 import { packBrand, packScenes } from '@/lib/packs';
 import type { PackChoice, ShowPack } from '@/lib/packs/types';
 import { ScenesOverview } from './ScenesOverview';
@@ -170,6 +171,16 @@ export function SetupsPage() {
     router.push(`/dashboard/setups/${r.setup.id}/scenes`);
   };
 
+  /** An imported pack (docs/THEME_PACKS.md 7.5): its brand kit and one scene per screen, each a sandboxed theme layer. */
+  const createFromImported = async (v: PackVersion, palette: string) => {
+    setBusy(v.id); setCreateError(null);
+    const b = await saveBrand(importedBrand(v));
+    const r = b.brand ? await createFromScenes(uniqueName(v.manifest.name), importedScenes(v, palette)) : { error: b.error };
+    if (r.setup && b.brand?.id) { await setSetupBrand(r.setup.id, b.brand.id); setBrands((l) => [...l, b.brand!]); }
+    if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not use this pack.'); return; }
+    router.push(`/dashboard/setups/${r.setup.id}/scenes`);
+  };
+
   return (
     <div className={`${tapeFontVars} min-h-screen bg-white font-tape text-black antialiased`}>
       <AppBar current="setups" />
@@ -189,7 +200,7 @@ export function SetupsPage() {
         {setups && !current && (setups.length === 0 ? <NoSetups onCreate={(t) => void create(t)} onPick={() => setCreating(true)} busy={busy} error={createError} /> : <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />)}
         {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} onTemplate={(x) => setTemplates((l) => [x, ...l])} />}
       </main>
-      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} onPack={(p, c) => void createFromPack(p, c)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
+      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} onPack={(p, c) => void createFromPack(p, c)} onImported={(v, palette) => void createFromImported(v, palette)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
     </div>
   );
 }

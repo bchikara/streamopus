@@ -3,6 +3,7 @@ import { FONTS } from './brandSchema';
 import { bool, colour, media, num, oneOf, str } from './sceneFields';
 import { alertLayerProps } from './alertLayer';
 import { ART_IDS, ART_VARIANTS, STINGER_ARTS, WIDGET_STYLES } from './packArt';
+import { themeLayerProps } from './themeLayer';
 
 /**
  * Scenes made of layers (OBS-style, docs/setups/06-customization-obs-streamlabs.md).
@@ -18,6 +19,7 @@ export const LAYER_TYPES = [
   'image', 'slideshow', 'video', 'text', 'color', 'web', 'widget', // media, graphics and widgets
   'scene', // another scene of the same setup drawn inside this one (OBS Scene source)
   'alerts', // follows, subs, tips, raids and chat commands shown one at a time (utils/alertLayer.ts)
+  'theme', // one screen of an imported show pack, drawn in the sandboxed pack frame (docs/THEME_PACKS.md 5.3)
 ] as const;
 export type LayerType = (typeof LAYER_TYPES)[number];
 
@@ -99,6 +101,7 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       return { url: /^https:\/\/\S+$/.test(url) ? url : '', widget: str(p.widget, 40) };
     }
     case 'alerts': return alertLayerProps(p);
+    case 'theme': return themeLayerProps(p);
     case 'scene': return { sceneId: /^[\w-]{1,40}$/.test(String(p.sceneId)) ? String(p.sceneId) : '' };
     case 'widget': return {
       kind: oneOf(p.kind, WIDGET_KINDS, 'countdown'), title: str(p.title, 120), subtitle: str(p.subtitle, 160), text: str(p.text, 500),
