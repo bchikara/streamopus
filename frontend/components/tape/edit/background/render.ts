@@ -2,7 +2,7 @@ import { SEG_SIZE, hexRgb, type PictureBackground } from '@/lib/edit/background'
 import { coverImage, framingAffine, keyUniforms, tileBlurSigma } from '@/lib/edit/backgroundView';
 import { colorNeutral, placement } from '@/lib/edit/picture';
 import { displayTurn, filterSpec } from '@/lib/edit/pictureDisplay';
-import { videoTurn, type TurnPoints } from '@/lib/edit/videoTurn';
+import { knownKind, videoTurn, type TurnPoints } from '@/lib/edit/videoTurn';
 import { amountOf, type Lut } from '@/lib/edit/looks';
 import { channelsNeutral, effectPlan, effectsNeutral, gradeTables, secondaryLut, secondaryNeutral } from '@/lib/edit/grade';
 import { drawEffects } from './effects';
@@ -23,12 +23,13 @@ import { loadSegmenter, maskAt, segmenterState } from './segmenter';
  * a 3D LUT, which a CSS or SVG filter cannot apply, so the compositor's colour pass draws the whole picture.
  */
 
-/** This browser's video curve as a 256-entry table (lib/edit/videoTurn.ts), rebuilt when the measurement changes it. */
-let turnFor: { points: TurnPoints; table: number[] } | null = null;
-function turnTable(): number[] {
-  const points = videoTurn().points;
-  if (turnFor?.points !== points) turnFor = { points, table: Array.from({ length: 256 }, (_, i) => displayTurn(i / 255, points)) };
-  return turnFor.table;
+/** This browser's curve for the element's source as a 256-entry table (lib/edit/videoTurn.ts), one per curve. */
+const turnTables = new Map<TurnPoints, number[]>();
+function turnTable(el: HTMLVideoElement): number[] {
+  const points = videoTurn(knownKind(el.currentSrc) ?? 'h264').points;
+  let table = turnTables.get(points);
+  if (!table) { table = Array.from({ length: 256 }, (_, i) => displayTurn(i / 255, points)); turnTables.set(points, table); }
+  return table;
 }
 const SAME = Array.from({ length: 256 }, (_, i) => i / 255);
 /** The shared screen's tile colour (backend pictureFilter.ts TILE_COLOR), as the file's values. */
@@ -113,11 +114,11 @@ export function renderLook(el: HTMLVideoElement, look: PictureLook, w: number, h
     grade: extra,
     outside: screen,
     // With effects the turn comes after them (effects.ts).
-    turn: fx ? SAME : turnTable(),
+    turn: fx ? SAME : turnTable(el),
     bg: screen ? TILE : (bg?.mode === 'color' && bg.color ? hexRgb(bg.color) : [18, 19, 22]).map((v) => v / 255) as [number, number, number],
     image, imageCover: image ? coverImage({ w: image.naturalWidth, h: image.naturalHeight }, { w, h }) : null,
     sigma: bg ? tileBlurSigma(bg, h) / place.scale : 1,
   };
   const out = drawBackground(draw);
-  return out && fx ? drawEffects(out, w, h, plan, turnTable()) : out;
+  return out && fx ? drawEffects(out, w, h, plan, turnTable(el)) : out;
 }

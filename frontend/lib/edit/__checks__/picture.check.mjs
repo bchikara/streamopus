@@ -90,6 +90,13 @@ const measured = VT.pointsFromSamples(bars, macShown);
 t('macOS readings give a curve within a level of the stored one', [16, 64, 128, 200].every((v) => Math.abs(DSP.displayTurn(v / 255, measured) - DSP.displayTurn(v / 255, VT.MAC_TURN)) * 255 <= 1.5));
 t('Linux readings (within 2 levels) give no turn', VT.pointsFromSamples(bars, bars.map((v, i) => v + (i % 3) - 1)) === VT.NO_TURN);
 t('too few readings give no turn', VT.pointsFromSamples([1, 2], [3, 4]) === VT.NO_TURN);
+
+// Each source's kind from its first 4 KB (videoTurn.ts kindOfBytes), on the bundled probes themselves.
+const { readFileSync } = await import('node:fs');
+const head = (f) => new Uint8Array(readFileSync(new URL(`../../../public/media/${f}`, import.meta.url)).subarray(0, 4096));
+t('probe kinds: MP4 is H.264, the WebMs VP9 and VP8', VT.kindOfBytes(head('video-turn-probe.mp4')) === 'h264' && VT.kindOfBytes(head('video-turn-probe-vp9.webm')) === 'vp9' && VT.kindOfBytes(head('video-turn-probe-vp8.webm')) === 'vp8');
+t('a WebM that names no codec in its head counts as VP9 (Chrome records VP9 first)', VT.kindOfBytes(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0])) === 'vp9');
+t('without a measurement VP8 is never turned', VT.videoTurn('vp8').points === VT.NO_TURN);
 t('a curve from readings is increasing and ends at 0 and 255', measured[0][0] === 0 && measured.at(-1)[0] === 255 && measured.every((p, i) => i === 0 || (p[0] > measured[i - 1][0] && p[1] >= measured[i - 1][1])));
 
 if (fail) { console.log(`${fail} FAILED`); process.exit(1); }

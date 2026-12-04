@@ -207,3 +207,49 @@ test('picture: white balance by clicking, exposure, turn an upload upright, punc
     if (showId) expect((await api(page, 'DELETE', `/api/projects/${showId}`)).status).toBe(200);
   }
 });
+
+/**
+ * A camera recorded as WebM (a take joined by copy stays WebM): the preview's filter must use the curve this browser
+ * shows that codec with (lib/edit/videoTurn.ts: on macOS VP9 is turned like H.264, VP8 is not; Linux turns neither).
+ * The white-balanced preview must come out neutral; with the H.264 curve on a VP8 tile it is off by about 11 levels.
+ */
+for (const codec of ['vp9', 'vp8'] as const) {
+  test(`picture: white balance on a ${codec.toUpperCase()} WebM camera uses that codec's curve`, async ({ page }) => {
+    test.setTimeout(600_000);
+    await signIn(page);
+    const upright = test.info().outputPath('upright.png');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x96785A:s=1280x720',
+      '-vf', 'drawbox=x=490:y=210:w=300:h=300:color=0xE6BE8C:t=fill', '-frames:v', '1', upright]);
+    const file = test.info().outputPath(`camera ${codec}.webm`);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-framerate', '30', '-i', upright, '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '6',
+      '-vf', 'scale=out_color_matrix=bt601:out_range=tv,format=yuv420p', '-c:v', codec === 'vp9' ? 'libvpx-vp9' : 'libvpx', '-b:v', '1M', '-g', '30', '-deadline', 'realtime', '-cpu-used', '8',
+      '-colorspace', 'smpte170m', '-color_range', 'tv', '-c:a', 'libopus', '-shortest', file]);
+    let showId = '';
+    try {
+      const item = await upload(page, file);
+      showId = item.showId;
+      const made = await api(page, 'POST', '/api/edits', { recordingId: item.takes[0].id, name: `E2E picture ${codec}` });
+      expect(made.status).toBe(201);
+      await page.goto(`/dashboard/edit/${made.body!.edit!.id}`);
+      await editorUp(page);
+      await expect(page.locator('[data-video-kind]').first()).toHaveAttribute('data-video-kind', codec);
+      const before = mean(await previewAt(page, 1, `preview-${codec}-before`), W / 2, H / 2);
+      expect(before[0] - before[2]).toBeGreaterThan(60);
+      await page.getByRole('tab', { name: 'People' }).click();
+      await page.getByTestId('edit-person-picture').first().click();
+      await page.getByTestId('picture-white').click();
+      const tool = page.getByTestId('picture-tool');
+      const box = (await tool.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(tool).toHaveCount(0);
+      await saved(page);
+      const balanced = mean(await previewAt(page, 1, `preview-${codec}-balanced`), W / 2, H / 2);
+      const curve = await page.evaluate((k) => document.documentElement.getAttribute(`data-video-turn-${k}-source`), codec);
+      process.stdout.write(`\n[preview ${codec}, curve ${curve}] white square before ${before.map(Math.round)} after white balance ${balanced.map(Math.round)}\n`);
+      expect(Math.max(...balanced) - Math.min(...balanced)).toBeLessThan(10);
+    } finally {
+      if (!showId) showId = (await ofShow(page))[0]?.showId ?? '';
+      if (showId) expect((await api(page, 'DELETE', `/api/projects/${showId}`)).status).toBe(200);
+    }
+  });
+}

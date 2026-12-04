@@ -1,30 +1,34 @@
 /**
- * The curve the browser applies when it shows a video on the page, measured in the browser itself.
+ * The curve the browser applies when it shows a video on the page, measured in the browser itself, per kind of picture.
  *
  * Why there is a curve at all (measured 2026-12-04, Chrome 158 on macOS, Chromium 156 on Linux): macOS Chrome shows an
- * HD H.264 picture through Apple's BT.709 transfer (gamma about 1.96) turned into sRGB, so a grey stored as 128 is
- * shown as 139 and 8 as 4. Linux Chrome (and Chrome on Windows, which also lacks Apple's transfer) shows the file's own
- * values. A canvas never gets the curve on either: drawImage and WebGL uploads read the file's values. So the page
- * cannot read the curve off a canvas, but WebGPU's importExternalTexture converts a video frame for display through
- * the same colour path the compositor uses (on macOS it read 139 for 128, exactly what the screen shows).
+ * HD H.264 or VP9 picture (both hardware-decoded by VideoToolbox, whose frames carry Apple's BT.709 transfer whatever
+ * the file is tagged) through that transfer (gamma about 1.96) turned into sRGB, so a grey stored as 128 is shown as 139
+ * and 8 as 4. It shows a VP8 WebM (decoded in software) as stored. Linux Chrome (and Chrome on Windows, which also
+ * lacks Apple's transfer) shows the file's own values for all three. A canvas never gets the curve: drawImage and WebGL uploads read the file's values. So
+ * the page cannot read the curve off a canvas, but WebGPU's importExternalTexture converts a video frame for display
+ * through the same colour path the compositor uses (on macOS it read 139 for 128, exactly what the screen shows).
  *
- * measureVideoTurn plays a tiny bundled clip (public/media/video-turn-probe.mp4: 1280x720 H.264, BT.709, 32 grey bars),
- * reads each bar both ways from the same decoded frame (so compression noise cancels) and keeps the pairs as the curve.
- * When WebGPU is missing or refuses (Linux Chrome without a GPU, as in CI), the curve cannot be measured; then the
- * curve measured on macOS is assumed on a Mac and none elsewhere.
+ * Each tile's source is classed by its first bytes (kindOfSource: a WebM's codec id V_VP9 / V_VP8, else H.264 MP4),
+ * and each kind is measured with its own bundled clip (public/media/video-turn-probe.mp4, -vp9.webm, -vp8.webm:
+ * 1280x720, 32 grey bars; the WebMs tagged BT.601 as Chrome's recorder tags its own, which prefers VP9): measureVideoTurn reads each bar both ways from the same decoded frame (so
+ * compression noise cancels) and keeps the pairs as the curve. When WebGPU is missing or refuses (Linux Chrome without
+ * a GPU, as in CI), nothing can be measured; then macOS's curve is assumed for H.264 and VP9 on a Mac, none otherwise.
  */
 
 export type TurnPoints = ReadonlyArray<readonly [number, number]>;
 export interface VideoTurn { points: TurnPoints; source: 'measured' | 'assumed' }
+/** What decides the curve: the picture's codec. Re-encoded takes and uploads are H.264 MP4; copy-mode takes stay WebM. */
+export type TurnKind = 'h264' | 'vp9' | 'vp8';
 
 /**
- * macOS Chrome's curve, measured (2026-11-23, Chrome 157, sRGB output) with a grey ramp video: file value -> shown, 0..255.
- * Above a quarter it is BT.709-to-sRGB within a level; near black darker than that maths (8 shown as 4).
+ * macOS Chrome's H.264 curve, measured (2026-11-23, Chrome 157, sRGB output) with a grey ramp video: file value -> shown,
+ * 0..255. Above a quarter it is BT.709-to-sRGB within a level; near black darker than that maths (8 shown as 4).
  */
 export const MAC_TURN: TurnPoints = [[0,0],[3,1],[8,4],[12,8],[16,14],[20,19],[24,26],[28,30],[31,35],[36,40],[40,45],[44,50],[48,54],[52,60],[56,64],[61,69],[64,73],[68,77],[72,82],[76,86],[80,91],[84,94],[88,99],[92,103],[95,107],[100,111],[104,115],[108,120],[112,123],[116,128],[120,131],[125,136],[128,139],[132,143],[136,147],[140,151],[144,155],[148,158],[153,163],[156,166],[160,169],[164,174],[168,177],[172,181],[176,185],[180,189],[184,192],[187,195],[192,199],[196,203],[200,207],[204,210],[208,214],[212,217],[217,221],[220,225],[224,228],[228,232],[232,235],[236,239],[240,242],[245,246],[248,249],[252,252],[255,255]];
 export const NO_TURN: TurnPoints = [[0, 0], [255, 255]];
 
-const PROBE = '/media/video-turn-probe.mp4';
+const PROBES: Record<TurnKind, string> = { h264: '/media/video-turn-probe.mp4', vp9: '/media/video-turn-probe-vp9.webm', vp8: '/media/video-turn-probe-vp8.webm' };
 const BARS = 32;
 const W = 1280;
 const H = 720;
@@ -43,40 +47,81 @@ export function pointsFromSamples(raw: number[], shown: number[]): TurnPoints {
   return out;
 }
 
-function assumed(): VideoTurn {
+/** Without a measurement: macOS's curve for H.264 and VP9 on a Mac, none otherwise. */
+function assumed(kind: TurnKind): VideoTurn {
   const nav = typeof navigator === 'undefined' ? null : (navigator as Navigator & { userAgentData?: { platform?: string } });
   const platform = nav ? nav.userAgentData?.platform ?? nav.platform ?? '' : '';
-  return { points: /mac/i.test(platform) ? MAC_TURN : NO_TURN, source: 'assumed' };
+  return { points: kind !== 'vp8' && /mac/i.test(platform) ? MAC_TURN : NO_TURN, source: 'assumed' };
 }
 
-let current: VideoTurn = assumed();
-let pending: Promise<VideoTurn> | null = null;
+const current: Record<TurnKind, VideoTurn> = { h264: assumed('h264'), vp9: assumed('vp9'), vp8: assumed('vp8') };
+const pending: Partial<Record<TurnKind, Promise<VideoTurn>>> = {};
 const listeners = new Set<() => void>();
+let version = 0;
 
-export const videoTurn = (): VideoTurn => current;
-export const serverVideoTurn: VideoTurn = { points: NO_TURN, source: 'assumed' };
+function changed(): void {
+  version++;
+  listeners.forEach((fn) => fn());
+}
+
+/** This browser's curve for a kind of picture (H.264 when the kind is not known yet). */
+export const videoTurn = (kind: TurnKind = 'h264'): VideoTurn => current[kind];
+/** Changes whenever a measurement or a source's kind lands (for React's useSyncExternalStore). */
+export const videoTurnVersion = (): number => version;
 export function subscribeVideoTurn(fn: () => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
 
-function settle(next: VideoTurn): VideoTurn {
-  current = next;
+function settle(kind: TurnKind, next: VideoTurn): VideoTurn {
+  current[kind] = next;
   // Read by the e2e specs, which take preview screenshots back to the file's values with the same curve.
-  document.documentElement.dataset.videoTurn = JSON.stringify(next.points);
-  document.documentElement.dataset.videoTurnSource = next.source;
-  listeners.forEach((fn) => fn());
+  const ds = document.documentElement.dataset;
+  const key = kind === 'h264' ? 'videoTurn' : kind === 'vp9' ? 'videoTurnVp9' : 'videoTurnVp8';
+  ds[key] = JSON.stringify(next.points);
+  ds[`${key}Source`] = next.source;
+  changed();
   return next;
 }
 
-/** Measures once per page (later calls share the first); never throws. */
-export function measureVideoTurn(): Promise<VideoTurn> {
-  if (typeof document === 'undefined') return Promise.resolve(current);
-  pending ??= readProbe().then((m) => settle(m ? { points: pointsFromSamples(m.raw, m.shown), source: 'measured' } : assumed()), () => settle(assumed()));
-  return pending;
+/** Measures a kind once per page (later calls share the first); never throws. */
+export function measureVideoTurn(kind: TurnKind = 'h264'): Promise<VideoTurn> {
+  if (typeof document === 'undefined') return Promise.resolve(current[kind]);
+  const measured = (m: { raw: number[]; shown: number[] } | null): VideoTurn => settle(kind, m ? { points: pointsFromSamples(m.raw, m.shown), source: 'measured' } : assumed(kind));
+  pending[kind] ??= readProbe(PROBES[kind]).then(measured, () => measured(null));
+  return pending[kind];
 }
 
-async function probeVideo(): Promise<HTMLVideoElement> {
+const kinds = new Map<string, TurnKind>();
+const kindPending = new Map<string, Promise<TurnKind>>();
+
+/** The kind of a source already read by kindOfSource, or undefined. */
+export const knownKind = (url: string): TurnKind | undefined => kinds.get(url);
+
+/** The kind from a file's first bytes: a WebM (EBML magic 1A 45 DF A3) names its codec early (V_VP9, V_VP8); else H.264. */
+export function kindOfBytes(b: Uint8Array): TurnKind {
+  if (!(b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)) return 'h264';
+  const text = String.fromCharCode(...b);
+  return text.includes('V_VP8') ? 'vp8' : 'vp9';
+}
+
+/** Reads a source's first 4 KB (kindOfBytes); an unreadable one is taken as H.264. */
+export function kindOfSource(url: string): Promise<TurnKind> {
+  const known = kinds.get(url);
+  if (known) return Promise.resolve(known);
+  let p = kindPending.get(url);
+  if (!p) {
+    const read = async (): Promise<TurnKind> => {
+      const r = await fetch(url, { headers: { Range: 'bytes=0-4095' }, credentials: 'include' });
+      return kindOfBytes(new Uint8Array((await r.arrayBuffer()).slice(0, 4096)));
+    };
+    p = read().catch((): TurnKind => 'h264').then((k) => { kinds.set(url, k); changed(); return k; });
+    kindPending.set(url, p);
+  }
+  return p;
+}
+
+async function probeVideo(src: string): Promise<HTMLVideoElement> {
   const v = document.createElement('video');
   v.muted = true;
   v.playsInline = true;
@@ -87,7 +132,7 @@ async function probeVideo(): Promise<HTMLVideoElement> {
   await new Promise<void>((ok, no) => {
     v.addEventListener('loadeddata', () => ok(), { once: true });
     v.addEventListener('error', () => no(new Error('probe clip')), { once: true });
-    v.src = PROBE;
+    v.src = src;
   });
   return v;
 }
@@ -104,8 +149,9 @@ function rawBars(v: HTMLVideoElement): number[] | null {
   return Array.from({ length: BARS }, (_, i) => d[(i * (W / BARS) + W / BARS / 2) * 4 + 1]);
 }
 
-async function readProbe(): Promise<{ raw: number[]; shown: number[] } | null> {
-  const v = await probeVideo();
+/** Reads a grey-bar clip both ways (canvas, display path); null when WebGPU cannot. */
+export async function readProbe(src: string): Promise<{ raw: number[]; shown: number[] } | null> {
+  const v = await probeVideo(src);
   try {
     const raw = rawBars(v);
     const shown = raw ? await shownBars(v) : null;
@@ -145,16 +191,23 @@ const SHADER = `
   return textureSampleBaseClampToEdge(t, s, vec2f((floor(p.x) + 0.5) / ${BARS}.0, 0.5));
 }`;
 
-const kept = new Set<GpuDevice>();
+/**
+ * One device for the page's life, never destroy()ed or collected: in Chrome 158 on macOS destroying a device that
+ * imported a video frame breaks every other video on the page ("PIPELINE_ERROR_DISCONNECTED: video decode error").
+ */
+let device: Promise<GpuDevice | null> | null = null;
+function gpuDevice(): Promise<GpuDevice | null> {
+  device ??= (async () => {
+    const gpu = (navigator as Navigator & { gpu?: Gpu }).gpu;
+    const adapter = gpu ? await gpu.requestAdapter() : null;
+    return adapter ? adapter.requestDevice() : null;
+  })();
+  return device;
+}
 
 async function shownBars(v: HTMLVideoElement): Promise<number[] | null> {
-  const gpu = (navigator as Navigator & { gpu?: Gpu }).gpu;
-  const adapter = gpu ? await gpu.requestAdapter() : null;
-  if (!adapter) return null;
-  // The device is kept for the page's life, never destroy()ed or collected: in Chrome 158 on macOS destroying a device
-  // that imported a video frame breaks every other video on the page ("PIPELINE_ERROR_DISCONNECTED: video decode error").
-  const dev = await adapter.requestDevice();
-  kept.add(dev);
+  const dev = await gpuDevice();
+  if (!dev) return null;
   // GPUTextureUsage RENDER_ATTACHMENT 16 | COPY_SRC 1; GPUBufferUsage MAP_READ 1 | COPY_DST 8; GPUMapMode.READ 1.
   const tex = dev.createTexture({ size: [64, 1], format: 'rgba8unorm', usage: 16 | 1 });
   const shader = dev.createShaderModule({ code: SHADER });
