@@ -1,4 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 /** The throwaway test account, session and its guest link (STATE.md "How to run and test locally"). */
@@ -27,13 +30,43 @@ export const E2E_PRODUCER = {
 const E2E_PRODUCER_HASH = '$2b$12$MkJrpgiOOKbevL2TPoesDuG3sAjR3Fjrz1zXIb.Kd6s04LsTbnWBG';
 
 /** Runs a mongosh expression against the stack's database and returns what it prints. */
+/**
+ * Linux refuses a single argument over 128 KB (E2BIG); macOS does not. A longer script
+ * goes to mongosh as a file, which prints only what it print()s, as long scripts do.
+ */
+const MAX_EVAL_ARG = 100_000;
+
 export function mongo(expr: string): string {
-  return execFileSync('mongosh', [E2E.mongoUri || E2E.db, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
+  const target = E2E.mongoUri || E2E.db;
+  if (Buffer.byteLength(expr) <= MAX_EVAL_ARG) return execFileSync('mongosh', [target, '--quiet', '--eval', expr], { encoding: 'utf8' }).trim();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-mongo-'));
+  const file = path.join(dir, 'script.js');
+  try {
+    fs.writeFileSync(file, expr);
+    return execFileSync('mongosh', [target, '--quiet', file], { encoding: 'utf8' }).trim();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
-/** Runs redis-cli against the stack's Redis (E2E_REDIS_HOST / E2E_REDIS_PORT when it is elsewhere). */
+/**
+ * One Redis command from a child node with ioredis (a workspace dependency), so no redis-cli
+ * is needed: the CI runners had none, the whiteboard reset failed quietly and the board the
+ * previous test left open leaked into the next one.
+ */
+const REDIS_CALL = [
+  "const Redis = require('ioredis');",
+  'const [host, port, ...args] = process.argv.slice(1);',
+  'const r = new Redis({ host, port: Number(port), lazyConnect: true, maxRetriesPerRequest: 1, enableOfflineQueue: false });',
+  'r.connect().then(() => r.call(...args)).then(',
+  "  (v) => { process.stdout.write(v == null ? '' : String(v)); r.disconnect(); },",
+  '  (e) => { process.stderr.write(String((e && e.message) || e)); r.disconnect(); process.exit(1); });',
+].join('\n');
+
+/** Runs one Redis command against the stack's Redis (E2E_REDIS_HOST / E2E_REDIS_PORT when it is elsewhere) and returns its reply. */
 export function redisCli(...args: string[]): string {
-  return execFileSync('redis-cli', ['-h', process.env.E2E_REDIS_HOST ?? '127.0.0.1', '-p', process.env.E2E_REDIS_PORT ?? '6379', ...args], { encoding: 'utf8' }).trim();
+  const target = [process.env.E2E_REDIS_HOST ?? '127.0.0.1', process.env.E2E_REDIS_PORT ?? '6379'];
+  return execFileSync(process.execPath, ['-e', REDIS_CALL, ...target, ...args], { encoding: 'utf8', cwd: path.resolve(__dirname, '../..'), timeout: 15_000 }).trim();
 }
 
 /**

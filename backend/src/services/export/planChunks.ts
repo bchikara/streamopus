@@ -272,7 +272,14 @@ function transitionGraph(t: TransitionPiece, p: number, firstInput: number, canv
   const part = skip > 0 || frames < 2 * t.halfFrames;
   const out = part ? `x${p}w` : `x${p}`;
   const xfade = XFADE[t.kind];
-  if (xfade) filters.push(`[${a.out}][${b.out}]xfade=transition=${xfade}:duration=${sec((2 * t.halfFrames) / fps)}:offset=0[${out}]`);
+  if (xfade === 'fade') {
+    // A dissolve mixes the sides as pictures, the way the preview does (TransitionLayer.tsx draws each side, then mixes
+    // them on a canvas): each side to RGB first, then mixed, then back. Mixing the YUV numbers is the same for a legal
+    // picture, but not for one with values outside the legal range (a camera's super-whites, Chrome's test camera), where
+    // the player clips each side before it could be mixed.
+    filters.push(`[${a.out}]format=gbrp[${out}ra]`, `[${b.out}]format=gbrp[${out}rb]`);
+    filters.push(`[${out}ra][${out}rb]xfade=transition=fade:duration=${sec((2 * t.halfFrames) / fps)}:offset=0,format=yuv420p[${out}]`);
+  } else if (xfade) filters.push(`[${a.out}][${b.out}]xfade=transition=${xfade}:duration=${sec((2 * t.halfFrames) / fps)}:offset=0[${out}]`);
   else {
     const color = t.kind === 'white' ? 'white' : 'black';
     filters.push(`[${a.out}]fade=t=out:start_frame=0:nb_frames=${t.halfFrames}:color=${color}[${out}a]`);

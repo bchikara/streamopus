@@ -68,9 +68,14 @@ function ssim(a: string, b: string): number {
 const gray = (file: string): number[] => [...execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-vf', 'scale=320:180', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 8 << 20 })];
 const mae = (x: number[], y: number[]) => x.reduce((sum, v, i) => sum + Math.abs(v - y[i]), 0) / x.length;
 
-/** Seeks the paused editor and waits until both sides of the transition have landed. */
+/**
+ * Seeks the paused editor and waits until both sides of the transition have landed. The player sends its seeks on its
+ * next frames (player/engine.ts follow, transition.ts drive), not inside seek(): the wait starts after two frames, or it
+ * can pass at once on elements that still show the previous moment and have not started seeking yet.
+ */
 async function showAt(page: Page, t: number): Promise<void> {
   await seek(page, t);
+  await page.evaluate(() => new Promise<void>((r) => { requestAnimationFrame(() => requestAnimationFrame(() => r())); }));
   await page.waitForFunction((at) => {
     const p = (window as unknown as Win).__cuePlayer;
     if (Math.abs(p.time - at) > 1e-6) return false;

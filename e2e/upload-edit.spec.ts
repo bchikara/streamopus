@@ -60,6 +60,11 @@ async function addFiles(page: Page, files: string[]): Promise<void> {
   await dialog.getByRole('button', { name: 'Done' }).click();
 }
 
+/** Whether the local transcription service (Whisper, :5002) answers; CI has none. */
+async function transcriberUp(): Promise<boolean> {
+  try { return (await fetch('http://localhost:5002/health', { signal: AbortSignal.timeout(3000) })).ok; } catch { return false; }
+}
+
 /** The take's page: "Preparing for editing…" until the file can play, then Edit; the transcript starts by itself. */
 async function openWhenEditable(page: Page, item: Item): Promise<void> {
   await page.goto(`/dashboard/library/${item.key}`);
@@ -67,7 +72,12 @@ async function openWhenEditable(page: Page, item: Item): Promise<void> {
   await expect(page.getByText(/Preparing for editing/).or(edit).first()).toBeVisible({ timeout: 60_000 });
   await expect(edit).toBeVisible({ timeout: 300_000 });
   await page.screenshot({ path: test.info().outputPath(`${item.name}-editable.png`) });
-  await expect.poll(async () => ((await api(page, 'GET', `/api/recordings/${item.takes[0].id}/transcript`)).body as unknown as { status: string }).status, { timeout: 120_000 }).toMatch(/queued|processing|ready/);
+  // Started by itself: never 'none'. Without the transcription service (CI) the job runs and ends in
+  // 'error' ("cannot reach the transcription service"); with it, it is under way or done.
+  const transcriber = await transcriberUp();
+  if (!transcriber) test.info().annotations.push({ type: 'note', description: 'no transcription service on :5002: checked that the transcript started, not that it finished' });
+  await expect.poll(async () => ((await api(page, 'GET', `/api/recordings/${item.takes[0].id}/transcript`)).body as unknown as { status: string }).status, { timeout: 120_000 })
+    .toMatch(transcriber ? /queued|processing|ready/ : /queued|processing|ready|error/);
   await edit.click();
   await page.waitForURL(/\/dashboard\/edit\//, { timeout: 60_000 });
   await editorUp(page);

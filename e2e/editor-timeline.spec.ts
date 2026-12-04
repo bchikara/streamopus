@@ -53,7 +53,9 @@ test('timeline: multi-select, group delete with one undo, markers, marquee, chap
   // Chapters 10 s apart (the take's rule): 0, 10, then 20 added from the editor.
   const third = 10;
   // Two chapters to start with: the list is too short for YouTube until a third is added.
-  await api(page, 'PUT', `/api/recordings/${takeId}/chapters`, { chapters: [{ start: 0, title: 'E2E opening' }, { start: third, title: 'E2E middle' }] });
+  // Exactly 10 s apart: the server snaps starts to word starts only where that keeps the gap (services/chapterGenerator.ts).
+  const seeded = await api(page, 'PUT', `/api/recordings/${takeId}/chapters`, { chapters: [{ start: 0, title: 'E2E opening' }, { start: third, title: 'E2E middle' }] });
+  expect(seeded.status).toBe(200);
   try {
     await page.goto(`/dashboard/edit/${id}`);
     await editorUp(page);
@@ -129,7 +131,10 @@ test('timeline: multi-select, group delete with one undo, markers, marquee, chap
     await expect(page.getByTestId('edit-chapter')).toHaveCount(2);
     await page.getByRole('tab', { name: 'Chapters' }).click();
     await expect(page.getByTestId('edit-youtube-checks')).toContainText('Add 1 more');
-    await seek(page, 2 * third);
+    // 10 s after the stored middle chapter: the server moves a start onto the word starting there when
+    // that keeps the gaps (CI's take stored 10 as 10.025), and C refuses a chapter under 10 s from it.
+    const middle = (await chaptersOf(page, takeId)).find((c) => c.title === 'E2E middle')?.start ?? third;
+    await seek(page, Math.max(2 * third, middle + third + 0.05));
     await page.keyboard.press('c');
     await expect(page.getByTestId('edit-chapter')).toHaveCount(3);
     await expect.poll(async () => (await chaptersOf(page, takeId)).length).toBe(3);

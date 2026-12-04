@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +11,9 @@ import path from 'node:path';
  */
 
 const ff = (args: string[]) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
-const magick = (args: string[]) => execFileSync('magick', args);
+/** ImageMagick 7 is `magick` (Homebrew); Ubuntu's ImageMagick 6 (CI) is `convert`, same arguments. */
+const MAGICK = spawnSync('magick', ['-version']).status === 0 ? 'magick' : 'convert';
+const magick = (args: string[]) => execFileSync(MAGICK, args);
 
 /** Appends an MP4 `free` box so a valid video reaches an exact size (players skip `free`). */
 function padMp4(src: string, out: string, bytes: number): void {

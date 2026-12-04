@@ -102,11 +102,11 @@ async function zeroExportsOriginal(input: string): Promise<void> {
   check(got === raw, 'strength 0: the export reads the file as recorded');
 }
 
-async function studioCopy(input: string, amount: number): Promise<{ y: Float32Array; flac: string; m4a?: string }> {
+async function studioCopy(input: string, amount: number): Promise<{ y: Float32Array; flac: string; m4a?: string; measured: number; gainDb: number }> {
   const out = path.join(dir, `s${amount}`);
   fs.mkdirSync(out);
   const made = await makeCleanCopy({ input, leadSec: 0, durationSec: 12.5, strength: strengthKey(amount, 'studio'), outDir: out, preview: amount === 60, signal: new AbortController().signal });
-  return { y: samples(made.flac), flac: made.flac, ...(made.m4a ? { m4a: made.m4a } : {}) };
+  return { y: samples(made.flac), flac: made.flac, ...(made.m4a ? { m4a: made.m4a } : {}), measured: made.lufs, gainDb: made.gainDb };
 }
 
 async function run(): Promise<void> {
@@ -128,12 +128,17 @@ async function run(): Promise<void> {
     const { lufs, peak } = lufsOf(c.flac);
     check(Math.abs(lufs - VOICE_LUFS) <= 1 || (lufs < VOICE_LUFS && peak >= VOICE_PEAK - 0.3), `s${amount}: lands on the voice loudness target (${VOICE_LUFS} LUFS), or is held by the peak ceiling`, { lufs, peak });
     check(peak <= VOICE_PEAK + 0.3, `s${amount}: under the peak ceiling`, peak);
-    process.stdout.write(`  s${amount}: noise between sentences ${gained[amount].toFixed(1)} dB lower against the voice, ${lufs} LUFS\n`);
+    process.stdout.write(`  s${amount}: noise between sentences ${gained[amount].toFixed(1)} dB lower against the voice, ${lufs} LUFS (measured ${c.measured} LUFS before the level, total gain ${c.gainDb} dB)\n`);
     if (c.m4a) check(Math.abs(lag(c.y, samples(c.m4a))) <= 3, `s${amount}: the preview copy is lined up with the export copy`);
   }
   check(gained[30] >= 2.5, 's30: the noise floor drops', gained[30]);
   check(gained[60] >= 10, 's60 (default): the noise floor drops clearly', gained[60]);
   check(gained[100] > gained[60] && gained[60] > gained[30], 'more strength, lower noise', gained);
+  // The level is measured in one ffmpeg pass and applied in the next: both must process the sound the same way.
+  const again = await makeCleanCopy({ input, leadSec: 0, durationSec: 12.5, strength: 's100', outDir: fs.mkdtempSync(path.join(dir, 'again-')), preview: false, signal: new AbortController().signal });
+  const first = path.join(dir, 's100', 'clean-s100.flac');
+  const same = fs.readFileSync(first).equals(fs.readFileSync(again.flac));
+  check(same, 's100 made twice from the same file comes out the same', { first: lufsOf(first), again: lufsOf(again.flac), measured: [again.lufs, again.gainDb] });
 }
 
 run()

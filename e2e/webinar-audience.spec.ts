@@ -52,9 +52,11 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
   // Unique per run: the session's Q&A outlives the test (resetSession leaves it).
   const question = `Will the slides be shared? ${stamp}`;
   resetSession();
-  // The shared test session's own date may be past, which closes registration ("This event has happened").
-  const oldDate = mongo(`print(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).date.toISOString())`);
-  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{date:new Date(${Date.now() + 2 * 86400000})}})`);
+  // Registration is closed ("This event has happened") when the shared test session's date is past
+  // or its status is "ended": an earlier studio spec whose host left ends it after HOST_GRACE_SECONDS
+  // (services/hostPresence.ts). Make it upcoming and not ended; both are put back afterwards.
+  const old = JSON.parse(mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); print(JSON.stringify({date:s.date.toISOString(), status:s.status||null, endedAt:s.endedAt?s.endedAt.toISOString():null}))`)) as { date: string; status: string | null; endedAt: string | null };
+  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{date:new Date(${Date.now() + 2 * 86400000}),status:"scheduled"},$unset:{endedAt:1}})`);
   await signIn(page);
   const saved = await api(page, 'PUT', `/api/webinars/session/${E2E.sessionId}`, { open: true, capacity: null, audience: { enabled: true, chat: true, capacity: 50 } });
   expect(saved.status).toBe(200);
@@ -137,7 +139,8 @@ test('attendee chat, question and raised hand reach the host; invite to stage se
     mongo(`db.streamruns.deleteOne({egressId:"${egressId}"})`);
     mongo(`db.registrants.deleteMany({email:"${email}"})`);
     mongo(`db.audiencemessages.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
-    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{date:new Date("${oldDate}")}})`);
+    const restore = { date: `new Date("${old.date}")`, ...(old.status ? { status: JSON.stringify(old.status) } : {}), ...(old.endedAt ? { endedAt: `new Date("${old.endedAt}")` } : {}) };
+    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{${Object.entries(restore).map(([k, v]) => `${k}:${v}`).join(',')}}})`);
     resetSession();
   }
 });
