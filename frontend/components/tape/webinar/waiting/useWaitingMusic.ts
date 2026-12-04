@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { logger } from '@/lib/logger';
+import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 import { gainOf, playBed, type MusicBed } from '@/lib/webinar/musicBeds';
 import type { WaitingMusicSetting } from '../api';
 
@@ -19,8 +20,11 @@ const FADE_SEC = 0.6;
 
 interface Player { setVolume: (v: number) => void; stop: () => void }
 
+/** Plays on the page's shared AudioContext (lib/audio/sharedAudioContext.ts), given back after the fade. */
 function bedPlayer(bed: MusicBed, volume: number): Player {
-  const ctx = new AudioContext();
+  const hold = holdAudioContext();
+  if (!hold) throw new Error('Web Audio is not available');
+  const { ctx } = hold;
   const gain = ctx.createGain();
   gain.gain.value = gainOf(volume);
   gain.connect(ctx.destination);
@@ -29,7 +33,7 @@ function bedPlayer(bed: MusicBed, volume: number): Player {
     setVolume: (v) => gain.gain.setTargetAtTime(gainOf(v), ctx.currentTime, 0.05),
     stop: () => {
       gain.gain.setTargetAtTime(0, ctx.currentTime, FADE_SEC / 4);
-      window.setTimeout(() => { stopBed(); void ctx.close().catch(() => undefined); }, FADE_SEC * 1000);
+      window.setTimeout(() => { stopBed(); gain.disconnect(); hold.release(); }, FADE_SEC * 1000);
     },
   };
 }
