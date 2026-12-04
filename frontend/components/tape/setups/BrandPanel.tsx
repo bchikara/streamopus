@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { BTN_PRIMARY_SM } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { Check, Plus, Trash2 } from 'lucide-react';
@@ -149,6 +150,7 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
           </label>
           <button type="button" onClick={() => void create()} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3.5 py-2 text-[14px] font-medium hover:bg-black hover:text-white ${FOCUS}`}><Plus size={15} aria-hidden /> New brand</button>
         </div>
+        {draft?.pack && <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">Made from a show pack. Change the pack, its palette and its words in <Link href={`/dashboard/setups?setup=${setup.id}&mode=look`} className={`font-medium text-black underline ${FOCUS}`}>Look</Link>.</p>}
         {!draft && <p className="rounded-[14px] bg-[#F5F6F7] p-3 text-[14px] text-[#4A4E55]">This setup uses Cue’s default look. Make a brand to set your colours, fonts, name tags and webcam frames; any setup can share it.</p>}
         {draft && <Editor draft={draft} set={(b) => { setDraft(b); setState('idle'); }} />}
         {draft && (

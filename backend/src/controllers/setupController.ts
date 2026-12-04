@@ -41,7 +41,7 @@ function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map(), canE
 /** The studio's setup picker: names and platforms only. */
 const brief = (s: ISetup) => ({ id: String(s._id), name: s.name, isDefault: s.isDefault, destinations: s.destinations.map((d) => ({ platform: d.platform })) });
 
-const listedWithAccounts = async (s: ISetup) => listed(s, await accountsOf([s]));
+export const listedWithAccounts = async (s: ISetup) => listed(s, await accountsOf([s]));
 
 /** Scenes edited while live: sessions showing this setup pick up the change at once. */
 export async function refreshLiveSessions(setupId: string, userId: string, isDefault: boolean): Promise<void> {

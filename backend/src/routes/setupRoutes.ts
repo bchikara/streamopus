@@ -5,6 +5,7 @@ import { createSetup, deleteSetup, listSetups, makeDefault, duplicateSetup, upda
 import { assetUpload, serveSetupAsset, slidesUpload, uploadSetupAsset, uploadSlides } from '../controllers/setupAssetController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { createOverlay, deleteOverlay, getOverlayLink } from '../controllers/overlayController';
+import { putSetupLook } from '../controllers/packLookController';
 
 const router = express.Router();
 
@@ -15,6 +16,8 @@ router.get('/assets/:file', serveSetupAsset);
 router.get('/', protect, listSetups);
 router.post('/', protect, fullAccountOnly, createSetup);
 router.put('/:id', protect, updateSetup);
+// Restyle with a show pack, palette, fonts or words (docs/THEME_PACKS.md); only pack-owned parts change.
+router.put('/:id/look', protect, putSetupLook);
 router.delete('/:id', protect, deleteSetup);
 router.post('/:id/default', protect, makeDefault);
 router.post('/:id/duplicate', protect, fullAccountOnly, duplicateSetup);

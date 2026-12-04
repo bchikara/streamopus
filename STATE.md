@@ -8,6 +8,12 @@ _Last updated: 2026-12-02 (production hosting prepared in code, see START HERE; 
 
 ## START HERE
 
+**2026-12-03: show packs phase 2b (branch `worktree-agent-ac09fa2ee3fc3379c`, NOT merged; built on phase 1).** `docs/THEME_PACKS.md` section 10.
+- Setups > **Look** tab (`components/tape/setups/LookPanel.tsx`): pack, Change pack with a "What changes" review (`packs/ChangePackDialog.tsx`), palettes and own colours, words, fonts, logo, "Update available" row, "Changed by you" (Reset to pack, Bring back), Reset look. Brand stays its own tab, linked both ways.
+- Show panel **Look** card (`components/studio/show/LookCard.tsx`, host and producers): palettes at once; a pack switch on air asks once inline, then the new pack's stinger covers the swap on every renderer (same stage state as a scene switch; `SceneTransition` treats a pack change as a transition).
+- Pack tags on scenes and layers; moving or deleting a pack layer detaches it ("edited" mark in the editor). Logic `lib/packs/look.ts`; server `PUT /api/setups/:id/look`, `POST /api/sessions/:id/look` (`services/packLook.ts`, guard `utils/packLookRules.ts`: only pack-owned parts may change).
+- Decisions to confirm: a live switch saves to the setup (not session-only); Brand linked, not merged. Checks `lib/packs/__checks__/look.check.mjs`, `pack-look-db.check.ts`; e2e `e2e/show-pack-look.spec.ts`.
+
 **2026-12-02: show packs phase 1 (branch `worktree-agent-ae651498a7a756ed7`, NOT merged, waiting for owner approval).** Research, the format, the sandbox and import design, and one built-in pack, "Neon Vice": `docs/THEME_PACKS.md` (owner questions in section 9; screenshots in `docs/theme-packs/`). Built:
 - Setups > New setup shows "Show packs", then a preview (palettes, handle, stinger), then Use. That makes a brand kit plus five ordinary scenes through the existing REST.
 - Widget kind `art`, the brand's `graphics` and `pack`, and the stinger transition `art`, all drawn by Cue's own code (`components/stage/packArt/`).

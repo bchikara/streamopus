@@ -3,6 +3,7 @@ import { FONTS } from './brandSchema';
 import { bool, colour, media, num, oneOf, str } from './sceneFields';
 import { alertLayerProps } from './alertLayer';
 import { ART_IDS, ART_VARIANTS, STINGER_ARTS, WIDGET_STYLES } from './packArt';
+import { layerPackTag, scenePackTag, type LayerPackTag, type ScenePackTag } from './packTags';
 
 /**
  * Scenes made of layers (OBS-style, docs/setups/06-customization-obs-streamlabs.md).
@@ -29,6 +30,8 @@ export interface Layer {
   flipH: boolean; flipV: boolean; volume: number; muted: boolean;
   filters: Filter[];
   props: Record<string, string | number | boolean>;
+  /** Owned by a show pack (utils/packTags.ts). */
+  pack?: LayerPackTag;
 }
 /** OBS-style filters on a source, applied in order, each switchable. */
 export type Filter = { id: string } & (
@@ -42,7 +45,7 @@ export type Filter = { id: string } & (
 export interface Transition { type: 'cut' | 'fade' | 'slide' | 'stinger'; ms: number; src: string; cutAt: number; art?: string }
 /** Where a layer sits on the 9:16 canvas when the host placed it by hand (frontend lib/stage/vertical.ts). */
 export type Placement = Partial<Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' | 'crop' | 'visible'>>;
-export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement>; pack?: ScenePackTag }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
 export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social', 'whiteboard', 'art'] as const;
@@ -174,6 +177,7 @@ function layer(raw: unknown): Layer | null {
     flipH: bool(l.flipH, false), flipV: bool(l.flipV, false), volume: num(l.volume, 0, 1, 1), muted: bool(l.muted, false),
     filters: Array.isArray(l.filters) ? l.filters.slice(0, 10).map(filter).filter((f): f is Filter => f !== null) : [],
     props: { ...props(type, rawProps), ...motionProps(type, rawProps) },
+    ...(layerPackTag(l.pack) ? { pack: layerPackTag(l.pack) } : {}),
   };
 }
 
@@ -216,7 +220,7 @@ export function sanitizeScenes(input: unknown): Scene[] | string {
     const clean = layers.map(layer).filter((x): x is Layer => x !== null);
     const vertical = verticalPlacement(s.vertical, clean);
     const square = verticalPlacement(s.square, clean);
-    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: clean, transition: transition(s.transition), hotkey, ...(vertical ? { vertical } : {}), ...(square ? { square } : {}) });
+    scenes.push({ id: id(s.id), name: str(s.name, 60, 'Scene') || 'Scene', layers: clean, transition: transition(s.transition), hotkey, ...(vertical ? { vertical } : {}), ...(square ? { square } : {}), ...(scenePackTag(s.pack) ? { pack: scenePackTag(s.pack) } : {}) });
   }
   return scenes;
 }

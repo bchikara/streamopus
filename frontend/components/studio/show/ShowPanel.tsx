@@ -10,6 +10,7 @@ import { useStageState } from '@/lib/studio/stageStore';
 import { OverlayLinkPanel } from '@/components/tape/setups/OverlayLinkPanel';
 import { GraphicsCard } from './GraphicsCard';
 import { AlertsCard } from './AlertsCard';
+import { LookCard } from './LookCard';
 
 /**
  * The Show panel: run the show live, not just design it
@@ -85,7 +86,8 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
         <TickerCard show={show} run={run} busy={busy} />
         {isOpen && <OverlayLinkCard />}
         <GraphicsCard layers={studio.layers} show={show} run={run} busy={busy} />
-        <p className="px-1 text-[12px] leading-relaxed text-[#4A4E55]">Changes here go on air at once and never change your saved scenes. A scene&apos;s own countdown, goal and ticker follow these values.</p>
+        {isOpen && <LookCard />}
+        <p className="px-1 text-[12px] leading-relaxed text-[#4A4E55]">Changes here go on air at once. Only Look changes the saved setup; the rest never changes your saved scenes. A scene&apos;s own countdown, goal and ticker follow these values.</p>
       </div>
     </Sheet>
   );

@@ -95,6 +95,8 @@ function LayerRow({ l, selected, onSelect, onToggle, onRename, onDuplicate, onDe
       <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-[6px] ${selected ? 'bg-[#C7F000]' : 'bg-[#E7E9EC]'}`}><Icon size={13} aria-hidden /></span>
       {editing ? <Rename value={l.name} className="min-w-0 flex-1 py-1 text-[13px]" onDone={(n) => { setEditing(false); onRename(n); }} />
         : <button type="button" onClick={(e) => onSelect(e)} onDoubleClick={() => setEditing(true)} onPointerDown={(e) => { if (!editing) controls.start(e); }} className={`min-w-0 flex-1 truncate py-1.5 pl-1 text-left text-[13px] ${l.visible ? '' : 'text-[#6B6F76]'} ${FOCUS}`}>{l.name}</button>}
+      {/* A show pack layer the creator moved: Figma marks an overridden property the same quiet way. */}
+      {l.pack?.edited && !editing && <span title="Moved from the pack's place. Pack updates leave it." className="shrink-0 rounded-full bg-[#F6F7F8] px-1.5 py-0.5 text-[11px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">edited</span>}
       <span className="hidden gap-0.5 group-hover:flex group-focus-within:flex">
         <button type="button" aria-label={`Duplicate ${l.name}`} onClick={onDuplicate} className={ICON}><Copy size={13} aria-hidden /></button>
         <button type="button" aria-label={`Delete ${l.name}`} onClick={onDelete} className={ICON}><Trash2 size={13} aria-hidden /></button>

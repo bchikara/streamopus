@@ -1,0 +1,56 @@
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import Setup, { type ISetup } from '../models/Setup';
+import { findSessionRole } from '../services/sessionAccess';
+import { canOnDoc } from '../services/workspaceAccess';
+import { applyLook, type LookOutcome } from '../services/packLook';
+import { canRunShow } from '../utils/showState';
+import { listedWithAccounts } from './setupController';
+import { logger } from '../utils/logger';
+
+/**
+ * A setup's look (docs/THEME_PACKS.md section 4): `PUT /api/setups/:id/look`
+ * from the Setups Look tab (people who may edit the setup), and
+ * `POST /api/sessions/:id/look` from the studio Show panel (the host or a
+ * producer; the session's own setup, straight to air). Body: the restyled
+ * `scenes`, the `brand`, and `confirm` for a pack switch on air.
+ */
+
+async function answer(res: Response, out: LookOutcome): Promise<void> {
+  if (!out.ok) {
+    res.status(out.status).json({ success: false, message: out.message, ...(out.needsConfirm ? { needsConfirm: true } : {}), ...(out.setup ? { setup: await listedWithAccounts(out.setup) } : {}) });
+    return;
+  }
+  res.json({ success: true, setup: await listedWithAccounts(out.setup), brand: out.brand, switched: out.switched });
+}
+
+export const putSetupLook = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const setup = mongoose.Types.ObjectId.isValid(req.params.id) ? await Setup.findById(req.params.id) : null;
+    if (!setup || !(await canOnDoc(String(req.user?.userId), setup, 'edit'))) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
+    await answer(res, await applyLook(setup, req.body ?? {}));
+  } catch (error) {
+    logger.error('PUT /api/setups/:id/look failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not change the look.' });
+  }
+};
+
+/** The setup a session shows: the one picked for it, else the host's default (services/stageState.ts liveSetup). */
+async function sessionSetup(hostId: string, setupId: string | undefined): Promise<ISetup | null> {
+  if (setupId && mongoose.Types.ObjectId.isValid(setupId)) return Setup.findOne({ _id: setupId, userId: hostId });
+  return Setup.findOne({ userId: hostId, isDefault: true });
+}
+
+export const postSessionLook = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const access = await findSessionRole(String(req.params.id), req.user?.userId ? String(req.user.userId) : undefined);
+    if (!access) { res.status(404).json({ success: false, message: 'Session not found' }); return; }
+    if (!canRunShow(access.role)) { res.status(403).json({ success: false, message: 'Only the host or a producer can change the look.' }); return; }
+    const setup = await sessionSetup(String(access.session.userId), access.session.live?.setupId ? String(access.session.live.setupId) : undefined);
+    if (!setup) { res.status(404).json({ success: false, message: 'This session has no setup to restyle.' }); return; }
+    await answer(res, await applyLook(setup, req.body ?? {}, { live: { sessionId: String(access.session._id) } }));
+  } catch (error) {
+    logger.error('POST /api/sessions/:id/look failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not change the look.' });
+  }
+};

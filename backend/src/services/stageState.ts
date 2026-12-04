@@ -156,9 +156,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
  */
 async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean; live?: { pinned?: { sceneId: string; scene: unknown } } }, current: Scene | null): Promise<{ active: Scene | null; pending: boolean }> {
   if (!current) return { active: null, pending: false };
-  // A plain take records each person's own tracks, not the scene, so only a stream or the finished-show recording puts a scene on air.
-  const composing = Boolean(s.recordingActive) && Boolean(s.recordProgram) && !s.audioOnly;
-  const onAir = composing || Boolean(await StreamRun.exists({ sessionId, endedAt: { $exists: false } }));
+  const onAir = await sessionOnAir(sessionId, s);
   const pin = s.live?.pinned;
   if (!onAir) {
     if (pin) await Session.updateOne({ _id: sessionId }, { $unset: { 'live.pinned': 1 } });
@@ -171,6 +169,12 @@ async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; r
   // Just went on air, or switched scenes on air: what is on screen now is what goes out.
   await Session.updateOne({ _id: sessionId }, { $set: { 'live.pinned': { sceneId: current.id, scene: JSON.parse(JSON.stringify(current)), at: new Date() } } });
   return { active: current, pending: false };
+}
+
+/** A scene is on air: a stream is going out, or the finished-show recording is composing it. A plain take records each person's own tracks, not the scene. */
+export async function sessionOnAir(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean }): Promise<boolean> {
+  const composing = Boolean(s.recordingActive) && Boolean(s.recordProgram) && !s.audioOnly;
+  return composing || Boolean(await StreamRun.exists({ sessionId, endedAt: { $exists: false } }));
 }
 
 /**

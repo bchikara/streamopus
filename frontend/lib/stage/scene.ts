@@ -22,6 +22,8 @@ export interface Layer {
   flipH?: boolean; flipV?: boolean; volume?: number; muted?: boolean;
   filters?: Filter[];
   props: Record<string, string | number | boolean>;
+  /** Owned by a show pack (lib/packs/look.ts): `key` names it in the pack; `edited`: the creator moved it, so pack updates leave it. */
+  pack?: { key: string; edited?: boolean };
 }
 /** OBS-style filters on a source, applied in order, each switchable. Mirrors backend sceneSchema. */
 export type Filter = { id: string } & (
@@ -42,7 +44,9 @@ export type Placement = Partial<Pick<Layer, (typeof PLACEMENT)[number]>>;
  * `nested`: scenes this one shows through Scene sources, sent with the live scene. `hotkey`: switches to it live.
  * `vertical` / `square`: per-layer placement on the 9:16 / 1:1 canvas where the host moved it by hand; every other layer follows the landscape scene.
  */
-export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement> }
+export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement>;
+  /** The show pack slot this scene came from (lib/packs/look.ts); `removed`: pack layers the creator deleted, never brought back by an update. */
+  pack?: { id: string; slot: string; version: string; removed?: string[] } }
 
 /** `fit`, `fx`, `fy`: this person's own framing (Fill or Fit, crop focus in percent), set in the studio. */
 export interface StagePerson { key: string; name: string; stream: MediaStream | null; cameraOn: boolean; speaking?: boolean; host?: boolean; fit?: 'fill' | 'fit'; fx?: number; fy?: number; flip?: boolean;

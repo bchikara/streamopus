@@ -2,6 +2,7 @@ import type { Brand } from '../stage/brand';
 import type { Scene } from '../stage/scene';
 import { NEON_VICE } from './neonVice';
 import { PACK_SLOTS, packTransition, type PackChoice, type PackSlot, type ShowPack } from './types';
+import { tagPackScene } from './tags';
 
 /**
  * Cue's own show packs and the pure steps of applying one
@@ -33,7 +34,8 @@ export function packScenes(pack: ShowPack, choice: PackChoice = {}): Scene[] {
       if (layer) layer.props = { ...layer.props, [t.prop]: value };
     }
   }
-  return PACK_SLOTS.map((slot) => ({ ...built[slot], transition: packTransition(pack) }));
+  // Tagged so the setup's Look tab can restyle or update them later (lib/packs/look.ts).
+  return PACK_SLOTS.map((slot) => tagPackScene(pack, slot, { ...built[slot], transition: packTransition(pack) }));
 }
 
 /** The hero scene for a gallery card. */

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { newId, type Layer, type Scene } from '@/lib/stage/scene';
 import { describeChange } from './describeChange';
+import { markDetached } from '@/lib/packs/look';
 
 /**
  * The editor's document: the setup's scenes, with undo and redo and autosave.
@@ -57,7 +58,9 @@ export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
   /** Live change during a drag: shown at once, not yet an undo step. */
   const preview = useCallback((next: Scene[]) => { latest.current = next; setScenes(next); }, []);
   /** Finished change: one undo step, then saved. */
-  const commit = useCallback((next: Scene[]) => {
+  // A pack layer moved or deleted here stops following pack updates (lib/packs/look.ts).
+  const commit = useCallback((edited: Scene[]) => {
+    const next = markDetached(committed.current, edited);
     past.current = [...past.current.slice(-99), { scenes: committed.current, label: describeChange(committed.current, next) }];
     future.current = [];
     show(next);
@@ -67,7 +70,7 @@ export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
     if (latest.current === committed.current) return;
     past.current = [...past.current.slice(-99), { scenes: committed.current, label: describeChange(committed.current, latest.current) }];
     future.current = [];
-    show(latest.current);
+    show(markDetached(committed.current, latest.current));
   }, [show]);
   const undo = useCallback(() => {
     const prev = past.current.pop();
@@ -106,4 +109,5 @@ export function editScene(scenes: Scene[], sceneId: string, fn: (s: Scene) => Sc
   return scenes.map((s) => (s.id === sceneId ? fn(s) : s));
 }
 
-export const cloneLayer = (l: Layer): Layer => ({ ...l, id: newId(), name: `${l.name} copy`, x: l.x + 2, y: l.y + 2, crop: { ...l.crop }, props: { ...l.props } });
+/** A copy is the creator's own layer, never pack-owned. */
+export const cloneLayer = ({ pack: _pack, ...l }: Layer): Layer => ({ ...l, id: newId(), name: `${l.name} copy`, x: l.x + 2, y: l.y + 2, crop: { ...l.crop }, props: { ...l.props } });
