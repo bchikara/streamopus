@@ -7,10 +7,12 @@ import Link from 'next/link';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { NewSetupDialog } from './NewSetupDialog';
+import { packBrand, packScenes } from '@/lib/packs';
+import type { PackChoice, ShowPack } from '@/lib/packs/types';
 import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
 import { SetupGallery, usedText, type CardActions } from './SetupGallery';
-import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
+import { saveBrand, asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
 import { EmptyState } from '../states/EmptyState';
 import { useOnboarding } from '@/lib/onboarding/useOnboarding';
@@ -141,17 +143,30 @@ export function SetupsPage() {
     makeDefault: (s) => void makeDefault(s.id).then(() => load()),
     remove: (s) => void deleteSetup(s.id).then(() => load()),
   };
-  // One click: named after the template ("Gaming 2" if taken), straight into the scene editor; renamed there.
-  const create = async (t: SceneTemplate | null) => {
-    const base = t ? t.name : 'New setup';
+  const uniqueName = (base: string) => {
     const taken = new Set((setups ?? []).map((x) => x.name.toLowerCase()));
     let name = base;
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+    return name;
+  };
+  // One click: named after the template ("Gaming 2" if taken), straight into the scene editor; renamed there.
+  const create = async (t: SceneTemplate | null) => {
+    const name = uniqueName(t ? t.name : 'New setup');
     setBusy(t ? t.id : 'blank'); setCreateError(null);
     const r = await createFromScenes(name, t ? t.scenes() : undefined);
     // A saved setup template brings its brand along, if that brand still exists.
     if (r.setup && t?.mine?.brandId && brands.some((b) => b.id === t.mine!.brandId)) await setSetupBrand(r.setup.id, t.mine.brandId);
     if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not create the setup.'); return; }
+    router.push(`/dashboard/setups/${r.setup.id}/scenes`);
+  };
+
+  // A show pack: its brand kit first, then the setup with the pack's scenes drawn in that brand (docs/THEME_PACKS.md).
+  const createFromPack = async (pack: ShowPack, choice: PackChoice) => {
+    setBusy(pack.id); setCreateError(null);
+    const b = await saveBrand(packBrand(pack, choice));
+    const r = b.brand ? await createFromScenes(uniqueName(pack.name), packScenes(pack, choice)) : { error: b.error };
+    if (r.setup && b.brand?.id) { await setSetupBrand(r.setup.id, b.brand.id); setBrands((l) => [...l, b.brand!]); }
+    if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not use this pack.'); return; }
     router.push(`/dashboard/setups/${r.setup.id}/scenes`);
   };
 
@@ -174,7 +189,7 @@ export function SetupsPage() {
         {setups && !current && (setups.length === 0 ? <NoSetups onCreate={(t) => void create(t)} onPick={() => setCreating(true)} busy={busy} error={createError} /> : <SetupGallery setups={setups} act={act} onNew={() => setCreating(true)} brands={brands} />)}
         {setups && current && <Detail setup={current} mode={mode} go={(m) => (m ? go(current.id, m) : go(null))} onSaved={replace} onChanged={() => void load()} brands={brands} onBrands={setBrands} onTemplate={(x) => setTemplates((l) => [x, ...l])} />}
       </main>
-      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
+      <NewSetupDialog open={creating} onClose={() => setCreating(false)} onCreate={(t) => void create(t)} onPack={(p, c) => void createFromPack(p, c)} busy={busy} error={createError} mine={templates.filter((x) => x.kind === 'setup').map(asSceneTemplate)} />
     </div>
   );
 }

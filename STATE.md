@@ -8,7 +8,14 @@ _Last updated: 2026-12-02 (production hosting prepared in code, see START HERE; 
 
 ## START HERE
 
-**2026-12-02: production hosting prepared in code (branch `worktree-agent-a1cd4d750af8cee12`, not merged).** Runbook `docs/DEPLOY.md`. Nothing deployed, no accounts.
+**2026-12-02: show packs phase 1 (branch `worktree-agent-ae651498a7a756ed7`, merged).** Research, the format, the sandbox and import design, and one built-in pack, "Neon Vice": `docs/THEME_PACKS.md` (owner questions in section 9; screenshots in `docs/theme-packs/`). Built:
+- Setups > New setup shows "Show packs", then a preview (palettes, handle, stinger), then Use. That makes a brand kit plus five ordinary scenes through the existing REST.
+- Widget kind `art`, the brand's `graphics` and `pack`, and the stinger transition `art`, all drawn by Cue's own code (`components/stage/packArt/`).
+- The check `lib/packs/__checks__/packs.check.mjs`.
+
+Not built: the Look tab, the live switch, the customizer beyond the preview, import and its sandbox, and the builder. Tracker items: show-packs, show-pack-import, theme-customizer, theme-builder, theme-gallery-sharing.
+
+**2026-12-02: production hosting prepared in code (branch `worktree-agent-a1cd4d750af8cee12`, merged).** Runbook `docs/DEPLOY.md`. Nothing deployed, no accounts.
 - Backend: one image `backend/Dockerfile` (build from the repo root with BuildKit), roles by `PROCESS_ROLE` (`all` default = as before; `api`; `worker` = `dist/worker.js`, health on 8001). Queues register through `workOn(q).process` (no-op on api); recoveries and timed loops moved to `startup/background.ts` (worker with `TIMED_LOOPS`, one process); graceful SIGTERM shutdown (`startup/shutdown.ts`, `/health/ready` 503 draining). All Redis clients through `config/redis.ts` (`REDIS_URL` rediss://, password, TLS: managed Redis works now). Stream usage settle claims its row (double count with two processes fixed). Backend declared two deps it used through the workspace (`@aws-sdk/client-s3`, `@mediapipe/tasks-vision`). Manual backups ship as `dist/backupCli.js`.
 - Web: Vercel (`frontend/vercel.json`) or `frontend/Dockerfile` (standalone, `NEXT_OUTPUT=standalone`). Python: transcription CPU + GPU Dockerfiles; translation and TTS images are dev/staging only (refused in production by licence).
 - Stores and media: `deploy/compose.app.yml` (+ `compose.selfhost.yml`: Mongo, Redis noeviction, LiveKit + egress, MediaMTX, Caddy), `deploy/livekit/*.yaml`, settings templates `deploy/settings/*.example`.

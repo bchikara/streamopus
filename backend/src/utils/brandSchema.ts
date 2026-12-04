@@ -7,6 +7,7 @@
  */
 
 import { normalizeHandles, type SocialHandles } from './socialHandles';
+import { WIDGET_STYLES } from './packArt';
 
 export const COLOR_TOKENS = ['accent', 'primary', 'background', 'surface', 'text'] as const;
 export type ColorToken = (typeof COLOR_TOKENS)[number];
@@ -23,6 +24,10 @@ export interface BrandKit {
   logo: string;
   /** The host's social handles (utils/socialHandles.ts), drawn by the Social handles widget. */
   handles: SocialHandles;
+  /** How Cue draws lower thirds and moments for this brand: plain, or a show pack's style (utils/packArt.ts). Absent = plain. */
+  graphics?: (typeof WIDGET_STYLES)[number];
+  /** The show pack this brand was made from (docs/THEME_PACKS.md), so the pack can be switched or reset later. */
+  pack?: string;
 }
 
 export const DEFAULT_BRAND: BrandKit = {
@@ -56,5 +61,7 @@ export function sanitizeBrand(input: unknown): BrandKit {
     frame: { radius: num(fr.radius, 0, 48, d.frame.radius), border: num(fr.border, 0, 12, d.frame.border), color: isColorToken(fr.color) ? String(fr.color) : hex(fr.color, d.frame.color) },
     logo,
     handles: normalizeHandles(b.handles),
+    ...(b.graphics === 'neon' ? { graphics: 'neon' as const } : {}),
+    ...(typeof b.pack === 'string' && /^[a-z0-9-]{1,40}$/.test(b.pack) ? { pack: b.pack } : {}),
   };
 }
