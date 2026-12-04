@@ -35,7 +35,7 @@ async function safariGuest(name: string) {
   return { ctx, page, journalFailures: () => journalFailures };
 }
 
-test('Safari guest records, survives a refresh, and lines up with the host', async ({ page: host }) => {
+test('Safari guest records, survives a refresh, and lines up with the host @needs-webkit-camera', async ({ page: host }) => {
   await hostEntersStudio(host);
   const guest = await safariGuest('Safari E2E');
   await bringOn(host, 'Safari E2E');
@@ -65,7 +65,7 @@ test('Safari guest records, survives a refresh, and lines up with the host', asy
   await guest.ctx.close();
 });
 
-test('Safari guest: Lossless adds a WAV as long as their video', async ({ page: host }) => {
+test('Safari guest: Lossless adds a WAV as long as their video @needs-webkit-camera', async ({ page: host }) => {
   await hostEntersStudio(host);
   await host.getByRole('button', { name: 'More', exact: true }).first().click();
   await host.getByRole('menuitem', { name: /Settings/ }).click();

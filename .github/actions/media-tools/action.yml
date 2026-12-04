@@ -1,7 +1,8 @@
 name: Media tools
 description: >
   What the checks and the backend's media work need on the machine: ffmpeg
-  built with libass (and ffprobe), the Inter and DejaVu fonts libass draws
+  built with libass (and ffprobe; a pinned FFmpeg 8.1 build, not Ubuntu's 6.1,
+  whose RNNoise filter is not deterministic, see docs/CI.md), the Inter and DejaVu fonts libass draws
   captions and cards with, Poppler (pdftoppm/pdftotext for slides), and
   python3 with OpenCV + numpy (auto-frame, Keep in frame, the QR decode check),
   ImageMagick (the browser tests' scene media, e2e/support/sceneMedia.ts), and
@@ -11,11 +12,39 @@ description: >
 runs:
   using: composite
   steps:
-    - name: ffmpeg, fonts, Poppler
+    # Ubuntu 24.04's ffmpeg (6.1.1-3ubuntu5) lacks FFmpeg's 2026 arnndn fixes: RNNoise reads
+    # past its arrays and two processes can clean the same file differently (studio-chain
+    # checks it). This is the release/8.1 build of BtbN/FFmpeg-Builds' month-end autobuild
+    # (kept by that project), pinned by its SHA-256.
+    - name: ffmpeg cache
+      id: ffmpeg-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/cue-ffmpeg
+        key: ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1
+    - name: ffmpeg 8.1 (pinned)
+      shell: bash
+      env:
+        FFMPEG_BUILD: ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1
+        FFMPEG_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz
+        FFMPEG_SHA256: 3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da
+      run: |
+        dir="$HOME/.cache/cue-ffmpeg"
+        if [ ! -x "$dir/$FFMPEG_BUILD/bin/ffmpeg" ]; then
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$dir/ffmpeg.tar.xz" "$FFMPEG_URL"
+          echo "$FFMPEG_SHA256  $dir/ffmpeg.tar.xz" | sha256sum -c -
+          tar -xJf "$dir/ffmpeg.tar.xz" -C "$dir"
+          rm "$dir/ffmpeg.tar.xz"
+        fi
+        sudo ln -sf "$dir/$FFMPEG_BUILD/bin/ffmpeg" /usr/local/bin/ffmpeg
+        sudo ln -sf "$dir/$FFMPEG_BUILD/bin/ffprobe" /usr/local/bin/ffprobe
+        ffmpeg -hide_banner -version | head -1
+    - name: fonts, Poppler
       shell: bash
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-inter fonts-dejavu-core fontconfig poppler-utils python3-venv imagemagick
+        sudo apt-get install -y -qq --no-install-recommends fonts-inter fonts-dejavu-core fontconfig poppler-utils python3-venv imagemagick
         fc-cache -f >/dev/null
         # The scene-source specs make a slide deck PDF with ImageMagick; Ubuntu's policy refuses PDF.
         sudo sed -i '/pattern="PDF"/d' /etc/ImageMagick-6/policy.xml

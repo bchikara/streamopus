@@ -26,5 +26,12 @@ export const OTHER_BROWSER_TESTS = ['a guest can join without camera or mic'];
 /**
  * Tag a single test with one of these in its title (e.g. "... @needs-egress")
  * and CI leaves it out without leaving out its whole file.
+ *
+ * @needs-webkit-camera: Playwright's WebKit on Linux has no camera or mic at
+ * all (enumerateDevices() is empty and getUserMedia answers
+ * OverconstrainedError "Invalid constraint"), and Playwright cannot grant
+ * WebKit camera/microphone permission ("Unknown permission: camera"). Its
+ * macOS WebKit has mock devices. Checked 2026-12-04 on Playwright 1.56.1
+ * (webkit-2215) in mcr.microsoft.com/playwright:v1.56.1-noble; docs/CI.md.
  */
-export const CI_SKIP_TAGS = /@needs-(transcription|egress|macos|tts|llm|gpu)\b/;
+export const CI_SKIP_TAGS = /@needs-(transcription|egress|macos|tts|llm|gpu|webkit-camera)\b/;

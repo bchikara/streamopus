@@ -24,8 +24,11 @@ const H = 720;
 
 function makeFixture(): string {
   const video = test.info().outputPath('green screen.mp4');
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x0AB140:s=1280x720:r=30', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '8',
-    '-vf', "drawbox=x=440:y=200:w=400:h=520:color=0xC88C6E:t=fill,drawbox=x='860+t*40':y=300:w=120:h=60:color=0xC88C6E:t=fill,format=yuv420p", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-c:a', 'aac', '-shortest', video]);
+  // The moving box is an overlay, not drawbox: ffmpeg 8.1 refuses a drawbox position that uses t.
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x0AB140:s=1280x720:r=30', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+    '-f', 'lavfi', '-i', 'color=c=0xC88C6E:s=120x60:r=30', '-t', '8',
+    '-filter_complex', "[0:v]drawbox=x=440:y=200:w=400:h=520:color=0xC88C6E:t=fill[bg];[bg][2:v]overlay=x='860+t*40':y=300:eval=frame:shortest=1,format=yuv420p[v]",
+    '-map', '[v]', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-c:a', 'aac', '-shortest', video]);
   return video;
 }
 

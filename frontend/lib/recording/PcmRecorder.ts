@@ -4,6 +4,11 @@ import { explainNoSound, judgeAudioClock, reportAudioClock } from '@/lib/media/a
 /**
  * Lossless mic recording: a drop-in for the parts of MediaRecorder that
  * LocalRecorder uses, producing 48 kHz 16-bit mono WAV instead of Opus.
+ * Firefox cannot feed a microphone into an AudioContext of another rate
+ * ("Connecting AudioNodes from AudioContexts with different sample-rate is
+ * currently not supported"), so where the mic runs at 44.1 kHz the WAV is
+ * written at the mic's own rate instead (still lossless; the server's stitch
+ * reads the rate from the header).
  * Browsers cannot encode WAV, so an AudioWorklet (public/pcm-capture.worklet.js)
  * hands over raw samples. Riverside and Zencastr record WAV the same way.
  *
@@ -52,6 +57,8 @@ export class PcmRecorder {
   private timer: number | null = null;
   private stallTimer: number | null = null;
   private ctxOpenedAt = 0;
+  /** The WAV's sample rate: PCM_SAMPLE_RATE, or the mic's own where the browser cannot convert (see above). */
+  private rate = PCM_SAMPLE_RATE;
 
   constructor(stream: MediaStream) {
     this.stream = stream;
@@ -78,14 +85,14 @@ export class PcmRecorder {
   private async open(): Promise<void> {
     const track = this.stream.getAudioTracks().find((t) => t.readyState === 'live');
     if (!track) throw new Error('No live microphone for lossless audio');
-    // audio-context-ok: the lossless copy needs its own fixed sample rate, which a shared context cannot change.
-    const ctx = new AudioContext({ sampleRate: PCM_SAMPLE_RATE });
+    const { ctx, source } = this.connect(new MediaStream([track]));
     this.ctx = ctx;
+    this.rate = ctx.sampleRate;
     this.ctxOpenedAt = performance.now();
     await ctx.audioWorklet.addModule('/pcm-capture.worklet.js');
     if (this.state === 'inactive') return;
-    const source = ctx.createMediaStreamSource(new MediaStream([track]));
-    const node = new AudioWorkletNode(ctx, 'pcm-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+    const blockFrames = Math.round(ctx.sampleRate / 10);
+    const node = new AudioWorkletNode(ctx, 'pcm-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { blockFrames } });
     node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => this.take(e.data);
     // Kept in the graph (silent) so the browser keeps pulling samples through it.
     const mute = ctx.createGain();
@@ -95,12 +102,28 @@ export class PcmRecorder {
     if (ctx.state === 'suspended') await ctx.resume();
   }
 
+  /** The mic into a 48 kHz context, or into one at the mic's own rate where the browser refuses to convert (Firefox, NotSupportedError). */
+  private connect(input: MediaStream): { ctx: AudioContext; source: MediaStreamAudioSourceNode } {
+    // audio-context-ok: the lossless copy needs its own fixed sample rate, which a shared context cannot change.
+    const ctx = new AudioContext({ sampleRate: PCM_SAMPLE_RATE });
+    try {
+      return { ctx, source: ctx.createMediaStreamSource(input) };
+    } catch (err) {
+      void ctx.close().catch(() => undefined);
+      if (!(err instanceof DOMException && err.name === 'NotSupportedError')) throw err;
+      // audio-context-ok: a context at the device's own rate, the one Firefox can connect a mic of that rate to.
+      const own = new AudioContext();
+      logger.info('[PcmRecorder] lossless audio at the microphone\'s own rate', { sampleRate: own.sampleRate });
+      return { ctx: own, source: own.createMediaStreamSource(input) };
+    }
+  }
+
   private take(buf: ArrayBuffer): void {
     if (this.state === 'inactive' && this.headerSent) return;
     if (!this.gotSamples) {
       this.gotSamples = true;
       // Silence for the time it took the audio engine to start, so sample 0 is when start() was called.
-      const leadFrames = Math.max(0, Math.round(((performance.now() - this.startedAt) / 1000) * PCM_SAMPLE_RATE) - buf.byteLength / BYTES_PER_SAMPLE);
+      const leadFrames = Math.max(0, Math.round(((performance.now() - this.startedAt) / 1000) * this.rate) - buf.byteLength / BYTES_PER_SAMPLE);
       if (leadFrames > 0) this.pending.push(new Int16Array(leadFrames).buffer);
     }
     if (this.state === 'paused') return;
@@ -110,7 +133,7 @@ export class PcmRecorder {
   /** Hands what has been captured since the last chunk to ondataavailable. */
   private emit(): void {
     if (this.pending.length === 0) return;
-    const parts: BlobPart[] = this.headerSent ? this.pending : [wavHeader(), ...this.pending];
+    const parts: BlobPart[] = this.headerSent ? this.pending : [wavHeader(this.rate), ...this.pending];
     this.headerSent = true;
     this.pending = [];
     this.ondataavailable?.({ data: new Blob(parts, { type: PCM_MIME }) });
