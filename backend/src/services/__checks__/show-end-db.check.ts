@@ -97,6 +97,13 @@ async function main(): Promise<void> {
     const n = await stopStreamsOf('room-1', ops);
     check(stopped.join(',') === 'eg-live,eg-start' && n === 1, 'stops the active and starting streams only, counts the ones that stopped', { stopped, n });
     check(await stopStreamsOf('room-1', { list: async () => { throw new Error('egress down'); }, stop: async () => undefined }) === 0, 'LiveKit not answering stops nothing and does not throw');
+    // Studio leftovers #6: an unreachable LiveKit (a call that never answers) is cut off, and never holds the end.
+    const never = () => new Promise<never>(() => undefined);
+    let t0 = Date.now();
+    check(await stopStreamsOf('room-1', { list: never, stop: async () => undefined }, 200) === 0 && Date.now() - t0 < 1500, 'a LiveKit that never answers is given up on after the timeout', Date.now() - t0);
+    t0 = Date.now();
+    const hung = await stopStreamsOf('room-1', { list: async () => [{ egressId: 'eg-a', active: true }, { egressId: 'eg-b', active: true }], stop: never }, 200);
+    check(hung === 0 && Date.now() - t0 < 1500, 'stops that never answer are cut off together, not one after another', Date.now() - t0);
 
     // A host with a default setup and a chosen one, and a session on air with a show running.
     const scene = (id: string, name: string) => ({ id, name, layers: [] });
@@ -108,10 +115,15 @@ async function main(): Promise<void> {
     const s1 = await Session.create({ ...base, live: { setupId: chosen._id, sceneId: 'n2', at: Date.now() }, show, slides: { deck: 3 } });
 
     // 2. endOnAir clears what is on air and names the setup that was live.
-    const out = await endOnAir(null, String(s1._id), { list: async () => [], stop: async () => undefined });
+    await Session.updateOne({ _id: s1._id }, { $set: { sceneOverlay: { setupId: chosen._id, patch: { scenes: {} }, rev: 2 } } });
+    t0 = Date.now();
+    const out = await endOnAir(null, String(s1._id), { list: never, stop: async () => undefined }, 2000);
+    const held = Date.now() - t0;
     const after = await Session.findById(s1._id).lean();
     check(out.setupId === String(chosen._id), 'returns the setup that was live', out);
-    check(!after?.live && !after?.show && !after?.slides, 'live setup, show and slides cleared', after);
+    check(held < 1000, 'the end does not wait for LiveKit', held);
+    check(!after?.live && !after?.show && !after?.slides && !after?.sceneOverlay, 'live setup, show, slides and the session-only scene edits cleared', after);
+    check(await out.streams === 0, 'the stop settles later and reports nothing stopped');
 
     // 3. The host ends the session over the socket: ended, told, and the stage is empty for the renderer.
     const s2 = await Session.create({ ...base, live: { setupId: chosen._id, sceneId: 'n2', at: Date.now() }, show });
