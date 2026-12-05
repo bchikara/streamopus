@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { Radio } from 'lucide-react';
 import { BTN_PRIMARY_SM } from '@/components/tape/ui';
+import { LIMITED_LINE } from '@/lib/stage/producerLimits';
 
 /**
  * The scene editor opened from inside the studio (audit 2026-12-04 #7).
@@ -24,11 +25,11 @@ export interface StudioEditing {
   pending: boolean;
   onSend: () => void;
   onClose: () => void;
-  /** A producer without edit rights on the host's setup: arrange and reword only (backend utils/producerSceneRules.ts). */
+  /** A producer without edit rights on the host's setup: arrange and reword only, kept for this session (backend utils/producerSceneRules.ts, utils/sceneOverlay.ts). */
   limited: boolean;
 }
 
-const LIMITED = 'As a producer you can move, resize, show or hide and reword. Adding sources is for the setup’s owner.';
+const LIMITED = LIMITED_LINE;
 
 /** One line under the editor's bar while on air, and the producer's limits said up front. */
 export function StudioBanner({ studio, sceneId, sceneName, saving }: { studio: StudioEditing; sceneId: string; sceneName: string; saving: boolean }) {

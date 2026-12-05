@@ -30,6 +30,8 @@ import { useWorkspace, type Keys } from './useWorkspace';
 import { BrandContext } from './ColorField';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 import { StudioBanner, useKeysStayHere, type StudioEditing } from './StudioEditBar';
+import { LimitedInspector } from './LimitedInspector';
+import { LIMITED_REASON } from '@/lib/stage/producerLimits';
 
 /**
  * The scene workspace, laid out like Streamlabs Desktop (owner, 2026-11-11:
@@ -140,7 +142,10 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   const fit = useFit(ASPECT[format]);
   const { notice, clearNotice } = w.doc;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2200); return () => window.clearTimeout(t); }, [notice, clearNotice]);
-  useEditorKeys(w.keys, adding || templates || packing || menu !== null, Boolean(studio));
+  // A producer who may only arrange and reword (StudioEditing.limited): tools the server refuses are not offered (lib/stage/producerLimits.ts).
+  const limited = Boolean(studio?.limited);
+  const keys: Keys = limited ? { ...w.keys, remove: () => undefined, duplicate: () => undefined, copy: () => undefined, paste: () => undefined } : w.keys;
+  useEditorKeys(keys, adding || templates || packing || menu !== null, Boolean(studio));
   useKeysStayHere(Boolean(studio));
   const openMenu = (layerId: string | null, x: number, y: number) => setMenu({ layerId, x, y });
   const menuLayer = menu?.layerId ? w.find(menu.layerId) : undefined;
@@ -175,11 +180,17 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
         <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} aria-hidden /></button>
         <Shortcuts />
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
-        <button type="button" onClick={() => setAdding(true)} className={`${BTN_PRIMARY_SM} whitespace-nowrap !text-[13px]`}><Plus size={15} aria-hidden /> Add source</button>
-        {QUICK.map(({ type, label, Icon }) => (
-          <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} aria-hidden /><span className="hidden 2xl:inline">{label}</span></button>
-        ))}
-        <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} aria-hidden /><span className="hidden 2xl:inline">Crop</span></button>
+        {limited ? (
+          <span data-testid="studio-edit-limited-chip" title={LIMITED_REASON} className="whitespace-nowrap rounded-full bg-[#F6F7F8] px-2.5 py-1 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">Arrange and reword only</span>
+        ) : (
+          <>
+            <button type="button" onClick={() => setAdding(true)} className={`${BTN_PRIMARY_SM} whitespace-nowrap !text-[13px]`}><Plus size={15} aria-hidden /> Add source</button>
+            {QUICK.map(({ type, label, Icon }) => (
+              <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} aria-hidden /><span className="hidden 2xl:inline">{label}</span></button>
+            ))}
+            <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} aria-hidden /><span className="hidden 2xl:inline">Crop</span></button>
+          </>
+        )}
         <div role="radiogroup" aria-label="Canvas" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className="ml-auto flex rounded-full border-[1.5px] border-black bg-white p-0.5">
           {CANVAS_MODES.map((m, i) => (
             <button key={m.label} type="button" role="radio" aria-checked={canvasMode === i} tabIndex={canvasMode === i ? 0 : -1} title={m.title} onClick={() => { setCanvasMode(i); w.setSelected([]); }}
@@ -212,7 +223,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
           <div className="flex min-h-0 flex-1">
           <main ref={fit.ref} className="relative grid min-h-0 min-w-0 flex-1 place-items-center overflow-hidden p-3" onPointerDown={(e) => { if (e.target === e.currentTarget) w.setSelected([]); }}>
             <div style={{ width: fit.w || undefined }} className="w-full">
-              <EditorCanvas format={format} scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} onMenu={openMenu} people={people} scenes={doc.scenes} onPreview={previewMany} onCommit={commitMany} />
+              <EditorCanvas format={format} scene={scene} selected={w.selected} onSelect={w.setSelected} sources={local.forScene(scene)} cropMode={cropMode && Boolean(layer)} noCrop={limited} onMenu={openMenu} people={people} scenes={doc.scenes} onPreview={previewMany} onCommit={commitMany} />
             </div>
             <p aria-live="polite" className={`pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black px-3 py-1.5 text-[12px] font-medium text-white transition-opacity ${notice ? 'opacity-100' : 'opacity-0'}`}>{notice ?? ''}</p>
           </main>
@@ -221,17 +232,19 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
           <Splitter axis="y" invert label="Resize the docks" size={dockH} onSize={setDockH} onReset={resetDock} />
           <div className="flex shrink-0 border-t border-[#E3E5E8] bg-[#F7F8F9]" style={{ height: dockH }}>
             <div className="min-h-0 overflow-y-auto p-3" style={{ width: scenesW }}>
-              <SceneList scenes={doc.scenes} current={scene.id} onPick={w.pickScene} onAdd={w.sceneOps.add} onTemplates={() => setTemplates(true)} onRename={w.sceneOps.rename}
+              <SceneList limited={limited} scenes={doc.scenes} current={scene.id} onPick={w.pickScene} onAdd={w.sceneOps.add} onTemplates={() => setTemplates(true)} onRename={w.sceneOps.rename}
                 onReorder={w.sceneOps.reorder} onReorderEnd={doc.settle} onDuplicate={w.sceneOps.duplicate} onDelete={w.sceneOps.remove} onSettings={(id) => { w.pickScene(id); setSceneSettings(true); }} />
             </div>
             <Splitter axis="x" label="Resize scenes" size={scenesW} onSize={setScenesW} onReset={resetScenes} />
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto border-x border-[#E3E5E8] p-3">
-              <LayerList layers={scene.layers} selected={w.selected} onSelect={w.setSelected} onAdd={() => setAdding(true)} onToggle={(id, k) => w.layerOps.toggle([id], k)} onRename={w.layerOps.rename}
+              <LayerList limited={limited} layers={scene.layers} selected={w.selected} onSelect={w.setSelected} onAdd={() => setAdding(true)} onToggle={(id, k) => w.layerOps.toggle([id], k)} onRename={w.layerOps.rename}
                 onReorder={w.layerOps.reorder} onReorderEnd={doc.settle} onDuplicate={(id) => w.layerOps.duplicate([id])} onDelete={(id) => w.layerOps.remove([id])} onMenu={openMenu} />
             </div>
             <Splitter axis="x" invert label="Resize mixer" size={mixerW} onSize={setMixerW} onReset={resetMixer} />
             <div className="min-h-0 p-3" style={{ width: mixerW }}>
-              <Mixer scene={scene} streamOf={local.audioOf} preview={preview} commit={commit} />
+              {limited
+                ? <section aria-label="Mixer"><h3 className="mb-2 text-[13px] font-semibold">Mixer</h3><p className="text-[12px] text-[#4A4E55]">Sound levels stay as the host set them. {LIMITED_REASON}</p></section>
+                : <Mixer scene={scene} streamOf={local.audioOf} preview={preview} commit={commit} />}
             </div>
           </div>
         </div>
@@ -240,14 +253,16 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
             <Splitter axis="x" invert label="Resize properties" size={propsW} onSize={setPropsW} onReset={resetProps} />
             <aside aria-label="Properties" className="relative shrink-0 overflow-y-auto border-l border-[#E3E5E8] bg-white" style={{ width: propsW }}>
               <button type="button" onClick={() => { w.setSelected([]); setSceneSettings(false); }} aria-label="Close properties" className={`absolute right-2 top-2.5 z-10 grid h-8 w-8 place-items-center rounded-[8px] text-[#6B6F76] hover:bg-[#F1F2F4] hover:text-black ${FOCUS}`}><X size={16} aria-hidden /></button>
-              {layer ? (
+              {layer && limited ? (
+                <LimitedInspector layer={layer} preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)} onAlign={(a) => w.layerOps.align([layer.id], a)} />
+              ) : layer ? (
                 <Inspector layer={layer} scene={scene} scenes={doc.scenes} onTest={local.preview} onRenameScene={(n) => w.sceneOps.rename(scene.id, n)} onAlign={(a) => w.layerOps.align([layer.id], a)}
                   preview={(patch) => preview(layer.id, patch)} commit={(patch) => commit(layer.id, patch)}
                   onResetToPack={resetToPack(layer.id)} />
               ) : many.length === 0 ? (
                 <SceneSettings scene={scene} all={doc.scenes} onChange={(p) => w.sceneOps.update(scene.id, p)} onSavePreset={savePreset} />
               ) : (
-                <MultiPanel layers={many} onAlign={(a) => w.layerOps.align(w.selected, a)} onToggle={(k) => w.layerOps.toggle(w.selected, k)} onDuplicate={() => w.layerOps.duplicate(w.selected)} onRemove={() => w.layerOps.remove(w.selected)} />
+                <MultiPanel limited={limited} layers={many} onAlign={(a) => w.layerOps.align(w.selected, a)} onToggle={(k) => w.layerOps.toggle(w.selected, k)} onDuplicate={() => w.layerOps.duplicate(w.selected)} onRemove={() => w.layerOps.remove(w.selected)} />
               )}
             </aside>
           </>
@@ -255,7 +270,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
       </div>
       <SavePackSheet open={packing} onClose={() => setPacking(false)} setupId={setupId} scenes={w.realDoc.scenes} brand={brand} ready={doc.save === 'saved'} />
       <AddSourceDialog open={adding} scenes={doc.scenes} currentSceneId={scene.id} onClose={() => setAdding(false)} onAdd={w.layerOps.addKind} onReuse={w.layerOps.reuse} />
-      <ContextMenu menu={menu} hidden={menuLayer ? !menuLayer.visible : false} locked={Boolean(menuLayer?.locked)} canPaste={w.canPaste} onClose={() => setMenu(null)} onCommand={(c) => w.command(c, menu?.layerId ?? null)} />
+      <ContextMenu limited={limited} menu={menu} hidden={menuLayer ? !menuLayer.visible : false} locked={Boolean(menuLayer?.locked)} canPaste={w.canPaste} onClose={() => setMenu(null)} onCommand={(c) => w.command(c, menu?.layerId ?? null)} />
       <TemplateDialog open={templates} onClose={() => setTemplates(false)} onPick={w.sceneOps.template} mine={mine.map(asSceneTemplate)}
         onDelete={(t) => void deleteTemplate(t.id).then(() => setMine((m) => m.filter((x) => x.id !== t.id)))} />
     </div>

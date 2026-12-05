@@ -6,8 +6,10 @@ import { refreshOverlay } from '../services/overlayLink';
 import { canOnDoc } from '../services/workspaceAccess';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
+import { clearOverlay, overlayOf, sessionScenes, sessionScenesRev, writeOverlay } from '../services/sceneOverlayStore';
 import { canRunShow } from '../utils/showState';
-import { defaultScenes } from '../utils/sceneSchema';
+import { defaultScenes, sanitizeScenes, type Scene } from '../utils/sceneSchema';
+import { combinedRev } from '../utils/sceneOverlay';
 import { PRODUCER_LIMIT_MESSAGE, producerScenesAllowed } from '../utils/producerSceneRules';
 import { logger } from '../utils/logger';
 import { refreshLiveSessions } from './setupController';
@@ -25,18 +27,28 @@ import { sessionSetup } from './packLookController';
  * its workspace) writes in full and every session showing the setup follows,
  * as from the Setups editor. Anyone else (a producer from another account)
  * may only arrange and reword what is already there (utils/producerSceneRules.ts,
- * judged against the saved scenes), and only this session is refreshed.
+ * judged against the saved scenes); that edit is kept on this session only
+ * (utils/sceneOverlay.ts), never written into the host's setup, so the next
+ * session starts from the setup as the host saved it (studio leftovers #3).
  */
 
-const scenesView = (s: ISetup, full: boolean) => ({
-  id: String(s._id), name: s.name,
-  scenes: Array.isArray(s.scenes) && s.scenes.length ? s.scenes : defaultScenes(),
-  scenesRev: s.scenesRev ?? 0,
-  /** False: arrange and reword only (the editor says so). */
-  full,
-});
+type Access = NonNullable<Awaited<ReturnType<typeof findSessionRole>>>;
+type Ok = { setup: ISetup; session: Access['session']; full: boolean };
+type Found = Ok | { status: number; message: string };
 
-type Found = { setup: ISetup; sessionId: string; status: string; full: boolean } | { status: number; message: string };
+const savedScenes = (setup: ISetup): Scene[] => (Array.isArray(setup.scenes) && setup.scenes.length ? (setup.scenes as Scene[]) : defaultScenes());
+
+/** The scenes as this session shows them (a producer's patch laid over the setup) and the revision the editor works against. */
+const scenesView = (setup: ISetup, session: Access['session'], full: boolean) => {
+  const id = String(setup._id);
+  return {
+    id, name: setup.name,
+    scenes: sessionScenes(session, id, savedScenes(setup)),
+    scenesRev: sessionScenesRev(session, id, setup.scenesRev ?? 0),
+    /** False: arrange and reword only, for this session only (the editor says so). */
+    full,
+  };
+};
 
 async function crewSetup(req: Request): Promise<Found> {
   const userId = req.user?.userId ? String(req.user.userId) : undefined;
@@ -46,38 +58,73 @@ async function crewSetup(req: Request): Promise<Found> {
   const setup = await sessionSetup(String(access.session.userId), access.session.live?.setupId ? String(access.session.live.setupId) : undefined);
   if (!setup) return { status: 404, message: 'This session has no setup to edit.' };
   const full = Boolean(userId) && await canOnDoc(userId!, setup, 'edit');
-  return { setup, sessionId: String(access.session._id), status: String(access.session.status), full };
+  return { setup, session: access.session, full };
 }
 
 export const getSessionScenes = async (req: Request, res: Response): Promise<void> => {
   try {
     const found = await crewSetup(req);
     if (!('setup' in found)) { res.status(found.status).json({ success: false, message: found.message }); return; }
-    res.json({ success: true, setup: scenesView(found.setup, found.full) });
+    res.json({ success: true, setup: scenesView(found.setup, found.session, found.full) });
   } catch (error) {
     logger.error('GET /api/sessions/:id/scenes failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not open the scenes.' });
   }
 };
 
+const CONFLICT = 'These scenes were changed in another tab or device.';
+type Body = { scenes?: unknown; scenesRev?: unknown; force?: unknown };
+type Answer = { status: number; body: Record<string, unknown> };
+
+/** Someone who may edit the setup: written to the setup (every session showing it follows); this session's patch is folded in and dropped. */
+async function writeFull({ setup, session }: Ok, body: Body): Promise<Answer> {
+  const expected = sessionScenesRev(session, String(setup._id), setup.scenesRev ?? 0);
+  if (typeof body.scenesRev === 'number' && body.scenesRev !== expected && body.force !== true) {
+    return { status: 409, body: { success: false, message: CONFLICT, setup: scenesView(setup, session, true) } };
+  }
+  const wrote = await applyScenes(setup, { scenes: body.scenes });
+  if (!wrote.ok) return { status: wrote.status, body: { success: false, message: wrote.message } };
+  await setup.save();
+  await clearOverlay(String(session._id));
+  session.sceneOverlay = undefined;
+  await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
+  if (setup.overlayHash) await refreshOverlay(String(setup._id));
+  return { status: 200, body: { success: true, setup: scenesView(setup, session, true) } };
+}
+
+/**
+ * Anyone else (a producer from another account): only arranging and
+ * rewording, judged on the server against the setup as saved, and kept for
+ * this session only (services/sceneOverlayStore.ts). The setup is never written.
+ */
+async function writeLimited({ setup, session }: Ok, body: Body, by: string | undefined): Promise<Answer> {
+  const sessionId = String(session._id);
+  const setupId = String(setup._id);
+  const incoming = sanitizeScenes(body.scenes);
+  if (typeof incoming === 'string') return { status: 400, body: { success: false, message: incoming } };
+  const expected = sessionScenesRev(session, setupId, setup.scenesRev ?? 0);
+  // Same rule as the Setups editor: a stated revision must be the current one (the patch is still written only over the one read here).
+  if (typeof body.scenesRev === 'number' && body.scenesRev !== expected) {
+    return { status: 409, body: { success: false, message: CONFLICT, setup: scenesView(setup, session, false) } };
+  }
+  const saved = sanitizeScenes(JSON.parse(JSON.stringify(savedScenes(setup))));
+  if (typeof saved === 'string' || !producerScenesAllowed(saved, incoming)) return { status: 403, body: { success: false, message: PRODUCER_LIMIT_MESSAGE } };
+  const rev = await writeOverlay(sessionId, setupId, overlayOf(session, setupId).rev, saved, incoming, by);
+  if (rev === null) return { status: 409, body: { success: false, message: CONFLICT } };
+  const io = getIOSafe();
+  if (io) await broadcastStage(io, sessionId);
+  return { status: 200, body: { success: true, setup: { id: setupId, name: setup.name, scenes: incoming, scenesRev: combinedRev(setup.scenesRev ?? 0, rev), full: false } } };
+}
+
 export const putSessionScenes = async (req: Request, res: Response): Promise<void> => {
   try {
     const found = await crewSetup(req);
     if (!('setup' in found)) { res.status(found.status).json({ success: false, message: found.message }); return; }
-    const { setup, full, sessionId } = found;
-    if (found.status !== 'waiting' && found.status !== 'active') { res.status(403).json({ success: false, message: 'This session is not running, so its scenes cannot be changed from here. Edit the setup in Setups.' }); return; }
-    const limit = full ? undefined : (saved: Parameters<typeof producerScenesAllowed>[0], next: Parameters<typeof producerScenesAllowed>[1]) => (producerScenesAllowed(saved, next) ? null : PRODUCER_LIMIT_MESSAGE);
-    const wrote = await applyScenes(setup, req.body ?? {}, limit);
-    if (!wrote.ok) { res.status(wrote.status).json({ success: false, message: wrote.message, ...(wrote.status === 409 ? { setup: scenesView(setup, full) } : {}) }); return; }
-    await setup.save();
-    if (full) {
-      await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
-      if (setup.overlayHash) await refreshOverlay(String(setup._id));
-    } else {
-      const io = getIOSafe();
-      if (io) await broadcastStage(io, sessionId);
-    }
-    res.json({ success: true, setup: scenesView(setup, full) });
+    const status = String(found.session.status);
+    if (status !== 'waiting' && status !== 'active') { res.status(403).json({ success: false, message: 'This session is not running, so its scenes cannot be changed from here. Edit the setup in Setups.' }); return; }
+    const body = (req.body ?? {}) as Body;
+    const out = found.full ? await writeFull(found, body) : await writeLimited(found, body, req.user?.userId ? String(req.user.userId) : undefined);
+    res.status(out.status).json(out.body);
   } catch (error) {
     logger.error('PUT /api/sessions/:id/scenes failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not save the scenes.' });

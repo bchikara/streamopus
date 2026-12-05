@@ -142,6 +142,12 @@ export interface ISession extends Document {
     at?: number };
   /** Which picture each click-to-advance slideshow shows right now, by layer id (socket slide:set); survives scene switches. */
   slides?: Record<string, number>;
+  /**
+   * A producer's scene edits for this session only (utils/sceneOverlay.ts): a
+   * patch laid over the setup `setupId` while it is the session's setup.
+   * `rev` counts its writes (conflict check); cleared when the show ends.
+   */
+  sceneOverlay?: { setupId: mongoose.Types.ObjectId; patch: unknown; rev: number; by?: mongoose.Types.ObjectId; at?: Date };
   /** The live show state (utils/showState.ts): lower third, countdown, goal, ticker, clean feed. Never written to the setup. */
   show?: unknown;
 
@@ -363,6 +369,7 @@ const SessionSchema = new Schema<ISession>(
       at: { type: Number },
     },
     slides: { type: Schema.Types.Mixed },
+    sceneOverlay: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },
     slug: { type: String, trim: true, lowercase: true },
     removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],

@@ -18,7 +18,9 @@ const ALIGN: Array<{ a: Align; label: string; Icon: typeof Copy }> = [
   { a: 'vcenter', label: 'Align centres vertically', Icon: AlignCenterHorizontal }, { a: 'bottom', label: 'Align bottom edges', Icon: AlignEndHorizontal },
 ];
 
-export function MultiPanel({ layers, onAlign, onToggle, onDuplicate, onRemove }: {
+export function MultiPanel({ layers, onAlign, onToggle, onDuplicate, onRemove, limited = false }: {
+  /** A producer who may only arrange: show or hide stays, lock, duplicate and remove go (lib/stage/producerLimits.ts). */
+  limited?: boolean;
   layers: Layer[]; onAlign: (a: Align) => void; onToggle: (k: 'visible' | 'locked') => void; onDuplicate: () => void; onRemove: () => void;
 }) {
   return (
@@ -36,9 +38,9 @@ export function MultiPanel({ layers, onAlign, onToggle, onDuplicate, onRemove }:
       </section>
       <section className="grid grid-cols-2 gap-1.5 px-4 py-4">
         <button type="button" onClick={() => onToggle('visible')} className={BTN_TEXT}><Eye size={15} aria-hidden /> Show or hide</button>
-        <button type="button" onClick={() => onToggle('locked')} className={BTN_TEXT}><Lock size={15} aria-hidden /> Lock or unlock</button>
-        <button type="button" onClick={onDuplicate} className={BTN_TEXT}><Copy size={15} aria-hidden /> Duplicate</button>
-        <button type="button" onClick={onRemove} className={`${BTN_TEXT} text-[#C42A14]`}><Trash2 size={15} aria-hidden /> Remove</button>
+        {!limited && <button type="button" onClick={() => onToggle('locked')} className={BTN_TEXT}><Lock size={15} aria-hidden /> Lock or unlock</button>}
+        {!limited && <button type="button" onClick={onDuplicate} className={BTN_TEXT}><Copy size={15} aria-hidden /> Duplicate</button>}
+        {!limited && <button type="button" onClick={onRemove} className={`${BTN_TEXT} text-[#C42A14]`}><Trash2 size={15} aria-hidden /> Remove</button>}
       </section>
     </div>
   );
