@@ -59,6 +59,10 @@ for (const pack of packs.SHOW_PACKS) {
   const framesContent = (l) => /\.frame$/.test(String(l.props.art)) && live.layers.some((o) => content.includes(o.type) && sameBox(o, l));
   const blocking = live.layers.filter((l) => l.visible && !content.includes(l.type) && !background(l) && !framesContent(l) && hitsCentre(l));
   t(`${pack.id}: Live keeps the ${pack.category === 'talk' ? 'centre free of graphics' : 'gameplay centre clear'}`, blocking.length === 0, blocking.map((l) => l.name).join(', '));
+  // Audit 2026-12-04 #5: a Live built around a screen gives that frame to the people while nothing is shared (lib/stage/noShare.ts).
+  const screens = live.layers.filter((l) => l.type === 'display');
+  const keptEmpty = Array.isArray(saved) && saved[types.PACK_SLOTS.indexOf('live')].layers.filter((l) => l.type === 'display').every((l) => l.props.empty === 'people');
+  t(`${pack.id}: a Live built around a screen shows the people when nothing is shared`, screens.every((l) => l.props.empty === 'people') && keptEmpty);
   t(`${pack.id}: a gaming Live scene shows the game full screen`, pack.category !== 'gaming' || live.layers.some((l) => l.type === 'display' && l.w === 100 && l.h === 100));
   const small = layers.filter(({ l }) => (l.type === 'text' || (l.type === 'widget' && l.props.kind !== 'art')) && Number(l.props.size) < MIN_TEXT);
   const smallArt = layers.filter(({ l }) => l.props.kind === 'art' && !art.isDecorArt(l.props.art) && Number(l.props.size) * 0.8 < MIN_TEXT);

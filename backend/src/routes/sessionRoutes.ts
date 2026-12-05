@@ -19,6 +19,7 @@ import { getRecordingMode, putRecordingMode } from '../controllers/recordingMode
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { getShow, postShowAction } from '../controllers/showController';
 import { postSessionLook } from '../controllers/packLookController';
+import { getSessionScenes, putSessionScenes } from '../controllers/sessionScenesController';
 import { getAlerts, getAlertSpeech, postAlertControl, postTestAlert } from '../controllers/alertsController';
 import { getPlaybackFile, getPlaybackLibrary, postPlayback } from '../controllers/playbackController';
 import { getHostSetups } from '../controllers/hostSetupsController';
@@ -65,6 +66,9 @@ router.get('/:id/show', protect, getShow);
 router.post('/:id/show', protect, postShowAction);
 // The Show panel's Look card: palette at once, a pack switch on air after one confirm (docs/THEME_PACKS.md).
 router.post('/:id/look', protect, postSessionLook);
+// The studio's in-place scene editor: same rule as the Look card (host or producer); the on-air scene waits for Send to air.
+router.get('/:id/scenes', protect, getSessionScenes);
+router.put('/:id/scenes', protect, putSessionScenes);
 // Alerts: the line, a test alert, pause/resume/skip/clear (host and producers); the spoken clip is public by random id for the stream renderer.
 router.get('/:id/alerts', protect, getAlerts);
 router.post('/:id/alerts/test', protect, postTestAlert);

@@ -26,7 +26,7 @@ function scenes(): Record<PackSlot, Scene> {
     ]),
     live: scene('Live', '2', [
       k.sky('night'),
-      layer('display', 'Screen', { x: 2.5, y: 10.5, w: 70.5, h: 79.5 }),
+      layer('display', 'Screen', { x: 2.5, y: 10.5, w: 70.5, h: 79.5 }, { empty: 'people' }),
       k.frame({ x: 2.5, y: 10.5, w: 70.5, h: 79.5 }, 'Screen frame'),
       layer('person', 'Host camera', { x: 75, y: 10.5, w: 22.5, h: 31, radius: 2 }, { bind: 'host', nameTag: true }),
       k.frame({ x: 75, y: 10.5, w: 22.5, h: 31 }),

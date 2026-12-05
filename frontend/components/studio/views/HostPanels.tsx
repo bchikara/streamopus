@@ -1,6 +1,8 @@
 'use client';
 
-import { memo, useCallback, useEffect, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
+import { StudioSceneEditor } from '@/components/stage/StudioSceneEditor';
+import { memo, useCallback, useEffect, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import type { Socket } from 'socket.io-client';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { SceneList } from '@/components/stage/SceneStrip';
@@ -86,7 +88,12 @@ function LiveGrants({ socket, sessionId }: { socket: Socket | null; sessionId: s
 function StreamPanel({ p, onClose }: { p: HostPanelsProps; onClose: () => void }) {
   const { backstage: b, studio } = p;
   const live = b.liveScene;
+  // The scene editor opens over the studio (StudioSceneEditor), for the host and producers alike.
+  const [editing, setEditing] = useState(false);
+  const closeEditor = useCallback(() => setEditing(false), []);
   return (
+    <>
+    {editing && live && createPortal(<StudioSceneEditor sessionId={p.sessionId} socket={p.socket} scene={live} liveNow={p.liveNow} isRecording={p.isRecording} onClose={closeEditor} />, document.body)}
     <StreamPreviewPanel
       isOpen={p.panel === 'stream'} onClose={onClose}
       onStage={b.onStage} stageOrder={b.stageOrder} looks={b.looks} onSwap={b.swapSeats} onLook={b.setLook}
@@ -94,8 +101,9 @@ function StreamPanel({ p, onClose }: { p: HostPanelsProps; onClose: () => void }
       next={studio.next ? live?.scenes.find((x) => x.id === studio.next) ?? null : null}
       nextBy={studio.by} onTransition={studio.transition} programOnStage={p.programOn}
     >
-      <SceneList scene={live} socket={p.socket} sessionId={p.sessionId} canEdit={p.role === 'host'} screen={p.role === 'host' ? p.sceneSources : undefined} studio={studio} />
+      <SceneList scene={live} socket={p.socket} sessionId={p.sessionId} canEdit={p.role === 'host'} screen={p.role === 'host' ? p.sceneSources : undefined} studio={studio} onEdit={() => setEditing(true)} />
     </StreamPreviewPanel>
+    </>
   );
 }
 

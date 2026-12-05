@@ -66,7 +66,7 @@ function GoLive(p: HostDialogsProps) {
     <LiveStreamPanel isOpen={p.goLive} onClose={close} sessionId={sessionId} roomName={sessionId} preferSetupId={p.requestedSetup ?? live?.setupId}
       preflight={p.role !== 'guest' ? {
         micOn: p.isMicOn, cameraOn: p.isCameraOn, micStream: p.localMicStream ?? null, scene: live ?? null,
-        failed: p.sceneSources.failed, needs: p.sceneSources.needs,
+        failed: p.sceneSources.failed, needs: p.sceneSources.needs, sharing: p.sceneSources.sharing,
         onScene: (sceneId) => { if (live) socket?.emit('scene:set', { sessionId, setupId: live.setupId, sceneId }); },
       } : undefined} />
   );

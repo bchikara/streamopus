@@ -104,8 +104,9 @@ function useCanvasDoc(real: ReturnType<typeof useSceneDoc>, format: CanvasFormat
   return { ...real, scenes, preview: (next: Scene[]) => real.preview(back(next)), commit: (next: Scene[]) => real.commit(back(next)) };
 }
 
-export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string, initialRev = 0, format: CanvasFormat = 'landscape') {
-  const realDoc = useSceneDoc(setupId, initial, initialRev);
+/** `opts.saveUrl`: save elsewhere (the studio's session); `opts.inPlace`: inside another page, so the address bar is left alone. */
+export function useWorkspace(setupId: string, initial: Scene[], firstScene?: string, initialRev = 0, format: CanvasFormat = 'landscape', opts: { saveUrl?: string; inPlace?: boolean } = {}) {
+  const realDoc = useSceneDoc(setupId, initial, initialRev, opts.saveUrl);
   const doc = useCanvasDoc(realDoc, format);
   const [sceneId, setSceneId] = useState(initial.some((s) => s.id === firstScene) ? firstScene! : initial[0]?.id ?? '');
   const [selectedRaw, setSelected] = useState<string[]>([]);
@@ -114,6 +115,7 @@ export function useWorkspace(setupId: string, initial: Scene[], firstScene?: str
   const layer = selected.length === 1 ? scene.layers.find((l) => l.id === selected[0]) ?? null : null;
   const pickScene = (id: string) => {
     setSceneId(id); setSelected([]);
+    if (opts.inPlace) return;
     const url = new URL(window.location.href); url.searchParams.set('scene', id); window.history.replaceState(null, '', url);
   };
   const ops = useLayerOps(doc, scene, selected, setSelected);

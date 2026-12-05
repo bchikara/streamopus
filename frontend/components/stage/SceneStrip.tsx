@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import type { Socket } from 'socket.io-client';
 import { useCallback, useEffect, useState } from 'react';
 import { Gamepad2, Monitor, Pencil } from 'lucide-react';
 import type { LiveScene } from '@/lib/studio/routing';
+import { scenesWithScreen } from '@/lib/stage/noShare';
 
 /**
  * Scene switching (OBS scene list): one click changes what the stream shows.
@@ -13,7 +13,8 @@ import type { LiveScene } from '@/lib/studio/routing';
 type Picked = 'display' | 'desktop';
 interface PickedSources { needs: readonly Picked[]; sharing: readonly Picked[]; pick: (k: Picked) => Promise<string | null>; stop: (k: Picked) => void }
 const PICK_TEXT: Record<Picked, { ask: string; stop: string; Icon: typeof Monitor }> = {
-  display: { ask: 'Choose the screen for this scene', stop: 'Stop scene screen', Icon: Monitor },
+  // One share path (StreamYard): this and the dock's Share both fill the scene's Screen, which is what viewers get.
+  display: { ask: 'Share your screen into the scene', stop: 'Stop sharing your screen', Icon: Monitor },
   desktop: { ask: 'Choose the game or desktop sound', stop: 'Stop desktop sound', Icon: Gamepad2 },
 };
 
@@ -52,14 +53,21 @@ export function SceneHotkeys(p: SceneControlProps) {
   return null;
 }
 
-const SMALL = 'inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium text-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+/** Which scenes viewers see the shared screen in, so it is never a guess which share goes out. */
+function ShareNote({ scene, sharing }: { scene: LiveScene; sharing: boolean }) {
+  const names = scenesWithScreen(scene).map((s) => s.name);
+  if (!names.length) return null;
+  return <p className="text-[12px] text-[#4A4E55]">{sharing ? `Viewers see your screen in ${names.join(', ')}.` : `${names.join(', ')} ${names.length === 1 ? 'shows' : 'show'} a screen. Share from here or the Share button below.`}</p>;
+}
+
+const SMALL ='inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium text-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 
 /**
  * The scene list inside the Scenes panel (OBS: preview above, scenes below).
  * It used to be a chip strip under the stage, which every podcaster saw;
  * now it is one rail tab away and the stage keeps the room.
  */
-export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }: SceneControlProps & { canEdit: boolean; screen?: PickedSources }) {
+export function SceneList({ scene, socket, sessionId, canEdit, screen, studio, onEdit }: SceneControlProps & { canEdit: boolean; screen?: PickedSources; onEdit?: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   const { pick } = useScenePick({ scene, socket, sessionId, studio });
   // Producers cannot go live or open the host's setups, so they are told who picks one.
@@ -68,7 +76,8 @@ export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }:
     <section aria-label="Scenes" className="space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-[13px] text-[#4A4E55]">Setup <span className="font-semibold text-black">{scene.setupName}</span></p>
-        {canEdit && <Link href={`/dashboard/setups/${scene.setupId}/scenes?scene=${scene.sceneId}`} target="_blank" className="inline-flex items-center gap-1 text-[13px] text-[#4A4E55] underline-offset-4 hover:text-black hover:underline"><Pencil className="h-3 w-3" /> Edit</Link>}
+        {/* Opens the scene editor over the studio, not a new tab (StudioSceneEditor.tsx); host and producers alike. */}
+        {onEdit && <button type="button" onClick={onEdit} className="inline-flex items-center gap-1 rounded text-[13px] text-[#4A4E55] underline-offset-4 hover:text-black hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"><Pencil className="h-3 w-3" aria-hidden /> Edit</button>}
       </div>
       <ul className="divide-y divide-black/10 overflow-hidden rounded-[16px] border-[1.5px] border-black">
         {scene.scenes.map((s) => {
@@ -97,6 +106,7 @@ export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }:
         {screen?.sharing.map((k) => { const { stop, Icon } = PICK_TEXT[k]; return <button key={k} type="button" onClick={() => screen.stop(k)} className={`${SMALL} bg-white hover:bg-[#F6F7F8]`}><Icon className="h-3.5 w-3.5" /> {stop}</button>; })}
       </div>
       {studio?.next && studio.by && <p className="text-[12px] text-[#4A4E55]">Lined up by {studio.by}</p>}
+      {screen && <ShareNote scene={scene} sharing={screen.sharing.includes('display')} />}
       {note && <p role="status" className="text-[13px] text-[#4A4E55]">{note}</p>}
       {scene.scenes.some((s) => s.hotkey) && <p className="text-[12px] text-[#4A4E55]">Scene hotkeys work with this panel closed.</p>}
     </section>

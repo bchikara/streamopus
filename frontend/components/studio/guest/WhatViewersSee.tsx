@@ -8,7 +8,7 @@ import { useMomentCue, useShowScene } from '@/lib/stage/useShow';
 import { useRemoteSceneSources } from '@/lib/stage/useRemoteSceneSources';
 import type { StudioParticipant } from '@/contexts/studioTypes';
 import { FOCUS } from '@/components/tape/ui';
-import { onStageOf, silentScene } from './viewerFeed';
+import { onStageOf, showsPeople, silentScene } from './viewerFeed';
 import type { ViewerFeed } from './useViewerFeed';
 
 /**
@@ -58,6 +58,24 @@ export function ViewerProgram({ feed, room, getRoom, watchSceneSources, particip
       />}
       <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/70 px-3 py-1 text-[12px] font-medium text-white">What viewers see</span>
     </div>
+  );
+}
+
+/**
+ * "Viewers see: Be right back": one calm line while the scene on air shows no
+ * people, so a guest never keeps talking to viewers who see a holding card
+ * (Ecamm's Interview Mode shows guests the program; this is the one fact of
+ * it a guest needs). Gone the moment a scene with people comes back.
+ */
+export function ViewersSeeLine({ feed }: { feed: ViewerFeed }) {
+  const scene = feed.meta.scene;
+  if (!feed.available || !scene || showsPeople(scene)) return null;
+  return (
+    <p role="status" aria-live="polite" data-testid="guest-viewers-see"
+      className="pointer-events-none absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3.5 py-1.5 text-[13px] shadow-[0_3px_0_0_#000] max-sm:top-[60px]">
+      <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span className="truncate"><span className="font-semibold">Viewers see: {scene.name}</span><span className="text-[#4A4E55]"> · you&apos;re not in the picture</span></span>
+    </p>
   );
 }
 

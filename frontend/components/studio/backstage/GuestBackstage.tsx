@@ -48,7 +48,7 @@ export function GuestBackstage({ place, hostName, talkingWith, localStream, isCa
     <>
       {notice}
       {/* StreamYard's backstage notice: one card over the show they are watching, centred, never covering it all. */}
-      {!notice && <div role="status" aria-live="polite" className="absolute left-1/2 top-4 z-20 w-[min(560px,calc(100%-2rem))] -translate-x-1/2 rounded-[20px] border-2 border-black bg-white px-5 py-4 shadow-[0_4px_0_0_#000]">
+      {!notice && <div role="status" aria-live="polite" className="absolute left-1/2 top-4 z-20 w-[min(560px,calc(100%-2rem))] -translate-x-1/2 max-sm:top-[60px] rounded-[20px] border-2 border-black bg-white px-5 py-4 shadow-[0_4px_0_0_#000]">
         <p className="flex items-center gap-2 font-tape-display text-[20px] font-medium leading-tight text-black">
           <span className="h-2 w-2 rounded-full bg-black/30" aria-hidden="true" /> You’re backstage
         </p>

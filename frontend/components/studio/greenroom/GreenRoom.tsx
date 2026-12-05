@@ -296,8 +296,10 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
 
   /* The green room in the light tape theme (owner, 2026-11-12). One screen, one button: the checks in
      ReadinessList run by themselves and only speak up when something needs a look. */
+  // overflow-x-clip, not hidden: hidden made this box a scroll container that never scrolls, so the
+  // phone's sticky Join button below never stuck and sat under the fold at 390 px (audit 2026-12-04 #20).
   return (
-    <div className={`${tapeFontVars} min-h-dvh overflow-x-hidden bg-white pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-tape text-black`}>
+    <div className={`${tapeFontVars} min-h-dvh overflow-x-clip bg-white pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] font-tape text-black`}>
       {/* Same top line as home and the site (components/tape/SiteChrome Wordmark): quiet, no divider, no boxed logo. */}
       <header className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-5 py-5 max-sm:gap-2 max-sm:px-4 max-sm:py-3 sm:px-8 [@media(max-height:480px)]:py-2">
         <div className="flex min-w-0 items-center gap-3">

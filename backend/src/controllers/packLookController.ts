@@ -38,7 +38,7 @@ export const putSetupLook = async (req: Request, res: Response): Promise<void> =
 };
 
 /** The setup a session shows: the one picked for it, else the host's default (services/stageState.ts liveSetup). */
-async function sessionSetup(hostId: string, setupId: string | undefined): Promise<ISetup | null> {
+export async function sessionSetup(hostId: string, setupId: string | undefined): Promise<ISetup | null> {
   if (setupId && mongoose.Types.ObjectId.isValid(setupId)) return Setup.findOne({ _id: setupId, userId: hostId });
   return Setup.findOne({ userId: hostId, isDefault: true });
 }

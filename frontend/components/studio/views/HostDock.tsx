@@ -1,6 +1,8 @@
 'use client';
 
+import { useCallback } from 'react';
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
+import { useDockShare } from './dockShare';
 import type { StudioRole } from './hostViewParts';
 import type { useHostControls, useHostCore, useHostLayout } from './useHostView';
 
@@ -21,6 +23,13 @@ export function HostDock({ sessionId, role, core, controls, layout, beingRecorde
   const canRun = role !== 'guest';
   const isProducer = role === 'producer';
   const { speaker, setSelfViewHidden } = layout;
+  const { showToast } = s;
+  const notify = useCallback((type: 'info' | 'warning', m: string) => showToast(type, m, 5000), [showToast]);
+  // Share fills the scene's Screen when the setup has one (dockShare.ts), so the dock and the Scenes tab are one path.
+  const dockShare = useDockShare({
+    isHost: role === 'host', scene: core.backstage.liveScene ?? null, sources: core.sceneSources, notify,
+    plain: { on: s.contextIsScreenSharing, start: () => void guestRules.startScreenShare(), stop: share.stopScreenShare },
+  });
   return (
     <StudioControlBar
       isHost={role === 'host'}
@@ -64,11 +73,11 @@ export function HostDock({ sessionId, role, core, controls, layout, beingRecorde
       showTeleprompter={script.showTeleprompter}
       setShowTeleprompter={script.setShowTeleprompter}
       onOpenTeleprompter={openTeleprompter}
-      isScreenSharing={s.contextIsScreenSharing}
+      isScreenSharing={dockShare.on}
       showShareMenu={share.showShareMenu}
       setShowShareMenu={share.setShowShareMenu}
-      onStartScreenShare={guestRules.startScreenShare}
-      onStopScreenShare={share.stopScreenShare}
+      onStartScreenShare={dockShare.start}
+      onStopScreenShare={dockShare.stop}
       onShowToast={s.showToast}
       connectionQuality={s.connectionQuality}
       connectionState={s.connectionState}

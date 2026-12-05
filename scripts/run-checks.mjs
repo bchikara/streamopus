@@ -122,6 +122,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/stage/__checks__/brand.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/layout.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/people.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/no-share.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/scene.check.mjs']],
   ['frontend', 'node', ['lib/stage/__checks__/templates.check.mjs']],
   ['frontend', 'node', ['lib/packs/__checks__/packs.check.mjs']],

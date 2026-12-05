@@ -16,7 +16,8 @@ import { markDetached } from '@/lib/packs/look';
 /** `conflict`: the scenes changed in another tab or device since this editor loaded them; nothing is saved until the host picks. */
 export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error' | 'conflict';
 
-export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
+/** `saveUrl`: where the scenes are saved; the studio edits through the session (PUT /api/sessions/:id/scenes). */
+export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0, saveUrl = `/api/setups/${setupId}`) {
   const [scenes, setScenes] = useState<Scene[]>(initial);
   const [save, setSave] = useState<SaveState>('saved');
   const [, setDepth] = useState(0); // re-render when the history changes
@@ -32,11 +33,11 @@ export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
 
   const send = useCallback(async (next: Scene[], force: boolean) => {
     setSave('saving');
-    const r = (await api.put(`/api/setups/${setupId}`, { scenes: next, scenesRev: rev.current, force })) as { success?: boolean; status?: number; setup?: { scenesRev?: number } };
+    const r = (await api.put(saveUrl, { scenes: next, scenesRev: rev.current, force })) as { success?: boolean; status?: number; setup?: { scenesRev?: number } };
     if (r.success) { rev.current = r.setup?.scenesRev ?? rev.current + 1; setSave('saved'); return; }
     if (r.status === 409) { blocked.current = true; setSave('conflict'); return; }
     setSave('error');
-  }, [setupId]);
+  }, [saveUrl]);
   const persist = useCallback((next: Scene[]) => {
     if (blocked.current) return;
     setSave('unsaved');
