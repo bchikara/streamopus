@@ -180,6 +180,8 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     // A guest has no Show tab, and the server refuses a guest's action.
     const gctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 }, storageState: SIGNED_OUT });
     const guest = await gctx.newPage();
+    const frames: string[] = [];
+    guest.on('websocket', (ws) => ws.on('framereceived', (f) => frames.push(String(f.payload))));
     await guestJoins(guest, 'Show Guest');
     await expect(guest.getByRole('tab', { name: 'Show' })).toHaveCount(0);
     const r = await guest.request.post(`${API}/api/sessions/${E2E.sessionId}/show`, { headers: await bearer(guest), data: { type: 'clean', on: true } });
@@ -190,6 +192,15 @@ test('host and a phone producer run the show live; the stream follows; guests ca
     const hostId = mongo(`print(String(db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}).userId))`);
     const own = await guest.request.post(`${API}/api/sessions/${E2E.sessionId}/show`, { headers: await bearer(guest), data: { type: 'title', userId: guestId, title: 'Author' } });
     expect(own.status()).toBe(200);
+    // Titles are the crew's prepared text: a guest's answers carry none, the host's carry them.
+    expect(JSON.stringify((await own.json()).show.titles ?? {})).toBe('{}');
+    const guestRead = await (await guest.request.get(`${API}/api/sessions/${E2E.sessionId}/show`, { headers: await bearer(guest) })).json();
+    expect(JSON.stringify(guestRead.show.titles ?? {})).toBe('{}');
+    const hostRead = await (await host.request.get(`${API}/api/sessions/${E2E.sessionId}/show`, { headers: await bearer(host) })).json();
+    expect(hostRead.show.titles[guestId]).toBe('Author');
+    // The guest's stage state over the socket carries no titles and no saved banner list either.
+    expect(frames.some((f) => f.includes('"stage-state"'))).toBe(true);
+    expect(frames.some((f) => f.includes('Host, Cue Weekly') || f.includes('"banners"') || f.includes('"titles":{"'))).toBe(false);
     const other = await guest.request.post(`${API}/api/sessions/${E2E.sessionId}/show`, { headers: await bearer(guest), data: { type: 'title', userId: hostId, title: 'Nope' } });
     expect(other.status()).toBe(403);
     const gb = await guest.request.put(`${API}/api/sessions/${E2E.sessionId}/show/banners`, { headers: await bearer(guest), data: { banners: [] } });

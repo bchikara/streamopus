@@ -3,6 +3,7 @@ import { findSessionRole, roleInSession, type SessionRole } from '../services/se
 import { runShowAction, saveSessionBanners } from '../services/showControl';
 import { canReadShow, canRunShow, normalizeShow, parseShowAction, type ShowAction } from '../utils/showState';
 import { parseBanners } from '../utils/showBanners';
+import { onAirShow } from '../services/stageView';
 import { logger } from '../utils/logger';
 
 /**
@@ -26,7 +27,9 @@ export const getShow = async (req: Request, res: Response): Promise<void> => {
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }
-    res.json({ success: true, show: normalizeShow(access.session.show), serverNow: Date.now() });
+    const show = normalizeShow(access.session.show);
+    // Guests get the show as viewers see it (services/stageView.ts): no prepared text, no people's banner titles.
+    res.json({ success: true, show: canRunShow(access.role) ? show : onAirShow(show), serverNow: Date.now() });
   } catch (error) {
     logger.error('GET /api/sessions/:id/show failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not read the show' });
@@ -58,7 +61,7 @@ export const postShowAction = async (req: Request, res: Response): Promise<void>
       res.status(out.status).json({ success: false, message: out.message });
       return;
     }
-    res.json({ success: true, show: out.show, serverNow: out.serverNow });
+    res.json({ success: true, show: canRunShow(access.role) ? out.show : onAirShow(out.show, out.serverNow), serverNow: out.serverNow });
   } catch (error) {
     logger.error('POST /api/sessions/:id/show failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not update the show' });

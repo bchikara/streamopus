@@ -29,10 +29,10 @@ const full: StageState = {
   producers: [pat],
   talks: [{ by: host, with: ana }],
   talkback: [{ by: pat, to: 'host', on: true }, { by: 'p-2', to: ana, on: true }, { by: 'p-3', to: 'all', on: false }],
-  scene: { setupId: 'setup-secret', setupName: 'Secret setup', sceneId: 'a', scenes: [scene('a'), scene('b'), scene('c')], active: scene('a'), brand, pending: true, chosen: true },
+  scene: { setupId: 'setup-secret', setupName: 'Secret setup', sceneId: 'a', scenes: [scene('a'), scene('b'), scene('c')], active: scene('a'), brand, pending: true, chosen: true, banners: [{ title: 'Saved banner secret', subtitle: 'Crew only' }] },
   guestCan: { screen: true, chat: false, unmute: false },
   mayUnmute: [sam, ana],
-  show: { ...DEFAULT_SHOW, ticker: { on: false, text: 'Draft ticker nobody should see', at: 0 }, goal: { on: false, label: 'Secret goal', current: 3, target: 9, at: 0 }, lowerThird: { id: 'lt', title: 'Prepared title', subtitle: 'x', seconds: 8, until: null, on: false, shownAt: 0, hiddenAt: null }, lastMoment: 'Draft moment' },
+  show: { ...DEFAULT_SHOW, ticker: { on: false, text: 'Draft ticker nobody should see', at: 0 }, goal: { on: false, label: 'Secret goal', current: 3, target: 9, at: 0 }, lowerThird: { id: 'lt', title: 'Prepared title', subtitle: 'x', seconds: 8, until: null, on: false, shownAt: 0, hiddenAt: null }, lastMoment: 'Draft moment', titles: { [sam]: 'Private title secret', [host]: 'Host title secret' } },
   serverNow: 1000,
   next: { setupId: 'setup-secret', sceneId: 'b', by: pat, byName: 'Yash Lineup', at: 900 },
   needConsent: [sam, ana],
@@ -45,6 +45,11 @@ const full: StageState = {
 // Sam: on stage, not in any talk.
 const g = guestStageView(full, sam);
 const text = JSON.stringify(g);
+// People's banner titles and the setup's saved banners are the crew's prepared text (Show panel).
+check(!text.includes('title secret') && !text.includes('Saved banner secret'), 'a guest gets no banner titles and no saved banner list');
+check(Object.keys(onAirShow(full.show).titles).length === 0, 'the on-air show (guests, room mirror, overlay link, a guest GET) carries no titles');
+check(JSON.stringify(roomMirror(full, full.scene?.active ?? null, brand)).includes('title secret') === false, 'the room mirror carries no titles');
+check(full.show.titles[sam] === 'Private title secret' && full.scene?.banners?.length === 1, 'the crew state keeps titles and banners');
 check(JSON.stringify(g.stage) === JSON.stringify(full.stage), 'guest sees who is on stage');
 check(JSON.stringify(g.order) === JSON.stringify(full.order), 'guest sees seat order');
 check(g.hostId === host && g.producers.includes(pat), 'guest knows the host and producers (ids only)');
