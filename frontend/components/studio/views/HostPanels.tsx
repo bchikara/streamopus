@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useCallback, useEffect, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { memo, useCallback, useEffect, useMemo, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import type { Socket } from 'socket.io-client';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { SceneList } from '@/components/stage/SceneStrip';
@@ -99,6 +99,16 @@ function StreamPanel({ p, onClose }: { p: HostPanelsProps; onClose: () => void }
   );
 }
 
+/** The Show panel, fed the program (its monitor and the people on stage) and the scenes for its on-air bar. */
+function ShowPanelSlot({ p, onClose }: { p: HostPanelsProps; onClose: () => void }) {
+  const { backstage: b, socket, sessionId, studio } = p;
+  const live = b.liveScene;
+  const feed = useMemo(() => ({ scene: p.onAirScene, brand: live?.brand, sources: p.programSources, onStage: b.onStage, stageOrder: b.stageOrder, looks: b.looks, me: p.me, hostId: b.hostId }),
+    [p.onAirScene, live?.brand, p.programSources, b.onStage, b.stageOrder, b.looks, p.me, b.hostId]);
+  const scenes = useMemo(() => ({ scene: live ?? null, socket, sessionId, studio }), [live, socket, sessionId, studio]);
+  return <ShowPanel isOpen={p.panel === 'show'} onClose={onClose} studio={p.showCtl} feed={feed} scenes={scenes} notify={p.showCtl.notify} />;
+}
+
 /** People: everyone in the room, hands, guest rules and per-person controls. */
 function PeoplePanel({ p, onClose }: { p: HostPanelsProps; onClose: () => void }) {
   const canRun = p.role !== 'guest';
@@ -152,7 +162,7 @@ export const HostPanels = memo(function HostPanels(p: HostPanelsProps) {
       <PeoplePanel p={p} onClose={closePanel} />
       <MediaSidebar isOpen={panel === 'media'} onClose={closePanel} isHost={canRun} sceneKeys={p.sceneKeys} />
       {canRun && <StreamPanel p={p} onClose={closePanel} />}
-      {canRun && <ShowPanel isOpen={panel === 'show'} onClose={closePanel} studio={p.showCtl} />}
+      {canRun && panel === 'show' && <ShowPanelSlot p={p} onClose={closePanel} />}
       {canRun && <WhiteboardPanel isOpen={panel === 'board'} onClose={closePanel} handle={p.board} title={p.sessionName} />}
       {canRun && <HealthPanel isOpen={panel === 'health'} onClose={closePanel} state={p.streamHealth} />}
       <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />

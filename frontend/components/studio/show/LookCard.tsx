@@ -23,6 +23,22 @@ import { Card } from './ShowCards';
 
 const CHIP_BTN = `flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-black px-3 py-1.5 text-[14px] font-medium aria-checked:bg-black aria-checked:text-white disabled:opacity-60 ${FOCUS}`;
 
+/**
+ * A tiny picture of a pack before switching (Streamlabs' theme library and
+ * StreamYard's brand list show thumbnails): its background with a lower-third
+ * bar in its accent and a name line in its heading font and text colour.
+ */
+function Swatch({ pack }: { pack: ShowPack }) {
+  const c = pack.brand.colors;
+  return (
+    <span aria-hidden className="relative block h-7 w-12 shrink-0 overflow-hidden rounded-[6px] ring-1 ring-black/20" style={{ background: c.background }}>
+      <span className="absolute bottom-1 left-1 right-3 h-2 rounded-[2px]" style={{ background: c.accent }} />
+      <span className="absolute left-1 top-0.5 text-[9px] font-bold leading-none" style={{ color: c.text, fontFamily: pack.brand.fonts.heading }}>Aa</span>
+      <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full" style={{ background: c.primary }} />
+    </span>
+  );
+}
+
 function Dots({ colors }: { colors: string[] }) {
   return <span aria-hidden className="flex">{colors.map((x, i) => <span key={`${x}${i}`} className="-ml-1 h-3.5 w-3.5 rounded-full ring-2 ring-white first:ml-0" style={{ background: x }} />)}</span>;
 }
@@ -75,7 +91,7 @@ export function LookCard() {
         <div className="flex flex-wrap gap-1.5">
           {SHOW_PACKS.filter((p) => p.id !== info.pack?.id).map((p) => (
             <button key={p.id} type="button" disabled={!!busy} onClick={() => void switchTo(p, false)} className={CHIP_BTN}>
-              {busy === `pack:${p.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Dots colors={[p.brand.colors.accent, p.brand.colors.background]} />}{p.name}
+              {busy === `pack:${p.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Swatch pack={p} />}{p.name}
             </button>
           ))}
           {SHOW_PACKS.every((p) => p.id === info.pack?.id) && <p className="text-[13px] text-[#6B6F76]">No other packs yet.</p>}

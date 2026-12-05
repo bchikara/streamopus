@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useCallback, useMemo, type Dispatch, type SetStateAction } from 'react';
+import { memo, useCallback, useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { BTN_PRIMARY_SM } from '@/components/tape/ui';
 import type { Socket } from 'socket.io-client';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
 import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
@@ -68,6 +69,8 @@ export interface HostStageProps {
   cancelCountdown: () => void;
   board: BoardHandle;
   teleprompter: { open: boolean; onClose: () => void; script: string; onEdit?: () => void; link?: PrompterLink };
+  /** Studio Mode's lined-up scene: drawn beside Program on a wide stage, with Transition. */
+  nextUp?: { scene: Scene; by: string | null; onTransition: () => void } | null;
 }
 
 /** The header over the stage: scene name, People / Stream, a pending on-air edit, my private talk. */
@@ -91,6 +94,35 @@ function Header(p: HostStageProps & { canRun: boolean }) {
   );
 }
 
+const MONITOR_LABEL = 'rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide';
+
+/**
+ * Studio Mode on a wide stage: Preview (the lined-up scene) and Program side by
+ * side at full size, OBS Studio Mode's layout, instead of two thumbnails in the
+ * Scenes panel. Without a lined-up scene, or on a narrow screen, only Program.
+ */
+function TwoUp({ p, children }: { p: HostStageProps; children: ReactNode }) {
+  const n = p.nextUp;
+  if (!n) return <>{children}</>;
+  const { backstage: b } = p;
+  return (
+    <div className="flex h-full gap-3 max-lg:block">
+      <div aria-label="Preview" role="region" className="flex min-w-0 flex-1 flex-col gap-1.5 max-lg:hidden">
+        <p className="flex h-9 items-center gap-2 text-[13px]"><span className={`${MONITOR_LABEL} border-[1.5px] border-dashed border-black`}>Next</span>
+          <span className="min-w-0 truncate font-medium">{n.scene.name}</span>{n.by && <span className="truncate text-[#4A4E55]">Lined up by {n.by}</span>}
+          <button type="button" onClick={n.onTransition} className={`${BTN_PRIMARY_SM} ml-auto !py-1 !text-[13px]`}>Transition</button></p>
+        <div className="min-h-0 flex-1">
+          <ProgramStage scene={n.scene} brand={b.liveScene?.brand} sources={p.programSources} onStage={b.onStage} stageOrder={b.stageOrder} looks={b.looks} me={p.me} hostId={b.hostId} />
+        </div>
+      </div>
+      <div aria-label="Program" role="region" className="flex h-full min-w-0 flex-1 flex-col gap-1.5">
+        <p className="flex h-9 items-center text-[13px] max-lg:hidden"><span className={`${MONITOR_LABEL} bg-black text-white`}>Program</span></p>
+        <div className="min-h-0 flex-1">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 /** The program (on-air scene) with its marks, or the people grid. */
 function StagePicture(p: HostStageProps & { canRun: boolean }) {
   const { backstage: b, socket, sessionId } = p;
@@ -111,6 +143,7 @@ function StagePicture(p: HostStageProps & { canRun: boolean }) {
       {p.role === 'guest' && <PresenterEntry sessionId={sessionId} me={b.me} />}
       {p.programOn && live?.active && <SlideControls scene={live.active} onSet={onSlide} />}
       {p.programOn && live?.active ? (
+        <TwoUp p={p}>
         <ProgramStage
           scene={p.onAirScene ?? live.active}
           brand={live.brand}
@@ -124,6 +157,7 @@ function StagePicture(p: HostStageProps & { canRun: boolean }) {
           hostId={b.hostId}
           overlay={overlay}
         />
+        </TwoUp>
       ) : stageEmpty ? <EmptyStage /> : (
         <ParticipantGrid
           participants={p.stageHere}

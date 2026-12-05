@@ -39,6 +39,8 @@ export interface ShowState {
   scene?: { id: string; at: number };
   /** The clip playing into the show (lib/stage/playback.ts). */
   media?: MediaPlayback | null;
+  /** Each person's banner title by user id (crew copy only; backend utils/showState.ts). */
+  titles?: Record<string, string>;
 }
 
 /** A fired moment as this client holds it: `at` (arrived) and `until` are on the local clock (it came as a data message). */

@@ -10,6 +10,7 @@ import Brand from '../models/Brand';
 import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 import { normalizeShow, type ShowState } from '../utils/showState';
+import { normalizeBanners, type SavedBanner } from '../utils/showBanners';
 import { talkbacksOf, type Talkback } from './talkback';
 import { talksOf, type Talk } from './talkStore';
 import { emitStage, roomMirror } from './stageView';
@@ -54,6 +55,8 @@ export interface LiveScene {
   pending?: boolean;
   /** The host picked this setup for the session (session.live), i.e. a stream is being prepared; false when it is only the default setup. */
   chosen?: boolean;
+  /** The setup's saved Show panel banners (utils/showBanners.ts). */
+  banners?: SavedBanner[];
 }
 
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */
@@ -142,7 +145,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     next,
     needConsent,
     ...attendeeViewOf(s, hostId, stage),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId) } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };
 }
 
@@ -200,9 +203,9 @@ export function seatOrder(stage: string[], saved: string[]): string[] {
 }
 
 /** The setup a session shows: the one chosen for it, else the host's default. */
-async function liveSetup(hostId: string, setupId?: string) {
+export async function liveSetup(hostId: string, setupId?: string) {
   const query = setupId && mongoose.Types.ObjectId.isValid(setupId) ? { _id: setupId, userId: hostId } : { userId: hostId, isDefault: true };
-  const setup = await Setup.findOne(query).select('name scenes brandId');
+  const setup = await Setup.findOne(query).select('name scenes brandId banners');
   if (!setup || !Array.isArray(setup.scenes) || setup.scenes.length === 0) return null;
   return setup;
 }

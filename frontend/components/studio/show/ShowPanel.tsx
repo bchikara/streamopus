@@ -1,71 +1,57 @@
 'use client';
 
 import { useWorkspacePacks } from '@/lib/packs/useWorkspacePacks';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
-import { BTN_SECONDARY, INPUT } from '@/components/tape/ui';
-import type { ShowState } from '@/lib/stage/show';
-import { Card, CountdownCard, LowerThirdCard, MomentCard, OnAirSwitch } from './ShowCards';
+import { FOCUS } from '@/components/tape/ui';
+import { CountdownCard, LowerThirdCard, MomentCard, type BannerSources } from './ShowCards';
+import { GoalCard, TickerCard } from './GoalTickerCards';
 import type { StudioShow } from './useStudioShow';
 import { useStageState } from '@/lib/studio/stageStore';
 import { OverlayLinkPanel } from '@/components/tape/setups/OverlayLinkPanel';
 import { GraphicsCard } from './GraphicsCard';
 import { AlertsCard } from './AlertsCard';
 import { LookCard } from './LookCard';
-import { showPresets, type ShowPresets } from '@/lib/packs/presets';
+import { ProgramMonitor, type ProgramFeed } from './ProgramMonitor';
+import { ShowSceneBar, type SceneBarControl } from './ShowSceneBar';
+import type { Person } from './BannerLists';
+import { showPresets } from '@/lib/packs/presets';
 
 /**
  * The Show panel: run the show live, not just design it
  * (docs/research/STREAM_CONTROL_PANEL.md step 1 and section 5). References:
- * StreamYard's banner list (click a banner, it is on air; click again to
- * take it down), the Streamlabs Controller and vMix/OBS title hotkeys (fire a
- * graphic with one key), Restream's overlay toggles. Behavioural pattern kept:
- * one press puts a value on air at once, no "Send to air", and nothing here
- * edits the saved scene; the stream page and the studio program both draw it.
- * Clean feed sits on top because it is the "get everything off screen" panic
- * switch. Host and producers only; works as a bottom sheet on a phone.
+ * StreamYard's banner list (click a banner, it is on air), the Streamlabs
+ * Controller (scenes first, under the thumb on a phone), vMix/OBS multiview
+ * (Program always beside the controls) and their title hotkeys, Restream's
+ * overlay toggles. Behavioural pattern kept: one press puts a value on air at
+ * once, no "Send to air", and nothing here edits the saved scene.
+ *
+ * Order (owner audit 2026-12-04, research section 5): the on-air bar (scenes
+ * and Clean feed, the panic switch), the program monitor, the graphics fired
+ * most (lower third with a name banner per person, moment, ticker), Look,
+ * then everything else folded. On a phone the on-air bar moves to the bottom
+ * of the sheet. Hotkeys live in tooltips. Host and producers only.
  */
 
-type Run = StudioShow['run'];
-const TAP = 'min-h-11 max-sm:min-h-14';
+const PHONE = '(max-width: 639px)';
+const subscribe = (cb: () => void) => { const m = window.matchMedia(PHONE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); };
+const usePhone = (): boolean => useSyncExternalStore(subscribe, () => window.matchMedia(PHONE).matches, () => false);
 
-function GoalCard({ show, run, busy }: { show: ShowState | null; run: Run; busy: boolean }) {
-  const goal = show?.goal ?? { on: false, label: 'Goal', current: 0, target: 100 };
-  const [label, setLabel] = useState(goal.label);
-  const [target, setTarget] = useState(String(goal.target));
-  const save = () => { const t = Number(target); void run({ type: 'goal', label: label.trim() || 'Goal', ...(Number.isFinite(t) && t >= 1 ? { target: Math.round(t) } : {}) }); };
+/** A folded group of cards (the rest of the panel), opened on demand. */
+function Fold({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Card title="Goal" status={<OnAirSwitch label="Goal on air" on={goal.on} disabled={busy} onChange={(on) => void run({ type: 'goal', on, label: label.trim() || 'Goal' })} />}>
-      <div className="flex gap-2">
-        <input aria-label="Goal label" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} onBlur={save} className={`${INPUT} ${TAP} flex-1`} />
-        <input aria-label="Goal target" inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value.replace(/\D/g, '').slice(0, 10))} onBlur={save} className={`${INPUT} ${TAP} w-24 text-center`} />
-      </div>
-      <div className="flex items-center gap-2">
-        <button type="button" aria-label="Goal minus one" disabled={busy} onClick={() => void run({ type: 'goal', delta: -1 })} className={`${BTN_SECONDARY} ${TAP} w-14 text-[18px]`}>-1</button>
-        <p className="flex-1 text-center font-tape-display text-[28px] tabular-nums">{goal.current} <span className="text-[16px] text-[#4A4E55]">/ {goal.target}</span></p>
-        <button type="button" aria-label="Goal plus one" disabled={busy} onClick={() => void run({ type: 'goal', delta: 1 })} className={`${BTN_SECONDARY} ${TAP} w-14 text-[18px]`}>+1</button>
-      </div>
-    </Card>
-  );
-}
-
-function TickerCard({ show, run, busy, presets }: { show: ShowState | null; run: Run; busy: boolean; presets: ShowPresets }) {
-  const ticker = show?.ticker ?? { on: false, text: '' };
-  const [text, setText] = useState(ticker.text);
-  const changed = text.trim() !== ticker.text;
-  return (
-    <Card title="Ticker" status={<OnAirSwitch label="Ticker on air" on={ticker.on} disabled={busy || (!ticker.on && !text.trim())} onChange={(on) => void run({ type: 'ticker', on, text: text.trim() })} />}>
-      {presets.ticker.length > 0 && (
-        <div role="group" aria-label="Ready-made ticker lines" className="flex flex-wrap gap-2">
-          {presets.ticker.map((line) => (
-            <button key={line} type="button" disabled={busy} aria-pressed={ticker.on && ticker.text === line} onClick={() => { setText(line); void run({ type: 'ticker', on: true, text: line }); }}
-              className={`${BTN_SECONDARY} ${TAP} max-w-full truncate px-4 aria-pressed:bg-black aria-pressed:text-white`}>{line}</button>
-          ))}
-        </div>
-      )}
-      <textarea aria-label="Ticker text" value={text} maxLength={280} rows={2} onChange={(e) => setText(e.target.value)} placeholder="Next up, links, a schedule" className={`${INPUT} resize-none`} />
-      {changed && <button type="button" disabled={busy} onClick={() => void run({ type: 'ticker', text: text.trim() })} className={`${BTN_SECONDARY} ${TAP} w-full`}>{ticker.on ? 'Update on air' : 'Save text'}</button>}
-    </Card>
+    <section aria-label={title} className="rounded-[20px] border-[1.5px] border-black bg-white">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`flex min-h-14 w-full items-center gap-3 rounded-[20px] px-4 text-left ${FOCUS}`}>
+        <span className="min-w-0 flex-1">
+          <span className="block font-tape-display text-[17px] font-medium">{title}</span>
+          <span className="block truncate text-[12px] text-[#4A4E55]">{hint}</span>
+        </span>
+        <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="space-y-3 px-2 pb-2">{children}</div>}
+    </section>
   );
 }
 
@@ -75,34 +61,75 @@ function OverlayLinkCard() {
   return setupId ? <OverlayLinkPanel setupId={setupId} compact hideIfNotOwner /> : null;
 }
 
-export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClose: () => void; studio: StudioShow }) {
+/** Everyone on stage in seat order, by display name, for the one-press name banners. */
+function peopleOf(feed: ProgramFeed | undefined): Person[] {
+  if (!feed) return [];
+  return feed.stageOrder.flatMap((id) => {
+    if (id === feed.me.id) return feed.me.onStage ? [{ id, name: feed.me.name }] : [];
+    const p = feed.onStage.get(id);
+    return p ? [{ id, name: p.userName || 'Guest' }] : [];
+  });
+}
+
+interface ShowPanelProps {
+  isOpen: boolean;
+  onClose: () => void;
+  studio: StudioShow;
+  /** The program as the stream draws it, for the monitor and the people on stage. */
+  feed?: ProgramFeed;
+  /** Scene switching from the on-air bar. */
+  scenes?: SceneBarControl;
+  notify?: (message: string) => void;
+}
+
+function Graphics({ studio, feed, banners }: { studio: StudioShow; feed?: ProgramFeed; banners?: BannerSources }) {
   const { show, offset, run, busy } = studio;
-  const clean = Boolean(show?.clean);
-  // The on-air setup's show pack gives the cards its own words (lib/packs/presets.ts); a pack switch changes them for everyone.
   const live = useStageState()?.scene;
   // A pack made in the theme builder gives its presets too, once the workspace's packs are loaded (lib/packs/built.ts).
   const { tick } = useWorkspacePacks();
+  // The on-air setup's show pack gives the cards its own words (lib/packs/presets.ts); a pack switch changes them for everyone.
   const presets = useMemo(() => showPresets(live?.scenes ?? [], live?.brand ?? null), [live?.scenes, live?.brand, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
   return (
-    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Show">
+    <>
+      {feed && <ProgramMonitor feed={feed} />}
+      <LowerThirdCard show={show} offset={offset} run={run} busy={busy} presets={presets} banners={banners} />
+      <MomentCard show={show} run={run} busy={busy} presets={presets} />
+      <TickerCard show={show} run={run} busy={busy} presets={presets} />
+    </>
+  );
+}
+
+export function ShowPanel({ isOpen, onClose, studio, feed, scenes, notify }: ShowPanelProps) {
+  const { show, run, busy } = studio;
+  const clean = Boolean(show?.clean);
+  const phone = usePhone();
+  const saved = useStageState()?.scene?.banners;
+  const people = useMemo(() => peopleOf(feed), [feed]);
+  const banners = useMemo<BannerSources | undefined>(() => (scenes ? { sessionId: scenes.sessionId, people, saved: saved ?? [], notify: notify ?? (() => undefined) } : undefined), [scenes, people, saved, notify]);
+  const bar = scenes ? <ShowSceneBar control={scenes} clean={clean} busy={busy} onClean={(on) => void run({ type: 'clean', on })} phone={phone} /> : null;
+  return (
+    <Sheet open={isOpen} onClose={onClose} side="right" docked title="Show" footer={phone ? bar : undefined}>
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6">
-        <section aria-label="Clean feed" className={`flex items-center justify-between gap-3 rounded-[20px] border-2 border-black p-4 ${clean ? 'bg-black text-white' : 'bg-white'}`}>
-          <div className="min-w-0">
-            <p className="font-tape-display text-[17px] font-medium">Clean feed <kbd className={`ml-1 text-[11px] font-semibold ${clean ? 'text-[#C9CDD2]' : 'text-[#4A4E55]'}`}>G</kbd></p>
-            <p className={`text-[13px] ${clean ? 'text-[#C9CDD2]' : 'text-[#4A4E55]'}`}>{clean ? 'Overlays are hidden on air. People and screens stay.' : 'Hide every overlay on air with one press.'}</p>
-          </div>
-          <OnAirSwitch label="Clean feed" on={clean} disabled={busy} onChange={(on) => void run({ type: 'clean', on })} />
-        </section>
-        <MomentCard show={show} run={run} busy={busy} presets={presets} />
-        <AlertsCard alerts={studio.alerts} layers={studio.layers} />
-        <LowerThirdCard show={show} offset={offset} run={run} busy={busy} presets={presets} />
-        <CountdownCard show={show} offset={offset} run={run} busy={busy} />
-        <GoalCard show={show} run={run} busy={busy} />
-        <TickerCard show={show} run={run} busy={busy} presets={presets} />
-        {isOpen && <OverlayLinkCard />}
-        <GraphicsCard layers={studio.layers} show={show} run={run} busy={busy} />
+        {!phone && bar && <div className="sticky top-0 z-10 -mx-3 -mt-3 border-b-[1.5px] border-black bg-white p-3">{bar}</div>}
+        <Graphics studio={studio} feed={feed} banners={banners} />
         {isOpen && <LookCard />}
-        <p className="px-1 text-[12px] leading-relaxed text-[#4A4E55]">Changes here go on air at once. Only Look changes the saved setup; the rest never changes your saved scenes. A scene&apos;s own countdown, goal and ticker follow these values.</p>
+        <Fold title="Countdown and goal" hint="Timer to the start, a follower or donation goal">
+          <CountdownCard show={show} offset={studio.offset} run={run} busy={busy} />
+          <GoalCard show={show} run={run} busy={busy} />
+        </Fold>
+        <Fold title="Alerts" hint={studio.alerts.line.paused ? 'Paused' : 'Test alerts, pause or skip the line'}>
+          <AlertsCard alerts={studio.alerts} layers={studio.layers} />
+        </Fold>
+        <Fold title="Scene graphics" hint="Turn the on-air scene's own logo, text and overlays on or off">
+          <GraphicsCard layers={studio.layers} show={show} run={run} busy={busy} />
+        </Fold>
+        {isOpen && (
+          <Fold title="Settings" hint="Overlay link for OBS or Streamlabs">
+            <OverlayLinkCard />
+            <p className="px-2 text-[12px] text-[#4A4E55]">Only the setup&apos;s owner sees its overlay link.</p>
+          </Fold>
+        )}
+        <p className="px-1 text-[12px] leading-relaxed text-[#4A4E55]">Changes here go on air at once. Only Look and saved banners change the saved setup; the rest never changes your saved scenes.</p>
       </div>
     </Sheet>
   );

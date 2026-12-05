@@ -8,6 +8,7 @@
 // host and producers may run the show.
 
 import { DEFAULT_SHOW, SHOW_LIMITS, canReadShow, canRunShow, countdownLeft, lowerThirdVisible, normalizeShow, parseShowAction, reduceShow, type ShowAction, type ShowState } from '../showState';
+import { BANNER_LIMITS, normalizeBanners, parseBanners } from '../showBanners';
 
 let failed = 0;
 const t = (name: string, ok: boolean, extra = ''): void => {
@@ -132,6 +133,25 @@ t('repeating the same switch keeps the first time', m.layers.logo.at === 800);
 t('layer ids are checked', !parseShowAction({ type: 'layer', id: 'a b', on: true }).ok && !parseShowAction({ type: 'layer', id: 'x', on: 'yes' }).ok);
 t('stored scene time is ignored (filled from the session)', normalizeShow({ ...m, scene: { id: 'z', at: 5 } }).scene.at === 0);
 t('old stored shows read with zero times', normalizeShow({ countdown: {}, goal: { on: true }, ticker: {}, lowerThird: { title: 'X', on: true } }).lowerThird?.shownAt === 0);
+
+// People's banner titles (one-press name banners) and a setup's saved banner list.
+let p = act({ ...DEFAULT_SHOW }, { type: 'title', userId: 'u1', title: '  Host of\nthe show ' }, 1);
+t('a title is cleaned and stored per person', p.titles.u1 === 'Host of the show');
+p = act(p, { type: 'title', userId: 'u1', title: '' }, 2);
+t('an empty title clears it', !('u1' in p.titles));
+t('a title is capped', act(p, { type: 'title', userId: 'u2', title: 'x'.repeat(200) }, 3).titles.u2.length === SHOW_LIMITS.personTitle);
+t('a title needs a person id and text', !parseShowAction({ type: 'title', userId: 'a b', title: 'x' }).ok && !parseShowAction({ type: 'title', userId: 'u1' }).ok);
+let many = { ...DEFAULT_SHOW };
+for (let i = 0; i < SHOW_LIMITS.titles + 5; i++) many = act(many, { type: 'title', userId: `u${i}`, title: 'T' }, i);
+t('titles keep the newest within the limit', Object.keys(many.titles).length === SHOW_LIMITS.titles && 'u54' in many.titles && !('u0' in many.titles));
+t('stored titles are read back clean', normalizeShow({ titles: { ok: ' A ', 'bad id': 'B', empty: '' } }).titles.ok === 'A' && Object.keys(normalizeShow({ titles: { 'bad id': 'B', empty: '' } }).titles).length === 0);
+t('old shows have no titles', Object.keys(normalizeShow({}).titles).length === 0);
+const okBanners = parseBanners({ banners: [{ title: 'Ada', subtitle: 'Guest' }, { title: 'Ada', subtitle: 'Guest' }, { title: 'Bo' }] });
+t('a banner list is cleaned and de-duplicated', okBanners.ok && okBanners.banners.length === 2 && okBanners.banners[1].subtitle === '');
+t('a banner needs a name', !parseBanners({ banners: [{ title: '  ' }] }).ok && !parseBanners({ banners: [{}] }).ok && !parseBanners({}).ok);
+t('too many banners are refused', !parseBanners({ banners: Array.from({ length: BANNER_LIMITS.count + 1 }, (_, i) => ({ title: `B${i}` })) }).ok);
+t('oversized banners are refused', !parseBanners({ banners: [{ title: 'x'.repeat(BANNER_LIMITS.title + 1) }] }).ok && !parseBanners({ banners: [{ title: 'x', subtitle: 5 }] }).ok);
+t('stored banners are read back clean', normalizeBanners([{ title: 'A' }, null, { title: '' }, 'x']).length === 1 && normalizeBanners('nope').length === 0);
 
 // Who may run it
 t('host and producer run the show', canRunShow('host') && canRunShow('producer'));

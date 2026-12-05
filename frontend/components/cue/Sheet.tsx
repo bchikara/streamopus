@@ -103,13 +103,14 @@ export function Sheet({
         transition={{ duration: 0.18, ease: CUE_EASE }}
         // Phones: the panel covers the screen below the top bar (a bottom sheet, as Meet's mobile chat and
         // FaceTime's people sheet), never a sliver beside the video. It clears the home indicator, and the
-        // keyboard when one is open (inline bottom only takes effect while the sheet is fixed).
+        // keyboard when one is open (inline bottom only takes effect while the sheet is fixed). It starts under the
+        // studio's tab row (SidebarIconRail sets --studio-rail-bottom), so the tabs stay reachable.
         style={keyboard ? { bottom: keyboard } : undefined}
-        className={`flex h-full ${w} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-16 max-sm:z-40 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:rounded-b-none ${keyboard ? '' : 'max-sm:pb-[env(safe-area-inset-bottom)]'}`}
+        className={`flex h-full ${w} max-w-[44vw] shrink-0 flex-col overflow-hidden rounded-[24px] border-2 border-black bg-white text-black max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-[var(--studio-rail-bottom,4rem)] max-sm:z-40 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:rounded-b-none ${keyboard ? '' : 'max-sm:pb-[env(safe-area-inset-bottom)]'}`}
       >
         {titleRow}
         <div className={bodyClassName}>{children}</div>
-        {footer && <div className="flex-shrink-0 border-t-[1.5px] border-black p-4">{footer}</div>}
+        {footer && <div className="flex-shrink-0 border-t-[1.5px] border-black p-4 max-sm:px-3 max-sm:py-2.5">{footer}</div>}
       </motion.aside>
     );
   }

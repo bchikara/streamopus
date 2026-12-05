@@ -12,6 +12,8 @@ interface StudioScenes {
   /** What is really going out; the one poll the studio makes (the top bar reads it too). */
   live: LiveStatus;
   vis: SceneVisibility;
+  /** A composed picture is really being made: a stream, the finished-show recording, or a rehearsal. */
+  composing: boolean;
   /** "Plan the stream" from More: show the Scenes tab for this visit. */
   plan: () => void;
 }
@@ -35,5 +37,5 @@ export function useStudioScenes(sessionId: string, role: StudioRole, liveScene: 
     planning,
     pending: Boolean(liveScene?.pending),
   });
-  return { live, vis, plan: () => setPlanning(true) };
+  return { live, vis, composing: live.live || (programOn && !audioOnly) || rehearsing, plan: () => setPlanning(true) };
 }

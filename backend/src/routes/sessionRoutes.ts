@@ -17,7 +17,7 @@ import {
 import { getRecordProgram, putRecordProgram } from '../controllers/programRecordingController';
 import { getRecordingMode, putRecordingMode } from '../controllers/recordingModeController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
-import { getShow, postShowAction } from '../controllers/showController';
+import { getShow, postShowAction, putShowBanners } from '../controllers/showController';
 import { postSessionLook } from '../controllers/packLookController';
 import { getAlerts, getAlertSpeech, postAlertControl, postTestAlert } from '../controllers/alertsController';
 import { getPlaybackFile, getPlaybackLibrary, postPlayback } from '../controllers/playbackController';
@@ -63,6 +63,7 @@ router.put('/:id/recording-mode', protect, putRecordingMode);
 // The live Show panel: lower third, moment, countdown, goal, ticker, clean feed (host and producers).
 router.get('/:id/show', protect, getShow);
 router.post('/:id/show', protect, postShowAction);
+router.put('/:id/show/banners', protect, putShowBanners);
 // The Show panel's Look card: palette at once, a pack switch on air after one confirm (docs/THEME_PACKS.md).
 router.post('/:id/look', protect, postSessionLook);
 // Alerts: the line, a test alert, pause/resume/skip/clear (host and producers); the spoken clip is public by random id for the stream renderer.

@@ -89,7 +89,11 @@ function useViewModel(role: 'host' | 'guest' | 'producer', core: Core, controls:
     openTeleprompter: controls.openTeleprompter,
   }), [script.showScriptEditor, setShowScriptEditor, script.scriptEditorRef, script.currentFontSize, script.handleScriptChange, script.decreaseFontSize,
     script.increaseFontSize, script.applyFormat, controls.openTeleprompter]);
-  return { myName, me, programOn, beingRecorded, teleprompter, producerTalk, scriptPanel };
+  // Studio Mode's lined-up scene, shown beside Program on the stage (OBS Studio Mode: Preview and Program at full size).
+  const { next: nextId, by: nextBy, transition } = core.studio;
+  const nextScene = nextId ? live?.scenes.find((x) => x.id === nextId) ?? null : null;
+  const nextUp = useMemo(() => (nextScene ? { scene: nextScene, by: nextBy, onTransition: transition } : null), [nextScene, nextBy, transition]);
+  return { myName, me, programOn, beingRecorded, teleprompter, producerTalk, scriptPanel, nextUp };
 }
 
 interface ScreenProps { sessionId: string; role: 'host' | 'guest' | 'producer'; core: Core; controls: Controls; layout: Layout; view: ReturnType<typeof useViewModel> }
@@ -161,7 +165,7 @@ function HostScreen({ sessionId, role, core, controls, layout, view }: ScreenPro
           <StageNotices />
           <HostStage
             sessionId={sessionId} role={role} socket={s.socket} sessionName={sessionName} myName={view.myName} backstage={backstage}
-            stageView={layout.stageView} setStageView={layout.setStageView}
+            stageView={layout.stageView} setStageView={layout.setStageView} nextUp={view.nextUp}
             streamToggle={scenes.vis.streamToggle} sendToAir={scenes.vis.sendToAir} programOn={view.programOn}
             onAirScene={core.onAirScene} programSources={layout.programSources} failedSources={core.sceneSources.failed}
             cameraOffDevice={core.cameraOffDevice} spotlight={attendee.spotlight} me={view.me}

@@ -4,7 +4,9 @@ import Session from '../models/Session';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { getIOSafe } from './socketService';
-import { broadcastStage, mirrorStageToRoom, readStageState } from './stageState';
+import Setup from '../models/Setup';
+import { broadcastStage, liveSetup, mirrorStageToRoom, readStageState } from './stageState';
+import type { SavedBanner } from '../utils/showBanners';
 import { emitOverlayMoment } from './overlayFeed';
 import { normalizeShow, reduceShow, type ShowAction, type ShowCue, type ShowState } from '../utils/showState';
 
@@ -61,4 +63,20 @@ export async function runShowAction(sessionId: string, action: ShowAction): Prom
     if (io) emitOverlayMoment(io, sessionId, out.cue);
   }
   return { ok: true, show: out.show, serverNow: out.serverNow };
+}
+
+export type BannersOutcome = { ok: true; banners: SavedBanner[] } | { ok: false; status: number; message: string };
+
+/**
+ * Saves the Show panel's banner list on the setup the session shows (the one
+ * chosen for it, else the host's default) and tells the crew. The list was
+ * validated by parseBanners; the setup must be the host's own.
+ */
+export async function saveSessionBanners(sessionId: string, hostId: string, setupId: string | undefined, banners: SavedBanner[]): Promise<BannersOutcome> {
+  const setup = await liveSetup(hostId, setupId);
+  if (!setup) return { ok: false, status: 409, message: 'Pick a setup for this show first.' };
+  await Setup.updateOne({ _id: setup._id, userId: hostId }, { $set: { banners } });
+  const io = getIOSafe();
+  if (io) await broadcastStage(io, sessionId);
+  return { ok: true, banners };
 }
