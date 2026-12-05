@@ -142,7 +142,13 @@ test('Show panel presets and fired graphics follow the pack; the overlay link pl
     // 4. Signal's words in the cards, Signal's style on air.
     await expect(moment).toContainText('From Signal', { timeout: 30_000 });
     await expect(moment.getByRole('button', { name: 'Clutch' })).toHaveCount(0);
-    for (const page of [egress, overlay]) await expect(page.locator('[data-pack-ticker="signal"]').first()).toContainText('Stay close', { timeout: 20_000 });
+    // A pack switch takes the old pack's fired ticker, lower third and moment off air (services/packLook.ts clearPackShow):
+    // the ticker is drawn in Signal's style again, with the scene's own words, not Neon Vice's "Stay close".
+    for (const page of [egress, overlay]) {
+      const tick = page.locator('[data-pack-ticker="signal"]').first();
+      await expect(tick).toBeVisible({ timeout: 20_000 });
+      await expect(tick).not.toContainText('Stay close', { timeout: 20_000 });
+    }
     await expect(lt.getByRole('button', { name: 'New challenger' })).toHaveCount(0);
     await lt.getByRole('button', { name: 'Your guest' }).click();
     for (const page of [egress, overlay]) await expect(page.locator('[data-layer^="show-lt-"]')).toContainText('Your guest', { timeout: 20_000 });
