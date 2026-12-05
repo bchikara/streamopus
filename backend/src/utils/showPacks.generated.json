@@ -387,7 +387,8 @@
        "locked": false,
        "props": {
         "fit": "contain",
-        "audio": true
+        "audio": true,
+        "empty": "people"
        },
        "pack": {
         "key": "Game"
@@ -398,7 +399,7 @@
        "type": "person",
        "name": "Host camera",
        "x": 74.5,
-       "y": 67,
+       "y": 62,
        "w": 23.5,
        "h": 29,
        "rotation": 0,
@@ -425,7 +426,7 @@
        "type": "widget",
        "name": "Camera frame",
        "x": 74.5,
-       "y": 67,
+       "y": 62,
        "w": 23.5,
        "h": 29,
        "rotation": 0,
@@ -1429,7 +1430,8 @@
        "locked": false,
        "props": {
         "fit": "contain",
-        "audio": true
+        "audio": true,
+        "empty": "people"
        },
        "pack": {
         "key": "Game"
@@ -1440,7 +1442,7 @@
        "type": "person",
        "name": "Host camera",
        "x": 74.5,
-       "y": 67,
+       "y": 62,
        "w": 23.5,
        "h": 29,
        "rotation": 0,
@@ -1467,7 +1469,7 @@
        "type": "widget",
        "name": "Camera frame",
        "x": 74.5,
-       "y": 67,
+       "y": 62,
        "w": 23.5,
        "h": 29,
        "rotation": 0,
@@ -2469,7 +2471,8 @@
        "locked": false,
        "props": {
         "fit": "contain",
-        "audio": true
+        "audio": true,
+        "empty": "people"
        },
        "pack": {
         "key": "Game"
@@ -2480,7 +2483,7 @@
        "type": "person",
        "name": "Host camera",
        "x": 74.5,
-       "y": 67,
+       "y": 62,
        "w": 23.5,
        "h": 29,
        "rotation": 0,
@@ -2507,7 +2510,7 @@
        "type": "widget",
        "name": "Camera frame",
        "x": 74.5,
-       "y": 67,
+       "y": 62,
        "w": 23.5,
        "h": 29,
        "rotation": 0,
@@ -5556,7 +5559,8 @@
        "locked": false,
        "props": {
         "fit": "contain",
-        "audio": true
+        "audio": true,
+        "empty": "people"
        },
        "pack": {
         "key": "Screen"

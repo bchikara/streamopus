@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, ExternalLink } from 'lucide-react';
 import type { LiveScene } from '@/lib/studio/routing';
 import { sourceKey } from '@/lib/stage/scene';
+import { expectsShare } from '@/lib/stage/noShare';
 import { watchLevel } from '@/lib/audio/levelMeter';
 import { PLACEHOLDER_HANDLE, scenesHavePlaceholder } from '@/lib/stage/placeholderHandle';
 
@@ -26,7 +27,25 @@ export interface PreflightInput {
   failed: string[];
   /** Scene sources waiting for a pick (a screen or window to share). */
   needs: string[];
+  /** Picked sources being shared now ('display' = a screen). */
+  sharing?: string[];
   onScene: (sceneId: string) => void;
+}
+
+/**
+ * Scenes made around a shared screen (a pack's Live) while no screen is
+ * shared: viewers get the people in that frame instead (lib/stage/noShare.ts).
+ * A warning, never a block (audit 2026-12-04 #5).
+ */
+const screenWaiting = (scene: LiveScene | null, sharing: string[]): string[] => (!scene || sharing.includes('display') ? [] : scene.scenes.filter(expectsShare).map((s) => s.name));
+
+function ScreenExpected({ waiting }: { waiting: string[] }) {
+  if (!waiting.length) return null;
+  return (
+    <Row ok={false} title={`${waiting.join(', ')} ${waiting.length === 1 ? 'expects' : 'expect'} a screen share`}>
+      Nothing is shared yet, so viewers see the people in that frame. Share your screen from the Share button or the Scenes tab when you switch to it.
+    </Row>
+  );
 }
 
 const HOLDING = /starting|soon|brb|be right back|intermission|break|pause/i;
@@ -65,7 +84,7 @@ function Row({ ok, title, children }: { ok: boolean; title: string; children?: R
   );
 }
 
-export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs, onScene }: PreflightInput) {
+export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs, sharing = [], onScene }: PreflightInput) {
   const { level, heard } = useHearing(micStream, micOn);
   const active = scene?.active;
   // Name the layer ("Video capture"), never the device id, as the stage does.
@@ -73,10 +92,12 @@ export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs,
   const sourcesOk = failed.length === 0 && needs.length === 0;
   // The packs' stand-in handle stays off the stream; say so before air (studio roles audit #10).
   const placeholder = Boolean(scene && scenesHavePlaceholder(scene.scenes));
+  const waiting = screenWaiting(scene, sharing);
   const notes = [
     !micOn || !heard ? 1 : 0,
     !sourcesOk ? 1 : 0,
     placeholder ? 1 : 0,
+    waiting.length ? 1 : 0,
   ].reduce((a, b) => a + b, 0);
 
   return (
@@ -116,6 +137,7 @@ export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs,
             {PLACEHOLDER_HANDLE} is left off the stream, so viewers see no handle. <a href={`/dashboard/setups?setup=${scene.setupId}&mode=look`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-black underline underline-offset-2">Add yours in Look <ExternalLink size={12} aria-hidden /></a>
           </Row>
         )}
+        <ScreenExpected waiting={waiting} />
         {!scene && (
           <Row ok title="Shows the people on stage">No setup is in use, so the stream shows everyone on stage as tiles.</Row>
         )}

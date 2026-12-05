@@ -32,9 +32,9 @@ function scenes(): Record<PackSlot, Scene> {
       bar('Channel', 'Live soon', '@yourchannel', { x: 32, y: 84, w: 36, h: 6 }),
     ]),
     live: scene('Live', '2', [
-      L('display', 'Game', FULL),
-      L('person', 'Host camera', { x: 74.5, y: 67, w: 23.5, h: 29, radius: 16 }, { bind: 'host', nameTag: false }),
-      art('neonVice.frame', 'Camera frame', { x: 74.5, y: 67, w: 23.5, h: 29 }),
+      L('display', 'Game', FULL, { empty: 'people' }),
+      L('person', 'Host camera', { x: 74.5, y: 62, w: 23.5, h: 29, radius: 16 }, { bind: 'host', nameTag: false }),
+      art('neonVice.frame', 'Camera frame', { x: 74.5, y: 62, w: 23.5, h: 29 }),
       L('grid', 'Guests', { x: 1.5, y: 10, w: 18, h: 40 }, { nameTags: true, layout: 'auto' }),
       bar('Live bar', 'Live', '@yourchannel', { x: 1.5, y: 2.5, w: 22, h: 5.5 }),
       L('alerts', 'Alerts', { x: 75, y: 3, w: 23, h: 14 }, { textColor: '@text', background: '@background:e6', size: 2.2 }),

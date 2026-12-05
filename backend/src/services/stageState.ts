@@ -53,6 +53,8 @@ export interface LiveScene {
   brand: BrandKit;
   /** The on-air scene was edited while on air; viewers still see the pinned version until it is sent to air. */
   pending?: boolean;
+  /** On air (a stream, or the finished show being made): edits to the on-air scene wait for Send to air. */
+  held?: boolean;
   /** The host picked this setup for the session (session.live), i.e. a stream is being prepared; false when it is only the default setup. */
   chosen?: boolean;
   /** The setup's saved Show panel banners (utils/showBanners.ts). */
@@ -116,7 +118,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const current = picked && live ? withNested(picked, live.scenes) : null;
   const onAir = await onAirVersion(sessionId, s, current);
   const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
-  const { pending } = onAir;
+  const { pending, held } = onAir;
   activeScenes.set(sessionId, active ?? null);
   const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
   const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
@@ -149,7 +151,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     next,
     needConsent,
     ...attendeeViewOf(s, hostId, stage),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };
 }
 
@@ -161,21 +163,21 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
  * "Send to air" (socket scene:publish) clears the pin so the edited version
  * is pinned instead. Off air, edits show at once and the pin is dropped.
  */
-async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean; live?: { pinned?: { sceneId: string; scene: unknown } } }, current: Scene | null): Promise<{ active: Scene | null; pending: boolean }> {
-  if (!current) return { active: null, pending: false };
+async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean; live?: { pinned?: { sceneId: string; scene: unknown } } }, current: Scene | null): Promise<{ active: Scene | null; pending: boolean; held: boolean }> {
+  if (!current) return { active: null, pending: false, held: false };
   const onAir = await sessionOnAir(sessionId, s);
   const pin = s.live?.pinned;
   if (!onAir) {
     if (pin) await Session.updateOne({ _id: sessionId }, { $unset: { 'live.pinned': 1 } });
-    return { active: current, pending: false };
+    return { active: current, pending: false, held: false };
   }
   if (pin && pin.sceneId === current.id && pin.scene) {
     const pinned = pin.scene as Scene;
-    return { active: pinned, pending: JSON.stringify(pinned) !== JSON.stringify(current) };
+    return { active: pinned, pending: JSON.stringify(pinned) !== JSON.stringify(current), held: true };
   }
   // Just went on air, or switched scenes on air: what is on screen now is what goes out.
   await Session.updateOne({ _id: sessionId }, { $set: { 'live.pinned': { sceneId: current.id, scene: JSON.parse(JSON.stringify(current)), at: new Date() } } });
-  return { active: current, pending: false };
+  return { active: current, pending: false, held: true };
 }
 
 /** A scene is on air: a stream is going out, or the finished-show recording is composing it. A plain take records each person's own tracks, not the scene. */

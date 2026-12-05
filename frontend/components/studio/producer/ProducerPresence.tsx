@@ -33,7 +33,8 @@ export function ProducersLine({ participants }: { participants: Map<string, Stud
   const producers = Array.from(participants.values()).filter((p) => p.role === 'producer');
   if (producers.length === 0) return null;
   return (
-    <p data-testid="producers-line" className="pointer-events-none absolute bottom-3 left-3 z-20 max-w-[calc(100%-1.5rem)] truncate rounded-full border-[1.5px] border-black/15 bg-white/95 px-3 py-1 text-[12px] text-[#4A4E55]">
+    // In the page's flow under the stage, never over a tile: small overlays must not cover name tags (Meet, Riverside).
+    <p data-testid="producers-line" className="mx-auto mt-1 w-max max-w-[calc(100%-1.5rem)] shrink-0 truncate rounded-full border-[1.5px] border-black/15 bg-white px-3 py-0.5 text-[12px] text-[#4A4E55]">
       {producers.map((p) => `${p.userName || 'Producer'} · producer · not recorded`).join('  ·  ')}
     </p>
   );

@@ -25,5 +25,14 @@ const on = V.onStageOf(people, ['host', 'g2']);
 t('only people on stage', on.size === 2 && on.has('host') && on.has('g2') && !on.has('g1'));
 t('keyed by user id', on.get('g2')?.socketId === 's-g2');
 
+// "Viewers see: Be right back" (audit 2026-12-04 #13): the guest is told when the scene on air shows no people.
+const L = (type, extra = {}) => ({ ...layer(type), type, props: {}, ...extra });
+t('a people grid shows people', V.showsPeople({ id: 'live', name: 'Live', layers: [L('grid')] }));
+t('a person box shows people', V.showsPeople({ id: 'live', name: 'Live', layers: [L('person')] }));
+t('a hidden grid does not', !V.showsPeople({ id: 'x', name: 'X', layers: [L('grid', { visible: false })] }));
+t('art and words only (Be right back): no people', !V.showsPeople({ id: 'brb', name: 'Be right back', layers: [L('widget'), L('text')] }));
+t('a screen that falls back to people counts', V.showsPeople({ id: 'live', name: 'Live', layers: [L('display', { props: { empty: 'people' } })] }));
+t('a nested scene with people counts', V.showsPeople({ id: 'o', name: 'O', layers: [L('scene', { props: { sceneId: 'n' } })], nested: [{ id: 'n', name: 'N', layers: [L('grid')] }] }));
+
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

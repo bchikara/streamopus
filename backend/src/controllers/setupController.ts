@@ -14,6 +14,7 @@ import { broadcastStage } from '../services/stageState';
 import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
 import { keepOwnPackRefs } from '../services/packs/setupLayers';
 import { repairListed } from '../services/packs/useRepair';
+import { applyScenes } from '../services/setupScenes';
 import { refreshOverlay } from '../services/overlayLink';
 import { actionFor, canOnDoc, homeFilter, sameHome, VIEW_ONLY_MESSAGE, workspaceScope } from '../services/workspaceAccess';
 import { can } from '../utils/workspaceRoles';
@@ -29,7 +30,7 @@ import { can } from '../utils/workspaceRoles';
  * The ingest URL is shown only to people who may edit the setup.
  */
 
-function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map(), canEdit = true) {
+export function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map(), canEdit = true) {
   return {
     id: String(s._id), name: s.name, isDefault: s.isDefault, quality: s.quality,
     lastUsedAt: s.lastUsedAt ?? null,
@@ -140,18 +141,9 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       else { res.status(400).json({ success: false, message: 'That brand is not yours.' }); return; }
     }
     if (req.body?.scenes !== undefined) {
-      const cleaned = sanitizeScenes(req.body.scenes);
-      if (typeof cleaned === 'string') { res.status(400).json({ success: false, message: cleaned }); return; }
-      const scenes = await keepOwnPackRefs(cleaned, await setupWorkspaceId(setup));
-      // Optimistic concurrency: the editor says which revision it edited; a newer one on the server wins unless it forces.
-      const base = req.body.scenesRev;
-      if (typeof base === 'number' && base !== (setup.scenesRev ?? 0) && req.body.force !== true) {
-        res.status(409).json({ success: false, message: 'These scenes were changed in another tab or device.', setup: listed(setup) });
-        return;
-      }
-      setup.scenesRev = (setup.scenesRev ?? 0) + 1;
-      setup.set('scenes', scenes);
-      setup.markModified('scenes');
+      // Optimistic concurrency and cleaning shared with the studio's in-place editor (services/setupScenes.ts).
+      const wrote = await applyScenes(setup, req.body);
+      if (!wrote.ok) { res.status(wrote.status).json({ success: false, message: wrote.message, ...(wrote.status === 409 ? { setup: listed(setup) } : {}) }); return; }
     }
     if (req.body?.destinations !== undefined) {
       const destinations = await buildDestinations(req.body.destinations, String(req.user?.userId), await setupWorkspaceId(setup), setup.destinations);

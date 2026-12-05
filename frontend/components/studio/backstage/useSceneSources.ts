@@ -103,14 +103,14 @@ export function useSceneSources({ getRoom, scene, enabled, cameraOffDevice }: { 
     changed();
   }, [getRoom]);
 
-  /** Returns a message when nothing usable was shared, for the strip to show. */
+  /** Returns a message when nothing usable was shared, for the strip to show; '' when the picker was closed, null when shared. */
   const pick = useCallback(async (key: Picked): Promise<string | null> => {
     const room = getRoom();
     if (!room) return 'Not connected yet.';
     if (!canShareScreen()) return 'This browser cannot share a screen. Use Chrome, Edge or Safari on a computer.';
     if (key === 'desktop' && !canShareSound()) return 'Game and desktop sound can only be shared from Chrome or Edge. Open the studio there to add it.';
     const stream = await pickCapture(key === 'desktop');
-    if (!stream) return null;
+    if (!stream) return ''; // closed the picker: nothing to say
     if (key === 'desktop' && !stream.getAudioTracks().length) return 'No sound was shared. Choose again and turn on “Share audio”.';
     stream.getTracks()[0]?.addEventListener('ended', () => stop(key));
     live.current.set(key, { stream, pubs: await publish(room, key, stream) });

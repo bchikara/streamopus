@@ -118,7 +118,7 @@ export const ParticipantGrid = memo(function ParticipantGrid({
       .filter((p) => p.isScreenSharing === true)
       .map((p) => ({
         id: `${p.socketId || p.userId}-screen`,
-        name: `${p.userName || 'Guest'}'s Screen`,
+        name: `${p.userName || 'Guest'}'s screen`,
         stream: p.screenStream,
         screenStream: p.screenStream,
         isCameraOn: true,
@@ -130,7 +130,7 @@ export const ParticipantGrid = memo(function ParticipantGrid({
       })),
     ...(isScreenSharing && localScreenStream ? [{
       id: 'local-screen',
-      name: 'Your Screen',
+      name: 'Your screen',
       stream: localScreenStream,
       screenStream: localScreenStream,
       isCameraOn: true,

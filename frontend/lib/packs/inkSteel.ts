@@ -21,9 +21,9 @@ function scenes(): Record<PackSlot, Scene> {
       k.bar('Channel', 'Next', '@yourchannel', { x: 32, y: 75, w: 36, h: 6.5 }),
     ]),
     live: scene('Live', '2', [
-      layer('display', 'Game', FULL),
-      layer('person', 'Host camera', { x: 74.5, y: 67, w: 23.5, h: 29, radius: 2 }, { bind: 'host', nameTag: false }),
-      k.frame({ x: 74.5, y: 67, w: 23.5, h: 29 }),
+      layer('display', 'Game', FULL, { empty: 'people' }),
+      layer('person', 'Host camera', { x: 74.5, y: 62, w: 23.5, h: 29, radius: 2 }, { bind: 'host', nameTag: false }),
+      k.frame({ x: 74.5, y: 62, w: 23.5, h: 29 }),
       layer('grid', 'Guests', { x: 1.5, y: 10, w: 18, h: 40 }, { nameTags: true, layout: 'auto' }),
       k.bar('Live bar', 'Live', '@yourchannel', { x: 1.5, y: 2.5, w: 24, h: 6 }),
       alerts({ x: 75, y: 3, w: 23, h: 14 }),

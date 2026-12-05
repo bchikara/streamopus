@@ -29,6 +29,7 @@ import { Splitter, useStoredSize } from './Splitter';
 import { useWorkspace, type Keys } from './useWorkspace';
 import { BrandContext } from './ColorField';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
+import { StudioBanner, useKeysStayHere, type StudioEditing } from './StudioEditBar';
 
 /**
  * The scene workspace, laid out like Streamlabs Desktop (owner, 2026-11-11:
@@ -38,7 +39,7 @@ import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
  * Everything autosaves to the setup.
  */
 
-const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere' } as const;
+const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere', refused: 'Not saved' } as const;
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
@@ -48,7 +49,8 @@ const QUICK: Array<{ type: LayerType; label: string; Icon: typeof Camera }> = [
   { type: 'image', label: 'Image', Icon: ImageIcon }, { type: 'text', label: 'Text', Icon: Type },
 ];
 
-function useEditorKeys(handlers: Keys, paused: boolean) {
+/** `onDocument`: inside the studio the keys are heard on document, ahead of the studio's own shortcuts (StudioEditBar.tsx). */
+function useEditorKeys(handlers: Keys, paused: boolean, onDocument = false) {
   useEffect(() => {
     if (paused) return;
     const onKey = (e: KeyboardEvent) => {
@@ -65,9 +67,10 @@ function useEditorKeys(handlers: Keys, paused: boolean) {
       const arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
       if (arrows[e.key]) { e.preventDefault(); handlers.nudge(...arrows[e.key]); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [handlers, paused]);
+    const at: Pick<Window, 'addEventListener' | 'removeEventListener'> = onDocument ? document : window;
+    at.addEventListener('keydown', onKey);
+    return () => at.removeEventListener('keydown', onKey);
+  }, [handlers, paused, onDocument]);
 }
 
 export const EDITOR_SHORTCUTS: [string, string][] = [['Click, ⌘-click, Shift-click', 'Select one, add, range'], ['Drag on empty canvas', 'Select by box'], ['⌘A / Esc', 'Select all, none'], ['Drag', 'Move (⌘ held: no snapping)'], ['Shift + corner', 'Keep the shape'], ['Alt + handle', 'Crop'], ['Arrows', 'Nudge (Shift for more)'], ['⌘C / ⌘V', 'Copy, paste'], ['⌘D', 'Duplicate'], ['Delete', 'Remove'], ['⌘Z / ⇧⌘Z', 'Undo, redo'], ['Right-click', 'Transform and more']];
@@ -112,12 +115,13 @@ const CANVAS_MODES = [
 ] as const;
 const ASPECT = { landscape: 16 / 9, portrait: 9 / 16, square: 1 } as const;
 
-export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, brand = DEFAULT_BRAND }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number; brand?: Brand }) {
+/** `studio`: opened inside the live studio (StudioSceneEditor), saving through the session and saying what is on air. */
+export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, brand = DEFAULT_BRAND, studio }: { setupId: string; setupName: string; initial: Scene[]; firstScene?: string; rev?: number; brand?: Brand; studio?: StudioEditing }) {
   const [canvasMode, setCanvasMode] = useStoredSize('vertical', 0, 0, CANVAS_MODES.length - 1);
   const [mine, setMine] = useState<UserTemplate[]>([]);
   useEffect(() => { void listTemplates().then(setMine); }, []);
   const format = CANVAS_MODES[canvasMode].format;
-  const w = useWorkspace(setupId, initial, firstScene, rev, format);
+  const w = useWorkspace(setupId, initial, firstScene, rev, format, studio ? { saveUrl: `/api/sessions/${studio.sessionId}/scenes`, inPlace: true } : {});
   const local = useLocalSources(w.doc.scenes);
   const [adding, setAdding] = useState(false);
   const [templates, setTemplates] = useState(false);
@@ -136,7 +140,8 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
   const fit = useFit(ASPECT[format]);
   const { notice, clearNotice } = w.doc;
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2200); return () => window.clearTimeout(t); }, [notice, clearNotice]);
-  useEditorKeys(w.keys, adding || templates || packing || menu !== null);
+  useEditorKeys(w.keys, adding || templates || packing || menu !== null, Boolean(studio));
+  useKeysStayHere(Boolean(studio));
   const openMenu = (layerId: string | null, x: number, y: number) => setMenu({ layerId, x, y });
   const menuLayer = menu?.layerId ? w.find(menu.layerId) : undefined;
   const { doc, scene, layer } = w;
@@ -158,11 +163,13 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
 
   return (
     <BrandContext.Provider value={brand}>
-    <div className="fixed inset-0 flex flex-col bg-[#ECEDEF] text-black">
+    <div role={studio ? 'dialog' : undefined} aria-modal={studio ? true : undefined} aria-label={studio ? `Edit scene ${scene.name}` : undefined} className={`fixed inset-0 flex flex-col bg-[#ECEDEF] text-black ${studio ? 'z-[80]' : ''}`}>
       <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-[#E3E5E8] bg-white px-2">
         <h1 className="sr-only">Scene editor: {scene.name}</h1>
-        <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} aria-hidden /></Link>
-        <div className="flex min-w-[200px] max-w-[360px] shrink-0 items-center gap-1 px-1 text-[14px]"><SetupTitle setupId={setupId} name={setupName} /><span className="text-[#6B6F76]">/</span> <span className="truncate font-semibold">{scene.name}</span></div>
+        {studio
+          ? <button type="button" onClick={studio.onClose} aria-label="Close the scene editor" title="Close the scene editor" className={TOOL}><ArrowLeft size={18} aria-hidden /></button>
+          : <Link href={`/dashboard/setups?setup=${setupId}`} aria-label="Back to setups" className={TOOL}><ArrowLeft size={18} aria-hidden /></Link>}
+        <div className="flex min-w-[200px] max-w-[360px] shrink-0 items-center gap-1 px-1 text-[14px]">{studio ? <span className="truncate text-[#4A4E55]">{setupName}</span> : <SetupTitle setupId={setupId} name={setupName} />}<span className="text-[#6B6F76]">/</span> <span className="truncate font-semibold">{scene.name}</span></div>
         <span className="mx-1.5 h-6 w-px bg-[#E3E5E8]" />
         <button type="button" onClick={doc.undo} disabled={!doc.canUndo} aria-label={doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo'} title={doc.undoLabel ? `Undo ${doc.undoLabel} (⌘Z)` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} aria-hidden /></button>
         <button type="button" onClick={doc.redo} disabled={!doc.canRedo} aria-label={doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo'} title={doc.redoLabel ? `Redo ${doc.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} aria-hidden /></button>
@@ -184,11 +191,15 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
             className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}>Sync from 16:9</button>
         )}
         <PeopleStepper value={people} onChange={setPeople} disabled={!scene.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)} />
-        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} aria-hidden />}{SAVE_TEXT[doc.save]}</p>
-        <button type="button" onClick={() => setPacking(true)} title="Save these scenes as your own show pack" className={`${building ? BTN_PRIMARY_SM : BTN_SECONDARY} ml-2 whitespace-nowrap !py-1.5 !text-[13px]`}><Package size={14} aria-hidden /> Save as pack</button>
-        <EditorGoLive setupId={setupId} name={setupName} saved={doc.save === 'saved'} />
-        <Link href={`/dashboard/setups?setup=${setupId}`} className={`${BTN_SECONDARY} ml-2 !py-1.5 !text-[13px] font-semibold`}>Done</Link>
+        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' || doc.save === 'refused' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} aria-hidden />}{SAVE_TEXT[doc.save]}</p>
+        {!studio && <button type="button" onClick={() => setPacking(true)} title="Save these scenes as your own show pack" className={`${building ? BTN_PRIMARY_SM : BTN_SECONDARY} ml-2 whitespace-nowrap !py-1.5 !text-[13px]`}><Package size={14} aria-hidden /> Save as pack</button>}
+        {!studio && <EditorGoLive setupId={setupId} name={setupName} saved={doc.save === 'saved'} />}
+        {studio
+          ? <button type="button" onClick={studio.onClose} className={`${BTN_SECONDARY} ml-2 whitespace-nowrap !py-1.5 !text-[13px] font-semibold`}>Back to the show</button>
+          : <Link href={`/dashboard/setups?setup=${setupId}`} className={`${BTN_SECONDARY} ml-2 !py-1.5 !text-[13px] font-semibold`}>Done</Link>}
       </header>
+      {studio && <StudioBanner studio={studio} sceneId={scene.id} sceneName={scene.name} saving={doc.save !== 'saved'} />}
+      {doc.save === 'refused' && <p role="alert" data-testid="scene-save-refused" className="border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">{doc.refusal ?? 'This change cannot be saved here. Undo it to keep saving.'}</p>}
       {doc.save === 'conflict' && (
         <div role="alert" className="flex items-center gap-3 border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">
           <span className="flex-1">These scenes were changed in another tab or on another device. Your edits here aren’t saved yet.</span>

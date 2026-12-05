@@ -14,11 +14,13 @@ import { markDetached } from '@/lib/packs/look';
  */
 
 /** `conflict`: the scenes changed in another tab or device since this editor loaded them; nothing is saved until the host picks. */
-export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error' | 'conflict';
+export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error' | 'conflict' | 'refused';
 
-export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
+/** `saveUrl`: where the scenes are saved; the studio edits through the session (PUT /api/sessions/:id/scenes). */
+export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0, saveUrl = `/api/setups/${setupId}`) {
   const [scenes, setScenes] = useState<Scene[]>(initial);
   const [save, setSave] = useState<SaveState>('saved');
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [, setDepth] = useState(0); // re-render when the history changes
   const committed = useRef(initial);
   const latest = useRef(initial);
@@ -32,11 +34,13 @@ export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
 
   const send = useCallback(async (next: Scene[], force: boolean) => {
     setSave('saving');
-    const r = (await api.put(`/api/setups/${setupId}`, { scenes: next, scenesRev: rev.current, force })) as { success?: boolean; status?: number; setup?: { scenesRev?: number } };
-    if (r.success) { rev.current = r.setup?.scenesRev ?? rev.current + 1; setSave('saved'); return; }
+    const r = (await api.put(saveUrl, { scenes: next, scenesRev: rev.current, force })) as { success?: boolean; status?: number; message?: string; setup?: { scenesRev?: number } };
+    if (r.success) { rev.current = r.setup?.scenesRev ?? rev.current + 1; setRefusal(null); setSave('saved'); return; }
     if (r.status === 409) { blocked.current = true; setSave('conflict'); return; }
+    // Refused for what it changes (a producer's limits in the studio, or the show ended): the server's own line; an undo saves again.
+    if (r.status === 403) { setRefusal(r.message ?? null); setSave('refused'); return; }
     setSave('error');
-  }, [setupId]);
+  }, [saveUrl]);
   const persist = useCallback((next: Scene[]) => {
     if (blocked.current) return;
     setSave('unsaved');
@@ -90,7 +94,7 @@ export function useSceneDoc(setupId: string, initial: Scene[], initialRev = 0) {
 
   const clearNotice = useCallback(() => setNotice(null), []);
   return {
-    scenes, save, preview, commit, settle, undo, redo, notice, clearNotice, keepMine,
+    scenes, save, refusal, preview, commit, settle, undo, redo, notice, clearNotice, keepMine,
     canUndo: past.current.length > 0, canRedo: future.current.length > 0,
     undoLabel: past.current[past.current.length - 1]?.label ?? null, redoLabel: future.current[0]?.label ?? null,
   };

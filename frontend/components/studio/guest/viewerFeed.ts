@@ -23,6 +23,22 @@ export function silentScene(scene: Scene): Scene {
   };
 }
 
+/**
+ * Does the scene on air put people in the picture? Be right back, Starting
+ * soon and Ending are art and words only, so a guest still talking there is
+ * talking to nobody (audit 2026-12-04 #13). Nested scenes count, and so
+ * does a screen that hands its frame to the people when nothing is shared.
+ */
+export function showsPeople(scene: Scene, depth = 0): boolean {
+  return scene.layers.some((l) => {
+    if (!l.visible) return false;
+    if (l.type === 'person' || l.type === 'grid' || (l.type === 'display' && l.props.empty === 'people')) return true;
+    if (l.type !== 'scene' || depth > 2) return false;
+    const child = scene.nested?.find((n) => n.id === String(l.props.sceneId));
+    return Boolean(child && showsPeople(child, depth + 1));
+  });
+}
+
 /** The people on stage (by the room metadata the stream renderer reads), keyed by user id for programTiles. */
 export function onStageOf(participants: Map<string, StudioParticipant>, stage: string[]): Map<string, StudioParticipant> {
   const out = new Map<string, StudioParticipant>();

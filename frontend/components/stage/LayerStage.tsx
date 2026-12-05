@@ -13,6 +13,7 @@ import { ChromaDefs, filterStyles } from './filters';
 import { SeatDrag, type SeatControls } from './SeatDrag';
 import { SyncedMedia } from './SyncedMedia';
 import { CANVAS } from '@/lib/stage/vertical';
+import { withoutShare } from '@/lib/stage/noShare';
 import { DEFAULT_BRAND, brandColor, brandFont, brandLayer, type Brand } from '@/lib/stage/brand';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
 import { isPlaceholderHandle } from '@/lib/stage/placeholderHandle';
@@ -291,7 +292,7 @@ function LayerFrame({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
   );
 }
 
-export function LayerStage({ scene, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock, output = false }: {
+export function LayerStage({ scene: designed, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock, output = false, fillEmptyScreen = true }: {
   scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
   sources?: Map<string, MediaStream>;
   /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
@@ -306,8 +307,12 @@ export function LayerStage({ scene, people, screen, mode, accent, brand, asset, 
   clock?: number;
   /** The stream output (egress): ignore the viewer's reduced-motion setting. */
   output?: boolean;
+  /** False over someone else's picture (the overlay link in OBS, the pack preview's sample game): an empty screen stays empty there. */
+  fillEmptyScreen?: boolean;
 }) {
   const kit = brand ?? { ...DEFAULT_BRAND, colors: { ...DEFAULT_BRAND.colors, accent } };
+  // Live, a screen layer with nothing shared may hand its frame to the people (lib/stage/noShare.ts); the editor shows the design.
+  const scene = mode === 'live' && fillEmptyScreen ? withoutShare(designed, (l) => Boolean(sources.get(l.id) ?? sources.get(sourceKey(l) ?? ''))) : designed;
   const ctx: Ctx = {
     people: placePeople(scene, people), screen, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
     scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock, output,

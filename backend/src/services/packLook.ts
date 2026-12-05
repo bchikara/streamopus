@@ -96,6 +96,9 @@ export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions
     if (s && await sessionOnAir(opts.live.sessionId, s)) return { ok: false, status: 409, needsConfirm: true, message: 'You are on air. Viewers see the change.' };
   }
   const stored = await storeBrand(setup, brand);
+  // A setup still named after the pack it was made from follows the switch, so the studio never says "Setup Neon Vice" on Signal.
+  const oldPack = before.find((s) => s.pack)?.pack;
+  if (switched && oldPack && setup.name === find(oldPack.id, oldPack.version)?.name) setup.name = pack.name;
   setup.scenesRev = (setup.scenesRev ?? 0) + 1;
   setup.set('scenes', scenes);
   setup.markModified('scenes');

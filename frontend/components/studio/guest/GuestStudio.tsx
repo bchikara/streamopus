@@ -34,7 +34,7 @@ import { useChatUnread, useReactions, useSpeakers } from './useGuestRoom';
 import { ProducersLine, TalkbackChip } from '@/components/studio/producer/ProducerPresence';
 import { useStudioActions } from '@/contexts/studioStores';
 import { useViewerFeed, useViewerToggle } from './useViewerFeed';
-import { ViewerProgram, ViewerToggle } from './WhatViewersSee';
+import { ViewerProgram, ViewersSeeLine, ViewerToggle } from './WhatViewersSee';
 import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { GuestPrompter } from '@/components/studio/prompter/GuestPrompter';
@@ -138,6 +138,9 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
         <GuestStage session={s} room={r} sessionId={sessionId} />
         <GuestPanels session={s} room={r} sessionId={sessionId} />
       </div>
+      {/* Producers are never seen or recorded, but guests know who is listening (Descript's "Not recorded").
+          Its own line above the dock: over the stage it covered a tile's name tag (audit 2026-12-04 #14). */}
+      <ProducersLine participants={s.participants} />
       <GuestDock
         sessionId={sessionId} socket={s.socket} place={r.backstage.place} recording={r.recorded}
         mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: r.rules.toggleMic }}
@@ -189,7 +192,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
           Phones: the panel tabs hold the top right corner, so it sits in their row, just left of them. */}
       <PresenterEntry sessionId={sessionId} me={backstage.me} phoneRow />
       {alone && (
-        <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000]">
+        <p role="status" className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 text-[13px] font-medium shadow-[0_3px_0_0_#000] max-sm:top-[60px]">
           You&apos;re the first one here. The others will show up as they join.
         </p>
       )}
@@ -212,8 +215,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
           participantReactions={r.reactions.reactions} onReactionComplete={r.reactions.remove}
         />
       )}
-      {/* Producers are never seen or recorded, but guests know who is listening (Descript's "Not recorded"). */}
-      <ProducersLine participants={s.participants} />
+      {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} />}
       <div className="absolute right-2 top-2 z-30 sm:hidden">
         <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)} />
       </div>

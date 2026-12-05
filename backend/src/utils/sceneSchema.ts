@@ -88,7 +88,8 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
     case 'color': return { color: colour(p.color, '#121316'), stroke: colour(p.stroke, '#000000'), strokeWidth: num(p.strokeWidth, 0, 40, 0) };
     case 'camera': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200), audioDevice: str(p.audioDevice, 120), audioDeviceId: str(p.audioDeviceId, 200), mirror: bool(p.mirror, false), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover') };
     case 'desktop': return {};
-    case 'display': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), audio: bool(p.audio, true) };
+    // `empty: 'people'`: with nothing shared, the people fill this frame instead (frontend lib/stage/noShare.ts). Only kept when set.
+    case 'display': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), audio: bool(p.audio, true), ...(p.empty === 'people' ? { empty: 'people' } : {}) };
     case 'audio': return { device: str(p.device, 120), deviceId: str(p.deviceId, 200) };
     case 'slideshow': {
       // Up to 60 pictures (a PDF deck imports one per page). `advance`: on a timer, or by the host's clicks (`index`, set live per session).
