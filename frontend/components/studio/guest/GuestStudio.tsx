@@ -35,6 +35,7 @@ import { ProducersLine, TalkbackChip } from '@/components/studio/producer/Produc
 import { useStudioActions } from '@/contexts/studioStores';
 import { useViewerFeed, useViewerToggle } from './useViewerFeed';
 import { ViewerProgram, ViewersSeeLine, ViewerToggle } from './WhatViewersSee';
+import { OwnTitleDialog } from './OwnTitle';
 import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { GuestPrompter } from '@/components/studio/prompter/GuestPrompter';
@@ -99,6 +100,7 @@ function useGuestRoom(sessionId: string, s: Session) {
   const [panel, setPanel] = useState<GuestPanel | null>(null);
   const [selfHidden, setSelfHidden] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [titleOpen, setTitleOpen] = useState(false);
   const myId = resolveUserId(s.user) || '';
   const unread = useChatUnread(s.socket, panel === 'chat', myId);
   const leaveToHome = () => { s.leaveSession(); router.push('/dashboard'); };
@@ -107,7 +109,7 @@ function useGuestRoom(sessionId: string, s: Session) {
   const [boardStore] = useState(createBoardStore);
   const board = useMemo<BoardHandle>(() => ({ store: boardStore, socket: s.socket, sessionId, me: backstage.me, role: 'guest' }), [boardStore, s.socket, sessionId, backstage.me]);
   return {
-    backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, myId, unread, leaveToHome,
+    backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, titleOpen, setTitleOpen, myId, unread, leaveToHome,
     reactions: useReactions(s.socket),
     interact: useInteract(s.socket, sessionId),
     board,
@@ -148,7 +150,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
         share={{ on: s.contextIsScreenSharing, start: () => void r.rules.startScreenShare(), stop: r.share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
         speakers={r.speakers} onReact={s.sendReaction}
-        selfHidden={r.selfHidden} onToggleSelf={() => r.setSelfHidden((v) => !v)} onSettings={() => r.setSettingsOpen(true)}
+        selfHidden={r.selfHidden} onToggleSelf={() => r.setSelfHidden((v) => !v)} onSettings={() => r.setSettingsOpen(true)} onTitle={() => r.setTitleOpen(true)}
         connection={{ quality: s.connectionQuality, state: s.connectionState, rtt: s.connectionMetrics?.rtt, loss: s.connectionMetrics?.packetLoss }}
         panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)}
         leave={s.leaveSession} notify={s.showToast}
@@ -250,6 +252,7 @@ function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; r
   return (
     <>
       <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
+      <OwnTitleDialog open={r.titleOpen} onClose={() => r.setTitleOpen(false)} sessionId={sessionId} userId={r.myId || undefined} notify={(m) => s.showToast('success', m, 4000)} />
       <StudioPhoneCare stream={s.localStream} cameraOn={s.isCameraOn} />
       <TalkbackChip me={r.myId} participants={s.participants} />
       <CueCardLayer cue={cue} />

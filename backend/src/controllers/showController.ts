@@ -29,7 +29,9 @@ export const getShow = async (req: Request, res: Response): Promise<void> => {
     }
     const show = normalizeShow(access.session.show);
     // Guests get the show as viewers see it (services/stageView.ts): no prepared text, no people's banner titles.
-    res.json({ success: true, show: canRunShow(access.role) ? show : onAirShow(show), serverNow: Date.now() });
+    // A guest gets their own banner title back (studio leftovers #1: they set it themselves), never anyone else's.
+    const caller = callerId(req);
+    res.json({ success: true, show: canRunShow(access.role) ? show : onAirShow(show), yourTitle: caller ? show.titles[caller] ?? '' : '', serverNow: Date.now() });
   } catch (error) {
     logger.error('GET /api/sessions/:id/show failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not read the show' });
@@ -61,7 +63,8 @@ export const postShowAction = async (req: Request, res: Response): Promise<void>
       res.status(out.status).json({ success: false, message: out.message });
       return;
     }
-    res.json({ success: true, show: canRunShow(access.role) ? out.show : onAirShow(out.show, out.serverNow), serverNow: out.serverNow });
+    const caller = callerId(req);
+    res.json({ success: true, show: canRunShow(access.role) ? out.show : onAirShow(out.show, out.serverNow), yourTitle: caller ? out.show.titles[caller] ?? '' : '', serverNow: out.serverNow });
   } catch (error) {
     logger.error('POST /api/sessions/:id/show failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not update the show' });

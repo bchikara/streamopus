@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { Eye, EyeOff, Hand, RefreshCw, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video, Vote } from 'lucide-react';
+import { BadgeInfo, Eye, EyeOff, Hand, RefreshCw, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video, Vote } from 'lucide-react';
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import {
@@ -36,6 +36,8 @@ interface GuestDockProps {
   selfHidden: boolean;
   onToggleSelf: () => void;
   onSettings: () => void;
+  /** "Your title on screen" (guest/OwnTitle.tsx). */
+  onTitle: () => void;
   connection: { quality: string; state: string; rtt?: number; loss?: number };
   panel: GuestPanel | null;
   onPanel: (p: GuestPanel) => void;
@@ -76,7 +78,7 @@ export function GuestPanelTabs({ panel, onPanel, peopleCount, unread, pollWaitin
   );
 }
 
-function GuestMore({ selfHidden, onToggleSelf, onSettings, onOpenMic, onOpenCamera, flip }: Pick<GuestDockProps, 'selfHidden' | 'onToggleSelf' | 'onSettings'> & { onOpenMic: () => void; onOpenCamera: () => void; flip: { label: string; flip: () => void } | null }) {
+function GuestMore({ selfHidden, onToggleSelf, onSettings, onTitle, onOpenMic, onOpenCamera, flip }: Pick<GuestDockProps, 'selfHidden' | 'onToggleSelf' | 'onSettings' | 'onTitle'> & { onOpenMic: () => void; onOpenCamera: () => void; flip: { label: string; flip: () => void } | null }) {
   const [open, setOpen] = useState(false);
   const pick = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
@@ -87,6 +89,7 @@ function GuestMore({ selfHidden, onToggleSelf, onSettings, onOpenMic, onOpenCame
         <button type="button" role="menuitem" className={`${ITEM} [@media(min-width:640px)_and_(pointer:fine)]:hidden`} onClick={pick(onOpenCamera)}><Video size={16} /> Camera and effects</button>
         {/* Phones with a front and a back camera: one tap to flip (FaceTime, Meet mobile). */}
         {flip && <button type="button" role="menuitem" className={ITEM} onClick={pick(flip.flip)}><RefreshCw size={16} /> {flip.label}</button>}
+        <button type="button" role="menuitem" className={ITEM} onClick={pick(onTitle)}><BadgeInfo size={16} /> Your title on screen</button>
         <button type="button" role="menuitem" className={ITEM} onClick={pick(onSettings)}><Settings size={16} /> Settings</button>
         <button type="button" role="menuitem" className={ITEM} onClick={pick(onToggleSelf)}>
           {selfHidden ? <Eye size={16} /> : <EyeOff size={16} />} {selfHidden ? 'Show my video to me' : 'Hide my video from me'}
@@ -139,7 +142,7 @@ export function GuestDock(p: GuestDockProps) {
         <DockButton label="React" icon={<Smile size={19} />} onClick={() => setReacting((v) => !v)} active={reacting} pressed={reacting}>
           <EmojiReactionPicker isOpen={reacting} onClose={() => setReacting(false)} onSelectEmoji={p.onReact} />
         </DockButton>
-        <GuestMore selfHidden={p.selfHidden} onToggleSelf={p.onToggleSelf} onSettings={p.onSettings}
+        <GuestMore selfHidden={p.selfHidden} onToggleSelf={p.onToggleSelf} onSettings={p.onSettings} onTitle={p.onTitle}
           onOpenMic={() => p.speakers.setMenuOpen(true)} onOpenCamera={() => setCamMenu(true)} flip={flip} />
         {/* People and Chat sit in the bar itself (Zoom, Meet's bar), never in a screen corner where other UI can cover them. */}
         <span className="hidden sm:contents">
