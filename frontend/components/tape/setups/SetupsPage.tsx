@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { NewSetupDialog } from './NewSetupDialog';
-import { importedBrand, importedScenes, type PackVersion } from '@/lib/packs/imported';
+import { setupFromImported, type PackVersion } from '@/lib/packs/imported';
 import { packBrand, packById, packScenes } from '@/lib/packs';
 import { saveLook } from './lookApi';
 import { blankScenes } from '@/lib/packs/builder';
@@ -186,14 +186,13 @@ export function SetupsPage() {
     router.push(`/dashboard/setups/${r.setup.id}/scenes?build=1`);
   };
 
-  /** An imported pack (docs/THEME_PACKS.md 7.5): its brand kit and one scene per screen, each a sandboxed theme layer. */
+  /** An imported pack (docs/THEME_PACKS.md 7.5 and 15): the server makes the kit and one tagged scene per screen, each a sandboxed theme layer. */
   const createFromImported = async (v: PackVersion, palette: string) => {
     setBusy(v.id); setCreateError(null);
-    const b = await saveBrand(importedBrand(v));
-    const r = b.brand ? await createFromScenes(uniqueName(v.manifest.name), importedScenes(v, palette)) : { error: b.error };
-    if (r.setup && b.brand?.id) { await setSetupBrand(r.setup.id, b.brand.id); setBrands((l) => [...l, b.brand!]); }
+    const r = await setupFromImported<Setup, Brand>(v.id, palette, uniqueName(v.manifest.name));
     if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not use this pack.'); return; }
-    router.push(`/dashboard/setups/${r.setup.id}/scenes`);
+    if (r.brand) setBrands((l) => [...l, r.brand!]);
+    router.push(`/dashboard/setups/${(r.setup as Setup).id}/scenes`);
   };
 
   /** A code-free look pack: its base pack with the look's palette and words, then its own colours and fonts (the Look tab's tune, built by the server). */

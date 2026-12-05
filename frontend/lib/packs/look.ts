@@ -1,6 +1,6 @@
 import type { Brand } from '../stage/brand';
 import type { Layer, Scene } from '../stage/scene';
-import { packBrand, packById, packScenes } from './index';
+import { packBrand, packById, packScenes, themePalette, withThemePalette } from './index';
 import { packOwned } from './tags';
 import { SLOT_LABEL, type PackChoice, type PackSlot, type ShowPack } from './types';
 
@@ -102,7 +102,8 @@ export function readLook(scenes: Scene[], brand: Brand | null): LookInfo {
   const pack = packById(packId);
   const versions = tagged.filter((s) => s.pack?.id === packId).map((s) => s.pack!.version);
   const version = versions.reduce<string | undefined>((min, v) => (!min || newerVersion(min, v) ? v : min), undefined);
-  const palette = pack && brand ? pack.palettes.find((p) => sameColors(packBrand(pack, { palette: p.id }).colors, brand.colors))?.id ?? null : null;
+  // An imported pack's palette is on its theme layers, not the kit's colours.
+  const palette = pack?.imported ? themePalette(pack, scenes) ?? null : pack && brand ? pack.palettes.find((p) => sameColors(packBrand(pack, { palette: p.id }).colors, brand.colors))?.id ?? null : null;
   const edited: EditedLayer[] = [];
   for (const s of tagged) for (const l of s.layers) if (l.pack?.edited) edited.push({ sceneId: s.id, sceneName: s.name, layerId: l.id, layerName: l.name, key: l.pack.key });
   return {
@@ -178,8 +179,8 @@ export function restyle(scenes: Scene[], brand: Brand | null, pack: ShowPack, ch
       summary.added.push(SLOT_LABEL[f.pack!.slot as PackSlot] ?? f.name);
     }
   }
-  // An update keeps the creator's colours and fonts; a change takes the pack's.
-  return { scenes: out, brand: mode === 'update' && brand ? brand : lookBrand(pack, choice.palette, brand, choice.fonts), summary };
+  // An update keeps the creator's colours and fonts; a change takes the pack's. An imported pack keeps the palette its screens use, unless another is chosen.
+  return { scenes: withThemePalette(out, pack, choice.palette ?? themePalette(pack, scenes)), brand: mode === 'update' && brand ? brand : lookBrand(pack, choice.palette, brand, choice.fonts), summary };
 }
 
 /** Words written into the pack-owned layers each field names. */

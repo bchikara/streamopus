@@ -77,6 +77,16 @@ export async function clearTakedown(id: string): Promise<boolean> {
   return (await api.delete(`/api/packs/takedowns/${encodeURIComponent(id)}`)).success;
 }
 
+/**
+ * "Use": the server makes the setup and its kit from the stored version, tagged
+ * (backend services/packs/usePack.ts). Only the version, palette and name are sent.
+ */
+export async function setupFromImported<S, B>(versionId: string, palette: string, name: string): Promise<{ setup?: S; brand?: B; error?: string }> {
+  const r = await api.post<{ setup: S; brand: B }>(`/api/packs/versions/${encodeURIComponent(versionId)}/use`, { palette, name });
+  const body = r as unknown as { setup?: S; brand?: B };
+  return r.success && body.setup && body.brand ? { setup: body.setup, brand: body.brand } : { error: r.message || 'Could not use this pack.' };
+}
+
 /** Moves a setup's theme layers and stinger to the pack's latest version. */
 export async function updateSetupPack(packId: string, setupId: string): Promise<{ version?: string; error?: string }> {
   const r = await api.post<{ version: string }>(`/api/packs/${encodeURIComponent(packId)}/update-setup`, { setupId });

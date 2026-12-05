@@ -23,6 +23,8 @@ export interface PackManifest {
   fields: PackField[];
   /** Every slot's scene with the pack's default words, tagged, ids are placeholders. */
   scenes: Scene[];
+  /** An imported pack (utils/packImported.ts): a palette is the `palette` prop of its theme layers, which its own code draws. */
+  themePalettes?: boolean;
 }
 
 /** Scenes cleaned with the same rules as any saved scene, so a restyle and the check compare like with like. */
@@ -127,8 +129,25 @@ export function writeFields(scenes: Scene[], pack: PackManifest, values: Record<
   });
 }
 
+/** The palette an imported pack's theme layers use in these scenes, when it is one of the pack's. */
+export function themePalette(pack: PackManifest, scenes: Scene[]): string | undefined {
+  if (!pack.themePalettes) return undefined;
+  const layer = scenes.filter((s) => s.pack?.id === pack.id).flatMap((s) => s.layers).find((l) => l.type === 'theme' && packOwned(l));
+  const p = layer?.props.palette;
+  return typeof p === 'string' && pack.palettes.some((x) => x.id === p) ? p : undefined;
+}
+
+/** An imported pack's palette written into its own theme layers (only pack-owned ones, only that prop, only one of its palettes). */
+export function withThemePalette(scenes: Scene[], pack: PackManifest, palette: string | undefined): Scene[] {
+  if (!pack.themePalettes || !palette || !pack.palettes.some((x) => x.id === palette)) return scenes;
+  return scenes.map((s) => {
+    if (s.pack?.id !== pack.id || !s.layers.some((l) => l.type === 'theme' && packOwned(l) && l.props.palette !== palette)) return s;
+    return { ...s, layers: s.layers.map((l) => (l.type === 'theme' && packOwned(l) ? { ...l, props: { ...l.props, palette } } : l)) };
+  });
+}
+
 /** The pack's scenes with fresh ids and the creator's words. */
-function freshScenes(pack: PackManifest, values: Record<string, string>): Scene[] {
+export function freshScenes(pack: PackManifest, values: Record<string, string>): Scene[] {
   const scenes = clone(pack.scenes).map((s) => ({ ...s, id: newId(), layers: s.layers.map((l) => ({ ...l, id: newId() })) }));
   return writeFields(scenes, pack, values);
 }

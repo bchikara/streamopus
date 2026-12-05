@@ -96,3 +96,27 @@ export function hostilePack(exfil: string): Buffer {
     { path: 'code/busy.js', data: Buffer.from(busy) },
   ]);
 }
+
+/**
+ * A small benign pack for the "Use", change-pack and palette flows (docs/THEME_PACKS.md 15):
+ * four screens ("Live, no camera" too), two palettes, each screen writing its slot and palette.
+ */
+export function benignPack(version = '1.0.0'): Buffer {
+  const manifest = {
+    format: 1, id: 'palette-test', name: 'Palette test', version, legal: 'Test pack.', accent: '#2F80FF', palettes: ['dusk', 'noon'],
+    slots: { startingSoon: { entry: 'code/screen.js' }, live: { entry: 'code/screen.js' }, liveNoCam: { entry: 'code/screen.js' }, brb: { entry: 'code/screen.js' } },
+  };
+  const screen = `
+export function mount(ctx) {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;font:56px sans-serif;color:#fff;background:#14233d';
+  el.textContent = 'PALETTE TEST';
+  ctx.stage.appendChild(el);
+  return { onThemeEnter() {}, onThemeExit() {} };
+}
+`;
+  return storedZip([
+    { path: 'pack.json', data: Buffer.from(JSON.stringify(manifest)) },
+    { path: 'code/screen.js', data: Buffer.from(screen) },
+  ]);
+}

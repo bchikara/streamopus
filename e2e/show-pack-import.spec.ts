@@ -5,7 +5,7 @@ import { test, expect, type Frame, type Page } from './support/test';
 import { E2E, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn, LIVEKIT_WS } from './support/helpers';
 import { API } from './support/editor';
 import { makeSetup, rendererToken } from './support/scenes';
-import { hostilePack } from './support/hostilePack';
+import { benignPack, hostilePack } from './support/hostilePack';
 
 /**
  * Bring-your-own show packs (docs/THEME_PACKS.md 3.3, 5, 6; tracker show-pack-import).
@@ -18,6 +18,10 @@ import { hostilePack } from './support/hostilePack';
  *    reach the parent page, open windows or reach the network (fetch, XHR, WebSocket, EventSource,
  *    beacon, pictures, styles, frames, forms, imports, navigating its own frame); forged bridge
  *    messages change nothing; a pack that burns the main thread is swapped for its still.
+ * 3. A small benign pack used from the gallery (docs/THEME_PACKS.md 15): the server makes tagged scenes
+ *    ("Live, no camera" too, the chosen palette); its Look tab has "Change pack" and the pack's palettes;
+ *    a change to Neon Vice and back restyles without adding scenes beside the old ones; a re-import
+ *    under the same version is refused with "Raise the version".
  *
  * Needs the stack with PACK_CONTENT_ORIGIN / NEXT_PUBLIC_PACK_CONTENT_ORIGIN (E2E_PACK_ORIGIN here).
  */
@@ -179,5 +183,73 @@ test('a hostile pack cannot reach cookies or the network, and forged messages ch
     exfil.close();
     for (const id of setups) mongo(`db.setups.deleteOne({_id:ObjectId("${id}")})`);
     await removePack(page, 'hostile-test').catch(() => undefined);
+  }
+});
+
+type SceneRow = { name: string; pack?: { id: string; slot: string; version: string }; layers: Array<{ type: string; props: Record<string, unknown>; pack?: { key: string } }> };
+const scenesIn = (setupId: string): SceneRow[] => JSON.parse(mongo(`print(JSON.stringify(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes))`)) as SceneRow[];
+const palettesIn = (scenes: SceneRow[]) => [...new Set(scenes.filter((s) => s.pack?.id === 'palette-test').flatMap((s) => s.layers).filter((l) => l.type === 'theme').map((l) => String(l.props.palette)))];
+
+test('an imported pack used from the gallery changes pack cleanly, offers its palettes, and a same-version re-import is refused', async ({ page }) => {
+  test.setTimeout(300_000);
+  let setupId = '';
+  try {
+    await signIn(page);
+    await removePack(page, 'palette-test');
+    await openNewSetup(page);
+    await page.locator('[data-pack-file]').setInputFiles({ name: 'palette.cuepack', mimeType: 'application/zip', buffer: benignPack() });
+    await page.getByRole('button', { name: 'Add to my themes' }).click({ timeout: 60_000 });
+    await page.locator('[data-imported-pack="palette-test"]').click();
+    const preview = page.locator('[data-imported-preview]');
+    await preview.getByRole('radio', { name: 'noon' }).click();
+    await preview.getByRole('button', { name: /^Use / }).click();
+    await page.waitForURL(/\/dashboard\/setups\/[0-9a-f]{24}\/scenes/, { timeout: 120_000 });
+    setupId = /setups\/([0-9a-f]{24})/.exec(page.url())?.[1] ?? '';
+
+    // "Use" is built by the server: tagged scenes, "Live, no camera" too, the palette chosen in the preview.
+    const used = scenesIn(setupId);
+    expect(used.map((s) => s.pack?.slot)).toEqual(['startingSoon', 'live', 'liveNoCam', 'brb']);
+    expect(used.every((s) => s.pack?.id === 'palette-test' && s.layers.every((l) => l.pack))).toBe(true);
+    expect(palettesIn(used)).toEqual(['noon']);
+
+    // The Look tab: the pack, "Change pack" and its palettes.
+    await page.goto(`/dashboard/setups?setup=${setupId}&mode=look`);
+    await expect(page.getByRole('button', { name: 'Change pack' })).toBeVisible({ timeout: 60_000 });
+    const palettes = page.getByRole('radiogroup', { name: 'Palette' });
+    await expect(palettes.getByRole('radio', { name: 'noon' })).toHaveAttribute('aria-checked', 'true');
+    await palettes.getByRole('radio', { name: 'dusk' }).click();
+    await expect.poll(() => palettesIn(scenesIn(setupId)), { timeout: 20_000 }).toEqual(['dusk']);
+    await expect(palettes.getByRole('radio', { name: 'dusk' })).toHaveAttribute('aria-checked', 'true');
+    await shot(page, 'pack-use-look');
+
+    // Change to Neon Vice: the pack scenes are restyled, only Ending and Offline are added, "Live, no camera" stays.
+    await page.getByRole('button', { name: 'Change pack' }).click();
+    await page.locator('[data-change-pack="neon-vice"]').click();
+    await page.getByRole('button', { name: 'Apply Neon Vice' }).click();
+    await expect.poll(() => scenesIn(setupId).filter((s) => s.pack?.id === 'neon-vice').length, { timeout: 30_000 }).toBe(5);
+    const nv = scenesIn(setupId);
+    expect(nv).toHaveLength(6);
+    expect(nv.filter((s) => s.pack?.id === 'palette-test').map((s) => s.pack?.slot)).toEqual(['liveNoCam']);
+
+    // And back: its four screens again, nothing added, the palette it had.
+    await page.getByRole('button', { name: 'Change pack' }).click();
+    await page.locator('[data-change-pack="palette-test"]').click();
+    await page.getByRole('dialog').getByRole('radio', { name: 'dusk' }).click();
+    await page.getByRole('button', { name: 'Apply Palette test' }).click();
+    await expect.poll(() => scenesIn(setupId).filter((s) => s.pack?.id === 'palette-test').length, { timeout: 30_000 }).toBe(4);
+    const back = scenesIn(setupId);
+    expect(back).toHaveLength(6);
+    expect(palettesIn(back)).toEqual(['dusk']);
+    await expect(page.getByRole('radiogroup', { name: 'Palette' })).toBeVisible();
+    await shot(page, 'pack-use-back');
+
+    // The same version again is refused; nothing new is listed.
+    await openNewSetup(page);
+    await page.locator('[data-pack-file]').setInputFiles({ name: 'palette.cuepack', mimeType: 'application/zip', buffer: benignPack() });
+    await expect(page.locator('[data-import-error]')).toContainText('Raise the version', { timeout: 60_000 });
+    expect((await packs(page)).find((p) => p.slug === 'palette-test')?.versions).toHaveLength(1);
+  } finally {
+    if (setupId) mongo(`db.setups.deleteOne({_id:ObjectId("${setupId}")})`);
+    await removePack(page, 'palette-test').catch(() => undefined);
   }
 });

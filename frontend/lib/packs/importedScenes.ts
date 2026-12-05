@@ -62,25 +62,27 @@ export function importedScenes(v: PackVersion, palette = v.manifest.palettes[0] 
   }));
 }
 
-/** The five slots a look change can switch an imported pack into ("Live, no camera" is made only by "Use"). */
+/** Cue's five screens: an imported pack with one of them can be switched to; its scenes are every screen it has (IMPORT_SLOTS, "Live, no camera" too). */
 export const IMPORT_LOOK_SLOTS = ['startingSoon', 'live', 'brb', 'ending', 'offline'] as const;
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
 /**
  * An imported pack version as a ShowPack, for "Change pack" and the Show
- * panel (docs/THEME_PACKS.md 14): one scene per slot it has among the five,
- * each its theme layer (Live with the game and host camera under it), the
- * pack's stinger video or a fade, its presets; no palettes or words. The
- * server builds the same scenes from its stored version (backend
+ * panel (docs/THEME_PACKS.md 14 and 15): one scene per screen it has, "Live,
+ * no camera" included (the same scenes "Use" makes), each its theme layer
+ * (Live with the game and host camera under it), the pack's stinger video or
+ * a fade, its presets, and its palettes by name (a palette is the theme
+ * layers' `palette` prop; the pack's code draws it). No words. The server
+ * builds the same scenes from its stored version (backend
  * utils/packImported.ts) and never uses these. Null for look, builder and
- * slot-less packs.
+ * packs with none of Cue's five screens.
  */
 export function importedPack(v: PackVersion): ShowPack | null {
   const m = v.manifest;
   if (m.look || m.build || !IMPORT_LOOK_SLOTS.some((s) => m.slots[s])) return null;
   const palette = m.palettes[0] ?? '';
   const transition: Scene['transition'] = m.stinger ? { type: 'stinger', ms: m.stinger.ms, src: `@pack/${v.key}/${m.stinger.file}`, cutAt: m.stinger.cutAt } : { type: 'fade', ms: 300, src: '', cutAt: 500 };
-  const scenes = () => Object.fromEntries(IMPORT_LOOK_SLOTS.filter((s) => m.slots[s]).map((slot, i) => [slot, {
+  const scenes = () => Object.fromEntries(IMPORT_SLOTS.filter((s) => m.slots[s]).map((slot, i) => [slot, {
     id: `pack-${slot}`, name: IMPORT_SLOT_LABEL[slot], hotkey: String(i + 1), transition,
     layers: m.slots[slot]?.overlay ? liveLayers(v, slot, palette) : [themeLayer(v, slot, palette)],
   }])) as Record<PackSlot, Scene>;
@@ -92,7 +94,7 @@ export function importedPack(v: PackVersion): ShowPack | null {
   };
   return {
     id: m.id, name: m.name, version: v.version, mood: 'Imported, runs isolated.', forWho: 'Imported, private to this workspace', category: 'gaming', legal: m.legal,
-    brand, palettes: [], scenes, stinger: { src: transition.src, ms: transition.ms, cutAt: transition.cutAt }, transition, fields: [],
+    brand, palettes: m.palettes.map((p) => ({ id: p, name: p.replace(/-/g, ' '), colors: {} })), scenes, stinger: { src: transition.src, ms: transition.ms, cutAt: transition.cutAt }, transition, fields: [],
     presets: { moments: m.moments ?? [], lowerThirds: m.lowerThirds ?? [], ticker: m.ticker ?? [] }, imported: { key: v.key },
   };
 }

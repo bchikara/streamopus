@@ -3,7 +3,7 @@ import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { packBuildLimiter, packExportLimiter, packImportLimiter } from '../middleware/rateLimit';
 import {
-  blockPackHash, cancelImport, postBuild, getPackExport, getTakedowns, removeTakedown, confirmImport, getPacks, packUpload, postImport, removePack, setStatus, updateSetupToLatest,
+  blockPackHash, cancelImport, postBuild, getPackExport, getTakedowns, removeTakedown, confirmImport, getPacks, packUpload, postImport, removePack, setStatus, updateSetupToLatest, useImported,
 } from '../controllers/packController';
 
 /** Imported show packs, private to the current workspace (controllers/packController.ts). */
@@ -13,6 +13,7 @@ router.post('/import', protect, fullAccountOnly, packImportLimiter, packUpload, 
 router.post('/build', protect, fullAccountOnly, packBuildLimiter, postBuild);
 router.post('/imports/:versionId/confirm', protect, fullAccountOnly, confirmImport);
 router.delete('/imports/:versionId', protect, cancelImport);
+router.post('/versions/:versionId/use', protect, useImported);
 router.post('/block', protect, blockPackHash);
 router.get('/takedowns', protect, getTakedowns);
 router.delete('/takedowns/:id', protect, removeTakedown);

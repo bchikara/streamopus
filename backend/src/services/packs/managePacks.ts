@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { ShowPack, ShowPackVersion, PackBlock, PackTakedown, type IShowPack, type IShowPackVersion } from '../../models/ShowPack';
 import Setup from '../../models/Setup';
 import { deleteObject } from '../r2Service';
-import { blobKey } from './importPack';
+import { blobKey, versionTaken } from './importPack';
 import { forgetKeys } from './packStore';
 import { clearTakedownOf, mayRemovePack, recordTakedown } from './takedown';
 import { env } from '../../config/env';
@@ -56,9 +56,10 @@ export async function packIn(workspaceId: Id, packId: unknown): Promise<IShowPac
   return id ? ShowPack.findOne({ _id: id, workspaceId }) : null;
 }
 
-/** "Add to my themes": the pending version becomes usable; a second press answers the same. */
-export async function confirmVersion(v: IShowPackVersion): Promise<IShowPackVersion> {
+/** "Add to my themes": the pending version becomes usable; a second press answers the same. 'taken' when that number was added meanwhile (two scans of one version). */
+export async function confirmVersion(v: IShowPackVersion): Promise<IShowPackVersion | 'taken'> {
   if (v.status !== 'pending') return v;
+  if (await versionTaken(v.packId, v.version, v._id as Id)) return 'taken';
   await ShowPackVersion.updateOne({ _id: v._id, status: 'pending' }, { $set: { status: 'active' }, $unset: { pendingUntil: 1 } });
   await ShowPack.updateOne({ _id: v.packId }, { $max: { latestSeq: v.seq } });
   return (await ShowPackVersion.findById(v._id)) ?? v;

@@ -83,7 +83,7 @@ export function LookCard({ tick = 0 }: { tick?: number }) {
             const c = packBrand(info.pack!, { palette: p.id }).colors;
             return (
               <button key={p.id} type="button" role="radio" aria-checked={info.palette === p.id} disabled={!!busy} onClick={() => void palette(p.id)} className={CHIP_BTN}>
-                {busy === `palette:${p.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Dots colors={[c.accent, c.primary, c.background]} />}{p.name}
+                {busy === `palette:${p.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden /> : info.pack!.imported ? null : <Dots colors={[c.accent, c.primary, c.background]} />}{p.name}
               </button>
             );
           })}

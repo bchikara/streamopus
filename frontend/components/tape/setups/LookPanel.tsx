@@ -80,6 +80,26 @@ function Colours({ pack, info, brand, onTune }: { pack: ShowPack; info: LookInfo
   );
 }
 
+/**
+ * An imported pack's palettes (docs/THEME_PACKS.md 15): names its own code
+ * draws, so no swatches and no "Your own"; one press applies (Figma's variable
+ * modes, as the Colours row above).
+ */
+function ThemePalettes({ pack, info, onTune }: { pack: ShowPack; info: LookInfo; onTune: (t: Omit<LookIntent, 'mode' | 'packId'>) => void }) {
+  if (!pack.palettes.length) return null;
+  return (
+    <section className="space-y-2">
+      <h2 className={H}>Palette</h2>
+      <div role="radiogroup" aria-label="Palette" className="flex flex-wrap gap-1.5">
+        {pack.palettes.map((p) => (
+          <button key={p.id} type="button" role="radio" aria-checked={info.palette === p.id} onClick={() => onTune({ palette: p.id })} className={`rounded-full border-[1.5px] border-black px-3 py-1.5 text-[14px] font-medium aria-checked:bg-black aria-checked:text-white ${FOCUS}`}>{p.name}</button>
+        ))}
+      </div>
+      <p className="text-[13px] text-[#6B6F76]">Drawn by {pack.name} itself, on every screen it has.</p>
+    </section>
+  );
+}
+
 function Edited({ info, onReset, onRestore }: { info: LookInfo; onReset: (sceneId: string, layerId: string) => void; onRestore: () => void }) {
   if (!info.edited.length && !info.removed) return null;
   return (
@@ -183,6 +203,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
         )}
         {pack && <PackHeader info={info} onChange={() => setDialog('change')} onUpdate={() => setDialog('update')} />}
         {tunable && pack && <Colours pack={pack} info={info} brand={brand} onTune={tune} />}
+        {pack?.imported && <ThemePalettes pack={pack} info={info} onTune={tune} />}
         {tunable && pack && <Words pack={pack} info={info} onSave={(v) => tune({ fields: v })} />}
         {tunable && (
           <section className="grid grid-cols-2 gap-3">
