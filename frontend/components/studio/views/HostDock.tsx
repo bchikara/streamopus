@@ -2,6 +2,7 @@
 
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
 import type { StudioRole } from './hostViewParts';
+import { useRecordLock } from '@/hooks/useRecordLock';
 import type { useHostControls, useHostCore, useHostLayout } from './useHostView';
 
 interface Props {
@@ -21,10 +22,13 @@ export function HostDock({ sessionId, role, core, controls, layout, beingRecorde
   const canRun = role !== 'guest';
   const isProducer = role === 'producer';
   const { speaker, setSelfViewHidden } = layout;
+  // A webinar set to host-only recording turns a producer's Record off in advance (hooks/useRecordLock.ts).
+  const recordLocked = useRecordLock(sessionId, role, s.socket);
   return (
     <StudioControlBar
       isHost={role === 'host'}
       canRecord={canRun}
+      recordLocked={recordLocked}
       offStage={isProducer}
       talkback={producer.dock}
       sessionId={sessionId}
@@ -39,8 +43,8 @@ export function HostDock({ sessionId, role, core, controls, layout, beingRecorde
       counting={takeControls.counting}
       onCancelCountdown={takeControls.cancel}
       paused={takeControls.paused}
-      onPause={canRun ? takeControls.pause : undefined}
-      onResume={canRun ? takeControls.resume : undefined}
+      onPause={canRun && !recordLocked ? takeControls.pause : undefined}
+      onResume={canRun && !recordLocked ? takeControls.resume : undefined}
       onMark={canRun ? marks.mark : undefined}
       markCount={marks.count}
       isMicOn={s.isMicOn}

@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { useStageState } from '@/lib/studio/stageStore';
 import { SHOW_PACKS, packBrand } from '@/lib/packs';
 import { readLook } from '@/lib/packs/look';
+import { sessionEntries } from '@/lib/packs/built';
 import type { ShowPack } from '@/lib/packs/types';
 import { sessionLook } from '@/components/tape/setups/lookApi';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
@@ -27,17 +28,35 @@ function Dots({ colors }: { colors: string[] }) {
   return <span aria-hidden className="flex">{colors.map((x, i) => <span key={`${x}${i}`} className="-ml-1 h-3.5 w-3.5 rounded-full ring-2 ring-white first:ml-0" style={{ background: x }} />)}</span>;
 }
 
-export function LookCard() {
+function PackChips({ label, packs, busy, onPick }: { label: string; packs: ShowPack[]; busy: string | null; onPick: (p: ShowPack) => void }) {
+  if (!packs.length) return null;
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {packs.map((p) => (
+        <button key={p.id} type="button" disabled={!!busy} onClick={() => onPick(p)} className={CHIP_BTN} data-pack-chip={p.id}>
+          {busy === `pack:${p.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Dots colors={[p.brand.colors.accent, p.brand.colors.background]} />}{p.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** `tick` changes when the session's own packs are loaded (ShowPanel's useSessionPacks), so the look and chips re-read them. */
+export function LookCard({ tick = 0 }: { tick?: number }) {
   const state = useStageState();
   const live = state?.scene ?? null;
   const scenes = useMemo(() => live?.scenes ?? [], [live?.scenes]);
   const brand = live?.brand ?? null;
-  const info = useMemo(() => readLook(scenes, brand), [scenes, brand]);
+  const info = useMemo(() => readLook(scenes, brand), [scenes, brand, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
+  // The workspace's own packs (made in the builder or imported), the setup workspace's, beside Cue's six (Google Slides' "Imported themes").
+  const yours = useMemo(() => sessionEntries().filter((e) => e.status === 'active').map((e) => e.pack), [tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
   const [busy, setBusy] = useState<string | null>(null);
   const [ask, setAsk] = useState<ShowPack | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (!state || !live) return null;
   const sessionId = state.sessionId;
+  const current = info.pack?.id ?? info.packId;
+  const others = yours.filter((p) => p.id !== current);
 
   const palette = async (id: string) => {
     if (!info.pack) return;
@@ -58,7 +77,7 @@ export function LookCard() {
 
   return (
     <Card title="Look" status={info.pack ? <span className="text-[13px] text-[#4A4E55]">{info.pack.name}</span> : undefined}>
-      {info.pack && (
+      {info.pack && info.pack.palettes.length > 0 && (
         <div role="radiogroup" aria-label="Palette" className="flex flex-wrap gap-1.5">
           {info.pack.palettes.map((p) => {
             const c = packBrand(info.pack!, { palette: p.id }).colors;
@@ -72,13 +91,10 @@ export function LookCard() {
       )}
       <div>
         <p className="mb-1.5 text-[13px] font-semibold text-[#4A4E55]">{info.pack ? 'Switch every scene to' : 'Restyle with a show pack'}</p>
-        <div className="flex flex-wrap gap-1.5">
-          {SHOW_PACKS.filter((p) => p.id !== info.pack?.id).map((p) => (
-            <button key={p.id} type="button" disabled={!!busy} onClick={() => void switchTo(p, false)} className={CHIP_BTN}>
-              {busy === `pack:${p.id}` ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Dots colors={[p.brand.colors.accent, p.brand.colors.background]} />}{p.name}
-            </button>
-          ))}
-          {SHOW_PACKS.every((p) => p.id === info.pack?.id) && <p className="text-[13px] text-[#6B6F76]">No other packs yet.</p>}
+        <div className="space-y-2">
+          <PackChips label="Cue's packs" packs={SHOW_PACKS.filter((p) => p.id !== current)} busy={busy} onPick={(p) => void switchTo(p, false)} />
+          {others.length > 0 && <p className="text-[12px] font-semibold text-[#4A4E55]">Yours</p>}
+          <PackChips label="Your packs" packs={others} busy={busy} onPick={(p) => void switchTo(p, false)} />
         </div>
       </div>
       {ask && (

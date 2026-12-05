@@ -39,7 +39,7 @@ function BuiltSwatch({ v }: { v: PackVersion }) {
   return <span aria-hidden className="pointer-events-none block overflow-hidden rounded-[12px]"><SceneRenderer tiles={[]} scene={packHero(pack)} mode="edit" asset={assetUrl} brand={packBrand(pack)} /></span>;
 }
 
-function Swatches({ v }: { v: PackVersion }) {
+export function Swatches({ v }: { v: PackVersion }) {
   if (v.manifest.look) return <LookSwatch v={v} />;
   if (v.manifest.build) return <BuiltSwatch v={v} />;
   const tokens = v.manifest.tokens ?? {};

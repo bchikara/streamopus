@@ -93,15 +93,3 @@ export function ColourFonts({ colors, fonts, onColors, onFonts }: { colors: Reco
     </section>
   );
 }
-
-export function PaletteChips({ palettes, kept, onToggle }: { palettes: Array<{ name: string }>; kept: Set<string>; onToggle: (name: string) => void }) {
-  return (
-    <section className="space-y-2">
-      <h3 className={H}>Palettes</h3>
-      <div className="flex flex-wrap gap-1.5">
-        <span className="rounded-full bg-black px-3 py-1.5 text-[13px] font-medium text-white">Main (these colours)</span>
-        {palettes.map((p) => <button key={p.name} type="button" aria-pressed={kept.has(p.name)} onClick={() => onToggle(p.name)} className={`rounded-full border-[1.5px] border-black px-3 py-1.5 text-[13px] font-medium aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`}>{p.name}</button>)}
-      </div>
-    </section>
-  );
-}

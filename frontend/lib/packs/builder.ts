@@ -78,6 +78,38 @@ export function suggestedFields(base: ShowPack | undefined, scenes: Scene[], slo
   return out;
 }
 
+/** The layers of a scene whose words a field can name, with the key the server gives them and the prop it writes. */
+export function wordLayers(scene: Scene | undefined): Array<{ key: string; name: string; prop: 'title' | 'text' }> {
+  if (!scene) return [];
+  const keys = layerKeys(scene);
+  return scene.layers.filter((l) => fits(l, l.type === 'text' ? 'text' : 'title')).map((l) => ({ key: keys.get(l.id) ?? l.name, name: l.name, prop: l.type === 'text' ? 'text' as const : 'title' as const }));
+}
+
+/** A field key from its label (the server takes `[\w-]{1,40}`), never one already used. */
+export function fieldKey(label: string, taken: ReadonlyArray<{ key: string }>): string {
+  const root = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'words';
+  for (let n = 1; n < 100; n++) { const k = n === 1 ? root : `${root}-${n}`; if (!taken.some((f) => f.key === k)) return k; }
+  return `${root}-${taken.length + 1}`;
+}
+
+/** The fields with targets that no longer name a layer of the chosen scenes dropped (a screen was given another scene). */
+export function liveFields(fields: FieldAsk[], scenes: Scene[], slots: Record<PackSlot, string>): FieldAsk[] {
+  return fields.map((f) => ({ ...f, targets: f.targets.filter((t) => wordLayers(scenes.find((s) => s.id === slots[t.slot])).some((w) => w.key === t.layer && w.prop === t.prop)) })).filter((f) => f.targets.length > 0 && f.label.trim());
+}
+
+/** The presets as the server keeps them: trimmed, empty lines and untitled lower thirds left out. */
+export function cleanPresets(p: ShowPack['presets']): ShowPack['presets'] {
+  const line = (x: string) => x.trim();
+  return {
+    lowerThirds: p.lowerThirds.map((l) => ({ title: l.title.trim(), subtitle: l.subtitle.trim() })).filter((l) => l.title).slice(0, BUILD_LIMITS.presets),
+    moments: p.moments.map(line).filter(Boolean).slice(0, BUILD_LIMITS.presets),
+    ticker: p.ticker.map(line).filter(Boolean).slice(0, BUILD_LIMITS.presets),
+  };
+}
+
+/** Limits the server keeps (backend utils/packBuildRequest.ts, packBuild.ts): extra palettes, fields and preset lines. */
+export const BUILD_LIMITS = { palettes: 5, fields: 12, presets: 20 } as const;
+
 const DEFAULT_PRESETS: ShowPack['presets'] = { lowerThirds: [{ title: 'Welcome in', subtitle: 'Glad you are here' }], moments: ['No way', 'Clutch', 'Let\'s go'], ticker: ['Follow so you never miss a show'] };
 
 /** What a save starts from: the pack the setup came from (Cue's, or one made here), else plain defaults. */

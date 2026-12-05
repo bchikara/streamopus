@@ -132,16 +132,19 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
   // Packs made in the builder are found once the workspace's packs are loaded (lib/packs/built.ts).
   const { tick } = useWorkspacePacks();
   const info = useMemo(() => readLook(setup.scenes, current), [setup.scenes, current, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
-  const built = builtEntry(info.pack?.id);
+  const entry = builtEntry(info.pack?.id);
+  const built = entry?.kind === 'built' ? entry : undefined;
   const [state, setState] = useState<State>('idle');
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'change' | 'update' | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const pack = info.pack;
+  // An imported pack switched to with Change pack: its screens draw themselves, so it has no colours, words or fonts here.
+  const tunable = Boolean(pack && !pack.imported);
   const brand = current ?? (pack ? lookBrand(pack, undefined, null) : DEFAULT_BRAND);
   const preview = setup.scenes.find((s) => s.pack?.slot === 'startingSoon') ?? setup.scenes.find((s) => s.pack) ?? setup.scenes[0];
   // A setup made from an imported pack: its screens are theme layers (lib/packs/imported.ts).
-  const imported = !pack && setup.scenes.some((s) => s.layers.some((l) => l.type === 'theme'));
+  const imported = (!pack || Boolean(pack.imported)) && setup.scenes.some((s) => s.layers.some((l) => l.type === 'theme'));
 
   const apply = async (intent: LookIntent): Promise<boolean> => {
     setState('saving'); setError(null);
@@ -172,16 +175,16 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <link rel="stylesheet" href={fontsHref(DEFAULT_BRAND, [...FONTS])} />
       <div className="space-y-6">
-        {imported && <ImportedLook setup={setup} onSetup={onSetup} />}
+        {imported && !pack && <ImportedLook setup={setup} onSetup={onSetup} />}
         {!pack && !imported && info.packId && <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">This setup was made with a show pack Cue no longer offers. Its scenes keep working; pick another pack to restyle them.</p>}
         {!pack && !imported && (
           <EmptyState icon={<Palette size={20} />} title="No show pack on this setup." body="A show pack restyles every pack scene at once: art, colours, fonts and a stinger. Your own scenes and layers stay."
             action={<button type="button" onClick={() => setDialog('change')} className={BTN_PRIMARY}>Use a show pack</button>} />
         )}
         {pack && <PackHeader info={info} onChange={() => setDialog('change')} onUpdate={() => setDialog('update')} />}
-        {pack && <Colours pack={pack} info={info} brand={brand} onTune={tune} />}
-        {pack && <Words pack={pack} info={info} onSave={(v) => tune({ fields: v })} />}
-        {pack && (
+        {tunable && pack && <Colours pack={pack} info={info} brand={brand} onTune={tune} />}
+        {tunable && pack && <Words pack={pack} info={info} onSave={(v) => tune({ fields: v })} />}
+        {tunable && (
           <section className="grid grid-cols-2 gap-3">
             <h2 className={`${H} col-span-2`}>Fonts</h2>
             {(['heading', 'body'] as const).map((k) => (
@@ -193,7 +196,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
             ))}
           </section>
         )}
-        {pack && (
+        {tunable && (
           <section className="space-y-2">
             <h2 className={H}>Logo</h2>
             <div className="flex items-center gap-3">
@@ -203,9 +206,9 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
             </div>
           </section>
         )}
-        {pack && (built ? <ExportBuilt entry={built} /> : <ExportLook info={info} brand={brand} />)}
+        {tunable && (built ? <ExportBuilt entry={built} /> : <ExportLook info={info} brand={brand} />)}
         {pack && <Edited info={info} onReset={(sid, lid) => void editScenes(resetLayer(setup.scenes, sid, lid, info.values))} onRestore={() => void editScenes(restoreRemoved(setup.scenes, info.values))} />}
-        {pack && (
+        {tunable && pack && (
           <div className="flex flex-wrap items-center gap-3 border-t border-[#E3E5E8] pt-4">
             {!confirmReset
               ? <button type="button" onClick={() => setConfirmReset(true)} className={BTN_SECONDARY}>Reset look to {pack.name}</button>

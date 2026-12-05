@@ -21,6 +21,7 @@ import { SoundFile } from '../models/SoundFile';
 import { waitingRoomOf, waitingRoomPatch } from '../utils/waitingRoomRules';
 import { analyticsCsv, webinarAnalytics } from '../services/webinarAnalytics';
 import { recordingPolicyOf, recordingPolicyPatch } from '../utils/recordingPolicy';
+import { getIOSafe } from '../services/socketService';
 
 /**
  * The host's side of registration: settings (fields, capacity, reminders,
@@ -144,6 +145,8 @@ export const putWebinar = async (req: Request, res: Response): Promise<void> => 
       { new: true, upsert: true, setDefaultsOnInsert: true },
     );
     if (!session.audienceRegistration) await Session.updateOne({ _id: session._id }, { $set: { audienceRegistration: true } });
+    // An open studio follows a new policy at once: a producer's Record turns off (or on) before it is pressed.
+    if (set.recordingPolicy) getIOSafe()?.to(`studio:${String(session._id)}`).emit('recording-policy', { sessionId: String(session._id), hostOnly: recordingPolicyOf(w.recordingPolicy).hostOnly });
     res.json({ success: true, webinar: await settingsOf(w, session) });
   } catch (e) { fail(res, 'Webinar settings save failed')(e); }
 };

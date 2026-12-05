@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { listImported, type ImportedPack } from './imported';
-import { registerBuilt } from './built';
+import { registerBuilt, registerSessionPacks } from './built';
+import { api } from '@/lib/api';
+import type { Scene } from '@/lib/stage/scene';
 
 /**
  * The workspace's own packs (imported and made in the builder), loaded once
@@ -31,6 +33,36 @@ export function setWorkspacePacks(packs: ImportedPack[]): void {
   loading = Promise.resolve(packs);
   registerBuilt(packs);
   listeners.forEach((f) => f());
+}
+
+/** What the on-air look names (pack tags and theme layer keys), so the Show panel re-reads its packs when it changes. */
+export function lookKey(scenes: Scene[]): string {
+  const tags = scenes.map((s) => (s.pack ? `${s.pack.id}@${s.pack.version}` : '')).filter(Boolean);
+  const keys = scenes.flatMap((s) => s.layers.filter((l) => l.type === 'theme').map((l) => String(l.props.key)));
+  return Array.from(new Set([...tags, ...keys])).sort().join(',');
+}
+
+/**
+ * The Show panel's packs: those of the workspace the session's setup lives in
+ * (backend GET /api/sessions/:id/packs), so a producer from another account
+ * gets the host's presets and pack chips. Loaded again when the on-air look
+ * names a pack or version not yet known (a pack switch, a new version).
+ * `tick` changes on every load.
+ */
+export function useSessionPacks(sessionId: string | undefined, want: string): { packs: ImportedPack[]; tick: number } {
+  const [state, setState] = useState<{ packs: ImportedPack[]; tick: number }>({ packs: [], tick: 0 });
+  useEffect(() => {
+    if (!sessionId) return;
+    let live = true;
+    void api.get<{ packs: ImportedPack[] }>(`/api/sessions/${encodeURIComponent(sessionId)}/packs`).then((r) => {
+      const packs = (r as unknown as { packs?: ImportedPack[] }).packs;
+      if (!live || !r.success || !Array.isArray(packs)) return;
+      registerSessionPacks(packs);
+      setState((s) => ({ packs, tick: s.tick + 1 }));
+    });
+    return () => { live = false; };
+  }, [sessionId, want]);
+  return state;
 }
 
 /** `tick` changes whenever the list is loaded again, so memos over `packById` recompute. */

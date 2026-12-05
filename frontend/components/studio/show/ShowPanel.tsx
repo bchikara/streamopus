@@ -1,6 +1,6 @@
 'use client';
 
-import { useWorkspacePacks } from '@/lib/packs/useWorkspacePacks';
+import { lookKey, useSessionPacks } from '@/lib/packs/useWorkspacePacks';
 import { useMemo, useState } from 'react';
 import { Sheet } from '@/components/cue/Sheet';
 import { BTN_SECONDARY, INPUT } from '@/components/tape/ui';
@@ -79,10 +79,12 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
   const { show, offset, run, busy } = studio;
   const clean = Boolean(show?.clean);
   // The on-air setup's show pack gives the cards its own words (lib/packs/presets.ts); a pack switch changes them for everyone.
-  const live = useStageState()?.scene;
-  // A pack made in the theme builder gives its presets too, once the workspace's packs are loaded (lib/packs/built.ts).
-  const { tick } = useWorkspacePacks();
-  const presets = useMemo(() => showPresets(live?.scenes ?? [], live?.brand ?? null), [live?.scenes, live?.brand, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
+  const stage = useStageState();
+  const live = stage?.scene;
+  // A pack made in the theme builder or imported gives its presets too: the packs of the session's setup workspace,
+  // so a producer from another account sees the host's (lib/packs/useWorkspacePacks.ts useSessionPacks).
+  const { packs, tick } = useSessionPacks(stage?.sessionId, lookKey(live?.scenes ?? []));
+  const presets = useMemo(() => showPresets(live?.scenes ?? [], live?.brand ?? null, packs), [live?.scenes, live?.brand, packs, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" docked title="Show">
       <div className="space-y-3 bg-[#F6F7F8] p-3 pb-6">
@@ -101,7 +103,7 @@ export function ShowPanel({ isOpen, onClose, studio }: { isOpen: boolean; onClos
         <TickerCard show={show} run={run} busy={busy} presets={presets} />
         {isOpen && <OverlayLinkCard />}
         <GraphicsCard layers={studio.layers} show={show} run={run} busy={busy} />
-        {isOpen && <LookCard />}
+        {isOpen && <LookCard tick={tick} />}
         <p className="px-1 text-[12px] leading-relaxed text-[#4A4E55]">Changes here go on air at once. Only Look changes the saved setup; the rest never changes your saved scenes. A scene&apos;s own countdown, goal and ticker follow these values.</p>
       </div>
     </Sheet>

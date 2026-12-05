@@ -6,7 +6,7 @@ import type { Socket } from 'socket.io-client';
 import {
   ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
-  FlipHorizontal, LayoutGrid, Sparkles,
+  FlipHorizontal, LayoutGrid, Lock, Sparkles,
 } from 'lucide-react';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
@@ -108,10 +108,30 @@ function RecordClock({ read }: { read: () => number }) {
   return <>{clock(useTickingValue(read, !paused))}</>;
 }
 
+/**
+ * Record turned off in advance (a webinar's host-only policy): Zoom and Meet
+ * grey out Record for people without the host's permission and say why on
+ * hover, rather than refusing after the press. aria-disabled keeps it
+ * focusable so keyboard and screen reader users get the reason too.
+ */
+function LockedRecord({ reason, isRecording }: { reason: string; isRecording: boolean }) {
+  return (
+    <span className="group relative inline-flex">
+      <button type="button" aria-disabled="true" aria-describedby="record-locked-tip" onClick={(e) => e.preventDefault()} data-record-locked
+        className={`inline-flex h-11 min-w-11 cursor-not-allowed items-center justify-center gap-2 rounded-full border-[1.5px] border-[#C9CDD2] bg-[#F6F7F8] px-4 text-[14px] font-semibold text-[#6B6F76] max-sm:px-3 ${FOCUS}`}>
+        <Lock size={14} aria-hidden="true" /><span className="max-sm:hidden">{isRecording ? 'Recording' : 'Record'}</span>
+      </button>
+      <span id="record-locked-tip" role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-50 mb-2 hidden w-64 rounded-[12px] border-[1.5px] border-black bg-white p-2.5 text-[13px] font-medium leading-snug text-black shadow-[0_4px_0_0_#000] group-hover:block group-focus-within:block">{reason}</span>
+    </span>
+  );
+}
+
 interface StudioControlBarProps {
   isHost: boolean;
   /** Host and producer run the recording; guests only see that it is on. */
   canRecord: boolean;
+  /** Why Record is off for this person before they press it (a webinar's host-only policy), shown as its tooltip. */
+  recordLocked?: string | null;
   sessionId: string;
   isRecording: boolean;
   isRecordingTransitioning: boolean;
@@ -360,7 +380,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
                 className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black bg-white px-4 text-[14px] font-semibold text-black hover:bg-[#F6F7F8] max-sm:px-3 ${FOCUS}`}>
                 Cancel
               </button>
-            ) : (
+            ) : p.recordLocked ? <LockedRecord reason={p.recordLocked} isRecording={p.isRecording} /> : (
             <button type="button" onClick={p.isRecording ? p.onStopRecording : p.onStartRecording} disabled={p.isRecordingTransitioning}
               title={p.isRecordingTransitioning ? 'One moment' : p.isRecording ? 'Stop recording' : 'Start recording'}
               className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 max-sm:px-3 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>

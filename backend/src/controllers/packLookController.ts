@@ -5,6 +5,8 @@ import { findSessionRole } from '../services/sessionAccess';
 import { canOnDoc } from '../services/workspaceAccess';
 import { applyLook, type LookOutcome } from '../services/packLook';
 import { canRunShow } from '../utils/showState';
+import { sessionPacks } from '../services/packs/sessionPacks';
+import { setupWorkspaceId } from '../services/setupDestinations';
 import { listedWithAccounts } from './setupController';
 import { logger } from '../utils/logger';
 
@@ -54,5 +56,24 @@ export const postSessionLook = async (req: Request, res: Response): Promise<void
   } catch (error) {
     logger.error('POST /api/sessions/:id/look failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not change the look.' });
+  }
+};
+
+/**
+ * `GET /api/sessions/:id/packs` (host or producer): the packs of the workspace
+ * the session's setup lives in, for the Show panel's presets and pack chips
+ * (services/packs/sessionPacks.ts). Scoped by the setup, never by the viewer.
+ */
+export const getSessionPacks = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const access = await findSessionRole(String(req.params.id), req.user?.userId ? String(req.user.userId) : undefined);
+    if (!access) { res.status(404).json({ success: false, message: 'Session not found' }); return; }
+    if (!canRunShow(access.role)) { res.status(403).json({ success: false, message: 'Only the host or a producer can see the show packs.' }); return; }
+    const setup = await sessionSetup(String(access.session.userId), access.session.live?.setupId ? String(access.session.live.setupId) : undefined);
+    if (!setup) { res.json({ success: true, packs: [] }); return; }
+    res.json({ success: true, packs: await sessionPacks(await setupWorkspaceId(setup), setup.scenes) });
+  } catch (error) {
+    logger.error('GET /api/sessions/:id/packs failed', { error: (error as Error).message });
+    res.status(500).json({ success: false, message: 'Could not read the show packs.' });
   }
 };

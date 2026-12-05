@@ -3,6 +3,8 @@ import Session from '../models/Session';
 import { findSessionRole } from '../services/sessionAccess';
 import { getIOSafe } from '../services/socketService';
 import { logger } from '../utils/logger';
+import { policyForSession } from '../services/recordingPolicy';
+import { mayControlRecording } from '../utils/recordingPolicy';
 
 /**
  * The "Audio only" switch (services/recordingMode.ts). Saved on the session;
@@ -20,7 +22,9 @@ export const getRecordingMode = async (req: Request, res: Response): Promise<voi
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }
-    res.json({ success: true, audioOnly: Boolean(access.session.audioOnly) });
+    // The webinar's host-only policy (utils/recordingPolicy.ts), so a producer's Record is off in advance.
+    const policy = await policyForSession(String(access.session._id));
+    res.json({ success: true, audioOnly: Boolean(access.session.audioOnly), mayRecord: mayControlRecording(access.role, policy), hostOnly: policy.hostOnly });
   } catch (error) {
     logger.error('GET /api/sessions/:id/recording-mode failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not read the setting' });

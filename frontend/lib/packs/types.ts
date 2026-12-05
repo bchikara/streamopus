@@ -50,10 +50,18 @@ export interface ShowPack {
   stinger: { art?: StingerArt; src?: string; ms: number; cutAt: number };
   presets: { lowerThirds: Array<{ title: string; subtitle: string }>; moments: string[]; ticker: string[] };
   fields: PackField[];
+  /** A transition other than the stinger (an imported pack without a stinger video fades). */
+  transition?: Transition;
+  /**
+   * An imported (sandboxed) pack (lib/packs/imported.ts importedPack): its
+   * screens are theme layers, it may lack some of the five slots, and it has
+   * no palettes or words of its own. `key` is the version's key.
+   */
+  imported?: { key: string };
 }
 
 /** A creator's choices on top of a pack: palette, field values, logo. */
 export interface PackChoice { palette?: string; values?: Record<string, string>; logo?: string; brandName?: string }
 
 /** The scene transition every slot gets: the pack's stinger. */
-export const packTransition = (p: ShowPack): Transition => ({ type: 'stinger', ms: p.stinger.ms, src: p.stinger.src ?? '', cutAt: p.stinger.cutAt, ...(p.stinger.art ? { art: p.stinger.art } : {}) });
+export const packTransition = (p: ShowPack): Transition => p.transition ?? ({ type: 'stinger', ms: p.stinger.ms, src: p.stinger.src ?? '', cutAt: p.stinger.cutAt, ...(p.stinger.art ? { art: p.stinger.art } : {}) });

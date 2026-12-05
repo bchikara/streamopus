@@ -9,11 +9,12 @@ import type { Brand } from '@/lib/stage/brand';
 import type { Scene } from '@/lib/stage/scene';
 import { packById } from '@/lib/packs';
 import { builtEntries, builtEntry } from '@/lib/packs/built';
-import { defaultSlots, startFrom, suggestedFields, type BuildBody } from '@/lib/packs/builder';
+import { cleanPresets, defaultSlots, liveFields, startFrom, suggestedFields, type BuildBody, type FieldAsk } from '@/lib/packs/builder';
 import { reloadWorkspacePacks } from '@/lib/packs/useWorkspacePacks';
 import { SLOT_LABEL, type PackSlot } from '@/lib/packs/types';
 import { BTN_PRIMARY, BTN_SECONDARY, DIALOG, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../../ui';
-import { ColourFonts, H, PaletteChips, SlotRows, StingerPicker, StylePicker } from './SavePackParts';
+import { ColourFonts, H, SlotRows, StingerPicker, StylePicker } from './SavePackParts';
+import { FieldList, PaletteList, PresetLists, type EditPalette } from './SavePackLists';
 
 /**
  * "Save as pack" (docs/THEME_PACKS.md 13). Pattern: Keynote's "Save Theme"
@@ -37,9 +38,11 @@ async function saveBuiltPack(body: BuildBody): Promise<{ done?: Done; error?: st
 
 function useBuildForm(setupId: string, scenes: Scene[], brand: Brand) {
   const base = useMemo(() => packById(scenes.find((s) => s.pack)?.pack?.id ?? brand.pack), [scenes, brand.pack]);
-  const mine = builtEntries().filter((e) => e.status === 'active');
-  const start = useMemo(() => startFrom(base, brand), [base, brand]);
+  const mine = builtEntries('built').filter((e) => e.status === 'active');
   const firstTarget = builtEntry(base?.id)?.packId ?? mine.find((e) => e.sourceSetupId === setupId)?.packId ?? '';
+  // The next version of a pack made here starts from that pack's own palettes, words, presets and stinger, not the base's.
+  const from = mine.find((e) => e.packId === firstTarget)?.pack ?? base;
+  const start = useMemo(() => startFrom(from, brand), [from, brand]);
   const [target, setTarget] = useState(firstTarget);
   const [name, setName] = useState(mine.find((e) => e.packId === firstTarget)?.pack.name ?? (base ? `My ${base.name}` : 'My show pack'));
   const [category, setCategory] = useState(start.category);
@@ -48,15 +51,18 @@ function useBuildForm(setupId: string, scenes: Scene[], brand: Brand) {
   const [slots, setSlots] = useState(() => defaultSlots(scenes));
   const [colors, setColors] = useState(brand.colors);
   const [fonts, setFonts] = useState(brand.fonts);
-  const [kept, setKept] = useState(() => new Set(start.palettes.map((p) => p.name)));
-  const fields = useMemo(() => suggestedFields(base, scenes, slots), [base, scenes, slots]);
+  const [palettes, setPalettes] = useState<EditPalette[]>(start.palettes);
+  // The suggested words until the creator edits the list; after that the list is theirs.
+  const [ownFields, setFields] = useState<FieldAsk[] | null>(null);
+  const suggested = useMemo(() => suggestedFields(from, scenes, slots), [from, scenes, slots]);
+  const fields = useMemo(() => liveFields(ownFields ?? suggested, scenes, slots), [ownFields, suggested, scenes, slots]);
+  const [presets, setPresets] = useState(start.presets);
   const pickTarget = (id: string) => { setTarget(id); const p = mine.find((x) => x.packId === id); if (p) setName(p.pack.name); };
-  const toggle = (n: string) => setKept((k) => { const x = new Set(k); if (x.has(n)) x.delete(n); else x.add(n); return x; });
   const body = (): BuildBody => ({
     setupId, ...(target ? { packId: target } : {}), name, mood: start.mood, category, base: base?.id ?? '', style, stinger, slots, colors, fonts,
-    palettes: start.palettes.filter((p) => kept.has(p.name)), fields, presets: start.presets,
+    palettes: palettes.filter((p) => p.name.trim()), fields, presets: cleanPresets(presets),
   });
-  return { mine, start, target, pickTarget, name, setName, category, setCategory, style, setStyle, stinger, setStinger, slots, setSlots, colors, setColors, fonts, setFonts, kept, toggle, fields, body, isNext: Boolean(mine.find((e) => e.packId === target)) };
+  return { mine, start, target, pickTarget, name, setName, category, setCategory, style, setStyle, stinger, setStinger, slots, setSlots, colors, setColors, fonts, setFonts, palettes, setPalettes, fields, setFields, presets, setPresets, body, isNext: Boolean(mine.find((e) => e.packId === target)) };
 }
 type Form = ReturnType<typeof useBuildForm>;
 
@@ -81,7 +87,9 @@ function Settings({ f, scenes, shown, onShow }: { f: Form; scenes: Scene[]; show
       <StingerPicker value={f.stinger} onChange={f.setStinger} />
       <StylePicker value={f.style} onChange={f.setStyle} />
       <ColourFonts colors={f.colors} fonts={f.fonts} onColors={f.setColors} onFonts={f.setFonts} />
-      {f.start.palettes.length > 0 && <PaletteChips palettes={f.start.palettes} kept={f.kept} onToggle={f.toggle} />}
+      <PaletteList palettes={f.palettes} base={f.colors} onChange={f.setPalettes} />
+      <FieldList fields={f.fields} scenes={scenes} slots={f.slots} onChange={f.setFields} />
+      <PresetLists presets={f.presets} onChange={f.setPresets} />
     </div>
   );
 }

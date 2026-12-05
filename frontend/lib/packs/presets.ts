@@ -1,6 +1,8 @@
 import type { Brand } from '../stage/brand';
 import type { Scene } from '../stage/scene';
 import { readLook } from './look';
+import type { ImportedPack, PackVersion } from './imported';
+import { setupImport } from './importedScenes';
 
 /**
  * The Show panel's ready-made words (docs/THEME_PACKS.md 8b): on a setup made
@@ -23,10 +25,25 @@ export const GENERIC_PRESETS: ShowPresets = { pack: null, moments: ['Let’s go'
 
 const MAX = 5;
 
-/** The on-air setup's presets: its show pack's, else the generic ones. */
-export function showPresets(scenes: Scene[], brand: Brand | null): ShowPresets {
+/** An imported pack's own words from its stored manifest, or null when it has none. */
+function importedPresets(pack: ImportedPack, v: PackVersion): ShowPresets | null {
+  const m = v.manifest;
+  const out = { pack: { id: pack.slug, name: pack.name }, moments: (m.moments ?? []).slice(0, MAX), lowerThirds: (m.lowerThirds ?? []).slice(0, MAX), ticker: (m.ticker ?? []).slice(0, MAX) };
+  return out.moments.length || out.lowerThirds.length || out.ticker.length ? out : null;
+}
+
+/**
+ * The on-air setup's presets: its show pack's (Cue's, one made in the
+ * builder, or an imported pack's manifest presets), else the generic ones.
+ * `imported` is the session's packs; a setup made from an imported pack in
+ * the gallery has no pack tag, so its theme layers' version key finds it.
+ */
+export function showPresets(scenes: Scene[], brand: Brand | null, imported: ImportedPack[] = []): ShowPresets {
   const pack = readLook(scenes, brand).pack;
-  if (!pack) return GENERIC_PRESETS;
+  if (!pack) {
+    const used = setupImport(scenes, imported);
+    return (used && importedPresets(used.pack, used.version)) ?? GENERIC_PRESETS;
+  }
   return {
     pack: { id: pack.id, name: pack.name },
     moments: pack.presets.moments.slice(0, MAX),

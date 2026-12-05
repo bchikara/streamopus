@@ -18,7 +18,7 @@ import { builtEntry } from './built';
 
 /** Gallery order: the gaming packs, then the talk packs. */
 export const SHOW_PACKS: ShowPack[] = [NEON_VICE, SAMURAI_DAWN, INK_AND_STEEL, CLEAN_STUDIO, WARM_ROOM, SIGNAL];
-/** Cue's own pack, or one this workspace made in the theme builder (once loaded, lib/packs/useWorkspacePacks.ts). */
+/** Cue's own pack, or one this workspace made in the theme builder or imported (once loaded, lib/packs/useWorkspacePacks.ts). */
 export const packById = (id: string | undefined): ShowPack | undefined => SHOW_PACKS.find((p) => p.id === id) ?? builtEntry(id)?.pack;
 
 /** The pack's brand with the chosen palette, logo and name. */
@@ -38,12 +38,12 @@ export function packScenes(pack: ShowPack, choice: PackChoice = {}): Scene[] {
   for (const f of pack.fields) {
     const value = (choice.values?.[f.key] ?? f.value).slice(0, f.max);
     for (const t of f.targets) {
-      const layer = built[t.slot].layers.find((l) => l.name === t.layer);
+      const layer = built[t.slot]?.layers.find((l) => l.name === t.layer);
       if (layer) layer.props = { ...layer.props, [t.prop]: value };
     }
   }
-  // Tagged so the setup's Look tab can restyle or update them later (lib/packs/look.ts).
-  return PACK_SLOTS.map((slot) => tagPackScene(pack, slot, { ...built[slot], transition: packTransition(pack) }));
+  // Tagged so the setup's Look tab can restyle or update them later (lib/packs/look.ts). An imported pack may lack slots.
+  return PACK_SLOTS.filter((slot) => built[slot]).map((slot) => tagPackScene(pack, slot, { ...built[slot], transition: packTransition(pack) }));
 }
 
 /** The hero scene for a gallery card. */
