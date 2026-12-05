@@ -74,7 +74,8 @@ test('host lines up a scene, the producer sees it and transitions, the guest nev
     await producer.getByRole('region', { name: 'Scenes' }).getByRole('button', { name: 'Transition' }).click();
 
     await expect.poll(liveScene, { timeout: 15_000 }).toBe('two');
-    await expect(sceneRow(producer, 'Interview')).toContainText('On air', { timeout: 15_000 });
+    // Nothing is streamed or composed, so the scene picked is Ready, not On air (studio roles audit #3).
+    await expect(sceneRow(producer, 'Interview')).toContainText('Ready', { timeout: 15_000 });
     await expect(sceneRow(producer, 'Interview')).not.toContainText('Next');
     await expect(sceneRow(host, 'Interview')).not.toContainText('Next', { timeout: 15_000 });
 

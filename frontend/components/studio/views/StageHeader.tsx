@@ -17,6 +17,8 @@ export type StageView = 'program' | 'people';
 interface StageHeaderProps {
   /** The scene on air, only while scenes matter (lib/studio/sceneVisibility.ts): it brings the People / Stream view switch. */
   sceneName?: string;
+  /** Something really goes out (a stream, or the finished show while a take runs): "On air", else "Ready" (studio roles audit #3). */
+  onAir?: boolean;
   /** How many people are on stage (the stream shows them). */
   onStageCount: number;
   view: StageView;
@@ -31,7 +33,7 @@ interface StageHeaderProps {
 
 const SEG = `rounded-full px-3 py-1 text-[13px] font-medium max-sm:min-h-11 max-sm:px-4 hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-checked:hover:bg-black ${FOCUS}`;
 
-export function StageHeader({ sceneName, onStageCount, view, onView, pending, talk, self }: StageHeaderProps) {
+export function StageHeader({ sceneName, onAir = false, onStageCount, view, onView, pending, talk, self }: StageHeaderProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-1 pb-2.5">
       {sceneName ? (
@@ -45,7 +47,8 @@ export function StageHeader({ sceneName, onStageCount, view, onView, pending, ta
       ) : (
         <h2 className="pl-1 font-tape-display text-[16px] font-medium">Stage</h2>
       )}
-      {sceneName && <span className={CHIP}><span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-black align-middle" aria-hidden="true" />On air · {sceneName}</span>}
+      {/* OBS labels it Program until you stream; StreamYard and Restream show LIVE only while broadcasting. */}
+      {sceneName && <span className={CHIP} data-testid="scene-chip"><span className={`mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle ${onAir ? 'bg-[#FF3B1F]' : 'bg-black'}`} aria-hidden="true" />{onAir ? 'On air' : 'Ready'} · {sceneName}</span>}
       <span className="text-[13px] text-[#4A4E55]">{onStageCount === 0 ? 'Nobody on stage' : `${onStageCount} on stage`}</span>
 
       {pending && (

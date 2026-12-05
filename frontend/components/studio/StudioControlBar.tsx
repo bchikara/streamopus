@@ -21,6 +21,8 @@ import { useMutedSpeech } from '@/hooks/useMutedSpeech';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { endSessionUploadWarning } from '@/lib/recording/uploadProgress';
+import { endConfirm } from '@/lib/studio/endSession';
+import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
 import { canPickSpeaker } from '@/lib/media/speaker';
@@ -307,6 +309,8 @@ function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
 
 export function LeaveControl(p: LeaveControlProps) {
   const router = useRouter();
+  // Ending while live ends the stream too (backend services/showEnd.ts), so the confirm says so.
+  const live = useLiveStatus(p.sessionId ?? '', Boolean(p.isHost));
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const leave = async () => {
@@ -321,7 +325,7 @@ export function LeaveControl(p: LeaveControlProps) {
   const end = async () => {
     setOpen(false);
     const waiting = endSessionUploadWarning(p.stillUploading ?? []);
-    const ok = await confirm({ title: 'End this session for everyone?', body: waiting ?? 'This closes the room for everyone and stops any recording. Footage already captured keeps uploading.', confirmLabel: 'End session' });
+    const ok = await confirm(endConfirm(live, waiting));
     if (ok) { p.socket?.emit('end-session', p.sessionId); p.leaveSession(); router.push('/dashboard'); p.onShowToast('success', 'Session ended for everyone'); }
   };
   return (
@@ -330,7 +334,7 @@ export function LeaveControl(p: LeaveControlProps) {
       <DockButton label={p.isHost ? 'End' : 'Leave'} danger icon={<PhoneOff size={19} />} onClick={p.isHost ? () => setOpen((v) => !v) : () => void leave()} title={p.isHost ? 'Leave or end the session' : 'Leave session'}>
         <Popover open={open} onClose={() => setOpen(false)} align="right">
           <button type="button" role="menuitem" className={ITEM} onClick={() => void leave()}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">Come back within a few minutes</span></span></button>
-          <button type="button" role="menuitem" className={`${ITEM} text-[#C42A14]`} onClick={() => void end()}><PhoneOff size={16} /> <span><b className="block font-semibold">End for everyone</b><span className="text-[12px]">Closes the room</span></span></button>
+          <button type="button" role="menuitem" className={`${ITEM} text-[#C42A14]`} onClick={() => void end()}><PhoneOff size={16} /> <span><b className="block font-semibold">End for everyone</b><span className="text-[12px]">{live.live ? 'Ends the stream and closes the room' : 'Closes the room'}</span></span></button>
         </Popover>
       </DockButton>
     </div>

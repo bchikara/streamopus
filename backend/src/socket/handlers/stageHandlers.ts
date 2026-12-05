@@ -167,7 +167,8 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     }
   });
 
-  socket.on('scene:set', async ({ sessionId, setupId, sceneId }: { sessionId: string; setupId?: string; sceneId: string }) => {
+  // Without a scene id it chooses the setup for the session (Go live, Plan the stream): its first scene, or the one on air if it is already in use.
+  socket.on('scene:set', async ({ sessionId, setupId, sceneId: asked }: { sessionId: string; setupId?: string; sceneId?: string }) => {
     try {
       const access = await runner(socket, sessionId);
       if (!access) return deny(socket, 'Only the host or a producer can switch scenes.');
@@ -175,8 +176,9 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       const setup = ownerSetup && mongoose.Types.ObjectId.isValid(ownerSetup)
         ? await Setup.findOne({ _id: ownerSetup, userId: access.session.userId }).select('scenes')
         : await Setup.findOne({ userId: access.session.userId, isDefault: true }).select('scenes');
+      const sceneId = asked ?? (setup && String(access.session.live?.setupId ?? '') === String(setup._id) ? access.session.live?.sceneId : undefined) ?? setup?.scenes[0]?.id;
       const next = setup?.scenes.find((x) => x.id === sceneId);
-      if (!setup || !next) return deny(socket, 'That scene is not in this setup.');
+      if (!setup || !next || !sceneId) return deny(socket, setup && !setup.scenes.length ? 'That setup has no scenes yet.' : 'That scene is not in this setup.');
       const before = access.session.live?.sceneId;
       await Session.updateOne({ _id: sessionId }, { $set: { live: { setupId: setup._id, sceneId, at: Date.now() } } });
       await broadcastStage(io, sessionId);

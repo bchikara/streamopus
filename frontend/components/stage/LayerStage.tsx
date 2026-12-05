@@ -15,6 +15,7 @@ import { SyncedMedia } from './SyncedMedia';
 import { CANVAS } from '@/lib/stage/vertical';
 import { DEFAULT_BRAND, brandColor, brandFont, brandLayer, type Brand } from '@/lib/stage/brand';
 import { cropBox, placePeople, sourceKey, type Layer, type Scene, type StagePerson } from '@/lib/stage/scene';
+import { isPlaceholderHandle } from '@/lib/stage/placeholderHandle';
 
 /**
  * Draws a scene's layers bottom to top, each with its own transform, crop,
@@ -219,7 +220,8 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'video': if (p.playback) return <SyncedMedia layer={layer} src={ctx.asset(String(p.src))} />;
       if (p.sound) return p.src && ctx.mode === 'live' ? <Sound src={ctx.asset(String(p.src))} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted)} volume={layer.volume ?? 1} /> : null;
       return p.src ? <Video src={ctx.asset(String(p.src))} fit={String(p.fit)} loop={Boolean(p.loop)} muted={Boolean(p.muted) || Boolean(layer.muted) || ctx.mode === 'edit'} volume={layer.volume ?? 1} /> : ctx.mode === 'edit' ? <Placeholder label="Video: choose a file" /> : null;
-    case 'text': return (
+    // The packs' stand-in handle is never streamed (lib/stage/placeholderHandle.ts); the editor still shows it.
+    case 'text': return ctx.mode !== 'edit' && isPlaceholderHandle(p.text) ? null : (
       <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), fontFamily: brandFont(p.font, ctx.brand), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{typeof p.reveal === 'number' ? <Typed text={String(p.text)} shown={p.reveal} /> : String(p.text)}</div>
     );
     case 'screen': return ctx.screen ? <div className="h-full w-full bg-black"><Video stream={ctx.screen} fit={String(p.fit)} /></div> : ctx.mode === 'edit' ? <Placeholder label="Screen share" /> : null;

@@ -47,7 +47,7 @@ export function useHostCore(sessionId: string, role: StudioRole) {
   const backstage = useBackstage({ sessionId, socket, role, user, participants, isRecording, localStream, localMicStream, isCameraOn, isMicOn });
   const stillUploading = useUploadingNames(participants);
   // Scenes only when a stream or the finished show is made, or a setup is chosen to go live (lib/studio/sceneVisibility.ts).
-  const scenes = useStudioScenes(sessionId, role, backstage.liveScene);
+  const scenes = useStudioScenes(sessionId, role, backstage.liveScene, isRecording);
   // The host's own scene sources (webcams, mics, a screen) go into the stream while they are on stage.
   const { getRoom, watchSceneSources } = useStudioActions();
   const cue = useCueCards({ socket, sessionId, participants, canSend: canRun });
@@ -117,7 +117,7 @@ export function useHostLayout(sessionId: string, role: StudioRole, core: Core) {
   const [showStudioSettings, setShowStudioSettings] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
   const openGoLive = useCallback(() => setShowLiveStreamPanel(true), []);
-  const requestedSetup = useGoLiveRequest({ socket, isHost, hostId: backstage.hostId, liveSetupId: backstage.liveScene?.setupId, sessionId, onOpenGoLive: openGoLive });
+  const requestedSetup = useGoLiveRequest({ socket, isHost, hostId: backstage.hostId, liveSetupId: backstage.liveScene?.chosen ? backstage.liveScene.setupId : undefined, sessionId, onOpenGoLive: openGoLive });
   const [showInviteCard, setShowInviteCard] = useState(true);
   // One panel slot on the right: opening one closes the other (HostPanels).
   const [panel, setPanel] = useState<StudioPanel | null>(null);

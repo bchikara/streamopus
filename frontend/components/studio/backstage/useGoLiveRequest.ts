@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { listSetups } from '@/components/tape/setups/api';
 
 /**
  * Go live (home or a setup) opens the studio with ?setup=<id> and/or ?golive=1.
@@ -31,10 +30,8 @@ export function useGoLiveRequest({ socket, isHost, hostId, liveSetupId, sessionI
     if (!requested || applied.current || !socket || !isHost || !hostId) return;
     applied.current = true;
     if (liveSetupId === requested) return;
-    void listSetups().then((list) => {
-      const first = list?.find((x) => x.id === requested)?.scenes[0];
-      if (first) socket.emit('scene:set', { sessionId, setupId: requested, sceneId: first.id });
-    });
+    // No scene named: the server puts the setup's first scene on (the Go live dialog's pick does the same).
+    socket.emit('scene:set', { sessionId, setupId: requested });
   }, [requested, socket, isHost, hostId, liveSetupId, sessionId]);
 
   return requested;

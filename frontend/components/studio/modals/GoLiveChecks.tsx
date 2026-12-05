@@ -5,6 +5,7 @@ import { AlertTriangle, Check, ExternalLink } from 'lucide-react';
 import type { LiveScene } from '@/lib/studio/routing';
 import { sourceKey } from '@/lib/stage/scene';
 import { watchLevel } from '@/lib/audio/levelMeter';
+import { PLACEHOLDER_HANDLE, scenesHavePlaceholder } from '@/lib/stage/placeholderHandle';
 
 /**
  * The last look before going live, at the top of the Go live dialog. Built
@@ -70,9 +71,12 @@ export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs,
   // Name the layer ("Video capture"), never the device id, as the stage does.
   const missing = Array.from(new Set((active?.layers ?? []).filter((l) => l.visible && failed.includes(sourceKey(l) ?? '')).map((l) => l.name)));
   const sourcesOk = failed.length === 0 && needs.length === 0;
+  // The packs' stand-in handle stays off the stream; say so before air (studio roles audit #10).
+  const placeholder = Boolean(scene && scenesHavePlaceholder(scene.scenes));
   const notes = [
     !micOn || !heard ? 1 : 0,
     !sourcesOk ? 1 : 0,
+    placeholder ? 1 : 0,
   ].reduce((a, b) => a + b, 0);
 
   return (
@@ -106,7 +110,13 @@ export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs,
               Edit scenes in a new tab <ExternalLink size={12} aria-hidden />
             </a>
           </Row>
-        ) : (
+        ) : null}
+        {scene && placeholder && (
+          <Row ok={false} title="Your handle is still the placeholder">
+            {PLACEHOLDER_HANDLE} is left off the stream, so viewers see no handle. <a href={`/dashboard/setups?setup=${scene.setupId}&mode=look`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-black underline underline-offset-2">Add yours in Look <ExternalLink size={12} aria-hidden /></a>
+          </Row>
+        )}
+        {!scene && (
           <Row ok title="Shows the people on stage">No setup is in use, so the stream shows everyone on stage as tiles.</Row>
         )}
       </ul>

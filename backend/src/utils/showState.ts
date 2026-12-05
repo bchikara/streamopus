@@ -301,6 +301,24 @@ export function reduceShow(prev: ShowState, action: ShowAction, now: number, id:
   }
 }
 
+/**
+ * A pack switch (Show panel Look card) takes the old pack's words off air
+ * (studio roles audit #15): the ticker goes off and its text is cleared, the
+ * lower third and the last moment are dropped. A theme switch in Streamlabs
+ * swaps every widget's defaults; Cue clears instead of guessing new words, so
+ * nothing in the old pack's voice stays on the new look. The countdown, goal,
+ * clean feed, layers and clip carry on.
+ */
+export function afterPackSwitch(prev: ShowState, now: number): ShowState {
+  return {
+    ...prev,
+    rev: prev.rev + 1,
+    ticker: { on: false, text: '', at: prev.ticker.on ? now : prev.ticker.at },
+    lowerThird: null,
+    lastMoment: '',
+  };
+}
+
 /** Is the lower third on screen at server time `now`? */
 export function lowerThirdVisible(show: ShowState, now: number): boolean {
   const lt = show.lowerThird;

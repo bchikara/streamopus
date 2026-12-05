@@ -45,7 +45,9 @@ test('a setup chosen to go live brings the Stream view switch and the Scenes tab
     await hostEntersStudio(host);
     await expect(stageSwitch(host).getByRole('radio', { name: 'Stream view' })).toBeVisible({ timeout: 60_000 });
     await expect(scenesTab(host)).toBeVisible();
-    await expect(host.getByText(/On air · Opening/)).toBeVisible();
+    // Chosen, not streamed: Ready, never On air (studio roles audit #3).
+    await expect(host.getByText(/Ready · Opening/)).toBeVisible();
+    await expect(host.getByText(/On air · Opening/)).toHaveCount(0);
     // Nothing composed is going out, so nothing waits to be sent to air.
     await expect(host.getByRole('button', { name: 'Send to air' })).toHaveCount(0);
   } finally {
@@ -68,7 +70,7 @@ test('a guest never sees scenes; each role reads its own status line', async ({ 
     await expect(guest.getByText('Backstage · not seen or recorded')).toBeVisible({ timeout: 60_000 });
     await expect(scenesTab(guest)).toHaveCount(0);
     await expect(stageSwitch(guest)).toHaveCount(0);
-    await expect(guest.getByText(/Stream view|On air ·|Send to air/)).toHaveCount(0);
+    await expect(guest.getByText(/Stream view|On air ·|Ready ·|Send to air/)).toHaveCount(0);
 
     await bringOn(host, 'Vis Guest');
     // After a take the guest's line says Safe to close until the next take (upload progress), else Not recording.

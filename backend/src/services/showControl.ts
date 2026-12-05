@@ -6,7 +6,7 @@ import { logger } from '../utils/logger';
 import { getIOSafe } from './socketService';
 import { broadcastStage, mirrorStageToRoom, readStageState } from './stageState';
 import { emitOverlayMoment } from './overlayFeed';
-import { normalizeShow, reduceShow, type ShowAction, type ShowCue, type ShowState } from '../utils/showState';
+import { afterPackSwitch, normalizeShow, reduceShow, type ShowAction, type ShowCue, type ShowResult, type ShowState } from '../utils/showState';
 
 /**
  * Runs one Show panel action on a session (docs/research/STREAM_CONTROL_PANEL.md
@@ -20,14 +20,16 @@ export const SHOW_TOPIC = 'show';
 
 export type ShowOutcome = { ok: true; show: ShowState; serverNow: number } | { ok: false; status: number; message: string };
 
+type Step = (prev: ShowState, now: number) => ShowResult;
+
 /** One write that only lands if nobody else wrote in between (two producers pressing at once both count). */
-async function writeShow(sessionId: string, action: ShowAction): Promise<ShowOutcome & { cue?: ShowCue | null }> {
+async function writeShow(sessionId: string, step: Step): Promise<ShowOutcome & { cue?: ShowCue | null }> {
   for (let i = 0; i < MAX_WRITE_TRIES; i++) {
     const doc = await Session.findById(sessionId).select('show').lean();
     if (!doc) return { ok: false, status: 404, message: 'Session not found' };
     const prev = normalizeShow(doc.show);
     const now = Date.now();
-    const result = reduceShow(prev, action, now, crypto.randomBytes(6).toString('hex'));
+    const result = step(prev, now);
     if (!result.ok) return { ok: false, status: 400, message: result.message };
     // `null` in $in also matches a session that has no show yet.
     const guard = prev.rev === 0 ? { 'show.rev': { $in: [0, null] } } : { 'show.rev': prev.rev };
@@ -47,8 +49,14 @@ async function sendCue(sessionId: string, cue: ShowCue): Promise<void> {
   }
 }
 
+/** A pack switch takes the old pack's ticker, lower third and moment off air (utils/showState.ts afterPackSwitch). The caller broadcasts. */
+export async function clearPackShow(sessionId: string): Promise<boolean> {
+  const out = await writeShow(sessionId, (prev, now) => ({ ok: true, show: afterPackSwitch(prev, now), cue: null }));
+  return out.ok;
+}
+
 export async function runShowAction(sessionId: string, action: ShowAction): Promise<ShowOutcome> {
-  const out = await writeShow(sessionId, action);
+  const out = await writeShow(sessionId, (prev, now) => reduceShow(prev, action, now, crypto.randomBytes(6).toString('hex')));
   if (!out.ok) return out;
   const io = getIOSafe();
   if (io) await broadcastStage(io, sessionId);

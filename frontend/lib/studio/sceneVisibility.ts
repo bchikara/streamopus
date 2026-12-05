@@ -4,7 +4,7 @@
  * made: a live stream, or the finished-show recording (backend
  * services/programRecording.ts). A plain take saves each person's own tracks and
  * an idle call shows nobody a scene, so the Stream view toggle, the Scenes tab,
- * the "On air" chip and "Send to air" stay out of the way then. Choosing a setup
+ * the scene chip and "Send to air" stay out of the way then. Choosing a setup
  * to go live with counts as preparing a stream. Guests never see scenes.
  */
 
@@ -20,6 +20,8 @@ export interface SceneVisibilityInput {
   setupChosen: boolean;
   /** The session has a scene to show at all. */
   hasScene: boolean;
+  /** A take is recording right now (the finished show is only made while one runs). */
+  recording: boolean;
   /** "Plan the stream" was opened from More to prepare scenes ahead. */
   planning: boolean;
   /** The on-air scene was edited while on air. */
@@ -29,8 +31,13 @@ export interface SceneVisibilityInput {
 export interface SceneVisibility {
   /** People / Stream view switch above the stage. */
   streamToggle: boolean;
-  /** "On air · <scene>" beside it. */
-  onAirChip: boolean;
+  /**
+   * The chosen scene is really going out: a live stream, or the finished show
+   * recording while a take runs. Until then the scene is labelled "Ready",
+   * never "On air" (studio roles audit #3; OBS says Program until you stream,
+   * StreamYard and Restream show LIVE only while broadcasting).
+   */
+  onAir: boolean;
   /** The Scenes tab in the side rail (scene hotkeys follow it). */
   scenesTab: boolean;
   /** "Plan the stream" in the More menu, while the tab is hidden. */
@@ -39,7 +46,7 @@ export interface SceneVisibility {
   sendToAir: boolean;
 }
 
-const HIDDEN: SceneVisibility = { streamToggle: false, onAirChip: false, scenesTab: false, planInMore: false, sendToAir: false };
+const HIDDEN: SceneVisibility = { streamToggle: false, onAir: false, scenesTab: false, planInMore: false, sendToAir: false };
 
 export function sceneVisibility(i: SceneVisibilityInput): SceneVisibility {
   if (i.role === 'guest') return HIDDEN;
@@ -47,7 +54,7 @@ export function sceneVisibility(i: SceneVisibilityInput): SceneVisibility {
   const matters = composing || i.setupChosen;
   return {
     streamToggle: matters && i.hasScene,
-    onAirChip: matters && i.hasScene,
+    onAir: i.hasScene && (i.live || (i.programRecording && i.recording)),
     scenesTab: matters || i.planning,
     planInMore: !matters && !i.planning,
     sendToAir: composing && i.hasScene && i.pending,

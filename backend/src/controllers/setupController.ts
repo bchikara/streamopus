@@ -39,8 +39,8 @@ function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map(), canE
   };
 }
 
-/** The studio's setup picker: names and platforms only. */
-const brief = (s: ISetup) => ({ id: String(s._id), name: s.name, isDefault: s.isDefault, destinations: s.destinations.map((d) => ({ platform: d.platform })) });
+/** The studio's setup picker: names, platforms and how many scenes (picking one with scenes makes them the session's). */
+const brief = (s: ISetup) => ({ id: String(s._id), name: s.name, isDefault: s.isDefault, scenes: Array.isArray(s.scenes) ? s.scenes.length : 0, destinations: s.destinations.map((d) => ({ platform: d.platform })) });
 
 export const listedWithAccounts = async (s: ISetup) => listed(s, await accountsOf([s]));
 

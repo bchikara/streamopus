@@ -9,6 +9,7 @@ import { OVERLAY_SLOTS, PACK_SLOTS, SLOT_LABEL, type PackChoice, type ShowPack }
 import { lookPreviewBrand } from '@/lib/packs/lookFile';
 import type { Brand, ColorToken } from '@/lib/stage/brand';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../../ui';
+import { isPlaceholderHandle, PLACEHOLDER_HANDLE } from '@/lib/stage/placeholderHandle';
 
 /**
  * One pack up close before it is used. Pattern: Keynote's and Google
@@ -36,7 +37,8 @@ export interface LookStart { name: string; palette: string; values: Record<strin
 
 export function PackPreview({ pack, onBack, onUse, busy, look }: { pack: ShowPack; onBack: () => void; onUse: (choice: PackChoice) => void; busy: boolean; look?: LookStart }) {
   const [palette, setPalette] = useState(look?.palette || pack.palettes[0]?.id || '');
-  const [handle, setHandle] = useState(look?.values.channel ?? pack.fields.find((f) => f.key === 'channel')?.value ?? '');
+  // The stand-in handle is a hint, not a value: the field starts empty and an empty handle is left off the stream (lib/stage/placeholderHandle.ts).
+  const [handle, setHandle] = useState(() => { const v = look?.values.channel ?? pack.fields.find((f) => f.key === 'channel')?.value ?? ''; return isPlaceholderHandle(v) ? '' : v; });
   const [slot, setSlot] = useState(0);
   const choice: PackChoice = useMemo(() => ({ palette, values: { ...(look?.values ?? {}), ...(handle ? { channel: handle } : {}) } }), [palette, handle, look]);
   // The look's own colours apply only while its own palette is picked; another palette shows that palette.
@@ -87,8 +89,9 @@ export function PackPreview({ pack, onBack, onUse, busy, look }: { pack: ShowPac
         </fieldset>
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold">Your handle</span>
-          <input value={handle} maxLength={40} onChange={(e) => setHandle(e.target.value)} className={INPUT} />
+          <input value={handle} maxLength={40} placeholder={PLACEHOLDER_HANDLE} onChange={(e) => setHandle(e.target.value)} className={INPUT} />
         </label>
+        <p className="-mt-2 text-[12px] text-[#6B6F76]">Left empty, no handle shows on the stream. Add it any time in Look.</p>
         <p className="text-[13px] text-[#4A4E55]">Makes a new setup with these scenes and a {pack.name} brand kit. Change colours, fonts, logo and words any time after.</p>
         <button type="button" disabled={busy} onClick={() => onUse(choice)} className={`${BTN_PRIMARY} w-full`}>{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden /> Making your setup</> : <>Use {look?.name ?? pack.name}</>}</button>
         <button type="button" onClick={() => setSlot((slot + 1) % shown.length)} className={`${BTN_SECONDARY} w-full`}>Play the stinger</button>

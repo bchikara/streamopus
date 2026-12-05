@@ -20,6 +20,8 @@ export interface HostSetupSummary {
   id: string;
   name: string;
   isDefault: boolean;
+  /** How many scenes: going live with a setup that has some makes them the session's. */
+  scenes: number;
   destinations: Array<{ platform: string; label: string | null; format: Canvas; signedIn: boolean }>;
 }
 
@@ -35,6 +37,7 @@ export async function listHostSetups(hostId: string): Promise<HostSetupSummary[]
     id: String(s._id),
     name: s.name,
     isDefault: Boolean(s.isDefault),
+    scenes: Array.isArray(s.scenes) ? s.scenes.length : 0,
     destinations: s.destinations.map((d) => ({ platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform), signedIn: Boolean(d.accountId) })),
   }));
 }

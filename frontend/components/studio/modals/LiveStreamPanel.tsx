@@ -6,7 +6,7 @@ import { Modal } from '@/components/cue/Modal';
 import { PLATFORMS, type Platform } from './liveStreamPlatforms';
 import { logger } from '@/lib/logger';
 import { STREAM_STARTED_EVENT, STREAM_STOPPED_EVENT } from '@/hooks/useLiveStatus';
-import { SetupPicker, type SetupDestinationFull } from './SetupPicker';
+import { SetupPicker, type PickedSetup, type SetupDestinationFull } from './SetupPicker';
 import { GoLiveChecks, type PreflightInput } from './GoLiveChecks';
 import { TestStream } from './TestStream';
 import { apiOrigin } from '@/lib/api-config';
@@ -74,6 +74,8 @@ interface LiveStreamPanelProps {
   preferSetupId?: string;
   /** What the studio knows right now, for the checks before going live. */
   preflight?: PreflightInput;
+  /** A setup with scenes was picked: the studio makes it the session's, so its scenes reach the stage and the stream. */
+  onSetup?: (setupId: string) => void;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -106,7 +108,7 @@ async function apiFetch(path: string, init?: RequestInit) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, preferSetupId, preflight }: LiveStreamPanelProps) {
+export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, preferSetupId, preflight, onSetup }: LiveStreamPanelProps) {
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -195,7 +197,10 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
   const [quality, setQuality] = useState<'720p' | '1080p' | undefined>(undefined);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const applySetup = (name: string, list: SetupDestinationFull[], setupQuality?: '720p' | '1080p') => {
+  const applySetup = (picked: PickedSetup, list: SetupDestinationFull[], setupQuality?: '720p' | '1080p') => {
+    const { name } = picked;
+    // One pick sets the stream's scenes and its destinations (studio roles audit #1).
+    if (picked.scenes > 0) onSetup?.(picked.id);
     setSetupName(name);
     setQuality(setupQuality);
     setDestinations(list.map((d, i) => {

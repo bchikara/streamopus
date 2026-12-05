@@ -5,6 +5,7 @@ import type { Socket } from 'socket.io-client';
 import { useCallback, useEffect, useState } from 'react';
 import { Gamepad2, Monitor, Pencil } from 'lucide-react';
 import type { LiveScene } from '@/lib/studio/routing';
+import { SceneSetupChoice } from './SceneSetupChoice';
 
 /**
  * Scene switching (OBS scene list): one click changes what the stream shows.
@@ -59,11 +60,11 @@ const SMALL = 'inline-flex items-center gap-1.5 rounded-full border-[1.5px] bord
  * It used to be a chip strip under the stage, which every podcaster saw;
  * now it is one rail tab away and the stage keeps the room.
  */
-export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }: SceneControlProps & { canEdit: boolean; screen?: PickedSources }) {
+export function SceneList({ scene, socket, sessionId, canEdit, screen, studio, onAir = false }: SceneControlProps & { canEdit: boolean; screen?: PickedSources; /** A stream or the finished show is really going out (lib/studio/sceneVisibility.ts onAir). */ onAir?: boolean }) {
   const [note, setNote] = useState<string | null>(null);
   const { pick } = useScenePick({ scene, socket, sessionId, studio });
-  // Producers cannot go live or open the host's setups, so they are told who picks one.
-  if (!scene) return <p className="text-[13px] text-[#4A4E55]">{canEdit ? 'No setup is live. Pick one when you go live, or open Setups to make scenes.' : 'No setup is live yet. The host picks one when they go live; its scenes show up here.'}</p>;
+  // The host picks a setup here (its scenes arrive for everyone); producers cannot open the host's setups, so they are told who picks one.
+  if (!scene) return canEdit ? <SceneSetupChoice socket={socket} sessionId={sessionId} /> : <p className="text-[13px] text-[#4A4E55]">No setup is in use yet. The host picks one; its scenes show up here.</p>;
   return (
     <section aria-label="Scenes" className="space-y-3">
       <div className="flex items-center justify-between">
@@ -79,7 +80,10 @@ export function SceneList({ scene, socket, sessionId, canEdit, screen, studio }:
               <button type="button" aria-pressed={on} aria-current={staged ? 'step' : undefined} onClick={() => pick(s.id)}
                 className={`flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-[14px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black ${on ? 'bg-[#C7F000] font-semibold' : staged ? 'bg-[#F6F7F8] font-medium' : 'hover:bg-[#F6F7F8]'}`}>
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>
-                {on && <span className="rounded-full bg-black px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">On air</span>}
+                {/* OBS calls it Program until you stream; StreamYard and Restream show LIVE only while broadcasting: "Ready" until something really goes out. */}
+                {on && (onAir
+                  ? <span className="rounded-full bg-[#FF3B1F] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">On air</span>
+                  : <span className="rounded-full bg-black px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Ready</span>)}
                 {staged && <span className="rounded-full border-[1.5px] border-black px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">Next</span>}
                 {s.hotkey && <kbd className="grid h-6 min-w-6 place-items-center rounded-md border border-black/20 bg-white px-1 font-sans text-[11px] text-[#4A4E55]">{s.hotkey}</kbd>}
               </button>
