@@ -26,7 +26,7 @@ import type { Brand } from '@/lib/stage/brand';
 export interface Talk { by: string; with: string }
 /** A producer's push-to-talk: who it reaches ('host', 'all', or a user id) and whether they are holding the button. */
 export interface Talkback { by: string; to: string; on: boolean }
-export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand; /** The on-air scene was edited while on air; viewers see the earlier version until it is sent to air. */ pending?: boolean; /** The host picked this setup for the session (preparing to stream), not just the default one. */ chosen?: boolean }
+export interface LiveScene { setupId: string; setupName: string; sceneId: string; scenes: Scene[]; active: Scene; brand?: Brand; /** The on-air scene was edited while on air; viewers see the earlier version until it is sent to air. */ pending?: boolean; /** The host picked this setup for the session (preparing to stream), not just the default one. */ chosen?: boolean; /** The setup's saved Show panel banners (backend utils/showBanners.ts). */ banners?: Array<{ title: string; subtitle: string }> }
 /** Studio Mode's lined-up scene, shared by the host and producers (backend utils/nextScene.ts). Guests never get it. */
 export interface NextScene { setupId: string; sceneId: string; by: string; byName: string; at: number }
 /** How one person is framed in the stream: Fill (crop) or Fit (whole video), and the crop's focus in percent. */

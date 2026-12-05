@@ -140,11 +140,12 @@ export function TileConnectionState({ state, name, isLocal = false }: TileConnec
         )}
       </AnimatePresence>
 
-      {/* Weak connection: a corner badge only. Never dim a working stream. */}
+      {/* Weak connection: a corner badge only. Never dim a working stream. On touch screens (no hover) the pin button
+          is always shown there, so the badge shrinks to a dot on the pin's corner instead of covering it. */}
       {state === 'weak' && !showOverlay && (
-        <div className="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-2 py-1">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#FFB020]" />
-          <span className="text-[10px] font-medium uppercase tracking-wide text-black">Weak</span>
+        <div role="img" aria-label="Weak connection" title="Weak connection" className="pointer-events-none absolute right-3 top-3 z-20 flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-2 py-1 [@media(hover:none)]:right-1.5 [@media(hover:none)]:top-1.5 [@media(hover:none)]:p-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#FFB020] [@media(hover:none)]:h-2 [@media(hover:none)]:w-2" />
+          <span aria-hidden className="text-[10px] font-medium uppercase tracking-wide text-black [@media(hover:none)]:hidden">Weak</span>
         </div>
       )}
     </>

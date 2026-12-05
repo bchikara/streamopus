@@ -5,6 +5,7 @@ import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS, INPUT, SEGMENT, SEGMENTED }
 import { countdownLeft, lowerThirdVisible, type ShowState } from '@/lib/stage/show';
 import { GENERIC_PRESETS, type ShowPresets } from '@/lib/packs/presets';
 import type { ShowAction } from './useStudioShow';
+import { PersonBanners, SavedBanners, type Banner, type Person } from './BannerLists';
 
 /**
  * The Show panel's cards: Moment, Lower third, Countdown, Goal, Ticker.
@@ -38,7 +39,8 @@ export function Card({ title, keyHint, status, children }: { title: string; keyH
   return (
     <section aria-label={title} className="space-y-3 rounded-[20px] border-[1.5px] border-black bg-white p-4">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-tape-display text-[17px] font-medium">{title}{keyHint && <kbd className="ml-2 align-middle text-[11px] font-semibold text-[#4A4E55]">{keyHint}</kbd>}</h3>
+        {/* The hotkey lives in the tooltip, not in the heading, so a screen reader hears only the name. */}
+        <h3 className="font-tape-display text-[17px] font-medium" title={keyHint ? `Hotkey: ${keyHint}` : undefined}>{title}</h3>
         {status}
       </div>
       {children}
@@ -64,7 +66,7 @@ export function MomentCard({ show, run, busy, presets: words = GENERIC_PRESETS }
       </div>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void fire(text); }}>
         <input aria-label="Moment text" value={text} maxLength={60} onChange={(e) => setText(e.target.value)} placeholder="Type a callout" className={`${INPUT} ${TAP}`} />
-        <button type="submit" disabled={busy || !text.trim()} className={FIRE}>Fire</button>
+        <button type="submit" disabled={busy || !text.trim()} title="Fire (F fires the last one again)" className={FIRE}>Fire</button>
       </form>
     </Card>
   );
@@ -72,7 +74,10 @@ export function MomentCard({ show, run, busy, presets: words = GENERIC_PRESETS }
 
 const LT_SECONDS: Array<[number, string]> = [[5, '5s'], [8, '8s'], [15, '15s'], [0, 'Stay']];
 
-export function LowerThirdCard({ show, offset, run, busy, presets = GENERIC_PRESETS }: { show: ShowState | null; offset: number; run: Run; busy: boolean; presets?: ShowPresets }) {
+/** Who is on stage and the setup's saved banners, for one-press name banners (BannerLists). */
+export interface BannerSources { sessionId: string; people: Person[]; saved: Banner[]; notify: (m: string) => void }
+
+export function LowerThirdCard({ show, offset, run, busy, presets = GENERIC_PRESETS, banners }: { show: ShowState | null; offset: number; run: Run; busy: boolean; presets?: ShowPresets; banners?: BannerSources }) {
   const last = show?.lowerThird ?? null;
   const [title, setTitle] = useState(last?.title ?? '');
   const [subtitle, setSubtitle] = useState(last?.subtitle ?? '');
@@ -80,23 +85,26 @@ export function LowerThirdCard({ show, offset, run, busy, presets = GENERIC_PRES
   const now = useTicker(Boolean(last?.on));
   const visible = show ? lowerThirdVisible(show, now + offset) : false;
   const left = visible && last?.until ? clockText(last.until - offset - now) : null;
+  // One press fills the fields and puts it on air (StreamYard's banner list).
+  const fire = (b: Banner) => { setTitle(b.title); setSubtitle(b.subtitle); void run({ type: 'lowerThird', title: b.title, subtitle: b.subtitle, seconds }); };
   return (
     <Card title="Lower third" keyHint="L" status={visible ? <OnAir text={left ? `On air · ${left}` : 'On air'} /> : undefined}>
+      {banners && <PersonBanners people={banners.people} titles={show?.titles ?? {}} busy={busy} run={run} fire={fire} />}
       {presets.lowerThirds.length > 0 && (
         <div role="group" aria-label="Ready-made lower thirds" className="flex flex-wrap gap-2">
-          {/* One press fills the fields and puts it on air (StreamYard's banner list). */}
           {presets.lowerThirds.map((p) => (
-            <button key={`${p.title}|${p.subtitle}`} type="button" disabled={busy} title={p.subtitle} onClick={() => { setTitle(p.title); setSubtitle(p.subtitle); void run({ type: 'lowerThird', title: p.title, subtitle: p.subtitle, seconds }); }} className={`${SECOND} px-4`}>{p.title}</button>
+            <button key={`${p.title}|${p.subtitle}`} type="button" disabled={busy} title={p.subtitle} onClick={() => fire(p)} className={`${SECOND} px-4`}>{p.title}</button>
           ))}
         </div>
       )}
+      {banners && <SavedBanners sessionId={banners.sessionId} saved={banners.saved} draft={{ title, subtitle }} busy={busy} fire={fire} notify={banners.notify} />}
       <input aria-label="Name" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Name" className={`${INPUT} ${TAP}`} />
       <input aria-label="Second line" value={subtitle} maxLength={120} onChange={(e) => setSubtitle(e.target.value)} placeholder="Title, topic or handle" className={`${INPUT} ${TAP}`} />
       <div role="radiogroup" aria-label="How long it stays" className={SEGMENTED}>
         {LT_SECONDS.map(([v, label]) => <button key={v} type="button" role="radio" aria-checked={seconds === v} onClick={() => setSeconds(v)} className={`${SEGMENT} flex-1 ${TAP}`}>{label}</button>)}
       </div>
       <div className="flex gap-2">
-        <button type="button" disabled={busy || !title.trim()} onClick={() => void run({ type: 'lowerThird', title: title.trim(), subtitle: subtitle.trim(), seconds })} className={`${FIRE} flex-1`}>Show</button>
+        <button type="button" disabled={busy || !title.trim()} onClick={() => void run({ type: 'lowerThird', title: title.trim(), subtitle: subtitle.trim(), seconds })} title="Show (L shows the last one again, Shift + L hides it)" className={`${FIRE} flex-1`}>Show</button>
         <button type="button" disabled={busy || !visible} onClick={() => void run({ type: 'lowerThirdHide' })} className={SECOND}>Hide now</button>
       </div>
     </Card>
@@ -119,7 +127,7 @@ export function CountdownCard({ show, offset, run, busy }: { show: ShowState | n
           <input aria-label="Minutes" inputMode="decimal" value={minutes} disabled={cd.phase !== 'idle'} onChange={(e) => setMinutes(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} className={`${INPUT} ${TAP} w-20 text-center disabled:opacity-50`} />
           min
         </label>
-        <button type="button" disabled={busy || (cd.phase === 'idle' && !validMinutes)} onClick={start} className={`${FIRE} flex-1`}>{cd.phase === 'running' ? 'Pause' : cd.phase === 'paused' ? 'Resume' : 'Start'}</button>
+        <button type="button" disabled={busy || (cd.phase === 'idle' && !validMinutes)} onClick={start} title="Start or pause (S)" className={`${FIRE} flex-1`}>{cd.phase === 'running' ? 'Pause' : cd.phase === 'paused' ? 'Resume' : 'Start'}</button>
         <button type="button" disabled={busy || cd.phase === 'idle'} onClick={() => void run({ type: 'countdown', op: 'reset', minutes: validMinutes ? mins : undefined })} className={SECOND}>Reset</button>
       </div>
     </Card>

@@ -1,6 +1,7 @@
 'use client';
 
 import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal, Tv } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { useMenu } from '@/lib/a11y/useMenu';
 import { MENU, MENU_ITEM } from '@/components/tape/ui';
 
@@ -96,13 +97,35 @@ function MoreMenu({ m, items, active, onToggle }: { m: Menu; items: ReadonlyArra
   );
 }
 
+/**
+ * Phones: the open panel is a bottom sheet that starts just under this tab row
+ * (Meet's mobile panels leave the tab row reachable), so another tab is one
+ * tap away. The row's bottom edge goes to the CSS variable the sheet reads.
+ */
+function useRailEdge() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const measure = () => root.style.setProperty('--studio-rail-bottom', `${Math.round(el.getBoundingClientRect().bottom + 8)}px`);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.body);
+    ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty('--studio-rail-bottom'); };
+  }, []);
+  return ref;
+}
+
 export function SidebarIconRail({ canRun, active, onToggle, showScenes = true }: SidebarIconRailProps) {
   const allowed = (t: Tab) => canRun || !t.runOnly;
   const tabs = TABS.filter((t) => allowed(t) && (showScenes || t.id !== 'stream'));
   const more = MORE.filter(allowed);
   const m = useMenu();
+  const edge = useRailEdge();
   return (
-    <div className="relative shrink-0 self-start max-sm:order-first max-sm:max-w-full max-sm:self-end">
+    <div ref={edge} className="relative shrink-0 self-start max-sm:z-50 max-sm:order-first max-sm:max-w-full max-sm:self-end">
       <div
         role="tablist"
         aria-label="Studio panels"

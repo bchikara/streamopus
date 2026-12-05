@@ -21,7 +21,9 @@ export type ShowAction =
   | { type: 'countdown'; op: 'start' | 'pause' | 'reset' | 'toggle'; minutes?: number }
   | { type: 'goal'; on?: boolean; label?: string; current?: number; target?: number; delta?: number }
   | { type: 'ticker'; on?: boolean; text?: string }
-  | { type: 'layer'; id: string; on: boolean };
+  | { type: 'layer'; id: string; on: boolean }
+  /** A person's banner title (empty clears it). */
+  | { type: 'title'; userId: string; title: string };
 
 export interface StudioShow {
   show: ShowState | null;
@@ -36,6 +38,8 @@ export interface StudioShow {
   alert: AlertCue | null;
   /** The alert line for the Show panel's Alerts card. */
   alerts: StudioAlerts;
+  /** A calm one-line notice (the studio's toast). */
+  notify: (message: string) => void;
 }
 
 /**
@@ -70,7 +74,8 @@ export function useStudioShow({ sessionId, room, socket = null, canRun = false, 
     return true;
   }, [sessionId]);
 
+  const say = useCallback((m: string) => notifyRef.current(m), []);
   const active = current?.scene?.active;
   const layers = useMemo(() => active?.layers ?? [], [active]);
-  return { show, offset, moment, busy, run, layers, alert, alerts };
+  return { show, offset, moment, busy, run, layers, alert, alerts, notify: say };
 }

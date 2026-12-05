@@ -58,6 +58,8 @@ export function onAirShow(show: ShowState, now: number = Date.now()): ShowState 
     ticker: show.ticker.on || leaving(show.ticker.at) ? show.ticker : { on: false, text: '', at: show.ticker.at },
     lowerThird: lt && (lt.on || leaving(lt.hiddenAt ?? lt.until)) ? lt : null,
     lastMoment: '',
+    // People's banner titles are prepared text: only the crew's copy carries them.
+    titles: {},
   };
 }
 

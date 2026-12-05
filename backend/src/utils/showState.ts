@@ -67,6 +67,8 @@ export interface ShowState {
   scene: { id: string; at: number };
   /** The clip playing into the show (utils/mediaPlayback.ts); null when none was ever played. */
   media: MediaPlayback | null;
+  /** Each person's banner title (user id to title), set by the host, a producer or the person; the name comes from the call. */
+  titles: Record<string, string>;
 }
 
 export type ShowAction =
@@ -78,6 +80,8 @@ export type ShowAction =
   | { type: 'goal'; on?: boolean; label?: string; current?: number; target?: number; delta?: number }
   | { type: 'ticker'; on?: boolean; text?: string }
   | { type: 'layer'; id: string; on: boolean }
+  /** A person's banner title; an empty title clears it. A guest may set only their own (controllers/showController.ts). */
+  | { type: 'title'; userId: string; title: string }
   /** Only from POST /api/sessions/:id/playback (controllers/playbackController.ts), never from the Show panel's route. */
   | { type: 'media'; action: MediaAction };
 
@@ -94,6 +98,7 @@ export const SHOW_LIMITS = {
   countdownMaxMinutes: 600, countdownDefaultMinutes: 5,
   goalMax: 1_000_000_000,
   layers: 40,
+  personTitle: 60, titles: 50,
 } as const;
 
 export const DEFAULT_SHOW: ShowState = {
@@ -107,6 +112,7 @@ export const DEFAULT_SHOW: ShowState = {
   layers: {},
   scene: { id: '', at: 0 },
   media: null,
+  titles: {},
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -116,6 +122,17 @@ const finite = (v: unknown): number | null => (typeof v === 'number' && Number.i
 const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 const time = (v: unknown): number => Math.max(0, finite(v) ?? 0);
 const LAYER_ID = /^[\w-]{1,40}$/;
+const USER_ID = /^[\w-]{1,64}$/;
+
+function normalizeTitles(raw: unknown): Record<string, string> {
+  if (!isObj(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [id, v] of Object.entries(raw).slice(-SHOW_LIMITS.titles)) {
+    const title = clean(v, SHOW_LIMITS.personTitle);
+    if (USER_ID.test(id) && title) out[id] = title;
+  }
+  return out;
+}
 
 function normalizeLayers(raw: unknown): Record<string, ShowLayer> {
   if (!isObj(raw)) return {};
@@ -158,6 +175,7 @@ export function normalizeShow(raw: unknown): ShowState {
     // Filled from the session when the stage state is read (services/stageState.ts), never from the stored show.
     scene: { id: '', at: 0 },
     media: normalizeMedia(raw.media),
+    titles: normalizeTitles(raw.titles),
   };
 }
 
@@ -203,6 +221,9 @@ export function parseShowAction(body: unknown): Parsed {
     case 'layer':
       if (typeof body.id !== 'string' || !LAYER_ID.test(body.id) || typeof body.on !== 'boolean') return { ok: false, message: 'Pick a layer and on or off.' };
       return { ok: true, action: { type: 'layer', id: body.id, on: body.on } };
+    case 'title':
+      if (typeof body.userId !== 'string' || !USER_ID.test(body.userId) || typeof body.title !== 'string') return { ok: false, message: 'Pick a person and type their title.' };
+      return { ok: true, action: { type: 'title', userId: body.userId, title: clean(body.title, SHOW_LIMITS.personTitle) } };
     case 'ticker':
       if (body.on !== undefined && typeof body.on !== 'boolean') return { ok: false, message: 'Ticker on must be true or false.' };
       return { ok: true, action: { type: 'ticker', on: body.on as boolean | undefined, text: optText(body.text, SHOW_LIMITS.ticker) } };
@@ -251,6 +272,12 @@ function runLayer(layers: Record<string, ShowLayer>, id: string, on: boolean, no
   return { ...Object.fromEntries(rest), [id]: { on, at: layers[id]?.on === on ? layers[id].at : now } };
 }
 
+/** A person's title set or cleared; the oldest entries drop out past the limit. */
+function setTitle(titles: Record<string, string>, userId: string, title: string): Record<string, string> {
+  const rest = Object.entries(titles).filter(([k]) => k !== userId).slice(-(SHOW_LIMITS.titles - 1));
+  return { ...Object.fromEntries(rest), ...(title ? { [userId]: title } : {}) };
+}
+
 export type ShowResult = { ok: true; show: ShowState; cue: ShowCue | null } | { ok: false; message: string };
 
 /**
@@ -294,6 +321,8 @@ export function reduceShow(prev: ShowState, action: ShowAction, now: number, id:
       if (on && !text) return { ok: false, message: 'Type the ticker text first.' };
       return { ok: true, show: { ...next, ticker: { on, text, at: on !== prev.ticker.on ? now : prev.ticker.at } }, cue: null };
     }
+    case 'title':
+      return { ok: true, show: { ...next, titles: setTitle(prev.titles, action.userId, action.title) }, cue: null };
     case 'media': {
       const r = reduceMedia(prev.media, action.action, now);
       return r.ok ? { ok: true, show: { ...next, media: r.media }, cue: null } : r;

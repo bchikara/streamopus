@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useScriptTeleprompter } from '@/hooks/useScriptTeleprompter';
 import { useScreenShare } from '@/hooks/useScreenShare';
@@ -111,8 +111,14 @@ export function useHostLayout(sessionId: string, role: StudioRole, core: Core) {
   const { socket, isJoined, participants } = session;
   // Hide-self-view (Jitsi #8477, 25 reactions: a top 'Zoom fatigue' fix). You stay on stage for everyone else.
   const [selfViewHidden, setSelfViewHidden] = useState(false);
-  // Program (the on-air scene, as viewers see it) or People (the plain grid).
-  const [stageView, setStageView] = useState<StageView>('people');
+  // Program (the on-air scene, as viewers see it) or People (the plain grid). People by default (owner, 2026-11-24);
+  // once a composed picture is really being made the stage turns to Program by itself, so graphics are never fired
+  // blind (StreamYard: banners land on the canvas the host is looking at). A choice the person made always wins.
+  const [stageView, setView] = useState<StageView>('people');
+  const picked = useRef(false);
+  const setStageView = useCallback<Dispatch<SetStateAction<StageView>>>((v) => { picked.current = true; setView(v); }, []);
+  const autoProgram = canRun && core.scenes.composing && core.scenes.vis.streamToggle;
+  useEffect(() => { if (autoProgram && !picked.current) setView('program'); }, [autoProgram]);
   const [showInvitePeople, setShowInvitePeople] = useState(false);
   const [showStudioSettings, setShowStudioSettings] = useState(false);
   const [showLiveStreamPanel, setShowLiveStreamPanel] = useState(false);
