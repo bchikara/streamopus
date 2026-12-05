@@ -105,6 +105,18 @@ test('make a pack from Neon Vice, use it on air, save a new version and update t
     await host.getByRole('button', { name: 'Add text' }).click();
     await expect(host.getByRole('region', { name: 'Sources' }).getByRole('button', { name: /^Text/ }).first()).toBeVisible();
     const sheet = await savePack(host, { name: 'Night Run', video: files.webm });
+    // The creator's own lists: a new palette, a named word and Show panel preset lines.
+    await sheet.getByRole('button', { name: 'New palette' }).click();
+    await sheet.getByRole('list', { name: 'Palettes' }).getByRole('textbox', { name: 'Palette name' }).last().fill('Ice');
+    await sheet.getByRole('combobox', { name: 'Screen' }).selectOption('brb');
+    await sheet.getByRole('button', { name: 'Add words' }).click();
+    await sheet.getByRole('list', { name: 'Words setups can change' }).getByRole('textbox').last().fill('Back line');
+    await sheet.getByRole('textbox', { name: 'New moments' }).fill('Run it back');
+    await sheet.getByRole('textbox', { name: 'New moments' }).press('Enter');
+    await sheet.getByRole('button', { name: 'Add a lower third' }).click();
+    await sheet.getByRole('textbox', { name: 'Lower third title' }).last().fill('Night Run crew');
+    await sheet.getByRole('textbox', { name: 'New ticker lines' }).fill('Raid us next week');
+    await sheet.getByRole('button', { name: 'Add' }).last().click();
     await shot(sheet, '02-save-as-pack');
     await sheet.getByRole('button', { name: 'Save pack' }).click();
     await expect(sheet.getByText(/Saved Night Run 1\.0\.0/)).toBeVisible({ timeout: 120_000 });
@@ -113,8 +125,14 @@ test('make a pack from Neon Vice, use it on air, save a new version and update t
     const row = await packRow(host);
     expect(row?.kind).toBe('built');
     slug = row!.slug;
-    const v1 = JSON.parse(mongo(`const v=db.showpackversions.findOne({version:"1.0.0",'manifest.id':"${slug}"}); print(JSON.stringify({key:v.key,files:v.files.map(f=>f.kind),scenes:v.manifest.build.scenes.length,st:v.manifest.build.stinger}))`)) as { key: string; files: string[]; scenes: number; st: { file?: string } };
+    const v1 = JSON.parse(mongo(`const v=db.showpackversions.findOne({version:"1.0.0",'manifest.id':"${slug}"}); const b=v.manifest.build; print(JSON.stringify({key:v.key,files:v.files.map(f=>f.kind),scenes:b.scenes.length,st:b.stinger,palettes:b.palettes.map(p=>p.name),fields:b.fields.map(f=>[f.label,f.targets[0].slot]),presets:b.presets}))`)) as { key: string; files: string[]; scenes: number; st: { file?: string }; palettes: string[]; fields: string[][]; presets: { moments: string[]; lowerThirds: Array<{ title: string }>; ticker: string[] } };
     expect(v1.scenes).toBe(5);
+    // The sheet's lists, as the server kept them.
+    expect(v1.palettes).toContain('Ice');
+    expect(v1.fields).toContainEqual(['Back line', 'brb']);
+    expect(v1.presets.moments).toContain('Run it back');
+    expect(v1.presets.lowerThirds.map((l) => l.title)).toContain('Night Run crew');
+    expect(v1.presets.ticker).toContain('Raid us next week');
     expect(v1.files.sort()).toEqual(['image', 'video']);
     expect(v1.st.file).toMatch(/^assets\/[0-9a-f]+\.webm$/);
 
@@ -186,6 +204,21 @@ test('make a pack from Neon Vice, use it on air, save a new version and update t
     await egress.waitForTimeout(800);
     await shot(egress, '10-stream-after-update');
     await rctx.close();
+
+    // 7. "Change pack" in the Look tab lists the workspace's own packs beside Cue's; the first setup moves to Night Run.
+    await dash.goto(`/dashboard/setups?setup=${setupA}&mode=look`);
+    await dash.getByRole('button', { name: 'Change pack' }).click({ timeout: 60_000 });
+    const change = dash.getByRole('dialog', { name: 'Change pack' });
+    const yours = change.getByRole('list', { name: 'Your packs' });
+    await expect(yours.locator(`[data-change-pack="${slug}"]`)).toBeVisible({ timeout: 30_000 });
+    await shot(change, '11-change-pack-yours');
+    await yours.locator(`[data-change-pack="${slug}"]`).click();
+    await expect(change.getByRole('radio', { name: 'Ice' })).toBeVisible();
+    await change.getByRole('button', { name: 'Apply Night Run' }).click();
+    await expect(change).toBeHidden({ timeout: 30_000 });
+    const moved = scenesOf(setupA);
+    expect(moved.filter((s) => s.pack?.id === slug).length).toBe(5);
+    expect(moved.every((s) => !s.pack || s.pack.version === '1.1.0')).toBe(true);
   } finally {
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{recordingActive:false},$unset:{recordProgram:1}})`);
     if (slug) {

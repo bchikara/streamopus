@@ -667,7 +667,7 @@ Design-inspiration, per surface:
 
 - `lib/packs/presets.ts showPresets(scenes, brand)`: the on-air setup's pack (`readLook`) gives the Moment chips, Lower third chips (one press fills the fields and puts it on air) and Ticker chips (one press puts the line on air); a setup with no pack keeps Cue's generic moments. `ShowPanel` reads them from the stage state, so a pack switch changes them for the host and every producer at once.
 - Style: the fired lower third and moment already used the brand's `graphics` (`PackArt.styledGraphic`). The ticker now does too: `components/stage/packArt/PackTicker.tsx` draws the band, type, edge and tag of each of the six packs from the brand's colours, so the Show panel's ticker and a pack scene's own ticker follow a pack switch or a palette. A brand with no pack style keeps Cue's plain ticker. The same `WidgetView` runs on the studio program, `/egress` and the overlay link.
-- Imported packs: their own scenes get the presets over the bridge (unchanged). The Show panel chips use Cue's built-in packs only; an imported pack's manifest presets are not shown as chips (gap).
+- Imported packs: their own scenes get the presets over the bridge (unchanged). Since 2026-12-05 the Show panel chips also offer an imported pack's manifest presets (section 14).
 
 ### 12.2 Imported pack management
 
@@ -695,7 +695,7 @@ Design-inspiration, per surface:
 
 ### 12.7 Gaps
 
-- Imported (sandboxed) packs: their stinger is a video, so the overlay link still fades between their scenes (sound policy); their manifest presets are not offered as Show panel chips.
+- Imported (sandboxed) packs: their stinger is a video, so the overlay link still fades between their scenes (sound policy). Their manifest presets are Show panel chips since 2026-12-05 (section 14).
 - Export of an imported pack carries what the import stored (SVGs already cleaned, theme imports already rewritten), not the original upload.
 - A look pack's colours apply after the setup is made (a second server call); if that call fails the setup keeps the palette's colours.
 
@@ -740,10 +740,42 @@ Files: backend `utils/packBuild.ts`, `utils/packBuildRequest.ts`, `utils/packBui
 
 ### 13.4 Gaps
 
-- Words and presets: the sheet offers the base pack's fields (or one line per screen for Blank) and keeps the base pack's presets; it does not edit the field list or the preset lines.
-- Palettes: the base pack's other palettes can be kept or dropped; a new palette cannot be made in the sheet (the colours of the pack itself are edited there).
-- "Change pack" (dialog and the Show panel Look card) lists Cue's packs only; a builder pack is used from the gallery, then updated from the Look tab.
-- A producer from another account does not see the host's builder-pack presets in the Show panel (the registry is the viewer's own workspace).
+- Words, presets and palettes: closed 2026-12-05 (section 14): the sheet edits the field list, the preset lines and the palettes.
+- "Change pack" lists only Cue's packs: closed 2026-12-05 (section 14).
+- A producer from another account did not see the host's builder-pack presets: closed 2026-12-05 (section 14).
 - The image pipeline: scene uploads are read by their Cue upload name; those names are not secret, but they are 128-bit random and already served without an account.
 - Not tried against real R2 or a real second domain; the e2e ran on `next dev`.
+
+## 14. Closing the gaps of 11 to 13 (built 2026-12-05)
+
+### 14.1 Design
+
+Design-inspiration, per surface:
+- Save sheet lists: Figma's variable modes for palettes (a palette is a named set of colours; add one, rename it in place, remove it), Canva's brand-template "editable text" for words (pick a text on a screen and name it), StreamYard's banner list for presets (one line each with an x, Add at the end). All inline in the sheet, no second dialog.
+- "Change pack" and the Look card: Google Slides' theme panel (the deck's own and imported themes listed under Cue's). The dialog has a "Yours, private to this workspace" row; the card has a "Yours" line of chips. Confirm-on-air and the stinger are unchanged (section 11).
+- Producer's Record under a host-only webinar: Zoom and Meet grey out Record for people without the host's permission and say why on hover. Adopted: Record is shown greyed with a lock, `aria-disabled` so it stays focusable, and a tooltip on hover and focus ("Only the host can record this show."). Rejected: the refusal line after the press, which was the only signal before.
+
+### 14.2 How it works
+
+- **Save sheet** (`components/tape/setups/packs/SavePackLists.tsx`, pure parts in `lib/packs/builder.ts`: `wordLayers`, `fieldKey`, `liveFields`, `cleanPresets`, `BUILD_LIMITS`): palettes (up to 5 besides Main, each a name and five colours), the words setups can change (screen, then a text on it; the label is editable; a word whose layer left its screen is dropped before sending), and the Show panel presets (lower thirds, moments, ticker lines; 20 each). The server reads them with the same request reader as before (`utils/packBuildRequest.ts`), so nothing new is trusted. Saving the next version of a builder pack now starts from that pack's own palettes, words, presets and stinger, not from the base pack's.
+- **Change pack to the workspace's own packs.** The server's finder (`services/packs/packFinder.ts`) also finds the imported packs of the setup's workspace that are on: each active version becomes a look manifest built from its stored manifest and key (`utils/packImported.ts`): one scene per slot the pack has among Cue's five (Starting soon, Live, Be right back, Ending, Offline), each its `theme` layer (Live with the game and the host camera under it, as "Use" makes them), the pack's stinger video (or a fade), every layer pack-owned. Look and builder-format imports are not found this way. The look rules (`utils/packLookRules.ts`) check the result against that manifest, so a theme layer or stinger with another key is refused. The request is still a choice only. The browser preview builds the same scenes (`lib/packs/importedScenes.ts importedPack`); `switch.check.mjs` compares them.
+- **Browser registry** (`lib/packs/built.ts`): the workspace's built and imported packs are registered by id. A second registry holds the session's packs and is looked up first, so on the studio page `packById` and the presets follow the host's workspace.
+- **Show panel packs for producers.** `GET /api/sessions/:id/packs` (host or producer; `controllers/packLookController.ts`, `services/packs/sessionPacks.ts`) answers the packs of the workspace the session's setup lives in, never the viewer's: packs that are on (builder packs, and imported packs with screens), with their latest version and the versions the setup uses, without scan or file list. `ShowPanel` loads it with `useSessionPacks`, again whenever the on-air look names another pack or key. The Look card lists them under "Yours"; a switch goes through `POST /api/sessions/:id/look` as before (built by the server from the stored version, confirm on air).
+- **Imported presets.** `showPresets` (`lib/packs/presets.ts`) gives an imported pack's manifest moments, lower thirds and ticker lines: by the pack tag after a change, or by the theme layers' version key for a setup made with "Use".
+- **Record lock** (`hooks/useRecordLock.ts`, `StudioControlBar` `LockedRecord`): `GET /api/sessions/:id/recording-mode` now also answers `hostOnly` and `mayRecord`. A webinar save that changes the policy pushes `recording-policy` to the studio room, and a `recording-blocked` refusal turns the lock on too. Pause and resume are hidden while locked. The server still refuses the take.
+- The Look tab of a setup switched to an imported pack shows the pack and "Change pack"; colours, words, fonts, logo and export are hidden there (the pack's own screens draw themselves).
+
+### 14.3 Verified
+
+- `frontend/lib/packs/__checks__/switch.check.mjs` (19): the sheet's lists as the server keeps them, field keys, a stale word dropped; the browser preview of a change to an imported pack equals the server's scenes and passes the rules, a forged key fails; look, builder and slot-less packs are not offered; imported presets by tag and by theme key; the session registry wins over the viewer's own.
+- `backend/src/services/packs/__checks__/pack-switch-db.check.ts` ('db', 27): the finder per workspace and version; a change to an imported pack built from the stored version (theme layers with the latest key, Live layers, stinger video), body scenes ignored, slots the pack lacks kept; a foreign key on a theme layer or stinger refused; another workspace's pack refused; on air, switches to a builder and an imported pack ask once, write nothing, then apply; `GET /api/sessions/:id/packs` gives a producer from another account the host's packs (not turned-off or look packs, not the producer's own, no scan, the latest and in-use versions only), 403 for a guest, 404 for a stranger; `recording-mode` says host-only to a producer and not to the host.
+- e2e on an isolated stack: see 14.5.
+
+### 14.4 Gaps
+
+- A setup made from an imported pack with "Use" in the gallery has untagged scenes. A change of pack from it adds the new pack's scenes beside them (they are not pack scenes), and its Look tab keeps the imported view with no "Change pack" button. A setup switched to an imported pack with "Change pack" is tagged and switches cleanly.
+- "Live, no camera" is made only by "Use"; a change of pack fills Cue's five slots.
+- An imported pack's palettes are not offered in the Look card or tab (the theme layer keeps the first one).
+- An imported pack re-imported under the same version number: the finder takes the newest version of that number.
+- Producers from another account see the host workspace's packs that are on (names, latest manifests and keys). They can already switch to any of them through the look endpoint, which puts that key on air.
 

@@ -2,6 +2,12 @@ import path from 'node:path';
 import { test, expect, type Locator, type Page } from './support/test';
 import { E2E, hostEntersStudio, mongo, newPerson, producerJoins, resetSession, signIn, SIGNED_OUT, LIVEKIT_WS } from './support/helpers';
 import { dropSetups, rendererToken } from './support/scenes';
+import { API } from './support/editor';
+
+const bearer = async (page: Page): Promise<Record<string, string>> => {
+  const t = await page.evaluate(() => localStorage.getItem('token'));
+  return t ? { Authorization: `Bearer ${t}` } : {};
+};
 
 /**
  * Show packs phase 2 (docs/THEME_PACKS.md sections 4 and 7):
@@ -60,8 +66,9 @@ test.beforeEach(() => resetSession());
 test.afterAll(() => resetSession());
 
 test('Look tab, pack update, palette from the producer and a pack switch on air with its stinger', async ({ page: host, browser }) => {
-  test.setTimeout(480_000);
+  test.setTimeout(600_000);
   const since = Date.now();
+  let builtSlug = '';
   try {
     // 1. A setup from the Neon Vice pack through the real gallery.
     await signIn(host);
@@ -99,10 +106,24 @@ test('Look tab, pack update, palette from the producer and a pack switch on air 
     expect(after.sign[0].edited).toBe(true);
 
     // 4. Studio: the setup's Starting soon scene live; producer and stream page join.
+    // A builder pack in the host's workspace (made from this setup), for the producer's switch in step 8.
+    const made = await host.request.post(`${API}/api/packs/build`, { headers: await bearer(host), data: {
+      setupId, name: 'Night Run', stinger: { art: 'neonVice.slash' }, style: 'neon',
+      presets: { moments: ['Run it back'], lowerThirds: [{ title: 'Night Run', subtitle: 'Live now' }], ticker: ['Thanks for riding along'] },
+    } });
+    expect(made.status(), await made.text()).toBe(201);
+    builtSlug = ((await made.json()) as { version: { manifest: { id: string } } }).version.manifest.id;
+    // The webinar records host-only: the producer's Record is off before it is pressed.
+    mongo(`db.webinars.deleteMany({sessionId:ObjectId("${E2E.sessionId}")}); const u=db.users.findOne({email:"${E2E.email}"}); db.webinars.insertOne({userId:u._id,sessionId:ObjectId("${E2E.sessionId}"),publicId:"e2elook${Date.now().toString(36)}",recordingPolicy:{hostOnly:true,guestLocal:true,watermark:false},createdAt:new Date(),updatedAt:new Date()})`);
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${setupId}"),sceneId:"${scene('startingSoon')}",at:Date.now()}}})`);
     await hostEntersStudio(host);
     const p = await newPerson(browser);
     await producerJoins(p.page, producerLink());
+    const locked = p.page.locator('[data-record-locked]');
+    await expect(locked).toBeVisible({ timeout: 60_000 });
+    await locked.hover();
+    await expect(p.page.getByRole('tooltip')).toContainText('Only the host can record this show');
+    await shot(p.page, '11-producer-record-host-only');
     const rctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
     const egress = await rctx.newPage();
     await egress.goto(`/egress?url=${encodeURIComponent(LIVEKIT_WS)}&token=${await rendererToken(E2E.sessionId)}`);
@@ -165,7 +186,41 @@ test('Look tab, pack update, palette from the producer and a pack switch on air 
     // The producer's card follows through the shared stage state.
     await expect(pCard.getByText('Signal', { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(pCard.getByRole('radio', { name: /Night desk/ })).toBeVisible();
+
+    // 8. The producer, from another account, switches on air to the host's builder pack: it is listed under Yours
+    // (the session's setup workspace, not the producer's), asks once, plays its stinger and swaps under it.
+    const yours = pCard.getByRole('group', { name: 'Your packs' });
+    await expect(yours.getByRole('button', { name: /Night Run/ })).toBeVisible({ timeout: 60_000 });
+    await shot(pCard, '12-producer-yours');
+    await yours.getByRole('button', { name: /Night Run/ }).click();
+    const pAsk = pCard.getByRole('alertdialog', { name: /Switch to Night Run on air/ });
+    await expect(pAsk).toBeVisible({ timeout: 30_000 });
+    expect((await egressLook(egress)).pack, 'nothing changes before the confirm').toBe('signal');
+    const builtFrames = sampleLook(egress, 5000);
+    await pAsk.getByRole('button', { name: 'Switch now' }).click();
+    const bf = await builtFrames;
+    const bStinger = bf.findIndex((f) => f.stinger);
+    const bNew = bf.findIndex((f) => f.pack === builtSlug);
+    expect(bStinger, 'the builder pack\'s stinger plays on the stream page').toBeGreaterThanOrEqual(0);
+    expect(bNew, 'the stream shows the builder pack').toBeGreaterThan(bStinger);
+    expect(bf[bNew].stinger, 'the swap happens under the stinger').toBe(true);
+    await expect.poll(async () => egressLook(egress), { timeout: 30_000 }).toMatchObject({ pack: builtSlug, stinger: false });
+    await shot(egress, '13-stream-builder-pack');
+    const kit = JSON.parse(mongo(`const s=db.setups.findOne({_id:ObjectId("${setupId}")}); print(JSON.stringify({packs:[...new Set(s.scenes.map(x=>x.pack&&x.pack.id))], kit:db.brands.findOne({_id:s.brandId}).pack}))`)) as { packs: string[]; kit: string };
+    expect(kit).toEqual({ packs: [builtSlug], kit: builtSlug });
+    // The builder pack's presets reach the producer's Show panel (the host's workspace, not the producer's own).
+    const pPanel = p.page.getByRole('complementary').filter({ has: p.page.getByRole('heading', { name: 'Show' }) }).filter({ visible: true }).last();
+    await expect(pPanel.getByText('From Night Run').first()).toBeVisible({ timeout: 30_000 });
+    await expect(pPanel.getByRole('button', { name: 'Run it back' })).toBeVisible();
+    await pPanel.getByRole('button', { name: 'Run it back' }).scrollIntoViewIfNeeded();
+    await shot(pPanel, '14-producer-builder-presets');
   } finally {
+    mongo(`db.webinars.deleteMany({sessionId:ObjectId("${E2E.sessionId}")})`);
+    if (builtSlug) {
+      const r = await host.request.get(`${API}/api/packs`, { headers: await bearer(host) }).catch(() => undefined);
+      const id = r ? ((await r.json()) as { packs?: Array<{ id: string; slug: string }> }).packs?.find((x) => x.slug === builtSlug)?.id : undefined;
+      if (id) await host.request.delete(`${API}/api/packs/${id}`, { headers: await bearer(host) });
+    }
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{recordingActive:false},$unset:{recordProgram:1}})`);
     mongo(`const u=db.users.findOne({email:"${E2E.email}"}); db.brands.deleteMany({userId:u._id,createdAt:{$gt:new Date(${since})}})`);
     dropSetups(since);
