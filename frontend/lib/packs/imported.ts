@@ -87,13 +87,6 @@ export async function setupFromImported<S, B>(versionId: string, palette: string
   return r.success && body.setup && body.brand ? { setup: body.setup, brand: body.brand } : { error: r.message || 'Could not use this pack.' };
 }
 
-/** Moves a setup's theme layers and stinger to the pack's latest version. */
-export async function updateSetupPack(packId: string, setupId: string): Promise<{ version?: string; error?: string }> {
-  const r = await api.post<{ version: string }>(`/api/packs/${encodeURIComponent(packId)}/update-setup`, { setupId });
-  const body = r as unknown as { version?: string };
-  return r.success ? { version: body.version } : { error: r.message || 'Could not update the setup.' };
-}
-
 /** The pack as a `.cuepack` download (its own files and pack.json; the server leaves out keys and ids). */
 export async function exportImported(packId: string, versionId?: string): Promise<{ blob: Blob; name: string } | { error: string }> {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;

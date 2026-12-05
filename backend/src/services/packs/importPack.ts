@@ -12,6 +12,7 @@ import { PackBlock, ShowPack, ShowPackVersion, type IShowPackVersion, type PackK
 import { BUILD_CONTRACT, buildManifest } from '../../utils/packBuild';
 import { readBuildImport } from '../../utils/packBuildImport';
 import { BUILTIN_IDS } from '../../utils/packBuildRequest';
+import { newerVersion } from '../../utils/packRestyle';
 
 /**
  * Import of a show pack (docs/THEME_PACKS.md 3.3), step one: unpack safely
@@ -119,6 +120,9 @@ export async function importPack(input: { buffer: Buffer; userId: string; worksp
   if (typeof pack === 'string') return refuse(pack, [], 409);
   // One version number, one version (docs/THEME_PACKS.md 15): scene tags, the look rules and the finder name a version by its number.
   if (pack.existing && await versionTaken(pack.id, manifest.version)) return refuse(sameVersionMessage(pack.name, manifest.version), [], 409);
+  // Versions only go up, so "latest" and "Update to x.y.z" always mean the highest number (docs/THEME_PACKS.md 17).
+  const latest = pack.existing ? await newerHeld(pack.id, manifest.version) : null;
+  if (latest) return refuse(olderVersionMessage(pack.name, manifest.version, latest), [], 409);
   const ws = String(input.workspaceId);
   for (const f of typed) await putBuffer(blobKey(ws, f.sha256), f.data, f.mime);
   const version = await ShowPackVersion.create({
@@ -151,3 +155,15 @@ export const sameVersionMessage = (name: string, version: string): string => `${
 export async function versionTaken(packId: mongoose.Types.ObjectId, version: string, except?: mongoose.Types.ObjectId): Promise<boolean> {
   return Boolean(await ShowPackVersion.exists({ packId, version, status: { $ne: 'pending' }, ...(except ? { _id: { $ne: except } } : {}) }));
 }
+
+export const olderVersionMessage = (name: string, version: string, latest: string): string => `${name} ${version} is older than the latest ${latest}. Raise the version in pack.json and import it again.`;
+
+/** The pack's highest added version when it is above this one (a pending scan does not count), else null. */
+export async function newerHeld(packId: mongoose.Types.ObjectId, version: string): Promise<string | null> {
+  const held = await ShowPackVersion.find({ packId, status: { $ne: 'pending' } }).select('version').lean<Array<{ version: string }>>();
+  const top = held.map((v) => v.version).reduce<string | null>((max, v) => (!max || newerVersion(v, max) ? v : max), null);
+  return top && newerVersion(top, version) ? top : null;
+}
+
+/** A unique index refused the write: another row with that number was added first. */
+export const isDuplicate = (e: unknown): boolean => typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 11000;

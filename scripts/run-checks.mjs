@@ -223,6 +223,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-build-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-switch-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-use-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-gaps-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/presenter-annotate.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/whiteboard.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/media-playback.check.ts']],

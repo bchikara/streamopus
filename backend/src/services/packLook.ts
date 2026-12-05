@@ -84,7 +84,9 @@ export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions
   if (!opts.live && typeof raw.scenesRev === 'number' && raw.scenesRev !== (setup.scenesRev ?? 0)) {
     return { ok: false, status: 409, message: 'These scenes were changed in another tab or device.', setup };
   }
-  const built = lookScenes(before, intent, pack, before.find((s) => s.pack)?.pack, find);
+  // The pack the setup is on: the first pack scene whose pack Cue still has (a removed or turned-off pack's leftover scene is the creator's own).
+  const oldPack = before.find((s) => s.pack && find(s.pack.id, s.pack.version))?.pack;
+  const built = lookScenes(before, intent, pack, oldPack, find);
   const scenes = sanitizeScenes(built.scenes);
   if (typeof scenes === 'string') return { ok: false, status: 400, message: scenes };
   const problem = lookChangeProblem(before, scenes, find);
@@ -97,7 +99,6 @@ export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions
   }
   const stored = await storeBrand(setup, brand);
   // A setup still named after the pack it was made from follows the switch, so the studio never says "Setup Neon Vice" on Signal.
-  const oldPack = before.find((s) => s.pack)?.pack;
   if (switched && oldPack && setup.name === find(oldPack.id, oldPack.version)?.name) setup.name = pack.name;
   setup.scenesRev = (setup.scenesRev ?? 0) + 1;
   setup.set('scenes', scenes);

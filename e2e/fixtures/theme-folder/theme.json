@@ -1,0 +1,15 @@
+{
+  "id": "e2e-night-run",
+  "name": "E2E Night Run",
+  "version": "1.0.0",
+  "legal": "Synthetic test theme for Cue's e2e. Made for the test, no outside art.",
+  "accent": "#FF5CA8",
+  "tokens": { "ink": "#1B1030", "paper": "#F4F0FF", "glow": "#FF5CA8" },
+  "palettes": ["dusk", "dawn"],
+  "css": ["css/theme.css"],
+  "copy": { "brbMessage": "Back in a moment" },
+  "moments": ["Nice one", "Clutch"],
+  "lowerThirds": [{ "title": "Night Run", "subtitle": "Test show" }],
+  "ticker": ["Synthetic ticker line"],
+  "webcam": { "x": 1480, "y": 700, "width": 400, "height": 300 }
+}

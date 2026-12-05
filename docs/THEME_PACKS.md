@@ -514,7 +514,7 @@ The decisions to make are in the phase 1 report. They are also listed here so th
   - storage, eval, popups and outside URLs.
 - Versions (`models/ShowPack.ts`): one `ShowPack` per workspace and id, and one `ShowPackVersion` per import with its own random 128-bit `key`.
   - A re-import of the same id is a new version beside the old one.
-  - A setup's theme layers name a version's key, so the setup keeps that version until `POST /api/packs/:id/update-setup` moves its layers and stinger to the latest one.
+  - A setup's theme layers name a version's key, so the setup keeps that version until an update moves its layers and stinger to the latest one (since 2026-12-05 through the look rules, `PUT /api/setups/:id/look` mode `update`; the old `POST /api/packs/:id/update-setup` was removed in section 17).
 - On setup save, theme layers and pack stingers whose key is not in the setup's own workspace are dropped (`services/packs/setupLayers.ts`).
 - Takedown and audit:
   - Owners and admins turn a pack off or on (`/api/packs/:id/disable|enable`). It stops loading at once on this process and within 5 s elsewhere.
@@ -522,7 +522,7 @@ The decisions to make are in the phase 1 report. They are also listed here so th
   - A takedown outlives the pack (security review fix, 2026-12-03). Turning a pack off writes a workspace `PackTakedown` row with the pack id and every archive hash it was imported from. While that row exists, an import with the same id or archive is refused, even after the pack was removed. Only owners and admins clear it, by turning the pack back on or with `GET/DELETE /api/packs/takedowns[/:id]`.
   - A pack that was turned off can be removed only by an owner or admin, never by its importer (`takedown.ts mayRemovePack`).
   - Activity lines (type `pack`): `pack.imported`, `pack.version_added`, `pack.disabled`, `pack.enabled`, `pack.deleted`, `pack.setup_updated`. Scan results are stored with the version.
-- REST `/api/packs`: `GET /`, `POST /import` (multipart `file`, `packImportLimiter` 20 an hour, appended after the existing named limiters), `POST /imports/:versionId/confirm`, `DELETE /imports/:versionId`, `POST /:packId/disable|enable|update-setup`, `DELETE /:packId`, `POST /block`.
+- REST `/api/packs`: `GET /`, `POST /import` (multipart `file`, `packImportLimiter` 20 an hour, appended after the existing named limiters), `POST /imports/:versionId/confirm`, `DELETE /imports/:versionId`, `POST /:packId/disable|enable`, `DELETE /:packId`, `POST /block` (`update-setup` was removed in section 17).
 
 **Sandbox origin**
 - `services/packs/origin.ts` runs in-process in dev (`PACK_CONTENT_PORT`), or as `node dist/packOrigin.js` on its own host in production. It answers GET and HEAD only and never sets a cookie. An unknown, pending, turned-off, removed or blocked key answers 410.
@@ -673,7 +673,7 @@ Design-inspiration, per surface:
 
 - REST: `GET /api/packs` now also answers `can: {manage, edit}` and each pack's `removable` (server-side `mayRemovePack`). New `GET /api/packs/:packId/export[?version=]` (editors, `fullAccountOnly`, `packExportLimiter` 30 an hour, activity `pack.exported`).
 - "Yours" cards (`components/tape/setups/packs/PackManage.tsx`): Export, Remove (in-place confirm) and, for owners and admins, the on/off switch (a takedown). Under the row, owners and admins see "Turned off in this workspace": takedowns whose pack was removed, each with Clear.
-- Look tab of a setup made from an imported pack (`packs/LookExport.tsx ImportedLook`): the pack, the version the setup uses, "Update to x.y.z" when a newer version was added (`POST /api/packs/:id/update-setup`), and "Export x.y.z as .cuepack".
+- Look tab of a setup made from an imported pack (`packs/LookExport.tsx ImportedLook`): the pack, the version the setup uses, "Update to x.y.z" when a newer version was added (then `POST /api/packs/:id/update-setup`; since section 15 the panel's "Review update" through the look rules, and the endpoint was removed in section 17), and "Export x.y.z as .cuepack".
 
 ### 12.3 `.cuepack` export
 
@@ -798,11 +798,8 @@ Design-inspiration, per surface:
 
 ### 15.3 Gaps
 
-- A scene left "not touched" by a change (e.g. "Live, no camera" under Neon Vice) keeps the old imported pack's tag; if that pack is later removed or turned off, look changes fail on it ("names a pack Cue does not have") until the creator deletes that scene. This holds for any pack scene of a removed pack.
-- Importing a version lower than one the pack holds is allowed; the finder and "latest" go by import order, so it becomes the pack's latest.
-- Two "Add to my themes" presses on two scans of one new version at the same instant can both pass the check (no unique index on pack and version, since pending rows share numbers).
+- Closed 2026-12-05 (section 17): a "not touched" scene of a removed or turned-off pack; a lower version import; two simultaneous "Add to my themes"; the review's colours-and-fonts line for an imported pack.
 - The Look card's palette chips show names only.
-- Change pack's review says "Colours and fonts become [pack] [palette]" for an imported pack too, though only its screens change.
 
 ## 16. Live with nothing shared, and in-studio scene editing (built 2026-12-04)
 
@@ -813,3 +810,23 @@ From the studio roles audit (`docs/audits/STUDIO_ROLES_AUDIT_2026-12-04.md` #5, 
 - **One share path (#12).** With a setup that has a Screen layer, the host's dock Share fills that layer (`components/studio/views/dockShare.ts`, the same capture as the Scenes tab's "Share your screen into the scene"); the Scenes tab names the scenes viewers see it in. Otherwise Share is the plain tile, now always labelled "<name>'s screen".
 - **Edit in the studio (#7).** Scenes tab > Edit opens the scene editor over the studio (`components/stage/StudioSceneEditor.tsx`), for the host and producers. It saves through `GET|PUT /api/sessions/:id/scenes` (`controllers/sessionScenesController.ts`: host or producer, the Look card's `canRunShow` rule; scenes only, never destinations) with the same cleaning and `scenesRev` conflict rule as the Setups editor (`services/setupScenes.ts`). Writes only while the session is waiting or running. People who may edit the setup itself (`canOnDoc` edit) write in full and every session showing it follows; anyone else (a producer from another account) may only move, resize, show or hide, reorder and reword or recolour what already exists, judged on the server against the saved scenes (`utils/producerSceneRules.ts`, check `producer-scenes.check.ts`), and only that session is refreshed. The editor says so up front and shows the server's refusal line. On air (the stage state's `scene.held`, from `stageState.ts onAirVersion`) a banner says "On air: changes wait for Send to air" with Send to air in place. The editor's keys stay in the editor while it is open (`StudioEditBar.tsx useKeysStayHere`).
 - **Setup name (#18).** A pack switch renames a setup that is still named after the old pack (`services/packLook.ts`).
+
+## 17. Imported-pack edge cases (built 2026-12-05)
+
+Closes the gaps listed in 15.3.
+
+### 17.1 Decisions
+
+- **A scene of a removed or turned-off pack is left alone, as the creator's own.** A scene a change left "not touched" (for example "Live, no camera" under Neon Vice) keeps its old pack tag. When that pack is later removed or turned off, the look rules (`utils/packLookRules.ts existingSceneProblem`) now treat that scene like a scene not made from a pack: it passes only while it is byte for byte unchanged. A change that restyles it with a pack Cue has (one with that screen) is checked like any pack scene, so nothing new is let through. The server picks the setup's current pack from the first scene whose pack it still finds (`services/packLook.ts`), and so does the Look tab (`lib/packs/look.ts readLook`). Why not untag it on the server: untagging writes to the creator's scenes without being asked, and it cannot be undone. Left tagged, the scene follows the pack again when an owner or admin turns the pack back on (a change to it restyles it with the rest).
+- **A lower version is refused.** Import (`services/packs/importPack.ts newerHeld`) and "Add to my themes" (`managePacks.ts confirmVersion`, for a scan made before a higher version was added) answer 409 "[pack] x.y.z is older than the latest x.y.z. Raise the version in pack.json and import it again." Why refuse rather than keep latest = highest: a lower number added as a version is never reachable. "Update to x.y.z" would never offer it, and the gallery, the finder and the Show panel would all skip it, so the import would only look like it worked. Refusing also keeps import order and number order the same, so every "latest" in Cue (`listPacks`, `packFinder`, `sessionPacks`, the builder's next version) means the highest number. A creator who wants an older look back exports it and imports it under a new number.
+- **"Add to my themes" is atomic.** A unique partial index `one_active_version` on `{packId, version}` where `status: 'active'` (`models/ShowPack.ts`; pending scans still share numbers). Two presses at the same instant both pass the service check; the index refuses the second write, which answers 409 with the "already in this workspace" line. A builder save that loses the same race answers 409 "Try again" (`buildPack.ts`).
+- **Change pack's review of an imported pack** (`lib/packs/look.ts lookLine`): "[pack]'s own screens draw the look in its [palette] palette. Cue's name tags and graphics take its colours. Your logo and handles stay." An update says "The palette you use, your logo and handles stay." Cue's own packs keep "Colours and fonts become [pack] [palette]".
+- **Removed:** `POST /api/packs/:packId/update-setup` (`packController.updateSetupToLatest`, `managePacks.moveSetupToLatest`) and the browser's `updateSetupPack` (`lib/packs/imported.ts`). Nothing called them since section 15: an update goes through the Look tab's "Review update" (`PUT /api/setups/:id/look`, mode `update`). The activity type `pack.setup_updated` stays for old activity lines.
+- **Theme-folder e2e fixture:** `e2e/fixtures/theme-folder` is a small synthetic theme in the owner's format, made for the test with no owner art: `theme.json`, `scenes/journey|gameplay|gameplay-nocam|brb|stinger|audio.js` (each screen imports `/themes/e2e-night-run/js/shared.js`, which uses the runtime shim's `h` and `esc`), `css/theme.css`, a 1.5 KB VP8 `exports/stinger.webm` (the stinger.js comment gives a 560 ms cut), `plates/still.png`, and a `DESIGN.md` that is left out. `e2e/show-pack-import.spec.ts` uses it when `PACK_THEME_DIR` is not set, so the theme-folder test runs in CI and locally.
+
+### 17.2 Verified
+
+- `backend/src/services/packs/__checks__/pack-gaps-db.check.ts` ('db', 31): with the imported pack removed, and again turned off, a palette tune, new words, an update and a change to Signal all pass and leave the leftover "Live, no camera" byte for byte; turned back on, a change to the pack restyles it again; a lower version refused at import with nothing stored, and at "Add to my themes" for a scan made before a higher version was added; five rounds of two simultaneous presses on two scans of one version, each adding exactly one; the index refuses a second added row directly. Without the index the race rounds fail (2 added each), and without the rules change the leftover-scene checks fail.
+- `frontend/lib/packs/__checks__/switch.check.mjs` (+6): the same leftover rules from the browser's side, `readLook` skipping a leftover listed first, and the review line for imported and built-in packs.
+- The other pack checks pass unchanged: `pack-use-db` (32), `pack-switch-db` (27), `pack-look-db` (18), `pack-takedown-db`, `pack-export-db`, `pack-build-db`.
+- `e2e/show-pack-import.spec.ts`: its theme-folder test used the old "Use" scene ids (`pack-startingSoon`, `pack-live`); since section 15 the server makes random ids, so it now finds the scenes by their pack slot. That test had never run since section 15 because it was always skipped.

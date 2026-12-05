@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { test, expect, type Frame, type Page } from './support/test';
 import { E2E, hostEntersStudio, mongo, resetSession, SIGNED_OUT, signIn, LIVEKIT_WS } from './support/helpers';
@@ -10,10 +11,11 @@ import { benignPack, hostilePack } from './support/hostilePack';
 /**
  * Bring-your-own show packs (docs/THEME_PACKS.md 3.3, 5, 6; tracker show-pack-import).
  *
- * 1. A converted copy of one of the owner's theme folders (PACK_THEME_DIR, a COPY in a scratch
- *    folder, never the original) is imported through Setups > New setup > Yours > Import > Theme
- *    folder, scanned, added, previewed and used; the setup's scenes render in the sandboxed pack
- *    frame on the stream renderer (/egress).
+ * 1. A theme folder in the owner's format (theme.json + scenes/<slot>.js): by default the small
+ *    synthetic one in e2e/fixtures/theme-folder (no owner art), or PACK_THEME_DIR (a COPY of a real
+ *    one in a scratch folder, never the original), is imported through Setups > New setup > Yours >
+ *    Import > Theme folder, scanned, added, previewed and used; the setup's scenes render in the
+ *    sandboxed pack frame on the stream renderer (/egress).
  * 2. A deliberately hostile pack: inside its frame it cannot read the app's cookies or storage,
  *    reach the parent page, open windows or reach the network (fetch, XHR, WebSocket, EventSource,
  *    beacon, pictures, styles, frames, forms, imports, navigating its own frame); forged bridge
@@ -27,7 +29,7 @@ import { benignPack, hostilePack } from './support/hostilePack';
  */
 
 const PACK_ORIGIN = process.env.E2E_PACK_ORIGIN ?? 'http://127.0.0.1:5090';
-const THEME_DIR = process.env.PACK_THEME_DIR ?? '';
+const THEME_DIR = process.env.PACK_THEME_DIR || path.join(__dirname, 'fixtures/theme-folder');
 const SHOTS = process.env.PACK_SHOTS_DIR ?? '';
 
 const bearer = async (page: Page): Promise<Record<string, string>> => {
@@ -62,10 +64,10 @@ test.beforeEach(() => resetSession());
 test.afterAll(() => resetSession());
 
 test('an imported theme folder is scanned, added, used, and renders on the stream', async ({ page: host, browser }) => {
-  test.skip(!THEME_DIR || !fs.existsSync(`${THEME_DIR}/theme.json`), 'PACK_THEME_DIR (a copy of a theme folder) is not set');
   test.setTimeout(400_000);
+  const themeId = String((JSON.parse(fs.readFileSync(`${THEME_DIR}/theme.json`, 'utf8')) as { id: string }).id);
   await signIn(host);
-  await removePack(host, JSON.parse(fs.readFileSync(`${THEME_DIR}/theme.json`, 'utf8')).id);
+  await removePack(host, themeId);
   await openNewSetup(host);
   await host.locator('[data-pack-folder]').setInputFiles(THEME_DIR);
   await expect(host.locator('[data-scan-summary]')).toContainText('files', { timeout: 120_000 });
@@ -84,14 +86,16 @@ test('an imported theme folder is scanned, added, used, and renders on the strea
   await preview.getByRole('button', { name: /^Use / }).click();
   await host.waitForURL(/\/dashboard\/setups\/[0-9a-f]{24}\/scenes/, { timeout: 120_000 });
   const setupId = /setups\/([0-9a-f]{24})/.exec(host.url())?.[1] ?? '';
-  const scenes = JSON.parse(mongo(`print(JSON.stringify(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes))`)) as Array<{ id: string; layers: Array<{ type: string; props: Record<string, unknown> }>; transition: { src: string } }>;
+  const scenes = JSON.parse(mongo(`print(JSON.stringify(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes))`)) as Array<{ id: string; pack?: { slot: string }; layers: Array<{ type: string; props: Record<string, unknown> }>; transition: { src: string } }>;
   const theme = scenes[0].layers.find((l) => l.type === 'theme');
   const key = String(theme?.props.key ?? '');
   expect(key).toMatch(/^[0-9a-f]{32}$/);
   expect(scenes[0].transition.src).toBe(`@pack/${key}/exports/stinger.webm`);
 
-  // The stream renderer draws the same sandboxed frame.
-  for (const [sceneId, slot] of [['pack-startingSoon', 'startingSoon'], ['pack-live', 'live']] as const) {
+  // The stream renderer draws the same sandboxed frame. "Use" is built by the server (docs/THEME_PACKS.md 15): scenes are found by their pack slot.
+  for (const slot of ['startingSoon', 'live'] as const) {
+    const sceneId = scenes.find((s) => s.pack?.slot === slot)?.id ?? '';
+    expect(sceneId, `a ${slot} scene`).not.toBe('');
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${setupId}"),sceneId:"${sceneId}",at:Date.now()}}})`);
     if (slot === 'startingSoon') await hostEntersStudio(host);
     else await host.reload();
@@ -106,6 +110,7 @@ test('an imported theme folder is scanned, added, used, and renders on the strea
     await rctx.close();
   }
   mongo(`db.setups.deleteOne({_id:ObjectId("${setupId}")})`);
+  await removePack(host, themeId);
 });
 
 test('a hostile pack cannot reach cookies or the network, and forged messages change nothing', async ({ page }) => {

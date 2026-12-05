@@ -7,7 +7,7 @@ import { assetUrl } from '@/lib/stage/assets';
 import type { Brand } from '@/lib/stage/brand';
 import type { Scene } from '@/lib/stage/scene';
 import { SHOW_PACKS, packBrand, packHero } from '@/lib/packs';
-import { carriedWords, restyle, updatedWords, type LookChange, type LookInfo } from '@/lib/packs/look';
+import { carriedWords, lookLine, restyle, updatedWords, type LookChange, type LookInfo } from '@/lib/packs/look';
 import { builtAt, builtEntries } from '@/lib/packs/built';
 import type { PackVersion } from '@/lib/packs/imported';
 import { Swatches } from './YourPacks';
@@ -37,7 +37,7 @@ function Summary({ change, pack, palette, update }: { change: LookChange; pack: 
       {(s.ownLayers > 0 || s.keptEdited > 0) && <li><b>Keeps</b> {[s.ownLayers ? `${plural(s.ownLayers, 'layer')} of your own` : '', s.keptEdited ? `${plural(s.keptEdited, 'layer')} you moved` : ''].filter(Boolean).join(' and ')}, as they are.</li>}
       {s.replacedEdited > 0 && <li><b>Replaces</b> {plural(s.replacedEdited, 'pack layer')} you moved with {pack.name}&apos;s own.</li>}
       {s.untouched.length > 0 && <li><b>Not touched:</b> {s.untouched.join(', ')}</li>}
-      <li>{update ? 'Your colours, fonts, logo and words stay.' : `Colours and fonts become ${pack.name}${pal ? ` ${pal}` : ''}. Your logo, handles and words stay.`}</li>
+      <li>{lookLine(pack, pal, update)}</li>
     </ul>
   );
 }

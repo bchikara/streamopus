@@ -98,7 +98,8 @@ export function updatedWords(from: ShowPack | undefined, to: ShowPack, scenes: S
 
 export function readLook(scenes: Scene[], brand: Brand | null): LookInfo {
   const tagged = scenes.filter((s) => s.pack);
-  const packId = tagged[0]?.pack?.id ?? brand?.pack;
+  // A scene left from a pack the workspace no longer has (removed or turned off) does not decide the setup's pack while another scene's pack is known.
+  const packId = (tagged.find((s) => packById(s.pack?.id)) ?? tagged[0])?.pack?.id ?? brand?.pack;
   const pack = packById(packId);
   const versions = tagged.filter((s) => s.pack?.id === packId).map((s) => s.pack!.version);
   const version = versions.reduce<string | undefined>((min, v) => (!min || newerVersion(min, v) ? v : min), undefined);
@@ -257,4 +258,10 @@ export function markDetached(before: Scene[], after: Scene[]): Scene[] {
     return { ...s, layers, pack: { ...s.pack, ...(removed.length ? { removed } : {}) } };
   });
   return any ? out : after;
+}
+
+/** The last line of the review. An imported pack's screens draw themselves (its palette is a name its own code reads), so it never says its colours and fonts replace the creator's. */
+export function lookLine(pack: Pick<ShowPack, 'name' | 'imported'>, pal: string | undefined, update: boolean): string {
+  if (pack.imported) return update ? 'The palette you use, your logo and handles stay.' : `${pack.name}'s own screens draw the look${pal ? ` in its ${pal} palette` : ''}. Cue's name tags and graphics take its colours. Your logo and handles stay.`;
+  return update ? 'Your colours, fonts, logo and words stay.' : `Colours and fonts become ${pack.name}${pal ? ` ${pal}` : ''}. Your logo, handles and words stay.`;
 }

@@ -8,7 +8,7 @@ import { sanitizeBrand } from '../../utils/brandSchema';
 import type { PackFileKind } from '../../utils/packFiles';
 import { BUILD_SLOTS, BUILD_SLOT_NAME, assembleBuild, buildBrand, buildManifest, buildPalettes, buildSceneProblem, mediaOf, nextVersion, rewriteMedia, type BuildSlot, type BuildStinger } from '../../utils/packBuild';
 import { readBuildAsk, slugFor, type BuildAsk } from '../../utils/packBuildRequest';
-import { MAX_PACKS_PER_WORKSPACE, MAX_VERSIONS_PER_PACK } from './importPack';
+import { MAX_PACKS_PER_WORKSPACE, MAX_VERSIONS_PER_PACK, isDuplicate } from './importPack';
 import { gatherMedia, storeFresh, storageIo, type BuildIo } from './buildMedia';
 import { takenDown } from './takedown';
 import { newerVersion } from '../../utils/packRestyle';
@@ -138,10 +138,12 @@ export async function savePackFromSetup(i: { setup: ISetup; userId: string; ws: 
   const pack = await packRow(t, i.ws, i.userId, ask.name, i.setup._id as Id);
   if (!pack) return refuse(409, 'Could not save the pack. Try again.');
   const top = await ShowPackVersion.findOne({ packId: pack._id }).sort({ seq: -1 }).select('seq').lean<{ seq: number }>();
+  // Two saves at the same instant pick the same number: the unique indexes keep one, the other is asked to try again.
   const version = await ShowPackVersion.create({
     packId: pack._id, workspaceId: i.ws, userId: i.userId, seq: (top?.seq ?? 0) + 1, version: t.version, key, status: 'active',
     manifest, files: ready.g.rows, archiveSha256, scan: scanOf(ready.g.rows),
-  });
+  }).catch((e: unknown) => { if (isDuplicate(e)) return null; throw e; });
+  if (!version) return refuse(409, 'This pack was saved at the same moment from elsewhere. Try again.');
   await ShowPack.updateOne({ _id: pack._id }, { $max: { latestSeq: version.seq } });
   forgetKeys([key]);
   return { ok: true, pack, version, isNew: !t.pack };

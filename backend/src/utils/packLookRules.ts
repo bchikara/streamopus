@@ -10,7 +10,9 @@ import { packManifest, type LookIntent, type PackManifest } from './packRestyle'
  * is saved, so even a bug in the restyle cannot let a request edit the
  * creator's own work or add something that is not the pack's:
  * - scenes not made from a pack are byte for byte unchanged (layers,
- *   transition, 9:16 and 1:1 placement, nested scenes, tags);
+ *   transition, 9:16 and 1:1 placement, nested scenes, tags); a scene of a
+ *   pack the workspace no longer has (removed or turned off) counts as the
+ *   creator's own while unchanged (docs/THEME_PACKS.md 17);
  * - in a pack scene, every layer the pack owns is exactly the manifest's
  *   layer for that pack, slot and key (only its id and the pack's field words
  *   may differ), the transition is the pack's own stinger, and every other
@@ -63,6 +65,9 @@ function existingSceneProblem(s: Scene, n: Scene, find: FindPack): string | null
   if (!same(s.nested, n.nested)) return `A look change cannot change what "${s.name}" shows inside it.`;
   // Not a pack scene: nothing about it may change.
   if (!s.pack) return same(s, n) ? null : `A look change cannot change "${s.name}", which is not a pack scene.`;
+  // A scene of a pack this workspace no longer has (removed or turned off) is the creator's own while it stays as it is:
+  // left untouched, it passes; a change that restyles it with a pack Cue has is checked like any pack scene below.
+  if (!find(s.pack.id, s.pack.version) && same(s, n)) return null;
   if (!n.pack) return `A look change cannot take "${s.name}" out of its pack.`;
   const packChanged = s.pack.id !== n.pack.id;
   const layers = new Map(n.layers.map((l) => [l.id, l]));

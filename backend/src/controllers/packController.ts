@@ -7,28 +7,26 @@ import { PACK_LIMITS } from '../utils/packZip';
 import { can } from '../utils/workspaceRoles';
 import { VIEW_ONLY_MESSAGE, canOnDoc, workspaceScope } from '../services/workspaceAccess';
 import { recordActivity } from '../services/activity';
-import { importPack, sameVersionMessage } from '../services/packs/importPack';
+import { importPack, olderVersionMessage, sameVersionMessage } from '../services/packs/importPack';
 import { savePackFromSetup } from '../services/packs/buildPack';
 import { setupWorkspaceId } from '../services/setupDestinations';
 import { exportPack } from '../services/packs/exportPack';
 import { clearTakedown, listTakedowns, mayRemovePack } from '../services/packs/takedown';
-import { listedWithAccounts, refreshLiveSessions } from './setupController';
+import { listedWithAccounts } from './setupController';
 import { useImportedPack } from '../services/packs/usePack';
-import { applyLook } from '../services/packLook';
-import { repairUseScenes } from '../services/packs/useRepair';
 import Setup from '../models/Setup';
 import { isStaff } from '../services/support/supportStaff';
 import type { ActivityAction } from '../utils/activityRules';
 import {
-  blockHash, cancelVersion, confirmVersion, deletePack, listPacks, moveSetupToLatest, packIn, setPackStatus, versionIn, versionView,
+  blockHash, cancelVersion, confirmVersion, deletePack, listPacks, packIn, setPackStatus, versionIn, versionView,
 } from '../services/packs/managePacks';
 
 /**
  * REST for imported show packs (docs/THEME_PACKS.md 3.3, 5, 7.5). Everything is
  * private to the caller's current workspace: listing, import (editors), "Add
  * to my themes", turning a pack off or on (owners and admins: takedown),
- * removal, and moving a setup to the latest version. Cue staff can block a
- * hash everywhere. Pack files themselves are served only by the pack origin.
+ * and removal. A setup moves to a newer version through the look rules
+ * (`PUT /api/setups/:id/look` mode update). Cue staff can block a hash everywhere. Pack files themselves are served only by the pack origin.
  */
 
 const NOT_SET_UP = 'Importing your own show packs is coming soon to Cue.';
@@ -124,6 +122,7 @@ export const confirmImport = async (req: Request, res: Response): Promise<void> 
   const wasPending = v.status === 'pending';
   const done = await confirmVersion(v);
   if (done === 'taken') { res.status(409).json({ success: false, message: sameVersionMessage(v.manifest.name, v.version) }); return; }
+  if ('older' in done) { res.status(409).json({ success: false, message: olderVersionMessage(v.manifest.name, v.version, done.older) }); return; }
   if (wasPending) log(req, done.seq > 1 ? 'pack.version_added' : 'pack.imported', scope.ws._id, { id: done.packId, name: done.manifest.name }, `version ${done.version}`);
   res.json({ success: true, packs: await listPacks(scope.ws._id, viewerOf(req, scope.role)) });
 };
@@ -159,32 +158,6 @@ export const removePack = async (req: Request, res: Response): Promise<void> => 
   await deletePack(pack);
   log(req, 'pack.deleted', scope.ws._id, { id: pack._id, name: pack.name });
   res.json({ success: true, packs: await listPacks(scope.ws._id, viewerOf(req, scope.role)) });
-};
-
-export const updateSetupToLatest = async (req: Request, res: Response): Promise<void> => {
-  const scope = await scopeFor(req, res, 'edit');
-  if (!scope) return;
-  const pack = await packIn(scope.ws._id, req.params.packId);
-  const setupId = typeof req.body?.setupId === 'string' && mongoose.Types.ObjectId.isValid(req.body.setupId) ? new mongoose.Types.ObjectId(req.body.setupId) : null;
-  const setup = setupId ? await Setup.findById(setupId) : null;
-  if (!pack || !setup || !(await canOnDoc(String(req.user?.userId), setup, 'edit'))) { res.status(404).json({ success: false, message: 'Pack or setup not found.' }); return; }
-  // Pack-tagged scenes (made or repaired by the server) update through the look rules, like "Review update".
-  await repairUseScenes(setup);
-  if ((setup.scenes as unknown as Array<{ pack?: { id?: string } }>).some((x) => x.pack?.id === pack.slug)) {
-    const done = await applyLook(setup, { mode: 'update', packId: pack.slug });
-    if (!done.ok) { res.status(done.status).json({ success: false, message: done.message }); return; }
-    const version = (done.setup.scenes as unknown as Array<{ pack?: { id?: string; version?: string } }>).find((x) => x.pack?.id === pack.slug)?.pack?.version ?? '';
-    log(req, 'pack.setup_updated', scope.ws._id, { id: pack._id, name: pack.name }, `${setup.name} to ${version}`);
-    res.json({ success: true, changed: done.summary?.restyled.length ?? 0, version });
-    return;
-  }
-  const r = await moveSetupToLatest(pack, setup._id as mongoose.Types.ObjectId);
-  if (!r) { res.status(409).json({ success: false, message: 'This pack has no version to update to.' }); return; }
-  if (r.changed) {
-    await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
-    log(req, 'pack.setup_updated', scope.ws._id, { id: pack._id, name: pack.name }, `${setup.name} to ${r.version}`);
-  }
-  res.json({ success: true, changed: r.changed, version: r.version });
 };
 
 /** Cue staff only (SUPPORT_STAFF_IDS / ADMIN_USER_ID): block a pack hash everywhere. */

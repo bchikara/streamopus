@@ -89,6 +89,13 @@ const ShowPackVersionSchema = new Schema<IShowPackVersion>({
 }, { timestamps: true, minimize: false });
 ShowPackVersionSchema.index({ pendingUntil: 1 }, { expireAfterSeconds: 0 });
 ShowPackVersionSchema.index({ packId: 1, seq: 1 }, { unique: true });
+/**
+ * One added version per number (docs/THEME_PACKS.md 15 and 17): two "Add to my
+ * themes" presses on two scans of one version cannot both land. Pending scans
+ * share numbers, so only added rows are unique.
+ */
+export const ONE_ACTIVE_VERSION_INDEX = 'one_active_version';
+ShowPackVersionSchema.index({ packId: 1, version: 1 }, { unique: true, name: ONE_ACTIVE_VERSION_INDEX, partialFilterExpression: { status: 'active' } });
 
 /** Cue staff turned off a pack everywhere by its archive or file hash (takedown). */
 export interface IPackBlock extends Document { sha256: string; reason: string; by: mongoose.Types.ObjectId; createdAt: Date }

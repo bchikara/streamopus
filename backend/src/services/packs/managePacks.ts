@@ -1,8 +1,7 @@
 import mongoose from 'mongoose';
 import { ShowPack, ShowPackVersion, PackBlock, PackTakedown, type IShowPack, type IShowPackVersion } from '../../models/ShowPack';
-import Setup from '../../models/Setup';
 import { deleteObject } from '../r2Service';
-import { blobKey, versionTaken } from './importPack';
+import { blobKey, isDuplicate, newerHeld, versionTaken } from './importPack';
 import { forgetKeys } from './packStore';
 import { clearTakedownOf, mayRemovePack, recordTakedown } from './takedown';
 import { env } from '../../config/env';
@@ -11,8 +10,8 @@ import { logger } from '../../utils/logger';
 /**
  * Imported show packs after the scan (docs/THEME_PACKS.md 3.3 and 5.2):
  * listing (only the workspace's own), "Add to my themes", cancel, takedown by
- * a workspace admin (turn off / on), removal, moving a setup to the latest
- * version, and Cue staff blocking a hash everywhere. Callers check roles.
+ * a workspace admin (turn off / on), removal, and Cue staff blocking a hash
+ * everywhere. Callers check roles.
  */
 
 type Id = mongoose.Types.ObjectId;
@@ -56,11 +55,23 @@ export async function packIn(workspaceId: Id, packId: unknown): Promise<IShowPac
   return id ? ShowPack.findOne({ _id: id, workspaceId }) : null;
 }
 
-/** "Add to my themes": the pending version becomes usable; a second press answers the same. 'taken' when that number was added meanwhile (two scans of one version). */
-export async function confirmVersion(v: IShowPackVersion): Promise<IShowPackVersion | 'taken'> {
+/**
+ * "Add to my themes": the pending version becomes usable; a second press answers the same.
+ * 'taken' when that number was added meanwhile (two scans of one version; the unique
+ * index `one_active_version` settles two presses at the same instant), `{older}` when a
+ * higher version was added since the scan (versions only go up, docs/THEME_PACKS.md 17).
+ */
+export async function confirmVersion(v: IShowPackVersion): Promise<IShowPackVersion | 'taken' | { older: string }> {
   if (v.status !== 'pending') return v;
   if (await versionTaken(v.packId, v.version, v._id as Id)) return 'taken';
-  await ShowPackVersion.updateOne({ _id: v._id, status: 'pending' }, { $set: { status: 'active' }, $unset: { pendingUntil: 1 } });
+  const latest = await newerHeld(v.packId, v.version);
+  if (latest) return { older: latest };
+  try {
+    await ShowPackVersion.updateOne({ _id: v._id, status: 'pending' }, { $set: { status: 'active' }, $unset: { pendingUntil: 1 } });
+  } catch (e) {
+    if (isDuplicate(e)) return 'taken';
+    throw e;
+  }
   await ShowPack.updateOne({ _id: v.packId }, { $max: { latestSeq: v.seq } });
   return (await ShowPackVersion.findById(v._id)) ?? v;
 }
@@ -98,25 +109,6 @@ export async function deletePack(pack: IShowPack): Promise<void> {
   await pack.deleteOne();
   forgetKeys(versions.map((v) => v.key));
   await dropBlobs(pack.workspaceId, versions.flatMap((v) => v.files.map((f) => f.sha256)));
-}
-
-/** Theme layers and stingers of a setup that use an older version of this pack now use the latest. Answers how many changed. */
-export async function moveSetupToLatest(pack: IShowPack, setupId: Id): Promise<{ changed: number; version: string } | null> {
-  const versions = await ShowPackVersion.find({ packId: pack._id, status: 'active' }).sort({ seq: -1 }).select('key version').lean<Array<{ key: string; version: string }>>();
-  const latest = versions[0];
-  if (!latest) return null;
-  const old = new Set(versions.slice(1).map((v) => v.key));
-  const setup = await Setup.findById(setupId);
-  if (!setup) return null;
-  let changed = 0;
-  const scenes = (setup.toObject().scenes ?? []) as Array<{ layers: Array<{ type: string; props: Record<string, unknown> }>; transition?: { src?: string } }>;
-  for (const s of scenes) {
-    for (const l of s.layers) if (l.type === 'theme' && old.has(String(l.props.key))) { l.props = { ...l.props, key: latest.key }; changed++; }
-    const m = /^@pack\/([0-9a-f]{32})\/(.+)$/.exec(s.transition?.src ?? '');
-    if (s.transition && m && old.has(m[1])) { s.transition.src = `@pack/${latest.key}/${m[2]}`; changed++; }
-  }
-  if (changed) { setup.set('scenes', scenes); setup.markModified('scenes'); setup.scenesRev = (setup.scenesRev ?? 0) + 1; await setup.save(); }
-  return { changed, version: latest.version };
 }
 
 /** Cue staff: a hash (archive or any file) is refused at import and stops loading everywhere. */

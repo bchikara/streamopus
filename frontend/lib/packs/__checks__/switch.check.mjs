@@ -11,6 +11,9 @@
 // 5. docs/THEME_PACKS.md 15: "Live, no camera" is one of the pack's scenes for "Use" and a change alike; an imported
 //    pack's palettes (its theme layers' prop) agree browser and server and pass the rules, an unknown one fails;
 //    a setup made by the old browser "Use" is tagged by the server's repair and then changes pack cleanly both ways.
+// 6. docs/THEME_PACKS.md 17: a scene left from a pack the workspace no longer has (removed or turned off) is the
+//    creator's own while unchanged: look changes pass around it, a change to it is still refused; readLook ignores it;
+//    Change pack's review says an imported pack's screens draw the look, never "Colours and fonts become".
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -151,6 +154,20 @@ const nvScenes = clean(toNv.scenes);
 t('after the repair a change to Neon Vice replaces the pack scenes, nothing beside them', nvScenes.length === 6 && nvScenes.filter((s) => s.pack?.id === 'neon-vice').length === 5 && toNv.summary.untouched.join() === 'Live, no camera' && rules.lookChangeProblem(tagged2, nvScenes, pFind) === null);
 const backScenes = clean(restyle.withThemePalette(restyle.restyleScenes(nvScenes, pServer, {}, 'change').scenes, pServer, undefined));
 t('and back: "Live, no camera" and the four screens are the pack\'s again, no scene added', backScenes.length === 6 && backScenes.filter((s) => s.pack?.id === 'night-shift').length === 4 && rules.lookChangeProblem(nvScenes, backScenes, pFind) === null);
+
+// 6. Leftover scenes of a pack that is gone, and the review line.
+const gone = (id) => restyle.packManifest(id);
+const tune = clean(restyle.writeFields(nvScenes, restyle.packManifest('neon-vice'), { starting: 'Mine now' }));
+t('with the imported pack gone, a Neon Vice look change passes around its leftover "Live, no camera"', rules.lookChangeProblem(nvScenes, tune, gone) === null, String(rules.lookChangeProblem(nvScenes, tune, gone)));
+const toSignal = restyle.restyleScenes(nvScenes, restyle.packManifest('signal'), {}, 'change');
+const sigScenes = clean(toSignal.scenes);
+t('and a change to Signal leaves it untouched and passes', toSignal.summary.untouched.join() === 'Live, no camera' && rules.lookChangeProblem(nvScenes, sigScenes, gone) === null && JSON.stringify(sigScenes.find((s) => s.pack?.slot === 'liveNoCam')) === JSON.stringify(nvScenes.find((s) => s.pack?.slot === 'liveNoCam')), String(rules.lookChangeProblem(nvScenes, sigScenes, gone)));
+const touched = nvScenes.map((s) => (s.pack?.slot === 'liveNoCam' ? { ...s, layers: s.layers.map((l) => (l.type === 'theme' ? { ...l, props: { ...l.props, key: 'b'.repeat(32) } } : l)) } : s));
+t('changing the leftover scene in a look change is still refused', Boolean(rules.lookChangeProblem(nvScenes, touched, gone)));
+const leftoverFirst = [nvScenes.find((s) => s.pack?.slot === 'liveNoCam'), ...nvScenes.filter((s) => s.pack?.slot !== 'liveNoCam')];
+t('readLook takes the pack it knows, not a leftover listed first', look.readLook(leftoverFirst, null).packId === 'neon-vice');
+t('the review of an imported pack says its screens draw the look', /own screens draw the look in its noon palette/.test(look.lookLine({ name: 'Night Shift', imported: { key: KEY } }, 'noon', false)) && !/Colours and fonts become/.test(look.lookLine({ name: 'Night Shift', imported: { key: KEY } }, 'noon', false)) && !/fonts/.test(look.lookLine({ name: 'Night Shift', imported: { key: KEY } }, undefined, true)));
+t('a built-in pack\'s review still names its colours and fonts', look.lookLine({ name: 'Neon Vice' }, 'Dusk', false) === 'Colours and fonts become Neon Vice Dusk. Your logo, handles and words stay.');
 
 console.log(fail ? `\n${fail} switch check(s) failed` : '\nall switch checks passed');
 process.exit(fail ? 1 : 0);
