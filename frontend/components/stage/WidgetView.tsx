@@ -115,7 +115,7 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
   const brand = title?.brand ?? DEFAULT_BRAND;
   switch (String(p.kind)) {
     // Show packs (lib/packs): art drawn by Cue's own code, and lower thirds and moments in the pack's style.
-    case 'art': return <PackArt layer={layer} brand={brand} />;
+    case 'art': return <PackArt layer={layer} brand={brand} edit={edit} />;
     case 'title': return title ? <TitleView layer={layer} {...title} /> : null;
     case 'clock': return <ClockView p={p} at={now} />;
     case 'lowerThird': return styledGraphic('lowerThird', layer, brand) ?? <LowerThird p={p} />;

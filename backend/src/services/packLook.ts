@@ -10,6 +10,7 @@ import { setupWorkspaceId } from './setupDestinations';
 import { refreshLiveSessions } from '../controllers/setupController';
 import { refreshOverlay } from './overlayLink';
 import { sessionOnAir } from './stageState';
+import { clearPackShow } from './showControl';
 
 /**
  * Changing a setup's look (docs/THEME_PACKS.md section 11): the Setups Look
@@ -96,6 +97,8 @@ export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions
   await setup.save();
   // From the Show panel the restyled scene is what goes out now (the Setups tab keeps the on-air pin, like the scene editor).
   if (opts.live) await Session.updateOne({ _id: opts.live.sessionId }, { $unset: { 'live.pinned': 1 } });
+  // A new pack takes the old pack's ticker, lower third and moment off air; the broadcast below carries it.
+  if (opts.live && switched) await clearPackShow(opts.live.sessionId);
   await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
   if (setup.overlayHash) await refreshOverlay(String(setup._id));
   return { ok: true, setup, brand: stored, switched, summary: built.summary };

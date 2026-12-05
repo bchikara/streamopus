@@ -54,6 +54,8 @@ export interface HostPanelsProps {
   away: ReadonlyMap<string, string>;
   sceneKeys: string[];
   scenesTab: boolean;
+  /** The chosen scene is really going out: the scene list says On air, else Ready. */
+  sceneOnAir: boolean;
   backstage: Backstage;
   me: ProgramInput['me'];
   onAirScene: Scene | null;
@@ -94,7 +96,7 @@ function StreamPanel({ p, onClose }: { p: HostPanelsProps; onClose: () => void }
       next={studio.next ? live?.scenes.find((x) => x.id === studio.next) ?? null : null}
       nextBy={studio.by} onTransition={studio.transition} programOnStage={p.programOn}
     >
-      <SceneList scene={live} socket={p.socket} sessionId={p.sessionId} canEdit={p.role === 'host'} screen={p.role === 'host' ? p.sceneSources : undefined} studio={studio} />
+      <SceneList scene={live} socket={p.socket} sessionId={p.sessionId} canEdit={p.role === 'host'} onAir={p.sceneOnAir} screen={p.role === 'host' ? p.sceneSources : undefined} studio={studio} />
     </StreamPreviewPanel>
   );
 }

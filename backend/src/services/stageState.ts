@@ -80,6 +80,8 @@ export interface StageState {
   /** The live show (utils/showState.ts) and the server clock when this was sent, so clients can correct their own clock for the countdown. */
   show: ShowState;
   serverNow: number;
+  /** The session has ended: the stream renderer is sent an empty stage (services/stageView.ts roomMirror). */
+  ended?: boolean;
   /** Studio Mode's lined-up scene, shared by the crew (utils/nextScene.ts). Never sent to guests. */
   next: NextScene | null;
   /**
@@ -101,10 +103,11 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
-  const live = await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
+  // An ended session shows no setup (not even the host's default one).
+  const live = s.status === 'ended' ? null : await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
   const picked = live ? (live.scenes.find((x) => x.id === s.live?.sceneId) ?? live.scenes[0]) : null;
   // Scene sources inside it travel with it, so the preview and the stream can draw them.
   const current = picked && live ? withNested(picked, live.scenes) : null;
@@ -129,6 +132,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   return {
     sessionId,
     hostId,
+    ...(s.status === 'ended' ? { ended: true } : {}),
     stage,
     order: seatOrder(stage, (s.seats?.order ?? []).map(String)),
     looks,

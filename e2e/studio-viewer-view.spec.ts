@@ -104,7 +104,7 @@ test('producer: the Stream view draws the host’s scene camera source', async (
     mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{live:{setupId:ObjectId("${setupId}"),sceneId:"ps1"}}})`);
     await host.reload();
     await host.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 }).catch(() => undefined);
-    await expect(host.getByText(/On air · Two cams/)).toBeVisible({ timeout: 120_000 });
+    await expect(host.getByText(/(Ready|On air) · Two cams/)).toBeVisible({ timeout: 120_000 });
 
     // The host draws its own source.
     await host.getByRole('radiogroup', { name: 'Stage shows' }).getByRole('radio', { name: 'Stream view' }).click();

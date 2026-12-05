@@ -162,7 +162,7 @@ function HostScreen({ sessionId, role, core, controls, layout, view }: ScreenPro
           <HostStage
             sessionId={sessionId} role={role} socket={s.socket} sessionName={sessionName} myName={view.myName} backstage={backstage}
             stageView={layout.stageView} setStageView={layout.setStageView}
-            streamToggle={scenes.vis.streamToggle} sendToAir={scenes.vis.sendToAir} programOn={view.programOn}
+            streamToggle={scenes.vis.streamToggle} sceneOnAir={scenes.vis.onAir} sendToAir={scenes.vis.sendToAir} programOn={view.programOn}
             onAirScene={core.onAirScene} programSources={layout.programSources} failedSources={core.sceneSources.failed}
             cameraOffDevice={core.cameraOffDevice} spotlight={attendee.spotlight} me={view.me}
             stageHere={layout.stageHere} showSelf={backstage.place === 'stage' && !layout.selfViewHidden}
@@ -186,7 +186,7 @@ function HostScreen({ sessionId, role, core, controls, layout, view }: ScreenPro
           panel={layout.panel} setPanel={setPanel} script={view.scriptPanel}
           isMicOn={s.isMicOn} isCameraOn={s.isCameraOn} isRecording={s.isRecording} onInvite={openInvite}
           muteAll={attendee.muteAll} runPerson={attendee.run} liveNow={scenes.live.live}
-          guestRules={controls.rulesPanel} cue={core.cue} away={layout.away} sceneKeys={controls.sceneKeys} scenesTab={scenes.vis.scenesTab}
+          guestRules={controls.rulesPanel} cue={core.cue} away={layout.away} sceneKeys={controls.sceneKeys} scenesTab={scenes.vis.scenesTab} sceneOnAir={scenes.vis.onAir}
           backstage={backstage} me={view.me} onAirScene={core.onAirScene} programSources={layout.programSources} programOn={view.programOn}
           studio={core.studio} sceneSources={core.sceneSources} showCtl={core.showCtl} board={core.board} streamHealth={layout.streamHealth}
         />

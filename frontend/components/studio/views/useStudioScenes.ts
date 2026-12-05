@@ -17,7 +17,7 @@ interface StudioScenes {
 }
 
 /** Whether scenes matter right now in the host / producer studio (lib/studio/sceneVisibility.ts). */
-export function useStudioScenes(sessionId: string, role: StudioRole, liveScene: LiveScene | null): StudioScenes {
+export function useStudioScenes(sessionId: string, role: StudioRole, liveScene: LiveScene | null, recording: boolean): StudioScenes {
   const canRun = role !== 'guest';
   const live = useLiveStatus(sessionId, canRun);
   const programOn = useProgramRecordingOn(sessionId);
@@ -30,6 +30,7 @@ export function useStudioScenes(sessionId: string, role: StudioRole, liveScene: 
     live: live.live,
     // The finished show is not made in audio only (backend services/programRecording.ts).
     programRecording: programOn && !audioOnly,
+    recording,
     setupChosen: Boolean(liveScene?.chosen) || rehearsing,
     hasScene: Boolean(liveScene?.active),
     planning,

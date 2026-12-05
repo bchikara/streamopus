@@ -61,14 +61,16 @@ function GoLive(p: HostDialogsProps) {
   const { setGoLive, socket, sessionId } = p;
   const live = p.backstage.liveScene;
   const close = useCallback(() => setGoLive(false), [setGoLive]);
-  if (p.role === 'producer') return <ProducerLivePanel isOpen={p.goLive} onClose={close} sessionId={sessionId} preferSetupId={live?.setupId} />;
+  const onSetup = (setupId: string) => { if (!live?.chosen || live.setupId !== setupId) socket?.emit('scene:set', { sessionId, setupId }); };
+  if (p.role === 'producer') return <ProducerLivePanel isOpen={p.goLive} onClose={close} sessionId={sessionId} preferSetupId={live?.setupId} onSetup={onSetup} />;
   return (
     <LiveStreamPanel isOpen={p.goLive} onClose={close} sessionId={sessionId} roomName={sessionId} preferSetupId={p.requestedSetup ?? live?.setupId}
       preflight={p.role !== 'guest' ? {
         micOn: p.isMicOn, cameraOn: p.isCameraOn, micStream: p.localMicStream ?? null, scene: live ?? null,
         failed: p.sceneSources.failed, needs: p.sceneSources.needs,
         onScene: (sceneId) => { if (live) socket?.emit('scene:set', { sessionId, setupId: live.setupId, sceneId }); },
-      } : undefined} />
+      } : undefined}
+      onSetup={onSetup} />
   );
 }
 

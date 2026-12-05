@@ -111,6 +111,7 @@ async function main(): Promise<void> {
 
     // 3. Pack switch from the Show panel, off air: built by the server, logo kept, pin dropped.
     await retire();
+    await Session.updateOne({ _id: session._id }, { $set: { show: { rev: 2, ticker: { on: true, text: 'Stay close.', at: 1 }, lastMoment: 'Mission clear' } } });
     const sw = await applyLook((await Setup.findById(setup._id))!, { mode: 'change', packId: 'neon-vice', palette: 'sunburst' }, live);
     check(sw.ok && sw.switched, 'switch off air applies without a confirm', sw);
     const s0 = (await scenesOf()).find((s) => s.pack?.slot === 'startingSoon')!;
@@ -118,6 +119,8 @@ async function main(): Promise<void> {
     const kitNow = await Brand.findById((await Setup.findById(setup._id).lean())?.brandId).lean();
     check(kitNow?.pack === 'neon-vice' && kitNow.logo === logo, 'Show panel switch keeps the creator\'s logo', kitNow);
     check(!(await Session.findById(session._id).lean())?.live?.pinned, 'the switch goes to air (pin dropped)');
+    const showAfter = (await Session.findById(session._id).lean())?.show as { ticker?: { on: boolean; text: string }; lastMoment?: string } | undefined;
+    check(showAfter?.ticker?.on === false && showAfter.ticker.text === '' && showAfter.lastMoment === '', 'the switch takes the old pack\'s ticker and moment off air', showAfter);
 
     // 4. On air: a palette needs no confirm; a pack switch asks, writes nothing, then applies with the confirm.
     await StreamRun.create({ egressId: 'eg-look', userId, sessionId: String(session._id), startedAt: new Date() });

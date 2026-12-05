@@ -99,6 +99,8 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
  * on air: the on-air scene, the on-air show, and who is off air in a talk.
  */
 export function roomMirror(state: StageState, scene: unknown, brand: unknown) {
+  // An ended session draws nothing: no people, no scene, no show (studio roles audit #4).
+  if (state.ended) return { v: 3, ended: true, stage: [], host: state.hostId, order: [], looks: {}, scene: null, brand: null, show: null, talks: [], spotlight: null, at: Date.now() };
   return {
     v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks,
     scene, brand, show: onAirShow(state.show, state.serverNow), talks: state.talks.map(hiddenTalk), spotlight: state.spotlight, at: Date.now(),

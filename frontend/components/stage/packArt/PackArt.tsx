@@ -12,6 +12,7 @@ import { CLEAN_STUDIO_ART } from './CleanStudio';
 import { WARM_ROOM_ART } from './WarmRoom';
 import { SIGNAL_ART } from './Signal';
 import { PackTicker } from './PackTicker';
+import { blankHandle } from '@/lib/stage/placeholderHandle';
 
 /**
  * Draws a show pack's art by id (lib/packs/art.ts). Packs are data: a scene
@@ -44,8 +45,8 @@ export function artColors(brand: Brand): ArtColors {
   };
 }
 
-/** An `art` widget layer. */
-export function PackArt({ layer, brand }: { layer: Layer; brand: Brand }) {
+/** An `art` widget layer. A handle bar with no real handle (empty or the packs' stand-in) draws nothing outside the editor (lib/stage/placeholderHandle.ts). */
+export function PackArt({ layer, brand, edit = false }: { layer: Layer; brand: Brand; edit?: boolean }) {
   const p = layer.props;
   const id = String(p.art);
   const set = setOf(id);
@@ -58,7 +59,7 @@ export function PackArt({ layer, brand }: { layer: Layer; brand: Brand }) {
       {piece === 'sky' && <set.Sky c={c} night={p.variant === 'night'} />}
       {piece === 'frame' && <set.Frame c={c} />}
       {piece === 'sign' && <set.Sign c={c} p={p} />}
-      {piece === 'bar' && <set.Bar c={c} p={p} />}
+      {piece === 'bar' && (edit || !blankHandle(p.text)) && <set.Bar c={c} p={p} />}
     </div>
   );
 }

@@ -21,7 +21,7 @@ import { runningStreams, type ServerStream } from '@/lib/studio/liveState';
  * go live only with the host present.
  */
 
-interface HostSetup { id: string; name: string; isDefault: boolean; destinations: Array<{ platform: string; label: string | null; format: string }> }
+interface HostSetup { id: string; name: string; isDefault: boolean; scenes?: number; destinations: Array<{ platform: string; label: string | null; format: string }> }
 type Load = { kind: 'loading' } | { kind: 'ready'; setups: HostSetup[] } | { kind: 'host-away'; message: string } | { kind: 'error'; message: string };
 
 async function call(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
@@ -52,7 +52,7 @@ function useHostSetups(sessionId: string, open: boolean): { load: Load; reload: 
   return { load, reload };
 }
 
-export function ProducerLivePanel({ isOpen, onClose, sessionId, preferSetupId }: { isOpen: boolean; onClose: () => void; sessionId: string; preferSetupId?: string }) {
+export function ProducerLivePanel({ isOpen, onClose, sessionId, preferSetupId, onSetup }: { isOpen: boolean; onClose: () => void; sessionId: string; preferSetupId?: string; /** Going live with a setup that has scenes makes them the session's, so the stream draws them. */ onSetup?: (setupId: string) => void }) {
   const { load, reload } = useHostSetups(sessionId, isOpen);
   const [streams, setStreams] = useState<ServerStream[]>([]);
   useServerLive({ isOpen, room: sessionId, onStreams: setStreams });
@@ -63,10 +63,13 @@ export function ProducerLivePanel({ isOpen, onClose, sessionId, preferSetupId }:
   const [error, setError] = useState<string | null>(null);
   const setups = load.kind === 'ready' ? load.setups : [];
   const chosen = picked ?? setups.find((s) => s.id === preferSetupId)?.id ?? setups.find((s) => s.isDefault)?.id ?? setups[0]?.id ?? null;
+  // StreamYard keeps Go live off until a destination is on: a setup with none has nowhere to stream (studio roles audit #11).
+  const noDestinations = load.kind === 'ready' && setups.length > 0 && !(setups.find((s) => s.id === chosen)?.destinations.length);
 
   const goLive = async () => {
     if (!chosen) return;
     setBusy(true); setError(null);
+    if (setups.find((s) => s.id === chosen)?.scenes) onSetup?.(chosen);
     const r = await call('/api/livekit/egress/start', { method: 'POST', body: JSON.stringify({ roomName: sessionId, setupId: chosen }) }).catch(() => null);
     setBusy(false);
     if (r?.ok) { window.dispatchEvent(new Event(STREAM_STARTED_EVENT)); onClose(); return; }
@@ -108,12 +111,13 @@ export function ProducerLivePanel({ isOpen, onClose, sessionId, preferSetupId }:
             ))}
           </ul>
         )}
+        {!live.live && noDestinations && <p role="status" className="text-[13px] text-[#4A4E55]">This setup has no destinations. The host adds them in Setups.</p>}
         {error && <p role="alert" className="text-[13px] text-[#C42A14]">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={BTN_SECONDARY}>Close</button>
           {live.live
             ? <button type="button" onClick={() => void stop()} disabled={busy} className={BTN_SECONDARY}>Stop stream</button>
-            : <button type="button" onClick={() => void goLive()} disabled={busy || !chosen || load.kind !== 'ready'} className={BTN_PRIMARY}><Radio size={16} /> {busy ? 'Starting…' : 'Go live'}</button>}
+            : <button type="button" onClick={() => void goLive()} disabled={busy || !chosen || load.kind !== 'ready' || noDestinations} className={BTN_PRIMARY}><Radio size={16} /> {busy ? 'Starting…' : 'Go live'}</button>}
         </div>
       </div>
     </Modal>

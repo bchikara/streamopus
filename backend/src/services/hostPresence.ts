@@ -9,6 +9,8 @@ import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { endTakeOnSession } from './takeControl';
 import { hostDropOutcome } from '../utils/producerControl';
+import { broadcastStage } from './stageState';
+import { endOnAir, overlayAtRest } from './showEnd';
 
 /**
  * What happens when the host drops out mid-show (owner decisions 2026-11-12
@@ -161,9 +163,12 @@ async function graceOver(io: Server, sessionId: string): Promise<void> {
     forget(sessionId);
     await stopTakeForEveryone(io, sessionId);
     await endMeetingOf(sessionId);
+    const { setupId } = await endOnAir(io, sessionId);
     // Everyone still in the room is sent out either way; a visit before the booked start that never went on air stays booked.
     const closed = await closeIdleSession(sessionId);
     io.to(room(sessionId)).emit('session-ended', { sessionId, reason: 'host-left' });
+    await broadcastStage(io, sessionId);
+    await overlayAtRest(setupId);
     logger.info(closed === 'kept-booked' ? 'Studio closed, the booking kept: the host did not come back' : 'Session ended: the host did not come back', { sessionId });
   } catch (error) {
     logger.error('Ending a session after the host left failed', { sessionId, error: (error as Error).message });

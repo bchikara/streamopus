@@ -5,6 +5,8 @@ import { endAbsence, HOST_GRACE_MS, hostAwaySince, stopTakeForEveryone } from '.
 import { producerMayEndSession } from '../../utils/producerControl';
 import { hostsSession, roleIn, socketUserId } from './access';
 import { endMeetingOf } from '../../services/meetingLive';
+import { broadcastStage } from '../../services/stageState';
+import { endOnAir, overlayAtRest } from '../../services/showEnd';
 
 /** The host ends the session; a producer may too once the host has been gone past the grace period (services/hostPresence.ts). */
 async function mayEnd(socket: Socket, sessionId: string): Promise<'host' | 'producer' | null> {
@@ -56,9 +58,14 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
       // until they happen to handle session-ended.
       await stopTakeForEveryone(io, sessionId);
       await endMeetingOf(sessionId);
+      // Ending while live ends the stream too (StreamYard's End broadcast): egress stopped, live setup and show cleared.
+      const { setupId } = await endOnAir(io, sessionId);
 
       await SessionStateService.updateSessionStatus(sessionId, 'ended');
       io.to(`studio:${sessionId}`).emit('session-ended', { sessionId, reason: by === 'host' ? 'host-ended' : 'producer-ended' });
+      // The stream renderer gets the ended stage (nothing on it); overlay links go back to the setup at rest.
+      await broadcastStage(io, sessionId);
+      await overlayAtRest(setupId);
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
       for (const p of activeParticipants) {
         await SessionStateService.updateParticipantStatus(String(p._id), 'left');

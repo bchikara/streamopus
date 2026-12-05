@@ -14,25 +14,33 @@ import type { TargetRef } from '@/lib/studio/liveTargets';
  * Go live with a saved setup instead of retyping stream keys (the OBS profile
  * idea; docs/APP_STRUCTURE_RESEARCH.md). Lists your setups; picking one loads
  * its destinations into the live panel, named by reference: the keys stay on
- * the server (lib/studio/liveTargets.ts).
+ * the server (lib/studio/liveTargets.ts). The panel also makes the setup's
+ * scenes the session's (OBS: the scene collection you pick is what you see).
  */
 
 /** A setup destination at go-live: `ref` to stream it by, the ingest host and a masked key hint to show. */
 export interface SetupDestinationFull { ref: Extract<TargetRef, { setupId: string }>; platform: string; label: string | null; host: string; keyHint: string; format?: 'landscape' | 'portrait' | 'square'; signedIn?: SignedInRef }
-interface SetupSummary { id: string; name: string; isDefault: boolean; destinations: Array<{ platform: string }> }
+export interface SetupSummary { id: string; name: string; isDefault: boolean; scenes?: number; destinations: Array<{ platform: string }> }
+/** The setup picked, for the panel: its scenes become the session's (one pick does both, StreamYard's brand pick applies at once). */
+export interface PickedSetup { id: string; name: string; scenes: number }
 
 const headers = (): HeadersInit => {
   const token = localStorage.getItem('token');
   return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 };
 
-export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (name: string, d: SetupDestinationFull[], quality?: '720p' | '1080p') => void; preferId?: string; active?: string | null }) {
+/** The host's setups in brief (names, platforms, scene counts), shared by the Go live dialog and the Scenes panel. */
+export function useStudioSetups() {
   // A failed load is not "no setups": it says so with Try again (components/tape/states).
-  const q = useApiData<SetupSummary[]>('studio-setups', async () => {
+  return useApiData<SetupSummary[]>('studio-setups', async () => {
     const r = await fetch(`${API_BASE_URL}/api/setups?brief=1`, { credentials: 'include', headers: headers() });
     if (!r.ok) throw failureOfResponse(r);
     return ((await r.json()) as { setups?: SetupSummary[] }).setups ?? [];
   }, { refreshOnReconnect: false });
+}
+
+export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (setup: PickedSetup, d: SetupDestinationFull[], quality?: '720p' | '1080p') => void; preferId?: string; active?: string | null }) {
+  const q = useStudioSetups();
   const setups = q.data ?? null;
   const [loading, setLoading] = useState<string | null>(null);
 
@@ -41,7 +49,7 @@ export function SetupPicker({ disabled, onApply, preferId, active }: { disabled:
     try {
       const r = await fetch(`${API_BASE_URL}/api/setups/${s.id}/use`, { method: 'POST', credentials: 'include', headers: headers() });
       const d = (await r.json()) as { destinations?: SetupDestinationFull[]; quality?: '720p' | '1080p' };
-      if (d.destinations) onApply(s.name, d.destinations, d.quality);
+      if (d.destinations) onApply({ id: s.id, name: s.name, scenes: s.scenes ?? 0 }, d.destinations, d.quality);
     } catch (e) {
       logger.error('Loading setup failed', e);
     } finally {

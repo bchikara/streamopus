@@ -76,6 +76,15 @@ function Template() {
     requestAnimationFrame(() => requestAnimationFrame(() => console.log('START_RECORDING')));
   }, [view.connected, view.failed]);
 
+  // The session ended (End for everyone): a clean empty frame, no last scene or ticker, until egress stops (studio roles audit #4).
+  if (view.ended) {
+    return (
+      <main className="fixed inset-0" data-ended="true" style={{ background: DEFAULT_LOOK.background }}>
+        <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
+      </main>
+    );
+  }
+
   return (
     <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>

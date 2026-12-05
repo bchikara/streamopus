@@ -41,6 +41,8 @@ export interface HostStageProps {
   setStageView: Dispatch<SetStateAction<StageView>>;
   /** Scenes matter now (the People / Stream switch), and an on-air edit waits to be sent. */
   streamToggle: boolean;
+  /** The scene is really going out (lib/studio/sceneVisibility.ts onAir). */
+  sceneOnAir: boolean;
   sendToAir: boolean;
   programOn: boolean;
   onAirScene: Scene | null;
@@ -81,6 +83,7 @@ function Header(p: HostStageProps & { canRun: boolean }) {
   return (
     <StageHeader
       sceneName={p.streamToggle && live?.active ? live.active.name : undefined}
+      onAir={p.sceneOnAir}
       onStageCount={b.onStage.size + (b.place === 'stage' ? 1 : 0)}
       view={p.stageView}
       onView={p.setStageView}
