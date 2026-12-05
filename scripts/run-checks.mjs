@@ -216,6 +216,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-export.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-export-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-build.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/producer-scenes.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-build-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/presenter-annotate.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/whiteboard.check.ts']],

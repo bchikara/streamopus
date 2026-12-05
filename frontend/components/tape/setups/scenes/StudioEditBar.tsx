@@ -24,11 +24,17 @@ export interface StudioEditing {
   pending: boolean;
   onSend: () => void;
   onClose: () => void;
+  /** A producer without edit rights on the host's setup: arrange and reword only (backend utils/producerSceneRules.ts). */
+  limited: boolean;
 }
 
-/** One line under the editor's bar while on air. */
+const LIMITED = 'As a producer you can move, resize, show or hide and reword. Adding sources is for the setup’s owner.';
+
+/** One line under the editor's bar while on air, and the producer's limits said up front. */
 export function StudioBanner({ studio, sceneId, sceneName, saving }: { studio: StudioEditing; sceneId: string; sceneName: string; saving: boolean }) {
-  if (!studio.onAir) return null;
+  if (!studio.onAir) {
+    return studio.limited ? <p role="note" data-testid="studio-edit-limits" className="border-b border-[#E3E5E8] bg-[#F6F7F8] px-4 py-2 text-[13px] text-[#4A4E55]">{LIMITED}</p> : null;
+  }
   const thisOne = sceneId === studio.onAirSceneId;
   return (
     <div role="status" data-testid="studio-edit-banner" className="flex min-h-11 items-center gap-3 border-b-2 border-black bg-[#F6F7F8] px-4 py-1.5 text-[13px]">
@@ -41,6 +47,7 @@ export function StudioBanner({ studio, sceneId, sceneName, saving }: { studio: S
       ) : (
         <span className="min-w-0 flex-1 truncate text-[#4A4E55]">Viewers see {studio.onAirName ?? 'another scene'}. Changes to {sceneName} show when you switch to it.</span>
       )}
+      {studio.limited && <span className="hidden shrink-0 text-[12px] text-[#4A4E55] xl:inline" title={LIMITED}>Move, resize, hide, reword only</span>}
       {thisOne && <button type="button" onClick={studio.onSend} disabled={!studio.pending} className={`${BTN_PRIMARY_SM} shrink-0 !px-3 !py-1 !text-[13px] disabled:opacity-40`}>Send to air</button>}
     </div>
   );

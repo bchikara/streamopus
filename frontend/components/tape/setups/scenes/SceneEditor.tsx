@@ -39,7 +39,7 @@ import { StudioBanner, useKeysStayHere, type StudioEditing } from './StudioEditB
  * Everything autosaves to the setup.
  */
 
-const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere' } as const;
+const SAVE_TEXT = { saved: 'Saved', saving: 'Saving…', unsaved: 'Saving…', error: 'Couldn’t save. Check your connection.', conflict: 'Not saved: changed elsewhere', refused: 'Not saved' } as const;
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
@@ -191,7 +191,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
             className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}>Sync from 16:9</button>
         )}
         <PeopleStepper value={people} onChange={setPeople} disabled={!scene.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)} />
-        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} aria-hidden />}{SAVE_TEXT[doc.save]}</p>
+        <p role="status" className={`ml-3 flex items-center gap-1 whitespace-nowrap text-[13px] ${doc.save === 'error' || doc.save === 'conflict' || doc.save === 'refused' ? 'text-[#C42A14]' : 'text-[#6B6F76]'}`}>{doc.save === 'saved' && <Check size={14} aria-hidden />}{SAVE_TEXT[doc.save]}</p>
         {!studio && <button type="button" onClick={() => setPacking(true)} title="Save these scenes as your own show pack" className={`${building ? BTN_PRIMARY_SM : BTN_SECONDARY} ml-2 whitespace-nowrap !py-1.5 !text-[13px]`}><Package size={14} aria-hidden /> Save as pack</button>}
         {!studio && <EditorGoLive setupId={setupId} name={setupName} saved={doc.save === 'saved'} />}
         {studio
@@ -199,6 +199,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
           : <Link href={`/dashboard/setups?setup=${setupId}`} className={`${BTN_SECONDARY} ml-2 !py-1.5 !text-[13px] font-semibold`}>Done</Link>}
       </header>
       {studio && <StudioBanner studio={studio} sceneId={scene.id} sceneName={scene.name} saving={doc.save !== 'saved'} />}
+      {doc.save === 'refused' && <p role="alert" data-testid="scene-save-refused" className="border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">{doc.refusal ?? 'This change cannot be saved here. Undo it to keep saving.'}</p>}
       {doc.save === 'conflict' && (
         <div role="alert" className="flex items-center gap-3 border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">
           <span className="flex-1">These scenes were changed in another tab or on another device. Your edits here aren’t saved yet.</span>

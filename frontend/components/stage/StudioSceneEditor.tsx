@@ -27,7 +27,7 @@ const SceneEditor = dynamic(() => import('@/components/tape/setups/scenes/SceneE
   ssr: false, loading: () => <ToolSkeleton label="Opening the scene editor" />,
 });
 
-interface Loaded { id: string; name: string; scenes: Scene[]; scenesRev: number }
+interface Loaded { id: string; name: string; scenes: Scene[]; scenesRev: number; /** False: a producer who may only arrange and reword. */ full?: boolean }
 
 function useSessionScenes(sessionId: string) {
   const [setup, setSetup] = useState<Loaded | null>(null);
@@ -81,7 +81,7 @@ export function StudioSceneEditor({ sessionId, socket, scene, liveNow, isRecordi
     <div className={`${tapeFontVars} font-tape antialiased`}>
       <SceneEditor
         setupId={setup.id} setupName={setup.name} initial={setup.scenes} firstScene={scene.sceneId} rev={setup.scenesRev} brand={scene.brand}
-        studio={{ sessionId, onAirSceneId: scene.sceneId, onAirName: scene.active?.name ?? null, onAir, pending: Boolean(scene.pending), onSend, onClose }}
+        studio={{ sessionId, onAirSceneId: scene.sceneId, onAirName: scene.active?.name ?? null, onAir, pending: Boolean(scene.pending), onSend, onClose, limited: setup.full === false }}
       />
     </div>
   );

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { test, expect, devices, type Locator, type Page } from './support/test';
 import type { Browser, BrowserContext } from 'playwright-core';
 import { E2E, bringOn, guestLeavesGreenRoom, hostEntersStudio, LIVEKIT_WS, mongo, newPerson, producerJoins, resetSession, signIn, SIGNED_OUT } from './support/helpers';
-import { dropSetups, rendererToken } from './support/scenes';
+import { dropSetups, pick, props, rendererToken } from './support/scenes';
 
 /**
  * Fixes from the studio roles audit (docs/audits/STUDIO_ROLES_AUDIT_2026-12-04.md):
@@ -43,8 +43,22 @@ async function neonVice(host: Page): Promise<{ setupId: string; scene: (slot: st
   return { setupId, scene: (slot) => mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes.find(s=>s.pack&&s.pack.slot==="${slot}").id)`) };
 }
 
+const MOVED_X = '9.5';
+type Scene = { id: string; layers: Array<{ id: string; props: Record<string, unknown> } & Record<string, unknown>> };
+const layerIdByName = (setupId: string, sceneId: string, name: string) => mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes.find(s=>s.id==="${sceneId}").layers.find(l=>l.name==="${name}").id)`);
+const savedX = (setupId: string, sceneId: string, layer: string) => mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes.find(s=>s.id==="${sceneId}").layers.find(l=>l.id==="${layer}").x)`);
+const pinnedX = (layer: string) => mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); const l=s.live&&s.live.pinned&&s.live.pinned.scene.layers.find(x=>x.id==="${layer}"); print(l?l.x:"none")`);
+
+/** GET or PUT /api/sessions/:id/scenes as the person signed in on `page`. */
+async function sceneCall(page: Page, method: 'GET' | 'PUT', scenes?: Scene[]): Promise<{ status: number; body: { message?: string; setup?: { scenes: Scene[] } } }> {
+  return page.evaluate(async ({ api, id, method, scenes }) => {
+    const token = localStorage.getItem('token');
+    const r = await fetch(`${api}/api/sessions/${id}/scenes`, { method, credentials: 'include', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(scenes ? { body: JSON.stringify({ scenes }) } : {}) });
+    return { status: r.status, body: await r.json() };
+  }, { api: process.env.E2E_API_URL ?? 'https://localhost:8000', id: E2E.sessionId, method, scenes });
+}
+
 const layerId = (setupId: string, sceneId: string, type: string) => mongo(`print(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes.find(s=>s.id==="${sceneId}").layers.find(l=>l.type==="${type}").id)`);
-const pinnedHas = (mark: string) => mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); print(Boolean(s.live&&s.live.pinned&&JSON.stringify(s.live.pinned.scene).includes("${mark}")))`);
 
 async function openEgress(browser: Browser): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 720 }, storageState: SIGNED_OUT });
@@ -59,7 +73,6 @@ test.afterAll(() => resetSession());
 test('Live with nothing shared shows the people; a producer edits the on-air scene in the studio and sends it to air', async ({ page: host, browser }) => {
   test.setTimeout(480_000);
   const since = Date.now();
-  const MARK = `In-studio edit ${since}`;
   try {
     const { setupId, scene } = await neonVice(host);
     const live = scene('live');
@@ -105,25 +118,22 @@ test('Live with nothing shared shows the people; a producer edits the on-air sce
     await expect(banner.getByRole('button', { name: 'Send to air' })).toBeDisabled();
     await shot(producer, 'p01-editor-in-studio-on-air');
 
-    // Add a Text source to Live: saved through the session, held back from viewers.
-    await editor.getByRole('button', { name: 'Add source' }).first().click();
-    const dialog = producer.getByRole('dialog', { name: 'Add a source' });
-    await dialog.getByPlaceholder('Search').fill('Text');
-    await dialog.getByRole('button', { name: /^Text/ }).first().click();
-    await dialog.getByRole('button', { name: 'Add source' }).click();
-    const text = editor.getByRole('textbox', { name: 'Text', exact: true });
-    await text.fill(MARK);
-    await text.blur();
-    await expect.poll(() => mongo(`print(db.setups.countDocuments({_id:ObjectId("${setupId}"),"scenes.layers.props.text":"${MARK}"}))`), { timeout: 30_000 }).toBe('1');
+    // A producer from another account arranges what is there: move the Live bar. Saved through the session, held back from viewers.
+    await expect(banner).toContainText('Move, resize, hide, reword only');
+    const bar = layerIdByName(setupId, live, 'Live bar');
+    await pick(producer, 'Live bar');
+    const xField = props(producer).getByRole('spinbutton', { name: 'X %' }).or(props(producer).getByRole('textbox', { name: 'X %' })).first();
+    await xField.fill(MOVED_X);
+    await xField.blur();
+    await expect.poll(() => savedX(setupId, live, bar), { timeout: 30_000 }).toBe(MOVED_X);
     await expect(banner).toContainText('Viewers still see the earlier Live.', { timeout: 30_000 });
-    expect(pinnedHas(MARK)).toBe('false');
-    await expect(egress.page.getByText(MARK)).toHaveCount(0);
+    expect(pinnedX(bar)).not.toBe(MOVED_X);
     await shot(producer, 'p02-editor-edit-held');
 
     // Send to air from the editor: the stream gets the edit.
     await banner.getByRole('button', { name: 'Send to air' }).click();
-    await expect.poll(() => pinnedHas(MARK), { timeout: 30_000 }).toBe('true');
-    await expect(egress.page.getByText(MARK).first()).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => pinnedX(bar), { timeout: 30_000 }).toBe(MOVED_X);
+    await expect.poll(() => egress.page.locator(`[data-layer="${bar}"]`).first().evaluate((el) => (el as HTMLElement).style.left), { timeout: 30_000 }).toBe(`${MOVED_X}%`);
     await expect(banner).toContainText('Viewers see the latest Live.', { timeout: 30_000 });
     await shot(producer, 'p03-editor-sent-to-air');
     await shot(egress.page, 'e02-stream-after-send');
@@ -146,6 +156,24 @@ test('Live with nothing shared shows the people; a producer edits the on-air sce
     }, { api: process.env.E2E_API_URL ?? 'https://localhost:8000', id: E2E.sessionId });
     expect(status).toBe(403);
     await g.ctx.close();
+
+    // Security review: the owner writes in full; a producer only arranges and rewords, judged on the server.
+    const current = async () => (await sceneCall(host, 'GET')).body.setup!.scenes;
+    const withLayer = (scenes: Scene[], extra: Record<string, unknown>) => scenes.map((s) => (s.id === live ? { ...s, layers: [...s.layers, extra] } : s));
+    const web = { id: 'e2eweb', type: 'web', name: 'Chat', x: 5, y: 60, w: 20, h: 30, props: { url: 'https://example.com/chat' } };
+    const cam = { id: 'e2ecam', type: 'camera', name: 'Desk cam', x: 60, y: 60, w: 20, h: 20, props: { device: 'Desk cam', deviceId: 'dev-a' } };
+    expect((await sceneCall(producer, 'PUT', withLayer(await current(), web))).status, 'producer adds a web layer').toBe(403);
+    expect((await sceneCall(host, 'PUT', withLayer(withLayer(await current(), web), cam))).status, 'owner adds web and camera layers').toBe(200);
+    const editLayer = (scenes: Scene[], id: string, patch: Record<string, unknown>) => scenes.map((s) => ({ ...s, layers: s.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+    const camNow = (await current()).find((s) => s.id === live)!.layers.find((l) => l.id === 'e2ecam')!;
+    const refused = await sceneCall(producer, 'PUT', editLayer(await current(), 'e2ecam', { props: { ...camNow.props, deviceId: 'dev-b' } }));
+    expect(refused.status, 'producer changes the camera source').toBe(403);
+    expect(refused.body.message).toMatch(/move, resize, show or hide and reword/);
+    expect((await sceneCall(producer, 'PUT', editLayer(await current(), 'e2ecam', { x: 40, w: 30 }))).status, 'producer moves and resizes').toBe(200);
+    // After the session ends nobody writes scenes from the studio.
+    mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{status:"ended"}})`);
+    expect((await sceneCall(producer, 'PUT', editLayer(await current(), 'e2ecam', { x: 41 }))).status, 'producer after the end').toBe(403);
+    expect((await sceneCall(host, 'PUT', await current())).status, 'owner after the end').toBe(403);
     await p.ctx.close();
     await egress.ctx.close();
   } finally {
