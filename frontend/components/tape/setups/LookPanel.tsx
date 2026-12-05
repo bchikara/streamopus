@@ -17,7 +17,7 @@ import { FilePick } from './scenes/SourceFields';
 import { saveScenes, type Setup } from './api';
 import { saveLook, type LookIntent } from './lookApi';
 import { ChangePackDialog } from './packs/ChangePackDialog';
-import { ExportBuilt, ExportLook, ImportedLook } from './packs/LookExport';
+import { ExportBuilt, ExportImported, ExportLook, UntaggedImport } from './packs/LookExport';
 import { useWorkspacePacks } from '@/lib/packs/useWorkspacePacks';
 import { builtEntry } from '@/lib/packs/built';
 
@@ -154,6 +154,8 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
   const info = useMemo(() => readLook(setup.scenes, current), [setup.scenes, current, tick]); // eslint-disable-line react-hooks/exhaustive-deps -- tick re-reads the pack registry
   const entry = builtEntry(info.pack?.id);
   const built = entry?.kind === 'built' ? entry : undefined;
+  // An imported pack: the version the setup's scenes use, for its Export (updates go through "Review update").
+  const importedAt = entry?.kind === 'imported' && entry.status === 'active' ? entry.versions.find((v) => v.version === info.version && v.status === 'active') : undefined;
   const [state, setState] = useState<State>('idle');
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'change' | 'update' | null>(null);
@@ -195,7 +197,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <link rel="stylesheet" href={fontsHref(DEFAULT_BRAND, [...FONTS])} />
       <div className="space-y-6">
-        {imported && !pack && <ImportedLook setup={setup} onSetup={onSetup} />}
+        {imported && !pack && <UntaggedImport setup={setup} />}
         {!pack && !imported && info.packId && <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">This setup was made with a show pack Cue no longer offers. Its scenes keep working; pick another pack to restyle them.</p>}
         {!pack && !imported && (
           <EmptyState icon={<Palette size={20} />} title="No show pack on this setup." body="A show pack restyles every pack scene at once: art, colours, fonts and a stinger. Your own scenes and layers stay."
@@ -204,6 +206,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
         {pack && <PackHeader info={info} onChange={() => setDialog('change')} onUpdate={() => setDialog('update')} />}
         {tunable && pack && <Colours pack={pack} info={info} brand={brand} onTune={tune} />}
         {pack?.imported && <ThemePalettes pack={pack} info={info} onTune={tune} />}
+        {pack?.imported && entry && importedAt && <ExportImported packId={entry.packId} versionId={importedAt.id} version={importedAt.version} />}
         {tunable && pack && <Words pack={pack} info={info} onSave={(v) => tune({ fields: v })} />}
         {tunable && (
           <section className="grid grid-cols-2 gap-3">
