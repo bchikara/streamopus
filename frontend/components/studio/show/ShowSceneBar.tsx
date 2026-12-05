@@ -39,7 +39,10 @@ export function ShowSceneBar({ control, clean, busy, onClean, phone = false }: P
   return (
     <div role="group" aria-label="On air" className={`space-y-2 ${phone ? 'bg-white' : ''}`}>
       {scene && scene.scenes.length > 0 && (
-        <div role="radiogroup" aria-label="Scenes" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        // Desktop wraps, so every scene stays one click away however many there are (studio leftovers #7: OBS's
+        // scene buttons and the Streamlabs Controller grid wrap; a sideways scroll hid scenes past the panel's edge).
+        // The phone keeps one row under the thumb, scrolled sideways like any phone chip row.
+        <div role="radiogroup" aria-label="Scenes" data-testid="show-scene-bar" className={`-mx-1 flex gap-1.5 px-1 pb-1 ${phone ? 'overflow-x-auto' : 'flex-wrap'}`}>
           {scene.scenes.map((s) => {
             const on = s.id === scene.sceneId;
             const next = studio?.next === s.id;
@@ -48,7 +51,7 @@ export function ShowSceneBar({ control, clean, busy, onClean, phone = false }: P
                 title={`${studio?.on ? 'Line up' : 'Put on air'}: ${s.name}${s.hotkey ? ` (${s.hotkey.toUpperCase()})` : ''}`}
                 className={`${CHIP} ${on ? 'bg-black text-white' : next ? 'border-dashed bg-[#F6F7F8]' : 'bg-white hover:bg-[#F6F7F8]'}`}>
                 {on && <span aria-hidden className="h-2 w-2 rounded-full bg-[#C7F000]" />}
-                {s.name}
+                <span className={phone ? '' : 'max-w-[150px] truncate'}>{s.name}</span>
                 {next && <span className="text-[11px] font-semibold uppercase tracking-wide">Next</span>}
               </button>
             );

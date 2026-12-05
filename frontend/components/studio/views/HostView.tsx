@@ -201,7 +201,7 @@ function HostScreen({ sessionId, role, core, controls, layout, view }: ScreenPro
         invite={layout.showInvitePeople} setInvite={setShowInvitePeople}
         settings={layout.showStudioSettings} setSettings={setShowStudioSettings}
         goLive={layout.showLiveStreamPanel} setGoLive={layout.setShowLiveStreamPanel} requestedSetup={layout.requestedSetup}
-        isMicOn={s.isMicOn} isCameraOn={s.isCameraOn} isRecording={s.isRecording}
+        isMicOn={s.isMicOn} isCameraOn={s.isCameraOn} isRecording={s.isRecording} liveNow={scenes.live.live}
         localStream={s.localStream} localMicStream={s.localMicStream} sceneSources={core.sceneSources}
         toggleMic={controls.guestRules.toggleMic} toggleCamera={s.toggleCamera} toggleRaiseHand={s.toggleRaiseHand}
         talkback={core.producer.talkback} marks={controls.marks} sceneKeys={controls.sceneKeys} cue={core.cue}

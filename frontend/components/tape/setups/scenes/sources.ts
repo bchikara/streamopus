@@ -91,7 +91,10 @@ export const CATALOG_TABS: Array<{ id: CatalogTab; label: string }> = [{ id: 'al
 
 // The video editor's title templates (lib/edit/titles.ts): named in lists, added from the editor's Titles tab, not this catalogue.
 const titleKind: SourceKind = { ...W('title', 'Title', 'Title template', Heading, 'A title template in your brand: opening title, lower third, chapter card, quote or end card.', ['In your brand colours and fonts']), tab: 'media' };
-const ALL = [...capture, ...people, ...media, ...designs, ...nesting, ...cueWidgets, ...linkedWidgets, titleKind];
+// A show pack's own art (sky, frame, sign, live bar; components/stage/packArt): named and edited in Properties, never added from the catalogue
+// (studio leftovers #10: it used to fall back to the Countdown and read as "HTML, CSS and JavaScript").
+const packArtKind: SourceKind = { ...W('art', 'Pack art', 'From the show pack', Sparkles, 'A piece of the show pack’s design. Its colours follow the Look; its words are yours.', ['Moves, resizes and hides like any source']), tab: 'media' };
+const ALL = [...capture, ...people, ...media, ...designs, ...nesting, ...cueWidgets, ...linkedWidgets, titleKind, packArtKind];
 export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.map((k) => [k.id, k]));
 
 /**

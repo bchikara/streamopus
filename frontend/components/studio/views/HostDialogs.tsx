@@ -1,6 +1,8 @@
 'use client';
 
-import { memo, useCallback, type Dispatch, type SetStateAction } from 'react';
+import { memo, useCallback, useState, type Dispatch, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
+import { StudioSceneEditor } from '@/components/stage/StudioSceneEditor';
 import { useRouter } from 'next/navigation';
 import type { Socket } from 'socket.io-client';
 import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
@@ -35,6 +37,8 @@ export interface HostDialogsProps {
   isMicOn: boolean;
   isCameraOn: boolean;
   isRecording: boolean;
+  /** A stream is going out (useLiveStatus), for the scene editor's on-air line. */
+  liveNow: boolean;
   localStream: MediaStream | null;
   localMicStream: MediaStream | null | undefined;
   sceneSources: ReturnType<typeof useSceneSources>;
@@ -61,16 +65,26 @@ function GoLive(p: HostDialogsProps) {
   const { setGoLive, socket, sessionId } = p;
   const live = p.backstage.liveScene;
   const close = useCallback(() => setGoLive(false), [setGoLive]);
+  // "Edit scenes" in the pre-flight opens the studio's own editor (studio leftovers #5), never a new tab:
+  // Go live steps aside while it is open and comes back when it closes, so nothing is lost.
+  const [editing, setEditing] = useState(false);
+  const editScenes = useCallback(() => { setGoLive(false); setEditing(true); }, [setGoLive]);
+  const doneEditing = useCallback(() => { setEditing(false); setGoLive(true); }, [setGoLive]);
+  const editor = editing && live ? createPortal(<StudioSceneEditor sessionId={sessionId} socket={socket} scene={live} liveNow={p.liveNow} isRecording={p.isRecording} onClose={doneEditing} />, document.body) : null;
   const onSetup = (setupId: string) => { if (!live?.chosen || live.setupId !== setupId) socket?.emit('scene:set', { sessionId, setupId }); };
   if (p.role === 'producer') return <ProducerLivePanel isOpen={p.goLive} onClose={close} sessionId={sessionId} preferSetupId={live?.setupId} onSetup={onSetup} />;
   return (
+    <>
+    {editor}
     <LiveStreamPanel isOpen={p.goLive} onClose={close} sessionId={sessionId} roomName={sessionId} preferSetupId={p.requestedSetup ?? live?.setupId}
       preflight={p.role !== 'guest' ? {
         micOn: p.isMicOn, cameraOn: p.isCameraOn, micStream: p.localMicStream ?? null, scene: live ?? null,
         failed: p.sceneSources.failed, needs: p.sceneSources.needs, sharing: p.sceneSources.sharing,
         onScene: (sceneId) => { if (live) socket?.emit('scene:set', { sessionId, setupId: live.setupId, sceneId }); },
+        onEditScenes: editScenes,
       } : undefined}
       onSetup={onSetup} />
+    </>
   );
 }
 

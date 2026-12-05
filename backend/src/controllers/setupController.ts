@@ -41,8 +41,11 @@ export function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map(
   };
 }
 
-/** The studio's setup picker: names, platforms and how many scenes (picking one with scenes makes them the session's). */
-const brief = (s: ISetup) => ({ id: String(s._id), name: s.name, isDefault: s.isDefault, scenes: Array.isArray(s.scenes) ? s.scenes.length : 0, destinations: s.destinations.map((d) => ({ platform: d.platform })) });
+/**
+ * The studio's setup picker: names, platforms and how many scenes (picking one with scenes makes them the session's).
+ * `mine`: the caller's own setup. Only those can be a session's setup (a teammate's goes live from its owner's studio), so the studio lists only them (studio leftovers #4).
+ */
+const brief = (s: ISetup, caller: string) => ({ id: String(s._id), name: s.name, isDefault: s.isDefault, mine: String(s.userId) === caller, scenes: Array.isArray(s.scenes) ? s.scenes.length : 0, destinations: s.destinations.map((d) => ({ platform: d.platform })) });
 
 export const listedWithAccounts = async (s: ISetup) => listed(s, await accountsOf([s]));
 
@@ -78,7 +81,7 @@ export const listSetups = async (req: Request, res: Response): Promise<void> => 
   const { filter, role } = await workspaceScope(String(req.user?.userId));
   const setups = await Setup.find(filter).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
   if (req.query.brief !== '1') await repairListed(setups);
-  if (req.query.brief === '1') { res.json({ success: true, setups: setups.map(brief) }); return; }
+  if (req.query.brief === '1') { res.json({ success: true, setups: setups.map((s) => brief(s, String(req.user?.userId))) }); return; }
   const accounts = await accountsOf(setups);
   res.json({ success: true, setups: setups.map((s) => listed(s, accounts, can(role, 'edit'))) });
 };

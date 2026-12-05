@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ExternalLink } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, Pencil } from 'lucide-react';
 import type { LiveScene } from '@/lib/studio/routing';
 import { sourceKey } from '@/lib/stage/scene';
 import { expectsShare } from '@/lib/stage/noShare';
@@ -30,6 +30,8 @@ export interface PreflightInput {
   /** Picked sources being shared now ('display' = a screen). */
   sharing?: string[];
   onScene: (sceneId: string) => void;
+  /** Opens the studio's own scene editor (studio leftovers #5). Without it the scenes are not editable from here. */
+  onEditScenes?: () => void;
 }
 
 /**
@@ -84,7 +86,7 @@ function Row({ ok, title, children }: { ok: boolean; title: string; children?: R
   );
 }
 
-export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs, sharing = [], onScene }: PreflightInput) {
+export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs, sharing = [], onScene, onEditScenes }: PreflightInput) {
   const { level, heard } = useHearing(micStream, micOn);
   const active = scene?.active;
   // Name the layer ("Video capture"), never the device id, as the stage does.
@@ -127,9 +129,11 @@ export function GoLiveChecks({ micOn, cameraOn, micStream, scene, failed, needs,
             {failed.length > 0 && <span className="mt-1 block break-words">{missing.length ? `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'}` : 'A device in this scene is'} not connected to this computer, so that part of the scene will be empty. Plug it in, or pick another device in the scene.</span>}
             {needs.length > 0 && <span className="mt-1 block">This scene shows a screen or window you have not picked yet. Pick it from the stage first.</span>}
             {isHoldingScene(active?.name) && <span className="mt-1 block">A holding scene: switch to your main scene when you start. Cue reminds you while it is up.</span>}
-            <a href={`/dashboard/setups/${scene.setupId}/scenes`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-medium text-black underline underline-offset-2">
-              Edit scenes in a new tab <ExternalLink size={12} aria-hidden />
-            </a>
+            {onEditScenes && (
+              <button type="button" onClick={onEditScenes} data-testid="go-live-edit-scenes" className="mt-1 inline-flex items-center gap-1 font-medium text-black underline underline-offset-2">
+                <Pencil size={12} aria-hidden /> Edit scenes
+              </button>
+            )}
           </Row>
         ) : null}
         {scene && placeholder && (
