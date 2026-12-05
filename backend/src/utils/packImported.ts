@@ -12,13 +12,24 @@ import type { PackManifest as RestylePack } from './packRestyle';
  * Be right back, Ending, Offline), each a `theme` layer drawn in the pack
  * frame (Live puts the game and the host camera under it), the pack's video
  * stinger between them, every layer pack-owned, so the look rules
- * (utils/packLookRules.ts) check the result against it. "Live, no camera" is
- * made only by "Use" in the gallery. Mirrors frontend lib/packs/imported.ts
- * importedPack; lib/packs/__checks__/look.check.mjs compares both.
+ * (utils/packLookRules.ts) check the result against it.
+ *
+ * "Live, no camera" (decision 2026-12-05, docs/THEME_PACKS.md 15): it is the
+ * pack's own screen, so the manifest has it too. "Use" in the gallery and a
+ * change of pack to the pack both make the same scenes (all six it has, in
+ * run order), built here. A change to a pack without that screen leaves the
+ * scene as it is ("not touched" in the review); a change back restyles it.
+ * The pack's palettes are offered: a palette is a `palette` prop on its theme
+ * layers, never colours on the kit (the pack's own code draws them).
+ * Mirrors frontend lib/packs/importedScenes.ts importedPack; switch.check.mjs
+ * compares both.
  */
 
+/** Cue's five screens a pack must have one of to be switched to. */
 export const IMPORT_LOOK_SLOTS: readonly ImportSlot[] = ['startingSoon', 'live', 'brb', 'ending', 'offline'];
-const LABEL: Record<string, string> = { startingSoon: 'Starting soon', live: 'Live', brb: 'Be right back', ending: 'Ending', offline: 'Offline' };
+/** Every screen a setup made from the pack has, in run order. */
+export const IMPORT_SCENE_SLOTS: readonly ImportSlot[] = ['startingSoon', 'live', 'liveNoCam', 'brb', 'ending', 'offline'];
+const LABEL: Record<string, string> = { startingSoon: 'Starting soon', live: 'Live', liveNoCam: 'Live, no camera', brb: 'Be right back', ending: 'Ending', offline: 'Offline' };
 const BASE = { x: 0, y: 0, w: 100, h: 100, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: false };
 const HEX6 = /^#[0-9a-f]{6}$/i;
 /** A layer before the scene rules clean it (sanitizeScenes fills the rest). */
@@ -64,7 +75,7 @@ export function importedRestyleManifest(m: ImportManifest, key: string): Restyle
   if (!switchableImport(m) || !/^[0-9a-f]{32}$/.test(key)) return undefined;
   const palette = m.palettes[0] ?? '';
   const transition = importedTransition(m, key);
-  const raw = IMPORT_LOOK_SLOTS.filter((s) => m.slots[s]).map((slot, i) => tagged(m, slot, i, transition, slotLayers(m, key, slot, palette)));
+  const raw = IMPORT_SCENE_SLOTS.filter((s) => m.slots[s]).map((slot, i) => tagged(m, slot, i, transition, slotLayers(m, key, slot, palette)));
   const scenes = sanitizeScenes(raw);
   if (typeof scenes === 'string') return undefined;
   const t = m.tokens ?? {};
@@ -73,5 +84,6 @@ export function importedRestyleManifest(m: ImportManifest, key: string): Restyle
     name: m.name, pack: m.id,
     colors: { accent: HEX6.test(m.accent) ? m.accent : '#C7F000', primary: '#FFFFFF', background: pick('ink', 'bg', 'background', 'night') ?? '#121316', surface: '#2B2E33', text: pick('paper', 'text', 'fg', 'white') ?? '#FFFFFF' },
   });
-  return { id: m.id, name: m.name, version: m.version, brand, palettes: [], fields: [], scenes };
+  const palettes = m.palettes.map((p) => ({ id: p, name: p, colors: {} }));
+  return { id: m.id, name: m.name, version: m.version, brand, palettes, fields: [], scenes, themePalettes: true };
 }

@@ -117,6 +117,8 @@ export async function importPack(input: { buffer: Buffer; userId: string; worksp
   const scan = scanOf(typed, read.dropped);
   const pack = await packFor(input.workspaceId, input.userId, manifest);
   if (typeof pack === 'string') return refuse(pack, [], 409);
+  // One version number, one version (docs/THEME_PACKS.md 15): scene tags, the look rules and the finder name a version by its number.
+  if (pack.existing && await versionTaken(pack.id, manifest.version)) return refuse(sameVersionMessage(pack.name, manifest.version), [], 409);
   const ws = String(input.workspaceId);
   for (const f of typed) await putBuffer(blobKey(ws, f.sha256), f.data, f.mime);
   const version = await ShowPackVersion.create({
@@ -141,4 +143,11 @@ function withBuild(m: PackManifest, raw: unknown, typed: TypedFile[], key: strin
 async function nextSeq(packId: mongoose.Types.ObjectId): Promise<number> {
   const top = await ShowPackVersion.findOne({ packId }).sort({ seq: -1 }).select('seq').lean<{ seq: number }>();
   return (top?.seq ?? 0) + 1;
+}
+
+export const sameVersionMessage = (name: string, version: string): string => `${name} ${version} is already in this workspace. Raise the version in pack.json and import it again.`;
+
+/** Whether the pack already holds this version number (added or turned off; a pending scan does not count). */
+export async function versionTaken(packId: mongoose.Types.ObjectId, version: string, except?: mongoose.Types.ObjectId): Promise<boolean> {
+  return Boolean(await ShowPackVersion.exists({ packId, version, status: { $ne: 'pending' }, ...(except ? { _id: { $ne: except } } : {}) }));
 }

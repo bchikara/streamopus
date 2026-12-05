@@ -42,8 +42,27 @@ export function packScenes(pack: ShowPack, choice: PackChoice = {}): Scene[] {
       if (layer) layer.props = { ...layer.props, [t.prop]: value };
     }
   }
-  // Tagged so the setup's Look tab can restyle or update them later (lib/packs/look.ts). An imported pack may lack slots.
-  return PACK_SLOTS.filter((slot) => built[slot]).map((slot) => tagPackScene(pack, slot, { ...built[slot], transition: packTransition(pack) }));
+  // Tagged so the setup's Look tab can restyle or update them later (lib/packs/look.ts). An imported pack may lack slots and has its own order ("Live, no camera").
+  const slots = pack.imported ? (Object.keys(built) as PackSlot[]) : PACK_SLOTS.filter((slot) => built[slot]);
+  const scenes = slots.map((slot) => tagPackScene(pack, slot, { ...built[slot], transition: packTransition(pack) }));
+  return withThemePalette(scenes, pack, choice.palette);
+}
+
+/**
+ * An imported pack's palette: the `palette` prop of its own theme layers (its
+ * code draws the colours), only one of its palettes, only pack-owned layers.
+ * Mirrors backend utils/packRestyle.ts withThemePalette.
+ */
+export function withThemePalette(scenes: Scene[], pack: ShowPack, palette: string | undefined): Scene[] {
+  if (!pack.imported || !palette || !pack.palettes.some((p) => p.id === palette)) return scenes;
+  return scenes.map((s) => (s.pack?.id !== pack.id ? s : { ...s, layers: s.layers.map((l) => (l.type === 'theme' && l.pack && !l.pack.edited ? { ...l, props: { ...l.props, palette } } : l)) }));
+}
+
+/** The palette an imported pack's theme layers use in these scenes, when it is one of the pack's. */
+export function themePalette(pack: ShowPack, scenes: Scene[]): string | undefined {
+  if (!pack.imported) return undefined;
+  const p = scenes.filter((s) => s.pack?.id === pack.id).flatMap((s) => s.layers).find((l) => l.type === 'theme' && l.pack && !l.pack.edited)?.props.palette;
+  return typeof p === 'string' && pack.palettes.some((x) => x.id === p) ? p : undefined;
 }
 
 /** The hero scene for a gallery card. */

@@ -13,6 +13,7 @@ import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
 import { defaultScenes, sanitizeScenes } from '../utils/sceneSchema';
 import { keepOwnPackRefs } from '../services/packs/setupLayers';
+import { repairListed } from '../services/packs/useRepair';
 import { refreshOverlay } from '../services/overlayLink';
 import { actionFor, canOnDoc, homeFilter, sameHome, VIEW_ONLY_MESSAGE, workspaceScope } from '../services/workspaceAccess';
 import { can } from '../utils/workspaceRoles';
@@ -75,6 +76,7 @@ async function owned(req: Request): Promise<ISetup | null> {
 export const listSetups = async (req: Request, res: Response): Promise<void> => {
   const { filter, role } = await workspaceScope(String(req.user?.userId));
   const setups = await Setup.find(filter).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
+  if (req.query.brief !== '1') await repairListed(setups);
   if (req.query.brief === '1') { res.json({ success: true, setups: setups.map(brief) }); return; }
   const accounts = await accountsOf(setups);
   res.json({ success: true, setups: setups.map((s) => listed(s, accounts, can(role, 'edit'))) });

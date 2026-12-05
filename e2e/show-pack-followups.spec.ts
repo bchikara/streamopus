@@ -12,7 +12,7 @@ import { storedZip } from './support/hostilePack';
  *    they fire is drawn in the pack's style on the stream page (/egress) and the overlay link; a pack
  *    switch changes the words and the style, and the overlay link plays the new pack's stinger.
  * 2. Imported packs: Export, Remove and the owner's on/off switch on the card, the takedown list with
- *    Clear, "Update to x.y.z" on the Look tab of a setup made from an older version, and its Export.
+ *    Clear, "Review update" on the Look tab of a setup made from an older version (server-built), and its Export.
  * 3. A built-in pack with the creator's choices exported from the Look tab as a code-free .cuepack,
  *    imported again ("No code"), and used to make a setup with the same look.
  * Screenshots go to docs/theme-packs/fu-*.jpg.
@@ -190,12 +190,16 @@ test('imported packs: export, update a setup, turn off, remove, clear the takedo
     const setupId = /setups\/([0-9a-f]{24})/.exec(page.url())![1];
     await importByApi(page, tinyPack('1.1.0', 'Version two'));
     await page.goto(`/dashboard/setups?setup=${setupId}&mode=look`);
-    const mine = page.getByRole('region', { name: 'Your imported pack' });
-    await expect(mine.getByRole('button', { name: 'Update to 1.1.0' })).toBeVisible({ timeout: 60_000 });
+    // "Use" tags the scenes (docs/THEME_PACKS.md 15), so the update is the Look tab's "Review update", built by the server.
+    const updateRow = page.getByRole('status').filter({ hasText: 'Update available' });
+    await expect(updateRow).toContainText('1.1.0', { timeout: 60_000 });
     await shot(page, '11-look-update-available');
-    await mine.getByRole('button', { name: 'Update to 1.1.0' }).click();
-    await expect(mine).toContainText('Updated to 1.1.0', { timeout: 30_000 });
-    await expect(mine.getByRole('button', { name: /^Update to/ })).toHaveCount(0);
+    await updateRow.getByRole('button', { name: 'Review update' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Pack update' });
+    await dialog.getByRole('button', { name: 'Update to 1.1.0' }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(updateRow).toBeHidden();
+    const mine = page.getByRole('region', { name: 'Your imported pack' });
     const v2 = (await packRows(page)).find((p) => p.slug === 'fu-test')!.versions.find((v) => v.version === '1.1.0')!;
     const keys = mongo(`print(JSON.stringify([...new Set(db.setups.findOne({_id:ObjectId("${setupId}")}).scenes.flatMap(s=>s.layers.filter(l=>l.type==="theme").map(l=>l.props.key)))]))`);
     expect(JSON.parse(keys)).toEqual([v2.key]);

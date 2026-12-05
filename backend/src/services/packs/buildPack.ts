@@ -11,6 +11,7 @@ import { readBuildAsk, slugFor, type BuildAsk } from '../../utils/packBuildReque
 import { MAX_PACKS_PER_WORKSPACE, MAX_VERSIONS_PER_PACK } from './importPack';
 import { gatherMedia, storeFresh, storageIo, type BuildIo } from './buildMedia';
 import { takenDown } from './takedown';
+import { newerVersion } from '../../utils/packRestyle';
 import { forgetKeys } from './packStore';
 
 /**
@@ -50,7 +51,9 @@ async function nextOf(pack: IShowPack): Promise<Target | BuildResult> {
   if (pack.status !== 'active') return refuse(403, 'An owner or admin turned this pack off. Save this as a new pack instead.');
   const versions = await ShowPackVersion.find({ packId: pack._id, status: { $ne: 'pending' } }).sort({ seq: -1 }).select('version').lean<Array<{ version: string }>>();
   if (versions.length >= MAX_VERSIONS_PER_PACK) return refuse(409, `A pack keeps up to ${MAX_VERSIONS_PER_PACK} versions. Save this as a new pack instead.`);
-  return { pack, slug: pack.slug, version: nextVersion(versions[0]?.version ?? null) };
+  // Next after the highest version the pack holds (an imported copy may hold a higher one than the newest save), so no number repeats.
+  const highest = versions.reduce<string | null>((top, v) => (!top || newerVersion(v.version, top) ? v.version : top), null);
+  return { pack, slug: pack.slug, version: nextVersion(highest) };
 }
 
 /** The pack this save goes to: the next version of one made in the builder, or a new pack with a fresh id. */

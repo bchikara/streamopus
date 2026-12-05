@@ -4,7 +4,8 @@ import Setup, { type ISetup } from '../models/Setup';
 import { sanitizeScenes, type Scene } from '../utils/sceneSchema';
 import { sanitizeBrand, type BrandKit } from '../utils/brandSchema';
 import { isPackSwitch, lookChangeProblem, readIntent, reuseBrand, type FindPack } from '../utils/packLookRules';
-import { carriedWords, fieldValues, updatedWords, lookBrandKit, restyleScenes, writeFields, type LookIntent, type LookSummary, type PackManifest } from '../utils/packRestyle';
+import { carriedWords, fieldValues, updatedWords, lookBrandKit, restyleScenes, themePalette, withThemePalette, writeFields, type LookIntent, type LookSummary, type PackManifest } from '../utils/packRestyle';
+import { repairUseScenes } from './packs/useRepair';
 import { packFinder } from './packs/packFinder';
 import { setupWorkspaceId } from './setupDestinations';
 import { refreshLiveSessions } from '../controllers/setupController';
@@ -55,8 +56,10 @@ function lookScenes(before: Scene[], intent: LookIntent, pack: PackManifest, old
   const was = find(old?.id, old?.version);
   const words = intent.mode === 'change' ? carriedWords(was, pack, before) : intent.mode === 'update' ? updatedWords(was?.id === pack.id ? was : undefined, pack, before) : fieldValues(pack, before);
   const values = { ...words, ...(intent.fields ?? {}) };
-  if (intent.mode === 'tune') return { scenes: intent.fields ? writeFields(before, pack, values) : before, summary: null };
-  return restyleScenes(before, pack, values, intent.mode);
+  if (intent.mode === 'tune') return { scenes: withThemePalette(intent.fields ? writeFields(before, pack, values) : before, pack, intent.palette), summary: null };
+  // An imported pack's palette (its theme layers' prop): the one asked for, else the one the setup already uses with this pack.
+  const r = restyleScenes(before, pack, values, intent.mode);
+  return { ...r, scenes: withThemePalette(r.scenes, pack, intent.palette ?? themePalette(pack, before)) };
 }
 
 /** Cue's packs and this setup's workspace packs made in the builder, for every pack the setup, its kit or the request names. */
@@ -67,6 +70,8 @@ async function finderFor(setup: ISetup, before: Scene[], body: Record<string, un
 
 export async function applyLook(setup: ISetup, body: unknown, opts: ApplyOptions = {}): Promise<LookOutcome> {
   const raw = isObj(body) ? body : {};
+  // A setup made with "Use" before the server tagged its scenes gets its tags first (services/packs/useRepair.ts).
+  await repairUseScenes(setup);
   // Compared in the same cleaned shape, so older rows saved before a field existed still match.
   const cleaned = sanitizeScenes(Array.isArray(setup.scenes) ? setup.scenes : []);
   const before: Scene[] = typeof cleaned === 'string' ? [] : cleaned;

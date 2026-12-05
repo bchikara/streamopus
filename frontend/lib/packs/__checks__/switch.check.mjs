@@ -8,6 +8,9 @@
 // 3. Imported presets: a setup made from an imported pack (tagged by a change, or by "Use" in the gallery) gives the
 //    Show panel that pack's own moments, lower thirds and ticker lines.
 // 4. The session registry wins over the viewer's own: a producer sees the host's pack under a shared id.
+// 5. docs/THEME_PACKS.md 15: "Live, no camera" is one of the pack's scenes for "Use" and a change alike; an imported
+//    pack's palettes (its theme layers' prop) agree browser and server and pass the rules, an unknown one fails;
+//    a setup made by the old browser "Use" is tagged by the server's repair and then changes pack cleanly both ways.
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -29,10 +32,11 @@ fs.writeFileSync(entry, [
   `export * as schema from '${path.join(root, '../backend/src/utils/sceneSchema.ts')}';`,
   `export * as rules from '${path.join(root, '../backend/src/utils/packLookRules.ts')}';`,
   `export * as restyle from '${path.join(root, '../backend/src/utils/packRestyle.ts')}';`,
+  `export * as repair from '${path.join(root, '../backend/src/utils/packUseRepair.ts')}';`,
 ].join('\n'));
 const out = path.join(dir, 'switch.mjs');
 execSync(`npx --no-install esbuild "${entry}" --bundle --platform=node --format=esm --outfile="${out}" --log-level=error --alias:@=${root}`, { cwd: root });
-const { packs, built, builder, look, presets, imp, req, sb, si, schema, rules, restyle } = await import(out);
+const { packs, built, builder, look, presets, imp, req, sb, si, schema, rules, restyle, repair } = await import(out);
 
 let fail = 0;
 const t = (name, ok, extra = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
@@ -75,7 +79,7 @@ const manifest = {
 const version = { id: 'v1', seq: 2, version: '1.1.0', key: KEY, status: 'active', createdAt: '', manifest, frameBase: '' };
 const showPack = imp.importedPack(version);
 const serverPack = si.importedRestyleManifest(manifest, KEY);
-t('the imported pack becomes a ShowPack with the three of the five screens it has', showPack && packs.packScenes(showPack, {}).length === 3 && serverPack.scenes.length === 3);
+t('the imported pack becomes a ShowPack with every screen it has, "Live, no camera" too', showPack && packs.packScenes(showPack, {}).map((s) => s.pack.slot).join() === 'startingSoon,live,liveNoCam,brb' && serverPack.scenes.map((s) => s.pack.slot).join() === 'startingSoon,live,liveNoCam,brb');
 const nv = packs.packById('neon-vice');
 const before = clean(packs.packScenes(nv, {}));
 const preview = look.restyle(before, packs.packBrand(nv), showPack, {}, 'change');
@@ -87,7 +91,7 @@ t('the browser preview builds the server\'s scenes', shape(clean(preview.scenes)
 t('the server result passes the look rules', rules.lookChangeProblem(before, server, find) === null, String(rules.lookChangeProblem(before, server, find)));
 const forged = server.map((s) => (s.pack?.id === 'night-shift' ? { ...s, layers: s.layers.map((l) => (l.type === 'theme' ? { ...l, props: { ...l.props, key: 'b'.repeat(32) } } : l)) } : s));
 t('a theme layer with another key fails the rules', Boolean(rules.lookChangeProblem(before, forged, find)));
-t('no "Live, no camera" scene from a look change', !server.some((s) => s.pack?.slot === 'liveNoCam'));
+t('a change to the pack makes its "Live, no camera" too', server.filter((s) => s.pack?.slot === 'liveNoCam').length === 1);
 t('look, builder and slot-less packs are not offered', !imp.importedPack({ ...version, manifest: { ...manifest, look: { base: 'neon-vice' } } }) && !imp.importedPack({ ...version, manifest: { ...manifest, slots: { liveNoCam: manifest.slots.liveNoCam } } }) && !si.importedRestyleManifest({ ...manifest, slots: {} }, KEY));
 t('a bad key is never a server manifest', !si.importedRestyleManifest(manifest, 'not-a-key'));
 
@@ -107,6 +111,46 @@ const mine = { ...pack, id: 'p9', name: 'Mine', versions: [{ ...version, key: 'c
 built.registerBuilt([mine]);
 built.registerSessionPacks([pack]);
 t('the host\'s pack wins over the viewer\'s own of the same id', packs.packById('night-shift')?.imported?.key === KEY && built.sessionEntries().length === 1);
+
+// 5. Palettes, "Live, no camera" and the repair of an old "Use" setup.
+const palettes = { ...manifest, palettes: ['dusk', 'noon'] };
+const pv = { ...version, manifest: palettes };
+const pShow = imp.importedPack(pv), pServer = si.importedRestyleManifest(palettes, KEY);
+const pFind = (id, v) => restyle.packManifest(id) ?? (id === 'night-shift' && (!v || v === pServer.version) ? pServer : undefined);
+t('the browser offers the imported pack\'s palettes by id', pShow.palettes.map((p) => p.id).join() === 'dusk,noon' && pServer.palettes.map((p) => p.id).join() === 'dusk,noon');
+const pIntent = rules.readIntent({ mode: 'change', packId: 'night-shift', palette: 'noon' }, pFind);
+t('the server reads a palette of the pack\'s own', typeof pIntent !== 'string' && pIntent.intent.palette === 'noon');
+t('an unknown palette is refused', typeof rules.readIntent({ mode: 'change', packId: 'night-shift', palette: 'evil' }, pFind) === 'string');
+const pServerScenes = clean(restyle.withThemePalette(restyle.restyleScenes(before, pServer, {}, 'change').scenes, pServer, 'noon'));
+const pPreview = clean(look.restyle(before, packs.packBrand(nv), pShow, { palette: 'noon' }, 'change').scenes);
+t('browser and server put the chosen palette on every theme layer', shape(pPreview) === shape(pServerScenes) && pServerScenes.flatMap((s) => s.layers).filter((l) => l.type === 'theme').every((l) => l.props.palette === 'noon'));
+t('a palette of the pack\'s own passes the rules', rules.lookChangeProblem(before, pServerScenes, pFind) === null, String(rules.lookChangeProblem(before, pServerScenes, pFind)));
+const badPal = pServerScenes.map((s) => ({ ...s, layers: s.layers.map((l) => (l.type === 'theme' ? { ...l, props: { ...l.props, palette: 'evil' } } : l)) }));
+t('a palette the pack does not have fails the rules', Boolean(rules.lookChangeProblem(pServerScenes, badPal, pFind)));
+t('readLook reads the palette off the theme layers', (() => { built.registerSessionPacks([]); built.registerBuilt([{ ...pack, versions: [pv] }]); const r = look.readLook(pServerScenes, null).palette; built.registerBuilt([]); return r === 'noon'; })());
+const kept = clean(restyle.withThemePalette(restyle.restyleScenes(pServerScenes, pServer, {}, 'update').scenes, pServer, restyle.themePalette(pServer, pServerScenes)));
+t('an update keeps the palette the screens use', kept.flatMap((s) => s.layers).filter((l) => l.type === 'theme').every((l) => l.props.palette === 'noon'));
+
+const oldUse = clean(imp.importedScenes(pv, 'noon'));
+const versions = [{ slug: 'night-shift', key: KEY, pack: pServer }];
+const fixed = repair.tagUseScenes(oldUse, versions);
+t('an old "Use" setup has untagged scenes the repair finds', repair.untaggedThemeKeys(oldUse).join() === KEY && Boolean(fixed));
+const tagged2 = fixed ? clean(fixed.scenes) : [];
+t('the repair tags every scene and layer as the server builds them', tagged2.length === 4 && tagged2.every((s) => s.pack?.id === 'night-shift' && s.pack.version === '1.1.0' && s.layers.every((l) => l.pack && !l.pack.edited)));
+const fromServer = clean(restyle.withThemePalette(restyle.freshScenes(pServer, {}), pServer, 'noon'));
+const tagOnly = (scenes) => JSON.stringify(scenes.map((s) => [s.name, s.hotkey, s.pack, s.transition, s.layers.map((l) => [l.type, l.name, l.pack, l.props])]));
+t('the repaired scenes equal what the server\'s "Use" makes (but ids)', tagOnly(tagged2) === tagOnly(fromServer));
+t('the repair changes nothing visible', JSON.stringify(oldUse.map((s) => s.layers.map((l) => ({ ...l, pack: undefined })))) === JSON.stringify(tagged2.map((s) => s.layers.map((l) => ({ ...l, pack: undefined })))));
+t('a second repair finds nothing', repair.tagUseScenes(tagged2, versions) === null);
+const moved = oldUse.map((s) => (s.id === 'pack-live' ? { ...s, layers: s.layers.map((l) => (l.id === 'host-cam' ? { ...l, x: 1 } : l)) } : s));
+const movedFixed = clean(repair.tagUseScenes(moved, versions).scenes);
+t('a layer the creator moved is tagged edited', movedFixed.find((s) => s.pack?.slot === 'live').layers.find((l) => l.id === 'host-cam').pack.edited === true);
+t('a scene not made by "Use" (other id) or with another key is left alone', repair.tagUseScenes(oldUse.map((s) => ({ ...s, id: `x-${s.id}` })), versions) === null && repair.tagUseScenes(oldUse, [{ ...versions[0], key: 'b'.repeat(32) }]) === null);
+const toNv = restyle.restyleScenes(tagged2, restyle.packManifest('neon-vice'), {}, 'change');
+const nvScenes = clean(toNv.scenes);
+t('after the repair a change to Neon Vice replaces the pack scenes, nothing beside them', nvScenes.length === 6 && nvScenes.filter((s) => s.pack?.id === 'neon-vice').length === 5 && toNv.summary.untouched.join() === 'Live, no camera' && rules.lookChangeProblem(tagged2, nvScenes, pFind) === null);
+const backScenes = clean(restyle.withThemePalette(restyle.restyleScenes(nvScenes, pServer, {}, 'change').scenes, pServer, undefined));
+t('and back: "Live, no camera" and the four screens are the pack\'s again, no scene added', backScenes.length === 6 && backScenes.filter((s) => s.pack?.id === 'night-shift').length === 4 && rules.lookChangeProblem(nvScenes, backScenes, pFind) === null);
 
 console.log(fail ? `\n${fail} switch check(s) failed` : '\nall switch checks passed');
 process.exit(fail ? 1 : 0);

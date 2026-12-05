@@ -54,8 +54,10 @@ export interface ShowPack {
   transition?: Transition;
   /**
    * An imported (sandboxed) pack (lib/packs/imported.ts importedPack): its
-   * screens are theme layers, it may lack some of the five slots, and it has
-   * no palettes or words of its own. `key` is the version's key.
+   * screens are theme layers, it may lack some of the five slots and add
+   * "Live, no camera" (`liveNoCam`), its palettes are names its own code
+   * draws (the theme layers' `palette` prop, no colours), and it has no words.
+   * `key` is the version's key.
    */
   imported?: { key: string };
 }

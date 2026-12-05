@@ -30,8 +30,13 @@ function manifestShape(l: Layer, scene: Scene, find: FindPack): string | null {
   const pack = find(scene.pack?.id, scene.pack?.version);
   const ref = pack?.scenes.find((x) => x.pack?.slot === scene.pack?.slot)?.layers.find((x) => x.pack?.key === l.pack?.key);
   if (!pack || !ref) return null;
-  const words = new Set(pack.fields.flatMap((f) => f.targets.filter((t) => t.slot === scene.pack?.slot && t.layer === l.pack?.key).map((t) => t.prop)));
-  const strip = (x: Layer) => JSON.stringify({ ...x, id: '', props: Object.fromEntries(Object.entries(x.props).filter(([k]) => !words.has(k as 'title'))) });
+  const words = new Set<string>(pack.fields.flatMap((f) => f.targets.filter((t) => t.slot === scene.pack?.slot && t.layer === l.pack?.key).map((t) => t.prop)));
+  // An imported pack's theme layer may name any one of the pack's own palettes (utils/packImported.ts).
+  if (pack.themePalettes && l.type === 'theme' && ref.type === 'theme') {
+    if (l.props.palette !== ref.props.palette && !pack.palettes.some((p) => p.id === l.props.palette)) return null;
+    words.add('palette');
+  }
+  const strip = (x: Layer) => JSON.stringify({ ...x, id: '', props: Object.fromEntries(Object.entries(x.props).filter(([k]) => !words.has(k))) });
   return strip(ref) === strip(l) ? strip(l) : null;
 }
 

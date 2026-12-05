@@ -145,7 +145,7 @@ async function main(): Promise<void> {
     check(liveScene?.layers.map((l) => l.type).join() === 'display,person,theme' && liveScene.layers.every((l) => l.pack), 'Live is the game, the host camera and the overlay, all pack-owned', liveScene?.layers);
     check(after.every((s) => s.pack?.id !== 'night-shift' || s.transition?.src === `@pack/${KEY2}/exports/stinger.webm`), 'every pack scene gets the pack\'s stinger video');
     check(!after.some((s) => s.layers.some((l) => l.type === 'web')), 'scenes sent in the body are never used');
-    check(after.some((s) => s.pack?.slot === 'ending' && s.pack.id === 'neon-vice') && !after.some((s) => s.pack?.slot === 'liveNoCam'), 'slots the pack lacks keep their scene; no "Live, no camera" from a look change');
+    check(after.some((s) => s.pack?.slot === 'ending' && s.pack.id === 'neon-vice') && after.filter((s) => s.pack?.slot === 'liveNoCam').length === 1, 'slots the pack lacks keep their scene; the pack\'s "Live, no camera" is added like "Use" makes it');
     check((await Brand.findById((await Setup.findById(setup._id).lean())?.brandId).lean())?.pack === 'night-shift', 'the kit names the imported pack');
 
     // 3. The look rules: a theme layer with another key, or a stinger of another key, is not the pack's.
