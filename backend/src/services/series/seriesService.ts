@@ -3,7 +3,7 @@ import Session, { ISession } from '../../models/Session';
 import { SessionSeries, type ISessionSeries } from '../../models/SessionSeries';
 import { canonicalTimeZone } from '../social/zonedTime';
 import { bookingSlot } from '../inviteEmail';
-import { occurrenceDate, readRepeat, ruleBefore, ruleFrom, type RepeatRule } from '../../utils/recurrence';
+import { isYmd, occurrenceDate, readRepeat, ruleBefore, ruleFrom, type RepeatRule } from '../../utils/recurrence';
 import { logger } from '../../utils/logger';
 import { fillSeries } from './occurrences';
 import { slotOn } from './seriesIcs';
@@ -128,7 +128,11 @@ interface FollowingChange { fields: SeriesFields; rule?: RepeatRule; invitees?: 
 
 function readChange(series: ISessionSeries, from: ISession, body: Record<string, unknown>): FollowingChange {
   const fields = readFields(body, { name: series.name, description: series.description, startTime: series.startTime, endTime: series.endTime, timezone: series.timezone });
-  const rule = body.repeat !== undefined ? readRule(body.repeat, from.seriesDate) : undefined;
+  // A new first day moves the following dates (to Wednesdays from now on); never into the past.
+  const startDate = isYmd(body.date) ? body.date : from.seriesDate;
+  if (startDate !== from.seriesDate && slotOn(fields, startDate as string).end <= Date.now()) throw new SeriesInputError('That time has already passed. Pick a later day.');
+  const moved = startDate !== from.seriesDate ? { ...ruleFrom(shapeOf(series).rule, from.seriesIndex ?? 0), startDate: startDate as string } : undefined;
+  const rule = body.repeat !== undefined ? readRule(body.repeat, startDate) : moved;
   const invitees = body.invitees !== undefined ? readInvitees(body.invitees) : undefined;
   return { fields, rule, invitees };
 }

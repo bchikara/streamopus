@@ -34,6 +34,11 @@ export interface Session {
   updatedAt: string;
   projectId?: string;
   shareToken?: string;
+  /** One date of a repeating booking (backend models/SessionSeries.ts) and whether it was changed on its own. */
+  seriesId?: string;
+  seriesIndex?: number;
+  seriesDate?: string;
+  seriesDetached?: boolean;
   /** People who entered through the join link, with their green-room check. */
   crew?: CrewMember[];
 }
