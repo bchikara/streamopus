@@ -187,6 +187,29 @@ async function securityPart(userId: mongoose.Types.ObjectId, projectId: mongoose
   const rotated = await SessionSeries.findById(series._id);
   check(Boolean(rotated) && rotated?.shareToken !== oldSeriesToken && (await resolveJoinToken(String(rotated?.shareToken))) === 'fresh-date-token-1', 'the new series link opens the date with its new link');
 
+  // The real routes: POST /api/sessions/:id/invite-links/reset on a date, then GET /api/sessions/join/:token.
+  const { resetInviteLink } = await import('../../../controllers/sessionEntryController');
+  const { joinByToken } = await import('../../../controllers/sessionController');
+  const call = async (handler: (req: never, res: never) => Promise<void>, req: Record<string, unknown>) => {
+    const out: { status: number; body: Record<string, unknown> } = { status: 200, body: {} };
+    const res = { status(code: number) { out.status = code; return res; }, json(b: Record<string, unknown>) { out.body = b; return res; }, setHeader() { return res; } };
+    await handler(req as never, res as never);
+    return out;
+  };
+  const viaRoute = await createSeries(String(userId), String(projectId), { name: 'Route reset', date: ymd(start), startTime: '12:00', endTime: '13:00', timezone: 'UTC', repeat: { freq: 'weekly', count: 4 } });
+  const seriesBefore = viaRoute.series.shareToken;
+  const dateBefore = viaRoute.sessions[0].shareToken;
+  check((await call(joinByToken, { params: { token: seriesBefore } })).status === 200, 'route: the series link joins before the reset');
+  const reset = await call(resetInviteLink, { params: { id: String(viaRoute.sessions[0]._id) }, body: { which: 'guest' }, user: { userId: String(userId) } });
+  check(reset.status === 200 && reset.body.seriesLinkReset === true, 'route: resetting a date says the series link was reset too', reset);
+  const oldSeries = await call(joinByToken, { params: { token: seriesBefore } });
+  const oldDate = await call(joinByToken, { params: { token: dateBefore } });
+  check(oldSeries.status === 404 && oldDate.status === 404, 'route: the old series and date tokens join nothing', [oldSeries.status, oldDate.status]);
+  const newSeries = String((await SessionSeries.findById(viaRoute.series._id))?.shareToken);
+  const joined = await call(joinByToken, { params: { token: newSeries } });
+  check(joined.status === 200 && (joined.body.session as { id?: string })?.id === String(viaRoute.sessions[0]._id), 'route: the new series link joins the date', joined.status);
+  check((await call(joinByToken, { params: { token: String(reset.body.guest) } })).status === 200, 'route: the new date link joins');
+
   // The booker removed from the workspace: no more dates, the series stops, and their edit is refused.
   const owner = new mongoose.Types.ObjectId();
   const ws = await Workspace.collection.insertOne({ name: 'Team', ownerId: owner, members: [{ userId, role: 'editor', joinedAt: new Date() }], createdAt: new Date(), updatedAt: new Date() });

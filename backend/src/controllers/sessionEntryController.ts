@@ -76,7 +76,7 @@ export function findByLinkToken(token: string) {
 /** Host and producers: the two links to share, making the producer link on first ask. */
 export const getInviteLinks = async (req: Request, res: Response): Promise<void> => {
   try {
-    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken seriesId');
+    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken');
     const role = session ? roleInSession(session, req.user?.userId) : null;
     if (!session || (role !== 'host' && role !== 'producer')) {
       res.status(404).json({ success: false, message: 'Session not found' });
@@ -111,7 +111,7 @@ export const resetInviteLink = async (req: Request, res: Response): Promise<void
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }
-    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken');
+    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken seriesId');
     const role = session ? roleInSession(session, req.user?.userId) : null;
     if (!session || (role !== 'host' && role !== 'producer')) {
       res.status(404).json({ success: false, message: 'Session not found' });
