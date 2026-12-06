@@ -10,6 +10,7 @@
 // duplicated id, a changed filter, crop, sound or transition, a changed pack piece. Needs nothing running.
 import { sanitizeScenes, type Scene } from '../sceneSchema';
 import { producerScenesAllowed } from '../producerSceneRules';
+import { applySceneOverlay, combinedRev, sceneOverlayOf } from '../sceneOverlay';
 
 let fail = 0;
 const t = (name: string, ok: boolean) => { if (!ok) fail++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); };
@@ -57,6 +58,31 @@ t('removing a layer is refused', !allowed((s) => { live(s).layers.pop(); }));
 t('a duplicated layer id in place of another is refused', !allowed((s) => { live(s).layers[4] = { ...copy(live(s).layers[3]) }; }));
 t('a changed transition is refused', !allowed((s) => { live(s).transition = { type: 'fade', ms: 900, src: '', cutAt: 0 }; }));
 t('a renamed scene or new hotkey is refused', !allowed((s) => { live(s).hotkey = '9'; }));
+
+// Session-only edits (studio leftovers #3, utils/sceneOverlay.ts): the patch from the saved scenes to the
+// producer's, laid over the setup again, gives the producer's scenes back; a later change to the setup
+// itself still comes through; a broken or hostile patch brings nothing new in.
+const producer = edit((s) => {
+  layer(s, 'cam').x = 10; layer(s, 'web').visible = false; layer(s, 'title').props.text = 'Welcome'; delete layer(s, 'title').props.color;
+  const b = layer(s, 'bar'); b.y = 9; b.pack = { ...b.pack!, edited: true };
+  live(s).vertical = { cam: { x: 10, y: 10, w: 50, h: 20 } }; live(s).layers.reverse(); s.reverse();
+});
+const patch = sceneOverlayOf(saved, producer);
+t('the patch gives the producer’s scenes back', JSON.stringify(applySceneOverlay(saved, patch)) === JSON.stringify(producer));
+t('an unchanged edit makes an empty patch', JSON.stringify(sceneOverlayOf(saved, clean(copy(saved)))) === '{"scenes":{}}');
+t('the patch holds only what a producer may change', !JSON.stringify(patch).includes('deviceId') && !JSON.stringify(patch).includes('url'));
+const hostLater = edit((s) => { live(s).layers.push({ ...copy(layer(s, 'title')), id: 'host-new', props: { text: 'From the host' } }); layer(s, 'web').props.url = 'https://example.com/new'; });
+const later = applySceneOverlay(hostLater, patch);
+const laterLive = later.find((s) => s.id === 'live')!;
+t('a layer the host adds later still shows', laterLive.layers.some((l) => l.id === 'host-new'));
+t('a link the host changes later is the host’s', laterLive.layers.find((l) => l.id === 'web')!.props.url === 'https://example.com/new');
+t('the producer’s move is kept over the later setup', laterLive.layers.find((l) => l.id === 'cam')!.x === 10);
+const hostile = { scenes: { live: { layers: { cam: { x: 5, words: { deviceId: 'dev-evil', url: 'https://evil.example' }, type: 'web' }, ghost: { x: 1 } }, order: ['ghost', 'cam'] } }, order: ['nope'] };
+const forced = applySceneOverlay(saved, hostile).find((s) => s.id === 'live')!;
+const cam = forced.layers.find((l) => l.id === 'cam')!;
+t('a hostile patch changes only allowed fields', cam.x === 5 && cam.type === 'camera' && cam.props.deviceId === 'dev-a' && !('url' in cam.props) && forced.layers.length === live(saved).layers.length);
+t('a broken patch changes nothing', JSON.stringify(applySceneOverlay(saved, 'oops')) === JSON.stringify(saved) && JSON.stringify(applySceneOverlay(saved, { scenes: [1] })) === JSON.stringify(saved));
+t('the combined revision changes with either side', combinedRev(3, 0) !== combinedRev(3, 1) && combinedRev(3, 1) !== combinedRev(4, 1));
 
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

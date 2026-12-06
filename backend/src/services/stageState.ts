@@ -24,6 +24,7 @@ import { streamChatAirOf } from './streamChat/chatAir';
 import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeState';
 import { boardAirOf } from './whiteboardStore';
 import { emitPresenterStage } from './presenterFeed';
+import { sessionScenes } from './sceneOverlayStore';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -108,14 +109,16 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   // An ended session shows no setup (not even the host's default one).
   const live = s.status === 'ended' ? null : await liveSetup(hostId, s.live?.setupId ? String(s.live.setupId) : undefined);
-  const picked = live ? (live.scenes.find((x) => x.id === s.live?.sceneId) ?? live.scenes[0]) : null;
+  // A producer's session-only edits laid over the setup (services/sceneOverlayStore.ts).
+  const scenes: Scene[] = live ? sessionScenes(s, String(live._id), live.scenes as Scene[]) : [];
+  const picked = live ? (scenes.find((x) => x.id === s.live?.sceneId) ?? scenes[0]) : null;
   // Scene sources inside it travel with it, so the preview and the stream can draw them.
-  const current = picked && live ? withNested(picked, live.scenes) : null;
+  const current = picked && live ? withNested(picked, scenes) : null;
   const onAir = await onAirVersion(sessionId, s, current);
   const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
   const { pending, held } = onAir;
@@ -133,7 +136,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const asked = (s.stageAsk ?? []).map(String);
   const consented = await consentedAmong(sessionId, [...asked, ...stage].filter((id) => id !== hostId));
   const needConsent = needingConsent({ hostId, stage, asked, guests, consented });
-  const next = await liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes: live.scenes } : null);
+  const next = await liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes } : null);
   return {
     sessionId,
     hostId,
@@ -151,7 +154,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     next,
     needConsent,
     ...attendeeViewOf(s, hostId, stage),
-    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: live.scenes.map((x) => withNested(x, live.scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
+    scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };
 }
 

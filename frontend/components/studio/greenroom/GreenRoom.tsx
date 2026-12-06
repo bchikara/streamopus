@@ -30,6 +30,8 @@ import { facingOf, flipTarget } from '@/lib/mobile/camera';
 import { useCameraResume } from '@/hooks/useCameraResume';
 import { ResumeCameraPrompt } from '@/components/studio/ResumeCamera';
 import { watchLevel } from '@/lib/audio/levelMeter';
+import { logger } from '@/lib/logger';
+import { OwnTitleField, useOwnTitle } from '@/components/studio/guest/OwnTitle';
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */
@@ -101,7 +103,18 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   // The line shows from the first paint (the host's name fills in when it arrives), so pressing Join is always an informed yes.
   const isMeeting = sessionData?.session.kind === 'meeting';
   // A meeting records nothing, so there is no recording consent to give; its notice is below.
-  const agreeOnJoin = async () => { if (serverRole === 'guest' && !isMeeting && !consent?.agreed) await sendConsent(sessionId, true, 'join'); };
+  // Their title on screen, optional (guest/OwnTitle.tsx): saved as they join, never holding the join up.
+  const ownTitle = useOwnTitle(sessionId, user?.id, serverRole === 'guest');
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const saveTitle = async () => {
+    if (serverRole !== 'guest' || titleDraft === null || titleDraft.trim() === (ownTitle.title ?? '')) return;
+    const failed = await ownTitle.save(titleDraft);
+    if (failed) logger.warn('[green-room] title not saved on join', { failed });
+  };
+  const agreeOnJoin = async () => {
+    if (serverRole === 'guest' && !isMeeting && !consent?.agreed) await sendConsent(sessionId, true, 'join');
+    await saveTitle();
+  };
 
   // Fetch session (REST)
   useEffect(() => {
@@ -378,6 +391,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
               />
             </label>
             {nameError && <p className="mt-1.5 text-[13px] text-[#C42A14]">Add your name so others know who you are.</p>}
+            {serverRole === 'guest' && <OwnTitleField value={titleDraft ?? ownTitle.title ?? ''} onChange={setTitleDraft} />}
             <GuestPhoto name={userName} />
             {isMeeting && (
               <p role="note" data-testid="green-room-meeting" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">

@@ -8,7 +8,7 @@ import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { useBackstage } from '@/components/studio/backstage/useBackstage';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
-import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
+import { RecordingStartsNotice, useRecordingStartShown } from '@/components/studio/backstage/RecordingStartsNotice';
 import { ConsentPrompt } from '@/components/studio/backstage/ConsentPrompt';
 import { useStageState } from '@/lib/studio/stageStore';
 import { askedToJoin, showConsentPrompt } from '@/lib/studio/consentRules';
@@ -35,6 +35,7 @@ import { ProducersLine, TalkbackChip } from '@/components/studio/producer/Produc
 import { useStudioActions } from '@/contexts/studioStores';
 import { useViewerFeed, useViewerToggle } from './useViewerFeed';
 import { ViewerProgram, ViewersSeeLine, ViewerToggle } from './WhatViewersSee';
+import { OwnTitleDialog } from './OwnTitle';
 import { useCueCards } from '@/components/studio/cue/useCueCards';
 import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { GuestPrompter } from '@/components/studio/prompter/GuestPrompter';
@@ -99,6 +100,7 @@ function useGuestRoom(sessionId: string, s: Session) {
   const [panel, setPanel] = useState<GuestPanel | null>(null);
   const [selfHidden, setSelfHidden] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [titleOpen, setTitleOpen] = useState(false);
   const myId = resolveUserId(s.user) || '';
   const unread = useChatUnread(s.socket, panel === 'chat', myId);
   const leaveToHome = () => { s.leaveSession(); router.push('/dashboard'); };
@@ -107,7 +109,7 @@ function useGuestRoom(sessionId: string, s: Session) {
   const [boardStore] = useState(createBoardStore);
   const board = useMemo<BoardHandle>(() => ({ store: boardStore, socket: s.socket, sessionId, me: backstage.me, role: 'guest' }), [boardStore, s.socket, sessionId, backstage.me]);
   return {
-    backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, myId, unread, leaveToHome,
+    backstage, share, rules, panel, setPanel, selfHidden, setSelfHidden, settingsOpen, setSettingsOpen, titleOpen, setTitleOpen, myId, unread, leaveToHome,
     reactions: useReactions(s.socket),
     interact: useInteract(s.socket, sessionId),
     board,
@@ -148,7 +150,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
         share={{ on: s.contextIsScreenSharing, start: () => void r.rules.startScreenShare(), stop: r.share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
         speakers={r.speakers} onReact={s.sendReaction}
-        selfHidden={r.selfHidden} onToggleSelf={() => r.setSelfHidden((v) => !v)} onSettings={() => r.setSettingsOpen(true)}
+        selfHidden={r.selfHidden} onToggleSelf={() => r.setSelfHidden((v) => !v)} onSettings={() => r.setSettingsOpen(true)} onTitle={() => r.setTitleOpen(true)}
         connection={{ quality: s.connectionQuality, state: s.connectionState, rtt: s.connectionMetrics?.rtt, loss: s.connectionMetrics?.packetLoss }}
         panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)}
         leave={s.leaveSession} notify={s.showToast}
@@ -178,6 +180,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const { getRoom, watchSceneSources } = useStudioActions();
   const feed = useViewerFeed({ sessionId, room: getRoom(), recording: s.isRecording });
   const viewer = useViewerToggle(feed);
+  const recShown = useRecordingStartShown(s.isRecording);
   // Recording consent: asked onto the stage (still backstage), or on stage without a record (backend utils/recordingConsent.ts).
   const state = useStageState();
   const consent = showConsentPrompt(state, r.myId) ? <ConsentPrompt sessionId={sessionId} asked={askedToJoin(state, r.myId)} /> : null;
@@ -186,7 +189,8 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       <StageNotices />
       <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} notice={consent} />
       {backstage.place === 'stage' && consent}
-      <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
+      {/* One notice at a time at the top of the stage (studio leftovers #8): the recording notice first, then "Viewers see". */}
+      <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} shown={recShown} />
       <WhiteboardStage handle={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
       {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air.
           Phones: the panel tabs hold the top right corner, so it sits in their row, just left of them. */}
@@ -215,7 +219,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
           participantReactions={r.reactions.reactions} onReactionComplete={r.reactions.remove}
         />
       )}
-      {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} />}
+      {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} quiet={recShown} />}
       <div className="absolute right-2 top-2 z-30 sm:hidden">
         <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)} />
       </div>
@@ -250,6 +254,7 @@ function GuestOverlays({ session: s, room: r, sessionId }: { session: Session; r
   return (
     <>
       <StudioSettings isOpen={r.settingsOpen} onClose={() => r.setSettingsOpen(false)} />
+      <OwnTitleDialog open={r.titleOpen} onClose={() => r.setTitleOpen(false)} sessionId={sessionId} userId={r.myId || undefined} notify={(m) => s.showToast('success', m, 4000)} />
       <StudioPhoneCare stream={s.localStream} cameraOn={s.isCameraOn} />
       <TalkbackChip me={r.myId} participants={s.participants} />
       <CueCardLayer cue={cue} />

@@ -75,10 +75,13 @@ function moveGroup(d: Drag, dx: number, dy: number, free: boolean, layers: Layer
   return { patches, guides: { x: sx.guide, y: sy.guide } };
 }
 
-export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, sources, cropMode = false, onMenu, people = 3, scenes, format = 'landscape' }: {
+export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, sources, cropMode = false, noCrop = false, onMenu, people = 3, scenes, format = 'landscape' }: {
   scene: Scene; selected: string[]; onSelect: (ids: string[]) => void; sources?: Map<string, MediaStream>;
   /** Handles crop instead of resize, without holding Alt (the visible Crop button). */
-  cropMode?: boolean; onMenu?: (id: string | null, x: number, y: number) => void; people?: number; scenes?: Scene[];
+  cropMode?: boolean;
+  /** Alt never crops (a producer who may only arrange, lib/stage/producerLimits.ts). */
+  noCrop?: boolean;
+  onMenu?: (id: string | null, x: number, y: number) => void; people?: number; scenes?: Scene[];
   onPreview: (patches: Patches) => void; onCommit: (patches: Patches) => void;
   /** Which canvas is edited; on 9:16 the scene's layers are already its vertical placement. */
   format?: CanvasFormat;
@@ -102,7 +105,7 @@ export function EditorCanvas({ scene, selected, onSelect, onPreview, onCommit, s
     if (!selected.includes(layer.id) || kind !== 'move') onSelect(ids);
     const group = scene.layers.filter((l) => ids.includes(l.id) && !l.locked);
     if (layer.locked || group.length === 0) return;
-    drag.current = { kind, crop: (e.altKey || cropMode) && kind !== 'move', aspect: e.shiftKey, x0: e.clientX, y0: e.clientY, orig: layer, group };
+    drag.current = { kind, crop: !noCrop && (e.altKey || cropMode) && kind !== 'move', aspect: e.shiftKey, x0: e.clientX, y0: e.clientY, orig: layer, group };
     last.current = null;
     box.current?.setPointerCapture(e.pointerId);
   };

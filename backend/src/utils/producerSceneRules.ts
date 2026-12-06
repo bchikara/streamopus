@@ -18,8 +18,12 @@ import type { Layer, Scene } from './sceneSchema';
 
 export const PRODUCER_LIMIT_MESSAGE = 'As a producer you can move, resize, show or hide and reword what is in a scene. Adding or changing sources, links or media is for the setup’s owner. Undo that change to keep saving.';
 
-const LAYOUT_KEYS = new Set(['x', 'y', 'w', 'h', 'visible', 'props', 'pack']);
-const WORD_AND_COLOUR_PROPS = new Set(['text', 'title', 'subtitle', 'color', 'accent', 'background', 'textColor', 'stroke']);
+/** Position and size a producer may change (frontend lib/stage/producerLimits.ts mirrors these lists). */
+export const LAYOUT_PROPS = ['x', 'y', 'w', 'h'] as const;
+/** The words and colours of a layer a producer may change. */
+export const WORD_AND_COLOUR_PROPS = ['text', 'title', 'subtitle', 'color', 'accent', 'background', 'textColor', 'stroke'] as const;
+const LAYOUT_KEYS = new Set<string>([...LAYOUT_PROPS, 'visible', 'props', 'pack']);
+const WORD_KEYS = new Set<string>(WORD_AND_COLOUR_PROPS);
 const SCENE_FREE_KEYS = new Set(['layers', 'vertical', 'square']);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -28,7 +32,7 @@ const without = (o: Record<string, unknown>, free: Set<string>) => Object.fromEn
 function layerAllowed(before: Layer, after: Layer): boolean {
   if (after.type !== before.type) return false;
   if (!same(without({ ...before }, LAYOUT_KEYS), without({ ...after }, LAYOUT_KEYS))) return false;
-  if (!same(without(before.props, WORD_AND_COLOUR_PROPS), without(after.props, WORD_AND_COLOUR_PROPS))) return false;
+  if (!same(without(before.props, WORD_KEYS), without(after.props, WORD_KEYS))) return false;
   // Only the creator-changed flag of a pack layer may move; which pack and which piece stay.
   const tag = (l: Layer) => (l.pack ? { ...l.pack, edited: undefined } : null);
   return same(tag(before), tag(after));

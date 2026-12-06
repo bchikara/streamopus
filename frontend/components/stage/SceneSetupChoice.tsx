@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import type { Socket } from 'socket.io-client';
-import { useStudioSetups } from '@/components/studio/modals/SetupPicker';
+import { HIDDEN_SETUPS_LINE, usableSetups, useStudioSetups } from '@/components/studio/modals/SetupPicker';
 import { LoadFailed } from '@/components/tape/states/LoadFailed';
 import { FOCUS } from '@/components/tape/ui';
 
@@ -17,9 +17,12 @@ export function SceneSetupChoice({ socket, sessionId }: { socket: Socket | null;
   const q = useStudioSetups();
   if (!q.data && q.error) return <LoadFailed error={q.error} what="your setups" onRetry={q.retry} compact />;
   if (!q.data) return <p className="text-[13px] text-[#4A4E55]">Loading your setups…</p>;
-  const withScenes = q.data.filter((s) => (s.scenes ?? 0) > 0);
+  // Only setups this host can use; a teammate's goes live from its owner's studio (studio leftovers #4).
+  const listed = usableSetups(q.data)!;
+  const withScenes = listed.usable.filter((s) => (s.scenes ?? 0) > 0);
+  const hidden = listed.hidden > 0 ? <p className="text-[12px] text-[#4A4E55]">{HIDDEN_SETUPS_LINE(listed.hidden)}</p> : null;
   if (!withScenes.length) {
-    return <p className="text-[13px] text-[#4A4E55]">None of your setups has scenes yet. <Link href="/dashboard/setups" target="_blank" className="font-medium text-black underline">Make scenes in Setups</Link>.</p>;
+    return <div className="space-y-1"><p className="text-[13px] text-[#4A4E55]">None of your setups has scenes yet. <Link href="/dashboard/setups" target="_blank" className="font-medium text-black underline">Make scenes in Setups</Link>.</p>{hidden}</div>;
   }
   return (
     <section aria-label="Choose a setup" className="space-y-2">
@@ -32,6 +35,7 @@ export function SceneSetupChoice({ socket, sessionId }: { socket: Socket | null;
           </button>
         ))}
       </div>
+      {hidden}
     </section>
   );
 }

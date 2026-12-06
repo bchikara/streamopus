@@ -8,6 +8,9 @@ import { canRunShow } from '../utils/showState';
 import { sessionPacks } from '../services/packs/sessionPacks';
 import { setupWorkspaceId } from '../services/setupDestinations';
 import { listedWithAccounts } from './setupController';
+import { clearOverlay } from '../services/sceneOverlayStore';
+import { getIOSafe } from '../services/socketService';
+import { broadcastStage } from '../services/stageState';
 import { logger } from '../utils/logger';
 
 /**
@@ -52,7 +55,15 @@ export const postSessionLook = async (req: Request, res: Response): Promise<void
     if (!canRunShow(access.role)) { res.status(403).json({ success: false, message: 'Only the host or a producer can change the look.' }); return; }
     const setup = await sessionSetup(String(access.session.userId), access.session.live?.setupId ? String(access.session.live.setupId) : undefined);
     if (!setup) { res.status(404).json({ success: false, message: 'This session has no setup to restyle.' }); return; }
-    await answer(res, await applyLook(setup, req.body ?? {}, { live: { sessionId: String(access.session._id) } }));
+    const sessionId = String(access.session._id);
+    const out = await applyLook(setup, req.body ?? {}, { live: { sessionId } });
+    // A new pack brings new words and colours: a producer's session-only edits of the old one go (services/sceneOverlayStore.ts).
+    if (out.ok && out.switched && access.session.sceneOverlay) {
+      await clearOverlay(sessionId);
+      const io = getIOSafe();
+      if (io) await broadcastStage(io, sessionId);
+    }
+    await answer(res, out);
   } catch (error) {
     logger.error('POST /api/sessions/:id/look failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not change the look.' });

@@ -9,7 +9,6 @@ import { useStageState } from '@/lib/studio/stageStore';
 import { useSessionInfo } from '@/hooks/useSessionInfo';
 import { useBackstageStatusReport } from '@/hooks/useBackstageStatusReport';
 import { useUploadStatusReport } from '@/hooks/useUploadStatusReport';
-import { useOnStageAnnouncement } from './GuestBackstage';
 import { StageTileActions } from './StageTileActions';
 import { TileControls } from '@/components/studio/attendee/PersonControls';
 import { actionEvent } from '@/lib/studio/attendeeControls';
@@ -119,7 +118,6 @@ export function useBackstage(o: {
   });
   // Everyone who records (host and guests) tells the control room how their upload is going; producers record nothing.
   useUploadStatusReport(socket, sessionId, role !== 'producer');
-  useOnStageAnnouncement(role === 'guest' ? place : null);
 
   const talkBlocked = role === 'host' && isRecording ? 'Your mic is recording. Ask your producer to talk, or stop recording first.' : undefined;
   const { renderTileActions, swapSeats, setLook, endTalk } = useStageActions({ socket, sessionId, canRun, state, me, myTalkBy: myTalk?.by, partnerId, talkBlocked });

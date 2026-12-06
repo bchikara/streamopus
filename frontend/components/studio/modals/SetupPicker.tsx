@@ -20,7 +20,21 @@ import type { TargetRef } from '@/lib/studio/liveTargets';
 
 /** A setup destination at go-live: `ref` to stream it by, the ingest host and a masked key hint to show. */
 export interface SetupDestinationFull { ref: Extract<TargetRef, { setupId: string }>; platform: string; label: string | null; host: string; keyHint: string; format?: 'landscape' | 'portrait' | 'square'; signedIn?: SignedInRef }
-export interface SetupSummary { id: string; name: string; isDefault: boolean; scenes?: number; destinations: Array<{ platform: string }> }
+/** `mine` false: a teammate's setup, which goes live only from its owner's studio (backend setupController brief). */
+export interface SetupSummary { id: string; name: string; isDefault: boolean; mine?: boolean; scenes?: number; destinations: Array<{ platform: string }> }
+
+/**
+ * Only the setups this host can use (studio leftovers #4). Linear and GitHub
+ * pickers list only what you can act on; a teammate's setup used to be listed
+ * and picking it did nothing. The rest are counted for one quiet line.
+ */
+export function usableSetups(all: SetupSummary[] | null): { usable: SetupSummary[]; hidden: number } | null {
+  if (!all) return null;
+  const usable = all.filter((s) => s.mine !== false);
+  return { usable, hidden: all.length - usable.length };
+}
+
+export const HIDDEN_SETUPS_LINE = (n: number) => `${n === 1 ? 'One teammate’s setup is' : `${n} teammates’ setups are`} not listed: a setup goes live from its owner’s studio.`;
 /** The setup picked, for the panel: its scenes become the session's (one pick does both, StreamYard's brand pick applies at once). */
 export interface PickedSetup { id: string; name: string; scenes: number }
 
@@ -41,17 +55,23 @@ export function useStudioSetups() {
 
 export function SetupPicker({ disabled, onApply, preferId, active }: { disabled: boolean; onApply: (setup: PickedSetup, d: SetupDestinationFull[], quality?: '720p' | '1080p') => void; preferId?: string; active?: string | null }) {
   const q = useStudioSetups();
-  const setups = q.data ?? null;
+  const listed = usableSetups(q.data ?? null);
+  const setups = listed?.usable ?? null;
   const [loading, setLoading] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
 
+  // A pick that does not load says so; it never fails silently.
   const pick = async (s: SetupSummary) => {
     setLoading(s.id);
+    setFailed(null);
     try {
       const r = await fetch(`${API_BASE_URL}/api/setups/${s.id}/use`, { method: 'POST', credentials: 'include', headers: headers() });
-      const d = (await r.json()) as { destinations?: SetupDestinationFull[]; quality?: '720p' | '1080p' };
-      if (d.destinations) onApply({ id: s.id, name: s.name, scenes: s.scenes ?? 0 }, d.destinations, d.quality);
+      const d = (await r.json()) as { destinations?: SetupDestinationFull[]; quality?: '720p' | '1080p'; message?: string };
+      if (r.ok && d.destinations) onApply({ id: s.id, name: s.name, scenes: s.scenes ?? 0 }, d.destinations, d.quality);
+      else setFailed(`${s.name} could not be used${d.message ? `: ${d.message}` : '.'}`);
     } catch (e) {
       logger.error('Loading setup failed', e);
+      setFailed(`${s.name} could not be loaded. Check your connection and try again.`);
     } finally {
       setLoading(null);
     }
@@ -87,6 +107,8 @@ export function SetupPicker({ disabled, onApply, preferId, active }: { disabled:
           })}
         </div>
       )}
+      {failed && <p role="alert" className="text-[13px] text-[#C42A14]">{failed}</p>}
+      {listed && listed.hidden > 0 && <p data-testid="setups-hidden" className="text-[12px] text-[#4A4E55]">{HIDDEN_SETUPS_LINE(listed.hidden)}</p>}
     </section>
   );
 }

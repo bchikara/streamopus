@@ -59,6 +59,32 @@ function SocialFields({ p, set }: { p: Layer['props']; set: (v: Layer['props']) 
   );
 }
 
+/**
+ * A show pack's art piece (components/stage/packArt/PackArt.tsx draws it):
+ * only what that piece really uses. Figma's inspector always matches the
+ * selected type; the pack art used to show the Countdown's and the custom
+ * widget's fields (studio leftovers #10).
+ */
+const ART_PIECES: Record<string, { label: string; note: string; fields: Array<[string, string]> }> = {
+  sky: { label: 'Backdrop', note: 'The pack’s backdrop. Its colours follow the Look.', fields: [] },
+  frame: { label: 'Camera frame', note: 'A frame drawn around a camera box. Move or resize it with the camera.', fields: [] },
+  sign: { label: 'Sign', note: 'A big title in the pack’s style.', fields: [['Title', 'title'], ['Second line', 'subtitle']] },
+  bar: { label: 'Live bar', note: 'A strip with the show’s name and your handle. Left empty, the handle is not drawn on air.', fields: [['Title', 'title'], ['Handle', 'text']] },
+};
+
+function ArtFields({ p, set, t }: { p: Layer['props']; set: (props: Layer['props']) => void; t: (label: string, k: string) => React.ReactNode }) {
+  const piece = String(p.art ?? '').split('.')[1] ?? '';
+  const info = ART_PIECES[piece] ?? { label: 'Pack art', note: 'A piece of the show pack’s design. Its colours follow the Look.', fields: [] };
+  return (
+    <div data-testid="art-fields" className="space-y-2">
+      <p className="text-[13px] font-medium">{info.label}</p>
+      {info.fields.map(([label, k]) => <div key={k}>{t(label, k)}</div>)}
+      {piece === 'sky' && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={p.variant === 'night'} onChange={(e) => set({ variant: e.target.checked ? 'night' : 'dusk' })} /> Night sky</label>}
+      <p className="text-[12px] text-[#6B6F76]">{info.note} Change the pack, palette or fonts in Look.</p>
+    </div>
+  );
+}
+
 export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview: Edit; commit: Edit }) {
   const p = layer.props;
   const set = (props: Layer['props']) => commit({ props });
@@ -82,6 +108,7 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
     );
     case 'lowerThird': return <>{t('Name', 'title')}{t('Second line', 'subtitle')}<Look p={p} set={set} /></>;
     case 'social': return <SocialFields p={p} set={set} />;
+    case 'art': return <ArtFields p={p} set={set} t={t} />;
     case 'whiteboard': return <p className="text-[12px] text-[#6B6F76]">Shows the studio whiteboard’s current page. Draw on it from Whiteboard in the studio.</p>;
     case 'ticker': return (
       <>

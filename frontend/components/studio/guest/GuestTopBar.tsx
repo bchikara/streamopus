@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { CHIP, ICON_BTN_SM } from '@/components/tape/ui';
@@ -28,6 +29,27 @@ import { clock, guestStatus } from '@/lib/studio/statusLine';
  * backstage "Backstage · not seen or recorded". Their own take uploading
  * afterwards ("Safe to close" once done) and a stalled capture replace it.
  */
+/**
+ * True for a few seconds after a guest is brought from backstage onto the
+ * stage. Being brought on is said here, in the status line that already
+ * answers "where am I", instead of a toast: on a phone the toast sat over the
+ * bottom tile's name tag (studio leftovers #8). Meet's mobile call screen
+ * keeps such state in its fixed chrome, not over the video.
+ */
+function useJustOnStage(place: Place | null): boolean {
+  const [on, setOn] = useState(false);
+  const prev = useRef(place);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = place;
+    if (was !== 'backstage' || place !== 'stage') { if (place !== 'stage') setOn(false); return; }
+    setOn(true);
+    const t = window.setTimeout(() => setOn(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [place]);
+  return on;
+}
+
 function RecordingStatus({ recording, live, place, readDurationMs }: { recording: boolean; live: boolean; place: Place | null; readDurationMs: () => number }) {
   const health = useCaptureHealth();
   const upload = useMyUpload();
@@ -35,12 +57,20 @@ function RecordingStatus({ recording, live, place, readDurationMs }: { recording
   const { paused } = useTakeControl();
   // Ticks here only, so the guest studio is not re-rendered by the clock.
   const durationMs = useTickingValue(readDurationMs, recording && !paused);
+  const justOn = useJustOnStage(place);
   if (recording && health.state === 'stalled') {
     return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
   // After a take, their own upload replaces the line until it is safe to close (backstage says it there instead).
   if (!recording && place !== 'backstage' && selfUploadLine(upload)) return <MyUploadLine />;
   const st = guestStatus({ place, recording, live, audioOnly, paused });
+  if (justOn && st.tone === 'idle') {
+    return (
+      <span role="status" aria-live="polite" data-testid="guest-on-stage-line" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-black" aria-hidden="true" />You’re on stage<span className="font-medium max-sm:hidden"> · everyone in the show can see and hear you</span>
+      </span>
+    );
+  }
   if (st.tone === 'paused') {
     // Paused for everyone (the host paused the take): calm, no red, the clock held where it stopped.
     return (

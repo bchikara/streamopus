@@ -28,6 +28,8 @@ interface VideoTileParticipant {
   photo?: string | null;
   /** Remote people only: their user id, for the backstage hover actions. */
   userId?: string;
+  /** Where this person's reactions are kept (their socket id); the tile's own id when absent. */
+  reactionKey?: string;
   reconnectingSince?: number;
   screenStream?: MediaStream | null;
 }
@@ -122,7 +124,8 @@ export const VideoTile = memo(function VideoTile({
             {/* In an audio-only session a camera that is off is the normal case, not something to flag. */}
             {(!audioOnly || (isLocal && participant.isCameraOn && !hasStream)) && (
               <p className="mt-1 text-sm text-white/70">
-                {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : 'Camera off'}
+                {/* Their camera is on but its picture has not arrived yet (just joined, or reconnecting): not "Camera off". */}
+                {isLocal && participant.isCameraOn && !hasStream ? 'Camera unavailable' : participant.isCameraOn && !hasStream ? 'Video is on its way' : 'Camera off'}
               </p>
             )}
           </div>
@@ -171,14 +174,14 @@ export const VideoTile = memo(function VideoTile({
         {!isScreenShareTile && !participant.isMicOn && (
           <span className="grid h-6 w-6 place-items-center rounded-full bg-[#FF3B1F] text-white" role="img" aria-label="Muted" title="Muted"><MicOff className="h-3.5 w-3.5" /></span>
         )}
-        <span className="truncate text-[13px] font-medium text-white sm:text-[14px]">{participant.name}</span>
+        <span data-testid="tile-name" className="truncate text-[13px] font-medium text-white sm:text-[14px]">{participant.name}</span>
         {!isScreenShareTile && participant.isMicOn && <TileLevel stream={participant.stream} />}
       </div>
 
       {reactions.length > 0 && (
         <FloatingEmojiContainer
           emojis={reactions}
-          onEmojiComplete={(id) => onReactionComplete(participant.id, id)}
+          onEmojiComplete={(id) => onReactionComplete(participant.reactionKey ?? participant.id, id)}
         />
       )}
     </div>

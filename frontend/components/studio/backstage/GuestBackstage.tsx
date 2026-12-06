@@ -1,16 +1,16 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { MessageCircle } from 'lucide-react';
 import VideoPlayer from '@/components/studio/VideoPlayer';
-import { useToast } from '@/contexts/ToastContext';
 import { useSelfMirror } from '@/hooks/useSelfMirror';
 import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
 
 /**
  * What a guest sees while backstage: an unmistakable state (users asked for
  * an obvious "offstage" marker), the show they are watching, and their own
- * small picture. When they are brought on, a clear "You're on stage".
+ * small picture. When they are brought on, a clear "You're on stage" in the
+ * top status line (guest/GuestTopBar.tsx), never a toast over the tiles.
  * Never unmutes them: their mic stays exactly as they left it.
  */
 
@@ -22,16 +22,6 @@ interface Props {
   isCameraOn: boolean;
   /** Shown in place of the backstage card (the recording consent prompt when the host asked them on). */
   notice?: ReactNode;
-}
-
-export function useOnStageAnnouncement(place: Props['place']): void {
-  const { showToast } = useToast();
-  const prev = useRef(place);
-  useEffect(() => {
-    if (prev.current === 'backstage' && place === 'stage') showToast('success', 'You’re on stage. Everyone in the show can see and hear you.');
-    if (prev.current === 'stage' && place === 'backstage') showToast('info', 'You’re backstage again. Nobody on stage can see or hear you.');
-    prev.current = place;
-  }, [place, showToast]);
 }
 
 export function GuestBackstage({ place, hostName, talkingWith, localStream, isCameraOn, notice }: Props) {

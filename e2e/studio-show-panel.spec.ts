@@ -243,13 +243,20 @@ test('a producer on a 390 px phone: tile actions fold, the scene bar sits under 
     // The guest's tile: one Actions button, and the name tag is what sits at its own centre (nothing covers it).
     const actions = producer.getByRole('button', { name: 'Actions for Phone Guest' });
     await expect(actions).toBeVisible({ timeout: 60_000 });
-    const tag = producer.getByText('Phone Guest', { exact: true }).filter({ visible: true }).first();
+    // The real cause of the old 1-in-3 failure (studio leftovers #9): getByText matched the camera-off
+    // placeholder's name, drawn until the guest's video arrives and then removed, so the check sometimes
+    // measured a node that had just gone (a zero-size box). Measure the name tag itself, once the video is in.
+    const tile = producer.locator('.group').filter({ has: producer.getByRole('button', { name: 'Actions for Phone Guest' }) }).first();
+    await expect(tile.locator('video')).toBeVisible({ timeout: 60_000 });
+    const tag = tile.getByTestId('tile-name');
+    await expect(tag).toHaveText('Phone Guest');
     const covered = await tag.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return !(hit && (el.contains(hit) || hit.contains(el)));
+      if (hit && (el.contains(hit) || hit.contains(el))) return null;
+      return `${JSON.stringify(r)} under ${hit ? hit.outerHTML.slice(0, 400) : 'nothing'} / parent ${hit?.parentElement?.outerHTML.slice(0, 300) ?? ''}`;
     });
-    expect(covered).toBe(false);
+    expect(covered, 'name tag covered').toBeNull();
     await expect(producer.getByRole('button', { name: 'Talk', exact: true }).filter({ visible: true })).toHaveCount(0);
     await producer.screenshot({ path: test.info().outputPath('producer-phone-tiles.png') });
     await actions.tap();

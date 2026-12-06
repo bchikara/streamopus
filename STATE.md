@@ -8,6 +8,8 @@ _Last updated: 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-0
 
 ## START HERE
 
+**2026-12-05: studio leftovers after the roles audit (branch `worktrees/agent-ab1fca05c98d97b64`, on redesign-foundation `de859bffd`, not merged).** `docs/THEME_PACKS.md` section 17. Guests set their own title on screen; limited producers see only the tools the server allows and their edits stay with the session (`Session.sceneOverlay`, never the host's setup); Go live lists only usable setups and edits scenes in the studio; End no longer waits for an unreachable LiveKit; the Show scene bar wraps; phone guest top notices one at a time; pack art Properties. e2e `e2e/studio-leftovers.spec.ts`. Open: a pack switch or edit from the Setups page keeps a running session's producer patch.
+
 **2026-12-03: show packs phase 2b (branch `worktree-agent-ac09fa2ee3fc3379c`, built on phase 1; on staging branch `theme-stack`, not yet on redesign-foundation).** `docs/THEME_PACKS.md` section 11.
 - Setups > **Look** tab (`components/tape/setups/LookPanel.tsx`): pack, Change pack with a "What changes" review (`packs/ChangePackDialog.tsx`), palettes and own colours, words, fonts, logo, "Update available" row, "Changed by you" (Reset to pack, Bring back), Reset look. Brand stays its own tab, linked both ways.
 - Show panel **Look** card (`components/studio/show/LookCard.tsx`, host and producers): palettes at once; a pack switch on air asks once inline, then the new pack's stinger covers the swap on every renderer (same stage state as a scene switch; `SceneTransition` treats a pack change as a transition).

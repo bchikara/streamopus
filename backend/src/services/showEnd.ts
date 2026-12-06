@@ -32,45 +32,66 @@ async function stopWithLiveKit(egressId: string): Promise<unknown> {
 
 export const liveKitEgress: EgressOps = { list: listLiveStreams, stop: stopWithLiveKit };
 
-/** Stops every stream still going out from the session's room. Returns how many were stopped; never throws. */
-export async function stopStreamsOf(sessionId: string, ops: EgressOps = liveKitEgress): Promise<number> {
-  let streams: Awaited<ReturnType<EgressOps['list']>>;
-  try {
-    streams = await ops.list(sessionId);
-  } catch (error) {
-    logger.warn('Streams not listed at the end of the session', { sessionId, error: (error as Error).message });
-    return 0;
-  }
-  let stopped = 0;
-  for (const s of streams.filter((x) => x.active || x.starting)) {
-    try {
-      await ops.stop(s.egressId);
-      stopped++;
-    } catch (error) {
-      logger.warn('Stream not stopped at the end of the session', { sessionId, egressId: s.egressId, error: (error as Error).message });
-    }
-  }
-  return stopped;
+/**
+ * How long one LiveKit call may take at the end of a show. An unreachable
+ * LiveKit used to hold "End for everyone" for about 7 s (studio leftovers #6);
+ * the stop now runs beside the end, each call capped, and a stream that could
+ * not be stopped is reported as an error so it can be stopped by hand.
+ */
+export const EGRESS_STOP_MS = 3000;
+
+function capped<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms} ms`)), ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-/** Clears what the session put on air: its live setup and scene, the show state and slide positions. Returns the setup that was live. */
+/** Stops every stream still going out from the session's room. Returns how many were stopped; never throws. */
+export async function stopStreamsOf(sessionId: string, ops: EgressOps = liveKitEgress, timeoutMs = EGRESS_STOP_MS): Promise<number> {
+  let streams: Awaited<ReturnType<EgressOps['list']>>;
+  try {
+    streams = await capped(ops.list(sessionId), timeoutMs, 'Listing the streams');
+  } catch (error) {
+    logger.error('Streams not stopped at the end of the session: LiveKit did not answer. Check the room for a stream still going out.', { sessionId, error: (error as Error).message });
+    return 0;
+  }
+  const going = streams.filter((x) => x.active || x.starting);
+  const results = await Promise.allSettled(going.map((s) => capped(Promise.resolve(ops.stop(s.egressId)), timeoutMs, 'Stopping the stream')));
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') logger.error('Stream not stopped at the end of the session', { sessionId, egressId: going[i].egressId, error: (r.reason as Error)?.message ?? String(r.reason) });
+  });
+  return results.filter((r) => r.status === 'fulfilled').length;
+}
+
+/** Clears what the session put on air: its live setup and scene, the show state, slide positions and a producer's session-only scene edits. Returns the setup that was live. */
 export async function clearOnAir(sessionId: string): Promise<string | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const before = await Session.findOneAndUpdate({ _id: sessionId }, { $unset: { live: 1, show: 1, slides: 1 } }, { new: false }).select('live').lean();
+  const before = await Session.findOneAndUpdate({ _id: sessionId }, { $unset: { live: 1, show: 1, slides: 1, sceneOverlay: 1 } }, { new: false }).select('live').lean();
   return before?.live?.setupId ? String(before.live.setupId) : null;
 }
 
-/** Everything the end of a session does to what is on air. Called before the session is marked ended. */
-export async function endOnAir(io: Server | null, sessionId: string, ops: EgressOps = liveKitEgress): Promise<{ stopped: number; setupId: string | null }> {
-  const stopped = await stopStreamsOf(sessionId, ops);
+/** Stops the room's streams and the signed-in broadcasts; never throws. */
+async function stopEverything(io: Server | null, sessionId: string, ops: EgressOps, timeoutMs: number): Promise<number> {
+  const stopped = await stopStreamsOf(sessionId, ops, timeoutMs);
   if (stopped > 0) {
     logger.info('Streams stopped because the session ended', { sessionId, stopped });
     void settleStreams().catch(() => undefined);
     if (io) void pushLiveState(io, sessionId);
   }
-  await endBroadcastsOf(sessionId).catch((error: unknown) => logger.warn('Signed-in broadcasts not ended with the session', { sessionId, error: (error as Error).message }));
+  await endBroadcastsOf(sessionId).catch((error: unknown) => logger.error('Signed-in broadcasts not ended with the session', { sessionId, error: (error as Error).message }));
+  return stopped;
+}
+
+/**
+ * Everything the end of a session does to what is on air. Called before the
+ * session is marked ended. The streams are stopped beside it (`streams`
+ * settles with how many stopped), so the room hears the end at once even when
+ * LiveKit does not answer.
+ */
+export async function endOnAir(io: Server | null, sessionId: string, ops: EgressOps = liveKitEgress, timeoutMs = EGRESS_STOP_MS): Promise<{ streams: Promise<number>; setupId: string | null }> {
+  const streams = stopEverything(io, sessionId, ops, timeoutMs);
   const setupId = await clearOnAir(sessionId);
-  return { stopped, setupId };
+  return { streams, setupId };
 }
 
 /** After the session is marked ended: the setup's overlay link pages go back to the setup at rest. */

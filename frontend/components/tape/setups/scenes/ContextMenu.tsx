@@ -15,7 +15,9 @@ export interface MenuState { x: number; y: number; layerId: string | null }
 
 const ITEM = 'flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] outline-none hover:bg-[#F1F2F4] focus:bg-[#F1F2F4] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black disabled:opacity-40 disabled:hover:bg-transparent';
 
-export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand }: {
+export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand, limited = false }: {
+  /** A producer who may only arrange: order and show or hide only (lib/stage/producerLimits.ts). */
+  limited?: boolean;
   menu: MenuState | null; hidden: boolean; locked: boolean; canPaste: boolean; onClose: () => void; onCommand: (c: MenuCommand) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -57,11 +59,15 @@ export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand
   );
   return (
     <div ref={ref} role="menu" aria-label="Source actions" style={{ left, top }} className="fixed z-50 w-[220px] rounded-[12px] border-2 border-black bg-white p-1 shadow-[0_4px_0_0_#000]">
-      <Item c="copy" label="Copy" kbd="⌘C" off={!has} />
-      <Item c="paste" label="Paste" kbd="⌘V" off={!canPaste} />
-      <Item c="duplicate" label="Duplicate" kbd="⌘D" off={!has} />
-      <Item c="rename" label="Rename" off={!has} />
-      {has && (
+      {!limited && (
+        <>
+          <Item c="copy" label="Copy" kbd="⌘C" off={!has} />
+          <Item c="paste" label="Paste" kbd="⌘V" off={!canPaste} />
+          <Item c="duplicate" label="Duplicate" kbd="⌘D" off={!has} />
+          <Item c="rename" label="Rename" off={!has} />
+        </>
+      )}
+      {has && !limited && (
         <div className="relative" onMouseEnter={() => setSub(true)} onMouseLeave={() => setSub(false)}>
           <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub} onClick={() => setSub((v) => !v)} onKeyDown={(e) => { if (e.key === 'ArrowRight') { setSub(true); window.setTimeout(() => ref.current?.querySelector<HTMLButtonElement>('[aria-label="Transform"] button:not(:disabled)')?.focus(), 0); } }} className={ITEM}><span className="flex-1">Transform</span><ChevronRight size={14} aria-hidden /></button>
           {sub && (
@@ -71,15 +77,15 @@ export function ContextMenu({ menu, hidden, locked, canPaste, onClose, onCommand
           )}
         </div>
       )}
-      <div className="my-1 h-px bg-[#E3E5E8]" />
+      {!limited && <div className="my-1 h-px bg-[#E3E5E8]" />}
       <Item c="front" label="Bring to front" off={!has} />
       <Item c="forward" label="Bring forward" off={!has} />
       <Item c="backward" label="Send backward" off={!has} />
       <Item c="back" label="Send to back" off={!has} />
       <div className="my-1 h-px bg-[#E3E5E8]" />
       <Item c="visible" label={hidden ? 'Show' : 'Hide'} off={!has} />
-      <Item c="locked" label={locked ? 'Unlock' : 'Lock'} off={!has} />
-      <Item c="remove" label="Remove" kbd="Del" off={!has} />
+      {!limited && <Item c="locked" label={locked ? 'Unlock' : 'Lock'} off={!has} />}
+      {!limited && <Item c="remove" label="Remove" kbd="Del" off={!has} />}
     </div>
   );
 }
