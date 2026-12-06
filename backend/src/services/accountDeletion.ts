@@ -28,6 +28,7 @@ import { deleteSoundFiles } from './soundLibrary';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { deleteProjectWithContents } from './recordingPurge';
 import { releaseWorkspaces } from './workspaceCleanup';
+import { forgetVoicesOf } from './voiceClone/voices';
 import { deleteUserPodcasts } from './podcast/podcastStore';
 import { logger } from '../utils/logger';
 import { MediaFolder } from '../models/MediaFolder';
@@ -164,6 +165,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetPublisherOf(uid),
     // AI avatar rows, unfinished renders and voice audio (the models at the provider went first).
     forgetAvatarsOf(userId),
+    // Voice clones they made and the consent recordings kept with them.
+    forgetVoicesOf(uid),
     // API keys and webhook endpoints they made (they acted for them), with the delivery logs.
     forgetDeveloperOf(uid),
   ]);

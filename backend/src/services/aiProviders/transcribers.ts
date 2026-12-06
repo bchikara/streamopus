@@ -85,7 +85,8 @@ export function deepgramTranscriber(apiKey: string, model: string, deps: Transcr
   return {
     id: 'deepgram', label: 'Deepgram', mode: 'whole',
     async transcribe(input) {
-      const q = new URLSearchParams({ model: model || 'nova-3', smart_format: 'true', punctuate: 'true', diarize: 'true' });
+      // mip_opt_out: kept out of Deepgram's Model Improvement Program, so the audio never trains its models (docs/legal/AI_NO_TRAINING.md).
+      const q = new URLSearchParams({ model: model || 'nova-3', smart_format: 'true', punctuate: 'true', diarize: 'true', mip_opt_out: 'true' });
       if (input.language) q.set('language', input.language); else q.set('detect_language', 'true');
       const audio = await deps.readFile(input.file);
       const res = await deps.fetch(`https://api.deepgram.com/v1/listen?${q.toString()}`, {

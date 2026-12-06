@@ -27,6 +27,9 @@ import { ActivitySection } from './ActivitySection';
 import { NotificationSection } from './NotificationSection';
 import { StartSection } from './StartSection';
 import { AiServicesSection } from './AiServicesSection';
+import { AiActivitySection } from './AiActivitySection';
+import { VoiceClonesSection } from './VoiceClonesSection';
+import { NoTrainingNote } from './NoTrainingNote';
 import { DeveloperSection } from './developer/DeveloperSection';
 import { UsageSharingRow } from './UsageSharingRow';
 import { useUserProfile } from '@/contexts/UserProfileContext';
@@ -101,7 +104,9 @@ function Section({ id }: { id: SectionId }) {
       </Group>
     );
     case 'making': return <StartSection />;
-    case 'ai': return <AiServicesSection />;
+    case 'ai': return <div className="space-y-6"><NoTrainingNote compact /><AiServicesSection /></div>;
+    case 'ai-activity': return <AiActivitySection />;
+    case 'voices': return <VoiceClonesSection />;
     case 'developer': return <DeveloperSection />;
     case 'notifications': return <NotificationSection />;
     case 'audio': return <AudioSection />;
@@ -119,6 +124,8 @@ function Section({ id }: { id: SectionId }) {
       </Group>
     );
     case 'privacy': return (
+      <div className="space-y-6">
+      <NoTrainingNote />
       <Group>
         <UsageSharingRow />
         <Row title="Download my data" hint="One file with your shows, recordings, transcripts, sessions, setups and clips, the agreements to be recorded you gave and the ones your guests gave you, what the meeting agent did for you and the tools you connected, with links to every file that work for 7 days. Stream keys and tool sign-ins are not included."><DownloadData /></Row>
@@ -126,6 +133,7 @@ function Section({ id }: { id: SectionId }) {
         <Row stack title="Your terms for guests" hint="Optional. Guests see “This show is recorded. By joining the stage you agree to be recorded and to your use of the recording.” before they are recorded; add a link to your own terms and it shows under that line."><ProfileGate><TermsLinkField /></ProfileGate></Row>
         <Row stack title="Delete account" hint="Removes the account and everything in it, for good."><DeleteAccount /></Row>
       </Group>
+      </div>
     );
   }
 }

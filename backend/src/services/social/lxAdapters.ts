@@ -3,6 +3,7 @@ import type { BuildContext, PlatformAdapter } from './adapters';
 import { buildLxFields, lxPostTitle } from './lxPosts';
 import { pollLinkedin, pollX, uploadLinkedin, uploadX } from './lxSteps';
 import { RULES } from './platformLimits';
+import { removeX } from './platformRemove';
 
 /**
  * LinkedIn and X as publish adapters. Their rules depend on the account
@@ -41,5 +42,6 @@ export const x: PlatformAdapter = {
   build: (input, ctx) => build('x', input, ctx),
   upload: uploadX,
   poll: pollX,
+  remove: removeX,
   summary: (post) => ({ title: lxPostTitle(post), privacy: 'public', fields: post.x ? { ...post.x } : {} }),
 };

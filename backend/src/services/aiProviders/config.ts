@@ -78,6 +78,17 @@ export const LICENCE_BLOCKED: Partial<Record<ProviderKind, Record<string, string
 
 const has = (v: string) => v.trim().length > 0;
 
+/**
+ * The no-training promise (docs/legal/AI_NO_TRAINING.md): a provider set up
+ * on terms that let it train on what Cue sends is refused in production.
+ * DeepL API Free keys (":fx") fall under DeepL's free terms, which allow using
+ * the texts to improve DeepL; only DeepL API Pro keys may be used.
+ */
+export function trainingRefusal(kind: ProviderKind, id: string, s: AiProviderSettings): string | undefined {
+  if (kind === 'translate' && id === 'deepl' && s.DEEPL_API_KEY.trim().endsWith(':fx')) return 'a DeepL API Free key (":fx") lets DeepL use the texts to improve its models; use a DeepL API Pro key';
+  return undefined;
+}
+
 /** Whether the keys an id needs are present. Local services need none. */
 export function keysPresent(kind: ProviderKind, id: string, s: AiProviderSettings): boolean {
   switch (`${kind}:${id}`) {
@@ -119,6 +130,11 @@ function choose<Id extends string>(kind: ProviderKind, raw: string, ids: readonl
   const blocked = s.NODE_ENV === 'production' ? LICENCE_BLOCKED[kind]?.[id] : undefined;
   if (blocked) {
     warnings.push(`${kind}: "${id}" is refused in production because ${blocked}; pick a licensed provider (docs/AI_PROVIDERS.md)`);
+    return { kind, asked, id, ready: false, reason: 'licence' };
+  }
+  const trains = s.NODE_ENV === 'production' ? trainingRefusal(kind, id, s) : undefined;
+  if (trains) {
+    warnings.push(`${kind}: "${id}" is refused in production because ${trains} (docs/legal/AI_NO_TRAINING.md)`);
     return { kind, asked, id, ready: false, reason: 'licence' };
   }
   if (!keysPresent(kind, id, s)) {

@@ -10,7 +10,7 @@ import { isSetUp, socialConfig } from '../social/config';
 import { YT_FORCE_SSL } from '../social/oauth';
 import { META_ENGAGE_SCOPES } from '../social/metaOAuth';
 import { mongoQuotaStore } from '../social/quotaStore';
-import { runAutopilot } from './autopilot';
+import { autopilotOn, runAutopilot } from './autopilot';
 import { makeBudget, mongoEngageStore, type EngageBudget } from './budget';
 import { draftContext, syncAccount, type SyncDeps } from './sync';
 import { ADAPTERS } from './platforms';
@@ -57,7 +57,7 @@ export async function engageAccount(s: IEngageSettings): Promise<{ added: number
   const deps = syncDeps();
   const r = await syncAccount(s, deps);
   const fresh = await EngageSettings.findOne({ accountId: s.accountId });
-  if (!fresh?.autopilot.on) return { added: r.added, autoSent: 0 };
+  if (!fresh || !autopilotOn(fresh)) return { added: r.added, autoSent: 0 };
   const acc = await SocialAccount.findById(s.accountId).select('userId').lean<{ userId: mongoose.Types.ObjectId }>();
   const autoSent = await runAutopilot(fresh, { ...deps, llm: getLlm(), connectorId: String(acc?.userId ?? ''), context: draftContext });
   return { added: r.added, autoSent };

@@ -134,7 +134,7 @@ async function main(): Promise<void> {
     // Autopilot: praise only, daily cap 2.
     for (const n of [1, 2, 3, 4]) await EngageComment.create({ workspaceId: ws, accountId: acc._id, platform: 'youtube', externalId: `p${n}`, threadId: `p${n}`, remoteVideoId: 'vid1', author: { handle: `@fan${n}`, platformId: `f${n}` }, text: 'Love this channel, thanks', writtenAt: new Date(NOW - n * 1000), category: 'praise', status: 'new', purgeAt: new Date(NOW + 1e9) });
     await EngageComment.create({ workspaceId: ws, accountId: acc._id, platform: 'youtube', externalId: 'q1', threadId: 'q1', remoteVideoId: 'vid1', author: { handle: '@q', platformId: 'q' }, text: 'Which lens?', writtenAt: new Date(NOW), category: 'question', status: 'new', purgeAt: new Date(NOW + 1e9) });
-    await EngageSettings.updateOne({ accountId: acc._id }, { $set: { 'autopilot.on': true, 'autopilot.dailyCap': 2, 'autopilot.categories': ['praise', 'question'] } });
+    await EngageSettings.updateOne({ accountId: acc._id }, { $set: { 'autopilot.on': true, 'autopilot.ackAt': new Date(), 'autopilot.dailyCap': 2, 'autopilot.categories': ['praise', 'question'] } });
     const ap = deps([{ status: 200, json: { id: 'a1' } }, { status: 200, json: { id: 'a2' } }]);
     const apDeps = { ...ap.d, llm: null, connectorId: String(user), context: (await import('../sync')).draftContext };
     const sent1 = await runAutopilot((await EngageSettings.findOne({ accountId: acc._id }))!, apDeps);
@@ -150,7 +150,7 @@ async function main(): Promise<void> {
       workspaceId: ws, userId: user, platform: 'youtube', externalId: 'UC_second', name: 'Second', status: 'connected',
       ...sealTokens({ accessToken: 'tok2', refreshToken: 'ref2', expiresAt: new Date(Date.now() + 3600_000), scopes: [YT_FORCE_SSL] }),
     });
-    await EngageSettings.create({ accountId: acc2._id, workspaceId: ws, nextPollAt: new Date(NOW), autopilot: { on: true, categories: ['praise'], dailyCap: 10, day: '', sent: 0 } });
+    await EngageSettings.create({ accountId: acc2._id, workspaceId: ws, nextPollAt: new Date(NOW), autopilot: { on: true, ackAt: new Date(), categories: ['praise'], dailyCap: 10, day: '', sent: 0 } });
     const mk = (ext: string, handle: string, text: string) => EngageComment.create({ workspaceId: ws, accountId: acc2._id, platform: 'youtube', externalId: ext, threadId: ext, remoteVideoId: 'vid1', author: { handle, platformId: ext }, text, writtenAt: new Date(NOW), category: 'praise', status: 'new', purgeAt: new Date(NOW + 1e9) });
     await mk('n1', 'scam.com', 'Love this, thanks');
     await mk('n2', 'scam dot com', 'Great video');

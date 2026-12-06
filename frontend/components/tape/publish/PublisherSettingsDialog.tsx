@@ -51,6 +51,7 @@ function AccountSettings({ acc, onChange }: { acc: PublisherAccount; onChange: (
           {acc.mode === 'auto' && <NumberField label="Approve by itself from score" value={acc.autoThreshold} min={0} max={100} onChange={(n) => onChange({ ...acc, autoThreshold: n })} />}
         </div>
       )}
+      {acc.mode === 'auto' && <p className="text-[14px] font-medium" data-testid="publisher-autopilot-warning">Autopilot posts to {acc.name} without asking you first.</p>}
       {acc.mode === 'auto' && <p className="text-[13px] text-[#4A4E55]">Clips at or above this score go into the queue without you. Pause all stops them at any time.{acc.platform === 'tiktok' ? ' TikTok posts go to your TikTok inbox to finish in the app.' : ''}</p>}
       {acc.platform === 'youtube' && acc.mode !== 'off' && (
         <label className="flex items-center gap-2 text-[14px]">
@@ -84,7 +85,8 @@ export function PublisherSettingsDialog({ publisher, open, onClose, onSaved }: {
     if (!r.ok) { setBusy(false); setProblem(r.message); return; }
     last = r.value;
     for (const a of changedAccounts(publisher.accounts, accounts)) {
-      const s = await savePublisherAccount(a.accountId, { mode: a.mode, dailyCap: a.dailyCap, weeklyCap: a.weeklyCap, autoThreshold: a.autoThreshold, madeForKids: a.madeForKids });
+      // The warning is shown on the row as soon as Autopilot is picked; saving with it on is the opt-in.
+      const s = await savePublisherAccount(a.accountId, { mode: a.mode, dailyCap: a.dailyCap, weeklyCap: a.weeklyCap, autoThreshold: a.autoThreshold, madeForKids: a.madeForKids, ...(a.mode === 'auto' ? { acknowledge: true } : {}) });
       if (!s.ok) { setBusy(false); setProblem(`${a.name}: ${s.message}`); onSaved(last); return; }
       last = s.value;
     }

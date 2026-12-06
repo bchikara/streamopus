@@ -7,6 +7,7 @@ import { hostsSession, roleIn, socketUserId } from './access';
 import { endMeetingOf } from '../../services/meetingLive';
 import { broadcastStage } from '../../services/stageState';
 import { endOnAir, overlayAtRest } from '../../services/showEnd';
+import { noticeHostOfRecap } from '../../services/recap/hostRecapNotice';
 
 /** The host ends the session; a producer may too once the host has been gone past the grace period (services/hostPresence.ts). */
 async function mayEnd(socket: Socket, sessionId: string): Promise<'host' | 'producer' | null> {
@@ -63,6 +64,8 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
 
       await SessionStateService.updateSessionStatus(sessionId, 'ended');
       io.to(`studio:${sessionId}`).emit('session-ended', { sessionId, reason: by === 'host' ? 'host-ended' : 'producer-ended' });
+      // The host was away and never pressed End: tell them where the recap is.
+      if (by === 'producer') void noticeHostOfRecap(sessionId, socketUserId(socket) ?? null);
       // The stream renderer gets the ended stage (nothing on it); overlay links go back to the setup at rest.
       await broadcastStage(io, sessionId);
       await overlayAtRest(setupId);

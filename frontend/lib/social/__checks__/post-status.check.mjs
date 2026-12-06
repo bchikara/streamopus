@@ -1,7 +1,7 @@
 // Pins the plain words for a post's status and the calendar grouping.
 //   run (from frontend/):  node --experimental-strip-types --no-warnings lib/social/__checks__/post-status.check.mjs
 import assert from 'node:assert/strict';
-import { byDay, statusWords } from '../postStatus.ts';
+import { byDay, postFixes, statusWords } from '../postStatus.ts';
 import { xLength } from '../xText.ts';
 
 const NOW = Date.UTC(2026, 10, 27, 18);
@@ -38,5 +38,11 @@ t('x weighted length matches the backend rule', () => {
   assert.equal(xLength('hello'), 5);
   assert.equal(xLength('日本'), 4);
   assert.equal(xLength('see https://example.com/long/path ok'), 4 + 23 + 3);
+});
+t('a post of a trashed recording is held, amber, with no fix', () => {
+  const w = statusWords({ ...base, status: 'waiting', hold: 'trash' }, NOW);
+  assert.equal(w.label, 'Held: recording in Trash');
+  assert.equal(w.tone, 'held');
+  assert.deepEqual(postFixes({ status: 'waiting', hold: 'trash' }), []);
 });
 console.log(`${passed} passed`);

@@ -65,6 +65,8 @@ import overlayRoutes from './routes/overlayRoutes';
 import brandRoutes from './routes/brandRoutes';
 import templateRoutes from './routes/templateRoutes';
 import voiceRoutes from './routes/voiceRoutes';
+import voiceCloneRoutes, { voiceConsentRouter } from './routes/voiceCloneRoutes';
+import aiActivityRoutes from './routes/aiActivityRoutes';
 import transcriptRoutes from './routes/transcriptRoutes';
 import editRoutes from './routes/editRoutes';
 import captionStyleRoutes from './routes/captionStyleRoutes';
@@ -229,7 +231,12 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/livekit', livekitRoutes);
   app.use('/api/projects', projectRoutes);
   app.use('/api/recordings', recordingRoutes);
+  // Voice clones need recorded consent from the voice's owner; the consent link is public (services/voiceClone/).
+  app.use('/api/voices/clones', voiceCloneRoutes);
+  app.use('/api/voice-consent', voiceConsentRouter);
   app.use('/api/voices', voiceRoutes);
+  // Settings > AI activity: every AI action in the workspace, with undo (services/aiActivity/).
+  app.use('/api/ai-activity', aiActivityRoutes);
   app.use('/api/transcripts', transcriptRoutes);
   app.use('/api/clips', clipRoutes);
   // The Library's Trash: restore or delete forever (services/trash/).

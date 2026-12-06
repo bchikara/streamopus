@@ -11,14 +11,16 @@ import mongoose, { Document, Schema } from 'mongoose';
  * failing webhook endpoint off (services/webhooks/disabledNotice.ts), or a
  * scheduled or autopilot post did not go out (services/social/postFailure.ts),
  * or Cue lost access to a connected account or will soon
- * (services/social/accountLoss.ts, expiryWatch.ts). Rows go by themselves
+ * (services/social/accountLoss.ts, expiryWatch.ts), or a producer ended the
+ * host's show and the recap is ready (socket/handlers/sessionHandlers.ts).
+ * Rows go by themselves
  * after 90 days.
  */
 
 export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
   'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
-  'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring',
+  'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring', 'show_recap',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

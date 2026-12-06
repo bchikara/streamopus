@@ -28,7 +28,7 @@ export class PublisherError extends Error {
 }
 
 export const ACCOUNT_DEFAULTS: Omit<IPublisherAccount, 'accountId'> = { mode: 'drafts', autoThreshold: 80, dailyCap: 1, weeklyCap: 5, madeForKids: false };
-export const DEFAULTS = { enabled: false, paused: false, draftThreshold: 60, quietHours: { on: true, startMinute: 22 * 60, endMinute: 8 * 60 } };
+export const DEFAULTS = { enabled: true, paused: false, draftThreshold: 60, quietHours: { on: true, startMinute: 22 * 60, endMinute: 8 * 60 } };
 
 export interface SettingsLean {
   workspaceId: Id;
@@ -45,10 +45,18 @@ export async function loadSettings(workspaceId: Id): Promise<SettingsLean> {
   return s ?? { workspaceId, ...DEFAULTS, accounts: [] };
 }
 
+/**
+ * One account's settings. Autopilot counts only with its warning accepted
+ * (`autoAckAt`): a mode stored before the warning existed is drafts, so every
+ * account, new or old, asks first until someone opts in knowingly.
+ */
 export function accountSettings(s: Pick<SettingsLean, 'accounts'>, accountId: Id | string): IPublisherAccount {
   const found = s.accounts.find((a) => String(a.accountId) === String(accountId));
-  return found ?? { accountId: new mongoose.Types.ObjectId(String(accountId)), ...ACCOUNT_DEFAULTS };
+  if (!found) return { accountId: new mongoose.Types.ObjectId(String(accountId)), ...ACCOUNT_DEFAULTS };
+  return found.mode === 'auto' && !found.autoAckAt ? { ...found, mode: 'drafts' } : found;
 }
+
+export const AUTO_WARNING = 'Autopilot posts to this account without asking you first.';
 
 export interface AccountRow {
   accountId: string; name: string; platform: string; status: string;
@@ -144,7 +152,7 @@ function settingsLine(set: Record<string, unknown>): string {
   return parts.length ? `${parts.join('; ')}.` : 'Settings saved.';
 }
 
-interface AccountBody { mode?: unknown; autoThreshold?: unknown; dailyCap?: unknown; weeklyCap?: unknown; madeForKids?: unknown }
+interface AccountBody { mode?: unknown; autoThreshold?: unknown; dailyCap?: unknown; weeklyCap?: unknown; madeForKids?: unknown; acknowledge?: unknown }
 
 function accountPatch(b: AccountBody, cur: IPublisherAccount): IPublisherAccount {
   const mode = b.mode === undefined ? cur.mode : b.mode;
@@ -162,20 +170,29 @@ function accountPatch(b: AccountBody, cur: IPublisherAccount): IPublisherAccount
     weeklyCap: num(b.weeklyCap, 0, 100, cur.weeklyCap, 'Posts a week'),
     madeForKids: b.madeForKids === undefined ? cur.madeForKids : b.madeForKids === true,
     setBy: cur.setBy,
+    ...(cur.autoAckAt ? { autoAckAt: cur.autoAckAt } : {}),
   };
 }
 
-/** PUT /api/social/publisher/accounts/:id {mode?, autoThreshold?, dailyCap?, weeklyCap?, madeForKids?}. */
+/** PUT /api/social/publisher/accounts/:id {mode?, autoThreshold?, dailyCap?, weeklyCap?, madeForKids?, acknowledge?}; turning autopilot on needs acknowledge: true (the warning was shown). */
 export async function saveAccount(userId: string, accountId: string, body: unknown): Promise<PublisherView> {
   const { wsId, role } = await editorOf(userId);
   if (!can(role, 'edit')) throw new PublisherError(403, 'Viewers cannot change the Publisher. Ask an admin for Editor access.');
   const acc = mongoose.Types.ObjectId.isValid(accountId) ? await SocialAccount.findOne({ _id: accountId, workspaceId: wsId }).lean<{ _id: Id; name: string }>() : null;
   if (!acc) throw new PublisherError(404, 'That account is not connected to this workspace.');
   const s = await loadSettings(wsId);
-  const next = accountPatch((body && typeof body === 'object' ? body : {}) as AccountBody, accountSettings(s, acc._id));
+  const b = (body && typeof body === 'object' ? body : {}) as AccountBody;
+  const cur = accountSettings(s, acc._id);
+  const next = accountPatch(b, cur);
   if (next.mode === 'auto') {
     if (!(await accountForPublish(userId, accountId))) throw new PublisherError(403, 'Only someone who may publish with this account can turn on autopilot.');
+    if (cur.mode !== 'auto') {
+      if (b.acknowledge !== true) throw new PublisherError(400, `${AUTO_WARNING} Confirm to turn it on.`, 'acknowledge-auto');
+      next.autoAckAt = new Date();
+    }
     next.setBy = new mongoose.Types.ObjectId(userId);
+  } else {
+    delete next.autoAckAt;
   }
   await PublisherSettings.updateOne({ workspaceId: wsId }, { $setOnInsert: { workspaceId: wsId }, $pull: { accounts: { accountId: acc._id } } }, { upsert: true, setDefaultsOnInsert: true });
   await PublisherSettings.updateOne({ workspaceId: wsId }, { $push: { accounts: next }, $set: { userId: new mongoose.Types.ObjectId(userId) } });

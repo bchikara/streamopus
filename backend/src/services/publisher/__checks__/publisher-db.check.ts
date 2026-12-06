@@ -107,7 +107,10 @@ async function draftsOf(accountId: string): Promise<DraftRow[]> {
 async function offAndRoles(ctx: Ctx): Promise<void> {
   const { runForRecording } = await import('../run');
   const settings = await import('../settings');
-  check((await runForRecording(String(ctx.recId), null)) === null, 'the Publisher is off until someone turns it on');
+  const fresh = await settings.publisherView(ctx.owner);
+  check(fresh.enabled && fresh.accounts.every((a) => a.mode === 'drafts'), 'approve first by default: on, every account drafts for approval', fresh);
+  await settings.saveSettings(ctx.owner, { enabled: false });
+  check((await runForRecording(String(ctx.recId), null)) === null, 'turned off, the Publisher drafts nothing');
   const view = await settings.publisherView(ctx.viewer);
   check(!view.canEdit && view.accounts.length === 2 && view.unavailable.length === 0, 'a viewer reads it; every publish platform has an adapter, so none is listed as not available', view.unavailable);
   const yt = view.platforms.find((p) => p.id === 'youtube');
@@ -123,7 +126,9 @@ async function setUp(ctx: Ctx): Promise<void> {
   await sched.saveSchedule(ctx.owner, { timeZone: TZ, slots });
   await settings.saveSettings(ctx.owner, { enabled: true });
   await settings.saveAccount(ctx.owner, ctx.accA, { mode: 'drafts', dailyCap: 1, weeklyCap: 5 });
-  const v = await settings.saveAccount(ctx.owner, ctx.accB, { mode: 'auto', autoThreshold: 90, dailyCap: 1, weeklyCap: 5 });
+  check(await statusOf(() => settings.saveAccount(ctx.owner, ctx.accB, { mode: 'auto', autoThreshold: 90 })) === 400, 'autopilot needs its warning accepted (acknowledge)');
+  const v = await settings.saveAccount(ctx.owner, ctx.accB, { mode: 'auto', autoThreshold: 90, dailyCap: 1, weeklyCap: 5, acknowledge: true });
+  check(settings.accountSettings({ accounts: [{ ...settings.ACCOUNT_DEFAULTS, accountId: new mongoose.Types.ObjectId(ctx.accB), mode: 'auto' }] }, ctx.accB).mode === 'drafts', 'a stored autopilot without the accepted warning counts as drafts');
   check(v.enabled && v.accounts.find((a) => a.accountId === ctx.accB)?.mode === 'auto', 'autopilot on for account B by someone who may publish with it', v.accounts);
   check(v.draftThreshold === 60 && v.quietHours.on && v.quietHours.startMinute === 1320 && v.quietHours.endMinute === 480, 'defaults: draft at 60+, quiet hours 22:00-8:00', v);
 }

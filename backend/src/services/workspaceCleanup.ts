@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { deleteVoicesOfWorkspaces } from './voiceClone/voices';
 import { Workspace, WorkspaceInvite } from '../models/Workspace';
 import { Edit, Export, Project } from '../models/Project';
 import Setup from '../models/Setup';
@@ -84,6 +85,8 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     deleteDeveloperOfWorkspaces(gone),
     // Imported show packs (rows, files in storage, takedowns) go with the workspace.
     deletePacksOfWorkspaces(gone),
+    // Voice clones and their consent recordings go with the workspace.
+    deleteVoicesOfWorkspaces(gone),
     Workspace.updateMany({ 'members.userId': uid }, { $pull: { members: { userId: uid } } }),
     Workspace.deleteMany({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }),
     WorkspaceInvite.deleteMany({ $or: [{ invitedBy: uid }, { workspaceId: { $in: alone } }] }),

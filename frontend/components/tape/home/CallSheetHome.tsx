@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
+import { RecapNotice } from './RecapNotice';
 import { useHome, type Booking, type Present } from './data';
 import { Sheet, takeName } from './Sheet';
 import { Console, Crew, NeedsYou, Shows } from './Side';
@@ -91,7 +92,8 @@ export function CallSheetHome() {
         <p className="text-[15px] text-[#6B6F76]">{today}</p>
         <h1 className="mt-1 font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Today in your studio</h1>
         {!home.loading && home.shows.length > 0 && <Summary safe={home.safeToday} waiting={home.waiting} next={next?.at} />}
-        <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
+        <div className="mt-8"><RecapNotice /></div>
+        <div className="mt-2 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
           {home.showsQ.error && !home.showsQ.data ? <LoadFailed error={home.showsQ.error} what="your takes and shows" onRetry={home.showsQ.retry} /> : home.loading ? <SheetSkeleton label="Loading your studio" /> : home.takes.length === 0 ? (
             <div className="space-y-10">
               <FirstSteps onboarding={ob.data} loading={ob.loading} name={user?.name} on={start} />

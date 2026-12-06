@@ -23,6 +23,8 @@ t('search by group name', S.searchSettings('this device').length === 4);
 t('search: every word must match', S.searchSettings('delete account')[0]?.section.id === 'privacy');
 t('Get paid sits in Workspace right after Plan & billing', (() => { const w = S.GROUPS.find((g) => g.id === 'workspace').sections.map((x) => x.id); return w.indexOf('payouts') === w.indexOf('plan') + 1; })());
 t('Developer group holds the API keys and webhooks section', S.groupOf('developer').label === 'Developer' && S.searchSettings('api keys')[0]?.section.id === 'developer');
+t('AI activity and Voice clones sit in Privacy & AI', S.groupOf('ai-activity').label === 'Privacy & AI' && S.groupOf('voices').label === 'Privacy & AI' && S.searchSettings('undo')[0]?.section.id === 'ai-activity');
+t('the no-training promise is findable', S.searchSettings('training')[0]?.section.id === 'privacy');
 t('empty search finds nothing', S.searchSettings('  ').length === 0);
 t('⌘K entries for every section', S.settingsCommands().length === S.SECTIONS.length && S.settingsCommands().every((c) => c.href.startsWith('/dashboard/settings?s=')));
 

@@ -64,6 +64,15 @@ export async function cancelWholeSeries(seriesId: string): Promise<number> {
   return (await call<{ cancelled: number }>(`/api/series/${seriesId}/cancel`, { method: 'POST' })).cancelled ?? 0;
 }
 
+/**
+ * A new series link of one kind for every date (backend POST /api/series/:id/link/reset): the old one
+ * stops opening any date. With notify, everyone invited in that role gets the event again with the new link.
+ */
+export async function resetSeriesLink(seriesId: string, which: 'guest' | 'producer', notify = true): Promise<{ link: string; notified: number }> {
+  const r = await call<{ link?: string; notified?: number }>(`/api/series/${seriesId}/link/reset`, { method: 'POST', body: JSON.stringify({ which, notify }) });
+  return { link: String(r.link ?? ''), notified: Number(r.notified ?? 0) };
+}
+
 /** Downloads the series as one repeating calendar event. */
 export async function downloadSeriesIcs(seriesId: string, name: string): Promise<void> {
   const token = localStorage.getItem('token');

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Check, Minus, Plus } from 'lucide-react';
 import { tapeFontVars } from './fonts';
+import { NoTrainingBand } from './settings/NoTrainingNote';
 import { SiteFooter, SiteNav } from './SiteChrome';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 
@@ -108,6 +109,7 @@ export function PricingPage() {
         </ul>
         <p className="mt-8 text-[15px] text-[#6B6F76]">Prices in US dollars. Paid plans include a 14-day free trial and a 30-day refund.</p>
       </section>
+      <NoTrainingBand />
       <Faq />
       <SiteFooter />
     </main>

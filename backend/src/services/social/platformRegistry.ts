@@ -6,6 +6,7 @@ import { checkTiktok, checkYoutube, youtubePublishAt, type Checked } from './pos
 import { pollTiktok, pollYoutube, uploadTiktok, uploadYoutube } from './platformSteps';
 import { facebook, instagram } from './metaAdapters';
 import { linkedin, x } from './lxAdapters';
+import { removeYoutube } from './platformRemove';
 
 /**
  * The platforms this server can publish to: YouTube and TikTok here (real
@@ -38,6 +39,7 @@ const youtube: PlatformAdapter = {
   publishesItself: (post) => Boolean(post.youtube?.publishAt),
   upload: uploadYoutube,
   poll: pollYoutube,
+  remove: removeYoutube,
   summary(post: ISocialPost) {
     const y = post.youtube;
     const fields: Record<string, unknown> = y ? { ...y } : {};

@@ -7,7 +7,7 @@ import { can } from '../../utils/workspaceRoles';
 import { youtubeLink } from '../social/youtubeApi';
 import { grants } from '../social/oauth';
 import type { SocialPlatform } from '../social/types';
-import { AUTOPILOT_DEFAULT_CAP, AUTOPILOT_MAX_CAP } from './autopilot';
+import { AUTOPILOT_DEFAULT_CAP, AUTOPILOT_MAX_CAP, AUTOPILOT_WARNING, autopilotOn } from './autopilot';
 import { AUTOPILOT_SAFE } from './classify';
 
 /**
@@ -120,7 +120,7 @@ export async function accountViews(workspaceId: Id, today: string): Promise<Acco
     return {
       id: String(a._id), platform: a.platform, name: a.name, status: a.status,
       canEngage: grants(a.platform as SocialPlatform, a.scopes ?? [], 'engage'),
-      autopilot: { on: Boolean(s?.autopilot.on), categories: s?.autopilot.categories ?? ['praise'], dailyCap: s?.autopilot.dailyCap ?? AUTOPILOT_DEFAULT_CAP, sentToday: s?.autopilot.day === today ? s.autopilot.sent : 0 },
+      autopilot: { on: autopilotOn(s), categories: s?.autopilot.categories ?? ['praise'], dailyCap: s?.autopilot.dailyCap ?? AUTOPILOT_DEFAULT_CAP, sentToday: s?.autopilot.day === today ? s.autopilot.sent : 0 },
       lastPolledAt: s?.lastPolledAt?.toISOString(), lastError: s?.lastError || undefined,
     };
   });
@@ -132,12 +132,16 @@ export async function updateSettings(userId: string, accountId: unknown, body: u
   const id = oid(accountId);
   const acc = id ? await SocialAccount.findOne({ _id: id, workspaceId }).select('platform scopes workspaceId').lean<AccLean & { workspaceId: Id }>() : null;
   if (!acc) throw new InboxError(404, 'That account is not connected.');
-  const b = (body && typeof body === 'object' ? body : {}) as { autopilot?: { on?: unknown; dailyCap?: unknown; categories?: unknown } };
+  const b = (body && typeof body === 'object' ? body : {}) as { autopilot?: { on?: unknown; dailyCap?: unknown; categories?: unknown; acknowledge?: unknown } };
   const ap = b.autopilot ?? {};
   const set: Record<string, unknown> = {};
+  const unset: Record<string, ''> = {};
   if (typeof ap.on === 'boolean') {
     if (ap.on && !grants(acc.platform as SocialPlatform, acc.scopes ?? [], 'engage')) throw new InboxError(409, 'Allow Cue to answer comments on this account first.', 'needs-permission');
+    // Approve first (ux-ai-trust): turning it on needs the warning accepted.
+    if (ap.on && ap.acknowledge !== true) throw new InboxError(400, `${AUTOPILOT_WARNING} Confirm to turn it on.`, 'acknowledge-auto');
     set['autopilot.on'] = ap.on;
+    if (ap.on) set['autopilot.ackAt'] = new Date(); else unset['autopilot.ackAt'] = '';
   }
   if (ap.dailyCap !== undefined) {
     const n = Number(ap.dailyCap);
@@ -145,7 +149,7 @@ export async function updateSettings(userId: string, accountId: unknown, body: u
     set['autopilot.dailyCap'] = n;
   }
   if (Array.isArray(ap.categories)) set['autopilot.categories'] = ap.categories.filter((c): c is string => typeof c === 'string' && (AUTOPILOT_SAFE as readonly string[]).includes(c));
-  await EngageSettings.updateOne({ accountId: acc._id }, { $set: set, $setOnInsert: { workspaceId: acc.workspaceId } }, { upsert: true });
+  await EngageSettings.updateOne({ accountId: acc._id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), $setOnInsert: { workspaceId: acc.workspaceId } }, { upsert: true });
 }
 
 export interface LogView { id: string; at: string; platform: string; action: string; mode: string; text?: string; outcome: string; error?: string; quotaUnits: number }

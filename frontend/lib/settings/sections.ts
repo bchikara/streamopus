@@ -21,7 +21,7 @@ export type SectionId =
   | 'publishing' | 'live' | 'alerts' | 'meeting-tools'
   | 'meeting-rules'
   | 'audio' | 'video' | 'shortcuts' | 'accessibility'
-  | 'privacy' | 'ai'
+  | 'privacy' | 'ai' | 'ai-activity' | 'voices'
   | 'developer';
 
 export interface SectionDef {
@@ -61,8 +61,10 @@ export const GROUPS: readonly GroupDef[] = [
     { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.', rows: ['Reduce motion'] },
   ] },
   { id: 'privacy-ai', label: 'Privacy & AI', sections: [
-    { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete.', rows: ['Share product usage', 'Download my data', 'Download all my content', 'Your terms for guests', 'Delete account'] },
+    { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete. We never train AI models on your content.', rows: ['No AI training on your content', 'Share product usage', 'Download my data', 'Download all my content', 'Your terms for guests', 'Delete account'] },
     { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you.', rows: ['Transcription', 'Translation', 'AI voices', 'Audio enhance', 'AI writing'] },
+    { id: 'ai-activity', label: 'AI activity', intro: 'Everything the AI workers did in this workspace: clips proposed, posts drafted, replies drafted, what was sent and who approved it.', rows: ['Undo', 'Unschedule a post', 'Delete a published post', 'Dismiss a reply', 'Autopilot'] },
+    { id: 'voices', label: 'Voice clones', intro: 'AI copies of a voice, each made only with recorded consent from the person it belongs to.', rows: ['Voice consent', 'Clone my voice', 'Someone else\'s voice'] },
   ] },
   { id: 'developer', label: 'Developer', sections: [
     { id: 'developer', label: 'Developer', intro: 'API keys and webhooks, to connect this workspace to your own tools.', rows: ['API keys', 'Webhooks', 'Webhook endpoints', 'Delivery log'] },

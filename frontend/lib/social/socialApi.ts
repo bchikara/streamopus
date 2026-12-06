@@ -47,7 +47,9 @@ export interface Post {
   /** The AI label: by the platform's field, a line in the words, or (TikTok drafts) in the app. `required`: made with an AI avatar. */
   aiDisclosure?: { how: 'field' | 'caption' | 'in-app'; field?: string; required: boolean };
   /** Kept in the queue until its account is reconnected; `error` then says so. */
-  hold?: 'reconnect';
+  hold?: 'reconnect' | 'trash';
+  /** Deleted on the platform from Cue (Settings > AI activity undo). */
+  removedAt?: string;
   /** Why it failed, which picks the fix offered (lib/social/postStatus.ts postFixes). */
   failureKind?: 'reconnect' | 'policy' | 'gave-up' | 'other';
   /** A short failure: Cue tries again by itself at this time; `error` holds the plain reason. */

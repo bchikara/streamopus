@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (52 kinds)
+## Inventory (53 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -65,6 +65,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_post_failed` | a scheduled or autopilot post stopped for good (the platform refused it, or 5 tries failed), with the platform's reason in plain words (to the post's author) | `services/social/runPost.ts` -> `postFailure.ts` | on |
 | `notify_account_reconnect` | Cue lost access to a connected account (sign-in ran out or was removed); its waiting posts are held, not dropped (to whoever connected it and everyone with a post waiting on it; once per loss) | `services/social/accountLoss.ts` | on |
 | `notify_account_expiring` | a connected account's sign-in ends within `SOCIAL_EXPIRY_WARN_DAYS` (default 7) days (same people; once per end date) | `services/social/expiryWatch.ts` | on |
+| `notify_show_recap` | a producer ended the host's show (the host; once per session) | `socket/handlers/sessionHandlers.ts` | off |
 
 ### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)
 
