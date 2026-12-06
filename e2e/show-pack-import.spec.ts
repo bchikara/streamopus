@@ -75,7 +75,7 @@ test('an imported theme folder is scanned, added, used, and renders on the strea
   await expect(host.getByText(/Left out: \d+ files/)).toBeVisible();
   await shot(host, 'pack-1-scan');
   await host.getByRole('button', { name: 'Add to my themes' }).click();
-  const card = host.locator('[data-imported-pack]').first();
+  const card = host.locator(`[data-imported-pack="${themeId}"]`);
   await expect(card).toContainText('Private');
   await shot(host, 'pack-2-yours-row');
   await card.click();
