@@ -21,6 +21,8 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   publisher: { feature: 'publisher', label: 'Publisher worker (drafts posts from clips)', maxWaitMin: 30, maxFailed15m: 3 },
   // One repeatable pass every 15 min; a backlog means passes are piling up behind a slow platform.
   'social-metrics': { feature: 'social-analytics', label: 'Post results from connected platforms', maxWaitMin: 45, maxFailed15m: 2 },
+  // One repeatable pass an hour: the next dates of every repeating booking (services/series/occurrences.ts).
+  'session-series': { feature: 'recurring-sessions', label: 'Next dates of repeating bookings', maxWaitMin: 120, maxFailed15m: 2 },
   // One repeatable pass an hour: expired show pack imports (services/packs/sweep.ts).
   'pack-sweep': { feature: 'show-pack-import', label: 'Expired show pack imports', maxWaitMin: 120, maxFailed15m: 2 },
   'backup-copy': { feature: 'backup-copy', label: 'Server backup copy of each person', maxWaitMin: 15, maxFailed15m: 2 },

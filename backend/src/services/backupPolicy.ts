@@ -17,7 +17,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   accounts: ['users', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'emailsuppressions'],
   support: ['supportaudits', 'statusnotices'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
-  shows: ['projects', 'sessions', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
+  shows: ['projects', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages'],
   repurpose: ['clips', 'clippresets', 'quotecards'],

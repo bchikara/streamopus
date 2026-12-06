@@ -24,6 +24,7 @@ import './programRecordingQueue';
 import './publisherQueue';
 import './quoteVideoQueue';
 import './recordingProcessingQueue';
+import './seriesQueue';
 import './socialMetricsQueue';
 import './socialPublishQueue';
 import './takeAssemblyQueue';

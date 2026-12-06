@@ -1,6 +1,7 @@
 import { ISession } from '../models/Session';
 import { logger } from '../utils/logger';
 import { bumpInviteSequence, emailedInvitees, sendSessionCancellations, sendSessionInvites } from './sessionInvites';
+import { afterOccurrenceChange, afterOccurrenceDeleted, splitBySeries } from './series/occurrenceChanges';
 
 /**
  * What invited people hear when the host changes a booking, the way Calendly
@@ -51,7 +52,10 @@ export function planBookingEmails(before: BookingBefore, after: { slot: string; 
 }
 
 async function notify(session: ISession, before: BookingBefore): Promise<void> {
-  const plan = planBookingEmails(before, { slot: slotKey(session), status: session.status, invitees: session.invitees });
+  const full = planBookingEmails(before, { slot: slotKey(session), status: session.status, invitees: session.invitees });
+  // One date of a repeating booking: people who hold the series event hear about this date as a change to it.
+  const { series, plan, seriesPlan } = await splitBySeries(session, full);
+  if (series && seriesPlan) await afterOccurrenceChange(series, session, seriesPlan);
   if (plan.cancelAll.length) {
     await bumpInviteSequence(session);
     await sendSessionCancellations(session, plan.cancelAll, false);
@@ -74,6 +78,7 @@ export function afterBookingSaved(session: ISession, before: BookingBefore): voi
 /** Once a booking is deleted: everyone invited gets the cancellation, built from the copy still in memory. */
 export function afterBookingDeleted(session: ISession): void {
   if (session.status === 'cancelled') return;
+  if (session.seriesId) { void afterOccurrenceDeleted(session).catch(warn(session, 'Series date cancellation emails failed')); return; }
   const people = emailedInvitees(session.invitees);
   if (!people.length) return;
   session.inviteSequence = (session.inviteSequence ?? 0) + 1;

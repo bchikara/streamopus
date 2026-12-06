@@ -6,6 +6,7 @@ import MeetingAsk from '../models/MeetingAsk';
 import MeetingMemory from '../models/MeetingMemory';
 import User from '../models/User';
 import Session from '../models/Session';
+import { SessionSeries } from '../models/SessionSeries';
 import Setup from '../models/Setup';
 import Brand from '../models/Brand';
 import Template from '../models/Template';
@@ -133,7 +134,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
   await Promise.all([
     // Rows they made in other people's sessions.
     ChatMessage.deleteMany(mine), StreamChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
-    Session.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
+    Session.deleteMany(mine), SessionSeries.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
     // The meeting agent: actions they approved and their audit log (connections are revoked before this).
     AgentAction.deleteMany(mine), AgentActionLog.deleteMany(mine),
     // Meetings others shared with them by link: their access goes.

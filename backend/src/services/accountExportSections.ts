@@ -17,6 +17,7 @@ import { ApiKey } from '../models/ApiKey';
 import { WebhookDelivery, WebhookEndpoint } from '../models/Webhook';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
+import { SessionSeries } from '../models/SessionSeries';
 import Setup from '../models/Setup';
 import Brand from '../models/Brand';
 import Template from '../models/Template';
@@ -157,6 +158,8 @@ const CORE: ExportSection[] = [
   { name: 'tracks', rows: (c) => mapRows(cursor(Track.find({ recordingId: { $in: c.recordingIds } })), withLinks(['s3Key'])) },
   { name: 'transcripts', rows: (c) => cursor(Transcript.find({ _id: { $in: c.transcriptIds } })) },
   { name: 'sessions', rows: (c) => cursor(Session.find({ userId: c.uid })) },
+  // Repeating bookings: the rule, the invite list and the series links.
+  { name: 'sessionSeries', rows: (c) => cursor(SessionSeries.find({ userId: c.uid })) },
   { name: 'setups', rows: (c) => mapRows(cursor(Setup.find({ userId: c.uid })), stripKeys) },
   { name: 'brands', rows: (c) => cursor(Brand.find({ userId: c.uid })) },
   { name: 'templates', rows: (c) => cursor(Template.find({ userId: c.uid })) },
