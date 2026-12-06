@@ -96,7 +96,7 @@ const placements = (v: unknown): Record<string, Placement> | undefined | null =>
 function patchScene(s: Scene, p: unknown): Scene {
   if (!isObj(p)) return s;
   const layerPatches = isObj(p.layers) ? p.layers : {};
-  const out: Scene = { ...s, layers: reorderBy(s.layers.map((l) => (l.id in layerPatches ? patchLayer(l, layerPatches[l.id]) : l)), p.order) };
+  const out: Scene = { ...s, layers: reorderBy(s.layers.map((l) => (Object.prototype.hasOwnProperty.call(layerPatches, l.id) ? patchLayer(l, layerPatches[l.id]) : l)), p.order) };
   for (const k of ['vertical', 'square'] as const) {
     const v = placements(p[k]);
     if (v === null) delete out[k];
@@ -109,7 +109,7 @@ function patchScene(s: Scene, p: unknown): Scene {
 export function applySceneOverlay(base: Scene[], overlay: unknown): Scene[] {
   if (!isObj(overlay) || !isObj(overlay.scenes)) return base;
   const patches = overlay.scenes;
-  return reorderBy(base.map((s) => (s.id in patches ? patchScene(s, patches[s.id]) : s)), overlay.order);
+  return reorderBy(base.map((s) => (Object.prototype.hasOwnProperty.call(patches, s.id) ? patchScene(s, patches[s.id]) : s)), overlay.order);
 }
 
 /**
