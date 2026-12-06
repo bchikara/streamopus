@@ -14,6 +14,7 @@ import { recoverMeetingReminders } from '../queues/meetingReminderQueue';
 import { recoverPublisher } from '../queues/publisherQueue';
 import { startPackSweep } from '../queues/packSweepQueue';
 import { startMetricsSweep } from '../queues/socialMetricsQueue';
+import { startSeriesFill } from '../queues/seriesQueue';
 import { startExportRecovery } from '../queues/editExportQueue';
 import { logger } from '../utils/logger';
 
@@ -54,6 +55,8 @@ function startLoops(): void {
   void startMetricsSweep().catch(failed('Post results schedule'));
   // Show pack imports scanned but never added: their rows and stored files (services/packs/sweep.ts).
   void startPackSweep().catch(failed('Pack import sweep schedule'));
+  // Repeating bookings: the next dates made ahead as real sessions (services/series/occurrences.ts).
+  void startSeriesFill().catch(failed('Series schedule'));
 }
 
 export async function startBackgroundWork(): Promise<void> {

@@ -12,6 +12,7 @@ import { roleInSession } from '../services/sessionAccess';
 import { purgeSessionData } from '../services/sessionPurge';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
+import { resolveJoinToken } from '../services/series/seriesLink';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -99,7 +100,7 @@ async function linkViewer(session: ISession, userId: string | undefined): Promis
 
 export const joinByToken = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { token } = req.params;
+    const token = req.params.token ? await resolveJoinToken(req.params.token) : '';
     if (!token) {
       res.status(400).json({ success: false, message: 'Missing join token' });
       return;
@@ -321,6 +322,8 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
 
     const moved = slotKey(session) !== before.slot;
     if (moved) session.remindersSent = {};
+    // "This one" on a date of a repeating booking: it now differs from the series (an override in the calendar).
+    if (session.seriesId && (moved || session.isModified('name'))) session.seriesDetached = true;
     await session.save();
     // Riverside and Calendly do the same: a new time updates everyone's calendar event, a cancellation or removal takes it out.
     afterBookingSaved(session, before);

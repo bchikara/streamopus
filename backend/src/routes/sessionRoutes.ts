@@ -28,6 +28,7 @@ import { getConsent, postConsent } from '../controllers/consentController';
 import { getRoles, postRole } from '../controllers/sessionRoleController';
 import { exportInteract } from '../controllers/interactController';
 import { getWhiteboard, getWhiteboardFeed } from '../controllers/whiteboardController';
+import { getRecap } from '../controllers/recapController';
 
 const router = express.Router();
 
@@ -49,6 +50,8 @@ router.post('/:id/invite-links/reset', protect, resetInviteLink);
 router.post('/:id/invites', protect, inviteLimiter, sendInvites);
 router.delete('/:id/invites/:email', protect, inviteLimiter, removeInvite);
 router.post('/:id/check', protect, reportCheck);
+// The recap after the show (host and producers): length, people, uploads, clips, stream, next date.
+router.get('/:id/recap', protect, getRecap);
 // The host changes someone's seat, guest <-> producer, never while recording.
 router.get('/:id/roles', protect, getRoles);
 router.post('/:id/roles', protect, postRole);

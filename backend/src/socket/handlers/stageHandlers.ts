@@ -14,6 +14,7 @@ import { ensureBackupCopy } from '../../services/backupCopy';
 import { hasDeck, maySlide } from '../../utils/presenter';
 import { presentationStopped, slideChanged } from '../../services/annotationStore';
 import { sendAnnotation } from './presenterHandlers';
+import { keepUploadReport } from '../../services/recap/uploadReports';
 
 /**
  * Backstage: bring guests on stage, send them back, talk privately, and relay
@@ -248,7 +249,11 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     const id = me(socket);
     if (!id || typeof sessionId !== 'string' || !socket.rooms.has(`studio:${sessionId}`)) return;
     const parsed = parseUploadReport(report);
-    if (parsed) io.to(`studio:${sessionId}:control`).emit('upload-status', { userId: id, report: parsed, at: Date.now() });
+    if (!parsed) return;
+    const at = Date.now();
+    io.to(`studio:${sessionId}:control`).emit('upload-status', { userId: id, report: parsed, at });
+    // The last one stays a few minutes for the host's recap after the show (services/recap/recapParts.ts).
+    keepUploadReport(sessionId, id, parsed, at);
   });
 
   // 'disconnecting', not 'disconnect': rooms are still known at this point.

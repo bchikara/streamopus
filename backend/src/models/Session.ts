@@ -93,6 +93,11 @@ export interface ISession extends Document {
    */
   /** Readable address: /studio/<slug> (services/sessionSlug.ts). */
   slug?: string;
+  /** One date of a repeating booking (models/SessionSeries.ts): its series, its number in it, its original day and whether it was changed on its own ("this one"). */
+  seriesId?: mongoose.Types.ObjectId;
+  seriesIndex?: number;
+  seriesDate?: string;
+  seriesDetached?: boolean;
   /** People the host or a producer removed; the join link does not let them back in. */
   removed?: mongoose.Types.ObjectId[];
   /** What guests may do (services/guestPermissions.ts). Missing means allowed. */
@@ -372,6 +377,10 @@ const SessionSchema = new Schema<ISession>(
     sceneOverlay: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },
     slug: { type: String, trim: true, lowercase: true },
+    seriesId: { type: Schema.Types.ObjectId, ref: 'SessionSeries' },
+    seriesIndex: { type: Number },
+    seriesDate: { type: String },
+    seriesDetached: { type: Boolean },
     removed: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     guestCan: { screen: { type: Boolean, default: true }, chat: { type: Boolean, default: true }, unmute: { type: Boolean, default: true } },
     mayUnmute: [{ type: Schema.Types.ObjectId, ref: 'User' }],
@@ -461,5 +470,7 @@ SessionSchema.index({ userId: 1, createdAt: -1 });
 SessionSchema.index({ userId: 1, status: 1 });
 SessionSchema.index({ 'crew.userId': 1 });
 SessionSchema.index({ slug: 1 }, { unique: true, sparse: true });
+// One session per occurrence: two rolling-window passes racing cannot make the same date twice.
+SessionSchema.index({ seriesId: 1, seriesIndex: 1 }, { unique: true, partialFilterExpression: { seriesId: { $exists: true } } });
 
 export default mongoose.model<ISession>('Session', SessionSchema);

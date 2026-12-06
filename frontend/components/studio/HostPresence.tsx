@@ -1,14 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { BTN_PRIMARY, BTN_SECONDARY, DIALOG } from '@/components/tape/ui';
 import type { Socket } from 'socket.io-client';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
-import { useMyUpload } from '@/lib/recording/uploadProgressStore';
-import { uploadInFlight } from '@/lib/recording/uploadProgress';
-import { MyUploadLine } from '@/components/studio/upload/MyUploadLine';
+import { ShowEndScreen, type EndReason } from '@/components/studio/ShowEndScreen';
 import { logger } from '@/lib/logger';
 
 /**
@@ -28,7 +24,6 @@ import { logger } from '@/lib/logger';
  * short notice, and being removed ends the show for you the same way.
  */
 
-type EndReason = 'host-left' | 'host-ended' | 'producer-ended' | 'removed';
 /** `host-away` from the server: no countdown (`endsAt` null) while a producer covers. */
 interface Away { endsAt: number | null; covered: boolean; canEndAt: number }
 
@@ -106,7 +101,7 @@ export function HostPresence(props: HostPresenceProps) {
   }, [away]);
 
   if (ended) {
-    return <EndScreen ended={ended} />;
+    return <ShowEndScreen ended={ended} sessionId={props.sessionId} runsShow={props.runsShow === true} />;
   }
 
   if (away === null) return null;
@@ -137,25 +132,3 @@ function AwayNotice({ away, now, runsShow, onEnd }: { away: Away; now: number; r
   );
 }
 
-/**
- * The end of the show takes over the screen (Meet/Zoom), but stays useful until this person's own take has
- * uploaded: progress and time left, then "Safe to close" (Riverside's post-recording upload screen).
- */
-function EndScreen({ ended }: { ended: EndReason }) {
-  const upload = useMyUpload();
-  const busy = uploadInFlight(upload) || upload.phase === 'recording';
-  return (
-    <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" className="fixed inset-0 z-[100] flex items-center justify-center bg-white px-4 font-tape text-black">
-      <div className={`w-full max-w-md p-8 text-center ${DIALOG}`}>
-        <h1 id="show-ended-title" className="mb-2 font-tape-display text-[28px] font-medium leading-tight tracking-tight">{ended === 'removed' ? 'You were removed' : 'The show has ended'}</h1>
-        <p className="mb-6 text-[15px] text-[#4A4E55]">
-          {ended === 'removed' ? 'The host removed you from this session.' : ended === 'producer-ended' ? 'The host did not come back, so the producer ended the show and the recording was saved.' : ended === 'host-left' ? 'The host lost their connection and did not come back, so the show was ended and the recording saved.' : 'The host ended the show. Thanks for joining.'}
-        </p>
-        <p className="mb-6 flex justify-center empty:hidden"><MyUploadLine wrap /></p>
-        {busy
-          ? <button type="button" disabled className={BTN_SECONDARY}>Close</button>
-          : <Link href="/dashboard" className={BTN_PRIMARY}>Close</Link>}
-      </div>
-    </div>
-  );
-}

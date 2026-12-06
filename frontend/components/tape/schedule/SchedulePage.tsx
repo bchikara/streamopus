@@ -7,7 +7,9 @@ import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2, UserPlus, Users } from 'lucide-react';
+import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Repeat, Trash2, UserPlus, Users } from 'lucide-react';
+import { cancelWholeSeries, downloadSeriesIcs, listSeries, type SeriesView } from '@/lib/series/seriesApi';
+import { logger } from '@/lib/logger';
 import { useSession, type Session } from '@/contexts/SessionContext';
 import { useToast } from '@/contexts/ToastContext';
 import { tapeFontVars } from '../fonts';
@@ -64,7 +66,7 @@ function CopyLink({ s }: { s: Session }) {
   return <button type="button" onClick={copy} className={PILL}>{done ? <Check size={15} /> : <Copy size={15} />} {done ? 'Copied' : 'Copy guest link'}</button>;
 }
 
-function Menu({ s, onEdit, onCancel }: { s: Session; onEdit: () => void; onCancel: () => void }) {
+function Menu({ s, series, onEdit, onCancel, onCancelSeries }: { s: Session; series?: SeriesView; onEdit: () => void; onCancel: () => void; onCancelSeries: () => void }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -82,13 +84,18 @@ function Menu({ s, onEdit, onCancel }: { s: Session; onEdit: () => void; onCance
       {open && (
         <div ref={menu} role="menu" aria-label={`Booking: ${s.name}`} onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className="absolute right-0 top-full z-20 mt-2 w-60 rounded-[14px] border-2 border-black bg-white p-1.5 shadow-[0_4px_0_0_#000]">
           <a role="menuitem" href={googleCalendarUrl(s)} target="_blank" rel="noreferrer" onClick={() => setOpen(false)} className={item}><CalendarPlus size={15} /> Add to Google Calendar</a>
-          <button role="menuitem" type="button" onClick={() => { downloadIcs(s); setOpen(false); }} className={item}><CalendarPlus size={15} /> Download invite (.ics)</button>
-          <button role="menuitem" type="button" onClick={() => { setOpen(false); onEdit(); }} className={item}><Pencil size={15} /> Edit booking</button>
+          <button role="menuitem" type="button" onClick={() => { if (series) void downloadSeriesIcs(series.id, s.name).catch((e: unknown) => logger.warn('Series calendar file failed', e)); else downloadIcs(s); setOpen(false); }} className={item}><CalendarPlus size={15} /> {series ? 'Download series invite (.ics)' : 'Download invite (.ics)'}</button>
+          <button role="menuitem" type="button" onClick={() => { setOpen(false); onEdit(); }} className={item}><Pencil size={15} /> {series ? 'Edit this date' : 'Edit booking'}</button>
           <Link role="menuitem" href={`/dashboard/schedule/${s.id}/registration`} onClick={() => setOpen(false)} className={item}><Users size={15} /> Audience registration</Link>
           <div role="separator" className="my-1 border-t border-[#E3E5E8]" />
-          {confirm
-            ? <button role="menuitem" type="button" onClick={() => { setOpen(false); setConfirm(false); onCancel(); }} className={`${item} font-medium text-[#C42A14]`}><Trash2 size={15} /> Yes, cancel it</button>
-            : <button role="menuitem" type="button" onClick={() => setConfirm(true)} className={item}><Trash2 size={15} /> Cancel booking</button>}
+          {confirm && series && (
+            <>
+              <button role="menuitem" type="button" onClick={() => { setOpen(false); setConfirm(false); onCancel(); }} className={`${item} font-medium text-[#C42A14]`}><Trash2 size={15} /> Cancel this date</button>
+              <button role="menuitem" type="button" onClick={() => { setOpen(false); setConfirm(false); onCancelSeries(); }} className={`${item} font-medium text-[#C42A14]`}><Trash2 size={15} /> Cancel the whole series</button>
+            </>
+          )}
+          {confirm && !series && <button role="menuitem" type="button" onClick={() => { setOpen(false); setConfirm(false); onCancel(); }} className={`${item} font-medium text-[#C42A14]`}><Trash2 size={15} /> Yes, cancel it</button>}
+          {!confirm && <button role="menuitem" type="button" onClick={() => setConfirm(true)} className={item}><Trash2 size={15} /> Cancel booking</button>}
         </div>
       )}
     </div>
@@ -103,7 +110,7 @@ function guests(s: Session): string {
   return 'No guest added';
 }
 
-function Booking({ r, now, onEdit, onCancel, onInvite }: { r: Row; now: number; onEdit: () => void; onCancel: () => void; onInvite: () => void }) {
+function Booking({ r, now, series, onEdit, onCancel, onCancelSeries, onInvite }: { r: Row; now: number; series?: SeriesView; onEdit: () => void; onCancel: () => void; onCancelSeries: () => void; onInvite: () => void }) {
   const { s, slot } = r;
   const on = now >= slot.start - 15 * 60000;
   return (
@@ -117,10 +124,15 @@ function Booking({ r, now, onEdit, onCancel, onInvite }: { r: Row; now: number; 
         <p className="mt-1 truncate text-[14px] text-[#4A4E55]">
           <span className={on ? 'font-semibold text-black' : ''}>{untilLabel(slot, now)}</span> · {guests(s)}
         </p>
+        {series && (
+          <p data-testid="series-chip" className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">
+            <Repeat size={12} aria-hidden /> {series.label}{s.seriesDetached ? ' · this date changed' : ''}
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={onInvite} className={BTN_SECONDARY}><UserPlus size={15} /> Invite</button>
-        <Menu s={s} onEdit={onEdit} onCancel={onCancel} />
+        <Menu s={s} series={series} onEdit={onEdit} onCancel={onCancel} onCancelSeries={onCancelSeries} />
         <Link href={`/studio/${s.id}`} className={BTN_PRIMARY_SM}>Enter studio</Link>
       </div>
     </li>
@@ -157,7 +169,14 @@ export function SchedulePage() {
   const waiting = !loaded && !failure;
   const { showToast } = useToast();
   const { days, missed, now } = useBookings(sessions);
-  const [form, setForm] = useState<{ editing?: Session } | null>(null);
+  const [form, setForm] = useState<{ editing?: Session; template?: Session } | null>(null);
+  const [allSeries, setAllSeries] = useState<Record<string, SeriesView>>({});
+  const loadSeries = useCallback(async () => {
+    try { setAllSeries(Object.fromEntries((await listSeries()).map((x) => [x.id, x]))); }
+    catch (e) { logger.warn('Series list failed', e); }
+  }, []);
+  useEffect(() => { void loadSeries(); }, [loadSeries, sessions]);
+  const seriesOf = (s?: Session) => (s?.seriesId ? allSeries[s.seriesId] : undefined);
   const [bookedId, setBookedId] = useState<string | null>(null);
   const [inviteId, setInviteId] = useState<string | null>(null);
 
@@ -165,24 +184,34 @@ export function SchedulePage() {
   const editId = params.get('edit');
   const wantsBook = params.get('book');
   const inviteParam = params.get('invite');
+  // ?next=<id>: "Schedule the next one" from the recap, the same show a week on.
+  const nextParam = params.get('next');
   // Each request in the address is acted on once: the sessions list reloads after a booking, and the
   // address may still say ?book=1 then, which would open the form again over the confirmation.
   const handled = useRef('');
   useEffect(() => {
-    const key = `${wantsBook ?? ''}|${inviteParam ?? ''}|${editId ?? ''}`;
-    if (key === '||') { handled.current = ''; return; }
+    const key = `${wantsBook ?? ''}|${inviteParam ?? ''}|${editId ?? ''}|${nextParam ?? ''}`;
+    if (key === '|||') { handled.current = ''; return; }
     if (handled.current === key) return;
     if (wantsBook) { handled.current = key; setForm({}); router.replace('/dashboard/schedule'); return; }
     if (inviteParam) { handled.current = key; setInviteId(inviteParam); router.replace('/dashboard/schedule'); return; }
+    const t = nextParam ? sessions.find((x) => x.id === nextParam) : undefined;
+    if (t) { handled.current = key; setForm({ template: t }); router.replace('/dashboard/schedule'); return; }
     const s = sessions.find((x) => x.id === editId);
     if (s) { handled.current = key; setForm({ editing: s }); router.replace('/dashboard/schedule'); }
-  }, [wantsBook, editId, inviteParam, sessions, router]);
+  }, [wantsBook, editId, inviteParam, nextParam, sessions, router]);
   const inviting = inviteId ? sessions.find((x) => x.id === inviteId) : undefined;
 
   const cancel = useCallback(async (s: Session) => {
     try { await updateSession(s.id, { status: 'cancelled' }); showToast('success', `${s.name} cancelled`); }
     catch { showToast('error', 'Could not cancel the booking. Try again.'); }
   }, [updateSession, showToast]);
+
+  const cancelSeries = useCallback(async (s: Session) => {
+    if (!s.seriesId) return;
+    try { const n = await cancelWholeSeries(s.seriesId); await refetchSessions(); showToast('success', `${s.name}: the series is cancelled (${n} ${n === 1 ? 'date' : 'dates'})`); }
+    catch { showToast('error', 'Could not cancel the series. Try again.'); }
+  }, [refetchSessions, showToast]);
 
   const booked = bookedId ? sessions.find((s) => s.id === bookedId) : undefined;
   const count = days.reduce((n, d) => n + d.rows.length, 0);
@@ -210,7 +239,7 @@ export function SchedulePage() {
           <section key={d.label} aria-label={d.label} className="mb-8">
             <h2 className="mb-3 text-[15px] font-semibold">{d.label}</h2>
             <ul className="space-y-3">
-              {d.rows.map((r) => <Booking key={r.s.id} r={r} now={now} onEdit={() => setForm({ editing: r.s })} onCancel={() => void cancel(r.s)} onInvite={() => setInviteId(r.s.id)} />)}
+              {d.rows.map((r) => <Booking key={r.s.id} r={r} now={now} series={seriesOf(r.s)} onEdit={() => setForm({ editing: r.s })} onCancel={() => void cancel(r.s)} onCancelSeries={() => void cancelSeries(r.s)} onInvite={() => setInviteId(r.s.id)} />)}
             </ul>
           </section>
         )) : loaded && (
@@ -244,7 +273,7 @@ export function SchedulePage() {
         <p className="mt-10 text-[14px] text-[#6B6F76]">Takes you started on the spot are in your <Link href="/dashboard/library" className={`rounded underline underline-offset-2 hover:text-black ${FOCUS}`}>Library</Link>.</p>
       </main>
 
-      {form && <BookingForm editing={form.editing} onClose={() => setForm(null)} onBooked={(id) => { setForm(null); setBookedId(id); }} />}
+      {form && <BookingForm editing={form.editing} template={form.template} series={seriesOf(form.editing)} onClose={() => setForm(null)} onBooked={(id) => { setForm(null); setBookedId(id || null); void loadSeries(); }} />}
     </div>
   );
 }

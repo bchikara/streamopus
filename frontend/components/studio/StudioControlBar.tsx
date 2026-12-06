@@ -346,7 +346,8 @@ export function LeaveControl(p: LeaveControlProps) {
     setOpen(false);
     const waiting = endSessionUploadWarning(p.stillUploading ?? []);
     const ok = await confirm(endConfirm(live, waiting));
-    if (ok) { p.socket?.emit('end-session', p.sessionId); p.leaveSession(); router.push('/dashboard'); p.onShowToast('success', 'Session ended for everyone'); }
+    // The recap after the show (Riverside's post-recording screen), not Today: uploads, clips, next steps.
+    if (ok) { p.socket?.emit('end-session', p.sessionId); p.leaveSession(); router.push(p.sessionId ? `/dashboard/recap/${p.sessionId}` : '/dashboard'); p.onShowToast('success', 'Session ended for everyone'); }
   };
   return (
     <div className="relative">

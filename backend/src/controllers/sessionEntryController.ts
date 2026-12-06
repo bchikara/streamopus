@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { resolveJoinToken, rotateSeriesLinks } from '../services/series/seriesLink';
 import { randomBytes } from 'crypto';
 import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
@@ -110,7 +111,7 @@ export const resetInviteLink = async (req: Request, res: Response): Promise<void
       res.status(404).json({ success: false, message: 'Session not found' });
       return;
     }
-    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken');
+    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken seriesId');
     const role = session ? roleInSession(session, req.user?.userId) : null;
     if (!session || (role !== 'host' && role !== 'producer')) {
       res.status(404).json({ success: false, message: 'Session not found' });
@@ -119,8 +120,10 @@ export const resetInviteLink = async (req: Request, res: Response): Promise<void
     const fresh = randomBytes(9).toString('base64url');
     if (which === 'guest') session.shareToken = fresh; else session.producerToken = fresh;
     await session.save();
+    // A date of a repeating booking: the series link of that kind would still open it, so it is retired too.
+    if (session.seriesId) await rotateSeriesLinks(session.seriesId, which);
     logger.info('Invite link reset', { sessionId: String(session._id), which, by: req.user?.userId });
-    res.status(200).json({ success: true, guest: session.shareToken, producer: session.producerToken });
+    res.status(200).json({ success: true, guest: session.shareToken, producer: session.producerToken, ...(session.seriesId ? { seriesLinkReset: true } : {}) });
   } catch (error) {
     logger.error('Invite link reset error', error as Error);
     res.status(500).json({ success: false, message: 'Could not make a new link' });
@@ -178,7 +181,9 @@ async function producerSeatOpen(res: Response, session: ISession, userId: string
 
 export const enterSession = async (req: Request, res: Response): Promise<void> => {
   try {
-    const session = await findByLinkToken(req.params.token);
+    // A series link (services/series/seriesLink.ts) enters its current date.
+    const token = await resolveJoinToken(String(req.params.token));
+    const session = await findByLinkToken(token);
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
       return;
@@ -190,7 +195,7 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
 
     const typedName = cleanName(req.body?.name);
     const caller = await signedInCaller(req);
-    const viaProducerLink = isProducerLink(session.producerToken, req.params.token);
+    const viaProducerLink = isProducerLink(session.producerToken, token);
     if (viaProducerLink && !producerLinkAllowed(res, session, caller)) return;
 
     let userId = caller?.userId;

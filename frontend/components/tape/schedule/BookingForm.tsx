@@ -10,6 +10,9 @@ import { useLibrary } from '../library/data';
 import { API_BASE_URL } from '@/lib/api-config';
 import { clock, slotOf, zoneName } from './time';
 import { SEGMENT, SEGMENTED } from '../ui';
+import { RepeatFields, ScopeChoice, type RepeatState } from './RepeatFields';
+import { DEFAULT_COUNT, repeatBody, type RepeatFreq } from '@/lib/series/repeat';
+import { createSeries, editFollowing, type SeriesInput, type SeriesView } from '@/lib/series/seriesApi';
 
 /**
  * Booking a session: the few things a host decides when planning an
@@ -64,31 +67,52 @@ function defaults() {
   return { date: ymdOf(d), start: '10:00' };
 }
 
+/** "Schedule the next one" from the recap: the same show a week on (or tomorrow if that has passed). */
+function nextDay(template: Session): string {
+  const [y, m, d] = String(template.date).slice(0, 10).split('-').map(Number);
+  const week = new Date(y, m - 1, d + 7);
+  const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+  return ymdOf(week > tomorrow ? week : tomorrow);
+}
+
+/** The Repeat fields' start: off for a new booking; a date of a series starts from the series' rule, its count what is left. */
+function repeatStart(editing: Session | undefined, series: SeriesView | undefined): RepeatState {
+  if (!editing?.seriesId || !series) return { repeat: 'none', endKind: 'count', count: DEFAULT_COUNT, until: '' };
+  const left = series.rule.count ? Math.max(2, series.rule.count - (editing.seriesIndex ?? 0)) : DEFAULT_COUNT;
+  return { repeat: series.rule.freq, endKind: series.rule.until ? 'until' : 'count', count: left, until: series.rule.until ?? '' };
+}
+
 function minutesBetween(start: string, end: string): number {
   const toM = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
   const diff = toM(end) - toM(start);
   return diff > 0 ? diff : diff + 1440;
 }
 
-export function BookingForm({ editing, onClose, onBooked }: { editing?: Session; onClose: () => void; onBooked: (id: string) => void }) {
-  const { createSession, updateSession, refetchSessions } = useSession();
+export function BookingForm({ editing, template, series, onClose, onBooked }: { editing?: Session; template?: Session; series?: SeriesView; onClose: () => void; onBooked: (id: string) => void }) {
+  const { createSession, createProject, updateSession, refetchSessions } = useSession();
   const { data: library } = useLibrary();
   const zones = useMemo(() => { try { return Intl.supportedValuesOf('timeZone'); } catch { return []; } }, []);
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const first = defaults();
 
-  const [name, setName] = useState(editing?.name ?? '');
+  const from = editing ?? template;
+  const [name, setName] = useState(from?.name ?? '');
   // A meeting is transcribed and never recorded; fixed once booked.
   const [kind, setKind] = useState<'show' | 'meeting'>(editing?.kind === 'meeting' ? 'meeting' : 'show');
-  const [date, setDate] = useState(editing ? String(editing.date).slice(0, 10) : first.date);
-  const [start, setStart] = useState(editing?.startTime ?? first.start);
-  const [length, setLength] = useState(editing ? minutesBetween(editing.startTime, editing.endTime) : 60);
-  const [zone, setZone] = useState(editing?.timezone || browserZone);
+  const [date, setDate] = useState(editing ? String(editing.date).slice(0, 10) : template ? nextDay(template) : first.date);
+  const [start, setStart] = useState(from?.startTime ?? first.start);
+  const [length, setLength] = useState(from ? minutesBetween(from.startTime, from.endTime) : 60);
+  const [zone, setZone] = useState(from?.timezone || browserZone);
   const [pickZone, setPickZone] = useState(false);
-  const [showId, setShowId] = useState(editing?.projectId ?? '');
-  const [guests, setGuests] = useState<string[]>(editing?.invitees?.map((i) => i.email) ?? []);
+  const [showId, setShowId] = useState(from?.projectId ?? '');
+  const [guests, setGuests] = useState<string[]>(from?.invitees?.filter((i) => i.role !== 'audience').map((i) => i.email) ?? []);
   const [draft, setDraft] = useState('');
-  const [note, setNote] = useState(editing?.description ?? '');
+  const [note, setNote] = useState(from?.description ?? '');
+  const [rep, setRep] = useState<RepeatState>(() => repeatStart(editing, series));
+  // A date of a repeating booking: change only it, or it and the dates after it (Google Calendar).
+  const [scope, setScope] = useState<'one' | 'following'>('one');
+  const inSeries = Boolean(editing?.seriesId && series);
+  const following = inSeries && scope === 'following';
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [register, setRegister] = useState(false);
@@ -120,6 +144,7 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
     if (!name.trim()) { setError('Give it a name so you and your guests know what it is.'); nameRef.current?.focus(); return; }
     if (inPast) { setError('That time has already passed. Pick a later time.'); return; }
     const all = draft.trim() ? [...guests, ...draft.split(/[\s,;]+/).filter(Boolean)] : guests;
+    if ((!editing && rep.repeat !== 'none') || following) { await saveSeries(all); return; }
     const input = {
       name: name.trim(), date, startTime: start, endTime: addMinutes(start, length), timezone: zone,
       description: note.trim() || undefined,
@@ -141,12 +166,35 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
     } finally { setSaving(false); }
   };
 
+  /** A new series, or "this and following" on a date of one (lib/series/seriesApi.ts). */
+  const saveSeries = async (all: string[]) => {
+    const freq = (rep.repeat === 'none' ? series?.rule.freq ?? 'weekly' : rep.repeat) as RepeatFreq;
+    const body = repeatBody(freq, rep.endKind === 'count' ? { kind: 'count', count: rep.count } : { kind: 'until', until: rep.until }, date);
+    if (!body.ok) { setError(body.error); return; }
+    const input: SeriesInput = {
+      name: name.trim(), date, startTime: start, endTime: addMinutes(start, length), timezone: zone, description: note.trim() || undefined, kind,
+      invitees: all.map((email) => ({ email, role: editing?.invitees?.find((i) => i.email === email)?.role ?? ('guest' as const) })),
+      repeat: body.repeat,
+    };
+    setSaving(true); setError('');
+    try {
+      let id: string | null;
+      if (editing && series) { await editFollowing(series.id, editing.id, input); id = editing.id; }
+      else { id = (await createSeries(showId || (await createProject(input.name, input.description)), input)).firstId; }
+      await refetchSessions();
+      if (id && register && !editing && kind === 'show') { router.push(`/dashboard/schedule/${id}/registration`); return; }
+      onBooked(id ?? '');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the series. Check your connection and try again.');
+    } finally { setSaving(false); }
+  };
+
   const label = 'mb-1.5 block text-[14px] font-medium';
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form ref={panel} role="dialog" aria-modal="true" aria-labelledby="b-title" onSubmit={save} className="flex h-full w-full max-w-[460px] flex-col border-l-2 border-black bg-white">
         <div className="flex items-center justify-between border-b border-[#E3E5E8] px-6 py-4">
-          <h2 id="b-title" className="font-tape-display text-[26px] font-medium">{editing ? 'Edit booking' : 'Book a session'}</h2>
+          <h2 id="b-title" className="font-tape-display text-[26px] font-medium">{editing ? (inSeries ? 'Edit this date' : 'Edit booking') : template ? 'Book the next one' : 'Book a session'}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={18} /></button>
         </div>
 
@@ -195,6 +243,8 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
             )}
           </div>
 
+          {(!editing || following) && <RepeatFields day={date} value={rep} onChange={setRep} allowNone={!following} />}
+
           {library && library.shows.length > 0 && (
             <div>
               <label htmlFor="b-show" className={label}>Show</label>
@@ -232,6 +282,7 @@ export function BookingForm({ editing, onClose, onBooked }: { editing?: Session;
         </div>
 
         <div className="border-t border-[#E3E5E8] px-6 py-4">
+          {inSeries && <div className="mb-3"><ScopeChoice value={scope} onChange={setScope} label="Change" /></div>}
           {error && <p id="b-error" role="alert" className="mb-3 text-[14px] font-medium text-[#C42A14]">{error}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onClose} className={`rounded-full border-[1.5px] border-black px-5 py-2.5 text-[15px] font-medium hover:bg-[#F6F7F8] ${FOCUS}`}>Cancel</button>

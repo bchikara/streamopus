@@ -50,6 +50,7 @@ import streamChatRoutes, { streamChatDevRouter } from './routes/streamChatRoutes
 import supportRoutes from './routes/supportRoutes';
 import { getStatus } from './controllers/statusController';
 import sessionRoutes from './routes/sessionRoutes';
+import seriesRoutes from './routes/seriesRoutes';
 import streamRoutes from './routes/streamRoutes';
 import uploadRoutes from './routes/uploadRoutes';
 import backgroundRoutes from './routes/backgroundRoutes';
@@ -217,6 +218,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   // Public status page (frontend /status): plain component states and the team's notice.
   app.get('/api/status', getStatus);
   app.use('/api/sessions', sessionRoutes);
+  app.use('/api/series', seriesRoutes);
   app.use('/api/stream', streamRoutes);
   app.use('/api/upload', uploadRoutes);
   app.use('/api/backgrounds', backgroundRoutes);
