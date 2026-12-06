@@ -184,7 +184,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               {mode === 'transcript' && take && (
                 <>
                   <TakePicker item={item} takeId={take.id} onTake={setTakeId} />
-                  <SessionTranscript key={take.id} take={take} showId={item.showId} people={new Set(take.tracks.map((t) => t.person)).size} />
+                  <SessionTranscript key={take.id} take={take} showId={item.showId} people={new Set(take.tracks.map((t) => t.person)).size} onClipMade={onAddClip} onOpenMoments={() => setMode('moments')} />
                 </>
               )}
               {mode === 'files' && <SessionFiles takes={item.takes} />}

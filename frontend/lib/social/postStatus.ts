@@ -5,7 +5,12 @@
  */
 
 export type PostStatus = 'scheduled' | 'waiting' | 'uploading' | 'processing' | 'published' | 'inbox' | 'failed' | 'cancelled';
-export type Tone = 'quiet' | 'busy' | 'done' | 'failed';
+/** `held`: kept in the queue until an account is reconnected (amber, not red: nothing is lost). */
+export type Tone = 'quiet' | 'busy' | 'done' | 'failed' | 'held';
+/** Why a post failed, as the server sorts it: which fix to offer. */
+export type FailureKind = 'reconnect' | 'policy' | 'gave-up' | 'other';
+/** The one fix a post's row offers, by its state (Buffer's failed post: the reason and its fix). */
+export type PostFix = 'reconnect' | 'edit' | 'retry';
 
 export interface StatusWords { label: string; line: string; tone: Tone; moving: boolean }
 
@@ -16,6 +21,9 @@ interface PostLike {
   scheduledAt: string | null;
   error?: string;
   privacy: string;
+  hold?: 'reconnect';
+  failureKind?: FailureKind;
+  nextTryAt?: string;
 }
 
 const NAME = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', x: 'X' } as const;
@@ -27,8 +35,38 @@ export function whenText(iso: string, now = Date.now()): string {
   return same ? `today at ${time}` : `${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} at ${time}`;
 }
 
+/** "at 3:41 PM" today, "on Fri, Dec 12 at 3:41 PM" another day. */
+export function atText(iso: string, now = Date.now()): string {
+  const w = whenText(iso, now);
+  return w.startsWith('today ') ? w.slice('today '.length) : `on ${w}`;
+}
+
+/** Held for a reconnect, or a short failure Cue retries by itself: said calmly, without counters. */
+function pausedWords(p: PostLike, on: string, now: number): StatusWords | null {
+  if (p.status === 'failed' || p.status === 'published' || p.status === 'cancelled' || p.status === 'inbox') return null;
+  if (p.hold === 'reconnect') {
+    return { label: 'Waiting for reconnect', line: p.error || `Waiting for you to reconnect ${on}. It stays in the queue and goes out once you do.`, tone: 'held', moving: false };
+  }
+  if (p.nextTryAt && (p.status === 'uploading' || p.status === 'processing' || p.status === 'waiting')) {
+    const why = p.error || `Couldn't reach ${on}.`;
+    return { label: 'Retrying', line: `${why.replace(/\.?\s*$/, '.')} Cue tries again ${atText(p.nextTryAt, now)}.`, tone: 'quiet', moving: true };
+  }
+  return null;
+}
+
+/** What the row offers to fix a held or failed post, main fix first. */
+export function postFixes(p: Pick<PostLike, 'status' | 'hold' | 'failureKind'>): PostFix[] {
+  if (p.hold === 'reconnect' && p.status !== 'failed' && p.status !== 'cancelled' && p.status !== 'published') return ['reconnect'];
+  if (p.status !== 'failed') return [];
+  if (p.failureKind === 'reconnect') return ['reconnect'];
+  if (p.failureKind === 'policy') return ['edit', 'retry'];
+  return ['retry'];
+}
+
 export function statusWords(p: PostLike, now = Date.now()): StatusWords {
   const on = NAME[p.platform];
+  const paused = pausedWords(p, on, now);
+  if (paused) return paused;
   switch (p.status) {
     case 'scheduled':
       return p.scheduledAt && new Date(p.scheduledAt).getTime() > now

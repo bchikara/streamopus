@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getData } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
 import { API_BASE_URL } from '@/lib/api-config';
+import type { ClipDirection } from '@/lib/clips/directView';
 
 /** Library data over REST (/api/library). Shapes mirror controllers/libraryController.ts. */
 
@@ -32,7 +33,7 @@ export interface LibraryShow { id: string; name: string; sessions: number }
 export interface FileTrack { id: string; type: string; source: string; status: string; person: string; duration: number; size: number; format: string; peaks?: number[]; preview?: boolean; width?: number; height?: number }
 export interface SessionTake extends LibraryTake { tracks: FileTrack[] }
 /** `marked`: the moment holds a point the host marked while recording (K in the studio). */
-export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** Why Cue picked it, strongest first ("laughter", "loud moment"); absent on older ones. */ reasons?: string[]; /** A made clip cut before the last change to its start, end, crop or formats. */ outOfDate?: boolean; /** Shapes it can be downloaded in (clip formats). */ files?: string[]; /** A waveform audiogram rather than a cut of the picture. */ kind?: 'audiogram' }
+export interface Moment { id: string; takeId: string; title: string; startSec: number; endSec: number; score: number | null; status: string; marked?: boolean; /** Why Cue picked it, strongest first ("laughter", "loud moment"); absent on older ones. */ reasons?: string[]; /** A made clip cut before the last change to its start, end, crop or formats. */ outOfDate?: boolean; /** Shapes it can be downloaded in (clip formats). */ files?: string[]; /** A waveform audiogram rather than a cut of the picture. */ kind?: 'audiogram'; /** Found by Find clips or made from a transcript selection: why, with the matched lines (lib/clips/directView.ts). */ direction?: ClipDirection }
 export interface SessionDetail { key: string; name: string; showId: string; showName: string; at: string; takes: SessionTake[]; clips: Moment[]; /** Whiteboard pages of a session with no takes. */ board?: number }
 
 /** A poster frame by its random public path from the API (backend services/posterUrl.ts). */

@@ -8,6 +8,8 @@ import { Group } from '../settings/parts';
 import { LinesSkeleton } from '../states/Skeleton';
 import { disconnect, isSocialPlatform, PLATFORM_NAME, SOCIAL_PLATFORMS, startConnect, type Account, type ConnectPurpose, type PlatformStatus, type SocialPlatform } from '@/lib/social/socialApi';
 import { usePublishing } from '@/lib/social/usePublishing';
+import { useHealth } from '@/lib/social/health';
+import { dayText, type AccountHealth } from '@/lib/social/healthWords';
 import { PlatformMark } from './PlatformMark';
 import { HowToConnect } from '../help/HowToConnect';
 import { socialGuideId } from '@/lib/help/connectGuideTypes';
@@ -33,6 +35,9 @@ import { AvailabilityChip } from '../states/Availability';
  * uploads says on its own row that live streaming is not allowed yet, with
  * one button to allow it (Google's incremental consent), rather than a
  * second YouTube entry.
+ *
+ * A sign-in that ends in a few days says so on its row with a Reconnect
+ * (Later's warning before a connection expires), from GET /api/social/health.
  */
 
 function ReturnNote() {
@@ -56,7 +61,23 @@ function AllowLive({ onProblem }: { onProblem: (m: string) => void }) {
   return <button type="button" onClick={() => { void go(); }} disabled={busy} className={BTN_SECONDARY}>{busy && <Loader2 size={14} className="animate-spin" aria-hidden />}Allow live streaming</button>;
 }
 
-function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
+/** "Sign-in ends Friday, Dec 12. Reconnect": signing in again before it lapses. */
+function Expiring({ a, endsAt }: { a: Account; endsAt?: string }) {
+  const [problem, setProblem] = useState('');
+  const go = async () => {
+    const r = await startConnect(a.platform, undefined, false);
+    if (!r.ok) setProblem(r.message);
+  };
+  return (
+    <span className="block text-[14px] text-[#4A4E55]" data-testid={`account-expiring-${a.id}`}>
+      Sign-in ends {endsAt ? dayText(endsAt) : 'soon'}.{' '}
+      <button type="button" onClick={() => { void go(); }} className={`font-medium text-black underline ${FOCUS}`}>Reconnect</button>
+      {problem && <span className="block text-[#C42A14]">{problem}</span>}
+    </span>
+  );
+}
+
+function AccountRow({ a, health, onGone }: { a: Account; health?: AccountHealth; onGone: () => void }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -83,6 +104,7 @@ function AccountRow({ a, onGone }: { a: Account; onGone: () => void }) {
         <span className="min-w-0">
           <span className="block truncate font-medium">{a.name}{a.handle ? <span className="ml-1.5 font-normal text-[#6B6F76]">{a.handle}</span> : null}</span>
           <span className="block text-[14px] text-[#6B6F76]">{a.status === 'reconnect' ? a.lastError || 'Cue lost access. Reconnect it.' : a.mine ? 'Connected by you' : `Connected by ${a.connectedBy}`}</span>
+          {a.status === 'connected' && health?.state === 'expiring' && <Expiring a={a} endsAt={health.endsAt} />}
           {noLive && <span className="block text-[14px] text-[#6B6F76]">Uploads only. Going live by signing in needs one more permission.</span>}
           {canComment && a.can && (a.can.engage
             ? <span className="block text-[14px] text-[#6B6F76]">Comments can be answered in Publish &gt; Comments.</span>
@@ -122,7 +144,7 @@ const NEEDS: Partial<Record<SocialPlatform, string>> = {
 /** What Connect asks each platform for. */
 const PURPOSE: Partial<Record<SocialPlatform, ConnectPurpose>> = { twitch: 'live' };
 
-function PlatformCard({ platform, status, accounts, onChange }: { platform: SocialPlatform; status?: PlatformStatus; accounts: Account[]; onChange: () => void }) {
+function PlatformCard({ platform, status, accounts, health, onChange }: { platform: SocialPlatform; status?: PlatformStatus; accounts: Account[]; health: AccountHealth[]; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const start = async () => {
@@ -152,7 +174,7 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
           {busy && <Loader2 size={14} className="animate-spin" aria-hidden />}{reconnect ? 'Reconnect' : accounts.length ? 'Connect another' : 'Connect'}
         </button>}
       </div>
-      {accounts.length > 0 && <ul className="divide-y divide-[#E3E5E8]">{accounts.map((a) => <AccountRow key={a.id} a={a} onGone={onChange} />)}</ul>}
+      {accounts.length > 0 && <ul className="divide-y divide-[#E3E5E8]">{accounts.map((a) => <AccountRow key={a.id} a={a} health={health.find((h) => h.id === a.id)} onGone={onChange} />)}</ul>}
     </Group>
   );
 }
@@ -164,13 +186,14 @@ function PlatformCard({ platform, status, accounts, onChange }: { platform: Soci
  */
 export function ConnectedAccounts({ platforms: shown = SOCIAL_PLATFORMS, purpose = 'publish' }: { platforms?: readonly SocialPlatform[]; purpose?: 'publish' | 'live' }) {
   const { platforms, accounts, error, loaded, reload } = usePublishing();
+  const { accounts: health } = useHealth();
   if (!loaded) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading connected accounts" lines={4} /></div>;
   return (
     <div className="space-y-8">
       <ReturnNote />
       {error && <p role="alert" className="text-[15px] text-[#C42A14]">{error}</p>}
       {shown.map((p) => (
-        <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} onChange={() => { void reload(); }} />
+        <PlatformCard key={p} platform={p} status={platforms?.[p]} accounts={accounts.filter((a) => a.platform === p)} health={health ?? []} onChange={() => { void reload(); }} />
       ))}
       <p className="text-[14px] text-[#4A4E55]">{purpose === 'live'
         ? 'These accounts belong to this workspace: its editors can go live on them from a setup. Disconnecting tells the platform to forget Cue\u2019s access.'

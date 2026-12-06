@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, AtSign, CloudOff, Bell, CheckCircle2, Download, FileText, Flag, MessageSquare, Sparkles, UserPlus, Webhook } from 'lucide-react';
+import { AlertCircle, AtSign, CloudOff, Bell, CheckCircle2, Download, FileText, Flag, Link2Off, MessageSquare, Send, Sparkles, TimerReset, UserPlus, Webhook } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSocket } from '@/contexts/SocketContext';
 import { logger } from '@/lib/logger';
@@ -33,6 +33,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   comment_mention: AtSign, comment_reply: MessageSquare, comment_new: MessageSquare,
   approval_request: CheckCircle2, approval_decision: CheckCircle2, upload_unfinished: CloudOff,
   engage_flagged: Flag, webhook_disabled: Webhook,
+  post_failed: Send, account_reconnect: Link2Off, account_expiring: TimerReset,
 };
 
 export function ago(iso: string, now = Date.now()): string {

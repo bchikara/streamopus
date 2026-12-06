@@ -46,6 +46,12 @@ export interface Post {
   fields?: Record<string, unknown>;
   /** The AI label: by the platform's field, a line in the words, or (TikTok drafts) in the app. `required`: made with an AI avatar. */
   aiDisclosure?: { how: 'field' | 'caption' | 'in-app'; field?: string; required: boolean };
+  /** Kept in the queue until its account is reconnected; `error` then says so. */
+  hold?: 'reconnect';
+  /** Why it failed, which picks the fix offered (lib/social/postStatus.ts postFixes). */
+  failureKind?: 'reconnect' | 'policy' | 'gave-up' | 'other';
+  /** A short failure: Cue tries again by itself at this time; `error` holds the plain reason. */
+  nextTryAt?: string;
 }
 
 /** Now, a picked time, or the next free posting time. */
@@ -98,8 +104,10 @@ export async function getAccounts(): Promise<Result<Account[]>> {
   return result(r, (x) => x.accounts, 'Could not load connected accounts.');
 }
 
-export async function connect(platform: SocialPlatform, purpose?: ConnectPurpose | ConnectPurpose[]): Promise<Result<string>> {
-  const r = (await api.post(`/api/social/accounts/${platform}/connect`, purpose ? { purpose } : undefined)) as Reply<{ url: string }>;
+/** `back: 'publish'` brings the browser back to Publish (one-click Reconnect from a held post or the health banner). */
+export async function connect(platform: SocialPlatform, purpose?: ConnectPurpose | ConnectPurpose[], back?: 'publish'): Promise<Result<string>> {
+  const body = purpose || back ? { ...(purpose ? { purpose } : {}), ...(back ? { back } : {}) } : undefined;
+  const r = (await api.post(`/api/social/accounts/${platform}/connect`, body)) as Reply<{ url: string }>;
   return result(r, (x) => x.url, 'Could not start connecting.');
 }
 
@@ -114,6 +122,14 @@ export async function startConnect(platform: SocialPlatform, purpose: ConnectPur
   const r = await connect(platform, purpose);
   if (!r.ok) { tab?.close(); return r; }
   if (tab) tab.location.href = r.value; else window.location.assign(r.value);
+  return { ok: true, value: true };
+}
+
+/** One-click Reconnect from Publish: sign in again on the platform, come back to Publish. */
+export async function startReconnect(platform: SocialPlatform): Promise<Result<true>> {
+  const r = await connect(platform, undefined, 'publish');
+  if (!r.ok) return r;
+  window.location.href = r.value;
   return { ok: true, value: true };
 }
 

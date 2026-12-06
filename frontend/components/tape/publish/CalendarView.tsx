@@ -22,7 +22,7 @@ import { PostRow } from './PostRow';
  */
 
 const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const DOT: Record<string, string> = { failed: 'bg-[#FF3B1F]', done: 'bg-[#C7F000]', busy: 'bg-black', quiet: 'bg-[#C9CDD2]' };
+const DOT: Record<string, string> = { failed: 'bg-[#FF3B1F]', done: 'bg-[#C7F000]', busy: 'bg-black', quiet: 'bg-[#C9CDD2]', held: 'bg-[#E8A800]' };
 
 function Cell({ cell, onOpen }: { cell: DayCell<Post>; onOpen: () => void }) {
   const shown = cell.posts.slice(0, 3);

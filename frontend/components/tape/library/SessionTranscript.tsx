@@ -8,7 +8,8 @@ import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
 import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
-import { trackUrl, type SessionTake } from './data';
+import { trackUrl, type Moment, type SessionTake } from './data';
+import { SelectionClip } from '../clips/SelectionClip';
 import { TakeChapters } from './TakeChapters';
 import { TakeMarks } from './TakeMarks';
 import { TakeMetadata } from './TakeMetadata';
@@ -30,6 +31,8 @@ import { NotSetUp } from '../states/NotSetUp';
  * translation in an AI voice (TakeDub.tsx). Speaker names,
  * merges and spelling fixes are made in the text (TakeTranscriptText.tsx) and
  * every copy and download shows them.
+ * Select words and "Make a clip" (Descript's and Riverside's selection
+ * toolbar, clips/SelectionClip.tsx) adds that stretch to Moments.
  * Translations are whole text without timings, so they read as paragraphs
  * rather than pretending to line up word by word.
  */
@@ -115,8 +118,13 @@ function TranslateTo({ takeId, have, ready, onDone }: { takeId: string; have: st
   );
 }
 
-export function SessionTranscript({ take, people, showId }: { take: SessionTake; people: number; /** Where an AI voice is kept when added. */ showId: string }) {
+export function SessionTranscript({ take, people, showId, onClipMade, onOpenMoments }: {
+  take: SessionTake; people: number; /** Where an AI voice is kept when added. */ showId: string;
+  /** A clip made from selected words (clips/SelectionClip), and the way to Moments from its confirmation. */
+  onClipMade?: (m: Moment) => void; onOpenMoments?: () => void;
+}) {
   const { data, setData, load, q: txQ } = useTranscript(take.id);
+  const wordsBox = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLMediaElement | null>(null);
   const setMedia = (el: HTMLMediaElement | null) => { video.current = el; };
   const [now, setNow] = useState(0);
@@ -218,7 +226,10 @@ export function SessionTranscript({ take, people, showId }: { take: SessionTake;
                     ))}
                   </ol>
                 ) : (
-                  <TakeTranscriptText takeId={take.id} words={shownWords} lines={lines} speakers={t.speakers ?? []} fillers={t.fillers} current={current} onSeek={seek} onWords={onWords} onSpeakers={onSpeakers} />
+                  <div ref={wordsBox}>
+                    <SelectionClip box={wordsBox} words={shownWords} recordingId={take.id} onMade={onClipMade} onOpen={onOpenMoments} />
+                    <TakeTranscriptText takeId={take.id} words={shownWords} lines={lines} speakers={t.speakers ?? []} fillers={t.fillers} current={current} onSeek={seek} onWords={onWords} onSpeakers={onSpeakers} />
+                  </div>
                 )}
               </>
             )}

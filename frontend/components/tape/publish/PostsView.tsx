@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarClock, Plus } from 'lucide-react';
 import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import { byDay } from '@/lib/social/postStatus';
@@ -18,6 +18,10 @@ import { PublisherPanel } from './PublisherPanel';
 import { PlatformChips } from './PlatformChips';
 import { ConnectPrompt } from '../states/Availability';
 import { comingSoonLine } from '@/lib/availability';
+import { useHealth } from '@/lib/social/health';
+import type { AccountHealth } from '@/lib/social/healthWords';
+import { usePublishLinks } from '@/lib/social/usePublishLinks';
+import { AccountHealthBanner, ReconnectedNote } from './AccountHealthBanner';
 
 /**
  * Publish > Posts, the planner: every scheduled and published post of this
@@ -28,6 +32,9 @@ import { comingSoonLine } from '@/lib/availability';
  * queue (Buffer's posting schedule). Coming up first, then what went out.
  * The Publisher worker (PublisherPanel) sits above: its drafts wait for
  * approval there and land in this list once approved.
+ * Accounts that lost access or whose sign-in ends soon sit on top, one calm
+ * row each (AccountHealthBanner, Buffer's paused-queue banner); links from
+ * notifications land on the post or account they name (usePublishLinks).
  */
 
 type View = 'list' | 'month';
@@ -52,19 +59,31 @@ export function PostsView() {
   const [times, setTimes] = useState(false);
   const { schedule, setSchedule } = useSchedule();
   const next = schedule?.next && schedule.timeZone ? `Next free posting time: ${formatInZone(new Date(schedule.next).getTime(), schedule.timeZone)}` : '';
+  const links = usePublishLinks();
+  const health = useHealth();
+  const { reload: reloadHealth } = health;
+  // The server releases held posts right after a reconnect: look again once it has.
+  useEffect(() => {
+    if (!links.resolved?.ok) return undefined;
+    const id = window.setTimeout(() => { void reloadHealth(); }, 5000);
+    return () => window.clearTimeout(id);
+  }, [links.resolved, reloadHealth]);
   return (
     <div className="max-w-[1000px]">
+      {links.resolved && <div className="mb-6"><ReconnectedNote ok={links.resolved.ok} text={links.resolved.text} /></div>}
+      <AccountHealthBanner accounts={health.accounts} highlightId={links.account} />
       <PublisherPanel />
       <Toolbar view={view} setView={setView} onNew={() => setComposing(true)} onTimes={() => setTimes(true)} next={next} ready={schedule !== null} />
-      {view === 'month' ? <CalendarView /> : <PostsList />}
+      {view === 'month' ? <CalendarView /> : <PostsList highlight={links.post} health={health.accounts} onChange={() => { void reloadHealth(); }} />}
       {composing && <NewPostDialog open={composing} onClose={() => setComposing(false)} />}
       {times && <PostingTimes schedule={schedule} open={times} onClose={() => setTimes(false)} onSaved={setSchedule} />}
     </div>
   );
 }
 
-function PostsList() {
-  const { posts, error, reload } = usePosts();
+function PostsList({ highlight, health, onChange }: { highlight: string | null; health: AccountHealth[] | null; onChange: () => void }) {
+  const { posts, error, reload: reloadPosts } = usePosts();
+  const reload = async () => { await reloadPosts(); onChange(); };
   const { platforms, accounts, available, loaded } = usePublishing();
   const now = Date.now();
   const list = posts ?? [];
@@ -83,26 +102,27 @@ function PostsList() {
           : accounts.length
             ? <p>Nothing posted yet. Press New post, or Publish on a finished export or clip, to send it to your connected platforms now, at a time, or into the queue.</p>
             : <ConnectPrompt message="Connect an account on a platform marked Connect, then press New post." label="Connect an account" href="/dashboard/settings?s=publishing" />}
-        <PlatformChips available={available} accounts={accounts} />
+        <PlatformChips available={available} accounts={accounts} health={health} />
       </div>
     );
   }
   return (
     <div className="mt-10 max-w-[860px] space-y-10">
-      {ahead.length > 0 && <Days title="Coming up" days={ahead} reload={reload} />}
-      {past.length > 0 && <Days title="Sent" days={past} reload={reload} />}
+      <PlatformChips available={available} accounts={accounts} health={health} onlyReconnect testId="posts-platform-chips" />
+      {ahead.length > 0 && <Days title="Coming up" days={ahead} reload={reload} highlight={highlight} />}
+      {past.length > 0 && <Days title="Sent" days={past} reload={reload} highlight={highlight} />}
     </div>
   );
 }
 
-function Days({ title, days, reload }: { title: string; days: Array<{ label: string; posts: Post[] }>; reload: () => Promise<void> }) {
+function Days({ title, days, reload, highlight }: { title: string; days: Array<{ label: string; posts: Post[] }>; reload: () => Promise<void>; highlight: string | null }) {
   return (
     <section aria-label={title}>
       <h2 className="font-tape-display text-[24px] font-medium">{title}</h2>
       {days.map((d) => (
         <div key={d.label} className="mt-4">
           <h3 className="text-[14px] font-semibold text-[#4A4E55]">{d.label}</h3>
-          <ul className="divide-y divide-[#E3E5E8]">{d.posts.map((p) => <PostRow key={p.id} post={p} onChange={() => { void reload(); }} />)}</ul>
+          <ul className="divide-y divide-[#E3E5E8]">{d.posts.map((p) => <PostRow key={p.id} post={p} highlighted={p.id === highlight} onChange={() => { void reload(); }} />)}</ul>
         </div>
       ))}
     </section>
