@@ -2,7 +2,7 @@ import path from 'node:path';
 import { test, expect, devices, type Locator, type Page } from './support/test';
 import type { Browser, BrowserContext } from 'playwright-core';
 import { E2E, bringOn, guestLeavesGreenRoom, hostEntersStudio, LIVEKIT_WS, mongo, newPerson, producerJoins, resetSession, signIn, SIGNED_OUT } from './support/helpers';
-import { dropSetups, pick, props, rendererToken } from './support/scenes';
+import { dropSetups, props, rendererToken } from './support/scenes';
 
 /**
  * Fixes from the studio roles audit (docs/audits/STUDIO_ROLES_AUDIT_2026-12-04.md):
@@ -122,7 +122,9 @@ test('Live with nothing shared shows the people; a producer edits the on-air sce
     // A producer from another account arranges what is there: move the Live bar. Saved through the session, held back from viewers.
     await expect(banner).toContainText('Move, resize, hide, reword only');
     const bar = layerIdByName(setupId, live, 'Live bar');
-    await pick(producer, 'Live bar');
+    // A limited producer's Properties shows the name, not a rename field (studio leftovers #2).
+    await editor.getByRole('region', { name: 'Sources' }).getByRole('button', { name: 'Live bar', exact: true }).first().click();
+    await expect(producer.getByTestId('limited-inspector')).toContainText('Live bar');
     const xField = props(producer).getByRole('spinbutton', { name: 'X %' }).or(props(producer).getByRole('textbox', { name: 'X %' })).first();
     await xField.fill(MOVED_X);
     await xField.blur();
