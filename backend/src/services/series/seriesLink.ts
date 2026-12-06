@@ -55,3 +55,34 @@ export async function occurrenceTokenFor(token: unknown): Promise<string | null>
 export async function resolveJoinToken(token: string): Promise<string> {
   return (await occurrenceTokenFor(token)) ?? token;
 }
+
+/** The series and every series split from it or that it was split from (each one's link leads to the same dates). */
+export async function seriesFamily(seriesId: mongoose.Types.ObjectId | string): Promise<mongoose.Types.ObjectId[]> {
+  const seen = new Map<string, mongoose.Types.ObjectId>();
+  let back: mongoose.Types.ObjectId | undefined = new mongoose.Types.ObjectId(String(seriesId));
+  for (let i = 0; back && i < 50 && !seen.has(String(back)); i++) {
+    seen.set(String(back), back);
+    back = (await SessionSeries.findById(back).select('splitFrom').lean<{ splitFrom?: mongoose.Types.ObjectId }>())?.splitFrom;
+  }
+  let frontier = [...seen.values()];
+  for (let i = 0; frontier.length && i < 50; i++) {
+    const next = await SessionSeries.find({ splitFrom: { $in: frontier } }).select('_id').lean<Array<{ _id: mongoose.Types.ObjectId }>>();
+    frontier = next.map((n) => n._id).filter((id) => !seen.has(String(id)));
+    for (const id of frontier) seen.set(String(id), id);
+  }
+  return [...seen.values()];
+}
+
+/**
+ * New series links (security review 2026-12-06): a series link opens every
+ * date, so resetting one date's link to keep someone out must also retire
+ * the series link of that kind, or the old one would still open that date
+ * and every later one. Covers the whole split family. A producer series link
+ * is dropped and made fresh on next ask.
+ */
+export async function rotateSeriesLinks(seriesId: mongoose.Types.ObjectId | string, which: 'guest' | 'producer'): Promise<void> {
+  for (const id of await seriesFamily(seriesId)) {
+    if (which === 'guest') await SessionSeries.updateOne({ _id: id }, { $set: { shareToken: randomBytes(12).toString('base64url') } });
+    else await SessionSeries.updateOne({ _id: id }, { $unset: { producerToken: 1 } });
+  }
+}

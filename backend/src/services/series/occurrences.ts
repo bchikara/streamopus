@@ -2,12 +2,13 @@ import mongoose from 'mongoose';
 import Session, { ISession } from '../../models/Session';
 import Webinar from '../../models/Webinar';
 import { Project } from '../../models/Project';
+import { projectAccess } from '../workspaceAccess';
 import { SessionSeries, type ISessionSeries } from '../../models/SessionSeries';
 import { occurrenceDate } from '../../utils/recurrence';
 import { logger } from '../../utils/logger';
 import { ensureSlug } from '../sessionSlug';
 import { bookingSlot } from '../inviteEmail';
-import { shapeOf } from './seriesInvites';
+import { bumpSeriesSequence, seriesEmailed, sendSeriesCancel, shapeOf } from './seriesInvites';
 import { slotOn } from './seriesIcs';
 
 /**
@@ -70,15 +71,40 @@ export async function upcomingCount(seriesId: mongoose.Types.ObjectId, now = Dat
   return rows.filter((r) => (bookingSlot(r.date, r.startTime, r.endTime, r.timezone)?.end ?? 0) > now).length;
 }
 
+/**
+ * The show still exists and the person who booked the series may still edit it. A database error
+ * throws (the pass tries again later); it never reads as "no access" and never stops a series.
+ */
+export async function stillAllowed(series: Pick<ISessionSeries, 'userId' | 'projectId'>): Promise<boolean> {
+  if (!(await Project.exists({ _id: series.projectId }))) return false;
+  return (await projectAccess(String(series.userId), series.projectId, 'edit')).ok;
+}
+
+/** Ends a series whose booker lost the show: dates to come cancelled, one calendar CANCEL to the people invited. */
+export async function stopSeries(series: ISessionSeries, now = Date.now()): Promise<void> {
+  const claimed = await SessionSeries.updateOne({ _id: series._id, status: 'active' }, { $set: { status: 'cancelled' } });
+  if (claimed.modifiedCount !== 1) return;
+  series.status = 'cancelled';
+  const open = await Session.find({ seriesId: series._id, status: 'scheduled' }).select('date startTime endTime timezone').lean<Array<Pick<ISession, '_id' | 'date' | 'startTime' | 'endTime' | 'timezone'>>>();
+  const ahead = open.filter((s) => (bookingSlot(s.date, s.startTime, s.endTime, s.timezone)?.start ?? 0) > now).map((s) => s._id);
+  await Session.updateMany({ _id: { $in: ahead } }, { $set: { status: 'cancelled' } });
+  logger.info('Series stopped: its show is gone or its booker lost access', { seriesId: String(series._id), cancelled: ahead.length });
+  const people = seriesEmailed(series);
+  if (!people.length) return;
+  await bumpSeriesSequence(series);
+  await sendSeriesCancel(series, people).catch((e: Error) => logger.warn('Series stop emails failed', { seriesId: String(series._id), error: e.message }));
+}
+
 /** Tops the series up to WINDOW dates ahead. Returns how many were made. */
 export async function fillSeries(seriesId: mongoose.Types.ObjectId | string, now = Date.now()): Promise<number> {
   let made = 0;
   for (let guard = 0; guard < WINDOW * 3; guard++) {
     const series = await SessionSeries.findById(seriesId);
     if (!series || series.status !== 'active') break;
-    // The show was deleted (Library): its series makes no more dates.
-    if (!(await Project.exists({ _id: series.projectId }))) {
-      await SessionSeries.updateOne({ _id: series._id }, { $set: { status: 'cancelled' } });
+    // The show was deleted (Library), or whoever booked it may no longer edit that show (removed from the
+    // workspace, made a viewer): the series makes no more dates and its dates to come are called off.
+    if (!(await stillAllowed(series))) {
+      await stopSeries(series, now);
       break;
     }
     if ((await upcomingCount(series._id as mongoose.Types.ObjectId, now)) >= WINDOW) break;

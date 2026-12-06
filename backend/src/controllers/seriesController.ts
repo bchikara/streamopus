@@ -5,8 +5,10 @@ import User from '../models/User';
 import { SessionSeries, type ISessionSeries } from '../models/SessionSeries';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { cancelSeries, createSeries, editFollowing, SeriesInputError } from '../services/series/seriesService';
-import { overridesOf, seriesLinkFor, shapeOf } from '../services/series/seriesInvites';
+import { bumpSeriesSequence, overridesOf, sendSeriesInvites, seriesEmailed, seriesLinkFor, shapeOf } from '../services/series/seriesInvites';
 import { seriesIcs } from '../services/series/seriesIcs';
+import { stillAllowed, stopSeries } from '../services/series/occurrences';
+import { rotateSeriesLinks } from '../services/series/seriesLink';
 import { senderAddress } from '../services/emailService';
 import { repeatLabel, seriesLabel } from '../utils/recurrence';
 import { logger } from '../utils/logger';
@@ -30,11 +32,20 @@ function view(s: ISessionSeries) {
   };
 }
 
+/**
+ * The caller's own series, while they may still edit its show (security review 2026-12-06): someone
+ * removed from the workspace or made a viewer gets 404 and their series stops, as the hourly pass does.
+ */
 async function ownSeries(req: Request): Promise<ISessionSeries | null> {
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
   const s = await SessionSeries.findById(id);
-  return s && String(s.userId) === String(req.user?.userId) ? s : null;
+  if (!s || String(s.userId) !== String(req.user?.userId)) return null;
+  if (!(await stillAllowed(s))) {
+    await stopSeries(s);
+    return null;
+  }
+  return s;
 }
 
 const notFound = (res: Response) => res.status(404).json({ success: false, message: 'Series not found' });
@@ -119,4 +130,29 @@ export const getSeriesIcs = async (req: Request, res: Response): Promise<void> =
     res.setHeader('Cache-Control', 'no-store');
     res.send(ics);
   } catch (error) { failed(res, error, 'Series calendar file failed'); }
+};
+
+/**
+ * POST /api/series/:id/link/reset {which: 'guest' | 'producer', notify?: boolean} — owner only. A new
+ * series link of that kind for the whole split family; the old one stops opening any date. With notify
+ * (default) everyone still invited in that role gets the calendar event again with the new link; take
+ * someone off the list first ("this and following") to keep them out.
+ */
+export const postResetLink = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const s = await ownSeries(req);
+    if (!s) { notFound(res); return; }
+    const which = (req.body as { which?: unknown })?.which;
+    if (which !== 'guest' && which !== 'producer') { res.status(400).json({ success: false, message: "Say which link: 'guest' or 'producer'" }); return; }
+    await rotateSeriesLinks(s._id as mongoose.Types.ObjectId, which);
+    const fresh = await SessionSeries.findById(s._id);
+    if (!fresh) { notFound(res); return; }
+    const people = seriesEmailed(fresh).filter((p) => p.role === which);
+    if ((req.body as { notify?: unknown })?.notify !== false && people.length && fresh.status === 'active') {
+      await bumpSeriesSequence(fresh);
+      await sendSeriesInvites(fresh, people, 'update');
+    }
+    logger.info('Series link reset', { seriesId: String(s._id), which, by: req.user?.userId });
+    res.json({ success: true, link: await seriesLinkFor(fresh, which), notified: people.length });
+  } catch (error) { failed(res, error, 'Series link reset failed'); }
 };

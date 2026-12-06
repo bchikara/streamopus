@@ -12,6 +12,8 @@
  *   takes over the dates already made (same join links) at the new time, and the old link follows
  * - cancelling the whole series: every date to come cancelled, one CANCEL of the event
  * - a series whose show is gone makes no more dates
+ * - security review: resetting a date's link retires the series link (old tokens join nothing);
+ *   a series whose booker was removed from the workspace stops and makes no more dates
  * - the recap: people, a live upload bar from the kept report, a saved person, clips found
  *
  *   run:   npx tsx src/services/series/__checks__/series-db.check.ts
@@ -161,6 +163,45 @@ async function seriesPart(userId: mongoose.Types.ObjectId, projectId: mongoose.T
   check((await Session.countDocuments({ seriesId: gone.series._id })) === 0 && (await SessionSeries.findById(gone.series._id))?.status === 'cancelled', 'a series of a deleted show stops');
 }
 
+async function securityPart(userId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId): Promise<void> {
+  const { default: Session } = await import('../../../models/Session');
+  const { SessionSeries } = await import('../../../models/SessionSeries');
+  const { Project } = await import('../../../models/Project');
+  const { Workspace } = await import('../../../models/Workspace');
+  const { createSeries } = await import('../seriesService');
+  const { fillSeries, stillAllowed } = await import('../occurrences');
+  const { occurrenceTokenFor, resolveJoinToken, rotateSeriesLinks } = await import('../seriesLink');
+  const { findByLinkToken } = await import('../../../controllers/sessionEntryController');
+  let start = Date.now() + 2 * 86_400_000;
+  while (new Date(start).getUTCDay() !== 4) start += 86_400_000;
+
+  // Resetting one date's link retires the series link: neither old token joins, the new ones do.
+  const { series, sessions } = await createSeries(String(userId), String(projectId), { name: 'Reset me', date: ymd(start), startTime: '10:00', endTime: '11:00', timezone: 'UTC', repeat: { freq: 'weekly', count: 6 } });
+  const oldSeriesToken = series.shareToken;
+  const oldDateToken = sessions[0].shareToken;
+  check((await resolveJoinToken(oldSeriesToken)) === oldDateToken, 'before the reset the series link opens the first date');
+  await Session.updateOne({ _id: sessions[0]._id }, { $set: { shareToken: 'fresh-date-token-1' } });
+  await rotateSeriesLinks(series._id as mongoose.Types.ObjectId, 'guest');
+  check((await occurrenceTokenFor(oldSeriesToken)) === null, 'the old series link no longer opens any date');
+  check((await findByLinkToken(await resolveJoinToken(oldSeriesToken))) === null && (await findByLinkToken(oldDateToken)) === null, 'neither old token finds a session to join');
+  const rotated = await SessionSeries.findById(series._id);
+  check(Boolean(rotated) && rotated?.shareToken !== oldSeriesToken && (await resolveJoinToken(String(rotated?.shareToken))) === 'fresh-date-token-1', 'the new series link opens the date with its new link');
+
+  // The booker removed from the workspace: no more dates, the series stops, and their edit is refused.
+  const owner = new mongoose.Types.ObjectId();
+  const ws = await Workspace.collection.insertOne({ name: 'Team', ownerId: owner, members: [{ userId, role: 'editor', joinedAt: new Date() }], createdAt: new Date(), updatedAt: new Date() });
+  const teamShow = await Project.collection.insertOne({ name: 'Team show', userId: owner, workspaceId: ws.insertedId, createdAt: new Date(), updatedAt: new Date() });
+  const team = await createSeries(String(userId), String(teamShow.insertedId), { name: 'Team weekly', date: ymd(start), startTime: '09:00', endTime: '10:00', timezone: 'UTC', repeat: { freq: 'weekly', count: 10 } });
+  check(team.sessions.length === 4, 'a member books a series in the team show');
+  await Workspace.collection.updateOne({ _id: ws.insertedId }, { $set: { members: [] } });
+  await Session.updateOne({ _id: team.sessions[3]._id }, { $set: { status: 'cancelled' } });
+  await fillSeries(team.series._id as mongoose.Types.ObjectId);
+  const stopped = await SessionSeries.findById(team.series._id);
+  check(stopped?.status === 'cancelled' && (await Session.countDocuments({ seriesId: team.series._id })) === 4, "a removed member's series makes no more dates and stops", stopped?.status);
+  check((await Session.countDocuments({ seriesId: team.series._id, status: 'scheduled' })) === 0, 'its dates to come are called off');
+  check(!(await stillAllowed(team.series)), 'their edits are refused (the routes ask the same rule)');
+}
+
 async function recapPart(userId: mongoose.Types.ObjectId, projectId: mongoose.Types.ObjectId): Promise<void> {
   const { default: Session } = await import('../../../models/Session');
   const { Recording } = await import('../../../models/Project');
@@ -199,6 +240,7 @@ async function main(): Promise<void> {
     await User.collection.insertOne({ _id: userId, name: 'Vee Host', email: 'host@example.test', createdAt: new Date() });
     const p = await Project.collection.insertOne({ name: 'My Show', userId, createdAt: new Date(), updatedAt: new Date() });
     await seriesPart(userId, p.insertedId);
+    await securityPart(userId, p.insertedId);
     await recapPart(userId, p.insertedId);
   } finally {
     await closeCheckDb();

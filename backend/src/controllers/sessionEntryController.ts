@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { resolveJoinToken } from '../services/series/seriesLink';
+import { resolveJoinToken, rotateSeriesLinks } from '../services/series/seriesLink';
 import { randomBytes } from 'crypto';
 import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
@@ -76,7 +76,7 @@ export function findByLinkToken(token: string) {
 /** Host and producers: the two links to share, making the producer link on first ask. */
 export const getInviteLinks = async (req: Request, res: Response): Promise<void> => {
   try {
-    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken');
+    const session = await Session.findById(req.params.id).select('userId crew shareToken producerToken seriesId');
     const role = session ? roleInSession(session, req.user?.userId) : null;
     if (!session || (role !== 'host' && role !== 'producer')) {
       res.status(404).json({ success: false, message: 'Session not found' });
@@ -120,8 +120,10 @@ export const resetInviteLink = async (req: Request, res: Response): Promise<void
     const fresh = randomBytes(9).toString('base64url');
     if (which === 'guest') session.shareToken = fresh; else session.producerToken = fresh;
     await session.save();
+    // A date of a repeating booking: the series link of that kind would still open it, so it is retired too.
+    if (session.seriesId) await rotateSeriesLinks(session.seriesId, which);
     logger.info('Invite link reset', { sessionId: String(session._id), which, by: req.user?.userId });
-    res.status(200).json({ success: true, guest: session.shareToken, producer: session.producerToken });
+    res.status(200).json({ success: true, guest: session.shareToken, producer: session.producerToken, ...(session.seriesId ? { seriesLinkReset: true } : {}) });
   } catch (error) {
     logger.error('Invite link reset error', error as Error);
     res.status(500).json({ success: false, message: 'Could not make a new link' });
