@@ -8,14 +8,17 @@ import mongoose, { Document, Schema } from 'mongoose';
  * you to approve something or decided on your request, or someone's take
  * upload did not finish (services/uploadNotice.ts), or a comment on a
  * published post was flagged as abusive (services/engage/flag.ts), or Cue turned a
- * failing webhook endpoint off (services/webhooks/disabledNotice.ts). Rows go by themselves
+ * failing webhook endpoint off (services/webhooks/disabledNotice.ts), or a
+ * scheduled or autopilot post did not go out (services/social/postFailure.ts),
+ * or Cue lost access to a connected account or will soon
+ * (services/social/accountLoss.ts, expiryWatch.ts). Rows go by themselves
  * after 90 days.
  */
 
 export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
   'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
-  'engage_flagged', 'webhook_disabled',
+  'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -27,7 +30,11 @@ export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
  * webhook endpoint turned off stops an integration silently, so its owners are
  * emailed by default too (Stripe emails when it disables an endpoint).
  */
-export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_reply', 'approval_request', 'approval_decision', 'webhook_disabled'];
+export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
+  'comment_mention', 'comment_reply', 'approval_request', 'approval_decision', 'webhook_disabled',
+  // A post that did not go out, or an account Cue can no longer post to, must never fail silently (Buffer and Later email both).
+  'post_failed', 'account_reconnect', 'account_expiring',
+];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;
 

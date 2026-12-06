@@ -55,6 +55,8 @@ export function tiktokFailure(status: number, body: unknown): SocialError {
   const plain = PLAIN[code] ?? (asString(err.message) ? `TikTok refused: ${asString(err.message)}` : 'TikTok refused the post.');
   if (status === 401 || code === 'access_token_invalid') return new SocialError('auth', PLAIN.access_token_invalid, status, code);
   if (code === 'scope_not_authorized') return new SocialError('reconnect', plain, status, code);
+  // TikTok's daily posting cap: wait a day, never a refusal of the video itself.
+  if (code === 'spam_risk_too_many_posts') return Object.assign(new SocialError('quota', 'TikTok says this account has posted too much today. Cue will try again tomorrow.', status, code), { retryAt: new Date(Date.now() + 24 * 3600_000) });
   if (status === 429 || code === 'rate_limit_exceeded' || status >= 500 || status === 0) return new SocialError('transient', PLAIN.rate_limit_exceeded, status, code);
   return new SocialError('fatal', plain, status, code);
 }

@@ -56,12 +56,14 @@ export function insertBody(meta: VideoMeta): Record<string, unknown> {
 /** Step 1: the session address. */
 export async function startSession(deps: UploadDeps, meta: VideoMeta, total: number, contentType: string): Promise<string> {
   const url = `${YT_UPLOAD}/videos?uploadType=resumable&part=snippet,status`;
+  // The token first, outside the try: a sign-in Cue lost is a reconnect, never "YouTube did not answer".
+  const token = await deps.token();
   let res: Response;
   try {
     res = await deps.http(url, {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${await deps.token()}`, 'content-type': 'application/json; charset=UTF-8',
+        authorization: `Bearer ${token}`, 'content-type': 'application/json; charset=UTF-8',
         'x-upload-content-length': String(total), 'x-upload-content-type': contentType,
       },
       body: JSON.stringify(insertBody(meta)),
@@ -87,8 +89,9 @@ function finished(body: unknown): string {
 }
 
 async function put(deps: UploadDeps, uri: string, headers: Record<string, string>, body?: Buffer): Promise<Response> {
+  const token = await deps.token();
   try {
-    return await deps.http(uri, { method: 'PUT', headers: { authorization: `Bearer ${await deps.token()}`, ...headers }, body: body ? new Uint8Array(body) : undefined });
+    return await deps.http(uri, { method: 'PUT', headers: { authorization: `Bearer ${token}`, ...headers }, body: body ? new Uint8Array(body) : undefined });
   } catch {
     throw new SocialError('transient', 'The connection to YouTube dropped. Cue will go on from where it stopped.');
   }

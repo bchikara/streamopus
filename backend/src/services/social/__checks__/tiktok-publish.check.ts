@@ -101,7 +101,7 @@ async function main(): Promise<void> {
     assert.equal(un.kind, 'fatal');
     assert.match(un.message, /drafts/);
     const s = stubHttp([{ status: 200, json: { data: {}, error: { code: 'spam_risk_too_many_posts', message: 'x' } } }]);
-    await assert.rejects(initUpload(s.http, 'tok', MB, null), (e: unknown) => e instanceof SocialError && /posted too much/.test(e.message));
+    await assert.rejects(initUpload(s.http, 'tok', MB, null), (e: unknown) => e instanceof SocialError && /posted too much/.test(e.message) && e.kind === 'quota');
   });
 
   done();

@@ -18,6 +18,8 @@ import { FB_REELS_PER_DAY, IG_POSTS_PER_DAY } from '../services/social/metaQuota
 import { creatorInfo } from '../services/social/tiktokApi';
 import { withToken } from '../services/social/tokens';
 import { isSocialError, isSocialPlatform, type SocialPlatform } from '../services/social/types';
+import { releaseHeldPosts } from '../services/social/reconnectRelease';
+import { accountHealth } from '../services/social/accountHealth';
 
 /**
  * Publishing to YouTube, TikTok, Instagram and Facebook Pages over REST (services/social/). Everything
@@ -86,9 +88,10 @@ export const connectAccount = async (req: Request, res: Response): Promise<void>
   if (!platform) return;
   try {
     // `purpose` (one or a list; sign in to go live) or `purposes` (the Engager's allow-comments link).
-    const body = (req.body ?? {}) as { purpose?: unknown; purposes?: unknown };
+    // `back: 'publish'`: a one-click reconnect from the Publish banner comes back there.
+    const body = (req.body ?? {}) as { purpose?: unknown; purposes?: unknown; back?: unknown };
     const purposes = connectPurposes(platform, body.purposes ?? body.purpose);
-    const { url, bind } = await startConnect(userIdOf(req), platform, `${req.protocol}://${req.get('host') ?? ''}`, socialConfig(), purposes);
+    const { url, bind } = await startConnect(userIdOf(req), platform, `${req.protocol}://${req.get('host') ?? ''}`, socialConfig(), purposes, body.back === 'publish' ? 'publish' : undefined);
     setBindCookie(res, bind);
     res.json({ success: true, url });
   } catch (error) { fail(res, error, 'start connecting'); }
@@ -105,6 +108,9 @@ export const oauthCallback = async (req: Request, res: Response): Promise<void> 
   res.clearCookie(BIND_COOKIE, { path: BIND_PATH });
   try {
     const r = await finishConnect(platform, q, bind);
+    if (r.back === 'publish') back = `${socialConfig().frontendUrl}/dashboard/publish?s=reconnected`;
+    // Posts held while the account could not be reached go out now (or at their own time).
+    if (r.ok) void releaseHeldPosts(r.workspaceId).catch((e: Error) => logger.warn('Held posts not released', { error: e.message }));
     // A Twitch connect for alerts started in Settings > Alert sources: back there, and a live stream starts listening at once.
     if (r.ok && r.purposes?.includes('alerts')) {
       back = `${settings}?s=alerts`;
@@ -115,6 +121,13 @@ export const oauthCallback = async (req: Request, res: Response): Promise<void> 
     logger.error('Social OAuth return failed', error as Error);
     res.redirect(302, `${back}&platform=${platform}&error=${encodeURIComponent('The account was not connected. Try again.')}`);
   }
+};
+
+/** GET /api/social/health: per account whether posting works, needs a reconnect, or will soon, and the posts it affects. */
+export const getHealth = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, accounts: await accountHealth(userIdOf(req)) });
+  } catch (error) { fail(res, error, 'check publishing accounts'); }
 };
 
 export const deleteAccount = async (req: Request, res: Response): Promise<void> => {

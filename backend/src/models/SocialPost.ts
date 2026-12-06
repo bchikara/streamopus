@@ -62,6 +62,17 @@ export interface ISocialPost extends Document {
   progress: number;
   /** Plain words: why it failed, or why it is waiting. */
   error?: string;
+  /**
+   * Held, not failed: Cue lost access to the account (token expired or
+   * revoked), so the post waits in the queue and goes out once the account
+   * is reconnected (services/social/reconnectRelease.ts). Never retried
+   * against the platform while held.
+   */
+  hold?: 'reconnect';
+  /** Why it stopped or is held, per post: the kind, the platform's own reason code, when. */
+  failure?: { kind: 'reconnect' | 'policy' | 'gave-up' | 'other'; code?: string; at: Date };
+  /** A transient failure: when Cue tries again by itself. */
+  nextTryAt?: Date;
   /** Things worth knowing that did not stop it ("uploaded as private", "thumbnail not set"). */
   notes: string[];
   /** YouTube video id, TikTok publish id, Instagram container id (media id once posted) Facebook video id, LinkedIn video urn or X media id. */
@@ -113,6 +124,9 @@ const SocialPostSchema = new Schema<ISocialPost>(
     progress: { type: Number, default: 0 },
     error: { type: String },
     notes: { type: [String], default: [] },
+    hold: { type: String, enum: ['reconnect'] },
+    failure: { type: new Schema({ kind: { type: String, enum: ['reconnect', 'policy', 'gave-up', 'other'], required: true }, code: String, at: { type: Date, required: true } }, { _id: false }) },
+    nextTryAt: { type: Date },
     remoteId: { type: String },
     url: { type: String },
     sessionSealed: { type: String, select: false },
@@ -139,6 +153,8 @@ SocialPostSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 // The results sweep: published posts whose next fetch is due.
 SocialPostSchema.index({ status: 1, 'metrics.nextAt': 1 });
 SocialPostSchema.index({ recordingId: 1 });
+// Posts held until their account is reconnected.
+SocialPostSchema.index({ accountId: 1, hold: 1 }, { partialFilterExpression: { hold: { $exists: true } } });
 
 export const SocialPost = mongoose.model<ISocialPost>('SocialPost', SocialPostSchema);
 

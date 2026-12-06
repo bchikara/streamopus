@@ -77,6 +77,9 @@ const NOTIFY_LABEL: Record<NotificationKind, string> = {
   upload_unfinished: "Someone's take upload did not finish",
   engage_flagged: 'A comment on your post was flagged',
   webhook_disabled: 'A webhook endpoint was turned off after failing (to workspace owners)',
+  post_failed: 'A scheduled or autopilot post did not go out',
+  account_reconnect: 'Cue can no longer post to a connected account (reconnect it)',
+  account_expiring: 'A connected account needs reconnecting soon',
 };
 
 export const notifyKind = (k: NotificationKind): NotifyEmailKind => `notify_${k}`;

@@ -54,6 +54,10 @@ export function xFailure(res: { status: number; headers: Headers }, body: unknow
   }
   if (status >= 500 || status === 0) return new SocialError('transient', 'X did not answer. Cue will try again.', status);
   if (status === 403 && /duplicate/i.test(said)) return new SocialError('fatal', 'X does not allow the same post twice. Change the text and try again.', status, 'duplicate');
+  // A 403 about the sign-in or its permissions needs a reconnect; any other 403 is X refusing this post (never retried, never a reconnect).
+  if (status === 403 && !/scope|oauth|permission|authenticat|client-forbidden|unsupported-authentication/i.test(`${said} ${reason}`)) {
+    return new SocialError('fatal', said ? `X refused the post: ${said}` : 'X refused the post.', status, reason || 'forbidden');
+  }
   if (status === 403) return new SocialError('reconnect', said ? `X refused: ${said} Reconnect the account if this keeps happening.` : 'Cue is missing permission to post for this account. Reconnect it in Settings > Publishing accounts.', status, reason);
   return new SocialError('fatal', said ? `X refused: ${said}` : 'X refused the post.', status, reason);
 }

@@ -2,6 +2,7 @@ import { startInviteReminders } from '../services/inviteReminders';
 import { startUploadWatch } from '../services/uploadNotice';
 import { startRetentionSweeps } from '../services/retention';
 import { startEngager } from '../services/engage/engine';
+import { startExpiryWatch } from '../services/social/expiryWatch';
 import { startStreamUsage } from '../services/usage';
 import { pushLiveState } from '../services/liveStreams';
 import { getIOSafe } from '../services/socketService';
@@ -42,6 +43,8 @@ function startLoops(): void {
   // Deletes what the retention schedule promises (docs/legal/DATA_RETENTION.md): unused name-only guests.
   startRetentionSweeps();
   startEngager();
+  // Publishing accounts whose sign-in ends soon get a warning; ended ones hold their posts (services/social/expiryWatch.ts).
+  startExpiryWatch();
   // A stream that fails or drops between polls reaches every studio's live chip and Go live panel
   // (on a worker the emit goes through the Redis adapter to the API instances).
   startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });

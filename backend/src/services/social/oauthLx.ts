@@ -104,7 +104,7 @@ async function postForm(http: Http, url: string, form: Record<string, string>, a
 export function lxTokenFailure(status: number, body: Record<string, unknown>): SocialError {
   const code = asString(body.error);
   const said = asString(body.error_description) || code;
-  if (code === 'invalid_grant' || code === 'invalid_token' || (code === 'invalid_request' && /refresh/i.test(said)) || status === 401) {
+  if (code === 'invalid_grant' || code === 'invalid_token' || (code === 'invalid_request' && /refresh|token was invalid|invalid token/i.test(said)) || status === 401) {
     return new SocialError('reconnect', 'Cue no longer has access to this account. Reconnect it in Settings > Publishing accounts.', status, code);
   }
   if (status >= 500 || status === 429 || status === 0) return new SocialError('transient', 'The platform did not answer. Cue will try again.', status, code);

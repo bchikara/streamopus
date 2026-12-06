@@ -59,4 +59,5 @@ export const WORKER_SPECS: Record<string, { label: string; everyMs: number }> = 
   'meeting-transcription': { label: 'Meeting live transcription', everyMs: 0 },
   'engage-poll': { label: 'Engager: comment polling and autopilot', everyMs: 60_000 },
   'alert-sources': { label: 'Stream alert sources sweep (stops sources of ended streams)', everyMs: 60_000 },
+  'social-expiry': { label: 'Publishing accounts: warn before a connection ends, mark the ended ones', everyMs: 3_600_000 },
 };

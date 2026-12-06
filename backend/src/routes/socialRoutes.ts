@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import { env } from '../config/env';
+import { stubAuthorize, stubFault } from '../controllers/socialStubController';
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
 import {
-  connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getPlatforms, getPost, getPosts,
+  connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
   getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
@@ -18,10 +20,14 @@ const router = Router();
 
 // The platform sends the browser back here; no sign-in header on that redirect (state + cookie say who it is).
 router.get('/oauth/:platform/callback', oauthCallback);
+// TEST ONLY: the fake platforms (SOCIAL_STUB, never in production): their sign-in page sends the browser back to the callback above.
+if (env.SOCIAL_STUB) router.get('/stub/authorize/:platform', stubAuthorize);
 
 router.use(protect);
 router.get('/platforms', getPlatforms);
 router.get('/accounts', getAccounts);
+router.get('/health', getHealth);
+if (env.SOCIAL_STUB) router.all('/stub/fault', stubFault);
 router.post('/accounts/:platform/connect', fullAccountOnly, heavyWorkLimiter, connectAccount);
 router.delete('/accounts/:id', deleteAccount);
 router.get('/accounts/:id/creator-info', getCreatorInfo);

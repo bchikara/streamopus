@@ -32,20 +32,28 @@ export interface SocialConfig {
   frontendUrl: string;
 }
 
+/**
+ * TEST ONLY (SOCIAL_STUB, never in production): a platform with no app of its
+ * own gets stub credentials, and every call goes to the in-process fake
+ * (services/social/stub/), so the whole publish path runs without a network.
+ */
+const stub = (clientId: string, clientSecret: string): { clientId: string; clientSecret: string } => (
+  env.SOCIAL_STUB && !clientId ? { clientId: 'stub-client', clientSecret: 'stub-secret' } : { clientId, clientSecret });
+
 export function socialConfig(): SocialConfig {
-  const meta: PlatformCreds = { clientId: env.META_APP_ID, clientSecret: env.META_APP_SECRET, audited: env.META_APP_REVIEWED };
+  const meta: PlatformCreds = { ...stub(env.META_APP_ID, env.META_APP_SECRET), audited: env.META_APP_REVIEWED };
   return {
     youtube: {
-      clientId: env.YOUTUBE_CLIENT_ID, clientSecret: env.YOUTUBE_CLIENT_SECRET, audited: env.YOUTUBE_AUDITED,
+      ...stub(env.YOUTUBE_CLIENT_ID, env.YOUTUBE_CLIENT_SECRET), audited: env.YOUTUBE_AUDITED,
       dailyQuota: env.YOUTUBE_DAILY_QUOTA, uploadUnits: env.YOUTUBE_UPLOAD_UNITS, metricsReserve: env.YOUTUBE_METRICS_RESERVE,
     },
-    tiktok: { clientId: env.TIKTOK_CLIENT_KEY, clientSecret: env.TIKTOK_CLIENT_SECRET, audited: env.TIKTOK_AUDITED },
+    tiktok: { ...stub(env.TIKTOK_CLIENT_KEY, env.TIKTOK_CLIENT_SECRET), audited: env.TIKTOK_AUDITED },
     instagram: meta,
     facebook: meta,
     metaConfigId: env.META_CONFIG_ID,
     // No posting review for either: LinkedIn's "Share on LinkedIn" and X's OAuth 2.0 are self-serve (OWNER-CONFIRM in the app dashboards).
-    linkedin: { clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET, audited: true, orgPosting: env.LINKEDIN_ORG_POSTING, apiVersion: env.LINKEDIN_API_VERSION, postAnalytics: env.LINKEDIN_POST_ANALYTICS },
-    x: { clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET, audited: true },
+    linkedin: { ...stub(env.LINKEDIN_CLIENT_ID, env.LINKEDIN_CLIENT_SECRET), audited: true, orgPosting: env.LINKEDIN_ORG_POSTING, apiVersion: env.LINKEDIN_API_VERSION, postAnalytics: env.LINKEDIN_POST_ANALYTICS },
+    x: { ...stub(env.X_CLIENT_ID, env.X_CLIENT_SECRET), audited: true },
     twitch: { clientId: env.TWITCH_CLIENT_ID, clientSecret: env.TWITCH_CLIENT_SECRET, audited: true },
     publicApiUrl: env.PUBLIC_API_URL.replace(/\/+$/, ''),
     frontendUrl: (env.FRONTEND_URL.split(',')[0] ?? '').trim().replace(/\/+$/, ''),

@@ -53,6 +53,12 @@ export interface PostView {
   fields?: Record<string, unknown>;
   /** The AI label (aiDisclosure.ts): how it was given, and whether the source required it. */
   aiDisclosure?: PostDisclosure;
+  /** Held until the account is reconnected (postFailure.ts); nothing is lost. */
+  hold?: 'reconnect';
+  /** Why it stopped: reconnect (lost access), policy (the platform refused it), gave-up (5 tries), other. */
+  failureKind?: string;
+  /** A short failure: when Cue tries again by itself. */
+  nextTryAt?: string;
 }
 
 const EDITABLE: SocialPostStatus[] = ['scheduled', 'waiting', 'failed'];
@@ -66,6 +72,7 @@ export function postView(p: ISocialPost, userId: string): PostView {
     status: p.status, progress: p.progress, error: p.error, notes: p.notes ?? [],
     url: p.url, privacy: sum.privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
     ...(EDITABLE.includes(p.status) ? { fields: sum.fields } : {}),
+    ...(p.hold ? { hold: p.hold } : {}), ...(p.failure ? { failureKind: p.failure.kind } : {}), ...(p.nextTryAt && !p.hold ? { nextTryAt: p.nextTryAt.toISOString() } : {}),
     ...(p.aiDisclosure ? { aiDisclosure: { how: p.aiDisclosure.how, required: p.aiDisclosure.required, ...(p.aiDisclosure.field ? { field: p.aiDisclosure.field } : {}) } } : {}),
   };
 }
@@ -240,7 +247,7 @@ export async function retryPost(userId: string, id: string): Promise<PostView> {
   if (post.status !== 'failed') throw new PostError(409, 'Only a failed post can be tried again.');
   // Try again is a person's decision: a Publisher post sent this way no longer counts as autopilot's.
   const byPerson = post.publisher ? { 'publisher.auto': false } : {};
-  await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'scheduled', attempts: 0, progress: 0, scheduledAt: null, queued: false, ...byPerson }, $unset: { error: 1, purgeAt: 1, remoteId: 1, url: 1, processingAt: 1 } });
+  await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'scheduled', attempts: 0, progress: 0, scheduledAt: null, queued: false, ...byPerson }, $unset: { error: 1, purgeAt: 1, remoteId: 1, url: 1, processingAt: 1, failure: 1, hold: 1, nextTryAt: 1 } });
   await enqueuePost(id, 0);
   return postView((await SocialPost.findById(post._id)) as ISocialPost, userId);
 }

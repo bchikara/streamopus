@@ -37,6 +37,10 @@ export interface ISocialAccount extends Document {
   status: SocialAccountStatus;
   /** Plain words on why it needs reconnecting. */
   lastError?: string;
+  /** When Cue lost access (status went to reconnect): one alert per loss (services/social/accountLoss.ts). */
+  lostAt?: Date;
+  /** The end date the people were last warned about (services/social/expiryWatch.ts), so each end is warned about once. */
+  expiryWarnedFor?: Date;
   connectedAt: Date;
   /** LinkedIn: Company Pages the member administers (organization posting only). */
   organizations?: Array<{ urn: string; name: string }>;
@@ -64,6 +68,8 @@ const SocialAccountSchema = new Schema<ISocialAccount>(
     refreshExpiresAt: { type: Date },
     status: { type: String, enum: ['connected', 'reconnect'], default: 'connected' },
     lastError: { type: String },
+    lostAt: { type: Date },
+    expiryWarnedFor: { type: Date },
     connectedAt: { type: Date, default: () => new Date() },
     organizations: { type: [new Schema({ urn: String, name: String }, { _id: false })], default: undefined },
     textLimit: { type: Number },
@@ -91,6 +97,8 @@ export interface ISocialOAuthState extends Document {
   purposes: string[];
   verifierSealed?: string;
   redirectUri: string;
+  /** Where the person goes after connecting: Settings (default) or Publish (a reconnect from its banner). */
+  back?: 'publish';
   expiresAt: Date;
 }
 
@@ -103,6 +111,7 @@ const SocialOAuthStateSchema = new Schema<ISocialOAuthState>({
   purposes: { type: [String], default: [] },
   verifierSealed: { type: String },
   redirectUri: { type: String, required: true },
+  back: { type: String, enum: ['publish'] },
   expiresAt: { type: Date, required: true },
 });
 SocialOAuthStateSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

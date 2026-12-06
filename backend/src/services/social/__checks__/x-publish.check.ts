@@ -148,6 +148,9 @@ async function apiChecks(): Promise<void> {
     assert.equal(xFailure({ status: 401, headers: new Headers() }, {}).kind, 'auth');
     assert.match(xFailure({ status: 403, headers: new Headers() }, { detail: 'You are not allowed to create a Tweet with duplicate content.' }).message, /same post twice/);
     assert.equal(xFailure({ status: 503, headers: new Headers() }, {}).kind, 'transient');
+    // A content refusal is X's answer to this post, never a reconnect; a missing permission is.
+    assert.equal(xFailure({ status: 403, headers: new Headers() }, { detail: 'You are not permitted to perform this action.' }).kind, 'fatal');
+    assert.equal(xFailure({ status: 403, headers: new Headers() }, { title: 'Unsupported Authentication', reason: 'unsupported-authentication' }).kind, 'reconnect');
   });
 }
 

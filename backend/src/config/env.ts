@@ -273,6 +273,12 @@ interface Env {
   WEBHOOK_ALLOW_PRIVATE: boolean;
   /** TEST ONLY: multiplies the webhook retry waits (checks use a tiny value). Always 1 in production. */
   WEBHOOK_BACKOFF_SCALE: number;
+  /** TEST ONLY: every publishing platform is answered by the in-process fake (services/social/stub/), with stub app credentials. Never honoured in production. */
+  SOCIAL_STUB: boolean;
+  /** TEST ONLY: multiplies the publish retry waits (e2e uses a tiny value). Always 1 in production. */
+  SOCIAL_RETRY_SCALE: number;
+  /** Days before a connection to a platform ends that its people are warned to reconnect. */
+  SOCIAL_EXPIRY_WARN_DAYS: number;
   /** The Engager (services/engage/): days a pulled comment is kept after it was written. */
   ENGAGE_KEEP_DAYS: number;
   /** Share of YouTube's daily quota the Engager may spend on comments (0..1). */
@@ -534,6 +540,9 @@ export const env: Env = {
   API_COUNTRY_HEADER: optional('API_COUNTRY_HEADER', 'cf-ipcountry').toLowerCase(),
   WEBHOOK_ALLOW_PRIVATE: !IS_PROD && bool('WEBHOOK_ALLOW_PRIVATE', false),
   WEBHOOK_BACKOFF_SCALE: IS_PROD ? 1 : Math.max(0, num('WEBHOOK_BACKOFF_SCALE', 1)),
+  SOCIAL_STUB: !IS_PROD && bool('SOCIAL_STUB', false),
+  SOCIAL_RETRY_SCALE: IS_PROD ? 1 : Math.max(0, num('SOCIAL_RETRY_SCALE', 1)),
+  SOCIAL_EXPIRY_WARN_DAYS: Math.min(30, Math.max(1, num('SOCIAL_EXPIRY_WARN_DAYS', 7))),
   ENGAGE_KEEP_DAYS: num('ENGAGE_KEEP_DAYS', 30),
   ENGAGE_YT_SHARE: num('ENGAGE_YT_SHARE', 0.2),
   ENGAGE_RESERVE_UPLOADS: num('ENGAGE_RESERVE_UPLOADS', 2),

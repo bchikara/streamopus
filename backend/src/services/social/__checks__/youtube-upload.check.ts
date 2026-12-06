@@ -188,7 +188,13 @@ async function quota(): Promise<void> {
     assert.equal(last.action, 'fail');
     assert.match(last.action === 'fail' ? last.message : '', /tried 5 times/);
     assert.equal((planFailure(new SocialError('expired', 'gone'), 1, now) as { clearSession: boolean }).clearSession, true);
-    assert.deepEqual(planFailure(new SocialError('fatal', 'YouTube refused: x'), 1, now), { action: 'fail', message: 'YouTube refused: x' });
+    assert.deepEqual(planFailure(new SocialError('fatal', 'YouTube refused: x', 400, 'invalidVideoMetadata'), 1, now), { action: 'fail', message: 'YouTube refused: x', kind: 'policy', code: 'invalidVideoMetadata' });
+    // Lost access is never retried against the platform: the post is held for a reconnect.
+    assert.deepEqual(planFailure(new SocialError('reconnect', 'Reconnect it.', 400, 'invalid_grant'), 1, now), { action: 'hold', message: 'Reconnect it.', code: 'invalid_grant' });
+    assert.equal(planFailure(new SocialError('auth', 'Signed out.', 401), 3, now).action, 'hold');
+    assert.equal(planFailure(new SocialError('fatal', 'Not allowed.'), MAX_ATTEMPTS + 3, now).action, 'fail');
+    // The test-only scale shortens the waits, never the number of tries.
+    assert.equal((planFailure(t, 2, now, 0.001) as { delayMs: number }).delayMs, 120);
     assert.equal(planFailure(new Error('storage hiccup'), 1, now).action, 'retry');
   });
 }

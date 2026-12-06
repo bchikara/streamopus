@@ -33,7 +33,7 @@ async function saveDestination(st: MetaConnectState, d: MetaDestination, userTok
         accessSealed: sealed.accessSealed, refreshSealed: sealed.refreshSealed, expiresAt: sealed.expiresAt, scopes: sealed.scopes,
         metaPageId: d.pageId, metaUserId,
       },
-      $unset: { lastError: 1, refreshExpiresAt: 1 },
+      $unset: { lastError: 1, refreshExpiresAt: 1, lostAt: 1, expiryWarnedFor: 1 },
     },
     { upsert: true, setDefaultsOnInsert: true },
   );

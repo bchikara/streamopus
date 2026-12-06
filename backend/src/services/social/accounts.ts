@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { deletePublisherOfAccount } from '../publisher/privacy';
-import { SocialAccount, SocialOAuthState, type ISocialAccount } from '../../models/SocialAccount';
+import { SocialAccount, SocialOAuthState, type ISocialAccount, type ISocialOAuthState } from '../../models/SocialAccount';
 import { SocialPost } from '../../models/SocialPost';
 import User from '../../models/User';
 import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
@@ -20,7 +20,10 @@ import { linkedinProfile } from './linkedinApi';
 import { xProfile } from './xApi';
 import { twitchUser } from './twitchApi';
 import { isLx, liPostAnalytics, lxMissingScope, usesPkce } from './oauthLx';
-import { isConnectPurpose, isMetaPlatform, PLATFORM_NAME, SocialError, type ConnectPurpose, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
+import { env } from '../../config/env';
+import { markAccountLost } from './accountLoss';
+import { fakePlatformHttp } from './stub/fakePlatforms';
+import { isConnectPurpose, isMetaPlatform, isPublishPlatform, PLATFORM_NAME, SocialError, type ConnectPurpose, type Http, type PlatformProfile, type SocialPlatform, type TokenSet } from './types';
 
 /**
  * Publishing accounts and Live sources, per workspace: connecting (state + PKCE + a cookie
@@ -34,7 +37,16 @@ type Id = mongoose.Types.ObjectId;
 const oid = (v: unknown): Id | null => (typeof v === 'string' && mongoose.Types.ObjectId.isValid(v) ? new mongoose.Types.ObjectId(v) : null);
 const STATE_TTL_MS = 10 * 60_000;
 
-export const fetchHttp: Http = (url, init) => fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(60_000) });
+/** TEST ONLY (SOCIAL_STUB, never in production): the in-process fake of the six platforms answers instead of the network. */
+const fake: Http | null = env.SOCIAL_STUB ? fakePlatformHttp() : null;
+
+export const fetchHttp: Http = (url, init) => (fake ? fake(url, init) : fetch(url, { ...init, signal: init?.signal ?? AbortSignal.timeout(60_000) }));
+
+/** TEST ONLY: the platform's sign-in page is the fake's, which sends the browser straight back to the callback. */
+function stubAuthUrl(platform: SocialPlatform, redirect: string, state: string): string {
+  const base = redirect.replace(/\/api\/social\/oauth\/.*$/, '');
+  return `${base}/api/social/stub/authorize/${platform}?${new URLSearchParams({ state, redirect_uri: redirect }).toString()}`;
+}
 
 export class NotSetUpError extends Error {
   constructor(public platform: SocialPlatform, purpose?: ConnectPurpose) { super(notSetUpMessage(platform, purpose)); }
@@ -106,7 +118,7 @@ async function keepGranted(platform: SocialPlatform, userId: string, wsId: Id, p
 }
 
 /** Starts a connect: the platform's sign-in address, and the value for the browser-binding cookie. */
-export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig(), purposes: ConnectPurpose[] = [defaultPurpose(platform)]): Promise<{ url: string; bind: string }> {
+export async function startConnect(userId: string, platform: SocialPlatform, requestBase: string, cfg: SocialConfig = socialConfig(), purposes: ConnectPurpose[] = [defaultPurpose(platform)], back?: 'publish'): Promise<{ url: string; bind: string }> {
   if (!isSetUp(cfg, platform)) throw new NotSetUpError(platform, purposes[0]);
   // LinkedIn results need LinkedIn's approval of the app first; asking for those scopes before would fail the whole sign-in.
   if (platform === 'linkedin' && purposes.includes('analytics') && !liPostAnalytics(cfg.linkedin)) throw new NotSetUpError(platform, 'analytics');
@@ -119,8 +131,9 @@ export async function startConnect(userId: string, platform: SocialPlatform, req
   const uri = redirectUri(cfg, platform, requestBase);
   await SocialOAuthState.create({
     stateHash: hashToken(state), bindHash: hashToken(bind), platform, userId: oid(userId), workspaceId: ws._id, purposes,
-    verifierSealed: pkce ? seal(pkce.verifier, 'platform-tokens') : undefined, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_TTL_MS),
+    verifierSealed: pkce ? seal(pkce.verifier, 'platform-tokens') : undefined, redirectUri: uri, expiresAt: new Date(Date.now() + STATE_TTL_MS), ...(back ? { back } : {}),
   });
+  if (fake && isPublishPlatform(platform)) return { url: stubAuthUrl(platform, uri, state), bind };
   return { url: authUrl(platform, { creds: cfg[platform], redirectUri: uri, state, challenge: pkce?.challenge, configId: cfg.metaConfigId || undefined, scopes: scopesFor(platform, purposes) }), bind };
 }
 
@@ -154,7 +167,7 @@ function missingGrant(platform: SocialPlatform, purposes: ConnectPurpose[], scop
 
 export interface CallbackQuery { code?: string; state?: string; error?: string }
 /** `purposes` and `userId` on success, so the caller can send the person back to where they started (alerts) and wake what uses it. */
-export type CallbackResult = { ok: true; name: string; purposes?: ConnectPurpose[]; userId?: string } | { ok: false; message: string };
+export type CallbackResult = { ok: true; name: string; purposes?: ConnectPurpose[]; userId?: string; workspaceId?: string; back?: 'publish' } | { ok: false; message: string; back?: 'publish' };
 
 async function saveAccount(st: { userId: Id; workspaceId: Id; platform: SocialPlatform }, tokens: TokenSet, profile: PlatformProfile): Promise<void> {
   const sealed = sealTokens(tokens);
@@ -168,7 +181,7 @@ async function saveAccount(st: { userId: Id; workspaceId: Id; platform: SocialPl
         accessSealed: sealed.accessSealed, expiresAt: sealed.expiresAt, refreshExpiresAt: sealed.refreshExpiresAt, scopes: sealed.scopes,
         ...(sealed.refreshSealed ? { refreshSealed: sealed.refreshSealed } : keepRefresh),
       },
-      $unset: { lastError: 1 },
+      $unset: { lastError: 1, lostAt: 1, expiryWarnedFor: 1 },
     },
     { upsert: true, setDefaultsOnInsert: true },
   );
@@ -181,12 +194,21 @@ export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, 
   const st = await SocialOAuthState.findOneAndDelete({ stateHash: hashToken(q.state), platform });
   if (!st || st.expiresAt.getTime() < Date.now()) return { ok: false, message: 'That connect link ran out. Try connecting again.' };
   if (!bindCookie || hashToken(bindCookie) !== st.bindHash) return { ok: false, message: 'Finish connecting in the same browser you started in.' };
-  if (q.error) return { ok: false, message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
-  if (!q.code) return { ok: false, message: `${name} did not send a sign-in code. Try connecting again.` };
+  const back = st.back === 'publish' ? { back: 'publish' as const } : {};
+  if (q.error) return { ok: false, ...back, message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
+  if (!q.code) return { ok: false, ...back, message: `${name} did not send a sign-in code. Try connecting again.` };
+  const r = await completeConnect(platform, st, q.code, http, cfg);
+  return r.ok ? { ...r, ...back, workspaceId: String(st.workspaceId) } : { ...r, ...back };
+}
+
+type OAuthStateRow = Pick<ISocialOAuthState, 'userId' | 'workspaceId' | 'redirectUri' | 'purposes' | 'verifierSealed'>;
+
+async function completeConnect(platform: SocialPlatform, st: OAuthStateRow, code: string, http: Http, cfg: SocialConfig): Promise<CallbackResult> {
+  const name = PLATFORM_NAME[platform];
   try {
-    if (isMetaPlatform(platform)) return await finishMeta(http, platform, q.code, { userId: st.userId, workspaceId: st.workspaceId, redirectUri: st.redirectUri, purposes: connectPurposes(platform, st.purposes) }, cfg);
+    if (isMetaPlatform(platform)) return await finishMeta(http, platform, code, { userId: st.userId, workspaceId: st.workspaceId, redirectUri: st.redirectUri, purposes: connectPurposes(platform, st.purposes) }, cfg);
     const purposes = connectPurposes(platform, st.purposes);
-    const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code: q.code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined, scopes: scopesFor(platform, purposes) });
+    const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined, scopes: scopesFor(platform, purposes) });
     const lxMissing = isLx(platform) ? lxMissingScope(platform, tokens.scopes) : null;
     if (lxMissing) return { ok: false, message: lxMissing };
     const missing = missingGrant(platform, purposes, tokens.scopes);
@@ -227,7 +249,8 @@ export function tokenDepsFor(acc: SealedAccount, http: Http = fetchHttp, cfg: So
   return {
     http, cfg,
     save: async (t) => { await SocialAccount.updateOne({ _id: acc._id }, { $set: { ...t, status: 'connected' }, $unset: { lastError: 1 } }); },
-    lost: async (message) => { await SocialAccount.updateOne({ _id: acc._id }, { $set: { status: 'reconnect', lastError: message } }); },
+    // Once per loss: the account's people get an inbox line and an email (accountLoss.ts).
+    lost: async (message) => { await markAccountLost(acc._id, message); },
   };
 }
 
