@@ -115,6 +115,16 @@ export function sentencesOf(words: ReadonlyArray<TimedWord>): Sentence[] {
   return out;
 }
 
+/** Sentences fully inside [start, end], by binary search over their starts (sentences ascend). */
+export function sentencesWithin(sentences: ReadonlyArray<Sentence>, start: number, end: number): Sentence[] {
+  let lo = 0;
+  let hi = sentences.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (sentences[mid].startSec < start) lo = mid + 1; else hi = mid; }
+  const out: Sentence[] = [];
+  for (let i = lo; i < sentences.length && sentences[i].startSec <= end; i++) if (sentences[i].endSec <= end) out.push(sentences[i]);
+  return out;
+}
+
 export interface WindowMatch {
   /** 0-100: how much of the window is about the prompt. */
   relevance: number;
@@ -147,7 +157,7 @@ export function matchWindow(plan: PromptPlan, words: ReadonlyArray<TimedWord>, s
   if (!words.length) return null;
   const start = words[0].start;
   const end = words[words.length - 1].end;
-  const inside = sentences.filter((s) => s.startSec >= start - 0.01 && s.endSec <= end + 0.01);
+  const inside = sentencesWithin(sentences, start - 0.01, end + 0.01);
   const scored = inside.map((s) => ({ s, ...lineHits(s, plan) })).filter((x) => x.score > 0);
   const wordScore = scored.reduce((n, x) => n + x.score, 0);
   const label = plan.intents.length ? labelMoment({ words, av }) : null;

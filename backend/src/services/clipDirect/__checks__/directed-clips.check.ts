@@ -11,7 +11,8 @@ import assert from 'node:assert/strict';
 import type { ITranscriptWord } from '../../../models/Transcript';
 import { detectClips, candidateForSpan } from '../../clipDetectionService';
 import { parsePrompt, stem, matchWindow, sentencesOf } from '../../../utils/clipPrompt';
-import { directedCandidates, lengthsFor, parseDirectOptions } from '../directed';
+import { directedCandidates, lengthsFor, MAX_WINDOWS, parseDirectOptions, strideFor } from '../directed';
+import { scanContext, scanWindows } from '../../clipDetectionService';
 import { aiJudgeCandidates, checkPicks, verifiedLines } from '../directedAi';
 import type { LlmClient } from '../../llm';
 
@@ -110,6 +111,27 @@ async function main(): Promise<void> {
     const inside = words.filter((w) => w.start >= pricingAt - 1 && w.end <= pricingAt + 20);
     const m = matchWindow(parsePrompt('pricing'), inside, s);
     assert.ok(m && m.lines[0].text.endsWith('.') && Math.abs(m.lines[0].atSec - pricingAt) < 20);
+  });
+
+  await check('bounded: a 4-hour take stays within the window cap and the time budget', () => {
+    const long: Array<{ speaker: string; text: string }> = [];
+    for (let i = 0; i < 2600; i++) long.push({ speaker: i % 2 ? 'B' : 'A', text: i % 97 === 0 ? PRICING : FILLER });
+    const w = take(long);
+    const dur = w[w.length - 1].end;
+    assert.ok(dur > 4 * 3600, `take is ${Math.round(dur / 60)} min`);
+    for (const [min, max] of [[5, 180], [15, 60], [60, 90]] as const) {
+      const lengths = lengthsFor(min, max);
+      const stride = strideFor(min, dur, lengths.length);
+      const positions = lengths.reduce((n, l) => n + Math.floor((dur - l) / stride) + 1, 0);
+      assert.ok(positions <= MAX_WINDOWS + lengths.length, `${min}-${max}: ${positions} windows`);
+      const ctx = scanContext(w, dur, [], undefined, { minSec: min, maxSec: max });
+      assert.ok(scanWindows(w, dur, ctx, lengths, stride, 3).length <= MAX_WINDOWS + lengths.length);
+    }
+    const started = Date.now();
+    const got = directedCandidates(w, dur, parsePrompt('pricing'), { minSec: 5, maxSec: 180 }, 20);
+    const ms = Date.now() - started;
+    assert.ok(got.length > 0, 'found the pricing parts');
+    assert.ok(ms < 8000, `took ${ms} ms`);
   });
 
   await check('AI: invented lines are dropped, answers must cover every id', async () => {

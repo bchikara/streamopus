@@ -167,7 +167,9 @@ function missingGrant(platform: SocialPlatform, purposes: ConnectPurpose[], scop
 
 export interface CallbackQuery { code?: string; state?: string; error?: string }
 /** `purposes` and `userId` on success, so the caller can send the person back to where they started (alerts) and wake what uses it. */
-export type CallbackResult = { ok: true; name: string; purposes?: ConnectPurpose[]; userId?: string; workspaceId?: string; back?: 'publish' } | { ok: false; message: string; back?: 'publish' };
+/** Why a connect did not finish, from a fixed set: the Publish return carries only this code, never free text (security review 2026-12-06). */
+export type ConnectFailure = 'denied' | 'expired' | 'browser' | 'permission' | 'failed';
+export type CallbackResult = { ok: true; name: string; purposes?: ConnectPurpose[]; userId?: string; workspaceId?: string; back?: 'publish' } | { ok: false; message: string; back?: 'publish'; code?: ConnectFailure };
 
 async function saveAccount(st: { userId: Id; workspaceId: Id; platform: SocialPlatform }, tokens: TokenSet, profile: PlatformProfile): Promise<void> {
   const sealed = sealTokens(tokens);
@@ -192,11 +194,11 @@ export async function finishConnect(platform: SocialPlatform, q: CallbackQuery, 
   const name = PLATFORM_NAME[platform];
   if (!q.state) return { ok: false, message: `${name} did not send Cue back the right way. Try connecting again.` };
   const st = await SocialOAuthState.findOneAndDelete({ stateHash: hashToken(q.state), platform });
-  if (!st || st.expiresAt.getTime() < Date.now()) return { ok: false, message: 'That connect link ran out. Try connecting again.' };
-  if (!bindCookie || hashToken(bindCookie) !== st.bindHash) return { ok: false, message: 'Finish connecting in the same browser you started in.' };
+  if (!st || st.expiresAt.getTime() < Date.now()) return { ok: false, code: 'expired', message: 'That connect link ran out. Try connecting again.' };
+  if (!bindCookie || hashToken(bindCookie) !== st.bindHash) return { ok: false, code: 'browser', message: 'Finish connecting in the same browser you started in.' };
   const back = st.back === 'publish' ? { back: 'publish' as const } : {};
-  if (q.error) return { ok: false, ...back, message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
-  if (!q.code) return { ok: false, ...back, message: `${name} did not send a sign-in code. Try connecting again.` };
+  if (q.error) return { ok: false, ...back, code: q.error === 'access_denied' ? 'denied' : 'failed', message: q.error === 'access_denied' ? `${name} was not connected: access was not allowed.` : `${name} was not connected. Try again.` };
+  if (!q.code) return { ok: false, ...back, code: 'failed', message: `${name} did not send a sign-in code. Try connecting again.` };
   const r = await completeConnect(platform, st, q.code, http, cfg);
   return r.ok ? { ...r, ...back, workspaceId: String(st.workspaceId) } : { ...r, ...back };
 }
@@ -210,9 +212,9 @@ async function completeConnect(platform: SocialPlatform, st: OAuthStateRow, code
     const purposes = connectPurposes(platform, st.purposes);
     const tokens = await exchangeCode(http, platform, { creds: cfg[platform], code, redirectUri: st.redirectUri, verifier: st.verifierSealed ? open(st.verifierSealed, 'platform-tokens') : undefined, scopes: scopesFor(platform, purposes) });
     const lxMissing = isLx(platform) ? lxMissingScope(platform, tokens.scopes) : null;
-    if (lxMissing) return { ok: false, message: lxMissing };
+    if (lxMissing) return { ok: false, code: 'permission', message: lxMissing };
     const missing = missingGrant(platform, purposes, tokens.scopes);
-    if (missing) return { ok: false, message: missing };
+    if (missing) return { ok: false, code: 'permission', message: missing };
     const profile = await profileOf(http, platform, tokens.accessToken, cfg);
     await saveAccount({ userId: st.userId, workspaceId: st.workspaceId, platform }, tokens, profile);
     if (platform === 'twitch' && purposes.includes('alerts')) {

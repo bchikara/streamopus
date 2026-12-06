@@ -56,14 +56,27 @@ export function needsAttention(list: AccountHealth[]): AccountHealth[] {
   return list.filter((a) => a.state !== 'ok').sort((x, y) => rank(x) - rank(y));
 }
 
-export interface ReturnQuery { s: string | null; connected: string | null; name: string | null; platform: string | null; error: string | null }
+/**
+ * The return from a reconnect (?s=reconnected&platform=&result=). Only codes
+ * from a fixed set are read and each maps to a fixed line; the account's
+ * name comes from the loaded accounts, never from the address, so a crafted
+ * link cannot put words in Cue's UI (security review 2026-12-06).
+ */
+export interface ReturnQuery { s: string | null; platform: string | null; result: string | null }
 
-/** The line after coming back from the platform's sign-in (?s=reconnected&...), or null when the address does not carry one. */
-export function resolvedLine(q: ReturnQuery): { ok: boolean; text: string } | null {
+const RESULT: Record<string, string> = {
+  denied: 'The account was not reconnected: access was not allowed. Try again and allow Cue when asked.',
+  expired: 'That reconnect link ran out. Press Reconnect again.',
+  browser: 'Finish reconnecting in the same browser you started in.',
+  permission: 'The account was not reconnected: allow every permission Cue asks for, then try again.',
+};
+const GENERIC_FAIL = 'The account was not reconnected. Try again.';
+
+/** The line after coming back from the platform's sign-in, or null when the address does not carry one. `accountName`: from the loaded accounts. */
+export function resolvedLine(q: ReturnQuery, accountName?: string): { ok: boolean; text: string } | null {
   if (q.s !== 'reconnected') return null;
-  if (q.error) return { ok: false, text: sentence(q.error) };
-  const p = q.connected ?? q.platform;
-  const known = p && p in NAME ? NAME[p as HealthPlatform] : '';
-  const who = q.name || known || 'your account';
+  if (q.result !== 'ok') return { ok: false, text: (q.result && Object.prototype.hasOwnProperty.call(RESULT, q.result) ? RESULT[q.result] : '') || GENERIC_FAIL };
+  const known = q.platform && Object.prototype.hasOwnProperty.call(NAME, q.platform) ? NAME[q.platform as HealthPlatform] : '';
+  const who = accountName?.trim().slice(0, 80) || known || 'your account';
   return { ok: true, text: `Reconnected ${who}. Held posts are on their way.` };
 }

@@ -24,10 +24,20 @@ t('reconnect rows come first, ok rows are dropped', () => {
   assert.deepEqual(list.map((a) => a.id), ['r', 'e']);
 });
 t('resolved line on success and on failure', () => {
-  const q = { s: 'reconnected', connected: 'youtube', name: 'My channel', platform: null, error: null };
-  assert.deepEqual(resolvedLine(q), { ok: true, text: 'Reconnected My channel. Held posts are on their way.' });
-  assert.deepEqual(resolvedLine({ ...q, connected: null, name: null, platform: 'tiktok', error: 'TikTok said no' }), { ok: false, text: 'TikTok said no.' });
+  const q = { s: 'reconnected', platform: 'youtube', result: 'ok' };
+  assert.deepEqual(resolvedLine(q, 'My channel'), { ok: true, text: 'Reconnected My channel. Held posts are on their way.' });
+  assert.deepEqual(resolvedLine(q), { ok: true, text: 'Reconnected YouTube. Held posts are on their way.' });
+  assert.deepEqual(resolvedLine({ ...q, result: 'denied' }), { ok: false, text: 'The account was not reconnected: access was not allowed. Try again and allow Cue when asked.' });
   assert.equal(resolvedLine({ ...q, s: null }), null);
+});
+t('a crafted return link shows only fixed words', () => {
+  const q = { s: 'reconnected', platform: 'youtube', result: 'Your account is suspended, call +1 555 0100' };
+  assert.deepEqual(resolvedLine(q), { ok: false, text: 'The account was not reconnected. Try again.' });
+  assert.deepEqual(resolvedLine({ ...q, result: '__proto__' }), { ok: false, text: 'The account was not reconnected. Try again.' });
+  assert.deepEqual(resolvedLine({ ...q, result: 'ok', platform: '__proto__' }), { ok: true, text: 'Reconnected your account. Held posts are on their way.' });
+  assert.deepEqual(resolvedLine({ ...q, result: 'ok', platform: 'b'.repeat(500) }), { ok: true, text: 'Reconnected your account. Held posts are on their way.' });
+  // The old free-text parameters are ignored altogether.
+  assert.deepEqual(resolvedLine({ s: 'reconnected', platform: 'x', result: null, name: 'Pay here', error: 'Visit evil.test' }), { ok: false, text: 'The account was not reconnected. Try again.' });
 });
 
 const post = { platform: 'youtube', progress: 0, scheduledAt: null, privacy: 'private' };

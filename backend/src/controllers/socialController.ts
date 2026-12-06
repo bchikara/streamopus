@@ -108,7 +108,12 @@ export const oauthCallback = async (req: Request, res: Response): Promise<void> 
   res.clearCookie(BIND_COOKIE, { path: BIND_PATH });
   try {
     const r = await finishConnect(platform, q, bind);
-    if (r.back === 'publish') back = `${socialConfig().frontendUrl}/dashboard/publish?s=reconnected`;
+    if (r.back === 'publish') {
+      // Publish shows only fixed lines for fixed codes; the platform's free text never travels in the address.
+      res.redirect(302, `${socialConfig().frontendUrl}/dashboard/publish?s=reconnected&platform=${platform}&result=${r.ok ? 'ok' : r.code ?? 'failed'}`);
+      if (r.ok) void releaseHeldPosts(r.workspaceId).catch((e: Error) => logger.warn('Held posts not released', { error: e.message }));
+      return;
+    }
     // Posts held while the account could not be reached go out now (or at their own time).
     if (r.ok) void releaseHeldPosts(r.workspaceId).catch((e: Error) => logger.warn('Held posts not released', { error: e.message }));
     // A Twitch connect for alerts started in Settings > Alert sources: back there, and a live stream starts listening at once.

@@ -59,8 +59,10 @@ export function PostsView() {
   const [times, setTimes] = useState(false);
   const { schedule, setSchedule } = useSchedule();
   const next = schedule?.next && schedule.timeZone ? `Next free posting time: ${formatInZone(new Date(schedule.next).getTime(), schedule.timeZone)}` : '';
-  const links = usePublishLinks();
   const health = useHealth();
+  // One account of that platform: its name; several or none: the platform's name.
+  const nameOf = (p: string | null) => { const same = (health.accounts ?? []).filter((a) => a.platform === p); return same.length === 1 ? same[0].name : undefined; };
+  const links = usePublishLinks(nameOf);
   const { reload: reloadHealth } = health;
   // The server releases held posts right after a reconnect: look again once it has.
   useEffect(() => {

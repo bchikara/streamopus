@@ -1,5 +1,5 @@
 import type { ITranscriptWord } from '../../models/Transcript';
-import { candidateIn, scanContext, scanWindows, type AvInput, type ClipCandidate, type ScanContext } from '../clipDetectionService';
+import { candidateIn, scanContext, scanWindows, wordsInWindow, type AvInput, type ClipCandidate, type ScanContext } from '../clipDetectionService';
 import { isEmptyPlan, matchWindow, sentencesOf, type PromptPlan, type Sentence } from '../../utils/clipPrompt';
 
 /**
@@ -46,8 +46,18 @@ export function lengthsFor(minSec: number, maxSec: number): number[] {
   return [...new Set(Array.from({ length: steps + 1 }, (_, i) => Math.round(minSec + ((maxSec - minSec) * i) / steps)))];
 }
 
-/** How far windows slide: finer for short clips, coarser for long ones (a long take stays quick). */
-export const strideFor = (minSec: number, durationSec: number): number => Math.max(2, Math.min(10, Math.round(minSec / 4), Math.ceil(durationSec / 600)));
+/**
+ * The most windows one run scores. A directed run answers in the request, so
+ * a multi-hour take must not scan without bound (security review 2026-12-06):
+ * the stride grows with the take until the scan fits.
+ */
+export const MAX_WINDOWS = 3000;
+
+/** How far windows slide: finer for short clips (2-10 s), and coarser as the take gets longer so lengths x positions stays within MAX_WINDOWS. */
+export function strideFor(minSec: number, durationSec: number, lengths = 1): number {
+  const fine = Math.max(2, Math.min(10, Math.round(minSec / 4)));
+  return Math.max(fine, Math.ceil((Math.max(0, durationSec) * Math.max(1, lengths)) / MAX_WINDOWS));
+}
 
 export interface DirectedCandidate extends ClipCandidate {
   /** 0-100: how much it is about the prompt (absent with no prompt). */
@@ -85,7 +95,7 @@ export function toSentences(c: { startSec: number; endSec: number }, sentences: 
   return { startSec, endSec };
 }
 
-const wordsIn = (words: ITranscriptWord[], c: { startSec: number; endSec: number }) => words.filter((w) => w.start >= c.startSec - 0.001 && w.end <= c.endSec + 0.001);
+const wordsIn = (words: ITranscriptWord[], c: { startSec: number; endSec: number }) => wordsInWindow(words, c.startSec - 0.001, c.endSec + 0.001);
 
 function scored(words: ITranscriptWord[], ctx: ScanContext, sentences: Sentence[], plan: PromptPlan, maxSec: number, c: ClipCandidate): DirectedCandidate | null {
   if (isEmptyPlan(plan)) return { ...c, lines: [], terms: [], rank: c.score };
@@ -106,7 +116,8 @@ export function directedCandidates(
 ): DirectedCandidate[] {
   if (!words.length || duration < opts.minSec) return [];
   const ctx = scanContext(words, duration, marks, av, { minSec: opts.minSec, maxSec: opts.maxSec });
-  const windows = scanWindows(words, duration, ctx, lengthsFor(opts.minSec, opts.maxSec), strideFor(opts.minSec, duration), 3);
+  const lengths = lengthsFor(opts.minSec, opts.maxSec);
+  const windows = scanWindows(words, duration, ctx, lengths, strideFor(opts.minSec, duration, lengths.length), 3);
   const sentences = sentencesOf(words);
   const out: DirectedCandidate[] = [];
   for (const w of windows) {

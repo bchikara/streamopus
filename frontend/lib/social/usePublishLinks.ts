@@ -12,17 +12,17 @@ import { resolvedLine } from './healthWords';
  * show them again; the tab, if any, stays.
  */
 
-const DROP = ['post', 'reconnect', 's', 'connected', 'name', 'platform', 'error'];
+const DROP = ['post', 'reconnect', 's', 'connected', 'name', 'platform', 'error', 'result'];
 
-export function usePublishLinks() {
+export function usePublishLinks(names?: (platform: string | null) => string | undefined) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const [post] = useState(() => params.get('post'));
   const [account] = useState(() => params.get('reconnect'));
-  const [resolved] = useState(() => resolvedLine({
-    s: params.get('s'), connected: params.get('connected'), name: params.get('name'), platform: params.get('platform'), error: params.get('error'),
-  }));
+  const [back] = useState(() => ({ s: params.get('s'), platform: params.get('platform'), result: params.get('result') }));
+  // The account's name is looked up in the accounts the page loaded, never read from the address.
+  const resolved = resolvedLine(back, names ? names(back.platform) : undefined);
 
   useEffect(() => {
     if (!DROP.some((k) => params.has(k))) return;

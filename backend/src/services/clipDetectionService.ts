@@ -100,8 +100,22 @@ export interface ScanContext {
 }
 
 /** Words fully inside [start, end). */
-function wordsInWindow(words: ITranscriptWord[], start: number, end: number): ITranscriptWord[] {
-  return words.filter((w) => w.start >= start && w.end <= end);
+/** Index of the first word starting at or after `t` (words ascend by start). */
+export function firstWordFrom(words: ReadonlyArray<{ start: number }>, t: number): number {
+  let lo = 0;
+  let hi = words.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (words[mid].start < t) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+}
+
+/** Words fully inside [start, end): found by binary search, so a scan of a long take stays linear in its windows. */
+export function wordsInWindow<W extends { start: number; end: number }>(words: W[], start: number, end: number): W[] {
+  const out: W[] = [];
+  for (let i = firstWordFrom(words, start); i < words.length && words[i].start < end; i++) if (words[i].end <= end) out.push(words[i]);
+  return out;
 }
 
 function joinText(words: ITranscriptWord[]): string {
