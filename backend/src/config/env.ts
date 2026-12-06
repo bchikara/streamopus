@@ -4,7 +4,6 @@ dotenv.config();
 
 import { packOrigin } from '../utils/packOrigin';
 import { bool, cookieDomain, emailMode, nodeEnv, num, optional, processRole, required, type EmailMode, type NodeEnv, type ProcessRole } from './envReaders';
-
 export type { ProcessRole } from './envReaders';
 
 interface Env {
@@ -387,10 +386,8 @@ interface Env {
   /** Days old upload chunks are kept. */
   CHUNK_RETENTION_DAYS: number;
 }
-
 const NODE_ENV = nodeEnv();
 const IS_PROD = NODE_ENV === 'production';
-
 export const env: Env = {
   NODE_ENV,
   PORT: num('PORT', 8000),
