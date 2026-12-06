@@ -250,6 +250,9 @@ test('a producer on a 390 px phone: tile actions fold, the scene bar sits under 
     await expect(tile.locator('video')).toBeVisible({ timeout: 60_000 });
     const tag = tile.getByTestId('tile-name');
     await expect(tag).toHaveText('Phone Guest');
+    // The producer's own sign-in notice ("Sign in successful! Redirecting...") sits over the bottom tile for a few
+    // seconds after joining by link; measure once it has gone, so the check is about the tile, not the toast.
+    await expect(producer.getByRole('button', { name: 'Close notification' })).toHaveCount(0, { timeout: 20_000 });
     const covered = await tag.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
