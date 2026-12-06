@@ -66,7 +66,8 @@ export function untilLabel(slot: Slot, now = Date.now()): string {
   if (m < 1) return 'Starting now';
   if (m < 60) return `In ${m} min`;
   if (m < 24 * 60) return `In ${Math.round(m / 60)} h`;
-  return `In ${Math.round(m / 1440)} days`;
+  const d = Math.round(m / 1440);
+  return d === 1 ? 'In 1 day' : `In ${d} days`;
 }
 
 /** Short zone name, e.g. "EST", for the host's own reference. */

@@ -80,7 +80,8 @@ function NextSteps({ recap }: { recap: Recap }) {
     <section aria-labelledby="recap-next">
       <h2 id="recap-next" className="mb-3 text-[15px] font-semibold">Next</h2>
       <div className="flex flex-wrap gap-2">
-        {recap.session.kind === 'show' && <Link href={`/dashboard/library/${id}?tab=moments`} className={BTN_PRIMARY}><Scissors size={16} aria-hidden /> Make clips</Link>}
+        {/* One lime action on the page: once clips are ready the card's "See clips" is it. */}
+        {recap.session.kind === 'show' && <Link href={`/dashboard/library/${id}?tab=moments`} className={recap.clips.state === 'ready' ? BTN_SECONDARY : BTN_PRIMARY}><Scissors size={16} aria-hidden /> Make clips</Link>}
         <Link href={`/dashboard/library/${id}`} className={BTN_SECONDARY}><Pencil size={15} aria-hidden /> Edit</Link>
         <Link href="/dashboard/publish" className={BTN_SECONDARY}><Send size={15} aria-hidden /> Publish</Link>
         {next

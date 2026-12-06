@@ -63,6 +63,7 @@ export function safetyLine(people: RecapPerson[]): { tone: 'safe' | 'busy' | 'fa
   const failed = recorded.filter((p) => p.upload?.state === 'failed');
   if (failed.length) return { tone: 'failed', text: `${failed.map((p) => p.name).join(', ')}: the upload failed. What arrived is saved.` };
   const busy = recorded.filter((p) => isMoving(p.upload));
+  if (busy.length && busy.every((p) => p.upload?.state === 'finishing')) return { tone: 'busy', text: 'Everything is uploaded. Putting the recordings together.' };
   if (busy.length) return { tone: 'busy', text: busy.length === 1 ? `Still uploading from ${busy[0].name}. Their recording keeps going up while their tab is open.` : `Still uploading from ${busy.length} people. Their recordings keep going up while their tabs are open.` };
   return { tone: 'safe', text: 'Every recording is safe.' };
 }

@@ -27,6 +27,7 @@ t('safety headline', () => {
   assert.equal(V.safetyLine([person('Sam', up('saved')), person('Vee', up('saved'))]).tone, 'safe');
   assert.match(V.safetyLine([person('Sam', up('uploading', { percent: 10 })), person('Vee', up('saved'))]).text, /Still uploading from Sam/);
   assert.equal(V.safetyLine([person('Sam', up('failed'))]).tone, 'failed');
+  assert.match(V.safetyLine([person('Sam', up('finishing')), person('Vee', up('saved'))]).text, /Everything is uploaded/);
   assert.equal(V.safetyLine([person('Pat', null)]).tone, 'none');
 });
 t('clip steps and lines', () => {
