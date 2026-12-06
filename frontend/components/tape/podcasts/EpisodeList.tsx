@@ -50,7 +50,8 @@ function Row({ podcastId, e, onEdit, onChanged }: { podcastId: string; e: Episod
         {e.media.state === 'error' && <button type="button" onClick={() => void run(podcastApi.retryEpisode(podcastId, e.id))} className={BTN_SECONDARY}>Try again</button>}
         {confirming
           ? <>
-              <button type="button" onClick={() => void run(podcastApi.removeEpisode(podcastId, e.id))} className={BTN_DANGER_SM}>Delete for good</button>
+              <span className="self-center text-[13px] text-[#4A4E55]">Leaves the feed now; restore it from the Library Trash for 30 days.</span>
+              <button type="button" onClick={() => void run(podcastApi.removeEpisode(podcastId, e.id))} className={BTN_DANGER_SM}>Move to Trash</button>
               <button type="button" onClick={() => setConfirming(false)} className={BTN_SECONDARY}>Keep</button>
             </>
           : <>

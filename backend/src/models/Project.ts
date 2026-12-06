@@ -2,6 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 import type { IMultitrack } from './Multitrack';
 import type { RecordingBackupCopy } from '../types/backupCopy';
 import type { ImportTags } from '../services/media/importTags';
+import { withTrash, type ITrashed } from './trash';
 
 export interface ITrack {
   id: string;
@@ -73,7 +74,7 @@ export interface IRecordingPrep {
   transcriptNote?: string;
 }
 
-export interface IRecording extends Document {
+export interface IRecording extends Document, ITrashed {
   projectId: mongoose.Types.ObjectId;
   sessionId?: mongoose.Types.ObjectId; // Link to Session
   tempRecordingId?: string; // Frontend's temporary recording ID (for correlation with chunks)
@@ -127,7 +128,7 @@ export interface IRecording extends Document {
   updatedAt: Date;
 }
 
-export interface IEdit extends Document {
+export interface IEdit extends Document, ITrashed {
   projectId: mongoose.Types.ObjectId;
   recordingId: mongoose.Types.ObjectId;
   /** Who made it: the owner of the take. Every read and write is filtered by it. */
@@ -587,7 +588,8 @@ ExportSchema.index({ recordingId: 1 });
 // One running export per edit and settings: a second identical request finds the first.
 ExportSchema.index({ activeKey: 1 }, { unique: true, partialFilterExpression: { activeKey: { $type: 'string' } } });
 
-// Models
+// Models (takes and edits can be put in the Trash: models/trash.ts)
+withTrash(RecordingSchema); withTrash(EditSchema);
 export const Project = mongoose.model<IProject>('Project', ProjectSchema);
 export const Recording = mongoose.model<IRecording>('Recording', RecordingSchema);
 export const Edit = mongoose.model<IEdit>('Edit', EditSchema);

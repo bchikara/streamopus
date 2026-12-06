@@ -15,7 +15,8 @@ import { runTick } from './monitoring/jobs';
 /**
  * Metered use per account and month: AI processing (recorded seconds that
  * went through transcription), live streaming (seconds of egress) and
- * storage (bytes of stored tracks, worked out from the files). Usage is
+ * storage (bytes of stored tracks, worked out from the files; takes in the
+ * Trash still count until they are deleted forever, as in Google Drive). Usage is
  * always counted; the limits only refuse work when USAGE_ENFORCE is on
  * (production). A recording in progress is never stopped: storage only
  * blocks new uploads, streaming only blocks starting a stream.
@@ -107,7 +108,7 @@ export async function refuseStorage(userId: string, addBytes: number): Promise<s
   if (!env.USAGE_ENFORCE) return null;
   const r = await usageReport(userId);
   if (r.storage.usedBytes + addBytes <= r.storage.limitBytes) return null;
-  return `This file would take you past the ${r.plan.storageGb} GB of storage on your ${r.plan.name} plan. Delete old recordings or move up a plan.`;
+  return `This file would take you past the ${r.plan.storageGb} GB of storage on your ${r.plan.name} plan. Delete old recordings and empty the Trash (it still counts), or move up a plan.`;
 }
 
 /** A stream started: bill its time to the session's host once it ends. */

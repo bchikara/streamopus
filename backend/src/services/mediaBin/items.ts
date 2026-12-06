@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Edit, Project, Recording } from '../../models/Project';
 import { cleanName, isUpload, MAX_ITEM_NAME } from './rules';
 import { canInProject, sameWorkspaceShows } from '../workspaceAccess';
+import { NOT_TRASHED } from '../../utils/trashRules';
 
 /**
  * The bin's items beyond adding them to an edit: the edits that use one (so an upload in use is never removed
@@ -22,7 +23,7 @@ export async function editsUsing(userId: Id, recordingId: Id): Promise<Array<{ i
   // By the shows of the recording's workspace rather than Edit.userId: teammates' edits count too.
   const rec = await Recording.findById(oid(id)).select('projectId').lean<{ projectId: mongoose.Types.ObjectId }>();
   const shows = rec && (await canInProject(String(userId), rec.projectId, 'view')) ? await sameWorkspaceShows(rec.projectId) : [];
-  const rows = await Edit.find({ projectId: { $in: shows }, $or: [{ recordingId: oid(id) }, { 'timeline.sources.id': id }] })
+  const rows = await Edit.find({ projectId: { $in: shows }, ...NOT_TRASHED, $or: [{ recordingId: oid(id) }, { 'timeline.sources.id': id }] })
     .select('name').sort({ updatedAt: -1 }).limit(MAX_EDITS_LISTED).lean<Array<{ _id: mongoose.Types.ObjectId; name: string }>>();
   return rows.map((r) => ({ id: String(r._id), name: r.name }));
 }
@@ -32,7 +33,7 @@ interface ItemLean { _id: mongoose.Types.ObjectId; name: string; prep?: unknown;
 /** A take or file of the show, or null. */
 export async function showItem(projectId: Id, recordingId: unknown): Promise<ItemLean | null> {
   if (typeof recordingId !== 'string' || !mongoose.Types.ObjectId.isValid(recordingId)) return null;
-  return Recording.findOne({ _id: recordingId, projectId: oid(projectId) }).select('name prep.state still').lean<ItemLean>();
+  return Recording.findOne({ _id: recordingId, projectId: oid(projectId), ...NOT_TRASHED }).select('name prep.state still').lean<ItemLean>();
 }
 
 /** Renames an added file of the show (its display name; the stored file keeps its key). Studio takes are renamed from the Library. */
@@ -53,7 +54,7 @@ export async function otherShows(userId: Id, except: Id): Promise<Array<{ id: st
     .lean<Array<{ _id: mongoose.Types.ObjectId; name: string }>>();
   if (shows.length === 0) return [];
   const counts = await Recording.aggregate<{ _id: mongoose.Types.ObjectId; n: number }>([
-    { $match: { projectId: { $in: shows.map((s) => s._id) } } },
+    { $match: { projectId: { $in: shows.map((s) => s._id) }, ...NOT_TRASHED } },
     { $group: { _id: '$projectId', n: { $sum: 1 } } },
   ]);
   const byShow = new Map(counts.map((c) => [String(c._id), c.n]));

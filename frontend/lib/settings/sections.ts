@@ -61,7 +61,7 @@ export const GROUPS: readonly GroupDef[] = [
     { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.', rows: ['Reduce motion'] },
   ] },
   { id: 'privacy-ai', label: 'Privacy & AI', sections: [
-    { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete.', rows: ['Share product usage', 'Download my data', 'Your terms for guests', 'Delete account'] },
+    { id: 'privacy', label: 'Privacy & data', intro: 'Your data: what Cue measures, to take with you, or to delete.', rows: ['Share product usage', 'Download my data', 'Download all my content', 'Your terms for guests', 'Delete account'] },
     { id: 'ai', label: 'AI services', intro: 'What writes your transcripts, translates them and speaks for you.', rows: ['Transcription', 'Translation', 'AI voices', 'Audio enhance', 'AI writing'] },
   ] },
   { id: 'developer', label: 'Developer', sections: [

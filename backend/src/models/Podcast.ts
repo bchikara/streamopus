@@ -1,5 +1,6 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { env } from '../config/env';
+import { withTrash, type ITrashed } from './trash';
 
 /**
  * Podcast hosting (services/podcast/): a show's public RSS feed, its
@@ -116,7 +117,7 @@ export type EpisodeMediaState = 'preparing' | 'ready' | 'error';
 
 export interface IEpisodeChapter { start: number; title: string }
 
-export interface IPodcastEpisode extends Document {
+export interface IPodcastEpisode extends Document, ITrashed {
   podcastId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   guid: string;
@@ -172,6 +173,7 @@ const EpisodeSchema = new Schema<IPodcastEpisode>({
 }, { timestamps: true });
 
 EpisodeSchema.index({ podcastId: 1, status: 1, publishAt: -1 });
+withTrash(EpisodeSchema);
 
 /**
  * One counted download: who (a salted hash of address and browser, never the

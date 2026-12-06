@@ -13,8 +13,10 @@ import { useLibrary, type SessionDetail } from './data';
  * Rename, move to another show and delete from the session page (moved from
  * the old show page).
  * The title renames in place (click it, like a file name in Finder or
- * Frame.io). Delete asks once, says what goes (every take and its files), and
- * returns to the show in the Library.
+ * Frame.io). Delete asks once, says what goes (every take and its files) and
+ * that it waits in the Trash for 30 days (Google Drive, Descript: delete is
+ * undoable, so the answer is not red-alarm), then returns to the Library,
+ * which says where it went with Undo (TrashedNotice).
  */
 
 const isTake = (key: string) => key.startsWith('rec-');
@@ -42,18 +44,18 @@ export function DeleteSession({ item }: { item: SessionDetail }) {
   const remove = async () => {
     setBusy(true); setError('');
     const results = await Promise.all(item.takes.map((t) => api.delete(`/api/recordings/${t.id}`) as Promise<{ success?: boolean }>));
-    if (results.every((r) => r.success)) router.replace(`/dashboard/library?show=${item.showId}`);
-    else { setBusy(false); setError('Some takes could not be deleted. Try again.'); }
+    if (results.every((r) => r.success)) router.replace(`/dashboard/library?show=${item.showId}&trashed=${item.takes.map((t) => t.id).join(',')}`);
+    else { setBusy(false); setError('Some takes could not be moved to the Trash. Try again.'); }
   };
 
   if (!asking) return <button ref={back} type="button" onClick={() => setAsking(true)} className={`${BTN_SECONDARY} text-[#C42A14]`}><Trash2 size={15} aria-hidden /> Delete</button>;
   return (
     <div ref={box} role="alertdialog" aria-label="Delete this session" aria-describedby="delete-session-what" className="rounded-[16px] border-[1.5px] border-black bg-white p-4">
-      <p className="text-[15px] font-semibold">Delete “{item.name}”?</p>
-      <p id="delete-session-what" className="mt-1 text-[14px] text-[#4A4E55]">{item.takes.length} take{item.takes.length === 1 ? '' : 's'} and {files} file{files === 1 ? '' : 's'} are removed for good, with transcripts and moments.</p>
+      <p className="text-[15px] font-semibold">Move “{item.name}” to the Trash?</p>
+      <p id="delete-session-what" className="mt-1 text-[14px] text-[#4A4E55]">{item.takes.length} take{item.takes.length === 1 ? '' : 's'} and {files} file{files === 1 ? '' : 's'}, with transcripts, moments and edits, wait in the Library Trash for 30 days. Restore them from there, or they are deleted for good.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => void remove()} disabled={busy} className={BTN_DANGER_SM}>
-          {busy && <Loader2 size={15} className="animate-spin" aria-hidden />} Delete for good
+          {busy && <Loader2 size={15} className="animate-spin" aria-hidden />} Move to Trash
         </button>
         <button type="button" data-autofocus onClick={() => setAsking(false)} disabled={busy} className={BTN_SECONDARY}>Keep</button>
       </div>

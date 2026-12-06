@@ -12,8 +12,8 @@
 
 export const ACTIVITY_ACTIONS = [
   'show.created', 'show.renamed', 'show.deleted',
-  'take.created', 'take.renamed', 'take.deleted',
-  'edit.created', 'edit.renamed', 'edit.saved', 'edit.deleted',
+  'take.created', 'take.renamed', 'take.deleted', 'take.restored', 'take.purged',
+  'edit.created', 'edit.renamed', 'edit.saved', 'edit.deleted', 'edit.restored', 'edit.purged',
   'export.created', 'export.downloaded', 'export.deleted',
   'review_link.created', 'review_link.revoked', 'comment.resolved', 'comment.reopened',
   'member.invited', 'member.joined', 'member.removed', 'member.left', 'member.role_changed', 'member.owner_changed',

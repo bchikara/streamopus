@@ -9,6 +9,7 @@ import { docHashOf } from '../utils/docHash';
 import { logger } from '../utils/logger';
 import { workspaceScope } from '../services/workspaceAccess';
 import { posterPaths } from '../services/posterUrl';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * GET /api/edits/all: every edit the caller has made, across shows and takes,
@@ -58,7 +59,7 @@ async function exportFilter(userId: Id, has: EditListQuery['has']): Promise<{ on
 async function nameMatches(q: string, shows: Array<{ _id: Id; name: string }>, projectIds: Id[]): Promise<{ matchingProjectIds: Id[]; matchingRecordingIds: Id[] }> {
   if (!q) return { matchingProjectIds: [], matchingRecordingIds: [] };
   const needle = q.toLowerCase();
-  const takes = await Recording.find({ projectId: { $in: projectIds }, name: containsText(q) }).select('_id').limit(MAX_NAME_MATCHES).lean<Array<{ _id: Id }>>();
+  const takes = await Recording.find({ projectId: { $in: projectIds }, name: containsText(q), ...NOT_TRASHED }).select('_id').limit(MAX_NAME_MATCHES).lean<Array<{ _id: Id }>>();
   return { matchingProjectIds: shows.filter((s) => s.name.toLowerCase().includes(needle)).map((s) => s._id), matchingRecordingIds: takes.map((t) => t._id) };
 }
 
@@ -74,7 +75,7 @@ function rowOf(e: EditRow, take: TakeRow | undefined, showName: string, facets: 
 
 /** Each show with how many of the caller's edits it holds (for the side list), in one aggregate. */
 async function showCounts(userId: Id, shows: Array<{ _id: Id; name: string }>) {
-  const counts = await Edit.aggregate<{ _id: Id; n: number }>([{ $match: { userId, projectId: { $in: shows.map((s) => s._id) } } }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]);
+  const counts = await Edit.aggregate<{ _id: Id; n: number }>([{ $match: { userId, projectId: { $in: shows.map((s) => s._id) }, ...NOT_TRASHED } }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]);
   const by = new Map(counts.map((c) => [String(c._id), c.n]));
   return shows.map((s) => ({ id: String(s._id), name: s.name, edits: by.get(String(s._id)) ?? 0 })).filter((s) => s.edits > 0);
 }

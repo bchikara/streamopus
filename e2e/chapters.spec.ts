@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { E2E, mongo, signIn } from './support/helpers';
+import { API_URL, E2E, mongo, signIn } from './support/helpers';
 
 /**
  * Chapters in the Library (components/tape/library/TakeChapters.tsx): Cue's
@@ -107,10 +107,11 @@ test('chapters: draft, rename, remove, copy for YouTube and Spotify, make again,
     await chapters.getByRole('button', { name: 'Done' }).click();
     await expect(rows).toHaveCount(3);
 
-    // Deleting the take removes its chapters.
+    // Deleting the take (to the Trash, then for good) removes its chapters.
     await page.getByRole('button', { name: 'Delete' }).click();
-    await page.getByRole('button', { name: 'Delete for good' }).click();
+    await page.getByRole('button', { name: 'Move to Trash' }).click();
     await page.waitForURL(/\/dashboard\/library/);
+    expect((await page.request.delete(`${API_URL}/api/trash/take/${recId}`)).ok()).toBe(true);
     await expect.poll(() => mongo(`print(db.chaptersets.countDocuments({recordingId:ObjectId("${recId}")}))`)).toBe('0');
   } finally {
     mongo(`db.transcripts.deleteMany({recordingId:ObjectId("${recId}")}); db.chaptersets.deleteMany({recordingId:ObjectId("${recId}")}); db.recordings.deleteOne({_id:ObjectId("${recId}")}); db.projects.deleteOne({_id:ObjectId("${showId}")})`);

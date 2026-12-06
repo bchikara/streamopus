@@ -15,6 +15,7 @@ import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
 import { AlertSourceConnection } from '../models/AlertSourceConnection';
 import { ApiKey } from '../models/ApiKey';
 import { WebhookDelivery, WebhookEndpoint } from '../models/Webhook';
+import { ContentExport } from '../models/ContentExport';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
@@ -253,6 +254,8 @@ const MORE: ExportSection[] = [
   { name: 'apiKeys', rows: (c) => cursor(ApiKey.find({ createdBy: c.uid }).select('workspaceId kind name prefix last4 scopes role expiresAt revokedAt lastUsedAt lastUsedCountry createdAt')) },
   { name: 'webhookEndpoints', rows: (c) => cursor(WebhookEndpoint.find({ createdBy: c.uid }).select('workspaceId url description events enabled disabledReason secretLast4 lastDeliveryAt lastStatus createdAt')) },
   { name: 'webhookDeliveries', rows: async (c) => cursor(WebhookDelivery.find({ endpointId: { $in: await WebhookEndpoint.find({ createdBy: c.uid }).distinct('_id') } }).sort({ createdAt: 1 })) },
+  // "Download all my content" requests (no storage keys; the archives themselves are downloaded from Settings).
+  { name: 'contentExports', rows: (c) => cursor(ContentExport.find({ userId: c.uid }).select('scope workspaceName status totals error readyAt expiresAt createdAt')) },
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

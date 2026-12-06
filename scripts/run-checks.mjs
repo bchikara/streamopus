@@ -36,6 +36,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/help/__checks__/connect-guides.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/enhance/__checks__/enhance-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/avatars/__checks__/avatar-view.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/trash/__checks__/trash-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/scheduler.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/publisher.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/insights-format.check.mjs']],
@@ -214,6 +215,8 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/alerts/__checks__/source-status.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/overlay-link.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-zip.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/trash-rules.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/content-export-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-takedown-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-export.check.ts']],
@@ -462,10 +465,12 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/ai-disclosure-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/publicApi/__checks__/public-api-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/webhooks/__checks__/webhooks-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/trash/__checks__/trash-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-store.check.ts'], 'r2'],
+  ['backend', 'npx', ['tsx', 'src/services/contentExport/__checks__/content-export-r2.check.ts'], 'r2'],
 ];
 
 const onlyArg = process.argv.find((a) => a.startsWith('--only='));

@@ -38,6 +38,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   engagecomments: 'short-lived: third-party data kept out of backups on purpose, commenters\' handles and words, short-lived (ENGAGE_KEEP_DAYS) and still on the platform; after a restore only comments newer than the last poll come back',
   apiquotas: 'cache: per-day YouTube quota counter, no personal data; starts again at zero',
   apikeys: 'sign-ins: API keys; restoring could revive API keys revoked since the backup; owners make new keys after a restore (Settings > Developer)',
+  contentexports: 'short-lived: "Download all my content" requests whose archives are deleted after 7 days; a restored row would point at parts already gone',
   apiidempotencies: 'short-lived: 24-hour replay answers for retried API requests, worthless after a restore',
   webhookdeliveries: 'short-lived: 30-day webhook delivery log; its bodies are copies of data kept in other collections',
 };

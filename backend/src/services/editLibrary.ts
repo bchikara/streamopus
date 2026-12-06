@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * "All my edits" (GET /api/edits/all): the pure parts, so they can be checked
@@ -79,7 +80,7 @@ export interface FilterInput {
  */
 export function editListFilter(input: FilterInput): Record<string, unknown> | null {
   if (!isId(input.userId)) return null;
-  const filter: Record<string, unknown> = { userId: new mongoose.Types.ObjectId(input.userId), projectId: { $in: input.projectIds } };
+  const filter: Record<string, unknown> = { userId: new mongoose.Types.ObjectId(input.userId), projectId: { $in: input.projectIds }, ...NOT_TRASHED };
   const q = (input.q ?? '').trim();
   if (q) {
     filter.$or = [

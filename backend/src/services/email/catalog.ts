@@ -42,6 +42,7 @@ const BASE = {
   billing_recovered: account('Payment received after a failure'),
   billing_canceled: account('Subscription ended'),
   billing_downgraded: account('Moved to Free after the grace period'),
+  content_export_ready: account('Your content download is ready (Download all my content)'),
   sign_in_method_removed: account('Google or GitHub sign-in unlinked in Settings'),
   password_added: account('A password added to an account that signed in with Google or GitHub'),
   email_change_confirm: account('Confirm a new email address'),

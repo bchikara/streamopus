@@ -51,7 +51,7 @@ function UsageGroup({ u }: { u: UsageReport }) {
     <Group title={`Usage this month (resets on ${resets})`}>
       <Meter label="AI hours" used={u.ai.usedSeconds} limit={u.ai.limitSeconds} show={hours} hint="Recording time that went through transcripts, moments and clips." />
       <Meter label="Streaming" used={u.stream.usedSeconds} limit={u.stream.limitSeconds} show={hours} hint="Time streamed live to YouTube, Twitch and other platforms." />
-      <Meter label="Storage" used={u.storage.usedBytes} limit={u.storage.limitBytes} show={gb} hint="Every recording, upload and clip you keep." />
+      <Meter label="Storage" used={u.storage.usedBytes} limit={u.storage.limitBytes} show={gb} hint="Every recording, upload and clip you keep. Items in the Trash count until they are deleted forever (after 30 days, or sooner from the Library Trash)." />
     </Group>
   );
 }

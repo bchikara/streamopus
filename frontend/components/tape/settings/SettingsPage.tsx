@@ -13,6 +13,7 @@ import { SHORTCUTS } from '../home/CommandK';
 import { EDITOR_SHORTCUTS } from '../setups/scenes/SceneEditor';
 import { useReduceMotion } from '@/lib/prefs/motion';
 import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEverywhere, TermsLinkField } from './AccountSections';
+import { DownloadContent } from './DownloadContent';
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
@@ -121,6 +122,7 @@ function Section({ id }: { id: SectionId }) {
       <Group>
         <UsageSharingRow />
         <Row title="Download my data" hint="One file with your shows, recordings, transcripts, sessions, setups and clips, the agreements to be recorded you gave and the ones your guests gave you, what the meeting agent did for you and the tools you connected, with links to every file that work for 7 days. Stream keys and tool sign-ins are not included."><DownloadData /></Row>
+        <Row stack title="Download all my content" hint="Zip files of every recording's original tracks and mixed file, transcripts (txt, srt, vtt), exported edits, clips with captions, show notes and posts, with a manifest listing every file. Made in the background; we email you when it is ready and the files can be downloaded for 7 days. Takes in the Trash are not included."><DownloadContent /></Row>
         <Row stack title="Your terms for guests" hint="Optional. Guests see “This show is recorded. By joining the stage you agree to be recorded and to your use of the recording.” before they are recorded; add a link to your own terms and it shows under that line."><ProfileGate><TermsLinkField /></ProfileGate></Row>
         <Row stack title="Delete account" hint="Removes the account and everything in it, for good."><DeleteAccount /></Row>
       </Group>

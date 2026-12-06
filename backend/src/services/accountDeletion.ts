@@ -65,6 +65,7 @@ import { deleteSchedulesOf } from './social/postingSchedule';
 import { forgetPublisherOf } from './publisher/privacy';
 import { deleteProviderAvatarsOf, forgetAvatarsOf } from './aiAvatar/cleanup';
 import { forgetDeveloperOf } from './developer/privacy';
+import { deleteExportsOf } from './contentExport/store';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -73,7 +74,9 @@ import { forgetDeveloperOf } from './developer/privacy';
  * recordings and stored files, sessions they host with everything in them
  * (services/sessionPurge.ts), setups (stream keys included), brands,
  * templates, uploaded images and backgrounds, clips, quote cards, slide
- * notes, support chats, sign-ins and unfinished uploads. Sessions hosted by
+ * notes, support chats, sign-ins and unfinished uploads. Everything in the
+ * Trash goes too, at once, not after 30 days: the purges below find trashed
+ * takes, edits and episodes like any other (GDPR erasure). Sessions hosted by
  * someone else keep the recordings made there; only this person's own rows go.
  */
 
@@ -194,8 +197,10 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   await purgeExports({ userId: uid });
   // Quote cards left on recordings outside their shows (cards on team work passed on above stay with the team).
   const cards = await purgeQuoteCards({ userId: uid });
-  // Podcasts: feeds stop answering, stored episode files, covers and download counts go too.
+  // Podcasts: feeds stop answering, stored episode files, covers and download counts go too (episodes in the Trash included).
   await deleteUserPodcasts(uid);
+  // "Download all my content" archives: their stored parts and rows, at once.
+  await deleteExportsOf(uid);
   await deleteOwnRows(uid, sessionIds, own.slideSrcs);
 
   // Their place in other people's sessions (crew lists) goes too.

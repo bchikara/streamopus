@@ -7,7 +7,7 @@ import { isApproved } from '../services/approvals/gates';
 import { LOCKED_MESSAGE } from '../utils/approvalRules';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
-import { removeRecording } from '../services/recordingDelete';
+import { trashTake } from '../services/trash/moves';
 import { startTranscription } from '../services/transcriptStart';
 
 export const generateTranscript = async (req: Request, res: Response): Promise<void> => {
@@ -138,10 +138,11 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
     }
 
     if (await isApproved('take', recording._id)) { res.status(409).json({ success: false, code: 'approved', message: LOCKED_MESSAGE }); return; }
-    const purged = await removeRecording(recording, project);
+    // Into the Trash: hidden everywhere, files kept for 30 days (services/trash/, utils/trashRules.ts).
+    await trashTake(recording._id, user.userId);
     void recordActivity({ actorId: user.userId, action: 'take.deleted', target: { kind: 'take', id: recording._id, name: recording.name }, where: { projectId: recording.projectId } });
 
-    res.status(200).json({ success: true, message: 'Recording deleted successfully', filesRemoved: purged.files, filesNotRemoved: purged.failed });
+    res.status(200).json({ success: true, trashed: true, message: 'Moved to the Trash. It is deleted forever after 30 days.' });
   } catch (error: unknown) {
     logger.error('deleteRecording error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to delete recording' });

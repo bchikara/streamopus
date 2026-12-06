@@ -33,8 +33,8 @@ function EditRow({ edit: e, busy, onRename, onCopy, onDelete }: RowProps) {
     return (
       <li className="px-3 py-2">
         <div ref={box} role="alertdialog" aria-label={`Delete ${e.name}`} className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span className="min-w-0 flex-1">Delete “{e.name}”? The take itself stays.</span>
-          <button type="button" onClick={onDelete} disabled={busy} className={BTN_DANGER_SM}>Delete</button>
+          <span className="min-w-0 flex-1">Move “{e.name}” to the Trash? The take itself stays. You can restore it for 30 days.</span>
+          <button type="button" onClick={onDelete} disabled={busy} className={BTN_DANGER_SM}>Move to Trash</button>
           <button type="button" data-autofocus onClick={() => setAsking(false)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 font-medium ${FOCUS}`}>Keep</button>
         </div>
       </li>

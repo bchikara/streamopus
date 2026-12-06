@@ -13,6 +13,7 @@ import { getPresignedDownloadUrl } from '../r2Service';
 import { platforms } from '../social/platformRegistry';
 import { ApiError } from './errors';
 import { clipsWhere, meetingTakesIn, NOT_MEETING_SESSION, postsWhere, takesWhere, type ContentScope } from './noMeetings';
+import { IN_TRASH } from '../../utils/trashRules';
 import {
   clipView, fileView, postView, recordingView, sessionView, showView, transcriptView,
   type ClipRow, type PostRow, type RecordingRow, type SessionRow, type ShowRow, type TrackRow, type TranscriptRow,
@@ -85,7 +86,9 @@ async function showIds(wsId: Id, only?: Id): Promise<Id[]> {
 /** The workspace's shows (or one of them) and the meeting takes in them, which no read returns. */
 export async function contentScope(wsId: Id, only?: Id): Promise<ContentScope> {
   const shows = await showIds(wsId, only);
-  return { shows, meetingTakes: await meetingTakesIn(shows) };
+  // Takes in the Trash are left out the same way as meeting takes (utils/trashRules.ts).
+  const trashed = shows.length ? await Recording.find({ projectId: { $in: shows }, ...IN_TRASH }).distinct('_id') as Id[] : [];
+  return { shows, meetingTakes: [...await meetingTakesIn(shows), ...trashed] };
 }
 
 const SHOW_FIELDS = 'name description createdAt updatedAt';
