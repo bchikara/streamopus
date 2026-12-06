@@ -13,6 +13,7 @@ import { createAudiogram, getAudiogramOptions, updateAudiogram } from '../contro
 import { deleteClipPreset, listClipPresets, saveClipPreset } from '../controllers/clipPresetController';
 import { getClipAutoFrame } from '../controllers/clipAutoFrameController';
 import { getMoments, scoreMoments } from '../controllers/clipMomentController';
+import { getDirectOptions, postDirect, postSelection } from '../controllers/clipDirectController';
 import { adjustClip, getClip, getClipReview, resetClipAdjust, setCropForRecording } from '../controllers/clipAdjustController';
 
 const router = Router();
@@ -22,6 +23,11 @@ router.get('/', protect, listClips);
 
 // POST /api/clips/detect — (re)run detection for a recording
 router.post('/detect', protect, heavyWorkLimiter, detectClipsForRecording);
+
+// Directed clipping: a prompt, a length range and a count, or a transcript selection (controllers/clipDirectController.ts)
+router.get('/direct/options', protect, getDirectOptions);
+router.post('/direct', protect, heavyWorkLimiter, postDirect);
+router.post('/selection', protect, heavyWorkLimiter, postSelection);
 
 // PATCH /api/clips/:id — rename, or keep vs. discard
 router.patch('/:id', protect, updateClip);

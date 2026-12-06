@@ -29,6 +29,8 @@ export const listClips = async (req: Request, res: Response): Promise<void> => {
 
     const filter: Record<string, unknown> = { userId: user.userId };
     if (typeof recordingId === 'string' && recordingId) filter.recordingId = recordingId;
+    // One directed run's clips (services/clipDirect), in any status but discarded.
+    if (typeof req.query.run === 'string' && /^(?:sel-)?[a-f0-9]{8,24}$/.test(req.query.run)) filter['direction.runId'] = req.query.run;
     if (typeof status === 'string' && status) filter.status = status;
     // Rejected clips are kept for re-scoring but never listed by default.
     else filter.status = { $ne: 'discarded' };

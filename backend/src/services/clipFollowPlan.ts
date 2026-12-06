@@ -36,6 +36,8 @@ export interface FollowPlan {
   keysFor: (aspect: AspectId, srcW: number, srcH: number) => CropKey[];
   /** Who talks when and where they sit, for Auto-frame faces to frame the speaker's face ('speakers' only). */
   speakers?: Speakers;
+  /** Each person's own camera file (person id -> track id), for the two-speaker split screen ('speakers' only). */
+  cameras?: Record<string, string>;
 }
 
 interface SourceTrackLike { _id: unknown; recordingId: unknown; sourceType?: string; s3Key?: string; duration?: number }
@@ -60,7 +62,9 @@ async function speakerPlan(recordingId: string): Promise<FollowPlan> {
     .select('projectId sessionId name duration audioOnly transcriptId participants').lean<OwnedRecording>();
   if (!recording) return NONE;
   const source = await buildEditSource(recording);
-  const people = source.people.filter((p) => p.video).map((p) => ({ id: p.id, name: p.name }));
+  const withVideo = source.people.filter((p) => p.video);
+  const people = withVideo.map((p) => ({ id: p.id, name: p.name }));
+  const cameras = Object.fromEntries(withVideo.map((p) => [p.id, p.video?.trackId ?? '']).filter(([, t]) => t));
   if (people.length < 2) return NONE;
   const transcript = await Transcript.findOne({ recordingId }).select('words speakers')
     .lean<{ words?: SpokenWord[]; speakers?: ISpeakerEntry[] }>();
@@ -73,6 +77,7 @@ async function speakerPlan(recordingId: string): Promise<FollowPlan> {
     from: 'speakers',
     people: people.length,
     speakers: { talks, seats },
+    cameras,
     keysFor: (aspect, srcW, srcH) => (FOLLOW_ASPECTS.includes(aspect)
       ? speakerCropKeys(talks, seats, windowOf(srcW, srcH, ASPECTS[aspect].w, ASPECTS[aspect].h)) : []),
   };

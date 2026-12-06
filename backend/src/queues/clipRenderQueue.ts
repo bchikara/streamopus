@@ -5,7 +5,8 @@ import { effectiveClip, type EffectiveClip } from '../services/clipAdjustService
 import { aspectsFor, primaryRender, renderMatches, rendersOf, targetsOf } from '../services/clipFormatService';
 import { captionWordsFor, writeCaptionFile } from '../services/clipCaptionFile';
 import type { CaptionWordIn } from '../utils/clipCaptions';
-import { renderClip, renderTimeoutMs, RENDERER_VERSION } from '../services/clipRenderService';
+import { renderClip, renderTimeoutMs, RENDERER_VERSION, type RenderedClip } from '../services/clipRenderService';
+import { cameraFiles, renderSplit, splitFor } from '../services/clipSplitRender';
 import { followPlanFor, type FollowPlan } from '../services/clipFollowPlan';
 import { clipFrameKeysFor, frameSamples, type FrameSamples } from '../services/clipAutoFrame/plan';
 import type { FrameKey } from '../utils/autoFrame';
@@ -146,6 +147,37 @@ interface ShapeContext {
   words: CaptionWordIn[];
   /** The extras' inputs (services/clipExtrasPrep.ts); null when the clip has none. */
   extras: ExtrasPrep | null;
+  /** Each person's camera file once downloaded (track id -> local path), for split screens. */
+  cams: Map<string, string>;
+}
+
+/** One shape as a two-speaker split screen when it can be (clipSplitRender.ts); null: make it the usual way. */
+async function splitShape(aspect: AspectId, ctx: ShapeContext, ass: string[], made: { paths: string[]; keys: string[] }, onProgress: (f: number) => void): Promise<RenderedClip | null> {
+  const src = splitFor(aspect, ctx.cut, ctx.plan.speakers?.talks, ctx.plan.cameras);
+  if (!src) return null;
+  const files = await cameraFiles(src, made, ctx.cams);
+  if (!files) return null;
+  return renderSplit({ programPath: ctx.sourcePath, topPath: files.top, bottomPath: files.bottom, src, startSec: ctx.cut.startSec, endSec: ctx.cut.endSec, aspect, assPaths: ass, onProgress });
+}
+
+/** One shape cut from the downloaded source: split screen when it applies, else crop / follow / auto-frame. */
+async function cutShape(clip: IClip, aspect: AspectId, ctx: ShapeContext, made: { paths: string[]; keys: string[] }, onProgress: (f: number) => void): Promise<{ rendered: RenderedClip; keys: CropKey[]; frameKeys: FrameKey[]; split: boolean }> {
+  const { cut } = ctx;
+  const captionsPath = cut.captions === 'off' ? null : writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip));
+  if (captionsPath) made.paths.push(captionsPath);
+  const extras = ctx.extras ? shapeExtras(ctx.extras, cut, aspect, ctx.words, made) : null;
+  if (!extras?.logo) {
+    const ass = [captionsPath, extras?.cardsPath].filter((f): f is string => Boolean(f));
+    const split = await splitShape(aspect, ctx, ass, made, onProgress);
+    if (split) return { rendered: split, keys: [], frameKeys: [], split: true };
+  }
+  const frameKeys = framingFor(aspect, cut, ctx);
+  const keys = frameKeys.length ? [] : followFor(aspect, cut, ctx.plan, ctx.size);
+  const rendered = await renderClip({
+    sourcePath: ctx.sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect,
+    followKeys: keys, frameKeys, ...(captionsPath ? { captionsPath } : {}), ...(extras ? { extras } : {}), onProgress,
+  });
+  return { rendered, keys, frameKeys, split: false };
 }
 
 /**
@@ -159,24 +191,16 @@ async function renderAllShapes(clip: IClip, ctx: ShapeContext, made: { paths: st
   const shapes = aspectsFor(clip);
   for (const [i, aspect] of shapes.entries()) {
     const old = existing.find((r) => r.aspect === aspect);
-    if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION) { renders.push(old); continue; }
-    const frameKeys = framingFor(aspect, cut, ctx);
-    const keys = frameKeys.length ? [] : followFor(aspect, cut, ctx.plan, ctx.size);
-    const captionsPath = cut.captions === 'off' ? null : writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip));
-    if (captionsPath) made.paths.push(captionsPath);
-    const extras = ctx.extras ? shapeExtras(ctx.extras, cut, aspect, ctx.words, made) : null;
-    const rendered = await renderClip({
-      sourcePath: ctx.sourcePath, startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, aspect,
-      followKeys: keys, frameKeys, ...(captionsPath ? { captionsPath } : {}), ...(extras ? { extras } : {}),
-      onProgress: (f) => ctx.onProgress((i + f) / shapes.length),
-    });
+    const wantsSplit = Boolean(splitFor(aspect, cut, ctx.plan.speakers?.talks, ctx.plan.cameras));
+    if (old && renderMatches(old, cut) && old.rendererVersion === RENDERER_VERSION && (old.layout === 'split') === wantsSplit) { renders.push(old); continue; }
+    const { rendered, keys, frameKeys, split } = await cutShape(clip, aspect, ctx, made, (f) => ctx.onProgress((i + f) / shapes.length));
     made.paths.push(rendered.outputPath);
     const { key, url } = await R2FileManager.uploadToR2(rendered.outputPath, 'video');
     made.keys.push(key);
     renders.push({
       aspect, s3Key: key, url, size: rendered.size, width: rendered.width, height: rendered.height,
       startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, rendererVersion: RENDERER_VERSION, captions: cut.captions,
-      ...(cut.extrasKey ? { extras: cut.extrasKey } : {}),
+      ...(cut.extrasKey ? { extras: cut.extrasKey } : {}), ...(split ? { layout: 'split' as const } : {}),
       ...(FOLLOW_ASPECTS.includes(aspect) ? { follow: cut.follow, followKeys: keys, autoFrame: cut.autoFrame, ...(frameKeys.length ? { frameKeys } : {}) } : {}),
     });
   }
@@ -200,7 +224,7 @@ async function videoRenders(
     prepareExtras(clip, cut, localSource, made),
   ]);
   const faces = await facesFor(clip, track, cut, localSource, size);
-  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress, faces }, made), plan };
+  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress, faces, cams: new Map() }, made), plan };
 }
 
 /** The source picture's size as shown, for the crop's width; the track's stored size when probing fails. */

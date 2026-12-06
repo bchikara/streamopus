@@ -163,3 +163,13 @@ export async function takeAvEvents(recordingId: string, words: TimedWord[], dura
     return mergeEvents(fromTalk);
   }
 }
+
+/**
+ * The take's moments without measuring anything new: the sound and picture
+ * moments already kept for it (any detection run measured them) plus the
+ * timing ones from the words. For requests that answer at once (directed clips).
+ */
+export async function keptAvEvents(recordingId: string, words: TimedWord[]): Promise<AvEvent[]> {
+  const kept = await TakeAvSignals.findOne({ recordingId }).select('events').lean<{ events?: AvEvent[] }>();
+  return mergeEvents([...(kept?.events ?? []), ...detectFastTalk(words), ...detectQuickTurns(words)]);
+}

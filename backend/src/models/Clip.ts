@@ -71,6 +71,8 @@ export interface IClipRender {
   autoFrame?: boolean;
   /** Where the face-tracked crop went, [CLIP seconds, crop x, crop y] (utils/autoFrame); absent: not auto-framed. */
   frameKeys?: number[][];
+  /** 'split': two speakers stacked, each from their own camera file (services/clipSplitRender.ts); absent: one picture. */
+  layout?: 'split';
 }
 
 /** Face samples of a stretch of the clip's source, for Auto-frame faces (services/clipAutoFrame/plan.ts). */
@@ -97,6 +99,23 @@ export interface IClipMoment {
   key: string;
   model: string;
   scoredAt: Date;
+}
+
+/**
+ * Why a clip asked for by the person was picked (services/clipDirect): the
+ * run it came from, the prompt, who matched it (the AI, the transcript's
+ * words, or the person's own selection), the lines that matched with their
+ * time on the take, the words matched, and the AI's one-line reason.
+ */
+export interface IClipDirection {
+  runId: string;
+  prompt?: string;
+  source: 'ai' | 'keyword' | 'selection';
+  relevance?: number;
+  lines: Array<{ text: string; atSec: number }>;
+  terms: string[];
+  reason?: string;
+  at: Date;
 }
 
 /** A clip cut from the take's picture, or an audiogram (waveform over a background) made from its sound. */
@@ -162,6 +181,8 @@ export interface IClip extends Document {
   reasons?: string[];
   /** The AI moment score, when it has been run (absent: the transcript-only label is shown). */
   moment?: IClipMoment;
+  /** Asked for by the person (a prompt, a length, a selection): why it was picked. Absent: an automatic suggestion. */
+  direction?: IClipDirection;
 
   status: ClipStatus;
 
@@ -259,6 +280,19 @@ const ClipSchema = new Schema<IClip>(
       }, { _id: false }),
     },
 
+    direction: {
+      type: new Schema({
+        runId: { type: String, required: true },
+        prompt: { type: String, maxlength: 200 },
+        source: { type: String, enum: ['ai', 'keyword', 'selection'], required: true },
+        relevance: { type: Number, min: 0, max: 100 },
+        lines: { type: [new Schema({ text: { type: String, maxlength: 600 }, atSec: Number }, { _id: false })], default: [] },
+        terms: { type: [String], default: [] },
+        reason: { type: String, maxlength: 200 },
+        at: { type: Date, required: true },
+      }, { _id: false }),
+    },
+
     status: {
       type: String,
       enum: ['suggested', 'rendering', 'ready', 'error', 'discarded'],
@@ -296,6 +330,7 @@ const ClipSchema = new Schema<IClip>(
         followKeys: { type: [[Number]], default: undefined },
         autoFrame: { type: Boolean },
         frameKeys: { type: [[Number]], default: undefined },
+        layout: { type: String, enum: ['split'] },
         captions: { type: String },
         look: { type: String },
         extras: { type: String },
@@ -313,6 +348,8 @@ const ClipSchema = new Schema<IClip>(
 
 // The primary read: best clips for a recording, highest score first.
 ClipSchema.index({ recordingId: 1, score: -1 });
+// One directed run's clips (GET /api/clips?run=).
+ClipSchema.index({ 'direction.runId': 1 }, { sparse: true });
 // "My clips" across the library, newest first.
 ClipSchema.index({ userId: 1, createdAt: -1 });
 // Re-detection is idempotent: one clip per (recording, window, detector).

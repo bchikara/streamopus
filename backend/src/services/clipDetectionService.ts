@@ -89,10 +89,14 @@ export interface AvInput {
 }
 
 /** What every window of one take is scored against. */
-interface ScanContext {
+export interface ScanContext {
   baselineWpm: number;
   marks: number[];
   av?: AvInput;
+  /** The lengths a clip may be (default 12-60 s) and the one the length score favours (default 30 s). */
+  minSec?: number;
+  maxSec?: number;
+  idealSec?: number;
 }
 
 /** Words fully inside [start, end). */
@@ -141,7 +145,7 @@ function snapToWords(
  * Pace and hooks lead because they are the two that actually correlate with a
  * segment being a self-contained point rather than filler.
  */
-function scoreWindow(signals: IClipSignals, baselineWpm: number, windowWpm: number): number {
+function scoreWindow(signals: IClipSignals, baselineWpm: number, windowWpm: number, ideal = IDEAL_CLIP_SEC): number {
   // Pace: reward faster-than-usual delivery, but cap the reward — a runaway
   // ratio usually means a short window with a dense burst, not a better clip.
   const paceScore = baselineWpm > 0
@@ -153,7 +157,6 @@ function scoreWindow(signals: IClipSignals, baselineWpm: number, windowWpm: numb
   const confidenceScore = signals.meanConfidence * 15;
 
   // Length fit: 30s is the sweet spot for short-form; taper toward the bounds.
-  const ideal = IDEAL_CLIP_SEC;
   const lengthScore = (1 - Math.min(1, Math.abs(signals.durationSec - ideal) / ideal)) * 10;
 
   return Math.round(paceScore + hookScore + questionScore + confidenceScore + lengthScore);
@@ -202,7 +205,7 @@ function candidateFor(
   const snapped = snapToWords(words, start, end, minWords);
   if (!snapped) return null;
   const durationSec = snapped.endSec - snapped.startSec;
-  if (durationSec < MIN_CLIP_SEC || durationSec > MAX_CLIP_SEC) return null;
+  if (durationSec < (ctx.minSec ?? MIN_CLIP_SEC) || durationSec > (ctx.maxSec ?? MAX_CLIP_SEC)) return null;
 
   const text = joinText(snapped.words);
   const windowWpm = (snapped.words.length / durationSec) * 60;
@@ -226,7 +229,7 @@ function candidateFor(
     endSec: snapped.endSec,
     transcript: text,
     title: deriveTitle(text),
-    score: Math.min(100, scoreWindow(signals, baselineWpm, windowWpm) + hit.boost + (av?.boost ?? 0)),
+    score: Math.min(100, scoreWindow(signals, baselineWpm, windowWpm, ctx.idealSec) + hit.boost + (av?.boost ?? 0)),
     signals,
     hostMarked: hit.marked,
     ...(hit.markSec !== undefined ? { markSec: hit.markSec } : {}),
@@ -264,7 +267,7 @@ export function scoreSpan(
  * covers the same moment. Without this the output is N near-identical windows
  * of one good 30 seconds.
  */
-function suppress(candidates: ClipCandidate[], limit: number): ClipCandidate[] {
+export function suppress(candidates: ClipCandidate[], limit: number): ClipCandidate[] {
   const sorted = [...candidates].sort((a, b) => b.score - a.score || a.startSec - b.startSec);
   const kept: ClipCandidate[] = [];
   for (const c of sorted) {
@@ -296,6 +299,36 @@ function addMarked(kept: ClipCandidate[], words: ITranscriptWord[], ctx: ScanCon
   return out.slice(0, limit).sort((a, b) => b.score - a.score || a.startSec - b.startSec);
 }
 
+/** The context every window of a take is scored in (pace baseline, marks inside the take, sound and picture moments). */
+export function scanContext(words: ITranscriptWord[], duration: number, marks: number[] = [], av?: AvInput, range?: { minSec: number; maxSec: number }): ScanContext {
+  const hints = [...new Set(marks.filter((m) => Number.isFinite(m) && m >= 0 && m <= duration))].sort((a, b) => a - b);
+  const ranged = range ? { minSec: range.minSec, maxSec: range.maxSec, idealSec: Math.min(range.maxSec, Math.max(range.minSec, IDEAL_CLIP_SEC)) } : {};
+  return { baselineWpm: medianWpm(words, duration), marks: hints, ...(av ? { av } : {}), ...ranged };
+}
+
+/** Every scored window at these lengths, sliding by `stride`; the caller filters and suppresses. */
+export function scanWindows(words: ITranscriptWord[], duration: number, ctx: ScanContext, lengths: readonly number[], stride = STRIDE_SEC, minWords = MIN_WORDS): ClipCandidate[] {
+  const out: ClipCandidate[] = [];
+  for (const target of lengths) {
+    if (target > duration) continue;
+    for (let start = 0; start + target <= duration; start += stride) {
+      const c = candidateFor(words, start, start + target, ctx, minWords);
+      if (c) out.push(c);
+    }
+  }
+  return out;
+}
+
+/** The span [startSec, endSec] (word edges included) scored in `ctx`, whatever its length; null when it holds no words. */
+export function candidateIn(words: ITranscriptWord[], ctx: ScanContext, startSec: number, endSec: number): ClipCandidate | null {
+  return candidateFor(words, startSec - 0.001, endSec + 0.001, { ...ctx, minSec: 0, maxSec: Number.POSITIVE_INFINITY }, 1);
+}
+
+/** One span scored as a candidate whatever its length (a person's own selection); null when it holds no words. */
+export function candidateForSpan(words: ITranscriptWord[], duration: number, startSec: number, endSec: number, marks: number[] = []): ClipCandidate | null {
+  return candidateIn(words, scanContext(words, duration, marks), startSec, endSec);
+}
+
 /**
  * Detect clip candidates in a transcript.
  *
@@ -314,18 +347,7 @@ export function detectClips(
 ): ClipCandidate[] {
   if (words.length === 0 || duration < MIN_CLIP_SEC) return [];
 
-  const hints = [...new Set(marks.filter((m) => Number.isFinite(m) && m >= 0 && m <= duration))].sort((a, b) => a - b);
-  const ctx: ScanContext = { baselineWpm: medianWpm(words, duration), marks: hints, ...(av ? { av } : {}) };
-  const candidates: ClipCandidate[] = [];
-
-  for (const target of TARGET_LENGTHS_SEC) {
-    if (target > duration) continue;
-    for (let start = 0; start + target <= duration; start += STRIDE_SEC) {
-      const c = candidateFor(words, start, start + target, ctx);
-      if (c) candidates.push(c);
-    }
-  }
-
-  const kept = suppress(candidates, limit);
-  return hints.length ? addMarked(kept, words, ctx, limit) : kept;
+  const ctx = scanContext(words, duration, marks, av);
+  const kept = suppress(scanWindows(words, duration, ctx, TARGET_LENGTHS_SEC), limit);
+  return ctx.marks.length ? addMarked(kept, words, ctx, limit) : kept;
 }
