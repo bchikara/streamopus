@@ -27,7 +27,7 @@ Each stage lists its screens (canonical routes), its single goal, entry/exit, an
 ### Stage 3 — Create · *record / upload content*
 - **Screens:** `/dashboard/projects` (home) → `/dashboard/projects/new` → `/studio/[sessionId]/lobby` → `/studio/[sessionId]` (live room); or Upload.
 - **Goal:** first recording feels effortless and pristine (the aha).
-- **Entry:** dashboard Record CTA / scheduled session / join link (`/join/[token]`). **Exit:** → studio detail with recordings.
+- **Entry:** dashboard Record CTA / scheduled session (one date or a repeating series from `/dashboard/schedule`) / join link (`/join/[token]`, or a series link that opens the current date). **Exit:** host: End -> `/dashboard/recap/[sessionId]` (uploads safe, clips coming, stream stats, then Make clips / Edit / Publish / Schedule the next one); guests: the thank-you screen with what happens next.
 - **States:** empty studio = "record your first" CTA, not a blank grid.
 
 ### Stage 4 — Repurpose · *turn it into posts* — ⚠ MOSTLY MOCK UI TODAY
