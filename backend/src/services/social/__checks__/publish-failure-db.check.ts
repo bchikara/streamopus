@@ -148,7 +148,7 @@ async function transientRetries(ctx: Ctx): Promise<void> {
   check((await lines(ctx, 'post_failed')) === 0, 'transient: no failure alert for a retry that worked');
 }
 
-async function expiredHolds(ctx: Ctx): Promise<{ held: string; later: string }> {
+async function expiredHolds(ctx: Ctx): Promise<{ held: string; later: string; cancelled: string }> {
   const { setStubFault } = await import('../stub/fakePlatforms');
   const { SocialAccount } = await import('../../../models/SocialAccount');
   // The access token is near its end, so Cue refreshes first; the refresh is refused (expired sign-in).
@@ -156,23 +156,31 @@ async function expiredHolds(ctx: Ctx): Promise<{ held: string; later: string }> 
   setStubFault('youtube', 'expired');
   const held = await newPost(ctx, 'Held');
   const later = await newPost(ctx, 'Later', new Date(Date.now() + 3 * 3600_000));
+  const cancelled = await newPost(ctx, 'Cancelled while held');
   const r = await turns(held);
   const acc = await SocialAccount.findById(ctx.accountId).lean<{ status: string; lastError?: string; lostAt?: Date }>();
   check(r?.status === 'waiting' && r.hold === 'reconnect' && r.attempts === 1 && r.failure?.kind === 'reconnect' && /reconnect YouTube/.test(r.error ?? ''), 'expired: the post is held, not failed', r);
   check(acc?.status === 'reconnect' && Boolean(acc.lostAt) && Boolean(acc.lastError), 'expired: the account needs reconnecting, with the reason', acc);
   check((await lines(ctx, 'account_reconnect')) === 1 && (await mails(ctx, 'notify_account_reconnect')).length === 1, 'expired: one inbox line and one email');
   const mail = (await mails(ctx, 'notify_account_reconnect'))[0];
-  check(/2 posts are waiting/.test(`${mail?.text ?? ''}`), 'expired: the email says the waiting posts are kept', mail?.text);
+  check(/3 posts are waiting/.test(`${mail?.text ?? ''}`), 'expired: the email says the waiting posts are kept', mail?.text);
   // A second post on the lost account is held at once, without another alert.
   const { SocialPost } = await import('../../../models/SocialPost');
   await SocialPost.updateOne({ _id: later }, { $set: { scheduledAt: new Date(Date.now() - 1000) } });
   const l = await turns(later);
   check(l?.hold === 'reconnect' && (await lines(ctx, 'account_reconnect')) === 1, 'expired: the next post is held too, one alert per loss', l);
   await SocialPost.updateOne({ _id: later }, { $set: { scheduledAt: new Date(Date.now() + 3 * 3600_000) } });
-  return { held, later };
+  // A held post the person cancels while the account is lost must stay cancelled after the reconnect.
+  await turns(cancelled);
+  const posts = await import('../posts');
+  check((await row(cancelled))?.hold === 'reconnect', 'cancel: the post was held first');
+  check((await posts.removePost(ctx.owner, cancelled)) === 'cancelled', 'cancel: a held post can be cancelled');
+  const c = await row(cancelled);
+  check(c?.status === 'cancelled' && !c.hold && !c.failure && !c.nextTryAt, 'cancel: cancelling clears the hold', c);
+  return { held, later, cancelled };
 }
 
-async function reconnectReleases(ctx: Ctx, ids: { held: string; later: string }): Promise<void> {
+async function reconnectReleases(ctx: Ctx, ids: { held: string; later: string; cancelled: string }): Promise<void> {
   const accounts = await import('../accounts');
   const { stubAuthorizeRedirect } = await import('../stub/fakePlatforms');
   const { releaseHeldPosts } = await import('../reconnectRelease');
@@ -195,6 +203,12 @@ async function reconnectReleases(ctx: Ctx, ids: { held: string; later: string })
   const sent = await turns(ids.held);
   check(sent?.status === 'published' && !sent.failure, 'reconnect: the held post went out', sent);
   check((await releaseHeldPosts(ctx.wsId)) === 0, 'reconnect: nothing released twice');
+  const { SocialPost } = await import('../../../models/SocialPost');
+  // Even a stray hold left on a cancelled row (written before the fix) is never released or sent.
+  await SocialPost.updateOne({ _id: ids.cancelled }, { $set: { hold: 'reconnect' } });
+  check((await releaseHeldPosts(ctx.wsId)) === 0, 'cancel: a cancelled post is never released');
+  const c = await turns(ids.cancelled);
+  check(c?.status === 'cancelled' && !c.url && !c.publishedAt, 'cancel: the cancelled post stays cancelled and is never published', c);
 }
 
 async function policyFails(ctx: Ctx): Promise<void> {

@@ -200,12 +200,12 @@ export async function removePost(userId: string, id: string): Promise<'cancelled
   const post = await postFor(userId, id, true);
   if (post.status === 'uploading' || post.status === 'processing') {
     if (post.status === 'processing') throw new PostError(409, `It is already on ${PLATFORM_NAME[post.platform]}; remove it there.`);
-    await SocialPost.updateOne({ _id: post._id, status: 'uploading' }, { $set: { status: 'cancelled', error: 'Cancelled while uploading.', purgeAt: new Date(Date.now() + KEEP_MS) } });
+    await SocialPost.updateOne({ _id: post._id, status: 'uploading' }, { $set: { status: 'cancelled', error: 'Cancelled while uploading.', purgeAt: new Date(Date.now() + KEEP_MS) }, $unset: { hold: 1, failure: 1, nextTryAt: 1 } });
     return 'cancelled';
   }
   if (WAITING.includes(post.status)) {
     await dropPostJob(id, post.jobSeq);
-    await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'cancelled', purgeAt: new Date(Date.now() + KEEP_MS) } });
+    await SocialPost.updateOne({ _id: post._id }, { $set: { status: 'cancelled', purgeAt: new Date(Date.now() + KEEP_MS) }, $unset: { hold: 1, failure: 1, nextTryAt: 1 } });
     return 'cancelled';
   }
   await SocialPost.deleteOne({ _id: post._id });

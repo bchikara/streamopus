@@ -280,7 +280,7 @@ async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig
   await purgeEngageOfAccount(acc._id);
   await unlinkAlertsOfAccount(acc._id);
   await deletePublisherOfAccount(acc._id);
-  await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) } });
+  await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) }, $unset: { hold: 1, failure: 1, nextTryAt: 1 } });
 }
 
 export async function disconnectAccount(userId: string, accountId: string, http: Http = fetchHttp): Promise<boolean> {

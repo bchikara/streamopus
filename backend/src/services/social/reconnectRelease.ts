@@ -18,18 +18,20 @@ import { platforms } from './platformRegistry';
  */
 
 type Id = mongoose.Types.ObjectId;
+const ACTIVE = ['scheduled', 'waiting', 'uploading', 'processing'];
 
 export async function releaseHeldPosts(workspaceId?: unknown): Promise<number> {
   const accounts = await SocialAccount.find({ status: 'connected', ...(workspaceId ? { workspaceId } : {}) }).select('_id').lean<Array<{ _id: Id }>>();
   if (!accounts.length) return 0;
-  const held = await SocialPost.find({ hold: 'reconnect', accountId: { $in: accounts.map((a) => a._id) } });
+  // Only posts still on their way: a held post the person cancelled stays cancelled (security review 2026-12-06).
+  const held = await SocialPost.find({ hold: 'reconnect', status: { $in: ACTIVE }, accountId: { $in: accounts.map((a) => a._id) } });
   let released = 0;
   for (const post of held) {
     const processing = post.status === 'processing';
     const future = post.scheduledAt && post.scheduledAt.getTime() > Date.now();
     const status = processing ? 'processing' : future ? 'scheduled' : 'waiting';
     const taken = await SocialPost.findOneAndUpdate(
-      { _id: post._id, hold: 'reconnect' },
+      { _id: post._id, hold: 'reconnect', status: { $in: ACTIVE } },
       { $set: { status, ...(processing ? {} : { attempts: 0 }) }, $unset: { hold: 1, error: 1, failure: 1, nextTryAt: 1 } },
       { new: true },
     );

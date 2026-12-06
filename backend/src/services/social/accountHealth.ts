@@ -59,7 +59,7 @@ export async function accountHealth(userId: string, now = Date.now()): Promise<A
   const ids = accounts.map((a) => a._id);
   const [pending, held, failed] = await Promise.all([
     countsBy({ accountId: { $in: ids }, status: { $in: ['scheduled', 'waiting', 'uploading', 'processing'] } }),
-    countsBy({ accountId: { $in: ids }, hold: 'reconnect' }),
+    countsBy({ accountId: { $in: ids }, hold: 'reconnect', status: { $in: ['scheduled', 'waiting', 'uploading', 'processing'] } }),
     countsBy({ accountId: { $in: ids }, status: 'failed', updatedAt: { $gte: new Date(now - WEEK_MS) } }),
   ]);
   return accounts.map((a) => {
