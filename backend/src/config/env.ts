@@ -103,7 +103,6 @@ interface Env {
   PACK_CONTENT_PORT: number;
   /** Extra origins allowed to frame pack content (space-separated), besides FRONTEND_URL: the address the stream renderer opens, when it differs. */
   PACK_FRAME_ANCESTORS: string;
-
   /** Cloudflare R2 S3 endpoint (https://<account>.r2.cloudflarestorage.com). */
   R2_ENDPOINT: string;
   /** R2 API token key id (object read/write on the bucket). */
@@ -126,7 +125,6 @@ interface Env {
   PODCASTINDEX_SECRET: string;
   /** Signs webinar watch and unsubscribe links; empty: JWT_SECRET (warned in production). Old links keep working (services/watchTokenMigration.ts). */
   WATCH_TOKEN_SECRET: string;
-
   /** LiveKit project key (LiveKit Cloud or the self-hosted livekit.yaml keys). Dev default devkey. */
   LIVEKIT_API_KEY: string;
   /** LiveKit project secret. Dev default secret. */
@@ -155,7 +153,6 @@ interface Env {
   EXPORT_LAYER_URL: string;
   /** Time an export waits for a layer page to load. */
   EXPORT_OVERLAY_LOAD_MS: number;
-
   /** SMTP user (with EMAIL_SMTP_HOST; empty host = Gmail). */
   EMAIL_USER: string;
   /** SMTP password or provider token. */
