@@ -9,15 +9,16 @@ import { NOTIFICATION_KINDS, type NotificationKind } from '../../models/Notifica
  * optional: has a one-click unsubscribe (List-Unsubscribe + -Post) mapped to
  *   `unsubscribe`: the person's notification settings, the registrant's
  *   "stop emails about this event", an invitee's reminders for a booking, or
- *   meeting follow-ups and reminders for that address (EmailSuppression kinds).
+ *   meeting follow-ups and reminders for that address (EmailSuppression kinds),
+ *   or one lifecycle topic of an account (tips, digest, usage alerts).
  * automated: Auto-Submitted: auto-generated (no out-of-office loops). A
  *   reply the support team wrote by hand is not automated.
  * replyTo: who a reply reaches when it is not the From address.
  */
 
-export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting';
+export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting' | 'lifecycle';
 export type ReplyTarget = 'support' | 'sender';
-export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support' | 'meetings';
+export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support' | 'meetings' | 'lifecycle';
 
 export interface EmailKindInfo {
   group: EmailGroup;
@@ -29,6 +30,23 @@ export interface EmailKindInfo {
 }
 
 const account = (label: string): EmailKindInfo => ({ group: 'account', label, required: true, unsubscribe: 'none', automated: true });
+const lifecycle = (label: string): EmailKindInfo => ({ group: 'lifecycle', label, required: false, unsubscribe: 'lifecycle', automated: true });
+
+/** Honest billing and lifecycle email (services/billing/renewalReminders.ts, services/lifecycle/). Kept in one block so other work can add kinds beside it. */
+const LIFECYCLE_AND_BILLING = {
+  billing_cancel_scheduled: account('Cancelled at the end of the period: end date, content kept, reactivate'),
+  billing_reactivated: account('A scheduled cancel was undone'),
+  billing_renewal_reminder: account('Renewal coming up (7 days before yearly, 3 before monthly): amount, date, manage or cancel'),
+  billing_trial_ending: account('Free trial ends in 3 days'),
+  lifecycle_welcome: lifecycle('Welcome (new account)'),
+  lifecycle_first_show: lifecycle('Record your first show (a day in, nothing recorded)'),
+  lifecycle_first_clips: lifecycle('Your first clips are ready'),
+  lifecycle_invite_guest: lifecycle('Bring a guest (recorded, never invited anyone)'),
+  lifecycle_usage_near: lifecycle('80% of a plan limit this month'),
+  lifecycle_usage_reached: lifecycle('A plan limit reached this month'),
+  lifecycle_digest: lifecycle('Weekly digest: clips, posts, results (skipped when empty)'),
+  lifecycle_winback: { ...lifecycle('30 days without opening Cue (once)'), replyTo: 'support' },
+} as const satisfies Record<string, EmailKindInfo>;
 
 const BASE = {
   verify_email: account('Verify your email (sign-up, resend)'),
@@ -65,6 +83,7 @@ const BASE = {
   meeting_followup: { group: 'meetings', label: "Meeting follow-up the host wrote and sent", required: false, unsubscribe: 'meeting', automated: false, replyTo: 'sender' },
   meeting_reminder: { group: 'meetings', label: 'Action item due today (reminder the host turned on)', required: false, unsubscribe: 'meeting', automated: true, replyTo: 'sender' },
   contact_form: { group: 'support', label: 'Contact form message (to the Cue team)', required: true, unsubscribe: 'none', automated: true, replyTo: 'sender' },
+  ...LIFECYCLE_AND_BILLING,
 } as const satisfies Record<string, EmailKindInfo>;
 
 export type NotifyEmailKind = `notify_${NotificationKind}`;

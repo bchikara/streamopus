@@ -28,11 +28,11 @@ export const mongoMeter: UsageMeter = {
   },
 };
 
-/** Estimated dollars of model use this calendar month (UTC). */
+/** Estimated dollars of model use this calendar month (UTC) that counts against the plan: usable answers only, never failed runs. */
 export async function aiWritingSpentUsd(userId: string): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(userId)) return 0;
   const [row] = await LlmUsage.aggregate<{ usd: number }>([
-    { $match: { userId: new mongoose.Types.ObjectId(userId), createdAt: { $gte: monthStart() } } },
+    { $match: { userId: new mongoose.Types.ObjectId(userId), createdAt: { $gte: monthStart() }, counted: { $ne: false } } },
     { $group: { _id: null, usd: { $sum: '$costUsd' } } },
   ]);
   return row?.usd ?? 0;

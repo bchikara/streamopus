@@ -1,7 +1,9 @@
 import type { Request, Response } from 'express';
 import { NOT_SET_UP, billingConfig, isInterval, isPaidPlan } from '../config/billing';
 import { PLANS } from '../config/plans';
-import { BillingRefusal, billingSummary, isStripeError, openPortal, startCheckout } from '../services/billing/billingAccount';
+import { BillingRefusal, billingSummary, isStripeError, openPortal, setCancel, startCheckout } from '../services/billing/billingAccount';
+import { isCancelFeedback } from '../services/billing/stripeApi';
+import { publicPlans } from '../utils/billing/publicPlans';
 import { processEvent } from '../services/billing/webhook';
 import { webhookDeps } from '../services/billing/webhookStore';
 import { usageReport } from '../services/usage';
@@ -52,6 +54,30 @@ export const postPortal = async (req: Request, res: Response): Promise<void> => 
   try {
     res.json({ success: true, ...(await openPortal(String(req.user?.userId))) });
   } catch (error) { fail(res, error, 'Billing portal'); }
+};
+
+/** POST /api/billing/cancel {reason?}: cancel at the end of the period; the one optional "why" goes to Stripe's cancellation feedback. */
+export const postCancel = async (req: Request, res: Response): Promise<void> => {
+  const reason = (req.body as { reason?: unknown } | undefined)?.reason;
+  if (reason !== undefined && reason !== null && reason !== '' && !isCancelFeedback(reason)) { res.status(400).json({ success: false, message: 'Unknown reason' }); return; }
+  try {
+    res.json({ success: true, billing: await setCancel(String(req.user?.userId), true, isCancelFeedback(reason) ? reason : undefined) });
+  } catch (error) { fail(res, error, 'Cancel'); }
+};
+
+/** POST /api/billing/reactivate: undo a cancel at the end of the period. */
+export const postReactivate = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, billing: await setCancel(String(req.user?.userId), false) });
+  } catch (error) { fail(res, error, 'Reactivate'); }
+};
+
+/** GET /api/billing/plans (public): every plan from config/plans.ts, the trial and which intervals can be bought. The pricing page reads only this. */
+export const getPlans = async (_req: Request, res: Response): Promise<void> => {
+  try {
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json({ success: true, ...publicPlans(await billingConfig()) });
+  } catch (error) { fail(res, error, 'Plans'); }
 };
 
 /** Stripe → Cue. 400 for a bad signature or body (Stripe shows it), 500 makes Stripe retry later. */

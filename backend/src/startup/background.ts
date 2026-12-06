@@ -17,6 +17,7 @@ import { startTrashSweep } from '../queues/trashQueue';
 import { startContentExportExpiry } from '../queues/contentExportQueue';
 import { startMetricsSweep } from '../queues/socialMetricsQueue';
 import { startSeriesFill } from '../queues/seriesQueue';
+import { startLifecycleEmail } from '../queues/lifecycleQueue';
 import { startExportRecovery } from '../queues/editExportQueue';
 import { logger } from '../utils/logger';
 
@@ -63,6 +64,8 @@ function startLoops(): void {
   void startTrashSweep().catch(failed('Trash purge schedule'));
   // Download all my content: stored parts removed 7 days after they were ready (services/contentExport/store.ts).
   void startContentExportExpiry().catch(failed('Content export expiry schedule'));
+  // Renewal and trial reminders, welcome and activation, usage alerts, weekly digest, win-back (services/lifecycle/tick.ts).
+  void startLifecycleEmail().catch(failed('Lifecycle email schedule'));
 }
 
 export async function startBackgroundWork(): Promise<void> {

@@ -39,7 +39,7 @@ test('billing: not set up keeps everyone on their plan and says so', async ({ pa
     for (const b of await page.getByRole('button', { name }).all()) await expect(b).toBeDisabled();
   }
   await page.getByRole('radio', { name: /Yearly/ }).click();
-  await expect(page.getByText('/ year').first()).toBeVisible();
+  await expect(page.getByText('Yearly price shown at checkout').first()).toBeVisible();
 
   const checkout = await api(page, 'POST', '/api/billing/checkout', { plan: 'pro', interval: 'month' });
   expect(checkout.status).toBe(503);

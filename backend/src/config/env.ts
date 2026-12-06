@@ -356,17 +356,12 @@ interface Env {
   STRIPE_SECRET_KEY: string;
   /** Signing secret of the billing webhook <API>/api/billing/webhook. */
   STRIPE_WEBHOOK_SECRET: string;
-  /** Price ids (price_...) per paid plan and interval; an empty one is simply not offered. */
+  /** Price ids (price_...) per paid plan and interval, these six; an empty one is simply not offered. */
   STRIPE_PRICE_CREATOR_MONTHLY: string;
-  /** Stripe price id. */
   STRIPE_PRICE_CREATOR_YEARLY: string;
-  /** Stripe price id. */
   STRIPE_PRICE_PRO_MONTHLY: string;
-  /** Stripe price id. */
   STRIPE_PRICE_PRO_YEARLY: string;
-  /** Stripe price id. */
   STRIPE_PRICE_BUSINESS_MONTHLY: string;
-  /** Stripe price id. */
   STRIPE_PRICE_BUSINESS_YEARLY: string;
   /** Customer Portal configuration id (bpc_...); empty uses the account's default portal. */
   STRIPE_PORTAL_CONFIG: string;
@@ -374,6 +369,8 @@ interface Env {
   STRIPE_TRIAL_DAYS: number;
   /** Days a past-due subscription keeps its plan before the account drops to Free. */
   BILLING_GRACE_DAYS: number;
+  /** TEST ONLY: billing runs against the in-process fake Stripe (services/billing/stub/) with stub keys and prices. Never honoured in production. */
+  BILLING_STUB: boolean;
   /** Creators selling webinar tickets (config/payments.ts): signing secret of the Connect webhook endpoint (events from connected accounts). With STRIPE_SECRET_KEY, selling is "set up"; without either it is off. */
   STRIPE_CONNECT_WEBHOOK_SECRET: string;
   /** Cue's fee on each ticket, in percent (owner decision; PRODUCT_VISION says 5). */
@@ -590,6 +587,7 @@ export const env: Env = {
   STRIPE_PORTAL_CONFIG: optional('STRIPE_PORTAL_CONFIG', ''),
   STRIPE_TRIAL_DAYS: Math.max(0, Math.floor(num('STRIPE_TRIAL_DAYS', 0))),
   BILLING_GRACE_DAYS: Math.max(0, num('BILLING_GRACE_DAYS', 7)),
+  BILLING_STUB: !IS_PROD && bool('BILLING_STUB', false),
   STRIPE_CONNECT_WEBHOOK_SECRET: optional('STRIPE_CONNECT_WEBHOOK_SECRET', ''),
   TICKET_FEE_PERCENT: Math.min(50, Math.max(0, num('TICKET_FEE_PERCENT', 5))),
   STRIPE_API_VERSION: optional('STRIPE_API_VERSION', '2026-11-18.endive'),

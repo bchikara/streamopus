@@ -142,3 +142,26 @@ export async function cancelSubscriptionNow(client: StripeClient, subscriptionId
     throw e;
   }
 }
+
+/** Stripe's reasons for `cancellation_details.feedback`; the one optional "why" in Settings maps onto them. */
+export const CANCEL_FEEDBACK = ['too_expensive', 'unused', 'missing_features', 'switched_service', 'too_complex', 'low_quality', 'customer_service', 'other'] as const;
+export type CancelFeedback = (typeof CANCEL_FEEDBACK)[number];
+export const isCancelFeedback = (v: unknown): v is CancelFeedback => typeof v === 'string' && (CANCEL_FEEDBACK as readonly string[]).includes(v);
+
+/** Cancel at the end of the period (true) or undo that (false). */
+export function cancelAtPeriodEndParams(cancel: boolean, feedback?: CancelFeedback): FormParams {
+  return { cancel_at_period_end: cancel, ...(cancel && feedback ? { cancellation_details: { feedback } } : {}) };
+}
+
+/** Answers the subscription as Stripe now has it. */
+export async function setCancelAtPeriodEnd(client: StripeClient, subscriptionId: string, cancel: boolean, feedback: CancelFeedback | undefined, idempotencyKey: string): Promise<Record<string, unknown>> {
+  return stripeRequest(client, 'POST', `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`, cancelAtPeriodEndParams(cancel, feedback), idempotencyKey);
+}
+
+/** What the next invoice of a subscription will charge (tax and discounts included), or null when Stripe cannot say. */
+export async function previewNextInvoice(client: StripeClient, customerId: string, subscriptionId: string): Promise<{ cents: number; currency: string } | null> {
+  const r = await stripeRequest(client, 'POST', '/v1/invoices/create_preview', { customer: customerId, subscription: subscriptionId }, `preview-${subscriptionId}-${Date.now()}`);
+  const cents = typeof r.amount_due === 'number' ? r.amount_due : typeof r.total === 'number' ? r.total : null;
+  const currency = str(r.currency);
+  return cents !== null && currency ? { cents, currency } : null;
+}

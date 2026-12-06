@@ -47,6 +47,8 @@ export interface UsageRow {
   outputTokens: number;
   costUsd: number;
   createdAt: Date;
+  /** False when the answer was unusable (refused, cut off, not the asked shape): kept for cost, never counted against the plan. */
+  counted: boolean;
 }
 
 /** Where metered calls go (Mongo in the app, an array in checks). */

@@ -546,19 +546,13 @@ export const developerLimiter = rateLimit({
  * plenty; videos are also capped by plan minutes, this only stops a flood.
  */
 export const avatarCreateLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  windowMs: ONE_HOUR_MS, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `avatar:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of new avatars in an hour. Try again later.' },
 });
 
 export const avatarVideoLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 30,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `avvideo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of avatar videos in an hour. Try again later.' },
 });
@@ -595,4 +589,11 @@ export const contentExportLimiter = rateLimit({
   windowMs: 24 * ONE_HOUR_MS, limit: 3, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `contentexp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'You can ask for a full download 3 times a day. Use the one you have, or try again tomorrow.' },
+});
+
+/** Cancel and reactivate in Settings (routes/billingRoutes.ts), per person, 10 an hour: each calls Stripe and may send an email. Appended after contentExportLimiter. */
+export const billingChangeLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `billchange:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of plan changes in an hour. Try again later.' },
 });

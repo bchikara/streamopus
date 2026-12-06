@@ -7,6 +7,7 @@ import { generateAccessToken } from '../utils/jwt';
 import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
+import { noteActive } from './lifecycle/activity';
 
 /**
  * Sign-ins: a short access token (15 minutes, JWT) plus a refresh token that
@@ -73,6 +74,7 @@ export async function startSignIn(res: Response, user: IUser, opts: { remember?:
   const accessToken = generateAccessToken(user, authAt);
   setAccessCookie(res, accessToken, persist);
   await issueRefresh(res, { userId: String(user._id), tv: user.tokenVersion ?? 0, family: crypto.randomUUID(), authAt, persist });
+  noteActive(user._id);
   return accessToken;
 }
 
@@ -102,6 +104,7 @@ export async function refreshSignIn(req: Request, res: Response): Promise<Refres
   const accessToken = generateAccessToken(user, authAt);
   setAccessCookie(res, accessToken, persist);
   await issueRefresh(res, { userId: String(user._id), tv: doc.tv, family: doc.family, authAt, persist });
+  noteActive(user._id);
   return { ok: true, accessToken };
 }
 

@@ -16,6 +16,7 @@ import './clipDetectionQueue';
 import './clipRenderQueue';
 import './editExportQueue';
 import './footageQueue';
+import './lifecycleQueue';
 import './mediaPrepareQueue';
 import './meetingReminderQueue';
 import './multitrackSyncQueue';

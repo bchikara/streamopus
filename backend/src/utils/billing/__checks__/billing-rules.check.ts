@@ -11,6 +11,8 @@ import {
   type BillingState,
 } from '../billingRules';
 import { summarize } from '../billingSummary';
+import { publicPlans } from '../publicPlans';
+import { PLANS } from '../../../config/plans';
 import { parseInvoice, parseSubscription, type SubscriptionSnap } from '../stripeObjects';
 
 let failed = 0;
@@ -115,6 +117,25 @@ check(!off.configured && off.message === 'Paid plans are coming soon to Cue.' &&
 const on = summarize(cfg, { plan: 'free', billing: failedOnce.next }, t0);
 check(on.configured && on.canManage && on.subscription?.status === 'past_due' && on.subscription.graceEnds?.getTime() === t0.getTime() + 7 * DAY, 'set up: subscription and grace shown');
 check(on.offered.business.join() === 'month' && on.offered.creator.join() === 'month,year', 'only priced intervals are offered');
+
+// Cancel at the end of the period and reactivate (Settings or the portal): told once each way, plan kept until the end.
+const live = applySubscription({}, snap({ items: { data: [{ id: 'si_1', price: { id: 'price_pm', unit_amount: 5900, currency: 'usd' }, quantity: 1, current_period_end: sec(new Date(t0.getTime() + 30 * DAY)) }] } }), sec(t0), src, t0).next;
+check(live.amount === 5900 && live.currency === 'usd', 'list price and currency kept from the item', live);
+const ending = applySubscription(live, snap({ cancel_at_period_end: true, items: { data: [{ id: 'si_1', price: { id: 'price_pm' }, current_period_end: sec(new Date(t0.getTime() + 30 * DAY)) }] } }), sec(t0) + 5, src, t0);
+check(ending.notices.length === 1 && ending.notices[0].kind === 'cancel_scheduled' && ending.next.cancelAtPeriodEnd === true, 'cancel at period end: one confirmation', ending.notices);
+check(effectivePlanId('free', ending.next, 7, new Date(t0.getTime() + 29 * DAY)) === 'pro', 'a cancelled plan keeps working until its end date');
+check(applySubscription(ending.next, snap({ cancel_at_period_end: true, items: { data: [{ id: 'si_1', price: { id: 'price_pm' } }] } }), sec(t0) + 6, src, t0).notices.length === 0, 'the same cancel again (the webhook after Settings) sends nothing');
+const back = applySubscription(ending.next, snap({ items: { data: [{ id: 'si_1', price: { id: 'price_pm' } }] } }), sec(t0) + 7, src, t0);
+check(back.notices.length === 1 && back.notices[0].kind === 'reactivated' && !back.next.cancelAtPeriodEnd, 'reactivate: one email, renews again', back.notices);
+const switched = applySubscription(ending.next, snap({ items: { data: [{ id: 'si_1', price: { id: 'price_cm' } }] } }), sec(t0) + 8, src, t0);
+check(switched.notices.map((n) => n.kind).join() === 'changed', 'choosing another plan undoes the cancel with the plan-change email only', switched.notices);
+check(applySubscription(ending.next, snap({ status: 'canceled', cancel_at_period_end: true }), sec(t0) + 9, src, t0).notices.map((n) => n.kind).join() === 'canceled', 'the end itself is told once');
+
+// The public plan list is plans.ts itself; trial only when configured.
+const pub = publicPlans(cfg);
+check(pub.plans.length === 4 && pub.plans.every((p) => JSON.stringify(p) === JSON.stringify(PLANS[p.id])) && pub.trialDays === 14, 'public plans are plans.ts as is');
+const pubOff = publicPlans(billingConfigFrom({ ...src, secretKey: '' }));
+check(!pubOff.configured && pubOff.trialDays === 0 && pubOff.offered.pro.length === 0, 'not set up: no trial promised, nothing offered');
 
 process.stdout.write(`billing-rules: ${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);

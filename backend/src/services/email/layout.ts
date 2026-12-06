@@ -63,6 +63,8 @@ export interface EmailSpec {
   linkNote?: string;
   /** Monospace block (a command for the team). */
   code?: string;
+  /** Plain text links under the button, each a second action (billing: "Cancel the plan"). */
+  links?: Array<{ label: string; href: string }>;
   footer: { why: string; manage?: { label: string; href: string } };
 }
 
@@ -97,6 +99,10 @@ function extrasHtml(s: EmailSpec): string {
     const items = s.bullets.items.map((i) => `<li>${esc(i)}</li>`).join('');
     out.push(`<tr><td style="padding:20px 28px 0"><p style="margin:0 0 6px;font-size:14px;font-weight:600;color:${INK}">${esc(s.bullets.title)}</p><ul style="margin:0;padding-left:18px;font-size:14px;color:${MUTED};line-height:1.6">${items}</ul></td></tr>`);
   }
+  if (s.links?.length) {
+    const items = s.links.map((l) => `<a href="${esc(safeHref(l.href))}" style="color:${INK};font-weight:600">${esc(l.label)}</a>`).join(' &nbsp;&middot;&nbsp; ');
+    out.push(`<tr><td style="padding:16px 28px 0;font-size:14px">${items}</td></tr>`);
+  }
   if (s.code) out.push(`<tr><td style="padding:16px 28px 0"><pre style="margin:0;padding:12px;background:${PANEL};border-radius:8px;font-size:12px;white-space:pre-wrap;word-break:break-all">${esc(s.code)}</pre></td></tr>`);
   return out.join('\n');
 }
@@ -116,7 +122,7 @@ export function renderHtml(s: EmailSpec): string {
 <tr><td style="padding:8px 28px ${s.button || s.bullets || s.code ? '0' : '28px'}">${bodyHtml(s)}</td></tr>
 ${s.button ? buttonHtml(s.button, s.linkNote) : ''}
 ${extrasHtml(s)}
-${s.button || s.bullets || s.code ? '<tr><td style="padding:0 0 28px"></td></tr>' : ''}
+${s.button || s.bullets || s.code || s.links?.length ? '<tr><td style="padding:0 0 28px"></td></tr>' : ''}
 </table>
 ${footerHtml(s.footer)}
 </td></tr></table></body></html>`;
@@ -135,6 +141,7 @@ export function renderText(s: EmailSpec): string {
   if (s.button) lines.push('', `${s.button.label}: ${safeHref(s.button.href)}`, ...(s.linkNote ? [s.linkNote] : []));
   if (s.bullets) lines.push('', `${s.bullets.title}:`, ...s.bullets.items.map((i) => `- ${i}`));
   if (s.code) lines.push('', s.code);
+  for (const l of s.links ?? []) lines.push('', `${l.label}: ${safeHref(l.href)}`);
   lines.push('', '--', s.footer.why);
   if (s.footer.manage) lines.push(`${s.footer.manage.label}: ${safeHref(s.footer.manage.href)}`);
   return lines.join('\n');

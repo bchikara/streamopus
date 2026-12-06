@@ -51,12 +51,18 @@ async function offMeetingMail(email: string): Promise<UnsubscribeResult> {
   return { ok: true, message: 'Done. You will get no more meeting follow-ups or action item reminders sent through Cue.' };
 }
 
+async function offLifecycle(userId: string, topic: string): Promise<UnsubscribeResult> {
+  const r = await User.updateOne({ _id: new mongoose.Types.ObjectId(userId) }, { $addToSet: { 'notificationPrefs.lifecycleOff': topic } });
+  return r.matchedCount ? { ok: true, message: 'Done. Cue will not send you these emails any more. You can turn them back on in Settings, under Notifications.' } : NOT_FOUND;
+}
+
 export function applyUnsubscribe(scope: UnsubscribeScope): Promise<UnsubscribeResult> {
   switch (scope.t) {
     case 'notification': return offNotification(scope.userId, scope.kind);
     case 'registrant': return offRegistrant(scope.registrantId);
     case 'invitee': return offInvitee(scope.sessionId, scope.email);
     case 'meeting': return offMeetingMail(scope.email);
+    case 'lifecycle': return offLifecycle(scope.userId, scope.topic);
   }
 }
 
@@ -67,5 +73,6 @@ export function describeScope(scope: UnsubscribeScope): string {
     case 'registrant': return 'Stop all emails about this event?';
     case 'invitee': return 'Stop reminders for this session?';
     case 'meeting': return 'Stop meeting follow-ups and action item reminders?';
+    case 'lifecycle': return scope.topic === 'digest' ? 'Stop the weekly digest from Cue?' : scope.topic === 'usage' ? 'Stop plan usage alerts from Cue?' : 'Stop tips for getting started with Cue?';
   }
 }

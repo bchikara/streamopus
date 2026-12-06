@@ -116,11 +116,11 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
     return { body, headers: {} };
   }
 
-  async function meter(userId: string, feature: string, reply: ParsedReply): Promise<void> {
+  async function meter(userId: string, feature: string, reply: ParsedReply, counted: boolean): Promise<void> {
     try {
       await opts.meter.record({
         userId, feature, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens,
-        costUsd: estimateCostUsd(reply.model, reply.inputTokens, reply.outputTokens), createdAt: new Date(),
+        costUsd: estimateCostUsd(reply.model, reply.inputTokens, reply.outputTokens), createdAt: new Date(), counted,
       });
     } catch (e) {
       logger.error('LLM usage was not recorded', e as Error);
@@ -145,8 +145,10 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
     let lastProblem = '';
     for (let n = 0; n < OUTPUT_ATTEMPTS; n++) {
       const reply = parseReply((await send(body, headers)).body, model);
-      await meter(call.userId, call.feature, reply);
-      const out = readOutput(call, reply);
+      // Only a usable answer counts against the plan's AI writing; a refused or broken one is recorded for cost only.
+      let out: { value?: T; problem?: string };
+      try { out = readOutput(call, reply); } catch (e) { await meter(call.userId, call.feature, reply, false); throw e; }
+      await meter(call.userId, call.feature, reply, out.value !== undefined);
       if (out.value !== undefined) return { value: out.value, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens };
       lastProblem = out.problem ?? 'unknown';
       logger.warn('LLM answer did not fit the schema', { feature: call.feature, problem: lastProblem, attempt: n });

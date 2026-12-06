@@ -52,12 +52,22 @@ export function planOfPrice(cfg: BillingSource, priceId: string | undefined): { 
 export const isPaidPlan = (v: unknown): v is PaidPlanId => typeof v === 'string' && (PAID_PLANS as readonly string[]).includes(v);
 export const isInterval = (v: unknown): v is BillingInterval => v === 'month' || v === 'year';
 
+/** BILLING_STUB (tests only): stub keys and a price for every plan and interval, answered by services/billing/stub/. */
+export const STUB_SOURCE: BillingSource = {
+  secretKey: 'sk_test_stub', webhookSecret: 'whsec_stub', portalConfig: '', trialDays: 0, graceDays: 7,
+  prices: Object.fromEntries(PAID_PLANS.map((p) => [p, { month: `price_stub_${p}_month`, year: `price_stub_${p}_year` }])),
+};
+
 let cached: BillingConfig | null = null;
 
 /** The server's billing settings (from config/env.ts). Imported lazily so pure checks never load the environment. */
 export async function billingConfig(): Promise<BillingConfig> {
   if (cached) return cached;
   const { env } = await import('./env');
+  if (env.BILLING_STUB) {
+    cached = billingConfigFrom({ ...STUB_SOURCE, trialDays: env.STRIPE_TRIAL_DAYS, graceDays: env.BILLING_GRACE_DAYS });
+    return cached;
+  }
   cached = billingConfigFrom({
     secretKey: env.STRIPE_SECRET_KEY,
     webhookSecret: env.STRIPE_WEBHOOK_SECRET,
