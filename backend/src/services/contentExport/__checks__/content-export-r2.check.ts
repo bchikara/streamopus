@@ -47,6 +47,7 @@ async function load() {
 type M = Awaited<ReturnType<typeof load>>;
 
 async function seedContent(seed: Seeder, m: M, u: Id): Promise<{ cam: Buffer; big: Buffer }> {
+  const own = (await (await import('../../workspaceAccess')).personalWorkspace(String(u)))._id;
   const cam = bytes(600 * 1024, 1); const mixed = bytes(600 * 1024, 2); const big = bytes(Math.round(1.5 * MB), 3);
   await m.r2.putBuffer(`${BASE}/cam.webm`, cam, 'video/webm');
   await m.r2.putBuffer(`${BASE}/mixed.mp4`, mixed, 'video/mp4');
@@ -63,9 +64,13 @@ async function seedContent(seed: Seeder, m: M, u: Id): Promise<{ cam: Buffer; bi
   await seed.put(m.P.Export, { projectId: show, recordingId: take, editId: edit, userId: u, name: 'Final', format: 'mp4', status: 'ready', files: [{ key: `${BASE}/cut.mp4`, name: 'Final.mp4', sizeBytes: 1000, contentType: 'video/mp4' }] });
   await seed.put(m.Clip, { recordingId: take, projectId: show, userId: u, title: 'Best bit', startSec: 0, endSec: 1.2, status: 'ready', score: 80, s3Key: `${BASE}/clip.mp4` });
   await seed.put(m.Draft, { recordingId: take, userId: u, kind: 'show-notes', body: '# Notes\nGreat show.', source: 'owner' });
-  await seed.put(m.Post, { workspaceId: id(), userId: u, accountId: id(), platform: 'youtube', accountName: 'Chan', projectId: show, source: { kind: 'clip', id: id(), name: 'Best bit' }, status: 'published', url: 'https://youtu.be/x', sessionSealed: 'SECRET-SESSION', requestKey: 'SECRET-KEY', progress: 1, notes: [], attempts: 1, jobSeq: 1, quotaUnits: 0 });
+  await seed.put(m.Post, { workspaceId: own, userId: u, accountId: id(), platform: 'youtube', accountName: 'Chan', projectId: show, source: { kind: 'clip', id: id(), name: 'Best bit' }, status: 'published', url: 'https://youtu.be/x', sessionSealed: 'SECRET-SESSION', requestKey: 'SECRET-KEY', progress: 1, notes: [], attempts: 1, jobSeq: 1, quotaUnits: 0 });
   const trashed = await seed.put(m.P.Recording, { projectId: show, name: 'Trashed take', duration: 1, status: 'ready', tracks: [], participants: [], trackIds: [], deletedAt: new Date() });
   await seed.put(m.Track, { recordingId: trashed, type: 'video', sourceType: 'camera', sourceName: 'Trash cam', status: 'ready', s3Key: `${BASE}/trashed.webm`, size: 1000 });
+  // A show they made in a team they have since left stays the team's: not in their export.
+  const leftTeam = await seed.put(m.P.Project, { userId: u, workspaceId: id(), name: 'Left team show', recordings: [], edits: [], exports: [] });
+  await seed.put(m.P.Recording, { projectId: leftTeam, name: 'Team take', duration: 1, status: 'ready', tracks: [], participants: [], trackIds: [] });
+  await seed.put(m.Post, { workspaceId: id(), userId: u, accountId: id(), platform: 'youtube', accountName: 'Team chan', projectId: leftTeam, source: { kind: 'clip', id: id(), name: 'T' }, status: 'published', url: 'https://youtu.be/team-post', progress: 1, notes: [], attempts: 1, jobSeq: 1, quotaUnits: 0 });
   const pod = await seed.put(m.Podcast, { userId: u, slug: `chk${String(id())}`, guid: String(id()), title: 'My pod', language: 'en', type: 'episodic' });
   await seed.put(m.Episode, { podcastId: pod, userId: u, guid: String(id()), title: 'Episode one', notes: '', status: 'published', source: { kind: 'take', id: take }, media: { state: 'ready', key: `${BASE}/ep.mp3`, sizeBytes: 1000 }, chapters: [], downloads: 0 });
   return { cam, big };
@@ -106,6 +111,7 @@ async function partsStep(m: M, u: Id, other: Id, exportId: string, want: { cam: 
   check(posts.includes('youtu.be/x') && !posts.includes('SECRET-SESSION') && !posts.includes('SECRET-KEY'), 'posts as JSON without the sealed session or request key');
   check(Boolean(by(/^podcasts\/My_pod\/Episode_one\.mp3$/)), 'the podcast episode');
   check(!files.some((f) => /Trash/.test(f.path)), 'nothing from the Trash');
+  check(!files.some((f) => /Left_team_show|Team_take/.test(f.path)) && !posts.includes('team-post'), 'nothing from a team they left (shows or posts)');
   const link = await m.store.signedDownload(String(u), exportId, 'link', 1);
   check(Boolean(link) && Buffer.compare(await fetchBytes(link!), want.big) === 0, 'the large file downloads through its own link');
 }

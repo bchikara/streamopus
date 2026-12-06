@@ -15,7 +15,7 @@ function findTwoPersonTake(cameras: 0 | 2, minSeconds: number): string {
     const u=db.users.findOne({email:"${E2E.email}"})._id;
     const ps=db.projects.find({userId:u}).toArray().map(p=>p._id);
     let hit="";
-    db.recordings.find({projectId:{$in:ps},status:"ready",duration:{$gte:${minSeconds},$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
+    db.recordings.find({projectId:{$in:ps},deletedAt:null,status:"ready",duration:{$gte:${minSeconds},$lte:60}}).sort({createdAt:-1}).limit(120).forEach(r=>{
       if (hit) return;
       const ts=db.tracks.find({recordingId:r._id}).toArray();
       if (ts.some(t=>t.status!=="ready")) return;

@@ -7,7 +7,7 @@ import { API_URL, E2E, mongo, signIn } from './support/helpers';
 
 /**
  * Trash and "Download all my content" in the real app:
- *  - a take deleted from its session page goes to the Trash (Undo offered), shows in Library > Trash with
+ *  - a take deleted from its session page goes to the Trash (its review link closes until Restore) (Undo offered), shows in Library > Trash with
  *    30 days left, comes back with Restore, and is gone with Delete forever, stored file included;
  *  - the 30-day purge, through the dev time hook (POST /api/dev/time/trash-purge {aheadDays});
  *  - Settings > Privacy & data > Download all my content: the job runs, an email arrives in the outbox,
@@ -51,6 +51,12 @@ test('delete a take, restore it, then delete it forever', async ({ page }) => {
   await signIn(page);
   const t = makeTake('E2E trash take');
   try {
+    // A review link on the take: closed while the take is in the Trash, open again after Restore.
+    const made = await api(page, 'POST', '/api/shares', { kind: 'take', id: t.take, access: 'comment', expiresInDays: 7 });
+    const token = String((made.body.share as { url?: string } | undefined)?.url ?? '').split('/').pop() ?? '';
+    const review = async () => (await page.request.get(`${API_URL}/api/review/${token}`)).status();
+    expect(made.status).toBe(201);
+    expect(await review()).toBe(200);
     await page.goto(`/dashboard/library/rec-${t.take}`);
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('button', { name: 'Move to Trash' }).click();
@@ -59,6 +65,7 @@ test('delete a take, restore it, then delete it forever', async ({ page }) => {
     await expect(page.getByText('E2E trash take', { exact: true })).toHaveCount(0);
     expect(mongo(`print(db.recordings.findOne({_id:ObjectId("${t.take}")}).deletedAt instanceof Date)`)).toBe('true');
     expect(stored(t.key)).toBe('4096');
+    expect(await review()).toBe(410);
 
     await page.getByRole('button', { name: 'Open Trash' }).click();
     const row = page.getByTestId(`trash-row-${t.take}`);
@@ -67,6 +74,7 @@ test('delete a take, restore it, then delete it forever', async ({ page }) => {
     await row.getByRole('button', { name: 'Restore E2E trash take' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Restored “E2E trash take”' })).toBeVisible();
     expect(mongo(`print(db.recordings.countDocuments({_id:ObjectId("${t.take}"),deletedAt:null}))`)).toBe('1');
+    expect(await review()).toBe(200);
     await page.goto('/dashboard/library');
     await expect(page.getByText('E2E trash take').first()).toBeVisible();
 
@@ -77,6 +85,7 @@ test('delete a take, restore it, then delete it forever', async ({ page }) => {
     await expect(page.getByRole('status').filter({ hasText: 'was deleted forever' })).toBeVisible();
     expect(mongo(`print(db.recordings.countDocuments({_id:ObjectId("${t.take}")}))`)).toBe('0');
     expect(mongo(`print(db.tracks.countDocuments({recordingId:ObjectId("${t.take}")}))`)).toBe('0');
+    expect(await review()).toBe(404);
     await expect.poll(() => stored(t.key)).toBe('missing');
   } finally {
     dropShow(t.show);

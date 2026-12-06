@@ -4,6 +4,8 @@ import { Track } from '../../models/Track';
 import { statusOf } from '../export/exportStore';
 import type { CommentStream } from '../../models/Comment';
 import type { AnchorDoc } from '../../utils/reviewAnchor';
+import { NOT_TRASHED } from '../../utils/trashRules';
+import { trashedAny } from '../trash/links';
 
 /**
  * What a comment stream or a review link is about: a take, an edit, or a
@@ -44,7 +46,8 @@ const takePage = (r: RecLean) => `/dashboard/library/${r.sessionId ? String(r.se
 
 export async function takeTarget(recordingId: unknown): Promise<Target | null> {
   if (!validId(recordingId)) return null;
-  const r = await Recording.findById(recordingId).select('projectId sessionId name duration').lean<RecLean>();
+  // A take in the Trash is shown to nobody outside (services/trash/links.ts).
+  const r = await Recording.findOne({ _id: recordingId, ...NOT_TRASHED }).select('projectId sessionId name duration').lean<RecLean>();
   if (!r) return null;
   const ownerId = await ownerOfProject(r.projectId);
   if (!ownerId) return null;
@@ -62,8 +65,8 @@ const docOf = (v: unknown): AnchorDoc => {
 
 export async function editTarget(editId: unknown): Promise<Target | null> {
   if (!validId(editId)) return null;
-  const e = await Edit.findById(editId).select('projectId recordingId userId name timeline duration').lean<EditLean>();
-  if (!e) return null;
+  const e = await Edit.findOne({ _id: editId, ...NOT_TRASHED }).select('projectId recordingId userId name timeline duration').lean<EditLean>();
+  if (!e || await trashedAny(e.recordingId)) return null;
   const ownerId = e.userId ? String(e.userId) : await ownerOfProject(e.projectId);
   if (!ownerId) return null;
   return {
@@ -82,6 +85,7 @@ export async function exportTarget(exportId: unknown): Promise<(Target & { files
   if (!validId(exportId)) return null;
   const x = await Export.findById(exportId).select('projectId recordingId editId userId name status kind doc range durationSec files').lean<ExportLean>();
   if (!x || statusOf(x) !== 'ready' || !(x.kind === undefined || x.kind === 'video' || x.kind === 'audio') || !x.files?.length) return null;
+  if (await trashedAny(x.recordingId, x.editId)) return null;
   const ownerId = x.userId ? String(x.userId) : await ownerOfProject(x.projectId);
   if (!ownerId) return null;
   const withEdit = Boolean(x.editId && x.doc);

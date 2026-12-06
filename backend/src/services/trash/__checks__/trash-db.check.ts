@@ -37,7 +37,8 @@ async function load() {
     User: (await import('../../../models/User')).default, Workspace: (await import('../../../models/Workspace')).Workspace,
     Project: P.Project, Recording: P.Recording, Edit: P.Edit, Export: P.Export, Track: (await import('../../../models/Track')).Track,
     Podcast: (await import('../../../models/Podcast')).Podcast, Episode: (await import('../../../models/Podcast')).PodcastEpisode,
-    ContentExport: (await import('../../../models/ContentExport')).ContentExport,
+    ContentExport: (await import('../../../models/ContentExport')).ContentExport, ShareLink: (await import('../../../models/ShareLink')).ShareLink,
+    shares: await import('../../review/shares'), token: await import('../../../utils/reviewToken'),
     trash: await import('../../../controllers/trashController'), rec: await import('../../../controllers/recordingController'),
     edit: await import('../../../controllers/editController'), episode: await import('../../../controllers/podcastEpisodeController'),
     library: await import('../../../controllers/libraryController'), list: await import('../list'), purge: await import('../purge'),
@@ -66,7 +67,28 @@ async function seedWorld(seed: Seeder, m: M): Promise<World> {
   return { owner, admin, editor, viewer, outsider, ws, show, take, e1, e2, podcast, ep };
 }
 
+interface Links { take: string; cut: string; e2Export: Id }
+const LINKS = new Map<World, Links>();
+const linksOf = (w: World): Links => LINKS.get(w)!;
+
+/** A review link on the take and one on an export of its second edit. */
+async function seedLinks(seed: Seeder, m: M, w: World): Promise<Links> {
+  const t = m.token.newReviewToken(); const c = m.token.newReviewToken();
+  await seed.put(m.ShareLink, { ownerId: w.owner, projectId: w.show, recordingId: w.take, kind: 'take', tokenHash: t.hash, sealed: 'x', access: 'comment', members: [], opens: 0 });
+  const e2Export = (await m.Export.findOne({ editId: w.e2 }).select('_id').lean<{ _id: Id }>())!._id;
+  await seed.put(m.ShareLink, { ownerId: w.owner, projectId: w.show, recordingId: w.take, kind: 'export', editId: w.e2, exportId: e2Export, tokenHash: c.hash, sealed: 'x', access: 'comment', members: [], opens: 0 });
+  return { take: t.token, cut: c.token, e2Export };
+}
+
+/** Whether a review link opens and shows its target, as the public review page does. */
+async function opens(m: M, token: string): Promise<boolean> {
+  const found = await m.shares.shareByToken(token);
+  return 'share' in found && (await m.shares.targetOfShare(found.share)) !== null;
+}
+
 async function deleteTakeStep(m: M, w: World): Promise<void> {
+  const links = linksOf(w);
+  check(await opens(m, links.take) && await opens(m, links.cut), 'review links open before the delete');
   const v = call(w.viewer, { id: String(w.take) }, {}); v.req.method = 'DELETE';
   await m.rec.deleteRecording(v.req, v.res);
   check(v.out.status === 403, 'a viewer cannot delete a take', v.out);
@@ -90,6 +112,13 @@ async function deleteTakeStep(m: M, w: World): Promise<void> {
   check(!mine.items.some((i) => i.id === String(w.e1)), 'edits that went with the take are not listed on their own');
   check(!(await m.list.listTrash(String(w.viewer))).allowed, 'a viewer has no Trash');
   check(!(await m.list.listTrash(String(w.outsider))).items.some((i) => i.id === String(w.take)), 'an outsider does not see it');
+  const found = await m.shares.shareByToken(links.take);
+  check('status' in found && found.status === 410, 'the take\'s review link answers 410 while it is in the Trash', found);
+  check(!(await opens(m, links.cut)), 'so does the link to an export of its edit');
+  await m.ShareLink.updateMany({}, { $unset: { suspendedAt: '' } });
+  const { takeTarget, exportTarget } = await import('../../review/targets');
+  check(await takeTarget(String(w.take)) === null && await exportTarget(String(links.e2Export)) === null, 'even unsuspended, the resolvers show nothing in the Trash');
+  await m.ShareLink.updateMany({ recordingId: w.take }, { $set: { suspendedAt: new Date() } });
 }
 
 async function restoreStep(m: M, w: World): Promise<void> {
@@ -106,6 +135,7 @@ async function restoreStep(m: M, w: World): Promise<void> {
   check(await m.Edit.countDocuments({ recordingId: w.take, deletedAt: null, trashedWith: { $exists: false } }) === 2, 'its edits came back with it');
   const show = await m.Project.findById(w.show).lean<{ recordings: Id[]; edits: Id[] }>();
   check(show?.recordings.length === 1 && show.edits.length === 2, 'the show lists them again');
+  check(await opens(m, linksOf(w).take) && await opens(m, linksOf(w).cut), 'restored, its review links work again');
   const again = call(w.editor, { kind: 'take', id: String(w.take) });
   await m.trash.restoreItem(again.req, again.res);
   check(again.out.status === 404, 'restoring twice says it is no longer in the Trash');
@@ -134,6 +164,7 @@ async function purgeRightsStep(m: M, w: World, r2: R2Stub): Promise<void> {
   const own = call(w.editor, { kind: 'edit', id: String(w.e2) });
   await m.trash.purgeItem(own.req, own.res);
   check(own.out.status === 200 && !(await m.Edit.exists({ _id: w.e2 })), 'the editor deletes forever what they deleted', own.out);
+  check(await m.ShareLink.countDocuments({ editId: w.e2 }) === 0, 'delete forever deletes its review links');
   check(await m.Export.countDocuments({ editId: w.e2 }) === 0 && r2.deleted.has('uploads/exports/check/cut.mp4'), 'its exports and their files went too', [...r2.deleted]);
 }
 
@@ -163,6 +194,7 @@ async function expiryStep(m: M, w: World, r2: R2Stub, now: number): Promise<void
   const due = await m.purge.purgeExpired(now + 31 * DAY);
   check(due.takes === 1 && due.episodes === 1, 'after 30 days the take and the episode are deleted forever', due);
   check(!(await m.Recording.exists({ _id: w.take })) && await m.Track.countDocuments({ recordingId: w.take }) === 0 && await m.Edit.countDocuments({ recordingId: w.take }) === 0, 'with their tracks and edits');
+  check(await m.ShareLink.countDocuments({ recordingId: w.take }) === 0, 'and their review links');
   check(r2.deleted.has('uploads/check/cam.mp4') && r2.deleted.has('uploads/podcasts/check/ep1.mp3'), 'and their stored files', [...r2.deleted]);
 }
 
@@ -188,6 +220,7 @@ async function main(): Promise<void> {
   const now = Date.now();
   try {
     const w = await seedWorld(seed, m);
+    LINKS.set(w, await seedLinks(seed, m, w));
     await deleteTakeStep(m, w);
     await restoreStep(m, w);
     await editStep(m, w);
