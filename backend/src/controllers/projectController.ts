@@ -9,6 +9,7 @@ import { track } from '../services/analytics/track';
 import { recordActivity, workspaceIdOfDoc } from '../services/activity';
 import { projectAccess, workspaceScope } from '../services/workspaceAccess';
 import { posterPaths } from '../services/posterUrl';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 export const deleteProject = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -92,7 +93,7 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
     const { filter } = await workspaceScope(String(req.user?.userId));
     const projects = await Project.find(filter).sort({ lastViewedAt: -1, updatedAt: -1 })
       .select('name thumbnail lastViewedAt').lean<Array<{ _id: mongoose.Types.ObjectId; name: string; thumbnail?: string; lastViewedAt?: Date }>>();
-    const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) }, still: { $exists: false } }).sort({ createdAt: -1 })
+    const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) }, still: { $exists: false }, ...NOT_TRASHED }).sort({ createdAt: -1 })
       .select('projectId name duration status thumbnail posterKey createdAt tracks').lean<Array<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; createdAt: Date; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
     const tracks = await Track.find({ recordingId: { $in: recs.map((r) => r._id) } }).select('recordingId type status')
       .lean<Array<{ _id: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; type: string; status: string }>>();

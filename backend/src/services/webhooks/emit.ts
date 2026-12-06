@@ -58,8 +58,8 @@ export async function emitEvent(workspaceId: Id | string | null, type: WebhookEv
 /** The take's workspace and the plain fields every recording event carries; null for a meeting take (no event). */
 async function aboutRecording(recordingId: string): Promise<{ wsId: Id | null; rec: { id: string; show_id: string; session_id: string | null; name: string; duration_sec: number } } | null> {
   if (!mongoose.Types.ObjectId.isValid(recordingId)) return null;
-  const r = await Recording.findById(recordingId).select('projectId sessionId name duration').lean<{ projectId?: Id; sessionId?: Id; name?: string; duration?: number }>();
-  if (!r?.projectId || (await isMeetingTake(recordingId))) return null;
+  const r = await Recording.findById(recordingId).select('projectId sessionId name duration deletedAt').lean<{ projectId?: Id; sessionId?: Id; name?: string; duration?: number; deletedAt?: Date | null }>();
+  if (!r?.projectId || r.deletedAt || (await isMeetingTake(recordingId))) return null;
   const show = await Project.findById(r.projectId).select('userId workspaceId').lean<{ userId?: Id; workspaceId?: Id }>();
   return {
     wsId: show ? await workspaceIdOfDoc(show) : null,

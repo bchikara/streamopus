@@ -105,6 +105,16 @@ export async function getSmallObject(key: string, maxBytes: number): Promise<Buf
   }
 }
 
+/** A stored object's size in bytes, or null when it is missing (the content export plans its parts from these). */
+export async function objectSize(key: string): Promise<number | null> {
+  try {
+    const r = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: key }));
+    return typeof r.ContentLength === 'number' ? r.ContentLength : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Keys under a prefix with their dates, oldest first. */
 export async function listKeys(prefix: string): Promise<Array<{ key: string; at: Date; size: number }>> {
   const out: Array<{ key: string; at: Date; size: number }> = [];

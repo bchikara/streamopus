@@ -7,8 +7,8 @@
 
 const VERB: Record<string, string> = {
   'show.created': 'created the show', 'show.renamed': 'renamed the show to', 'show.deleted': 'deleted the show',
-  'take.created': 'added the take', 'take.renamed': 'renamed a take to', 'take.deleted': 'deleted the take',
-  'edit.created': 'started the edit', 'edit.renamed': 'renamed an edit to', 'edit.saved': 'edited', 'edit.deleted': 'deleted the edit',
+  'take.created': 'added the take', 'take.renamed': 'renamed a take to', 'take.deleted': 'put in the Trash the take', 'take.restored': 'restored the take', 'take.purged': 'permanently deleted the take',
+  'edit.created': 'started the edit', 'edit.renamed': 'renamed an edit to', 'edit.saved': 'edited', 'edit.deleted': 'put in the Trash the edit', 'edit.restored': 'restored the edit', 'edit.purged': 'permanently deleted the edit',
   'export.created': 'exported', 'export.downloaded': 'downloaded the export of', 'export.deleted': 'deleted an export of',
   'review_link.created': 'made a review link for', 'review_link.revoked': 'turned off a review link',
   'comment.resolved': 'resolved a comment on', 'comment.reopened': 'reopened a comment on',

@@ -18,7 +18,7 @@ export interface ShareView {
   expiresAt: string | null; state: LinkState; opens: number; members: number; createdAt: string;
 }
 
-export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'opens' | 'members' | 'createdAt'> & { _id: Id };
+export type ShareLean = Pick<IShareLink, 'kind' | 'recordingId' | 'exportId' | 'editId' | 'ownerId' | 'projectId' | 'sealed' | 'access' | 'expiresAt' | 'revokedAt' | 'suspendedAt' | 'opens' | 'members' | 'createdAt'> & { _id: Id };
 
 const webBase = () => env.FRONTEND_URL.split(',')[0].trim().replace(/\/$/, '');
 
@@ -108,6 +108,8 @@ export async function shareByToken(token: unknown, now = Date.now()): Promise<{ 
   const state = linkState(share, now);
   if (state === 'revoked') return { status: 410, message: 'This review link was turned off by its owner' };
   if (state === 'expired') return { status: 410, message: 'This review link has expired' };
+  // What it shows is in the Trash (services/trash/links.ts): closed until it is restored.
+  if (share.suspendedAt) return { status: 410, message: 'What was shared here is no longer available' };
   return { share };
 }
 

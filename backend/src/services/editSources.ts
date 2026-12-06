@@ -5,6 +5,7 @@ import { buildEditSource, sourceDuration, type EditSource, type OwnedRecording }
 import { sanitizeEditDoc, type EditDoc, type EditSourceRef, type SanitizedEdit } from '../utils/editSchema';
 import { sameWorkspaceShows } from './workspaceAccess';
 import { posterOf } from './posterUrl';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * The other takes and added files an edit plays from (EditDoc.sources), and
@@ -102,7 +103,7 @@ function stateOf(r: RecordingLean): Pick<BinItem, 'state' | 'progress' | 'error'
 
 /** Every take and added file of a show (the edit's own unless another of the owner's is given), newest first, with what the bin shows for each. */
 export async function binOf(main: OwnedRecording, projectId: mongoose.Types.ObjectId = main.projectId): Promise<BinItem[]> {
-  const rows = await Recording.find({ projectId }).select(RECORDING_FIELDS).sort({ createdAt: -1 }).limit(300).lean<RecordingLean[]>();
+  const rows = await Recording.find({ projectId, ...NOT_TRASHED }).select(RECORDING_FIELDS).sort({ createdAt: -1 }).limit(300).lean<RecordingLean[]>();
   return Promise.all(rows.map(async (r) => {
     const s = stateOf(r);
     return {

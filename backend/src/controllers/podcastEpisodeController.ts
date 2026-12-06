@@ -6,7 +6,8 @@ import { enqueuePrepare, enqueuePublish } from '../queues/podcastQueue';
 import { episodeFields, type EpisodeFields } from '../services/podcast/fields';
 import { choiceOf, planPublish } from '../services/podcast/schedule';
 import { ownedEpisode, ownedPodcast, publicBase, type EpisodeRow } from '../services/podcast/access';
-import { deleteEpisode, episodeView } from '../services/podcast/podcastStore';
+import { episodeView } from '../services/podcast/podcastStore';
+import { trashEpisode } from '../services/trash/moves';
 import { usableExport } from '../services/podcast/episodeMedia';
 import { ownedRecording } from '../services/editSource';
 import { logger } from '../utils/logger';
@@ -127,13 +128,12 @@ export const retryEpisode = async (req: Request, res: Response): Promise<void> =
   } catch (error) { fail(res, 'retry the episode', error); }
 };
 
-/** DELETE /api/podcasts/:id/episodes/:episodeId: the episode leaves the feed; its files and counts are removed. */
+/** DELETE /api/podcasts/:id/episodes/:episodeId: the episode leaves the feed at once and goes to the Trash; its files and counts are removed 30 days later (services/trash/). */
 export const removeEpisode = async (req: Request, res: Response): Promise<void> => {
   try {
     const ep = await ownedEpisode(req.params.id, req.params.episodeId, userIdOf(req));
     if (!ep) { notFound(res); return; }
-    await deleteEpisode(ep);
-    await Podcast.updateOne({ _id: ep.podcastId }, { $set: { updatedAt: new Date() } });
-    res.json({ success: true });
+    await trashEpisode(ep._id, userIdOf(req));
+    res.json({ success: true, trashed: true });
   } catch (error) { fail(res, 'delete the episode', error); }
 };

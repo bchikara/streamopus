@@ -563,11 +563,7 @@ export const avatarVideoLimiter = rateLimit({
   message: { success: false, code: 'slow-down', message: 'That is a lot of avatar videos in an hour. Try again later.' },
 });
 
-/**
- * Show pack imports (routes/packRoutes.ts), per signed-in person: each one
- * unpacks up to 50 MB, probes its videos and writes to storage, so a few an
- * hour is plenty. Appended last so every older limiter keeps its Redis name.
- */
+/** Show pack imports (routes/packRoutes.ts), per person: each unpacks up to 50 MB, probes and stores files; a few an hour is plenty. */
 export const packImportLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 20,
@@ -577,11 +573,7 @@ export const packImportLimiter = rateLimit({
   message: { success: false, code: 'slow-down', message: 'That is a lot of pack imports in an hour. Try again later.' },
 });
 
-/**
- * Show pack exports (routes/packRoutes.ts GET /:packId/export), per signed-in
- * person: each reads up to 50 MB from storage and builds the archive in memory.
- * Appended last so every older limiter keeps its Redis name.
- */
+/** Show pack exports (routes/packRoutes.ts GET /:packId/export), per person: each reads up to 50 MB and builds the archive in memory. */
 export const packExportLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 30,
@@ -596,4 +588,11 @@ export const packBuildLimiter = rateLimit({
   windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `packbuild:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of pack saves in an hour. Try again later.' },
+});
+
+/** "Download all my content" (routes/contentExportRoutes.ts POST), per person, 3 a day: each copies every stored file. Appended last (limiters are named l1, l2... by order). */
+export const contentExportLimiter = rateLimit({
+  windowMs: 24 * ONE_HOUR_MS, limit: 3, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `contentexp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'You can ask for a full download 3 times a day. Use the one you have, or try again tomorrow.' },
 });

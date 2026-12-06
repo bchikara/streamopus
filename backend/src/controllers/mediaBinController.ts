@@ -1,10 +1,9 @@
 import { Request, Response } from 'express';
-import { Project, Recording } from '../models/Project';
 import { binOf } from '../services/editSources';
 import { createFolder, deleteFolder, listFolders, moveToFolder, renameFolder, type Refusal } from '../services/mediaBin/folders';
 import { editsUsing, otherShows, ownedShow, renameUpload, showItem } from '../services/mediaBin/items';
 import { isUpload, usedMessage } from '../services/mediaBin/rules';
-import { removeRecording } from '../services/recordingDelete';
+import { trashTake } from '../services/trash/moves';
 import { logger } from '../utils/logger';
 import { takeOf } from './editSourceController';
 import { actionFor } from '../services/workspaceAccess';
@@ -105,9 +104,7 @@ export const removeBinItem = withTake('removeBinItem', 'Could not remove it', as
   if (!isUpload(item)) { res.status(409).json({ success: false, message: 'Takes recorded in the studio are deleted from the Library.' }); return; }
   const using = await editsUsing(userId, item._id);
   if (using.length > 0) { res.status(409).json({ success: false, code: 'in-use', message: usedMessage(item.name, using), edits: using }); return; }
-  const [recording, project] = await Promise.all([Recording.findById(item._id), Project.findById(take.projectId)]);
-  if (!recording || !project) { notFound(res); return; }
-  // The Library's delete: files, edits made from it, exports, and its place in any folder (recordingPurge.ts).
-  const purged = await removeRecording(recording, project);
-  res.json({ success: true, filesRemoved: purged.files, filesNotRemoved: purged.failed });
+  // The Library's delete: into the Trash with the edits made from it; purged after 30 days (services/trash/).
+  if (!(await trashTake(item._id, userId))) { notFound(res); return; }
+  res.json({ success: true, trashed: true });
 });

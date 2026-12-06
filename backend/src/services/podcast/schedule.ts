@@ -45,7 +45,7 @@ export function isLive(e: ScheduleState, now: Date): boolean {
 
 /** The same rule as a database filter, for the feed query. */
 export function liveFilter(now: Date): Record<string, unknown> {
-  return { 'media.state': 'ready', $or: [{ status: 'published' }, { status: 'scheduled', publishAt: { $lte: now } }] };
+  return { 'media.state': 'ready', deletedAt: null, $or: [{ status: 'published' }, { status: 'scheduled', publishAt: { $lte: now } }] };
 }
 
 /**

@@ -71,6 +71,8 @@ interface Env {
   REC_BACKUP_KEEP_DAYS: number;
   /** Minutes after a take ends to wait for a person's own upload before their backup copy is used instead. */
   REC_BACKUP_WAIT_MIN: number;
+  /** Largest zip part of "Download all my content" in MB (default 2048, like Google Takeout; kept under 4096, no zip64); a file larger than a part is offered as its own link. */
+  CONTENT_EXPORT_PART_MB: number;
   /** Private test streams: where the encoder sends (rtmp://host/app; a random key is added) and that server's player for the same app. Empty keeps them off. */
   TEST_STREAM_RTMP_URL: string;
   /** Player address for TEST_STREAM_RTMP_URL (HLS over HTTPS). */
@@ -422,6 +424,7 @@ export const env: Env = {
   REC_BACKUP_ENABLED: bool('REC_BACKUP_ENABLED', true),
   REC_BACKUP_KEEP_DAYS: Math.max(0, num('REC_BACKUP_KEEP_DAYS', 7)),
   REC_BACKUP_WAIT_MIN: Math.max(0, num('REC_BACKUP_WAIT_MIN', 30)),
+  CONTENT_EXPORT_PART_MB: Math.min(3800, Math.max(1, num('CONTENT_EXPORT_PART_MB', 2048))),
   TEST_STREAM_RTMP_URL: optional('TEST_STREAM_RTMP_URL', ''),
   TEST_STREAM_PLAYER_URL: optional('TEST_STREAM_PLAYER_URL', ''),
   AUDIENCE_RTMP_URL: optional('AUDIENCE_RTMP_URL', ''),

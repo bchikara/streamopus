@@ -29,6 +29,8 @@ export interface IShareLink extends Document {
   access: 'comment' | 'view';
   expiresAt?: Date;
   revokedAt?: Date;
+  /** Set while what it shows is in the Trash (services/trash/links.ts); the link answers 410 until a restore lifts it. */
+  suspendedAt?: Date;
   purgeAt?: Date;
   /** Signed-in people (real accounts) who opened it: they can be @mentioned and are notified. */
   members: IShareMember[];
@@ -53,6 +55,7 @@ const ShareLinkSchema = new Schema<IShareLink>({
   access: { type: String, enum: ['comment', 'view'], default: 'comment' },
   expiresAt: { type: Date },
   revokedAt: { type: Date },
+  suspendedAt: { type: Date },
   purgeAt: { type: Date },
   members: [{
     _id: false,

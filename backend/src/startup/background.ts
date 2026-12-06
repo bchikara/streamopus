@@ -13,6 +13,8 @@ import { recoverWebhookDeliveries } from '../queues/webhookQueue';
 import { recoverMeetingReminders } from '../queues/meetingReminderQueue';
 import { recoverPublisher } from '../queues/publisherQueue';
 import { startPackSweep } from '../queues/packSweepQueue';
+import { startTrashSweep } from '../queues/trashQueue';
+import { startContentExportExpiry } from '../queues/contentExportQueue';
 import { startMetricsSweep } from '../queues/socialMetricsQueue';
 import { startSeriesFill } from '../queues/seriesQueue';
 import { startExportRecovery } from '../queues/editExportQueue';
@@ -57,6 +59,10 @@ function startLoops(): void {
   void startPackSweep().catch(failed('Pack import sweep schedule'));
   // Repeating bookings: the next dates made ahead as real sessions (services/series/occurrences.ts).
   void startSeriesFill().catch(failed('Series schedule'));
+  // Takes, edits and podcast episodes in the Trash for 30 days are deleted forever (services/trash/purge.ts).
+  void startTrashSweep().catch(failed('Trash purge schedule'));
+  // Download all my content: stored parts removed 7 days after they were ready (services/contentExport/store.ts).
+  void startContentExportExpiry().catch(failed('Content export expiry schedule'));
 }
 
 export async function startBackgroundWork(): Promise<void> {

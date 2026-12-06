@@ -4,6 +4,7 @@ import { Edit, Export, Project, type IProject } from '../models/Project';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 import { can, docHome, scopeFilter, type OwnedDoc, type WorkspaceAction, type WorkspaceRole } from '../utils/workspaceRoles';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * The one place that answers "may this person do this to that?" for
@@ -186,7 +187,7 @@ const validId = (v: unknown): v is string => typeof v === 'string' && mongoose.T
  */
 export async function editFor<T>(editId: unknown, userId: string, action: WorkspaceAction, select?: string): Promise<T | null> {
   if (!validId(editId) || !validId(userId)) return null;
-  const row = await Edit.findById(editId).select(select ? `${select} projectId` : {}).lean<T & { projectId: Id }>();
+  const row = await Edit.findOne({ _id: editId, ...NOT_TRASHED }).select(select ? `${select} projectId` : {}).lean<T & { projectId: Id }>();
   return row && (await canInProject(userId, row.projectId, action)) ? row : null;
 }
 

@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (51 kinds)
+## Inventory (52 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -23,6 +23,7 @@ Required = cannot be turned off (account security, something the person just ask
 | `billing_recovered` | Payment went through after a failure | `services/billing/webhookStore.ts` | the account |
 | `billing_canceled` | Subscription ended | `services/billing/webhookStore.ts` | the account |
 | `billing_downgraded` | Moved to Free after the grace period | `services/billing/webhookStore.ts` | the account |
+| `content_export_ready` | "Download all my content" finished (once per export; the button opens Settings, no download link in the email) | `services/contentExport/notify.ts` | the person who asked |
 | `sign_in_method_removed` | Google/GitHub unlinked in Settings > Account | `services/authEmails.ts` (identity unlink) | the account |
 | `password_added` | A password added to an account that only signed in with Google/GitHub | `services/authEmails.ts` (add password) | the account |
 | `email_change_confirm` | email change requested | `controllers/emailChangeController.ts` | the new address |

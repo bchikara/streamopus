@@ -1,10 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
-import { Edit, Export, Project } from '../models/Project';
+import { Edit, Export } from '../models/Project';
 import { buildEditSource, ownedRecording, sourceDuration } from '../services/editSource';
 import { addedSources, sanitizeForTake } from '../services/editSources';
-import { purgeExports } from '../services/export/exportStore';
-import { deleteVersions, versionAfterSave } from '../services/editVersions';
+import { versionAfterSave } from '../services/editVersions';
 import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
 import { Track } from '../models/Track';
@@ -15,7 +14,8 @@ import { editApprovalStatuses, editHasApproved } from '../services/approvals/gat
 import { LOCKED_MESSAGE } from '../utils/approvalRules';
 import { editFor } from '../services/workspaceAccess';
 import type { WorkspaceAction } from '../utils/workspaceRoles';
-import { purgeReviewOf } from '../services/review/reviewCleanup';
+import { trashEdit } from '../services/trash/moves';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * The video editor's saved edits over REST (owner only). An edit belongs to
@@ -75,7 +75,7 @@ export const createEdit = async (req: Request, res: Response): Promise<void> => 
     if (!recording) { notFound(res); return; }
     // An added file is editable once the browser can play it (services/media/prepare.ts).
     if (recording.prep && !recording.prep.editable) { res.status(409).json({ success: false, message: recording.prep.state === 'error' ? 'This file could not be prepared for editing.' : 'This file is still being prepared for editing.' }); return; }
-    if ((await Edit.countDocuments({ recordingId: recording._id })) >= MAX_EDITS_PER_RECORDING) {
+    if ((await Edit.countDocuments({ recordingId: recording._id, ...NOT_TRASHED })) >= MAX_EDITS_PER_RECORDING) {
       res.status(409).json({ success: false, message: `A take can have up to ${MAX_EDITS_PER_RECORDING} edits. Delete one to make another.` });
       return;
     }
@@ -106,7 +106,7 @@ export const listEdits = async (req: Request, res: Response): Promise<void> => {
   try {
     const recording = await ownedRecording(req.query.recordingId, userIdOf(req), 'view');
     if (!recording) { notFound(res); return; }
-    const edits = await Edit.find({ recordingId: recording._id })
+    const edits = await Edit.find({ recordingId: recording._id, ...NOT_TRASHED })
       .select('name recordingId duration rev updatedAt').sort({ updatedAt: -1 }).limit(MAX_EDITS_PER_RECORDING).lean<EditLean[]>();
     const [ready, approvals] = await Promise.all([readyExportCounts(edits.map((e) => e._id)), editApprovalStatuses(edits.map((e) => e._id))]);
     res.json({ success: true, edits: edits.map((e) => ({
@@ -221,7 +221,7 @@ export const duplicateEdit = async (req: Request, res: Response): Promise<void> 
     const edit = await ownedEdit(req.params.id, userId);
     const recording = edit && await ownedRecording(String(edit.recordingId), userId);
     if (!edit || !recording) { notFound(res); return; }
-    if ((await Edit.countDocuments({ recordingId: recording._id })) >= MAX_EDITS_PER_RECORDING) {
+    if ((await Edit.countDocuments({ recordingId: recording._id, ...NOT_TRASHED })) >= MAX_EDITS_PER_RECORDING) {
       res.status(409).json({ success: false, message: `A take can have up to ${MAX_EDITS_PER_RECORDING} edits. Delete one to make another.` });
       return;
     }
@@ -242,14 +242,10 @@ export const deleteEdit = async (req: Request, res: Response): Promise<void> => 
     const edit = await ownedEdit(req.params.id, userIdOf(req));
     if (!edit) { res.status(404).json({ success: false, message: 'Edit not found' }); return; }
     if (await editHasApproved(edit._id)) { res.status(409).json({ success: false, code: 'approved', message: `An export of this edit is approved. ${LOCKED_MESSAGE}` }); return; }
-    // Its exports go with it: the ones rendering are stopped and the stored files are removed.
-    await purgeExports({ editId: edit._id });
-    await deleteVersions({ editId: edit._id });
-    await purgeReviewOf({ editId: edit._id });
-    await Edit.deleteOne({ _id: edit._id });
-    await Project.updateMany({ edits: edit._id }, { $pull: { edits: edit._id } });
+    // Into the Trash with its exports and versions; purged after 30 days (services/trash/purge.ts purgeEditRows).
+    await trashEdit(edit._id, userIdOf(req));
     logEdit(userIdOf(req), 'edit.deleted', { id: edit._id, name: edit.name, projectId: edit.projectId });
-    res.status(200).json({ success: true, message: 'Edit deleted successfully' });
+    res.status(200).json({ success: true, trashed: true, message: 'Moved to the Trash. It is deleted forever after 30 days.' });
   } catch (error) {
     logger.error('deleteEdit error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to delete edit' });

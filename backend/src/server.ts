@@ -93,6 +93,9 @@ import engageRoutes from './routes/engageRoutes';
 import alertSourceRoutes from './routes/alertSourceRoutes';
 import developerRoutes from './routes/developerRoutes';
 import v1Routes from './routes/v1Routes';
+import trashRoutes from './routes/trashRoutes';
+import contentExportRoutes from './routes/contentExportRoutes';
+import trashDevRouter from './routes/trashDevRoutes';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
 // Every queue, registered for /health/ready; processors run unless PROCESS_ROLE=api (config/processRole.ts).
@@ -229,6 +232,12 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/voices', voiceRoutes);
   app.use('/api/transcripts', transcriptRoutes);
   app.use('/api/clips', clipRoutes);
+  // The Library's Trash: restore or delete forever (services/trash/).
+  app.use('/api/trash', trashRoutes);
+  // Download all my content: a background zip of every file, emailed when ready (services/contentExport/).
+  app.use('/api/content-exports', contentExportRoutes);
+  // Time hooks for browser tests: run the trash purge and export expiry as if days had passed; never in production.
+  if (env.NODE_ENV !== 'production') app.use('/api/dev/time', trashDevRouter);
   app.use('/api/quotes', quoteRoutes);
   app.use('/api/library', libraryRoutes);
   app.use('/api/usage', usageRoutes);

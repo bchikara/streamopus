@@ -88,6 +88,8 @@ export const KEEP = (
   <>
     <ul>
       <li><strong>Your account, recordings, shows, sessions, library and podcasts:</strong> until you delete them or your account.</li>
+      <li><strong>The Trash:</strong> a deleted recording, edit or podcast episode stays in the Library&apos;s Trash for 30 days, so it can be restored, then it is deleted for good. Delete forever removes it sooner. Deleting your account empties the Trash at once.</li>
+      <li><strong>Download all my content:</strong> the zip files are deleted 7 days after they are ready.</li>
       <li><strong>Name-only guest accounts:</strong> deleted after 90 days without use, unless they appear in a recording; then as long as that recording.</li>
       <li><strong>A guest&apos;s tile photo:</strong> removed a day after it was added, or sooner when the guest removes it.</li>
       <li><strong>Server backup copy of each person in a take:</strong> deleted 7 days after that person&apos;s own recording has fully arrived. If it was used, it stays with the recording.</li>

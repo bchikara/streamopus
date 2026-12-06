@@ -74,8 +74,8 @@ function ConfirmDelete({ row, busy, onDelete, onKeep }: { row: EditListRow; busy
   useEffect(() => { keep.current?.focus(); }, []);
   return (
     <div role="alertdialog" aria-label={`Delete ${row.name}`} className="flex flex-wrap items-center gap-2 rounded-[16px] bg-[#F6F7F8] px-4 py-3 text-[14px]" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') onKeep(); }}>
-      <span className="min-w-0 flex-1">Delete “{row.name}”{row.exports.ready ? ' and its exports' : ''}? The take itself stays.</span>
-      <button type="button" onClick={onDelete} disabled={busy} className={BTN_DANGER_SM}>{busy ? 'Deleting' : 'Delete'}</button>
+      <span className="min-w-0 flex-1">Move “{row.name}”{row.exports.ready ? ' and its exports' : ''} to the Trash? The take itself stays. You can restore it for 30 days.</span>
+      <button type="button" onClick={onDelete} disabled={busy} className={BTN_DANGER_SM}>{busy ? 'Moving' : 'Move to Trash'}</button>
       <button ref={keep} type="button" onClick={onKeep} className={`rounded-full border-[1.5px] border-black bg-white px-4 py-1.5 font-medium ${FOCUS}`}>Keep</button>
     </div>
   );

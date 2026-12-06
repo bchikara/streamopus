@@ -12,6 +12,7 @@ import { canInProject, workspaceScope } from '../services/workspaceAccess';
 import type { ImportTags } from '../services/media/importTags';
 import { posterPaths } from '../services/posterUrl';
 import { boardOnlyItem, boardOnlyListItems } from '../services/libraryBoards';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * The library: everything you have recorded, one item per session (the takes
@@ -95,7 +96,7 @@ async function scopedShows(userId: string): Promise<{ _id: Id; name: string }[]>
 
 /** The shows holding this item that the caller may see, in any of their workspaces. */
 async function visibleShows(userId: string, recId: string | null, id: string): Promise<{ _id: Id; name: string }[]> {
-  const ids = await Recording.find(recId ? { _id: recId } : { sessionId: id }).distinct('projectId') as Id[];
+  const ids = await Recording.find(recId ? { _id: recId, ...NOT_TRASHED } : { sessionId: id, ...NOT_TRASHED }).distinct('projectId') as Id[];
   const allowed: Id[] = [];
   for (const pid of ids) if (await canInProject(userId, pid, 'view')) allowed.push(pid);
   return Project.find({ _id: { $in: allowed } }).select('name').lean<{ _id: Id; name: string }[]>();
@@ -106,7 +107,7 @@ async function loadLibrary(userId: string, showId?: string) {
   const showName = new Map(projects.map((p) => [String(p._id), p.name]));
   const projectIds = showId ? projects.filter((p) => String(p._id) === showId).map((p) => p._id) : projects.map((p) => p._id);
   // Pictures added in the editor (Recording.still) are editor media, not takes.
-  const recs = await Recording.find({ projectId: { $in: projectIds }, still: { $exists: false } })
+  const recs = await Recording.find({ projectId: { $in: projectIds }, still: { $exists: false }, ...NOT_TRASHED })
     .select('projectId sessionId name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used')
     .sort({ createdAt: -1 }).limit(MAX_RECORDINGS).lean<RecLean[]>();
   const recIds = recs.map((r) => r._id);
@@ -187,7 +188,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     // Any show the caller can see: the one asked for may be in another of their workspaces.
     const projects = await visibleShows(userId, recId, id);
     const owned = new Set(projects.map((p) => String(p._id)));
-    const recs = (await Recording.find(recId ? { _id: recId } : { sessionId: id })
+    const recs = (await Recording.find(recId ? { _id: recId, ...NOT_TRASHED } : { sessionId: id, ...NOT_TRASHED })
       .select('projectId sessionId name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used importTags').sort({ createdAt: 1 }).lean<RecLean[]>())
       .filter((r) => owned.has(String(r.projectId)));
     if (recs.length === 0) {

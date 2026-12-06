@@ -16,6 +16,8 @@ import { audienceFeedConfigured, audienceSettingsOf } from './audience/feed';
 import { hasAccess } from '../utils/payments/ticketRules';
 import { recordingPolicyOf } from '../utils/recordingPolicy';
 import { audienceChatOpen, waitingOpen, waitingOpensAt, waitingRoomOf, type WaitingMusic } from '../utils/waitingRoomRules';
+import { NOT_TRASHED } from '../utils/trashRules';
+import { trashedAny } from './trash/links';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -48,11 +50,11 @@ export interface ReplayFile { key: string; name: string }
 /** The export the host chose, else the newest finished-show (program) recording of this session. */
 export async function replayFile(w: IWebinar, session: ISession): Promise<ReplayFile | null> {
   if (w.replay.exportId) {
-    const ex = await Export.findOne({ _id: w.replay.exportId, userId: w.userId, status: { $in: ['ready', 'completed'] } }).select('files name').lean<{ name: string; files?: Array<{ key: string; name: string; contentType?: string }> }>();
+    const ex = await Export.findOne({ _id: w.replay.exportId, userId: w.userId, status: { $in: ['ready', 'completed'] } }).select('files name recordingId editId').lean<{ name: string; recordingId?: unknown; editId?: unknown; files?: Array<{ key: string; name: string; contentType?: string }> }>();
     const f = ex?.files?.find((x) => !x.contentType || /^(video|audio)\//.test(x.contentType));
-    if (f) return { key: f.key, name: f.name };
+    if (f && !(await trashedAny(ex?.recordingId, ex?.editId))) return { key: f.key, name: f.name };
   }
-  const takes = await Recording.find({ sessionId: session._id }).select('_id').lean<Array<{ _id: unknown }>>();
+  const takes = await Recording.find({ sessionId: session._id, ...NOT_TRASHED }).select('_id').lean<Array<{ _id: unknown }>>();
   if (!takes.length) return null;
   const t = await Track.findOne({ recordingId: { $in: takes.map((x) => x._id) }, sourceType: 'program', s3Key: { $exists: true, $ne: '' } })
     .sort({ createdAt: -1 }).select('s3Key name').lean<{ s3Key: string; name?: string }>();

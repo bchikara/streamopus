@@ -13,6 +13,7 @@ import { coverKey, ownedPodcast, podcastUrls, publicBase, type EpisodeRow, type 
 import { deletePodcast, downloadSeries, episodeView, liveCount, podcastView, sourceOptions } from '../services/podcast/podcastStore';
 import { isLive } from '../services/podcast/schedule';
 import { logger } from '../utils/logger';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * The owner's podcasts over REST (/api/podcasts): list, create, read with
@@ -43,7 +44,7 @@ export const listPodcasts = async (req: Request, res: Response): Promise<void> =
     const base = publicBase(req);
     const rows = await Podcast.find({ userId: userIdOf(req) }).sort({ createdAt: -1 }).lean<PodcastRow[]>();
     const counts = await PodcastEpisode.aggregate<{ _id: unknown; episodes: number; downloads: number }>([
-      { $match: { podcastId: { $in: rows.map((r) => r._id) } } },
+      { $match: { podcastId: { $in: rows.map((r) => r._id) }, ...NOT_TRASHED } },
       { $group: { _id: '$podcastId', episodes: { $sum: 1 }, downloads: { $sum: '$downloads' } } },
     ]);
     const by = new Map(counts.map((c) => [String(c._id), c]));
@@ -78,7 +79,7 @@ export const getPodcast = async (req: Request, res: Response): Promise<void> => 
     if (!p) { notFound(res); return; }
     const base = publicBase(req);
     const now = new Date();
-    const episodes = await PodcastEpisode.find({ podcastId: p._id }).sort({ createdAt: -1 }).limit(500).lean<EpisodeRow[]>();
+    const episodes = await PodcastEpisode.find({ podcastId: p._id, ...NOT_TRASHED }).sort({ createdAt: -1 }).limit(500).lean<EpisodeRow[]>();
     const views = episodes.map((e) => episodeView(e, base, p.slug, now));
     const live = episodes.filter((e) => isLive({ status: e.status, publishAt: e.publishAt, mediaReady: e.media?.state === 'ready' }, now)).length;
     res.json({

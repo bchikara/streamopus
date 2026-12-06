@@ -172,9 +172,10 @@ test('row menu: rename, duplicate, export again and delete', async ({ page }) =>
     await page.getByRole('menu').getByRole('menuitem', { name: 'Delete' }).click();
     const confirm = page.getByRole('alertdialog', { name: 'Delete Menu other' });
     await expect(confirm.getByRole('button', { name: 'Keep' })).toBeFocused();
-    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await confirm.getByRole('button', { name: 'Move to Trash' }).click();
     await expect(row(page, 'Menu other')).toHaveCount(0);
-    expect(mongo(`print(db.edits.countDocuments({_id:ObjectId("${other.edit.id}")}))`)).toBe('0');
+    // In the Trash (30 days), not gone: hidden from every list (e2e/trash-export.spec.ts covers restore and purge).
+    expect(mongo(`print(db.edits.countDocuments({_id:ObjectId("${other.edit.id}"),deletedAt:null}))`)).toBe('0');
   } finally {
     // Stop the export this test started before its rows go.
     mongo(`db.exports.updateMany({name:/^Menu edit/,status:{$in:["queued","rendering"]}},{$set:{status:"cancelled"},$unset:{activeKey:""}})`);

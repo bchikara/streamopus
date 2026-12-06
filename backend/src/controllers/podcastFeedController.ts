@@ -12,6 +12,7 @@ import { mongoDownloadStore } from '../services/podcast/podcastStore';
 import { emailHiddenAt } from '../services/podcast/emailExposure';
 import { logger } from '../utils/logger';
 import { podcastStatsSalt } from '../config/secrets';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * The public side of podcast hosting, no sign-in (/api/pod/:slug/...): the
@@ -42,7 +43,7 @@ async function podcastOf(slug: unknown): Promise<PodcastRow | null> {
 /** The episode when it is in the feed right now. */
 async function liveEpisode(p: PodcastRow, guid: unknown): Promise<EpisodeRow | null> {
   if (typeof guid !== 'string' || !GUID.test(guid)) return null;
-  const e = await PodcastEpisode.findOne({ podcastId: p._id, guid }).lean<EpisodeRow>();
+  const e = await PodcastEpisode.findOne({ podcastId: p._id, guid, ...NOT_TRASHED }).lean<EpisodeRow>();
   if (!e || !isLive({ status: e.status, publishAt: e.publishAt, mediaReady: e.media?.state === 'ready' }, new Date())) return null;
   return e;
 }

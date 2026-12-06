@@ -7,6 +7,7 @@ import { dailySeries, type DownloadStore } from './downloads';
 import { readiness, type Missing } from './feedCheck';
 import { isLive, liveFilter } from './schedule';
 import { podcastUrls, type EpisodeRow, type PodcastRow } from './access';
+import { NOT_TRASHED } from '../../utils/trashRules';
 
 /**
  * The owner's views of a podcast (with its episodes and download counts),
@@ -91,7 +92,7 @@ export async function sourceOptions(userId: string): Promise<SourceOption[]> {
     .select('name format durationSec chapters readyAt createdAt subtitles').sort({ createdAt: -1 }).limit(50)
     .lean<Array<{ _id: mongoose.Types.ObjectId; name: string; format: string; durationSec?: number; chapters?: unknown[]; readyAt?: Date; createdAt: Date; subtitles?: { sidecar?: boolean } }>>();
   const shows = await Project.find({ userId }).select('_id').lean<Array<{ _id: mongoose.Types.ObjectId }>>();
-  const takes = await Recording.find({ projectId: { $in: shows.map((s) => s._id) }, still: { $exists: false } })
+  const takes = await Recording.find({ projectId: { $in: shows.map((s) => s._id) }, still: { $exists: false }, ...NOT_TRASHED })
     .select('name duration createdAt').sort({ createdAt: -1 }).limit(50).lean<Array<{ _id: mongoose.Types.ObjectId; name: string; duration?: number; createdAt: Date }>>();
   const extras = (e: { chapters?: unknown[]; subtitles?: { sidecar?: boolean } }) => [e.chapters?.length ? 'chapters' : '', e.subtitles?.sidecar ? 'transcript' : ''].filter(Boolean).join(', ');
   return [

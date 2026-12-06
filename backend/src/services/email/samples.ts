@@ -13,6 +13,7 @@ import { workspaceInviteEmail } from '../workspaceEmail';
 import { webinarMail } from '../webinarEmails';
 import { certificateMail } from '../certificateEmail';
 import { meetingFollowUpMail, meetingReminderMail } from './templates/meeting';
+import { contentExportReadyMail } from './templates/contentExport';
 
 /**
  * Every email kind rendered with sample data: the dev preview page
@@ -76,6 +77,7 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   billing_recovered: (s) => billingMail({ kind: 'recovered' }, s.who, link('/dashboard/settings?s=plan')),
   billing_canceled: (s) => billingMail({ kind: 'canceled', plan: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
   billing_downgraded: (s) => billingMail({ kind: 'downgraded', plan: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
+  content_export_ready: (s) => contentExportReadyMail({ name: s.who, covers: `the workspace "${s.title}"`, parts: 3, links: 1, size: '5.4 GB', expires: 'Sunday, December 13', link: link('/dashboard/settings?s=privacy#download-content') }),
   sign_in_method_removed: (s) => signInMethodRemovedMail({ name: s.who, provider: 'github' }),
   password_added: (s) => passwordAddedMail({ name: s.who, resetLink: link('/forgot-password') }),
   email_change_confirm: (s) => emailChangeConfirmMail({ name: s.who, link: link('/email-change/sample') }),

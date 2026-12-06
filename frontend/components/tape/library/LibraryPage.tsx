@@ -22,6 +22,7 @@ import { AssetsView } from './assets/AssetsView';
 import { PodcastsView } from '../podcasts/PodcastsView';
 import { MeetingsView } from './meetings/MeetingsView';
 import { AvatarsView } from '../avatars/AvatarsView';
+import { TrashView, TrashedNotice } from './TrashView';
 import { useMeetings } from './meetings/data';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
@@ -124,8 +125,9 @@ function useListKeys(items: LibraryItem[], searchRef: React.RefObject<HTMLInputE
 // tab=assets, AI avatar videos with tab=avatar (creator-stack), meeting notes with tab=meetings (shown only once the account has a meeting), and hosted podcasts
 // (tab=podcasts) past a divider. Posts, Comments and Results moved to their own place, Publish
 // (components/tape/publish/PublishPage.tsx); their old tab addresses redirect there (lib/nav/oldRoutes.ts).
-type LibraryTab = 'sessions' | 'edits' | 'assets' | 'avatar' | 'podcasts' | 'meetings';
-const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', avatar: 'Avatar', podcasts: 'Podcasts', meetings: 'Meeting notes' };
+// Trash (tab=trash) is last, like Drive's: deleted takes, edits and episodes wait there 30 days (TrashView.tsx).
+type LibraryTab = 'sessions' | 'edits' | 'assets' | 'avatar' | 'podcasts' | 'meetings' | 'trash';
+const TAB_LABEL: Record<LibraryTab, string> = { sessions: 'Sessions', edits: 'Edits', assets: 'Assets', avatar: 'Avatar', podcasts: 'Podcasts', meetings: 'Meeting notes', trash: 'Trash' };
 
 export function LibraryPage() {
   const params = useSearchParams();
@@ -150,12 +152,14 @@ export function LibraryPage() {
   const router = useRouter();
   const pathname = usePathname();
   const asked = params.get('tab');
-  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'avatar' || asked === 'podcasts' || asked === 'meetings' ? asked : 'sessions';
+  const tab: LibraryTab = asked === 'edits' || asked === 'assets' || asked === 'avatar' || asked === 'podcasts' || asked === 'meetings' || asked === 'trash' ? asked : 'sessions';
   // Old Posts / Comments / Results links (emails, notifications, bookmarks) land on the same tab in Publish.
   const moved = libraryToPublish({ tab: asked ?? undefined, c: params.get('c') ?? undefined }, typeof window === 'undefined' ? '' : window.location.hash);
   useEffect(() => { if (moved) router.replace(moved); }, [moved, router]);
   const pickTab = (t: LibraryTab) => router.replace(t === 'sessions' ? pathname : `${pathname}?tab=${t}`, { scroll: false });
   const selected = useListKeys(items, searchRef, tab === 'sessions');
+  // Takes a session page just moved to the Trash (SessionActions.tsx): the notice offers Undo.
+  const trashed = useMemo(() => (params.get('trashed') ?? '').split(',').filter((x) => /^[a-f0-9]{24}$/.test(x)).slice(0, 50), [params]);
   const meetings = useMeetings();
   const material: LibraryTab[] = (meetings.data?.length ?? 0) > 0 || tab === 'meetings' ? ['sessions', 'edits', 'assets', 'avatar', 'meetings'] : ['sessions', 'edits', 'assets', 'avatar'];
   // At phone width the tabs scroll sideways; keep the open one in view (Meeting notes sits past the edge at 390 px).
@@ -173,7 +177,9 @@ export function LibraryPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Library</h1>
-            {tab === 'meetings'
+            {tab === 'trash'
+              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Deleted work waits here for 30 days.</p>
+              : tab === 'meetings'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Meeting notes and transcripts. No audio or video is kept.</p>
               : tab === 'avatar'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Make a video from text with your AI avatar. Every one is marked AI-generated.</p>
@@ -189,6 +195,7 @@ export function LibraryPage() {
             {/* Podcasts are hosted feeds, not raw material: last, past a divider. */}
             <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-[#C9CDD2]" />
             {tabButton('podcasts')}
+            {tabButton('trash')}
           </div>
           {tab === 'sessions' && <div className="flex w-full items-center gap-2 sm:w-auto">
             <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[15px] focus-within:shadow-[0_0_0_3px_#C7F000] focus-within:outline focus-within:outline-2 focus-within:outline-offset-[3px] focus-within:outline-black">
@@ -207,7 +214,7 @@ export function LibraryPage() {
           </div>}
         </div>
 
-        {moved ? <div className="mt-10"><RowsSkeleton label="Opening Publish" rows={4} /></div> : tab === 'avatar' ? <AvatarsView /> : tab === 'meetings' ? <MeetingsView /> : tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
+        {moved ? <div className="mt-10"><RowsSkeleton label="Opening Publish" rows={4} /></div> : tab === 'trash' ? <TrashView /> : tab === 'avatar' ? <AvatarsView /> : tab === 'meetings' ? <MeetingsView /> : tab === 'assets' ? <AssetsView /> : tab === 'podcasts' ? <PodcastsView /> : tab === 'edits' ? <EditsView onSessions={() => pickTab('sessions')} /> : <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-12">
           <nav aria-label="Shows" className="lg:sticky lg:top-24 lg:self-start">
             <p className="mb-2 text-[13px] font-medium text-[#6B6F76]">Shows</p>
             <ul className="flex gap-1 overflow-x-auto lg:flex-col">
@@ -222,6 +229,7 @@ export function LibraryPage() {
           </nav>
 
           <section aria-label="Sessions">
+            {trashed.length > 0 && <TrashedNotice ids={trashed} onUndone={reload} onOpenTrash={() => pickTab('trash')} />}
             {data && libQ.error && libQ.error.kind !== 'offline' && <StaleNote what="your library" onRetry={reload} busy={libQ.busy} />}
             {failed && libQ.error ? <LoadFailed error={libQ.error} what="your library" onRetry={reload} />
               : !data ? <RowsSkeleton label="Loading your library" rows={6} />

@@ -5,6 +5,7 @@ import { Transcript } from '../models/Transcript';
 import User from '../models/User';
 import { canInProject } from './workspaceAccess';
 import type { WorkspaceAction } from '../utils/workspaceRoles';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * What the video editor plays for a take: each person's picture, shared
@@ -54,7 +55,8 @@ interface TrackLean {
 /** The take when the caller may do `action` in its show's workspace (services/workspaceAccess.ts), otherwise null. Ids must be plain strings. */
 export async function ownedRecording(recordingId: unknown, userId: string, action: WorkspaceAction = 'edit'): Promise<OwnedRecording | null> {
   if (typeof recordingId !== 'string' || !mongoose.Types.ObjectId.isValid(recordingId) || !mongoose.Types.ObjectId.isValid(userId)) return null;
-  const recording = await Recording.findById(recordingId)
+  // A take in the Trash cannot be opened, edited or used as a source (utils/trashRules.ts).
+  const recording = await Recording.findOne({ _id: recordingId, ...NOT_TRASHED })
     .select('projectId sessionId name duration audioOnly transcriptId participants prep.state prep.editable still').lean<OwnedRecording>();
   if (!recording || !(await canInProject(userId, recording.projectId, action))) return null;
   return recording;

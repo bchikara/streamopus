@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { Podcast, PodcastEpisode, type IPodcast, type IPodcastEpisode } from '../../models/Podcast';
 import { env } from '../../config/env';
 import { publicBaseOf } from '../../config/secrets';
+import { NOT_TRASHED } from '../../utils/trashRules';
 
 /**
  * Who may change a podcast, and the public addresses of its feed and files.
@@ -27,7 +28,7 @@ export async function ownedEpisode(podcastId: unknown, episodeId: unknown, userI
   if (!validId(episodeId)) return null;
   const podcast = await ownedPodcast(podcastId, userId);
   if (!podcast) return null;
-  return PodcastEpisode.findOne({ _id: episodeId, podcastId: podcast._id }).lean<EpisodeRow>();
+  return PodcastEpisode.findOne({ _id: episodeId, podcastId: podcast._id, ...NOT_TRASHED }).lean<EpisodeRow>();
 }
 
 /** Where the API is reached from outside: PUBLIC_API_URL; outside production, else the address this request came in on (config/secrets.ts). */

@@ -24,6 +24,10 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   // One repeatable pass an hour: the next dates of every repeating booking (services/series/occurrences.ts).
   'session-series': { feature: 'recurring-sessions', label: 'Next dates of repeating bookings', maxWaitMin: 120, maxFailed15m: 2 },
   // One repeatable pass an hour: expired show pack imports (services/packs/sweep.ts).
+  // One repeatable pass an hour: items in the Trash for 30 days are deleted forever (services/trash/purge.ts).
+  // One build at a time (each copies every file of an account) plus an hourly expiry pass.
+  'content-export': { feature: 'content-export', label: 'Download all my content (archives)', maxWaitMin: 120, maxFailed15m: 2 },
+  'trash-purge': { feature: 'trash', label: 'Trash: delete forever after 30 days', maxWaitMin: 120, maxFailed15m: 2 },
   'pack-sweep': { feature: 'show-pack-import', label: 'Expired show pack imports', maxWaitMin: 120, maxFailed15m: 2 },
   'backup-copy': { feature: 'backup-copy', label: 'Server backup copy of each person', maxWaitMin: 15, maxFailed15m: 2 },
   'media-prepare': { feature: 'media-prepare', label: 'Media prepare (added files)', maxWaitMin: 10, maxFailed15m: 3 },
