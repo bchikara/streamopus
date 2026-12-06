@@ -23,6 +23,8 @@ interface ParticipantTile {
   originalParticipantId?: string;
   /** Remote people only: their user id, for stage actions. */
   userId?: string;
+  /** Where their reactions are kept (socket id). */
+  reactionKey?: string;
   /** Photo for the camera-off tile. */
   photo?: string | null;
 }
@@ -99,8 +101,13 @@ export const ParticipantGrid = memo(function ParticipantGrid({
       isMicOn: false,
       connectionState: 'connected',
     }] : []),
+    // The tile's id is the user id, which never changes. It used to be the socket id once known: a person
+    // first seen through LiveKit had no socket id yet, so the id (and React key) changed when the socket's
+    // join arrived and the tile was rebuilt, name tag and video included (studio leftovers #9, the 390 px
+    // producer test's "name tag covered" was a tag caught mid-rebuild with a zero-size box).
     ...Array.from(participants.values()).map((p) => ({
-      id: p.socketId || p.userId || 'unknown',
+      id: p.userId || p.socketId || 'unknown',
+      reactionKey: p.socketId || p.userId,
       userId: p.userId,
       name: p.userName || 'Guest',
       photo: p.photo ?? null,
@@ -117,7 +124,7 @@ export const ParticipantGrid = memo(function ParticipantGrid({
     ...Array.from(participants.values())
       .filter((p) => p.isScreenSharing === true)
       .map((p) => ({
-        id: `${p.socketId || p.userId}-screen`,
+        id: `${p.userId || p.socketId}-screen`,
         name: `${p.userName || 'Guest'}'s screen`,
         stream: p.screenStream,
         screenStream: p.screenStream,
@@ -149,7 +156,7 @@ export const ParticipantGrid = memo(function ParticipantGrid({
       participant={participant}
       index={index}
       pinnedParticipantId={pinnedParticipantId}
-      reactions={participantReactions.get(participant.id) || NO_REACTIONS}
+      reactions={participantReactions.get(participant.reactionKey ?? participant.id) || NO_REACTIONS}
       onTogglePin={togglePin}
       onReactionComplete={onReactionComplete}
       inviteCardProps={participant.id === 'invite-card' ? inviteCardProps : undefined}
