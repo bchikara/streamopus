@@ -8,7 +8,7 @@ import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { useBackstage } from '@/components/studio/backstage/useBackstage';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
-import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
+import { RecordingStartsNotice, useRecordingStartShown } from '@/components/studio/backstage/RecordingStartsNotice';
 import { ConsentPrompt } from '@/components/studio/backstage/ConsentPrompt';
 import { useStageState } from '@/lib/studio/stageStore';
 import { askedToJoin, showConsentPrompt } from '@/lib/studio/consentRules';
@@ -180,6 +180,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const { getRoom, watchSceneSources } = useStudioActions();
   const feed = useViewerFeed({ sessionId, room: getRoom(), recording: s.isRecording });
   const viewer = useViewerToggle(feed);
+  const recShown = useRecordingStartShown(s.isRecording);
   // Recording consent: asked onto the stage (still backstage), or on stage without a record (backend utils/recordingConsent.ts).
   const state = useStageState();
   const consent = showConsentPrompt(state, r.myId) ? <ConsentPrompt sessionId={sessionId} asked={askedToJoin(state, r.myId)} /> : null;
@@ -188,7 +189,8 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       <StageNotices />
       <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} notice={consent} />
       {backstage.place === 'stage' && consent}
-      <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} />
+      {/* One notice at a time at the top of the stage (studio leftovers #8): the recording notice first, then "Viewers see". */}
+      <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} shown={recShown} />
       <WhiteboardStage handle={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
       {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air.
           Phones: the panel tabs hold the top right corner, so it sits in their row, just left of them. */}
@@ -217,7 +219,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
           participantReactions={r.reactions.reactions} onReactionComplete={r.reactions.remove}
         />
       )}
-      {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} />}
+      {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} quiet={recShown} />}
       <div className="absolute right-2 top-2 z-30 sm:hidden">
         <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)} />
       </div>

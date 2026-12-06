@@ -67,9 +67,9 @@ export function ViewerProgram({ feed, room, getRoom, watchSceneSources, particip
  * (Ecamm's Interview Mode shows guests the program; this is the one fact of
  * it a guest needs). Gone the moment a scene with people comes back.
  */
-export function ViewersSeeLine({ feed }: { feed: ViewerFeed }) {
+export function ViewersSeeLine({ feed, quiet = false }: { feed: ViewerFeed; /** Another notice holds the top slot (recording just started): wait for it. */ quiet?: boolean }) {
   const scene = feed.meta.scene;
-  if (!feed.available || !scene || showsPeople(scene)) return null;
+  if (quiet || !feed.available || !scene || showsPeople(scene)) return null;
   return (
     <p role="status" aria-live="polite" data-testid="guest-viewers-see"
       className="pointer-events-none absolute left-1/2 top-3 z-20 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3.5 py-1.5 text-[13px] shadow-[0_3px_0_0_#000] max-sm:top-[60px]">
