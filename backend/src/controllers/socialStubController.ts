@@ -18,10 +18,11 @@ const FAULTS: readonly StubFault[] = ['none', 'expired', 'revoked', 'transient',
 export const stubAuthorize = (req: Request, res: Response): void => {
   const platform = req.params.platform;
   if (!env.SOCIAL_STUB || !isPublishPlatform(platform)) { res.status(404).end(); return; }
-  const to = stubAuthorizeRedirect(platform, {
-    state: typeof req.query.state === 'string' ? req.query.state : undefined,
-    redirect_uri: typeof req.query.redirect_uri === 'string' ? req.query.redirect_uri : undefined,
-  });
+  const redirect = typeof req.query.redirect_uri === 'string' ? req.query.redirect_uri : '';
+  // Only back to this same API's own callback, never another host.
+  let sameHost = false;
+  try { sameHost = new URL(redirect).host === req.get('host'); } catch { sameHost = false; }
+  const to = sameHost ? stubAuthorizeRedirect(platform, { state: typeof req.query.state === 'string' ? req.query.state : undefined, redirect_uri: redirect }) : null;
   if (!to) { res.status(400).json({ success: false, message: 'Not a Cue callback address.' }); return; }
   res.redirect(302, to);
 };

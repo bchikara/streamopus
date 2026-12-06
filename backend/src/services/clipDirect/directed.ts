@@ -17,7 +17,7 @@ import { isEmptyPlan, matchWindow, sentencesOf, type PromptPlan, type Sentence }
 export const DIRECT_LIMITS = { minSec: 5, maxSec: 180, maxCount: 20 } as const;
 export const DIRECT_DEFAULTS = { minSec: 15, maxSec: 60, count: 5 } as const;
 /** Windows overlapping more than this share of the shorter one are the same moment. */
-const MAX_OVERLAP = 0.4;
+const MAX_OVERLAP = 0.25;
 /** How far a cut may move to start or end on a whole sentence. */
 const SNAP_SEC = 4;
 
