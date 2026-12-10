@@ -45,6 +45,13 @@ const WorkspaceSchema = new Schema<IWorkspace>({
 
 // One personal workspace per person, even when two first requests race.
 WorkspaceSchema.index({ personalOf: 1 }, { unique: true, partialFilterExpression: { personalOf: { $type: 'objectId' } } });
+/**
+ * The filter for someone's personal workspace. It repeats the index's partial filter: a plain
+ * `{ personalOf: id }` cannot use a partial index and scanned every workspace on each request
+ * (load test 2026-12-10, docs/LOAD_TEST.md).
+ */
+export const personalOfFilter = (userId: mongoose.Types.ObjectId): { personalOf: { $eq: mongoose.Types.ObjectId; $type: 'objectId' } } =>
+  ({ personalOf: { $eq: userId, $type: 'objectId' } });
 WorkspaceSchema.index({ 'members.userId': 1 });
 
 /**

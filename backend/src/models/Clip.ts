@@ -352,6 +352,8 @@ ClipSchema.index({ recordingId: 1, score: -1 });
 ClipSchema.index({ 'direction.runId': 1 }, { sparse: true });
 // "My clips" across the library, newest first.
 ClipSchema.index({ userId: 1, createdAt: -1 });
+// Today's "moments to review" (GET /api/clips?status=suggested): best first without reading and sorting every clip of the person.
+ClipSchema.index({ userId: 1, status: 1, score: -1, createdAt: -1 });
 // Re-detection is idempotent: one clip per (recording, window, detector).
 ClipSchema.index(
   { recordingId: 1, startSec: 1, endSec: 1, detectorVersion: 1 },

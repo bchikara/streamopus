@@ -39,7 +39,7 @@ export const listClips = async (req: Request, res: Response): Promise<void> => {
     else if (req.query.kind !== 'all') filter.kind = { $ne: 'audiogram' };
 
     // The face samples of Auto-frame faces are the server's working data, not part of a clip shown in a list.
-    const clips = await Clip.find(filter).select('-autoFrameCache').sort({ score: -1, createdAt: -1 }).limit(limit);
+    const clips = await Clip.find(filter).select('-autoFrameCache').sort({ score: -1, createdAt: -1 }).limit(limit).lean();
 
     res.json({ success: true, clips, count: clips.length });
   } catch (error) {

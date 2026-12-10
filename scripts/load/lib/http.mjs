@@ -14,9 +14,20 @@ import { timed } from './runner.mjs';
  * @property {Record<string, string>} [headers]
  * @property {number[]} [okStatus]       statuses that count as success (default 2xx and 3xx)
  * @property {boolean} [raw]             do not parse the answer as JSON
+ * @property {string} [ip]               the person's own address, sent as X-Forwarded-For (only with LOAD_SPOOF_IPS=1;
+ *                                       the API must run with TRUST_PROXY=1, and a real load balancer overwrites it)
  */
 
 /** @typedef {{ status: number, ok: boolean, body: unknown, headers: Headers }} Answer */
+
+const SPOOF = process.env.LOAD_SPOOF_IPS === '1';
+
+/**
+ * A distinct private address per simulated person (10.x.y.z), so per-address limits
+ * count each person on their own, as they would behind a real load balancer.
+ * @param {number} i
+ */
+export const ipFor = (i) => `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
 
 export class Api {
   /**
@@ -44,6 +55,7 @@ export class Api {
     /** @type {Record<string, string>} */
     const headers = { ...(o.headers ?? {}) };
     if (o.token) headers.authorization = `Bearer ${o.token}`;
+    if (o.ip && SPOOF) headers['x-forwarded-for'] = o.ip;
     /** @type {string | FormData | Uint8Array | undefined} */
     let body;
     if (o.json !== undefined) { headers['content-type'] = 'application/json'; body = JSON.stringify(o.json); }
