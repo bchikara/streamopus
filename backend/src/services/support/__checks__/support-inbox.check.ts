@@ -75,11 +75,21 @@ async function main(): Promise<void> {
     check(!personSees.includes('permission') && !personSees.includes(staffA), "person's view: no note, no staff id");
 
     const closed = await inbox.setStatus(id, 'closed');
-    check(closed?.status === 'closed' && closed.waitingSince === null, 'closed');
-    check((await inbox.listInbox('closed', staffA, 24)).rows.some((r) => r.id === id), 'in Closed');
+    check(closed?.status === 'closed' && closed.waitingSince === null && !!closed.resolvedAt, 'closed, with its resolution time stamped');
+    const closedRow = (await inbox.listInbox('closed', staffA, 24)).rows.find((r) => r.id === id);
+    check(!!closedRow && closedRow.firstResponseMins === 0 && closedRow.resolutionMins === 0 && closedRow.overdue === false, 'in Closed, with first response and resolution minutes', closedRow);
+    const stats = await inbox.inboxStats(24);
+    check(stats.conversations >= 1 && stats.medianFirstResponseMins === 0 && stats.withinPromisePct === 100, 'summary counts the reply', stats);
     await s.appendPersonMessage(person, id, 'Back again', undefined, 'email');
     const reopened = await SupportThread.findById(id);
     check(reopened?.status === 'open' && !!reopened.waitingSince && reopened.messages[reopened.messages.length - 1].via === 'email', 'an emailed follow-up reopens and restarts the clock');
+    check(!reopened?.resolvedAt, 'reopening clears the resolution time');
+    check(s.threadView(reopened!).waitingSince !== null && s.threadView(reopened!).lastReplyMins === 0, 'person view: waiting again, the last reply time kept');
+    // Overdue: a person waiting past the promise is marked on the row and counted.
+    await SupportThread.updateOne({ _id: id }, { $set: { waitingSince: new Date(Date.now() - 30 * 3600_000) } });
+    const late = (await inbox.listInbox('waiting', staffA, 24)).rows.find((r) => r.id === id);
+    check(late?.overdue === true && late.sla === 'breached', 'overdue row is marked', late);
+    check((await inbox.inboxStats(24)).overdue >= 1, 'summary counts it overdue');
 
     const legacy = await SupportThread.collection.insertOne({
       userId: new mongoose.Types.ObjectId(person), role: 'other', status: 'open', notes: [],

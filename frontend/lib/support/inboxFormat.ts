@@ -26,6 +26,34 @@ export function waitingLabel(waitingSince: string | null, now: number): string |
   return waitingSince ? `Waiting ${span(now - Date.parse(waitingSince))}` : null;
 }
 
+/** A length of time in minutes, for people: "12 min", "2 h 5 min", "1 day 3 h"; "under a minute" for 0. */
+export function duration(mins: number | null | undefined): string | null {
+  if (mins === null || mins === undefined || !Number.isFinite(mins) || mins < 0) return null;
+  const m = Math.round(mins);
+  if (m < 1) return 'under a minute';
+  if (m < 60) return `${m} min`;
+  if (m < 48 * 60) { const h = Math.floor(m / 60); const r = m % 60; return r ? `${h} h ${r} min` : `${h} h`; }
+  const d = Math.floor(m / 1440); const h = Math.round((m % 1440) / 60);
+  return `${d} ${d === 1 ? 'day' : 'days'}${h ? ` ${h} h` : ''}`;
+}
+
+/**
+ * When the person can expect a reply (Intercom's "The team typically replies in", made concrete per
+ * conversation): the first unanswered message plus the promised hours, as "by 3:40 PM today",
+ * "by 9:00 AM tomorrow" or "by Thu 4 Dec, 3:40 PM". Null when nothing is waiting.
+ */
+export function expectedReply(waitingSince: string | null | undefined, replyHours: number, now: number): string | null {
+  if (!waitingSince || !(replyHours > 0)) return null;
+  const due = new Date(Date.parse(waitingSince) + replyHours * 3600_000);
+  if (Number.isNaN(due.getTime())) return null;
+  const time = due.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const today = new Date(now);
+  const tomorrow = new Date(now + 24 * 3600_000);
+  if (due.toDateString() === today.toDateString()) return `by ${time} today`;
+  if (due.toDateString() === tomorrow.toDateString()) return `by ${time} tomorrow`;
+  return `by ${due.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
+}
+
 /** Short time for a message: today "14:05", else "30 Nov". */
 export function shortTime(iso: string, now: number): string {
   const d = new Date(iso);

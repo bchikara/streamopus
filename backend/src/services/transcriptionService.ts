@@ -1,6 +1,8 @@
 import fs from 'fs';
 import { logger } from '../utils/logger';
 import { aiRegistry, transcriber } from './aiProviders';
+import { canonicalLanguage } from '../utils/languages/catalog';
+import { providerCode } from '../utils/languages/providerLanguages';
 
 import type { TranscriptWord, Transcript } from '../types/services';
 
@@ -18,7 +20,10 @@ export class TranscriptionService {
     const provider = transcriber();
     logger.debug('Transcribing', { provider: provider.id, language: language || 'auto-detect', recordingId });
     try {
-      const transcript = await provider.transcribe({ file: audioPath, language, recordingId });
+      const asked = language ? providerCode('transcribe', provider.id, language) : undefined;
+      const heard = await provider.transcribe({ file: audioPath, language: asked, recordingId });
+      // Stored in Cue's spelling (Whisper says 'jw' for Javanese); an asked language stays as asked.
+      const transcript = { ...heard, language: language ?? canonicalLanguage(heard.language) ?? heard.language };
       logger.debug('Transcription completed', { provider: provider.id, language: transcript.language, words: transcript.words.length, duration: transcript.duration });
       return transcript;
     } catch (error) {

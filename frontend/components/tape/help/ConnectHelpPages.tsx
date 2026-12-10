@@ -5,6 +5,7 @@ import { SiteFooter, SiteNav } from '../SiteChrome';
 import { CHIP, FOCUS, LIST_CARD } from '../ui';
 import { GROUP_LABEL, STATUS_LABEL, guidePath, guidesByGroup, type ConnectGuide } from '@/lib/help/connectGuides';
 import { GuideBody, StatusLine } from './GuideBody';
+import { TalkToPerson } from '@/components/support';
 
 /**
  * The How to connect pages at /help/connect and /help/connect/<id>: the same
@@ -52,7 +53,7 @@ export function ConnectGuideIndex() {
           </section>
         ))}
       </div>
-      <p className="mt-12 text-[15px] text-[#4A4E55]">Still stuck? <a href="/contact" className={LINK}>Contact us</a> and a person reads it.</p>
+      <p className="mt-12 text-[15px] text-[#4A4E55]">Still stuck? <TalkToPerson page="other" />: a person on the Cue team reads it, no bot.</p>
     </Shell>
   );
 }
@@ -68,7 +69,7 @@ export function ConnectGuideArticle({ guide }: { guide: ConnectGuide }) {
       <div className="mt-6 rounded-[20px] border-[1.5px] border-black px-6 py-1">
         <GuideBody guide={guide} />
       </div>
-      <p className="mt-10 text-[15px] text-[#4A4E55]">Still stuck? <a href="/contact" className={LINK}>Contact us</a> and a person reads it.</p>
+      <p className="mt-10 text-[15px] text-[#4A4E55]">Still stuck? <TalkToPerson page="other" />: a person on the Cue team reads it, no bot.</p>
     </Shell>
   );
 }

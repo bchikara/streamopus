@@ -1,7 +1,7 @@
 'use client';
 
 import { INPUT } from '../ui';
-import { auditWords, shortTime } from '@/lib/support/inboxFormat';
+import { auditWords, duration, shortTime } from '@/lib/support/inboxFormat';
 import { diagnosticLines, type SupportContext } from '@/lib/support/supportContext';
 import type { AuditLine, InboxPerson, StaffThread } from '@/lib/support/inboxApi';
 
@@ -56,7 +56,8 @@ export function InboxDetails({ thread, audit, team, busy, now, onAssign, onStatu
     { label: 'Replies to', value: thread.replyEmail ?? 'In Cue only' },
     { label: 'Role', value: thread.row.role },
     { label: 'Started', value: new Date(thread.createdAt).toLocaleString() },
-    ...(thread.firstReplyAt ? [{ label: 'First reply', value: new Date(thread.firstReplyAt).toLocaleString() }] : []),
+    ...(thread.firstReplyAt ? [{ label: 'First reply', value: `${new Date(thread.firstReplyAt).toLocaleString()}${duration(thread.row.firstResponseMins) ? ` (after ${duration(thread.row.firstResponseMins)})` : ''}` }] : []),
+    ...(duration(thread.row.resolutionMins) ? [{ label: 'Solved in', value: duration(thread.row.resolutionMins) as string }] : []),
   ];
   return (
     <aside aria-label="Conversation details" className="min-h-0 overflow-y-auto">

@@ -1,7 +1,11 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { Recording } from '../models/Project';
-import { Transcript } from '../models/Transcript';
+import { Transcript, type ITranslation, type ITranslationLine } from '../models/Transcript';
+import { currentLanguageMenu } from '../services/languages';
+import { canonicalLanguage } from '../utils/languages/catalog';
+import { offers } from '../utils/languages/menu';
+import { cleanLineText, fullTextOf, linesOfWords, translateLines } from '../utils/languages/timedLines';
 import { TranslationService } from '../services/translationService';
 import { logger } from '../utils/logger';
 import { SPEECH_UNAVAILABLE, translationAvailable } from '../services/speechServices';
@@ -17,8 +21,6 @@ import { comingSoon } from '../utils/comingSoon';
  * the GraphQL read and the browser-side translate call of the old show page,
  * which only worked on a developer machine). Owner only.
  */
-
-const LANG = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
 
 async function ownedRecording(req: Request) {
   const id = req.params.id;
@@ -43,7 +45,8 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
     res.json({
       success: true,
       // An added file whose automatic transcript waits for its sound reads as queued, so screens say it is coming.
-      status: t ? 'ready' : recording.prep?.transcript === 'waiting' && (recording.transcriptStatus ?? 'pending') === 'pending' ? 'queued' : recording.transcriptStatus ?? 'none',
+      // A transcript being written again (a new spoken language) reads as processing, with the old one still shown.
+      status: t ? (recording.transcriptStatus === 'queued' || recording.transcriptStatus === 'processing' ? recording.transcriptStatus : 'ready') : recording.prep?.transcript === 'waiting' && (recording.transcriptStatus ?? 'pending') === 'pending' ? 'queued' : recording.transcriptStatus ?? 'none',
       ...(t ? {} : { automatic: recording.prep?.transcript, ...(recording.prep?.transcriptNote ? { note: recording.prep.transcriptNote } : {}) }),
       // Whether translation runs here, so the Library shows "not set up" before anyone picks a language.
       ...(t ? { canTranslate: await translationAvailable() } : {}),
@@ -52,8 +55,9 @@ export const getRecordingTranscript = async (req: Request, res: Response): Promi
       ...(!t && recording.transcriptStatus === 'processing' && typeof recording.transcriptProgress === 'number' ? { progress: recording.transcriptProgress } : {}),
       transcript: t && {
         language: t.language,
+        languageSource: t.languageSource ?? 'detected',
         words: t.words.map((w) => ({ start: w.start, end: w.end, text: w.text, ...(w.speaker ? { speaker: w.speaker } : {}), ...(w.original ? { original: w.original } : {}) })),
-        translations: t.translations.map((x) => ({ language: x.language, text: x.fullText, at: x.translatedAt })),
+        translations: t.translations.map((x) => ({ language: x.language, text: x.fullText, at: x.translatedAt, ...(x.lines?.length ? { lines: x.lines.map(lineView) } : {}) })),
         speakers: (t.speakers ?? []).map((e) => ({ id: e.id, ...(e.name ? { name: e.name } : {}), ...(e.sameAs ? { sameAs: e.sameAs } : {}) })),
         fillers: fillerRanges(t.language, t.words),
       },
@@ -77,11 +81,16 @@ export const getRecordingMarkers = async (req: Request, res: Response): Promise<
   }
 };
 
-/** POST /api/recordings/:id/transcript/translations {language}: translate on the server and keep it. */
+const lineView = (l: ITranslationLine) => ({ start: l.start, end: l.end, source: l.source, text: l.text, ...(l.speaker ? { speaker: l.speaker } : {}), ...(l.edited ? { edited: true } : {}) });
+
+/**
+ * POST /api/recordings/:id/transcript/translations {language}: translate on the server line by line
+ * (timed, utils/languages/timedLines.ts) and keep it. Only a language this server's translator offers.
+ */
 export const translateRecordingTranscript = async (req: Request, res: Response): Promise<void> => {
   try {
-    const language = (req.body as { language?: unknown })?.language;
-    if (typeof language !== 'string' || !LANG.test(language)) { res.status(400).json({ success: false, message: 'Pick a language' }); return; }
+    const language = canonicalLanguage((req.body as { language?: unknown })?.language);
+    if (!language) { res.status(400).json({ success: false, message: 'Pick a language' }); return; }
     const recording = await ownedRecording(req);
     if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
     const t = await Transcript.findOne({ recordingId: recording._id });
@@ -90,17 +99,50 @@ export const translateRecordingTranscript = async (req: Request, res: Response):
 
     // The service hands back the original text when it is down; say so instead.
     if (!(await TranslationService.checkHealth())) { res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: comingSoon('Translation') }); return; }
-    const text = await TranslationService.translateText(t.fullText, language, t.language || 'en');
-
-    const entry = { language, fullText: text, translatedAt: new Date() };
+    if (!offers((await currentLanguageMenu()).translate.languages, language)) { res.status(400).json({ success: false, code: 'language', message: 'Translation into that language is not available here' }); return; }
+    const source = t.language || 'en';
+    const lines = linesOfWords(t.words, source);
+    const texts = await translateLines(lines.map((l) => l.source), (text) => TranslationService.translateText(text, language, source));
+    const timed: ITranslationLine[] = lines.map((l, i) => ({ ...l, text: texts[i] ?? '' }));
+    const entry: ITranslation = { language, fullText: fullTextOf(timed, language), translatedAt: new Date(), lines: timed };
     const at = t.translations.findIndex((x) => x.language === language);
     if (at >= 0) t.translations[at] = entry; else t.translations.push(entry);
     await t.save();
-    res.json({ success: true, translation: { language, text, at: entry.translatedAt } });
+    res.json({ success: true, translation: { language, text: entry.fullText, at: entry.translatedAt, lines: timed.map(lineView) } });
   } catch (error) {
     if (error instanceof NotSetUpError) { res.status(503).json({ success: false, code: SPEECH_UNAVAILABLE, message: comingSoon('Translation') }); return; }
     logger.error('translateRecordingTranscript failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not translate the transcript' });
+  }
+};
+
+/**
+ * PATCH /api/recordings/:id/transcript/translations/:language/lines/:index {text}: the owner's fix to one
+ * translated line (dub review: fix the words before a voice reads them). Editors of the show only.
+ */
+export const editTranslationLine = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const language = canonicalLanguage(req.params.language);
+    const index = Number(req.params.index);
+    const text = cleanLineText((req.body as { text?: unknown } | undefined)?.text);
+    if (!language || !Number.isInteger(index) || index < 0 || index > 100_000) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    if (!text) { res.status(400).json({ success: false, message: 'Write the line (up to 1,000 characters)' }); return; }
+    const recording = await ownedRecording(req);
+    if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    // One atomic write to that line only; the full text follows from the lines.
+    const t = await Transcript.findOneAndUpdate(
+      { recordingId: recording._id, translations: { $elemMatch: { language, [`lines.${index}`]: { $exists: true } } } },
+      { $set: { [`translations.$.lines.${index}.text`]: text, [`translations.$.lines.${index}.edited`]: true } },
+      { new: true },
+    );
+    const tr = t?.translations.find((x) => x.language === language);
+    if (!t || !tr?.lines) { res.status(404).json({ success: false, message: 'Not found' }); return; }
+    const fullText = fullTextOf(tr.lines, language);
+    await Transcript.updateOne({ _id: t._id, 'translations.language': language }, { $set: { 'translations.$.fullText': fullText } });
+    res.json({ success: true, line: lineView(tr.lines[index]), text: fullText });
+  } catch (error) {
+    logger.error('editTranslationLine failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not save the line' });
   }
 };
 

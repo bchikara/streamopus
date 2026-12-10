@@ -28,6 +28,29 @@ export function stamp(sec: number, sep: ',' | '.'): string {
 /** A blank line ends a cue in both formats, so a cue's own text never holds one. */
 const tidy = (text: string) => text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
 
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const LTR_LETTER = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF\u0900-\u0DFF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
+/** RIGHT-TO-LEFT EMBEDDING ... POP DIRECTIONAL FORMATTING. */
+export const RLE = '\u202B';
+export const PDF = '\u202C';
+
+/**
+ * A line whose first letter is right-to-left (Arabic, Hebrew, Persian, Urdu...) wrapped in RLE ... PDF.
+ * Many players (VLC, YouTube's SRT import, TVs) lay every caption line out left to right, which moves a
+ * sentence's full stop or question mark to the wrong end; the embedding makes them lay it out right to
+ * left. Left-to-right lines are left as they are. Applied when a file is written, never stored.
+ */
+export function bidiLine(line: string): string {
+  if (line.startsWith(RLE)) return line;
+  for (const ch of line) {
+    if (RTL_LETTER.test(ch)) return `${RLE}${line}${PDF}`;
+    if (LTR_LETTER.test(ch)) return line;
+  }
+  return line;
+}
+
+const bidiText = (text: string): string => text.split('\n').map(bidiLine).join('\n');
+
 /**
  * SubRip: numbered from 1, `start --> end`, the text, a blank line between cues. With speaker names, the
  * first line of a cue gets "Name: " where the speaker changes (Rev's and Descript's style), so a cue by
@@ -38,7 +61,7 @@ export function srtOf(cues: ReadonlyArray<FileCue>): string {
   return cues.map((c, i) => {
     const name = c.speaker && c.speaker !== before ? `${c.speaker}: ` : '';
     before = c.speaker;
-    return `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${name}${tidy(c.text)}\n`;
+    return `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${bidiText(`${name}${tidy(c.text)}`)}\n`;
   }).join('\n');
 }
 
@@ -52,7 +75,7 @@ const escapeVtt = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').
 export function vttOf(cues: ReadonlyArray<FileCue>): string {
   const body = cues.map((c, i) => {
     const voice = c.speaker ? `<v ${escapeVtt(c.speaker).replace(/[\n\t]/g, ' ')}>` : '';
-    return `${i + 1}\n${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${voice}${escapeVtt(tidy(c.text))}\n`;
+    return `${i + 1}\n${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${voice}${bidiText(escapeVtt(tidy(c.text)))}\n`;
   }).join('\n');
   return `WEBVTT\n\n${body}`;
 }
@@ -102,6 +125,9 @@ export function cleanCues(raw: unknown): FileCue[] | string {
 const ISO3: Record<string, string> = {
   en: 'eng', es: 'spa', fr: 'fra', de: 'deu', it: 'ita', pt: 'por', nl: 'nld', hi: 'hin', ar: 'ara', ru: 'rus',
   ja: 'jpn', ko: 'kor', zh: 'zho', pl: 'pol', tr: 'tur', sv: 'swe', da: 'dan', no: 'nor', fi: 'fin', uk: 'ukr',
+  he: 'heb', fa: 'fas', ur: 'urd', el: 'ell', cs: 'ces', ro: 'ron', hu: 'hun', id: 'ind', ms: 'msa', vi: 'vie',
+  th: 'tha', bn: 'ben', ta: 'tam', te: 'tel', mr: 'mar', gu: 'guj', kn: 'kan', ml: 'mal', pa: 'pan', bg: 'bul',
+  hr: 'hrv', sr: 'srp', sk: 'slk', sl: 'slv', lt: 'lit', lv: 'lav', et: 'est', ca: 'cat', tl: 'tgl', sw: 'swa',
 };
 
 /** The ISO 639-2 code an MP4 subtitle track is tagged with (players list the track by it); 'und' when not known. */

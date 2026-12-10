@@ -9,6 +9,8 @@ import { SiteFooter, SiteNav } from './SiteChrome';
 import { CONTACT_EMAIL } from './site';
 import { ReadArt, ReplyArt, SendArt } from './contact-art';
 import { rovingKeyDown } from '@/lib/a11y/roving';
+import { useAuth } from '@/contexts/auth';
+import { TalkToPerson } from '@/components/support';
 
 /**
  * Contact, Linear / Stripe pattern: one short form, the topic as a choice
@@ -36,6 +38,17 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
 const CHIP_FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#4A4E55]';
 const FIELD = `w-full rounded-[12px] border-[1.5px] border-[#878C93] bg-white px-4 py-3 text-[16px] transition-colors placeholder:text-[#6B6F76] hover:border-black focus:border-black focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black`;
 
+/** Signed in: the same person, in the app's chat, with the reply time and an email when they answer. */
+function InAppLine() {
+  const { isAuthenticated } = useAuth();
+  if (!isAuthenticated) return null;
+  return (
+    <p className="mt-6 flex flex-wrap items-center gap-3 text-[15px] text-[#4A4E55]">
+      Already signed in? <TalkToPerson variant="button" /> and the reply shows up in Cue too.
+    </p>
+  );
+}
+
 export function ContactPage() {
   return (
     <main className={`${tapeFontVars} min-h-screen overflow-x-clip bg-white font-tape text-black antialiased`}>
@@ -48,6 +61,7 @@ export function ContactPage() {
           <p className="mt-6 max-w-[42ch] text-[18px] leading-relaxed text-[#4A4E55]">
             A question about a recording, a plan for your team or a story you are writing. Send it here and a person reads it.
           </p>
+          <InAppLine />
           <InboxPreview />
         </div>
         <ContactForm />

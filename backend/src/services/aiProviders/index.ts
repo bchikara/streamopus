@@ -56,6 +56,13 @@ async function probe(url: string): Promise<{ ok: boolean; body: unknown }> {
   return entry;
 }
 
+/** What a local service says about itself at `path` (kept 30 s), or null when it does not answer. */
+export async function localServiceSays(kind: 'transcribe' | 'tts', path: string): Promise<unknown> {
+  const base = kind === 'transcribe' ? env.TRANSCRIPTION_API_URL : env.TTS_SERVICE_URL;
+  const { ok, body } = await probe(`${base.replace(/\/$/, '')}${path}`);
+  return ok ? body : null;
+}
+
 /** Local services' health routes. Local audio enhance runs inside this server (ffmpeg), so it has none. */
 const HEALTH: Partial<Record<ProviderKind, () => string>> = {
   transcribe: () => `${env.TRANSCRIPTION_API_URL.replace(/\/$/, '')}/health`,

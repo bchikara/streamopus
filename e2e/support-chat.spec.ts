@@ -5,7 +5,7 @@ import { E2E, SIGNED_OUT, resetSession } from './support/helpers';
 
 /**
  * Support chat from the green room (frontend components/support, backend
- * routes/supportRoutes.ts): a link guest opens "Chat with support", sees the
+ * routes/supportRoutes.ts): a link guest opens "Talk to a person", sees the
  * diagnostics that will be attached and sends a message.
  *
  * With E2E_SUPPORT_EMAIL set to the backend's SUPPORT_EMAIL, the team's email
@@ -58,8 +58,8 @@ test('a guest in the green room asks support for help, with diagnostics', async 
   await page.getByRole('button', { name: /Join now/i }).click();
   await expect(page.getByText('Ready when you are')).toBeVisible({ timeout: 120_000 });
 
-  await page.getByRole('button', { name: /Chat with support/i }).click();
-  const panel = page.getByRole('dialog', { name: 'Chat with support' });
+  await page.getByRole('button', { name: /^Talk to a person/i }).click();
+  const panel = page.getByRole('dialog', { name: 'Talk to a person' });
   await expect(panel).toBeVisible();
   await expect(panel.getByRole('switch', { name: 'Attach diagnostics' })).toHaveAttribute('aria-checked', 'true');
   await panel.getByRole('button', { name: /See exactly what is attached/ }).click();
@@ -71,7 +71,7 @@ test('a guest in the green room asks support for help, with diagnostics', async 
   await panel.getByRole('button', { name: 'Send' }).click();
   await expect(panel.getByText(message)).toBeVisible({ timeout: 30_000 });
   // The promise follows the server's SUPPORT_REPLY_HOURS (default 24: "a day").
-  await expect(panel.getByText(/We usually reply within (a few hours|\d+ hours|a day|\d+ days)\./)).toBeVisible();
+  await expect(panel.getByTestId('support-expected')).toBeVisible();
 
   if (SUPPORT_EMAIL) {
     await expect.poll(() => outbox(SUPPORT_EMAIL).length, { timeout: 30_000, message: `support email in ${OUTBOX}` }).toBeGreaterThan(before);

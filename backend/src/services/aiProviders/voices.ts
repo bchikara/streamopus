@@ -130,7 +130,7 @@ export function localDevVoice(baseUrl: string, fetcher: Fetcher, secret?: string
         res = await fetcher(`${root}/generate`, {
           method: 'POST',
           headers: serviceHeaders(secret),
-          body: JSON.stringify({ text: req.text, voiceId: req.voiceId, speed: req.speed }),
+          body: JSON.stringify({ text: req.text, voiceId: req.voiceId, speed: req.speed, language: req.language ?? 'en' }),
           signal: AbortSignal.timeout(30 * 60 * 1000),
         });
       } catch (error) {

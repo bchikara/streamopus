@@ -1,5 +1,5 @@
 import { ASPECTS, type AspectId } from './platformFormats';
-import { CAPTION_FONT, assColor, assEscape, assTime, cleanCaptionText, type CaptionWordIn } from './clipCaptions';
+import { CAPTION_FONT, ENCODING_AUTO_DIRECTION, assColor, assEscape, assTime, cleanCaptionText, type CaptionWordIn } from './clipCaptions';
 
 /**
  * Audiograms: a clip of a take made for sharing a moment that has no picture
@@ -162,7 +162,7 @@ export function labelsAss(style: AudiogramStyle, aspect: AudiogramAspect, durati
     'WrapStyle: 0', 'ScaledBorderAndShadow: yes', 'YCbCr Matrix: TV.709', '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    ['Style: Label', CAPTION_FONT, l.titleSize, assColor(textColorFor(style)), assColor(textColorFor(style)), assColor('#000000'), assColor('#000000', 0xff), -1, 0, 0, 0, 100, 100, 0, 0, 1, 0, 0, 8, margin, margin, l.titleY, 1].join(','),
+    ['Style: Label', CAPTION_FONT, l.titleSize, assColor(textColorFor(style)), assColor(textColorFor(style)), assColor('#000000'), assColor('#000000', 0xff), -1, 0, 0, 0, 100, 100, 0, 0, 1, 0, 0, 8, margin, margin, l.titleY, ENCODING_AUTO_DIRECTION].join(','),
     '',
     '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
     `Dialogue: 0,${assTime(0)},${assTime(durationSec + 1)},Label,,0,0,0,,${body}`, '',

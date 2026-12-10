@@ -6,6 +6,7 @@ import { Check, X } from 'lucide-react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '../ui';
 import { checklistFor, nextItem, type Item, type OnboardingState } from '@/lib/onboarding/checklist';
 import { saveOnboarding } from '@/lib/onboarding/useOnboarding';
+import { TalkToPerson } from '@/components/support';
 
 /**
  * Getting started on home: a short list that ticks itself from what Cue has
@@ -62,7 +63,7 @@ export function GettingStarted({ state, name, on }: { state: OnboardingState; na
           </li>
         ))}
       </ol>
-      <p className="mt-4 text-[14px] text-[#4A4E55]">Questions? <Link href="/contact" className={`rounded font-medium text-black underline underline-offset-4 ${FOCUS}`}>Talk to us</Link>.</p>
+      <p className="mt-4 text-[14px] text-[#4A4E55]">Questions? <TalkToPerson />.</p>
     </section>
   );
 }

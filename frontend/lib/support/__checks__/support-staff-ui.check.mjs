@@ -48,5 +48,13 @@ t('audit: assigned', F.auditWords('assign', `assigned:${'a'.repeat(24)} (on repl
 t('audit: closed / reopened', F.auditWords('status', 'closed', nameOf) === 'closed' && F.auditWords('status', 'open', nameOf) === 'reopened');
 t('audit: view', F.auditWords('view', undefined, nameOf) === 'opened');
 
+// Reply times shown to people and staff (prod-human-support)
+t('duration words', F.duration(0) === 'under a minute' && F.duration(12) === '12 min' && F.duration(125) === '2 h 5 min' && F.duration(120) === '2 h' && F.duration(1620) === '27 h' && F.duration(3060) === '2 days 3 h' && F.duration(null) === null && F.duration(-5) === null);
+const noon = Date.parse('2026-12-01T12:00:00');
+t('expected reply today', /^by .+ today$/.test(F.expectedReply('2026-12-01T10:00:00', 4, noon) ?? ''), F.expectedReply('2026-12-01T10:00:00', 4, noon));
+t('expected reply tomorrow', /^by .+ tomorrow$/.test(F.expectedReply('2026-12-01T10:00:00', 24, noon) ?? ''), F.expectedReply('2026-12-01T10:00:00', 24, noon));
+t('expected reply later names the day', /^by \w+/.test(F.expectedReply('2026-12-01T10:00:00', 72, noon) ?? '') && !/today|tomorrow/.test(F.expectedReply('2026-12-01T10:00:00', 72, noon) ?? ''));
+t('nothing waiting: no expected time', F.expectedReply(null, 24, noon) === null && F.expectedReply('2026-12-01T10:00:00', 0, noon) === null);
+
 console.log(fail ? `\n${fail} failed` : '\nALL PASS');
 if (fail) process.exit(1);

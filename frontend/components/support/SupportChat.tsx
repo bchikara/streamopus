@@ -19,6 +19,9 @@ import { useSupportChat } from './useSupportChat';
 
 const OPEN_EVENT = 'cue:support-chat-open';
 
+/** Mounted chats in order; only the first one opens on the event, so a page with two never opens two panels. */
+const mounted: symbol[] = [];
+
 /** Opens the support chat mounted on this page. Safe to call when none is mounted (nothing happens). */
 export function openSupportChat(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(OPEN_EVENT));
@@ -36,10 +39,10 @@ export interface SupportChatProps {
 
 function Trigger({ kind, unread, onOpen }: { kind: 'link' | 'icon'; unread: number; onOpen: () => void }) {
   const dot = unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-black bg-[#C7F000]" aria-hidden="true" />;
-  const label = unread > 0 ? 'Chat with support, new reply' : 'Chat with support';
+  const label = unread > 0 ? 'Talk to a person, new reply' : 'Talk to a person';
   if (kind === 'icon') {
     return (
-      <button type="button" onClick={onOpen} aria-label={label} title="Chat with support"
+      <button type="button" onClick={onOpen} aria-label={label} title="Talk to a person"
         className={`relative ${ICON_BTN_SM}`}>
         <MessageCircle size={17} aria-hidden="true" />{dot}
       </button>
@@ -49,7 +52,7 @@ function Trigger({ kind, unread, onOpen }: { kind: 'link' | 'icon'; unread: numb
     <button type="button" onClick={onOpen} aria-label={label}
       className={`relative flex min-h-11 shrink-0 items-center gap-1.5 rounded text-[15px] text-[#4A4E55] transition-colors hover:text-black ${FOCUS}`}>
       <span className="relative"><MessageCircle className="h-4 w-4" aria-hidden="true" />{dot}</span>
-      <span className="max-sm:hidden">Chat with support</span>
+      <span className="max-sm:hidden">Talk to a person</span>
     </button>
   );
 }
@@ -60,10 +63,12 @@ export function SupportChat({ page, sessionId, role, checks, trigger = 'link' }:
   const { markSeen } = chat;
 
   useEffect(() => {
-    const onOpen = () => setOpen(true);
+    const me = Symbol('support-chat');
+    mounted.push(me);
+    const onOpen = () => { if (mounted[0] === me) setOpen(true); };
     window.addEventListener(OPEN_EVENT, onOpen);
-    if (new URLSearchParams(window.location.search).get('support') === 'open') setOpen(true);
-    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+    if (mounted[0] === me && new URLSearchParams(window.location.search).get('support') === 'open') setOpen(true);
+    return () => { window.removeEventListener(OPEN_EVENT, onOpen); mounted.splice(mounted.indexOf(me), 1); };
   }, []);
   useEffect(() => { if (open) markSeen(); }, [open, markSeen]);
 

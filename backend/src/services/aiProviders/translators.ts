@@ -21,6 +21,8 @@ export function deeplTarget(lang: string): string {
   if (v === 'en') return 'EN-US';
   if (v === 'pt') return 'PT-BR';
   if (v === 'zh') return 'ZH-HANS';
+  if (v === 'zh-tw') return 'ZH-HANT';
+  if (v === 'no') return 'NB';
   return v.toUpperCase();
 }
 const deeplSource = (lang?: string) => (lang ? lang.split(/[-_]/)[0].toUpperCase() : undefined);

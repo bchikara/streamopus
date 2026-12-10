@@ -53,10 +53,5 @@ export function download(name: string, body: string | Uint8Array, type = 'text/p
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Languages the translation service handles well, by code. */
-export const LANGUAGES: Array<[string, string]> = [
-  ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'],
-  ['hi', 'Hindi'], ['ar', 'Arabic'], ['ru', 'Russian'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese'], ['en', 'English'],
-];
-
-export const languageName = (code: string) => LANGUAGES.find(([c]) => c === code)?.[1] ?? code.toUpperCase();
+/** Language names come from the shared languages module (lib/languages/), as every picker's do. */
+export { languageName } from '@/lib/languages/catalog';

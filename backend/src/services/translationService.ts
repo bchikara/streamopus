@@ -1,5 +1,6 @@
 import { logger } from '../utils/logger';
 import { translator, usable } from './aiProviders';
+import { providerCode } from '../utils/languages/providerLanguages';
 
 /**
  * Translation through the configured provider (services/aiProviders/: DeepL,
@@ -15,7 +16,7 @@ export class TranslationService {
   static async translateText(text: string, targetLang: string, sourceLang = 'en'): Promise<string> {
     const provider = translator();
     try {
-      return await provider.translate(text, targetLang, sourceLang);
+      return await provider.translate(text, providerCode('translate', provider.id, targetLang), providerCode('translate', provider.id, sourceLang));
     } catch (error) {
       logger.error('Translation failed', { provider: provider.id, error: (error as Error).message, targetLang });
       throw error;

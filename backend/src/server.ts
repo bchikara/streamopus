@@ -54,6 +54,7 @@ import supportRoutes from './routes/supportRoutes';
 import trustRoutes from './routes/trustRoutes';
 import adminRoutes from './routes/adminRoutes';
 import { getStatus } from './controllers/statusController';
+import { getLanguages } from './controllers/languageController';
 import sessionRoutes from './routes/sessionRoutes';
 import seriesRoutes from './routes/seriesRoutes';
 import streamRoutes from './routes/streamRoutes';
@@ -250,6 +251,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/voices', voiceRoutes);
   // Settings > AI activity: every AI action in the workspace, with undo (services/aiActivity/).
   app.use('/api/ai-activity', aiActivityRoutes);
+  // What transcription, translation and AI voices can do here, per language (utils/languages/).
+  app.get('/api/languages', protect, getLanguages);
   app.use('/api/transcripts', transcriptRoutes);
   app.use('/api/clips', clipRoutes);
   // The Library's Trash: restore or delete forever (services/trash/).

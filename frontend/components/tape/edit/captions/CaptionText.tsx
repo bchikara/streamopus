@@ -7,6 +7,7 @@ import {
   type CaptionFormat, type CaptionLook,
 } from '@/lib/edit/captionLook';
 import type { Cue } from '@/lib/edit/captions';
+import { lineDirection } from '@/lib/languages/catalog';
 
 /**
  * One cue drawn on a canvas (the element around it must be a size
@@ -73,8 +74,12 @@ export function CaptionText({ cue, look, format, t, brand, testId }: { cue: Cue;
         fontWeight: look.weight, fontSize: `${fontCqw(look, format)}cqw`, lineHeight: LINE_HEIGHT, textAlign: look.align,
         transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: `${ORIGIN[look.align]} center`, ...stroke, ...shadow,
       }}>
-        {cue.lines.map((line, li) => (
-          <div key={li} data-caption-line="" style={{ whiteSpace: 'pre', display: 'flex', justifyContent: JUSTIFY[look.align] }}>
+        {cue.lines.map((line, li) => {
+          // Arabic, Hebrew...: the line is laid out right to left (its first letter decides, as in the
+          // caption files and the clip burn), so words and the full stop land where a reader expects.
+          const rtl = lineDirection(line.words.map((w) => w.text).join(' ')) === 'rtl';
+          return (
+          <div key={li} data-caption-line="" dir={rtl ? 'rtl' : undefined} style={{ whiteSpace: 'pre', display: 'flex', justifyContent: JUSTIFY[look.align], direction: rtl ? 'rtl' : undefined }}>
             <span style={{ display: 'inline-block', backgroundColor: box || undefined, borderRadius: box ? `${look.radius}em` : undefined, padding: box ? `${BOX_PAD_Y}em ${BOX_PAD_X}em` : undefined, WebkitBoxDecorationBreak: 'clone', boxDecorationBreak: 'clone' }}>
               {line.words.map((w) => {
                 const s = states[n++];
@@ -82,13 +87,14 @@ export function CaptionText({ cue, look, format, t, brand, testId }: { cue: Cue;
                 return (
                   <span key={w.index}>{w.gap}<span data-word={w.index} data-active={s.active || undefined} style={wordStyle(look, brand, s)}>{w.text}
                     {/* Karaoke: the highlight colour over the word, cut off at the fill point. */}
-                    {filling && <span aria-hidden style={{ position: 'absolute', inset: 0, color: brandColor(look.highlight, brand), textShadow: 'none', clipPath: `inset(0 ${(100 - s.fill * 100).toFixed(1)}% 0 0)` }}>{w.text}</span>}
+                    {filling && <span aria-hidden style={{ position: 'absolute', inset: 0, color: brandColor(look.highlight, brand), textShadow: 'none', clipPath: rtl ? `inset(0 0 0 ${(100 - s.fill * 100).toFixed(1)}%)` : `inset(0 ${(100 - s.fill * 100).toFixed(1)}% 0 0)` }}>{w.text}</span>}
                   </span></span>
                 );
               })}
             </span>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

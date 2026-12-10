@@ -68,6 +68,24 @@ VOICE_MODELS = {
 }
 
 
+XTTS_MODEL = "tts_models/multilingual/multi-dataset/xtts_v2"
+# XTTS v2's languages, in Cue's codes (backend utils/languages/providerLanguages.ts XTTS_LANGUAGES); XTTS says zh-cn.
+XTTS_LANGUAGES = ["en", "es", "fr", "de", "it", "pt", "pl", "tr", "ru", "nl", "cs", "ar", "zh", "ja", "hu", "ko", "hi"]
+# Voices in other languages: XTTS's own built-in studio speakers (stock voices, nobody's cloned voice).
+# Off unless TTS_XTTS=1: the model is a 1.8 GB download under a non-commercial licence (dev only).
+XTTS_ON = os.environ.get("TTS_XTTS") == "1"
+XTTS_VOICES = {
+    "ana":    {"id": "ana",    "name": "Ana",    "gender": "female", "language": "multi", "model": XTTS_MODEL, "xtts_speaker": "Ana Florence", "description": "Warm female voice, many languages", "quality": "high"},
+    "damien": {"id": "damien", "name": "Damien", "gender": "male",   "language": "multi", "model": XTTS_MODEL, "xtts_speaker": "Damien Black", "description": "Calm male voice, many languages",  "quality": "high"},
+}
+if XTTS_ON:
+    VOICE_MODELS.update(XTTS_VOICES)
+
+
+def voice_languages(v):
+    return XTTS_LANGUAGES if v.get("xtts_speaker") else [v["language"]]
+
+
 def chunk_text_intelligently(text, max_size=MAX_CHUNK_SIZE):
     if len(text) <= max_size:
         return [text]
@@ -156,8 +174,10 @@ def get_voices():
                 "description": v["description"],
                 "quality": v.get("quality", "medium"),
                 "supportsCloning": v.get("supports_cloning", False),
+                "languages": voice_languages(v),
             }
-            for v in VOICE_MODELS.values()
+            # The cloning entry is not a voice anyone can pick (cloning needs recorded consent first).
+            for v in VOICE_MODELS.values() if not v.get("supports_cloning")
         ],
     })
 
@@ -179,8 +199,11 @@ def generate_voice():
             voice_id = 'jenny'
 
         voice_config = VOICE_MODELS[voice_id]
+        language = (data.get('language') or 'en').strip()
+        if voice_config.get('supports_cloning') or language not in voice_languages(voice_config):
+            return jsonify({"success": False, "message": "This voice does not speak that language"}), 400
 
-        text_hash = hashlib.md5(f"{text}{voice_id}".encode()).hexdigest()
+        text_hash = hashlib.md5(f"{text}{voice_id}{language}".encode()).hexdigest()
         wav_path = os.path.join(OUTPUT_DIR, f"{voice_id}_{text_hash}.wav")
         mp3_path = os.path.join(OUTPUT_DIR, f"{voice_id}_{text_hash}.mp3")
 
@@ -192,7 +215,9 @@ def generate_voice():
             for i, chunk in enumerate(text_chunks, 1):
                 chunk_path = os.path.join(OUTPUT_DIR, f"{voice_id}_{text_hash}_chunk{i}.wav") if len(text_chunks) > 1 else wav_path
 
-                if 'speaker' in voice_config:
+                if voice_config.get('xtts_speaker'):
+                    tts.tts_to_file(text=chunk, speaker=voice_config['xtts_speaker'], language='zh-cn' if language == 'zh' else language, file_path=chunk_path)
+                elif 'speaker' in voice_config:
                     tts.tts_to_file(text=chunk, speaker=voice_config['speaker'], file_path=chunk_path)
                 else:
                     tts.tts_to_file(text=chunk, file_path=chunk_path)
@@ -312,4 +337,4 @@ def serve_output(filename):
 
 if __name__ == '__main__':
     # Port 5001: avoids macOS AirPlay (5000) and Node server (8000); reloader disabled to prevent double model load
-    app.run(host=os.environ.get('HOST', '127.0.0.1'), port=5001, debug=False)
+    app.run(host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', 5001)), debug=False)

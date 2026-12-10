@@ -28,12 +28,12 @@ test('a frozen audio clock is explained in the green room, with Check again', as
   await setup.getByRole('button', { name: 'Check again' }).click();
   await expect(line).toBeVisible({ timeout: 10_000 });
 
-  // Need help? opens the in-page sheet, which knows the sound is paused and still links to Contact us.
+  // Need help? opens the in-page sheet, which knows the sound is paused and still offers a person (support chat).
   await page.getByRole('button', { name: 'Need help?' }).click();
   const help = page.getByRole('dialog', { name: 'How to connect' });
   await expect(help).toBeVisible();
   await expect(help.getByText('Your sound is paused right now.')).toBeVisible({ timeout: 10_000 });
-  await expect(help.getByRole('link', { name: 'Contact us' })).toHaveAttribute('href', '/contact');
+  await expect(help.getByRole('button', { name: 'Talk to a person' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(help).toBeHidden();
 });

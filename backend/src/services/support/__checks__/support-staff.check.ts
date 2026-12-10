@@ -11,6 +11,7 @@ import mongoose from 'mongoose';
 import {
   bareAddress, deriveWaitingSince, hashFromAddress, isStaffId, personState, readInbound, replyAddressFor, replyPromise,
   slaState, staffIds, stripQuotedReply, threadFromHash, viewFilter, viewSort, webhookSignature, asInboxView,
+  inboxSummary, median, replyTimes, ticketTimes,
 } from '../staffRules';
 import { contextLines, sanitizeContext } from '../supportRules';
 import { parseNotice, publicStatus, type HealthLike } from '../statusRules';
@@ -143,9 +144,49 @@ function personView(): void {
   const v = JSON.stringify(threadView(doc));
   check(!v.includes('SECRET NOTE') && !v.includes(B) && !v.includes('assignee'), "person's view has no notes, assignee or staff id");
   check(threadView(doc).state === 'answered', 'person view carries the state');
+  const waiting = { ...doc, status: 'open', waitingSince: new Date(Date.UTC(2026, 11, 1, 9, 0)), messages: [
+    { _id: new mongoose.Types.ObjectId(), from: 'person', body: 'Help', createdAt: new Date(Date.UTC(2026, 11, 1, 9, 0)) },
+  ] } as unknown as ISupportThread;
+  check(threadView(waiting).waitingSince === '2026-12-01T09:00:00.000Z' && threadView(waiting).lastReplyMins === null, 'person view: waiting since, no reply time yet');
+  const replied = { ...doc, waitingSince: null, messages: [
+    { _id: new mongoose.Types.ObjectId(), from: 'person', body: 'Help', createdAt: new Date(Date.UTC(2026, 11, 1, 9, 0)) },
+    { _id: new mongoose.Types.ObjectId(), from: 'team', body: 'Hi', createdAt: new Date(Date.UTC(2026, 11, 1, 11, 5)), staffId: new mongoose.Types.ObjectId(B) },
+  ] } as unknown as ISupportThread;
+  check(threadView(replied).lastReplyMins === 125 && threadView(replied).waitingSince === null, 'person view: the reply took 2 h 5 min');
+}
+
+/** Reply and resolution times (prod-human-support). */
+function times(): void {
+  const at = (min: number) => new Date(Date.UTC(2026, 11, 1, 9, min));
+  const msgs = [
+    { from: 'person', createdAt: at(0) }, { from: 'person', createdAt: at(5) }, { from: 'team', createdAt: at(40) },
+    { from: 'team', createdAt: at(41) }, { from: 'person', createdAt: at(50) }, { from: 'team', createdAt: at(55) },
+  ];
+  check(JSON.stringify(replyTimes(msgs)) === '[40,5]', 'reply times count from the first unanswered message; a second team message in a row is not one', replyTimes(msgs));
+  check(replyTimes([{ from: 'person', createdAt: at(0) }]).length === 0, 'no reply yet: no time');
+  const closed = ticketTimes({ createdAt: at(0), firstReplyAt: at(40), resolvedAt: at(90), status: 'closed' });
+  check(closed.firstResponseMins === 40 && closed.resolutionMins === 90, 'first response and resolution minutes', closed);
+  check(ticketTimes({ createdAt: at(0), firstReplyAt: at(40), resolvedAt: at(90), status: 'open' }).resolutionMins === null, 'reopened: no resolution time');
+  check(median([5, 1, 3]) === 3 && median([1, 2, 3, 4]) === 3 && median([]) === null, 'median');
+  const now = new Date(Date.UTC(2026, 11, 2, 12, 0));
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600_000);
+  const s = inboxSummary(
+    [
+      { createdAt: hoursAgo(30), firstReplyAt: hoursAgo(29), resolvedAt: hoursAgo(20), status: 'closed' },
+      { createdAt: hoursAgo(50), firstReplyAt: hoursAgo(20), status: 'open' },
+      { createdAt: hoursAgo(2), status: 'open', waitingSince: hoursAgo(2) },
+    ],
+    [{ createdAt: hoursAgo(30), status: 'open', waitingSince: hoursAgo(30) }, { createdAt: hoursAgo(21), status: 'open', waitingSince: hoursAgo(21) }, { createdAt: hoursAgo(2), status: 'open', waitingSince: hoursAgo(2) }],
+    24, now,
+  );
+  check(s.conversations === 3 && s.medianFirstResponseMins === 930 && s.medianResolutionMins === 600, 'summary medians', s);
+  check(s.withinPromisePct === 50, 'share of first replies within the promise', s.withinPromisePct);
+  check(s.overdue === 1 && s.dueSoon === 1, 'overdue and due soon counted from open threads', s);
+  check(inboxSummary([], [], 24, now).withinPromisePct === null, 'no replies yet: no share');
 }
 
 staff();
+times();
 clock();
 views();
 inbound();

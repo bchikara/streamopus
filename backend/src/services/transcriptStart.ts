@@ -51,8 +51,11 @@ async function partsFor(byPerson: Map<string, SoundTrack>, recording: IRecording
   return parts;
 }
 
-/** `ownerId`: the show's owner, who is charged the AI time (the take's real length). */
-export async function startTranscription(recording: IRecording, ownerId: string): Promise<StartResult> {
+/**
+ * `ownerId`: the show's owner, who is charged the AI time (the take's real length).
+ * `language`: the spoken language the owner named (Cue's code, already checked against the provider's list); absent = detect it.
+ */
+export async function startTranscription(recording: IRecording, ownerId: string, language?: string): Promise<StartResult> {
   // No provider (no key, or one refused in production): the calm "not set up" state, before any AI time is counted.
   if (!configured('transcribe')) return { ok: false, status: 503, message: TRANSCRIPTION_OFF, code: 'ai-unavailable' };
   const seconds = await sourceDuration({ _id: recording._id as mongoose.Types.ObjectId, projectId: recording.projectId, name: recording.name, duration: recording.duration });
@@ -71,10 +74,10 @@ export async function startTranscription(recording: IRecording, ownerId: string)
   try {
     const id = String(recording._id);
     if (legacy?.s3Key) {
-      await addTranscriptionJob(id, await downloadFromR2(legacy.s3Key), undefined, ownerId);
+      await addTranscriptionJob(id, await downloadFromR2(legacy.s3Key), language, ownerId);
     } else {
       const parts = await partsFor(byPerson, recording);
-      await addTranscriptionJob(id, parts[0].audioPath, undefined, ownerId, parts.length > 1 ? parts : undefined);
+      await addTranscriptionJob(id, parts[0].audioPath, language, ownerId, parts.length > 1 ? parts : undefined);
     }
     return { ok: true };
   } catch (error) {

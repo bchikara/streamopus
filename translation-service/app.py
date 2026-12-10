@@ -1,6 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from deep_translator import GoogleTranslator
+from deep_translator.constants import GOOGLE_LANGUAGES_TO_CODES
 from service_guard import protect
 import os
 import sys
@@ -22,29 +23,24 @@ sys.stdout.reconfigure(line_buffering=True)
 
 MAX_CHUNK_SIZE = 4500
 
-SUPPORTED_LANGUAGES = {
-    'es': 'Spanish',
-    'fr': 'French',
-    'de': 'German',
-    'it': 'Italian',
-    'pt': 'Portuguese',
-    'ru': 'Russian',
-    'ja': 'Japanese',
-    'ko': 'Korean',
-    'zh-CN': 'Chinese (Simplified)',
-    'zh-TW': 'Chinese (Traditional)',
-    'ar': 'Arabic',
-    'hi': 'Hindi',
-    'nl': 'Dutch',
-    'pl': 'Polish',
-    'tr': 'Turkish',
-}
+# Every language the Google endpoint takes (deep_translator's own table), keyed by Cue's code
+# (backend utils/languages/catalog.ts): Google spells Hebrew 'iw', Javanese 'jw', Simplified Chinese 'zh-CN'.
+GOOGLE_TO_CUE = {'iw': 'he', 'jw': 'jv', 'zh-CN': 'zh'}
+CUE_TO_GOOGLE = {cue: google for google, cue in GOOGLE_TO_CUE.items()}
+SUPPORTED_LANGUAGES = {GOOGLE_TO_CUE.get(code, code): name.title() for name, code in GOOGLE_LANGUAGES_TO_CODES.items()}
 
+# Older spellings callers may still send.
 LANG_CODE_MAP = {
     'zh': 'zh-CN',
     'zh-cn': 'zh-CN',
     'zh-tw': 'zh-TW',
+    'he': 'iw',
+    'jv': 'jw',
 }
+
+
+def google_code(code):
+    return CUE_TO_GOOGLE.get(code, LANG_CODE_MAP.get(code, code))
 
 
 @app.route('/health', methods=['GET'])
@@ -67,8 +63,11 @@ def translate():
             return jsonify({'error': 'Missing required fields: text and targetLanguage'}), 400
 
         text = data['text']
-        target_lang = LANG_CODE_MAP.get(data['targetLanguage'], data['targetLanguage'])
-        source_lang = LANG_CODE_MAP.get(data.get('sourceLanguage', 'en'), data.get('sourceLanguage', 'en'))
+        target_lang = google_code(data['targetLanguage'])
+        source_lang = google_code(data.get('sourceLanguage') or 'auto')
+        known = set(GOOGLE_LANGUAGES_TO_CODES.values())
+        if target_lang not in known or (source_lang != 'auto' and source_lang not in known):
+            return jsonify({'error': 'Language not supported'}), 400
 
         if not text or not isinstance(text, str):
             return jsonify({'error': f'Invalid text parameter: {type(text).__name__}'}), 400

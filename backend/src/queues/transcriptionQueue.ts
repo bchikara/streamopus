@@ -82,6 +82,7 @@ workOn(transcriptionQueue).process(watch(async (job) => {
 
     if (transcriptDoc) {
       transcriptDoc.language = transcript.language;
+      transcriptDoc.languageSource = language ? 'chosen' : 'detected';
       transcriptDoc.words = transcript.words;
       transcriptDoc.fullText = transcript.fullText;
       transcriptDoc.duration = transcript.duration;
@@ -91,6 +92,7 @@ workOn(transcriptionQueue).process(watch(async (job) => {
       transcriptDoc = await Transcript.create({
         recordingId,
         language: transcript.language,
+        languageSource: language ? 'chosen' : 'detected',
         words: transcript.words,
         fullText: transcript.fullText,
         duration: transcript.duration,

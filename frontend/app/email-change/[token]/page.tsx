@@ -4,8 +4,9 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Check, Loader2, Mail, X } from 'lucide-react';
-import { AuthShell, authLink, authPrimaryBtn } from '@/components/tape/AuthShell';
+import { AuthShell, authPrimaryBtn } from '@/components/tape/AuthShell';
 import { authApi } from '@/lib/api';
+import { TalkToPerson } from '@/components/support';
 
 /**
  * Confirms a new account email from the link sent to that address. A button,
@@ -54,7 +55,7 @@ export default function EmailChangePage() {
           {status === 'unreachable' && <button type="button" onClick={() => void confirm()} className={authPrimaryBtn}>Try again</button>}
           {status === 'done' && <Link href="/signin" className={authPrimaryBtn}>Sign in</Link>}
           {(status === 'expired' || status === 'taken') && <Link href="/dashboard/settings?s=account" className={authPrimaryBtn}>Open Settings</Link>}
-          {bad && <Link href="/contact" className={`text-[15px] ${authLink}`}>Contact us</Link>}
+          {bad && <TalkToPerson className="text-[15px]" />}
         </div>
       </div>
     </AuthShell>

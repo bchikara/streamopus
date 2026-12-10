@@ -193,6 +193,19 @@ class OpenAIWhisperEngine:
         return build_transcript(result.get('language'), duration, segments)
 
 
+def model_languages(engine_name):
+    """Every language code the loaded model knows, from the engine's own tokenizer table
+    (backend utils/languages/providerLanguages.ts WHISPER_LANGUAGES must match it).
+    English-only models ('.en') know English only."""
+    if engine_name == 'openai-whisper':
+        from whisper.tokenizer import LANGUAGES
+        codes = list(LANGUAGES.keys())
+    else:
+        from faster_whisper.tokenizer import _LANGUAGE_CODES
+        codes = list(_LANGUAGE_CODES)
+    return sorted(codes)
+
+
 def load_engine(cfg=None):
     cfg = cfg or config_from_env()
     if cfg['engine'] == 'whisper':

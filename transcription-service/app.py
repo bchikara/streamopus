@@ -1,6 +1,6 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from engines import config_from_env, load_engine
+from engines import config_from_env, load_engine, model_languages
 from service_guard import allowed_dirs, protect, safe_path
 import os
 import sys
@@ -125,6 +125,14 @@ def transcribe_audio():
         import traceback
         traceback.print_exc()
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/languages', methods=['GET'])
+def list_languages():
+    """The languages this model can transcribe, and that it detects the language when none is given."""
+    english_only = engine.model_name.endswith('.en')
+    codes = ['en'] if english_only else model_languages(engine.name)
+    return jsonify({'model': engine.model_name, 'detect': not english_only, 'languages': codes})
 
 
 AVAILABLE_MODELS = [
