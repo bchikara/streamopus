@@ -44,6 +44,7 @@ export default function GithubCallbackPage() {
     if (early) { setView({ kind: 'failed', message: early }); return; }
     void (async () => {
       const result = await githubLogin(params.get('code') ?? '', params.get('state') ?? '');
+      if (result.twoStep) return;
       if (!result.success) { setView({ kind: 'failed', message: result.message || 'GitHub sign-in failed. Try again.' }); return; }
       await refetchUser();
       router.replace(returnTo);

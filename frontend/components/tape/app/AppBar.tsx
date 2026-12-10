@@ -16,6 +16,7 @@ import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { FOCUS, FOCUS_INSET } from '../ui';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { TwoStepRequiredNote } from './TwoStepRequiredNote';
 
 /**
  * The bar above every place outside the studio. Four places, not a menu of
@@ -58,6 +59,7 @@ export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () =
           </div>
         </div>
       </header>
+      <TwoStepRequiredNote />
       <PhoneTabs current={current} />
     </>
   );

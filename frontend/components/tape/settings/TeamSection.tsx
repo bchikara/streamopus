@@ -107,7 +107,7 @@ export function TeamSection() {
       {page.you.canManage && <InviteForm page={page} onSent={q.retry} />}
       {problem && <p role="status" className="text-[14px] text-black" data-testid="team-problem">{problem}</p>}
       <TeamMembers page={page} run={run} />
-      <TeamRules page={page} onSaved={(requireApproval) => q.setData({ ...page, settings: { requireApproval } })} />
+      <TeamRules page={page} onSaved={(settings) => q.setData({ ...page, settings })} />
       <ChatWords workspaceId={page.workspace.id} />
     </div>
   );

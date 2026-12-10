@@ -48,15 +48,15 @@ export function useSudo(): Sudo {
  * The prompt, in place. `onConfirm` adds a Confirm button for rows that have
  * no form of their own; inside a form the form's own submit sends it again.
  */
-export function ConfirmIdentity({ sudo, onConfirm, busy }: { sudo: Sudo; onConfirm?: () => void; busy?: boolean }) {
+export function ConfirmIdentity({ sudo, onConfirm, busy, back = '/dashboard/settings?s=developer', what = 'To make a secret' }: { sudo: Sudo; onConfirm?: () => void; busy?: boolean; back?: string; what?: string }) {
   const { logout } = useAuth();
   if (!sudo.need) return null;
   if (sudo.need === 'recent-sign-in') {
-    const again = () => void logout().then(() => window.location.assign(`/signin?redirect=${encodeURIComponent('/dashboard/settings?s=developer')}`));
+    const again = () => void logout().then(() => window.location.assign(`/signin?redirect=${encodeURIComponent(back)}`));
     return (
       <p role="alert" className="flex flex-wrap items-center gap-x-2 rounded-[12px] bg-[#F6F7F8] px-3 py-2.5 text-[14px] text-[#4A4E55]" data-testid="sudo-sign-in">
         <ShieldCheck size={16} aria-hidden className="shrink-0 text-black" />
-        To make a secret, sign in again first, then come back within 10 minutes.
+        {what}, sign in again first, then come back within 10 minutes.
         <button type="button" onClick={again} className={`font-semibold text-black underline ${FOCUS}`}>Sign in again</button>
       </p>
     );

@@ -5,6 +5,7 @@ import User from '../models/User';
 import { UserProfileUpdate, ApiResponse } from '../types';
 import { logger } from '../utils/logger';
 import { cleanTermsUrl } from '../utils/recordingConsent';
+import { twoStepOn, workspacesRequiring } from '../services/twoStep/enrolled';
 
 /**
  * @desc    Get user profile
@@ -58,6 +59,8 @@ export const getProfile = async (
           recordingTermsUrl: user.recordingTermsUrl ?? null,
           useCase: user.useCase,
           teamSize: user.teamSize,
+          // Two-step on, and the workspaces that require it (frontend TwoStepRequiredNote).
+          twoStep: { enabled: await twoStepOn(String(user._id)), requiredBy: await workspacesRequiring(String(user._id)) },
           createdAt: user.createdAt,
           updatedAt: user.updatedAt,
         },

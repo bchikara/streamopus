@@ -97,6 +97,8 @@ export default function SignInPage() {
         setTimeout(() => {
           router.push(afterSignInPath());
         }, 1000);
+      } else if (result.twoStep) {
+        // On its way to the code page (contexts/auth toCodePage): nothing to show here.
       } else {
         // On the page, not only a toast: a failed sign-in must stay readable until they try again.
         setErrors((prev) => ({ ...prev, form: result.message || 'Sign in failed. Please try again.', unverified: result.unverified ? '1' : '' }));
@@ -122,7 +124,7 @@ export default function SignInPage() {
         setTimeout(() => {
           router.push(afterSignInPath());
         }, 1000);
-      } else {
+      } else if (!result.twoStep) {
         showToast('error', result.message || 'Google sign in failed');
       }
     } catch {

@@ -43,6 +43,8 @@ interface User {
   hasPassword?: boolean;
   /** An email change waiting for the new address to confirm. */
   pendingEmail?: string | null;
+  /** Two-step sign-in on, and the workspaces that require it (backend controllers/userSessionController.ts). */
+  twoStep?: { enabled: boolean; requiredBy: Array<{ id: string; name: string }> };
   createdAt: string;
   updatedAt: string;
 }

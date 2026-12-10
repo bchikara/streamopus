@@ -61,6 +61,8 @@ export interface AuthResponse {
   unverified?: boolean;
   /** Why a link failed ('expired', 'invalid'). */
   code?: string;
+  /** The first step passed; the browser is on its way to the code page (app/signin/two-step). */
+  twoStep?: boolean;
 }
 
 // Action Types
