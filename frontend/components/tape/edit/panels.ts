@@ -29,7 +29,8 @@ import { TEMPLATES_PANEL } from './templates/useTemplates';
 import { TemplatesPanel } from './templates/TemplatesPanel';
 import { MessageSquare } from 'lucide-react';
 import { COMMENTS_PANEL, CommentsPanel } from './comments/CommentsPanel';
-import { MessagesSquare } from 'lucide-react';
+import { MessagesSquare, Sparkles } from 'lucide-react';
+import { ASSIST_PANEL, AssistPanel } from './assist/AssistPanel';
 import { CHAT_PANEL, ChatPanel } from './comments/ChatPanel';
 
 /**
@@ -41,6 +42,8 @@ export const SIDE_PANELS: SidePanel[] = [
   { id: 'people', label: 'People', Icon: Users, Panel: PeoplePanel },
   { id: MEDIA_PANEL, label: 'Media', Icon: Clapperboard, Panel: MediaPanel },
   { id: 'transcript', label: 'Transcript', Icon: FileText, Panel: EditorTranscript },
+  // Ask the editor: proposals to review and apply (assist/AssistPanel.tsx).
+  { id: ASSIST_PANEL, label: 'Ask', Icon: Sparkles, Panel: AssistPanel },
   { id: CAPTIONS_PANEL, label: 'Captions', Icon: Captions, Panel: CaptionsPanel },
   { id: LAYOUT_PANEL, label: 'Layout', Icon: LayoutGrid, Panel: LayoutPanel },
   { id: TITLES_PANEL, label: 'Titles', Icon: Heading, Panel: TitlesPanel },

@@ -20,7 +20,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
   shows: ['projects', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
-  editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones'],
+  editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones', 'editassistruns'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
   publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs'],
   developer: ['webhookendpoints'],

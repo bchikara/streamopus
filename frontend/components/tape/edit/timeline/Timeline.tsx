@@ -14,6 +14,7 @@ import { AngleRow, angleRows } from '../multicam/AngleRow';
 import { SOUND_H, soundLanes, SoundRows, soundsHeight } from './SoundRows';
 import { CutCard, CutPoints, cutsOf, Playhead } from './Marks';
 import { MarkerStrip } from '../marks/MarkerStrip';
+import { AssistMarks } from '../assist/AssistMarks';
 import { CommentPins } from '../comments/CommentPins';
 import { SelectionChip } from '../selection/SelectionChip';
 import { Toolbar } from './Toolbar';
@@ -191,6 +192,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             <CommentPins editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
             <ShotTicks ticks={shotTimes} pps={view.pps} from={shownFrom} to={shownTo} />
             <Joins editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />
+            <AssistMarks editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />
             {!drag.ghost && !drag.moving && <RollZones editor={editor} pps={view.pps} trackH={trackH} from={shownFrom} to={shownTo} />}
             <CutPoints cuts={cuts} open={openCut} from={shownFrom} to={shownTo} onOpen={(gap) => { setOpenCut(gap); if (gap) select(null); }} />
             <Playhead player={player} pps={view.pps} height={height} total={total} scroller={scroller} />

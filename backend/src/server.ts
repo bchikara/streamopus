@@ -103,6 +103,7 @@ import v1Routes from './routes/v1Routes';
 import trashRoutes from './routes/trashRoutes';
 import contentExportRoutes from './routes/contentExportRoutes';
 import trashDevRouter from './routes/trashDevRoutes';
+import editAssistDevRouter from './routes/editAssistDevRoutes';
 import billingStubRouter from './routes/billingStubRoutes';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
@@ -255,6 +256,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/content-exports', contentExportRoutes);
   // Time hooks for browser tests: run the trash purge and export expiry as if days had passed; never in production.
   if (env.NODE_ENV !== 'production') app.use('/api/dev/time', trashDevRouter);
+  // A fixed model answer for one person's "Ask the editor" requests in browser tests; never in production.
+  if (env.NODE_ENV !== 'production') app.use('/api/dev/assist', editAssistDevRouter);
   app.use('/api/quotes', quoteRoutes);
   app.use('/api/library', libraryRoutes);
   app.use('/api/usage', usageRoutes);

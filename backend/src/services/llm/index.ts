@@ -45,6 +45,20 @@ export const planCap: CapCheck = async (userId) => {
   return `You have used this month's AI writing on the ${plan.name} plan. It starts again on the 1st.`;
 };
 
+/**
+ * Counts the answers kept under `key` (JsonCall.countLater) once the person
+ * applied what they proposed. Only that person's rows, once: the key is
+ * removed as they are counted.
+ */
+export async function countPending(userId: string, key: string): Promise<number> {
+  if (!mongoose.Types.ObjectId.isValid(userId) || !key) return 0;
+  const r = await LlmUsage.updateMany(
+    { userId: new mongoose.Types.ObjectId(userId), pending: key, counted: false },
+    { $set: { counted: true }, $unset: { pending: 1 } },
+  );
+  return r.modifiedCount;
+}
+
 let client: LlmClient | null = null;
 
 export function getLlm(): LlmClient {

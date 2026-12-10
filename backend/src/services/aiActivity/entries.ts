@@ -19,8 +19,8 @@ export type Names = Map<string, string>;
 
 export interface ActivityEntry {
   id: string;
-  kind: 'clips' | 'posts' | 'replies';
-  worker: 'Clipper' | 'Publisher' | 'Engager';
+  kind: 'clips' | 'posts' | 'replies' | 'edits';
+  worker: 'Clipper' | 'Publisher' | 'Engager' | 'Editor';
   at: string;
   title: string;
   /** What was proposed or sent, short. */
@@ -33,6 +33,22 @@ export interface ActivityEntry {
   undo?: { action: UndoAction; target: string; label: string };
   /** Why there is no undo, when that is worth saying ("Delete it on Instagram"). */
   undoNote?: string;
+}
+
+/** An "Ask the editor" request with what the person applied from it (services/editAssist). */
+export interface EditRunRow { id: string; editId: string; editName: string; prompt: string; source: 'rules' | 'ai'; proposals: number; applied: Array<{ title: string }>; at: Date; by?: string }
+
+export function entryOfEditRun(r: EditRunRow, names: Names): ActivityEntry {
+  const n = r.applied.length;
+  const titles = r.applied.slice(0, 3).map((a) => a.title).join('; ');
+  return {
+    id: `edits:${r.id}`, kind: 'edits', worker: 'Editor', at: r.at.toISOString(),
+    title: `Applied ${n} of ${r.proposals} suggested ${r.proposals === 1 ? 'edit' : 'edits'} to ${r.editName || 'an edit'}`,
+    detail: short(`Asked "${r.prompt}" (${r.source === 'ai' ? 'AI' : 'Cue rules'}). ${titles}`, 200),
+    state: 'Applied', approvedBy: r.by ? names.get(r.by) : undefined,
+    link: { href: `/dashboard/edit/${r.editId}`, label: 'Open the edit', external: false },
+    undoNote: 'Undo it in the editor (Edit > Undo, or bring a cut back from the cut itself).',
+  };
 }
 
 export interface ClipGroup { recordingId: string; takeName: string; count: number; top: number; at: Date }
