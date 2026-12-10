@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { viewingAs } from '../startup/readOnlyGuard';
 import User, { IUser } from '../models/User';
 import { reauthenticate, REAUTH_MESSAGES } from './accountLookup';
 import { sendPasswordAddedEmail, sendSignInMethodRemovedEmail } from './authEmails';
@@ -26,7 +27,8 @@ export async function findAccountByIdentity(provider: SocialProvider, providerId
 /** Writes the old single pair into the list (once); the account keeps `provider` as how it was made. */
 export async function migrateIdentities(user: IUser): Promise<LinkedIdentity[]> {
   const list = identitiesOf(user);
-  if (!needsMigration(user)) return list;
+  // A staff "view as" read shows the list without writing it; the person's own next read migrates it.
+  if (!needsMigration(user) || viewingAs()) return list;
   await User.updateOne({ _id: user._id }, { $set: { identities: list }, $unset: { providerId: 1 } });
   user.identities = list;
   user.providerId = undefined;

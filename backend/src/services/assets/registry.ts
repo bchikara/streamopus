@@ -1,4 +1,5 @@
 import { stat } from 'fs/promises';
+import { viewingAs } from '../../startup/readOnlyGuard';
 import path from 'path';
 import mongoose from 'mongoose';
 import { Asset, AssetFolder, type AssetKind, type AssetSource, type IAsset } from '../../models/Asset';
@@ -136,7 +137,8 @@ const MAX_LIST = 2000;
 
 /** Every row, folder and the storage line, for the Assets view and the pickers. */
 export async function listLibrary(owner: AssetOwner) {
-  await discoverAssets(owner);
+  // Discovery registers files as rows; staff "view as" reads list what is already registered.
+  if (!viewingAs()) await discoverAssets(owner);
   const [rows, folders, map] = await Promise.all([
     Asset.find(ownerScope(owner)).sort({ createdAt: -1 }).limit(MAX_LIST).lean<AssetLean[]>(),
     AssetFolder.find(ownerScope(owner)).sort({ name: 1 }).lean<Array<{ _id: mongoose.Types.ObjectId; name: string; parentId: mongoose.Types.ObjectId | null }>>(),

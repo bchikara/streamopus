@@ -4,6 +4,7 @@ import { storeActivation } from '../services/onboarding/activation';
 import { loadFacts } from '../services/onboarding/onboardingFacts';
 import { missingActivation, parsePatch, patchUpdate, shouldAsk } from '../services/onboarding/onboardingRules';
 import { logger } from '../utils/logger';
+import { viewingAs } from '../startup/readOnlyGuard';
 
 /**
  * First-run onboarding: the two start questions, the Getting started
@@ -20,7 +21,8 @@ async function state(userId: string) {
   if (!user) return null;
   const { facts, seen } = await loadFacts(userId);
   const missing = missingActivation(user.activation, seen);
-  if (Object.keys(missing).length) await storeActivation(userId, missing);
+  // Staff viewing as the person see the ticks without storing them; the person's own next load stores them.
+  if (Object.keys(missing).length && !viewingAs()) await storeActivation(userId, missing);
   const o = user.onboarding ?? {};
   return {
     ask: shouldAsk(o),

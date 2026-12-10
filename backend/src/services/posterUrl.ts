@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { viewingAs } from '../startup/readOnlyGuard';
 import { Recording } from '../models/Project';
 
 /**
@@ -25,6 +26,8 @@ export interface PosterRow { _id: unknown; thumbnail?: string | null; posterKey?
 
 /** The take's key, made now when it has a picture but no key yet. Two readers at once agree on one key. */
 export async function ensurePosterKey(recordingId: string): Promise<string | null> {
+  // Staff "view as" reads make no key: such a take shows without its picture until the person's own next read.
+  if (viewingAs()) return null;
   const key = newPosterKey();
   const done = await Recording.updateOne(
     { _id: recordingId, thumbnail: { $type: 'string' }, posterKey: null },

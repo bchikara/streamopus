@@ -5,6 +5,7 @@ import PayoutAccount, { type IPayoutAccount } from '../../models/PayoutAccount';
 import User from '../../models/User';
 import type { FetchLike } from '../billing/stripeApi';
 import { createConnectedAccount, createOnboardingLink, retrieveAccountStatus, type ConnectClient } from './stripeConnect';
+import { viewingAs } from '../../startup/readOnlyGuard';
 
 /**
  * A creator's payout account: create it on Stripe (once), send them to
@@ -55,7 +56,8 @@ export async function payoutView(userId: string, force = false): Promise<PayoutV
   const base = { setUp: cfg.configured, feePercent: cfg.feePercent };
   const row = await PayoutAccount.findOne({ userId: new mongoose.Types.ObjectId(userId) });
   if (!row) return { ...base, connected: false, ready: false, status: 'none', requirementsDue: false };
-  const fresh = cfg.configured ? await refresh(row, force) : row;
+  // Staff viewing as the person see the stored status: a re-read calls Stripe and writes the row.
+  const fresh = cfg.configured && !viewingAs() ? await refresh(row, force) : row;
   return { ...base, connected: true, ready: cfg.configured && fresh.cardPayments === 'active', status: fresh.cardPayments, requirementsDue: fresh.requirementsDue };
 }
 

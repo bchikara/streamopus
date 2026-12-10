@@ -1,3 +1,4 @@
+import { assertWritable } from '../../startup/readOnlyGuard';
 import { STRIPE_API, StripeError, stripeRequest, type FetchLike, type FormParams, type StripeClient } from '../billing/stripeApi';
 import type { CardPaymentsStatus } from '../../models/PayoutAccount';
 
@@ -22,6 +23,7 @@ export interface ConnectClient { secretKey: string; fetch: FetchLike; apiVersion
 
 /** A v2 call: JSON in and out, the Stripe-Version header, Idempotency-Key on writes. */
 export async function stripeV2(client: ConnectClient, method: 'GET' | 'POST', path: string, body?: Obj, idempotencyKey?: string): Promise<Obj> {
+  assertWritable('Stripe call');
   const headers: Record<string, string> = { Authorization: `Bearer ${client.secretKey}`, 'Stripe-Version': client.apiVersion };
   if (method === 'POST') headers['Content-Type'] = 'application/json';
   if (method === 'POST' && idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
