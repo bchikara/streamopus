@@ -291,6 +291,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-speed-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-audio-tools.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-mix.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-bookends.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-repair.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-stills.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-multicam.check.ts']],

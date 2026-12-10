@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document } from 'mongoose';
+import type { ResolvedBookends } from '../utils/bookendRules';
 import { env } from '../config/env';
 import { withTrash, type ITrashed } from './trash';
 import { withTakedown, type ITakedown } from './takedown';
@@ -140,6 +141,8 @@ export interface IPodcastEpisode extends Document, ITrashed {
   transcript?: { srtKey?: string; vttKey?: string; language?: string };
   /** Counted downloads (services/podcast/downloads.ts); kept while the episode exists. */
   downloads: number;
+  /** The show's intro and outro added to this episode's sound (utils/bookendRules.ts), copied when it was made; absent = none. */
+  bookends?: ResolvedBookends;
   jobId?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -172,6 +175,7 @@ const EpisodeSchema = new Schema<IPodcastEpisode>({
   chapters: { type: [{ _id: false, start: Number, title: String }], default: [] },
   transcript: { srtKey: String, vttKey: String, language: String },
   downloads: { type: Number, default: 0 },
+  bookends: { type: Schema.Types.Mixed, default: undefined },
   jobId: { type: String },
 }, { timestamps: true });
 

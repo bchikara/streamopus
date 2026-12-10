@@ -23,6 +23,8 @@ export interface EpisodeView {
   source: { kind: 'export' | 'take'; id: string };
   media: { state: string; sizeBytes?: number; durationSec?: number; error?: string };
   chapters: number; transcript: boolean; downloads: number; enclosureUrl?: string;
+  /** Names of the intro and outro added to its sound. */
+  bookends?: { intro?: string; outro?: string };
 }
 
 export function episodeView(e: EpisodeRow, base: string, slug: string, now = new Date()): EpisodeView {
@@ -36,6 +38,7 @@ export function episodeView(e: EpisodeRow, base: string, slug: string, now = new
     media: { state: e.media?.state ?? 'preparing', ...(e.media?.sizeBytes ? { sizeBytes: e.media.sizeBytes } : {}), ...(e.media?.durationSec ? { durationSec: e.media.durationSec } : {}), ...(e.media?.error ? { error: e.media.error } : {}) },
     chapters: e.chapters?.length ?? 0, transcript: Boolean(e.transcript?.vttKey || e.transcript?.srtKey), downloads: e.downloads ?? 0,
     ...(ready ? { enclosureUrl: podcastUrls(base, slug).enclosure(e.guid, e.media.type) } : {}),
+    ...(e.bookends ? { bookends: { ...(e.bookends.intro ? { intro: e.bookends.intro.name } : {}), ...(e.bookends.outro ? { outro: e.bookends.outro.name } : {}) } } : {}),
   };
 }
 

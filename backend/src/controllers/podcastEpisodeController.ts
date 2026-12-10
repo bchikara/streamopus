@@ -11,6 +11,8 @@ import { trashEpisode } from '../services/trash/moves';
 import { usableExport } from '../services/podcast/episodeMedia';
 import { ownedRecording } from '../services/editSource';
 import { logger } from '../utils/logger';
+import { episodeBookends } from '../services/podcast/episodeBookends';
+import { BookendError } from '../services/bookends/showBookends';
 
 /**
  * A podcast's episodes over REST (/api/podcasts/:id/episodes): make one from
@@ -70,7 +72,7 @@ async function afterWrite(row: EpisodeRow, delayMs: number | undefined): Promise
   await Podcast.updateOne({ _id: row.podcastId }, { $set: { updatedAt: new Date() } });
 }
 
-/** POST /api/podcasts/:id/episodes {source: {kind, id}, title, notes, season, episode, explicit, publish, publishAt}. */
+/** POST /api/podcasts/:id/episodes {source: {kind, id}, bookends?: 'show'|'none'|{mode:'custom',intro,outro}, title, notes, season, episode, explicit, publish, publishAt}. */
 export const createEpisode = async (req: Request, res: Response): Promise<void> => {
   try {
     const p = await ownedPodcast(req.params.id, userIdOf(req));
@@ -82,17 +84,22 @@ export const createEpisode = async (req: Request, res: Response): Promise<void> 
     if (typeof pub === 'string' || !pub) { bad(res, pub || 'Choose publish now, schedule, or draft.'); return; }
     const source = await sourceProblem(body.source, userIdOf(req));
     if (typeof source === 'string') { bad(res, source); return; }
+    const bookends = await episodeBookends(body.bookends, source, userIdOf(req));
+    if (typeof bookends === 'string') { bad(res, bookends); return; }
     if ((await PodcastEpisode.countDocuments({ podcastId: p._id })) >= MAX_EPISODES) { res.status(409).json({ success: false, message: 'This podcast has the most episodes it can hold.' }); return; }
     const { $set } = writeOf(fields);
     const made = await PodcastEpisode.create({
       ...$set, ...pub.set, podcastId: p._id, userId: p.userId, guid: uuidv4(),
-      source: { kind: source.kind, id: new mongoose.Types.ObjectId(source.id) }, media: { state: 'preparing' },
+      source: { kind: source.kind, id: new mongoose.Types.ObjectId(source.id) }, media: { state: 'preparing' }, ...(bookends ? { bookends } : {}),
     });
     const row = made.toObject() as EpisodeRow;
     await enqueuePrepare(String(row._id));
     await afterWrite(row, pub.delayMs);
     res.status(201).json({ success: true, episode: episodeView(row, publicBase(req), p.slug) });
-  } catch (error) { fail(res, 'create the episode', error); }
+  } catch (error) {
+    if (error instanceof BookendError) { res.status(error.status).json({ success: false, message: error.message }); return; }
+    fail(res, 'create the episode', error);
+  }
 };
 
 /** PATCH /api/podcasts/:id/episodes/:episodeId: words, numbers, and (with `publish`) when it goes out. */
