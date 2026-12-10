@@ -104,9 +104,9 @@ test('a phone joins as the host’s second camera, goes on stage, records its ow
   expect(me?.angles?.length, JSON.stringify(edit.source?.people)).toBe(1);
 
   // The host leaves: the phone is turned off and says so.
-  await host.getByRole('button', { name: /^Leave|^End/ }).first().click();
-  const leave = host.getByRole('button', { name: /Leave the studio|^Leave$/ }).last();
-  if (await leave.isVisible().catch(() => false)) await leave.click();
+  await host.getByTitle('Leave or end the session').click();
+  await host.getByRole('menuitem', { name: /^Leave/ }).click();
+  await host.getByRole('alertdialog').getByRole('button', { name: 'Leave', exact: true }).click();
   await expect.poll(() => phoneRow()?.revokedAt ? phoneRow()?.revokeReason : 'open', { timeout: 60_000 }).toMatch(/left|ended|closed/);
   await expect(phone.getByTestId('phone-camera-closed')).toBeVisible({ timeout: 60_000 });
   await phoneCtx.close();
