@@ -204,6 +204,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/social/stub/__checks__/fake-platforms.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/clipDirect/__checks__/directed-clips.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/stream-connect.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/social/__checks__/stream-listings-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/social-schedule.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/engage/__checks__/engage-rules.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/engage/__checks__/inbox.check.mjs']],

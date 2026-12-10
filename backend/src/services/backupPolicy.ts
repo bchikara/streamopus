@@ -22,7 +22,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
-  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs'],
+  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'scheduledstreams', 'dripcampaigns', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs'],
   developer: ['webhookendpoints'],
   setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders', 'showpacks', 'showpackversions', 'packblocks', 'packtakedowns'],
 };

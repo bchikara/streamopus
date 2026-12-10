@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { env } from '../config/env';
-import { resetStub, setStubFault, stubAuthorizeRedirect, stubFaults, type StubFault } from '../services/social/stub/fakePlatforms';
+import { fakeBroadcasts, resetStub, setStubFault, stubAuthorizeRedirect, stubFaults, type StubFault } from '../services/social/stub/fakePlatforms';
 import { isPublishPlatform } from '../services/social/types';
 
 /**
@@ -38,4 +38,10 @@ export const stubFault = (req: Request, res: Response): void => {
   const refreshExpiresInSec = typeof b.refreshExpiresInSec === 'number' && b.refreshExpiresInSec > 0 ? Math.floor(b.refreshExpiresInSec) : undefined;
   setStubFault(b.platform, b.fault as StubFault, { count, refreshExpiresInSec });
   res.json({ success: true, faults: stubFaults() });
+};
+
+/** GET /api/social/stub/broadcasts: what the fake YouTube channel holds (scheduled listings, e2e). */
+export const stubBroadcasts = (_req: Request, res: Response): void => {
+  if (!env.SOCIAL_STUB) { res.status(404).end(); return; }
+  res.json({ success: true, broadcasts: fakeBroadcasts() });
 };

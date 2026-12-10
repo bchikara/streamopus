@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { cancelListingsOf } from '../social/scheduledStreams';
 import Session, { ISession } from '../../models/Session';
 import Webinar from '../../models/Webinar';
 import { Project } from '../../models/Project';
@@ -88,6 +89,7 @@ export async function stopSeries(series: ISessionSeries, now = Date.now()): Prom
   const open = await Session.find({ seriesId: series._id, status: 'scheduled' }).select('date startTime endTime timezone').lean<Array<Pick<ISession, '_id' | 'date' | 'startTime' | 'endTime' | 'timezone'>>>();
   const ahead = open.filter((s) => (bookingSlot(s.date, s.startTime, s.endTime, s.timezone)?.start ?? 0) > now).map((s) => s._id);
   await Session.updateMany({ _id: { $in: ahead } }, { $set: { status: 'cancelled' } });
+  for (const id of ahead) void cancelListingsOf(id).catch((e: Error) => logger.warn('Stream listings not removed', { error: e.message }));
   logger.info('Series stopped: its show is gone or its booker lost access', { seriesId: String(series._id), cancelled: ahead.length });
   const people = seriesEmailed(series);
   if (!people.length) return;

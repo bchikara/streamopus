@@ -2,6 +2,7 @@ import { ISession } from '../models/Session';
 import { logger } from '../utils/logger';
 import { bumpInviteSequence, emailedInvitees, sendSessionCancellations, sendSessionInvites } from './sessionInvites';
 import { afterOccurrenceChange, afterOccurrenceDeleted, splitBySeries } from './series/occurrenceChanges';
+import { afterBookingForListings, cancelListingsOf } from './social/scheduledStreams';
 
 /**
  * What invited people hear when the host changes a booking, the way Calendly
@@ -73,10 +74,13 @@ async function notify(session: ISession, before: BookingBefore): Promise<void> {
 /** After the booking is saved: emails cancellations and new times in the background. */
 export function afterBookingSaved(session: ISession, before: BookingBefore): void {
   void notify(session, before).catch(warn(session, 'Booking change emails failed'));
+  // Upcoming streams listed on YouTube/Twitch move with the booking, or go when it is cancelled (stream-titles-schedule).
+  afterBookingForListings(session, slotKey(session) !== before.slot);
 }
 
 /** Once a booking is deleted: everyone invited gets the cancellation, built from the copy still in memory. */
 export function afterBookingDeleted(session: ISession): void {
+  void cancelListingsOf(session._id).catch(warn(session, 'Stream listings not removed'));
   if (session.status === 'cancelled') return;
   if (session.seriesId) { void afterOccurrenceDeleted(session).catch(warn(session, 'Series date cancellation emails failed')); return; }
   const people = emailedInvitees(session.invitees);

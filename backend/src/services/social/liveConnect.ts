@@ -12,6 +12,8 @@ import { withToken } from './tokens';
 import { TWITCH_INGEST, twitchSetChannel, twitchStreamKey } from './twitchApi';
 import { PLATFORM_NAME, SocialError, isLivePlatform, type Http } from './types';
 import { completeBroadcast, createBroadcast, ensureStream, LIVE_UNITS, YT_ENABLE_LIVE_HELP } from './youtubeLive';
+import { bindScheduled } from './youtubeSchedule';
+import { takeListing } from './scheduledStreams';
 
 /**
  * Going live by signing in (tracker stream-oauth-connect). A setup
@@ -65,26 +67,35 @@ function failed(destinationId: string, error: unknown, what: string): PrepareRes
  */
 export interface Ctx { setup: ISetup; sessionId: string; userId: string; rightsOf: string; meta: LiveMeta }
 
+/** The upcoming broadcast listed for this show ahead of time, bound to the stream; null: none, or YouTube no longer has it. */
+async function scheduledBroadcast(http: Http, token: string, sessionId: string, d: Dest, streamId: string): Promise<{ broadcastId: string; watchUrl: string; title: string } | null> {
+  const listing = await takeListing(sessionId, destId(d));
+  if (!listing?.remoteId || listing.platform !== 'youtube') return null;
+  if ((await bindScheduled(http, token, listing.remoteId, streamId)) === 'gone') return null;
+  return { broadcastId: listing.remoteId, watchUrl: listing.watchUrl || `https://www.youtube.com/watch?v=${listing.remoteId}`, title: listing.title };
+}
+
 async function prepareYoutube(ctx: Ctx, d: Dest, acc: NonNullable<Awaited<ReturnType<typeof accountById>>>, deps: LiveDeps): Promise<PrepareResult> {
   const id = destId(d);
-  const afford = await canAfford(deps.quota, deps.cfg.youtube.dailyQuota, LIVE_UNITS.prepare, deps.now());
+  const afford = await canAfford(deps.quota, deps.cfg.youtube.dailyQuota, LIVE_UNITS.prepare + LIVE_UNITS.newStream, deps.now());
   if (!afford.ok) return { destinationId: id, ok: false, message: "YouTube's daily limit for Cue is used up. Use a stream key for YouTube today." };
   const day = pacificDay(deps.now());
   try {
     const made = await withToken(acc, tokenDepsFor(acc, deps.http, deps.cfg), async (t) => {
       const ingest = await ensureStream(deps.http, t, d.live?.ytStreamId);
-      const b = await createBroadcast(deps.http, t, ingest.streamId, {
+      const listed = await scheduledBroadcast(deps.http, t, ctx.sessionId, d, ingest.streamId);
+      const b = listed ?? await createBroadcast(deps.http, t, ingest.streamId, {
         title: ctx.meta.title, description: ctx.meta.description, privacy: d.live?.privacy ?? 'public', madeForKids: d.live?.madeForKids ?? false, now: deps.now(),
       });
-      return { ingest, b };
+      return { ingest, b, title: listed?.title ?? ctx.meta.title };
     });
-    await deps.quota.add(day, LIVE_UNITS.prepare);
+    await deps.quota.add(day, LIVE_UNITS.prepare + (made.ingest.created ? LIVE_UNITS.newStream : 0));
     if (made.ingest.created) {
       await Setup.updateOne({ _id: ctx.setup._id, 'destinations._id': d._id }, { $set: { 'destinations.$.live.ytStreamId': made.ingest.streamId } });
     }
     await LiveBroadcast.create({
       sessionId: ctx.sessionId, accountId: acc._id, userId: ctx.userId, platform: 'youtube', broadcastId: made.b.broadcastId,
-      title: ctx.meta.title.slice(0, 100), watchUrl: made.b.watchUrl, purgeAt: new Date(deps.now() + 30 * DAY),
+      title: made.title.slice(0, 100), watchUrl: made.b.watchUrl, purgeAt: new Date(deps.now() + 30 * DAY),
     });
     return { destinationId: id, ok: true, url: made.ingest.url, streamKey: made.ingest.key, watchUrl: made.b.watchUrl };
   } catch (error) {
@@ -97,11 +108,13 @@ async function prepareTwitch(ctx: Ctx, d: Dest, acc: NonNullable<Awaited<ReturnT
   const id = destId(d);
   const clientId = deps.cfg.twitch.clientId;
   try {
+    // A listing set ahead (scheduledStreams.ts) carries this destination's own title.
+    const listing = await takeListing(ctx.sessionId, id);
     return await withToken(acc, tokenDepsFor(acc, deps.http, deps.cfg), async (t) => {
       const key = await twitchStreamKey(deps.http, clientId, t, acc.externalId);
       let note: string | undefined;
       try {
-        await twitchSetChannel(deps.http, clientId, t, acc.externalId, { title: ctx.meta.title, categoryId: d.live?.categoryId });
+        await twitchSetChannel(deps.http, clientId, t, acc.externalId, { title: listing?.title || ctx.meta.title, categoryId: d.live?.categoryId });
       } catch (error) {
         // The key works without the title: go live, and say the title did not take.
         if (!(error instanceof SocialError) || error.kind === 'auth') throw error;

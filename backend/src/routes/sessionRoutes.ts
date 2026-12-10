@@ -17,6 +17,8 @@ import {
 import { getRecordProgram, putRecordProgram } from '../controllers/programRecordingController';
 import { getRecordingMode, putRecordingMode } from '../controllers/recordingModeController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { deleteListing, getListings, putListing, putListingThumbnail } from '../controllers/streamListingController';
+import { streamListingLimiter } from '../middleware/streamLimits';
 import { getShow, postShowAction, putShowBanners } from '../controllers/showController';
 import { getSessionPacks, postSessionLook } from '../controllers/packLookController';
 import { getSessionScenes, putSessionScenes } from '../controllers/sessionScenesController';
@@ -76,6 +78,11 @@ router.get('/:id/packs', protect, getSessionPacks);
 router.get('/:id/scenes', protect, getSessionScenes);
 router.put('/:id/scenes', protect, putSessionScenes);
 // Alerts: the line, a test alert, pause/resume/skip/clear (host and producers); the spoken clip is public by random id for the stream renderer.
+// Stream listings: title, description, thumbnail and privacy per signed-in destination, made on the platform ahead (stream-titles-schedule).
+router.get('/:id/stream-listings', protect, getListings);
+router.put('/:id/stream-listings/:destinationId', protect, fullAccountOnly, streamListingLimiter, putListing);
+router.put('/:id/stream-listings/:destinationId/thumbnail', protect, fullAccountOnly, streamListingLimiter, express.raw({ type: ['image/jpeg', 'image/png', 'application/octet-stream'], limit: '2mb' }), putListingThumbnail);
+router.delete('/:id/stream-listings/:destinationId', protect, streamListingLimiter, deleteListing);
 router.get('/:id/alerts', protect, getAlerts);
 router.post('/:id/alerts/test', protect, postTestAlert);
 router.post('/:id/alerts/control', protect, postAlertControl);

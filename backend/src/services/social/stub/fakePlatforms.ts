@@ -35,6 +35,7 @@ export type { StubFault } from './fakeState';
 export { STUB_YOUTUBE, STUB_TIKTOK } from './fakeYoutubeTiktok';
 export { STUB_META } from './fakeMeta';
 export { STUB_LINKEDIN, STUB_X } from './fakeLx';
+export { fakeBroadcasts, type FakeBroadcast } from './fakeYoutubeLive';
 
 type Route = (req: Req) => Response;
 

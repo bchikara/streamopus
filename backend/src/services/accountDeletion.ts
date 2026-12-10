@@ -45,6 +45,7 @@ import { ViewerStats } from '../models/ViewerStats';
 import { BillingEvent } from '../models/BillingEvent';
 import PayoutAccount from '../models/PayoutAccount';
 import { LiveBroadcast } from '../models/LiveBroadcast';
+import { ScheduledStream } from '../models/ScheduledStream';
 import { cancelForDeletion } from './billing/billingAccount';
 import { forgetConsentsOf } from './recordingConsent';
 import { forgetReviewOf } from './review/reviewCleanup';
@@ -154,7 +155,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine), LifecycleSend.deleteMany(mine),
     Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), PayoutAccount.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
-    UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), LiveBroadcast.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
+    UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), LiveBroadcast.deleteMany(mine), ScheduledStream.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
     // Review comments and links: on their work they go; written on others' work they stay as "Former member".

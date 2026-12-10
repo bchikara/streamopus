@@ -42,7 +42,7 @@ async function scopes(): Promise<void> {
   await check('scopes per purpose', () => {
     assert.deepEqual(scopesFor('youtube', ['live']), [`${YT}youtube.force-ssl`]);
     assert.deepEqual(scopesFor('youtube', ['publish', 'live']), [`${YT}youtube.upload`, `${YT}youtube.readonly`, `${YT}youtube.force-ssl`]);
-    assert.deepEqual(scopesFor('twitch', ['live']), ['channel:read:stream_key', 'channel:manage:broadcast']);
+    assert.deepEqual(scopesFor('twitch', ['live']), ['channel:read:stream_key', 'channel:manage:broadcast', 'channel:manage:schedule']);
     assert.equal(supports('tiktok', 'live'), false);
     assert.equal(supports('twitch', 'publish'), false);
     assert.deepEqual(connectPurposes('youtube', 'live'), ['live']);

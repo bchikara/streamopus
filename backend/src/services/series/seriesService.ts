@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { cancelListingsOf } from '../social/scheduledStreams';
 import Session, { ISession } from '../../models/Session';
 import { SessionSeries, type ISessionSeries } from '../../models/SessionSeries';
 import { canonicalTimeZone } from '../social/zonedTime';
@@ -194,6 +195,7 @@ export async function cancelSeries(series: ISessionSeries, now = Date.now()): Pr
   const open = await Session.find({ seriesId: series._id, status: 'scheduled' }).select('date startTime endTime timezone');
   const ahead = open.filter((s) => (bookingSlot(s.date, s.startTime, s.endTime, s.timezone)?.start ?? 0) > now).map((s) => s._id);
   await Session.updateMany({ _id: { $in: ahead } }, { $set: { status: 'cancelled' } });
+  for (const id of ahead) void cancelListingsOf(id).catch((e: Error) => logger.warn('Stream listings not removed', { error: e.message }));
   series.status = 'cancelled';
   await series.save();
   const people = seriesEmailed(series);
