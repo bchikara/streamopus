@@ -90,6 +90,11 @@ async function controllerChecks(): Promise<void> {
   stub.findOneAndUpdate = async () => ({ ...verifying, emailVerified: true, tokenVersion: 0 });
   const { default: RefreshToken } = await import('../../models/RefreshToken');
   (RefreshToken as unknown as Record<string, unknown>).create = async () => ({});
+  // The email link goes through the two-step gate (services/twoStep/gate.ts): no factor, nothing to record here.
+  const twoStep = await import('../../models/TwoFactor');
+  (twoStep.TwoFactor as unknown as Record<string, unknown>).findOne = () => ({ select: () => ({ lean: async () => null }) });
+  (twoStep.SignInEvent as unknown as Record<string, unknown>).exists = async () => null;
+  (twoStep.SignInEvent as unknown as Record<string, unknown>).create = async () => ({});
   const verified = fakeRes();
   await auth.verifyEmail({ params: { token: 'x'.repeat(43) }, body: {}, cookies: {} } as unknown as Request, verified.res);
   const data = verified.out.body.data as { redirect?: string } | undefined;
