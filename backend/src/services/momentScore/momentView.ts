@@ -29,7 +29,8 @@ export interface MomentView {
   /**
    * The clip score, 0-100, calibrated (utils/clipScoreModel): the detector's
    * signals weighted by the workspace's learned weights, with the AI read as
-   * one more signal when it is current. Hand-made clips keep their stored score.
+   * one more signal when it is current. Hand-made clips keep their stored
+   * score, or the AI read's when there is a current one.
    */
   score: number;
   /** The signals that lifted the score most, as chip text ("strong opening", "back-and-forth"). */
@@ -56,7 +57,8 @@ export function momentKey(startSec: number, endSec: number, words: ReadonlyArray
 
 export function viewOf(clip: MomentClip, words: ReadonlyArray<LabelWord>, key: string, weights: ScoreWeights = DEFAULT_WEIGHTS): MomentView {
   const ai = clip.moment && clip.moment.key === key ? clip.moment : undefined;
-  const scored = clip.signals ? scoreClip(clip.signals, weights, ai?.score) : { score: clip.score, why: clip.reasons?.slice(0, 3) ?? [] };
+  // Without the detector's signals (a hand-made or directed clip) the AI read, when current, is the only judgement of it.
+  const scored = clip.signals ? scoreClip(clip.signals, weights, ai?.score) : { score: ai?.score ?? clip.score, why: clip.reasons?.slice(0, 3) ?? [] };
   if (ai) {
     return { label: ai.label as MomentLabel, score: scored.score, why: scored.why, reason: ai.reason, hook: ai.hook || undefined, source: 'ai' };
   }

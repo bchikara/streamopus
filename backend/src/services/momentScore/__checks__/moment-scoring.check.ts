@@ -100,8 +100,8 @@ async function views() {
   await ok('an up-to-date AI read is shown as AI; a stale one falls back to the transcript label and the detector score', () => {
     const key = momentKey(0, 4, words, '');
     const ai = { label: 'hot-take', score: 88, reason: 'Bold claim.', hook: 'Most of it came from three people', key };
-    // Without detector signals (a hand-made clip) the stored score stays; the AI read is shown with its label, reason and hook.
-    assert.deepEqual(viewOf(clip({ moment: ai }), words, key), { label: 'hot-take', score: 47, why: [], reason: 'Bold claim.', hook: ai.hook, source: 'ai' });
+    // Without detector signals (a hand-made clip) the current AI read is its only judgement: its score, label, reason and hook.
+    assert.deepEqual(viewOf(clip({ moment: ai }), words, key), { label: 'hot-take', score: 88, why: [], reason: 'Bold claim.', hook: ai.hook, source: 'ai' });
     // With signals the clip score is calibrated (clip-score-learns) and the AI read is one more signal: a strong read lifts it, a weak one lowers it.
     const signals = { hookOpen: 0.8, hookCount: 1, paceRatio: 1.1, durationSec: 30, keywordCount: 2, questionCount: 0, meanConfidence: 0.9 };
     const strong = viewOf(clip({ signals, moment: ai }), words, key);
