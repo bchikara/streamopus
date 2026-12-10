@@ -20,7 +20,8 @@ declare global {
   }
 }
 
-function extractToken(req: Request): string | undefined {
+/** The sign-in token of a request: the cookie first, else the Bearer header. Shared with middleware/viewAsGuard.ts so both read the same token. */
+export function extractToken(req: Request): string | undefined {
   if (req.cookies?.accessToken) return req.cookies.accessToken;
   if (req.headers.authorization?.startsWith('Bearer')) {
     return req.headers.authorization.split(' ')[1];

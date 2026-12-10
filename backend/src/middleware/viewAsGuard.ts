@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { verifyAccessToken } from '../utils/jwt';
+import { extractToken } from './authMiddleware';
 import { viewAsAllows } from '../utils/trustRules';
 import { readOnly } from '../startup/readOnlyGuard';
 
@@ -15,15 +16,8 @@ import { readOnly } from '../startup/readOnlyGuard';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-function tokenOf(req: Request): string | undefined {
-  const cookie: unknown = req.cookies?.accessToken;
-  if (typeof cookie === 'string' && cookie) return cookie;
-  const h = req.headers.authorization;
-  return h?.startsWith('Bearer ') ? h.slice(7) : undefined;
-}
-
 function viewAsOf(req: Request): string | null {
-  const token = tokenOf(req);
+  const token = extractToken(req);
   if (!token) return null;
   try { return verifyAccessToken(token).va ?? null; } catch { return null; }
 }

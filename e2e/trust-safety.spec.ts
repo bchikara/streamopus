@@ -214,7 +214,7 @@ test('a DMCA notice, the takedown, then the owner\'s counter-notice', async ({ p
   const staff = await staffPage(browser);
   try {
     await c.goto('/dmca');
-    await c.getByLabel('Full legal name').fill('Ada Claimant');
+    await c.getByLabel('Full legal name', { exact: true }).fill('Ada Claimant');
     await c.getByLabel('Postal address').fill('1 Rights Road, London');
     await c.getByLabel('Phone').fill('+44 20 7946 0000');
     await c.getByLabel('Email').fill(claimant);
@@ -238,7 +238,7 @@ test('a DMCA notice, the takedown, then the owner\'s counter-notice', async ({ p
 
     await page.goto(`/dmca/counter/${caseId}`);
     await expect(page.getByText('Ada Claimant')).toBeVisible({ timeout: 30_000 });
-    await page.getByLabel('Full legal name').fill('E2E Test Host');
+    await page.getByLabel('Full legal name', { exact: true }).fill('E2E Test Host');
     await page.getByLabel('Postal address').fill('2 Main Street, Springfield');
     await page.getByLabel('Phone').fill('+1 555 0100');
     await page.getByLabel('Email').fill(E2E.email);
