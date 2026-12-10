@@ -3,9 +3,9 @@
 import { useMemo, useState } from 'react';
 import type { Moment, SessionTake } from './data';
 import { AudiogramStart } from './MomentAudiogram';
-import { arrange, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
+import { arrange, whyChips, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
 import { groupRuns, type DirectedMoment, type DirectRun } from '@/lib/clips/directView';
-import { MomentBar, MomentChip, MomentReason, useMoments } from '../clips/MomentScoring';
+import { MomentBar, MomentChip, MomentReason, ScorePill, useMoments } from '../clips/MomentScoring';
 import { FindClips } from '../clips/FindClips';
 import { ClipRuns } from '../clips/ClipRuns';
 import { MomentCard, ReasonPills } from './MomentCard';
@@ -14,18 +14,20 @@ import { useMomentActions } from './useMomentActions';
 /**
  * Moments Cue found in this session, as a queue you clear (Linear's inbox,
  * not a gallery). Keep sends a moment to be cut; Skip hides it and can be
- * undone. Ranked by Cue's pick, but no score is shown: users don't trust
- * virality numbers (research need 4). The reasons are shown instead, as
- * small plain pills ("laughter", "lively exchange"), like Opus Clip's "why
- * this clip": something a person can check by watching.
+ * undone. Users distrust virality numbers that bunch at 80-99 (research
+ * need 9), so the score shown is the calibrated clip score (about 50 = a
+ * typical suggestion, learned from the workspace's own results once there
+ * are enough), always next to the chips that moved it ("strong opening",
+ * "back-and-forth", "laughter"), like Opus Clip's "why this clip":
+ * something a person can check by watching.
  *
  * Preview opens a moment in place: watch it, move its start and end, place
  * the crop, then Keep (clips/ClipReview). Nothing is cut before Keep.
  *
  * Each moment carries a label chip (clips/MomentScoring): from the AI pass
- * when it has run, with its score, reason and hook (a score only ever next to
- * its reason), else from the transcript, marked as such, with no number. The
- * list filters by label and sorts by score or the order things were said.
+ * when it has run, with its reason and hook, else from the transcript,
+ * marked as such. The list filters by label and sorts by score or the order
+ * things were said; a line under the filters says what the scores are based on.
  *
  * Above them, Find clips (Opus Clip ClipAnything, Riverside Magic Clips): ask
  * for moments about something, of a length, how many; each search's clips
@@ -71,20 +73,20 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
       <div className="mb-3">
         <MomentBar
           ids={picks.map((c) => c.id)} moments={scoring.moments} filter={filter} onFilter={setFilter} sort={sort} onSort={setSort}
-          ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }}
+          ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }} basis={scoring.basis}
         />
       </div>
       <p className="mb-3 text-[15px] text-[#4A4E55]">{waiting ? `${waiting} waiting for you. Preview one to watch it and fix where it starts, ends and how it is cropped.` : 'All reviewed.'}</p>
       <ul className="space-y-2">
         {shown.map((m) => {
           const mv = scoring.moments[m.id];
-          const label = mv?.label ? (
+          const label = (
             <span className="mb-1 flex items-center gap-1.5">
-              <MomentChip view={mv} />
-              {mv.source === 'ai' && <span data-testid="moment-score" className="rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[12px] font-semibold tabular-nums">{mv.score}</span>}
+              <ScorePill view={mv} fallback={m.kind === 'audiogram' ? undefined : m.score ?? undefined} />
+              {mv?.label && <MomentChip view={mv} />}
             </span>
-          ) : null;
-          return <MomentCard key={m.id} m={m} a={a} takeNo={takeNo(m.takeId)} others={othersOf(m)} onAdd={onAdd ? added : undefined} label={label} why={<><ReasonPills reasons={m.reasons} /><MomentReason view={mv} /></>} />;
+          );
+          return <MomentCard key={m.id} m={m} a={a} takeNo={takeNo(m.takeId)} others={othersOf(m)} onAdd={onAdd ? added : undefined} label={label} why={<><ReasonPills reasons={whyChips(mv, m.reasons)} /><MomentReason view={mv} /></>} />;
         })}
       </ul>
     </div>
