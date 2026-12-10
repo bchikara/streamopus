@@ -100,7 +100,15 @@ async function views() {
   await ok('an up-to-date AI read is shown as AI; a stale one falls back to the transcript label and the detector score', () => {
     const key = momentKey(0, 4, words, '');
     const ai = { label: 'hot-take', score: 88, reason: 'Bold claim.', hook: 'Most of it came from three people', key };
-    assert.deepEqual(viewOf(clip({ moment: ai }), words, key), { label: 'hot-take', score: 88, reason: 'Bold claim.', hook: ai.hook, source: 'ai' });
+    // Without detector signals (a hand-made clip) the stored score stays; the AI read is shown with its label, reason and hook.
+    assert.deepEqual(viewOf(clip({ moment: ai }), words, key), { label: 'hot-take', score: 47, why: [], reason: 'Bold claim.', hook: ai.hook, source: 'ai' });
+    // With signals the clip score is calibrated (clip-score-learns) and the AI read is one more signal: a strong read lifts it, a weak one lowers it.
+    const signals = { hookOpen: 0.8, hookCount: 1, paceRatio: 1.1, durationSec: 30, keywordCount: 2, questionCount: 0, meanConfidence: 0.9 };
+    const strong = viewOf(clip({ signals, moment: ai }), words, key);
+    const weak = viewOf(clip({ signals, moment: { ...ai, score: 20 } }), words, key);
+    const none = viewOf(clip({ signals }), words, key);
+    assert.ok(strong.score > none.score && none.score > weak.score, `${strong.score} ${none.score} ${weak.score}`);
+    assert.ok(strong.why.includes('strong opening'), JSON.stringify(strong.why));
     const stale = viewOf(clip({ moment: { ...ai, key: 'old' } }), words, key);
     assert.equal(stale.source, 'transcript');
     assert.equal(stale.label, 'insight');
