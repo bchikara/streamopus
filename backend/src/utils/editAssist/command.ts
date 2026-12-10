@@ -35,7 +35,6 @@ const NUMBER_WORDS: Record<string, number> = {
 /** The prompt as the rules read it: one line, lower case, at most MAX_PROMPT_CHARS. */
 export function cleanPrompt(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  // eslint-disable-next-line no-control-regex
   return raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_PROMPT_CHARS);
 }
 

@@ -3,7 +3,10 @@
  *  - a rule command ("cut the first 5 seconds") makes one validated proposal and a stored run;
  *  - an open request with no model set up is honestly "coming soon" and stores nothing;
  *  - with a fake model: an out-of-range suggestion is dropped, the usage row is
- *    uncounted under the run until the person applies, then counted once;
+ *    held under the run until the person applies, then counted once;
+ *  - held answers count towards the monthly cap (many unapplied runs hit it), at most
+ *    MAX_OPEN_AI_RUNS are held at once, one older than the hold window is refunded
+ *    (no longer counts, can never be counted later), an applied one stays counted;
  *  - applying names only the run's own proposal ids, only by the asker, on that edit;
  *  - the applied run is a line of the AI activity log ("Editor").
  *
@@ -24,6 +27,7 @@ async function load() {
     User: (await import('../../../models/User')).default, Workspace: (await import('../../../models/Workspace')).Workspace,
     Project: P.Project, Recording: P.Recording, Edit: P.Edit, Transcript: (await import('../../../models/Transcript')).Transcript,
     Run: (await import('../../../models/EditAssistRun')).EditAssistRun, Usage: (await import('../../../models/LlmUsage')).LlmUsage,
+    env: (await import('../../../config/env')).env, llm: await import('../../llm'), plans: await import('../../../config/plans'),
     run: await import('../run'), dev: await import('../devModel'), source: await import('../../editSource'), list: await import('../../aiActivity/list'),
   };
 }
@@ -111,6 +115,49 @@ async function aiStep(m: M, w: W): Promise<void> {
   check(all.entries.some((e) => e.kind === 'edits'), 'and in the full log');
 }
 
+async function heldRow(m: M, w: W, key: string, costUsd: number, ageMs = 0): Promise<void> {
+  await m.Usage.create({ userId: w.owner, feature: 'edit-assist', llmModel: 'fake', inputTokens: 1, outputTokens: 1, costUsd, counted: false, pending: key, createdAt: new Date(Date.now() - ageMs) });
+}
+
+async function askFake(m: M, w: W): Promise<number> {
+  const r = await rec(m, w);
+  m.dev.setFakeModel(String(w.owner), { suggestions: [{ kind: 'cut', from: 5, to: 5, title: 'Cat story', why: 'A tangent' }] });
+  try {
+    await m.run.askAssist(String(w.owner), { _id: w.edit, name: 'My cut' }, r, 'remove the tangents');
+    return 200;
+  } catch (e) {
+    return (e as { status?: number }).status ?? 500;
+  } finally {
+    m.dev.setFakeModel(String(w.owner), null);
+  }
+}
+
+async function capStep(m: M, w: W): Promise<void> {
+  const owner = String(w.owner);
+  await m.Usage.deleteMany({ userId: w.owner });
+  await m.Usage.create({ userId: w.owner, feature: 'edit-assist', llmModel: 'fake', inputTokens: 1, outputTokens: 1, costUsd: 0.1, counted: true });
+  await heldRow(m, w, 'k1', 0.2);
+  await heldRow(m, w, 'k-old', 5, m.llm.PENDING_HOLD_MS + 60_000);
+  const spent = await m.llm.aiWritingSpentUsd(owner);
+  check(Math.abs(spent - 0.3) < 1e-9, 'held answers count towards the cap; one past the hold window does not (refunded)', spent);
+  check(await m.llm.releaseStalePending(owner) === 1 && await m.llm.countPending(owner, 'k-old') === 0, 'a refunded answer can never be counted later');
+  check(Math.abs(await m.llm.aiWritingSpentUsd(owner) - 0.3) < 1e-9, 'the applied one stays counted after the refund sweep');
+
+  const enforce = m.env.USAGE_ENFORCE;
+  (m.env as { USAGE_ENFORCE: boolean }).USAGE_ENFORCE = true;
+  try {
+    await heldRow(m, w, 'k2', m.plans.PLANS.free.aiWritingUsd);
+    check(await askFake(m, w) === 402, 'many unapplied runs reach the plan cap: the next ask is refused');
+  } finally {
+    (m.env as { USAGE_ENFORCE: boolean }).USAGE_ENFORCE = enforce;
+  }
+  await m.Usage.deleteMany({ userId: w.owner });
+  for (let i = 0; i < m.run.MAX_OPEN_AI_RUNS; i++) await heldRow(m, w, `open-${i}`, 0);
+  check(await askFake(m, w) === 429, 'at most MAX_OPEN_AI_RUNS unapplied answers held at once');
+  await m.Usage.updateMany({ userId: w.owner }, { $set: { createdAt: new Date(Date.now() - m.llm.PENDING_HOLD_MS - 60_000) } });
+  check(await askFake(m, w) === 200, 'once they are past the window, asking works again');
+}
+
 async function main(): Promise<void> {
   await openCheckDb('edit-assist-db');
   const seed = new Seeder();
@@ -120,6 +167,7 @@ async function main(): Promise<void> {
     const w = await world(seed, m);
     await rulesStep(m, w);
     await aiStep(m, w);
+    await capStep(m, w);
     await m.Run.deleteMany({ editId: w.edit });
     await m.Usage.deleteMany({ userId: w.owner });
   } finally {

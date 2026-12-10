@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Transcript, type ITranscriptWord } from '../../models/Transcript';
 import { EditAssistRun, APPLIED_KEEP_MS, RUN_KEEP_MS } from '../../models/EditAssistRun';
 import { sourceDuration, type OwnedRecording } from '../editSource';
-import { countPending, LlmError } from '../llm';
+import { countPending, LlmError, openPendingKeys, PENDING_HOLD_MS, releaseStalePending } from '../llm';
 import { logger } from '../../utils/logger';
 import { comingSoon } from '../../utils/comingSoon';
 import { cleanPrompt, parseCommand, type AssistCommand } from '../../utils/editAssist/command';
@@ -18,7 +18,10 @@ import { rulesAnswer, type AssistTake } from './rules';
  * when one is set up (ai.ts) and is honestly "coming soon" when not. Every
  * proposal passes validateProposals against the transcript, and the run is
  * stored so applying can only name proposals that were really made. AI usage
- * counts against the plan only when the person applies something.
+ * is held under the run (LlmUsage.pending): while held it counts towards the
+ * plan's monthly cap, so asking without applying is never free; applying
+ * counts it for good; one not applied within PENDING_HOLD_MS (a day) is
+ * refunded by the server on time alone. At most MAX_OPEN_AI_RUNS held at once.
  */
 
 export class AssistError extends Error {
@@ -41,10 +44,17 @@ async function takeOf(userId: string, recording: OwnedRecording): Promise<Assist
   return { userId, recording, words, duration };
 }
 
+/** Unapplied AI answers one person may hold at once (each counts against the plan until applied or refunded). */
+export const MAX_OPEN_AI_RUNS = 10;
+
 const aiWhy = (e: LlmError): string => (e.code === 'limit' ? e.message : 'The AI did not answer this time. Try again in a minute.');
 
 /** The proposals for an open request from the model, plus any tightening it asked for. */
 async function fromAi(take: AssistTake, prompt: string, runId: string): Promise<{ raw: RawProposal[]; dropped: number }> {
+  await releaseStalePending(take.userId);
+  if (await openPendingKeys(take.userId) >= MAX_OPEN_AI_RUNS) {
+    throw new AssistError(429, 'too-many-open', 'Apply or skip some earlier suggestions first: you have many waiting. They stop waiting after a day.');
+  }
   const plan = await aiPlan(assistLlm(take.userId), take.userId, prompt, take.words, runId);
   const { fillers, silences } = plan.tighten;
   const extra = fillers || silences ? (await rulesAnswer(take, fillers && silences ? { kind: 'tighten' } : fillers ? { kind: 'fillers' } : { kind: 'silences' })).proposals : [];
@@ -97,13 +107,13 @@ export async function askAssist(userId: string, edit: { _id: mongoose.Types.Obje
 
 /**
  * POST /api/edits/:id/assist/:runId/applied {ids}: the person applied these
- * proposals in the editor. Logged for the AI activity log; an AI run's usage
- * counts against the plan from the first apply. Only the asker's own run of
- * this edit, only its own proposal ids.
+ * proposals in the editor. Logged for the AI activity log; an AI run's held
+ * usage is counted for good on the first apply. Only the asker's own run of
+ * this edit, within its hold window, only its own proposal ids.
  */
 export async function markApplied(userId: string, editId: string, runId: unknown, rawIds: unknown): Promise<{ applied: number; counted: number }> {
   if (typeof runId !== 'string' || !mongoose.Types.ObjectId.isValid(runId)) throw new AssistError(404, 'not-found', 'Not found');
-  const run = await EditAssistRun.findOne({ _id: runId, userId, editId });
+  const run = await EditAssistRun.findOne({ _id: runId, userId, editId, createdAt: { $gte: new Date(Date.now() - PENDING_HOLD_MS) } });
   if (!run) throw new AssistError(404, 'not-found', 'Those suggestions have expired. Ask again.');
   const ids = pickIds(rawIds, run.proposals);
   if (!ids) throw new AssistError(400, 'ids', 'Those are not suggestions of this request.');

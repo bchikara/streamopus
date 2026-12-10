@@ -74,9 +74,10 @@ export interface JsonCall<T> {
   /** Further checks after the schema passes; return a message to reject the output. */
   check?: (value: T) => string | null;
   /**
-   * A usable answer is kept uncounted under this key until the person applies
-   * what it proposed (services/editAssist): `countPending` then counts it. An
-   * answer nobody applies never counts against the plan.
+   * A usable answer is held under this key until the person applies what it
+   * proposed (services/editAssist): `countPending` then counts it for good.
+   * While held it still counts towards the monthly cap (llm/index.ts
+   * aiWritingSpentUsd); one not applied within PENDING_HOLD_MS is refunded.
    */
   countLater?: string;
 }

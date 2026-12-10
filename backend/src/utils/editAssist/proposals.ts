@@ -42,7 +42,6 @@ const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFi
 /** Plain, short text: no tags, no control characters, one line. */
 export function plainText(raw: unknown, max: number): string {
   if (typeof raw !== 'string') return '';
-  // eslint-disable-next-line no-control-regex
   const t = raw.replace(/[\u0000-\u001f\u007f<>]+/g, ' ').replace(/\s+/g, ' ').trim();
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
