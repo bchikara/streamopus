@@ -157,6 +157,61 @@ async function main(): Promise<void> {
     await assert.rejects(L.saveListing(String(host), String(meeting._id), ytDest, { setupId: String(setup._id), title: 'x' }, deps), /meeting/);
   });
 
+  // Security review 2026-12-10: tokens are used only while the acting person (or, for booking
+  // changes, the host) may still use the account, and the setup still names it.
+  const team = await Workspace.create({ name: 'Team', ownerId: guest, members: [{ userId: host, role: 'editor', joinedAt: new Date() }] });
+  const teamYt = await SocialAccount.create({ workspaceId: team._id, userId: guest, platform: 'youtube', externalId: 'UCteam', name: 'Team channel', ...tokens('stub-youtube-access-2', [`${YT}youtube.force-ssl`]) });
+  const teamSetup = await Setup.create({ userId: host, workspaceId: team._id, name: 'Team kit', destinations: [{ platform: 'youtube', rtmpUrl: '', keyCipher: '', keyLast4: '', accountId: teamYt._id, live: { privacy: 'public' } }] });
+  const teamDest = String((teamSetup.destinations[0] as unknown as { _id: unknown })._id);
+  quota.days.set(pacificDay(NOW), 0);
+  const listedOn = async (name: string, startTime: string) => {
+    const s = await Session.create({ userId: host, name, date: day, startTime, endTime: '23:00', timezone: 'UTC' });
+    const l = await L.saveListing(String(host), String(s._id), teamDest, { setupId: String(teamSetup._id), title: name }, deps);
+    assert.equal(l.state, 'scheduled');
+    return { s, b: () => bc().find((x) => x.title === name) };
+  };
+  const demote = (role: 'viewer' | 'editor') => Workspace.updateOne({ _id: team._id, 'members.userId': host }, { $set: { 'members.$.role': role } });
+
+  await check('removed rights: remove and thumbnail use no token', async () => {
+    const { s, b } = await listedOn('Rights A', '14:00');
+    await demote('viewer');
+    const r = await L.removeListing(String(host), String(s._id), teamDest, deps);
+    assert.equal(b()?.deleted, false);
+    assert.match(String(r.error), /no longer one you can use/);
+    await demote('editor');
+    const { s: s2, b: b2 } = await listedOn('Rights B', '15:00');
+    await demote('viewer');
+    const t = await L.saveThumbnail(String(host), String(s2._id), teamDest, JPEG, deps);
+    assert.equal(b2()?.thumbnail, false);
+    assert.match(String(t.error), /no longer one you can use/);
+    await demote('editor');
+  });
+
+  await check('booking moves and cancels act with the host rights', async () => {
+    const { s, b } = await listedOn('Rights C', '16:00');
+    const before = b()?.scheduledStartTime;
+    await demote('viewer');
+    s.startTime = '17:00';
+    await s.save();
+    await L.moveListingsOf(s, deps);
+    assert.equal(b()?.scheduledStartTime, before);
+    assert.match(String((await ScheduledStream.findOne({ sessionId: s._id }))?.error), /no longer one you can use/);
+    await L.cancelListingsOf(s._id, deps);
+    assert.equal(b()?.deleted, false);
+    await demote('editor');
+  });
+
+  await check('a setup that no longer names the account: no token used', async () => {
+    const { s, b } = await listedOn('Rights D', '18:00');
+    await Setup.updateOne({ _id: teamSetup._id }, { $set: { 'destinations.0.accountId': new mongoose.Types.ObjectId() } });
+    s.startTime = '19:00';
+    await s.save();
+    await L.moveListingsOf(s, deps);
+    assert.equal(b()?.scheduledStartTime, new Date(Date.UTC(2026, 11, 11, 18)).toISOString());
+    await L.cancelListingsOf(s._id, deps);
+    assert.equal(b()?.deleted, false);
+  });
+
   done();
 }
 

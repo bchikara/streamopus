@@ -1,6 +1,8 @@
 import { ScheduledStream, type IScheduledStream } from '../../models/ScheduledStream';
 import { logger } from '../../utils/logger';
-import { accountById, tokenDepsFor } from './accounts';
+import Setup from '../../models/Setup';
+import { accountForPublish, tokenDepsFor } from './accounts';
+import { setupWorkspaceId } from '../setupDestinations';
 import { isSetUp } from './config';
 import type { LiveDeps } from './liveConnect';
 import { canAfford, pacificDay } from './quota';
@@ -17,7 +19,7 @@ import { deleteScheduled, insertScheduled, SCHEDULE_UNITS, setThumbnail, updateS
  */
 
 type Row = IScheduledStream;
-type Acc = NonNullable<Awaited<ReturnType<typeof accountById>>>;
+type Acc = NonNullable<Awaited<ReturnType<typeof accountForPublish>>>;
 
 const DAY = 86_400_000;
 const ytInput = (r: Row): ScheduleInput => ({ title: r.title, description: r.description, privacy: r.privacy, madeForKids: r.madeForKids, startAt: r.startAt });
@@ -71,10 +73,24 @@ async function twitchSend(r: Row, acc: Acc, deps: LiveDeps): Promise<Partial<Row
   });
 }
 
-async function usableAccount(r: Row, deps: LiveDeps): Promise<Acc> {
-  if (!isSetUp(deps.cfg, r.platform)) throw new SocialError('fatal', `Scheduling on ${r.platform === 'youtube' ? 'YouTube' : 'Twitch'} is coming soon to Cue.`);
-  const acc = await accountById(r.accountId);
-  if (!acc) throw new SocialError('fatal', 'The account for this destination is no longer connected. Pick it again in Setups.');
+/**
+ * The row's account, only while `actorId` may still use it (security review
+ * 2026-12-10): editor or up in the account's workspace (accountForPublish),
+ * the setup destination still names that account, and the account is
+ * connected to the setup's own workspace. `actorId` is the person acting
+ * (save, thumbnail, remove) or the session's host when a booking change
+ * moves or cancels listings. Anything else stops before a token is used.
+ */
+async function usableAccount(r: Row, actorId: string, deps: LiveDeps): Promise<Acc> {
+  const name = r.platform === 'youtube' ? 'YouTube' : 'Twitch';
+  if (!isSetUp(deps.cfg, r.platform)) throw new SocialError('fatal', `Scheduling on ${name} is coming soon to Cue.`);
+  const lost = new SocialError('reconnect', `The ${name} account for this listing is no longer one you can use here. Pick it again in Setups, or change it on ${name} yourself.`);
+  const acc = await accountForPublish(actorId, String(r.accountId));
+  if (!acc || acc.platform !== r.platform) throw lost;
+  const setup = await Setup.findById(r.setupId);
+  const dest = setup?.destinations.find((d) => String((d as typeof d & { _id: unknown })._id) === String(r.destinationId));
+  if (!setup || !dest || String(dest.accountId) !== String(r.accountId)) throw lost;
+  if (String(acc.workspaceId) !== (await setupWorkspaceId(setup))) throw lost;
   if (acc.status === 'reconnect') throw new SocialError('reconnect', `Reconnect ${acc.name} in Settings > Publishing accounts.`);
   return acc;
 }
@@ -82,9 +98,9 @@ async function usableAccount(r: Row, deps: LiveDeps): Promise<Acc> {
 const plain = (error: unknown, platform: string): string => (error instanceof SocialError ? error.message : `${platform === 'youtube' ? 'YouTube' : 'Twitch'} did not take the change. Try again.`);
 
 /** Make or update the upcoming stream on the platform; the row says how it went. */
-export async function pushListing(r: Row, deps: LiveDeps): Promise<Row> {
+export async function pushListing(r: Row, actorId: string, deps: LiveDeps): Promise<Row> {
   try {
-    const acc = await usableAccount(r, deps);
+    const acc = await usableAccount(r, actorId, deps);
     const done = r.platform === 'youtube' ? await youtubeSend(r, acc, deps) : await twitchSend(r, acc, deps);
     const set: Record<string, unknown> = { ...done, state: 'scheduled' };
     const unset: Record<string, 1> = { error: 1 };
@@ -100,11 +116,11 @@ export async function pushListing(r: Row, deps: LiveDeps): Promise<Row> {
 }
 
 /** Remove the upcoming stream on the platform (cancelled booking or listing removed); the row is kept 30 days as `cancelled`. */
-export async function pullListing(r: Row, deps: LiveDeps): Promise<Row> {
+export async function pullListing(r: Row, actorId: string, deps: LiveDeps): Promise<Row> {
   let error: string | undefined;
   if (r.remoteId) {
     try {
-      const acc = await usableAccount(r, deps);
+      const acc = await usableAccount(r, actorId, deps);
       if (r.platform === 'youtube') {
         await spend(deps, SCHEDULE_UNITS.remove);
         await withToken(acc, tokenDepsFor(acc, deps.http, deps.cfg), (t) => deleteScheduled(deps.http, t, r.remoteId as string));

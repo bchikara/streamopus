@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import Setup, { type ISetup, type ISetupDestination } from '../../models/Setup';
 import { ScheduledStream, type IScheduledStream } from '../../models/ScheduledStream';
 import { SocialAccount } from '../../models/SocialAccount';
-import type { ISession } from '../../models/Session';
+import Session, { type ISession } from '../../models/Session';
 import { bookingSlot } from '../inviteEmail';
 import { findSessionRole } from '../sessionAccess';
 import { canOnDoc } from '../workspaceAccess';
@@ -137,7 +137,7 @@ export async function saveListing(userId: string, sessionId: string, destination
     { upsert: true, new: true },
   );
   if (!row) throw new ListingError(500, 'Could not save the listing.');
-  return view(await pushListing(row, deps));
+  return view(await pushListing(row, userId, deps));
 }
 
 /** Sniffs JPEG or PNG from the first bytes (the browser's type is not trusted). */
@@ -161,7 +161,7 @@ export async function saveThumbnail(userId: string, sessionId: string, destinati
     { $set: { thumbnail: buf, thumbnailType: type, thumbnailSent: false } }, { new: true },
   );
   if (!row) throw new ListingError(404, 'Save the listing first.');
-  return view(row.platform === 'youtube' && row.remoteId ? await pushListing(row, deps) : row);
+  return view(row.platform === 'youtube' && row.remoteId ? await pushListing(row, userId, deps) : row);
 }
 
 /** DELETE /api/sessions/:id/stream-listings/:destinationId: the upcoming stream is removed on the platform. */
@@ -170,7 +170,7 @@ export async function removeListing(userId: string, sessionId: string, destinati
   if (!mongoose.Types.ObjectId.isValid(destinationId)) throw new ListingError(404, 'That listing was not found.');
   const row = await ScheduledStream.findOne({ sessionId: session._id, destinationId, state: { $in: ['scheduled', 'failed'] } });
   if (!row) throw new ListingError(404, 'That listing was not found.');
-  return view(await pullListing(row, deps));
+  return view(await pullListing(row, userId, deps));
 }
 
 /** The booking moved: every upcoming listing gets the new start and length. Never throws. */
@@ -182,7 +182,8 @@ export async function moveListingsOf(session: ISession, deps: LiveDeps = liveDep
   for (const r of rows) {
     if (r.startAt.getTime() === w.startAt.getTime() && r.minutes === w.minutes && r.state === 'scheduled') continue;
     const next = await ScheduledStream.findByIdAndUpdate(r._id, { $set: { startAt: w.startAt, minutes: w.minutes } }, { new: true });
-    if (next) { await pushListing(next, deps); moved++; }
+    // A booking change acts with the host's rights, never the stored row's alone.
+    if (next) { await pushListing(next, String(session.userId), deps); moved++; }
   }
   return moved;
 }
@@ -190,7 +191,10 @@ export async function moveListingsOf(session: ISession, deps: LiveDeps = liveDep
 /** The booking was cancelled or deleted: every upcoming listing is removed on its platform. Never throws. */
 export async function cancelListingsOf(sessionId: unknown, deps: LiveDeps = liveDeps()): Promise<number> {
   const rows = await ScheduledStream.find({ sessionId, state: { $in: ['scheduled', 'failed'] } });
-  for (const r of rows) await pullListing(r, deps);
+  if (!rows.length) return 0;
+  const session = await Session.findById(sessionId).select('userId').lean<{ userId?: unknown }>();
+  // The host's rights decide; a session already deleted falls back to who set the listing (still checked against the account).
+  for (const r of rows) await pullListing(r, String(session?.userId ?? r.userId), deps);
   return rows.length;
 }
 
