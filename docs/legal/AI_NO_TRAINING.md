@@ -16,7 +16,7 @@ Cue trains no model. No code path collects content into a training set; the only
 
 | Path | Code | What is sent | Provider setting that keeps it out of training | Confirm |
 |---|---|---|---|---|
-| AI writing: titles, descriptions, chapters, show notes, repurposing, moment scoring, Publisher copy, Engager drafts, meeting notes and assistant | `backend/src/services/llm/` (Anthropic Messages API, `api.anthropic.com`) | Transcript text, comment text | Anthropic's Commercial Terms: inputs and outputs of the API are not used to train models. No opt-in to any feedback or training programme. Sign the DPA. | [ ] 2.2 |
+| AI writing: titles, descriptions, chapters, show notes, repurposing, moment scoring, Publisher copy, Engager drafts, meeting notes and assistant, Ask the editor (edit suggestions) | `backend/src/services/llm/` (Anthropic Messages API, `api.anthropic.com`) | Transcript text, comment text | Anthropic's Commercial Terms: inputs and outputs of the API are not used to train models. No opt-in to any feedback or training programme. Sign the DPA. | [ ] 2.2 |
 | Transcription, local (default) | `transcription-service/` (Whisper on Cue's own servers) | Audio | Runs on Cue's hosts; nothing leaves them. | n/a |
 | Transcription, Deepgram | `services/aiProviders/transcribers.ts` | Whole take as FLAC | Every request sends `mip_opt_out=true` (Deepgram Model Improvement Program opt-out). Check pinned in `__checks__/ai-transcribers.check.ts`. | [ ] 2.3 |
 | Transcription, AssemblyAI | same | Whole take | No per-request flag. Ask AssemblyAI in writing to exclude the account from model training before switching it on. | [ ] 2.3 |
