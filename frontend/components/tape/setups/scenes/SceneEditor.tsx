@@ -188,7 +188,7 @@ export function SceneEditor({ setupId, setupName, initial, firstScene, rev = 0, 
             {QUICK.map(({ type, label, Icon }) => (
               <button key={type} type="button" onClick={() => w.layerOps.add(type)} title={`Add ${label.toLowerCase()}`} aria-label={`Add ${label.toLowerCase()}`} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium hover:bg-[#F1F2F4] ${FOCUS}`}><Icon size={15} aria-hidden /><span className="hidden 2xl:inline">{label}</span></button>
             ))}
-            <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-white' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} aria-hidden /><span className="hidden 2xl:inline">Crop</span></button>
+            <button type="button" aria-pressed={cropMode} disabled={!layer || heardOnly(layer)} onClick={() => setCropMode((v) => !v)} title="Crop: drag a handle to trim the edges (or hold Alt)" className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-medium disabled:opacity-30 ${cropMode ? 'bg-[#FF3B1F] text-black' : 'hover:bg-[#F1F2F4]'} ${FOCUS}`}><Crop size={15} aria-hidden /><span className="hidden 2xl:inline">Crop</span></button>
           </>
         )}
         <div role="radiogroup" aria-label="Canvas" onKeyDown={(e) => rovingKeyDown(e, '[role="radio"]', { activate: true })} className="ml-auto flex rounded-full border-[1.5px] border-black bg-white p-0.5">

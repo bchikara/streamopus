@@ -16,6 +16,9 @@ import { crewStatus, PRODUCER_NOTE, type StatusTone } from '@/lib/studio/statusL
 import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { useTakeControl, useTickingValue } from '@/lib/studio/takeControlStore';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU, MENU_ITEM, ICON_BTN_SM } from '@/components/tape/ui';
+import { StudioAnnouncer } from '@/components/studio/StudioAnnouncer';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { rovingKeyDown } from '@/lib/a11y/roving';
 
 /**
  * The studio's top line (docs/redesign/STUDIO_RESEARCH.md). Users' top
@@ -65,13 +68,15 @@ function StatusLine({ roomRecording, readDurationMs, live, producer }: { roomRec
   const note = producer ? <span className="text-[13px] font-normal text-[#4A4E55]"> · {PRODUCER_NOTE}</span> : null;
 
   if (roomRecording && health.state === 'stalled') {
-    return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
+    return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-black">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
   if (save && !roomRecording && (save.tone === 'failed' || !live.live)) return <MyUploadLine />;
   const st = crewStatus({ recording: roomRecording, recordingMs: durationMs, live: live.live, platforms: live.platforms, liveMs, audioOnly, paused });
   const text = roomRecording && health.state === 'starting' ? 'Starting to record…' : st.text;
+  // A timer, not a status: the clock ticks every second and a live region would read each tick.
+  // The moments themselves (recording started, on air) are said once by StudioAnnouncer.
   const line = (
-    <span role="status" className={`inline-flex min-w-0 items-center gap-2 text-[14px] tabular-nums ${st.tone === 'idle' ? 'text-[#4A4E55]' : 'font-medium'}`}>
+    <span role="timer" className={`inline-flex min-w-0 items-center gap-2 text-[14px] tabular-nums ${st.tone === 'idle' ? 'text-[#4A4E55]' : 'font-medium'}`}>
       <span className={`shrink-0 ${DOT[st.tone]}`} aria-hidden="true" />
       <span className="min-w-0 truncate">{text}{note}</span>
     </span>
@@ -91,7 +96,7 @@ function HoldingReminder({ scene }: { scene: string }) {
   const sec = Math.floor((Date.now() - since) / 1000);
   const long = sec >= 300;
   return (
-    <span role="status" className={`hidden items-center gap-1.5 rounded-full border-[1.5px] px-3 py-1.5 text-[13px] font-medium tabular-nums sm:inline-flex ${long ? 'border-black bg-[#FFE7A3]' : 'border-[#C9CDD2] bg-white'}`}>
+    <span role="timer" className={`hidden items-center gap-1.5 rounded-full border-[1.5px] px-3 py-1.5 text-[13px] font-medium tabular-nums sm:inline-flex ${long ? 'border-black bg-[#FFE7A3]' : 'border-[#C9CDD2] bg-white'}`}>
       Viewers see “{scene}” · {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}
     </span>
   );
@@ -122,16 +127,16 @@ interface StudioTopBarProps {
 export function StudioTopBar(p: StudioTopBarProps) {
   const { live } = p;
   const audioOnly = useAudioOnly();
+  const { paused } = useTakeControl();
   const [menu, setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Keyboard (WAI-ARIA menu button): focus moves in, arrows move, Escape and Tab close, focus returns to More.
+  const menuBox = useFocusScope<HTMLDivElement>(menu, () => setMenu(false), { trap: false });
   useEffect(() => {
     if (!menu) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMenu(false);
-    };
+    const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
     document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+    return () => document.removeEventListener('mousedown', close);
   }, [menu]);
 
   return (
@@ -152,6 +157,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
           )}
         </div>
 
+        <StudioAnnouncer recording={p.roomRecording} paused={paused} live={live.live} platforms={live.platforms} />
         <div className="flex min-w-0 justify-center empty:hidden max-sm:order-last max-sm:basis-full max-sm:justify-start"><StatusLine roomRecording={p.roomRecording} readDurationMs={p.readRecordingMs} live={live} producer={p.canRun && !p.isHost} /></div>
 
         <div className="flex flex-1 items-center justify-end gap-2 max-sm:flex-none">
@@ -172,7 +178,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
               <MoreHorizontal size={17} />
             </button>
             {menu && (
-              <div role="menu" className={`absolute right-0 top-full z-50 mt-2 w-52 ${MENU}`}>
+              <div ref={menuBox} role="menu" aria-label="More" onKeyDown={(e) => rovingKeyDown(e, '[role="menuitem"]', { orientation: 'vertical' })} className={`absolute right-0 top-full z-50 mt-2 w-52 ${MENU}`}>
                 {p.onPlanStream && <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onPlanStream?.(); }} className={MENU_ITEM}><MonitorPlay size={16} /> Plan the stream</button>}
                 <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onSettings(); }} className={MENU_ITEM}><Settings size={16} /> Settings</button>
                 <button role="menuitem" type="button" onClick={() => { setMenu(false); openSupportChat(); }} className={MENU_ITEM}><MessageCircle size={16} /> Chat with support</button>
@@ -186,7 +192,7 @@ export function StudioTopBar(p: StudioTopBarProps) {
       </header>
 
       {live.dropped && (
-        <div role="alert" className="relative z-20 mx-5 flex max-sm:mx-3 flex-wrap items-center gap-3 rounded-[16px] border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[14px] font-medium text-white sm:mx-6">
+        <div role="alert" className="relative z-20 mx-5 flex max-sm:mx-3 flex-wrap items-center gap-3 rounded-[16px] border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[14px] font-medium text-black sm:mx-6">
           <span className="flex-1">Your stream stopped. Viewers are no longer seeing the show.</span>
           {p.canRun && <button type="button" onClick={() => { live.dismiss(); p.onLiveStream(); }} className={`${BTN_SECONDARY} !px-3 !py-1 !text-[13px] font-semibold`}>Go live again</button>}
           <button type="button" onClick={live.dismiss} className={`rounded-full px-2 py-1 text-[13px] underline ${FOCUS}`}>Dismiss</button>

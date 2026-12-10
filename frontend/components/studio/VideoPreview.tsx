@@ -17,7 +17,7 @@ import { useSelfMirror } from '@/hooks/useSelfMirror';
 function PreviewToggle({ on, onClick, label, icon }: { on: boolean; onClick: () => void; label: string; icon: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} title={label} aria-label={label} aria-pressed={!on}
-      className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${on ? 'bg-white text-black hover:bg-[#F6F7F8]' : 'bg-[#FF3B1F] text-white'}`}>
+      className={`grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-black transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${on ? 'bg-white text-black hover:bg-[#F6F7F8]' : 'bg-[#FF3B1F] text-black'}`}>
       {icon}
     </button>
   );

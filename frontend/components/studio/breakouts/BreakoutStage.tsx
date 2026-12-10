@@ -54,10 +54,10 @@ function Controls() {
   const btn = `grid h-12 w-12 place-items-center rounded-full border-2 border-black ${FOCUS}`;
   return (
     <div className="flex justify-center gap-3 border-t border-[#E3E5E8] py-3">
-      <button type="button" onClick={toggleMic} aria-label={isMicOn ? 'Mute' : 'Unmute'} aria-pressed={!isMicOn} className={`${btn} ${isMicOn ? 'bg-white' : 'bg-[#FF3B1F] text-white'}`}>
+      <button type="button" onClick={toggleMic} aria-label={isMicOn ? 'Mute' : 'Unmute'} aria-pressed={!isMicOn} className={`${btn} ${isMicOn ? 'bg-white' : 'bg-[#FF3B1F] text-black'}`}>
         {isMicOn ? <Mic size={20} /> : <MicOff size={20} />}
       </button>
-      <button type="button" onClick={toggleCamera} aria-label={isCameraOn ? 'Turn camera off' : 'Turn camera on'} aria-pressed={!isCameraOn} className={`${btn} ${isCameraOn ? 'bg-white' : 'bg-[#FF3B1F] text-white'}`}>
+      <button type="button" onClick={toggleCamera} aria-label={isCameraOn ? 'Turn camera off' : 'Turn camera on'} aria-pressed={!isCameraOn} className={`${btn} ${isCameraOn ? 'bg-white' : 'bg-[#FF3B1F] text-black'}`}>
         {isCameraOn ? <Video size={20} /> : <VideoOff size={20} />}
       </button>
     </div>

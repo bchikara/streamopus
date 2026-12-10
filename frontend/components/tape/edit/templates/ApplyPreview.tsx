@@ -48,7 +48,7 @@ function OwnDetails({ editor, template: t, templates }: Pick<Props, 'editor' | '
       {asking && (
         <div role="alertdialog" aria-label={`Delete ${t.name}`} className="flex flex-wrap items-center gap-2 rounded-[14px] bg-white p-2 text-[13px] ring-1 ring-[#E3E5E8]">
           <span className="min-w-0 flex-1">Delete “{t.name}”? Edits made with it keep their look.</span>
-          <button type="button" data-testid="template-delete" onClick={() => void run('delete', () => templates.remove(t.id))} className={`rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 font-semibold text-white ${FOCUS}`}>Delete</button>
+          <button type="button" data-testid="template-delete" onClick={() => void run('delete', () => templates.remove(t.id))} className={`rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 font-semibold text-black ${FOCUS}`}>Delete</button>
           <button type="button" onClick={() => setAsking(false)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 font-medium ${FOCUS}`}>Keep</button>
         </div>
       )}

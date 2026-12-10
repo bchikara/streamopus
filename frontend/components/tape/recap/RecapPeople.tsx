@@ -49,7 +49,7 @@ export function RecapPeople({ people }: { people: RecapPerson[] }) {
   return (
     <section aria-labelledby="recap-safe" className="rounded-[20px] border-2 border-black bg-white shadow-[0_4px_0_0_#000]">
       <div className="flex items-start gap-3 border-b border-[#E3E5E8] px-4 py-4 sm:px-5">
-        <span aria-hidden className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-black ${head.tone === 'safe' ? 'bg-[#C7F000]' : head.tone === 'failed' ? 'bg-[#FF3B1F] text-white' : 'bg-white'}`}>
+        <span aria-hidden className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-black ${head.tone === 'safe' ? 'bg-[#C7F000]' : head.tone === 'failed' ? 'bg-[#FF3B1F] text-black' : 'bg-white'}`}>
           {head.tone === 'safe' ? <Check size={16} strokeWidth={3} /> : head.tone === 'failed' ? <AlertCircle size={16} /> : <CloudUpload size={16} />}
         </span>
         <div className="min-w-0">

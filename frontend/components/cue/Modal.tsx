@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
@@ -39,8 +40,9 @@ export function Modal({
   const panelRef = useOverlayBehavior({ open, onClose });
   const motionProps = useOverlayMotion();
 
-  const titleId = title ? 'cue-modal-title' : undefined;
-  const descId = description ? 'cue-modal-desc' : undefined;
+  const uid = useId();
+  const titleId = title ? `${uid}-title` : undefined;
+  const descId = description ? `${uid}-desc` : undefined;
 
   // Rendered at the top of the page (portal): a dialog inside a transformed or
   // stacked parent would otherwise sit under sticky headers and lose its full-screen backdrop.

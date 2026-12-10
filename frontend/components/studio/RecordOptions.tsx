@@ -1,5 +1,6 @@
 'use client';
 
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { ChevronDown } from 'lucide-react';
@@ -109,6 +110,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
   const audio = useAudioOnlySwitch(sessionId, onShowToast);
   const countdown = useCountdownSeconds();
   const boxRef = useRef<HTMLDivElement>(null);
+  const panel = useFocusScope<HTMLDivElement>(open, () => setOpen(false), { trap: false });
 
   useEffect(() => {
     if (!socket) return;
@@ -123,12 +125,10 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !boxRef.current?.contains(e.target as Node)) setOpen(false);
-    };
+    // Escape, focus in and focus back to the button: useFocusScope (docs/ACCESSIBILITY.md).
+    const close = (e: MouseEvent) => { if (!boxRef.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+    return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
   return (
@@ -145,7 +145,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
         <ChevronDown className="w-4 h-4" />
       </button>
       {open && (
-        <div role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 w-80 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000] max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:max-h-[60dvh] max-sm:w-auto max-sm:overflow-y-auto">
+        <div ref={panel} role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 w-80 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000] max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:max-h-[60dvh] max-sm:w-auto max-sm:overflow-y-auto">
           <p className="mb-1 text-[14px] font-semibold">Every take saves</p>
           <p className="mb-4 text-[13px] text-[#4A4E55]">
             {audio.on ? 'Each person\u2019s mic as their own audio file. No cameras or screens.' : 'Each person\u2019s camera and mic as their own track.'}

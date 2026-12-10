@@ -118,7 +118,7 @@ function StatusIcon({ status }: { status: Status }) {
       initial={{ scale: 0.6, opacity: 0 }}
       animate={{ scale: 1, opacity: 1 }}
       transition={{ type: 'spring', duration: 0.5 }}
-      className={`mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-black ${ok ? 'bg-[#C7F000] text-black' : 'bg-[#FF3B1F] text-white'}`}
+      className={`mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-black ${ok ? 'bg-[#C7F000] text-black' : 'bg-[#FF3B1F] text-black'}`}
     >
       {ok ? <Check size={36} strokeWidth={2.6} /> : <X size={36} strokeWidth={2.6} />}
     </motion.span>

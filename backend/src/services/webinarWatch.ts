@@ -6,7 +6,7 @@ import { Track } from '../models/Track';
 import { Export, Recording } from '../models/Project';
 import { StreamRun } from '../models/Usage';
 import Certificate from '../models/Certificate';
-import { getPresignedDownloadUrl } from './r2Service';
+import { getPresignedDownloadUrl, getSmallObject } from './r2Service';
 import { brandOf, hostNameOf, slotOf } from './webinarService';
 import { onAirIfEndedEarly } from './sessionIdle';
 import { hashWatchToken, looksLikeToken } from '../utils/watchToken';
@@ -141,4 +141,25 @@ export async function replayLink(o: Opened, now = Date.now()): Promise<{ url: st
   const file = await replayFile(w, session);
   if (!file) return { refused: 'The replay is not ready yet.' };
   return { url: await getPresignedDownloadUrl(file.key, REPLAY_LINK_SEC) };
+}
+
+/** Caption files are small; anything larger is not a caption file. */
+const MAX_CAPTIONS_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The replay's captions as WebVTT, for the watch page's player to show by
+ * default (docs/ACCESSIBILITY.md): the .vtt the export wrote beside the video
+ * when captions were exported with it. Null when the replay is closed or has
+ * no caption file (a program recording has none).
+ */
+export async function replayCaptions(o: Opened, now = Date.now()): Promise<string | null> {
+  const { w, session } = o;
+  if (!w.replay.enabled || !w.replay.exportId) return null;
+  if (!replayAccess({ endedAt: endedAtOf(session), expiresDays: w.replay.expiresDays, now }).open) return null;
+  const ex = await Export.findOne({ _id: w.replay.exportId, userId: w.userId, status: { $in: ['ready', 'completed'] } }).select('files recordingId editId')
+    .lean<{ recordingId?: unknown; editId?: unknown; files?: Array<{ key: string; name: string; contentType?: string }> }>();
+  const vtt = ex?.files?.find((f) => f.contentType === 'text/vtt' || f.name.toLowerCase().endsWith('.vtt'));
+  if (!vtt || (await trashedAny(ex?.recordingId, ex?.editId))) return null;
+  const body = await getSmallObject(vtt.key, MAX_CAPTIONS_BYTES);
+  return body ? body.toString('utf8') : null;
 }

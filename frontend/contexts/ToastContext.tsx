@@ -96,7 +96,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 role={toast.type === 'error' ? 'alert' : 'status'}
               >
                 <div className="flex w-max max-w-[min(440px,calc(100vw-32px))] items-center gap-2.5 rounded-full border-[1.5px] border-black bg-white py-1.5 pl-1.5 pr-2 font-tape text-black shadow-[0_3px_0_0_#000]">
-                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${bg}`} aria-label={label}><Icon size={15} strokeWidth={2.5} /></span>
+                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${bg}`} role="img" aria-label={label}><Icon size={15} strokeWidth={2.5} /></span>
                   <span className="min-w-0 text-[14px] font-medium leading-snug">{toast.message}</span>
                   <button
                     type="button"

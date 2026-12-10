@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useOverlayBehavior, CUE_EASE } from './overlay';
@@ -81,7 +82,8 @@ export function Sheet({
         transition: { duration: 0.28, ease: CUE_EASE },
       };
 
-  const titleId = title ? 'cue-sheet-title' : undefined;
+  const uid = useId();
+  const titleId = title ? `${uid}-title` : undefined;
 
   const titleRow = header ?? (title && (
     <div className="flex flex-shrink-0 items-center justify-between border-b-[1.5px] border-black px-4 py-3.5">

@@ -47,7 +47,7 @@ export function ProducerTalkback({ talkback, people, isRecording }: { talkback: 
           onKeyUp={(e) => { if (e.key === 'Enter' || e.key === ' ') talkback.stop(); }}
           role="button" tabIndex={0} aria-pressed={talkback.talking} aria-label={`Hold to talk to ${to}`} />
         <button type="button" aria-label="Who hears you when you talk" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="producer-talk-target"
-          className="absolute -right-1 top-0 grid h-5 w-5 place-items-center rounded-full border-[1.5px] border-black bg-white text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"><ChevronUp size={12} /></button>
+          className="absolute -right-1.5 -top-0.5 grid h-6 w-6 place-items-center rounded-full border-[1.5px] border-black bg-white text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"><ChevronUp size={12} /></button>
         <Popover open={open} onClose={() => setOpen(false)}>
           <p className="px-4 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-wide text-[#6B6F76]">Talk to</p>
           {option('host', 'Host')}

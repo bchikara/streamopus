@@ -104,7 +104,7 @@ export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, look =
     return (
       <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: transparent ? 'transparent' : brand?.colors.background ?? look.background, containerType: 'size' }}>
         {brand && <link rel="stylesheet" href={fontsHref(brand, fontsOf(scene))} />}
-        <SceneTransition scene={shown} animate={mode === 'live'} asset={asset} brand={brand}
+        <SceneTransition scene={shown} animate={mode === 'live'} asset={asset} brand={brand} output={output}
           render={(s, b) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} brand={brand ? b : undefined} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} output={output} fillEmptyScreen={!transparent} />} />
       </div>
     );

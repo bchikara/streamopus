@@ -70,7 +70,7 @@ export function ModMenu({ m, statuses, busy, btn, onAct, onAllow }: Props) {
         <div role="menu" aria-label={`Moderate on ${where}`} className={`absolute right-0 top-full z-50 mt-1 w-64 ${MENU}`}>
           {items.map(({ a, label, Icon }) => (
             <button key={a} role="menuitem" type="button" disabled={!menu.on[a]} onClick={() => pick(a)}
-              className={`${MENU_ITEM} disabled:cursor-not-allowed disabled:opacity-45 ${a === 'ban' && sure ? '!bg-[#FF3B1F] !text-white' : ''} ${TAP}`}>
+              className={`${MENU_ITEM} disabled:cursor-not-allowed disabled:opacity-45 ${a === 'ban' && sure ? '!bg-[#FF3B1F] !text-black' : ''} ${TAP}`}>
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" /> {label}
             </button>
           ))}

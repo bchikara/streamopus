@@ -33,13 +33,13 @@ function FieldInput({ f, value, onChange, error }: { f: WebinarField; value: str
       <label htmlFor={id} className="mb-1.5 block text-[14px] font-medium">{label}</label>
       {f.type === 'choice'
         ? (
-          <select id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} className={INPUT}>
+          <select id={id} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} className={INPUT}>
             <option value="">Choose one</option>
             {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         )
-        : <input id={id} type="text" maxLength={500} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} className={INPUT} />}
-      {error && <p className="mt-1 text-[14px] text-[#C42A14]">{error}</p>}
+        : <input id={id} type="text" maxLength={500} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} className={INPUT} />}
+      {error && <p id={`${id}-error`} className="mt-1 text-[14px] text-[#C42A14]">{error}</p>}
     </div>
   );
 }
@@ -70,13 +70,13 @@ export function RegisterForm({ publicId, page, onDone }: { publicId: string; pag
     <form onSubmit={submit} noValidate className="space-y-4 rounded-[20px] border-2 border-black bg-white p-5 shadow-[0_4px_0_0_#000] sm:p-6" aria-label="Register">
       <div>
         <label htmlFor="reg-name" className="mb-1.5 block text-[14px] font-medium">Your name</label>
-        <input id="reg-name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errFor('name'))} className={INPUT} />
-        {errFor('name') && <p className="mt-1 text-[14px] text-[#C42A14]">{errFor('name')}</p>}
+        <input id="reg-name" autoComplete="name" required maxLength={100} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={Boolean(errFor('name'))} aria-describedby={errFor('name') ? 'reg-name-error' : undefined} className={INPUT} />
+        {errFor('name') && <p id="reg-name-error" className="mt-1 text-[14px] text-[#C42A14]">{errFor('name')}</p>}
       </div>
       <div>
         <label htmlFor="reg-email" className="mb-1.5 block text-[14px] font-medium">Email</label>
-        <input id="reg-email" type="email" autoComplete="email" required maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={Boolean(errFor('email'))} className={INPUT} />
-        {errFor('email') && <p className="mt-1 text-[14px] text-[#C42A14]">{errFor('email')}</p>}
+        <input id="reg-email" type="email" autoComplete="email" required maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={Boolean(errFor('email'))} aria-describedby={errFor('email') ? 'reg-email-error' : undefined} className={INPUT} />
+        {errFor('email') && <p id="reg-email-error" className="mt-1 text-[14px] text-[#C42A14]">{errFor('email')}</p>}
       </div>
       {page.fields.map((f) => <FieldInput key={f.id} f={f} value={values[f.id]} onChange={(v) => setValues((p) => ({ ...p, [f.id]: v }))} error={errFor(f.id)} />)}
       <div aria-hidden className="absolute left-[-9999px] top-auto h-px w-px overflow-hidden">

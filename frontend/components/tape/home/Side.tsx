@@ -21,7 +21,7 @@ export function Console({ onRecord, onInvite, onGoLive, onMeeting, busy, show = 
   const kbd = 'rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76]';
   return (
     <section aria-label="Start" className="rounded-[24px] bg-[#F6F7F8] p-4">
-      <button type="button" onClick={onRecord} disabled={busy === 'record'} className={`${key} !bg-[#FF3B1F] py-6 text-[20px] text-white ${FOCUS}`}>
+      <button type="button" onClick={onRecord} disabled={busy === 'record'} className={`${key} !bg-[#FF3B1F] py-6 text-[20px] text-black ${FOCUS}`}>
         <span className="flex items-center gap-3">
           {busy === 'record' ? <Loader2 size={20} className="animate-spin" /> : <span className="h-5 w-5 rounded-full border-[3px] border-white bg-white/25" />}
           {busy === 'record' ? 'Opening the green room' : 'Record'}

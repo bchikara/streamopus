@@ -39,7 +39,7 @@ export function RecordingStartsNotice({ isRecording, place, shown }: { isRecordi
   // Red only for the person actually being recorded; off stage it is news, not a warning.
   const recorded = place !== 'backstage' && place !== 'control';
   return (
-    <div role="status" aria-live="assertive" data-testid="recording-starts" className={`pointer-events-none absolute left-1/2 z-30 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border-2 border-black px-4 py-2 text-[14px] font-semibold shadow-[0_3px_0_0_#000] max-sm:text-[13px] ${recorded ? 'top-4 bg-[#FF3B1F] text-white max-sm:top-[60px]' : 'bottom-4 bg-white text-black'}`}>
+    <div role="status" aria-live="assertive" data-testid="recording-starts" className={`pointer-events-none absolute left-1/2 z-30 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-full border-2 border-black px-4 py-2 text-[14px] font-semibold shadow-[0_3px_0_0_#000] max-sm:text-[13px] ${recorded ? 'top-4 bg-[#FF3B1F] text-black max-sm:top-[60px]' : 'bottom-4 bg-white text-black'}`}>
       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${recorded ? 'bg-white' : 'bg-[#FF3B1F]'}`} aria-hidden="true" /> {text}
     </div>
   );

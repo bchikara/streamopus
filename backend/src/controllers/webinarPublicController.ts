@@ -3,7 +3,7 @@ import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
 import Session from '../models/Session';
 import { publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../services/webinarService';
-import { openByToken, replayLink, watchView, type Opened } from '../services/webinarWatch';
+import { openByToken, replayCaptions, replayLink, watchView, type Opened } from '../services/webinarWatch';
 import { googleCalendarLink, webinarIcs, type WebinarEvent } from '../services/webinarIcs';
 import { logger } from '../utils/logger';
 import { SoundFile } from '../models/SoundFile';
@@ -154,6 +154,18 @@ export const getReplay = async (req: Request, res: Response): Promise<void> => {
     if (req.query.json === '1') { res.json({ success: true, url: link.url }); return; }
     res.redirect(302, link.url);
   } catch (e) { fail(res, 'Replay link failed')(e); }
+};
+
+/** GET /api/webinars/watch/:token/captions.vtt — the replay's captions (WebVTT), 404 when it has none. */
+export const getReplayCaptions = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const o = await openOrHold(req.params.token, res);
+    if (!o) return;
+    const vtt = await replayCaptions(o);
+    if (!vtt) { res.status(404).json({ success: false, message: 'This replay has no captions.' }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.type('text/vtt').send(vtt);
+  } catch (e) { fail(res, 'Captions failed')(e); }
 };
 
 /** POST /api/webinars/watch/:token/subscription { subscribed: boolean } — the unsubscribe link (and undo). */

@@ -129,6 +129,7 @@ async function reportFlow(p: People, w: Webinarish): Promise<void> {
   check(down.status === 200 && (down.body.report as { down?: boolean }).down === true, 'report: taken down', down.body);
   check((await call('GET', `/api/webinars/watch/${w.token}`)).status === 410, 'report: watch page 410 after takedown');
   check((await call('GET', `/api/webinars/watch/${w.token}/replay?json=1`)).status === 410, 'report: replay 410 after takedown');
+  check((await call('GET', `/api/webinars/watch/${w.token}/captions.vtt`)).status === 410, 'report: replay captions 410 after takedown');
   check(await until(() => outboxHas('content_taken_down', 'owner@example.test')), 'report: owner emailed about the takedown');
   check((await call('POST', `/api/admin/reports/${id}/action`, { token: p.staffToken, body: { action: 'dismiss' } })).status === 409, 'report: handled once');
   const { StaffAudit } = await import('../../../models/StaffAudit');

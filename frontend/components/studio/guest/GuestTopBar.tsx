@@ -59,7 +59,7 @@ function RecordingStatus({ recording, live, place, readDurationMs }: { recording
   const durationMs = useTickingValue(readDurationMs, recording && !paused);
   const justOn = useJustOnStage(place);
   if (recording && health.state === 'stalled') {
-    return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-white">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
+    return <span role="alert" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 text-[13px] font-semibold text-black">Not capturing · {audioOnly ? 'check your mic' : 'check your camera and mic'}</span>;
   }
   // After a take, their own upload replaces the line until it is safe to close (backstage says it there instead).
   if (!recording && place !== 'backstage' && selfUploadLine(upload)) return <MyUploadLine />;

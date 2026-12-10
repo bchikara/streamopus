@@ -17,7 +17,7 @@ import { hideOnPlatformLabel, platformName } from '@/lib/engage/platforms';
  * the actions there.
  */
 
-const TONE = { alert: 'bg-[#FF3B1F] text-white', lime: 'bg-[#C7F000] text-black', quiet: 'bg-[#F6F7F8] text-[#2B2E33] ring-1 ring-[#E3E5E8]' } as const;
+const TONE = { alert: 'bg-[#FF3B1F] text-black', lime: 'bg-[#C7F000] text-black', quiet: 'bg-[#F6F7F8] text-[#2B2E33] ring-1 ring-[#E3E5E8]' } as const;
 
 const DRAFT_NOTE: Record<string, string> = {
   ai: 'Drafted by Cue in your voice. Check it before you send.',

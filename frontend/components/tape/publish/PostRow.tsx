@@ -24,7 +24,7 @@ const CHIP: Record<Tone, string> = {
   quiet: 'bg-[#F6F7F8] text-[#2B2E33] ring-1 ring-[#E3E5E8]',
   busy: 'bg-white text-black ring-[1.5px] ring-black',
   done: 'bg-[#C7F000] text-black',
-  failed: 'bg-[#FF3B1F] text-white',
+  failed: 'bg-[#FF3B1F] text-black',
   held: 'bg-[#FFF1C2] text-[#2B2E33] ring-1 ring-[#E8C766]',
 };
 

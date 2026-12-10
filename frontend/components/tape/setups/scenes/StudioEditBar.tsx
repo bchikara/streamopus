@@ -39,7 +39,7 @@ export function StudioBanner({ studio, sceneId, sceneName, saving }: { studio: S
   const thisOne = sceneId === studio.onAirSceneId;
   return (
     <div role="status" data-testid="studio-edit-banner" className="flex min-h-11 items-center gap-3 border-b-2 border-black bg-[#F6F7F8] px-4 py-1.5 text-[13px]">
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white"><Radio size={12} aria-hidden /> On air</span>
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-black"><Radio size={12} aria-hidden /> On air</span>
       {thisOne ? (
         <span className="min-w-0 flex-1 truncate">
           <span className="font-semibold">On air: changes wait for Send to air.</span>{' '}

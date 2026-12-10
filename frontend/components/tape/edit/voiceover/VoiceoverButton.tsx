@@ -23,7 +23,7 @@ export function VoiceoverButton({ editor }: { editor: Editor }) {
   if (v.phase === 'countdown' || v.phase === 'recording') {
     return (
       <button type="button" data-testid="edit-voiceover-stop" onClick={() => stop()} title="Stop recording (Space or Esc)"
-        className={`${TOOL} bg-[#FF3B1F] text-white hover:bg-[#E5321A]`}>
+        className={`${TOOL} bg-[#FF3B1F] text-black hover:bg-[#E5321A]`}>
         {v.phase === 'countdown' ? <span className="tabular-nums">Starting in {v.count}</span> : (
           <>
             <Square size={11} fill="currentColor" aria-hidden />

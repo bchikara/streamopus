@@ -38,13 +38,15 @@ export const BTN_PRIMARY_SM = `inline-flex items-center justify-center gap-1.5 r
 export const BTN_EQUAL_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-white px-4 py-1.5 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] hover:bg-[#F6F7F8] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
 /**
  * The confirming step of a delete or other action that cannot be undone. Red is
- * kept for real danger (owner rule); white bold label on red passes 3:1 for bold
- * text (lib/a11y/__checks__/contrast.check.mjs). Never the first button shown:
+ * kept for real danger (owner rule). The label is black: white on #FF3B1F is
+ * 3.56:1, which passes only for large text (24px, or 19px bold), and a 15px
+ * label is not large; black on red is 5.9:1 (lib/a11y/__checks__/contrast.check.mjs,
+ * docs/ACCESSIBILITY.md). Never the first button shown:
  * the first click is a secondary "Delete", this is the second.
  */
-export const BTN_DANGER = `inline-flex items-center justify-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-5 py-2.5 text-[15px] font-semibold text-white shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
+export const BTN_DANGER = `inline-flex items-center justify-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-5 py-2.5 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_2px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
 /** The danger confirm at row and toolbar size (inline "Delete?" confirms). */
-export const BTN_DANGER_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-1.5 text-[14px] font-semibold text-white disabled:opacity-60 ${FOCUS}`;
+export const BTN_DANGER_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-1.5 text-[14px] font-semibold text-black disabled:opacity-60 ${FOCUS}`;
 /**
  * A round icon-only button: white, 1.5px black outline, 44 px (WCAG 2.5.5).
  * Always give it an aria-label. ICON_BTN_SM is the 36 px toolbar size, 44 px on

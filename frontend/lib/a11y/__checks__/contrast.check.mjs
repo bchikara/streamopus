@@ -34,7 +34,8 @@ const PAIRS = [
   ['#C42A14', WHITE, 4.5, 'error text on white'],
   ['#C42A14', PANEL, 4.5, 'error text on grey panels'],
   [WHITE, INK, 4.5, 'white text on the black selected pill'],
-  [WHITE, '#FF3B1F', 3, 'white bold label on the red record/danger fill (large or bold only)'],
+  [INK, '#FF3B1F', 4.5, 'black label on the red record/danger fill (any size)'],
+  [WHITE, '#FF3B1F', 3, 'white on the red fill: icons and large text only (24px, or 19px bold); 3.56:1 fails body text'],
   [LIME, DARK, 4.5, 'lime text and focus ring on dark video/scene surfaces'],
   [INK, WHITE, 3, 'focus ring (2px black outline) on white'],
   [INK, PANEL, 3, 'focus ring on grey panels'],
@@ -65,6 +66,7 @@ t('FOCUS uses a black 2px outline', /export const FOCUS = '[^']*outline-2[^']*ou
 t('FOCUS_DARK uses a lime 2px outline', /export const FOCUS_DARK = '[^']*outline-2[^']*outline-\[#C7F000\]/.test(ui));
 t('INPUT focus keeps a black outline (lime glow alone is 1.3:1)', /export const INPUT =[^\n]*focus-visible:outline-black/.test(ui));
 t('no light-surface hint colour #9AA0A8 left in ui.ts', !ui.includes('#9AA0A8'));
+t('BTN_DANGER labels are black on red (white is 3.56:1)', /export const BTN_DANGER = `[^`]*text-black/.test(ui) && /export const BTN_DANGER_SM = `[^`]*text-black/.test(ui));
 
 // No low-contrast grey used as text on the non-studio screens (disabled text is exempt, WCAG 1.4.3).
 const SCAN = ['components/tape', 'components/landing', 'components/cue', 'components/support', 'app'];
