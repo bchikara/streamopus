@@ -223,6 +223,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/overlay-link.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-zip.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/trash-rules.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/music-filter.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/content-export-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-takedown-db.check.ts'], 'db'],

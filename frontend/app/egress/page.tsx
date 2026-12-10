@@ -22,6 +22,9 @@ import { useRendererHealth } from '@/lib/stage/useRendererHealth';
  * https://docs.livekit.io/transport/media/ingress-egress/egress/custom-template/
  */
 
+/** Mirrors backend utils/musicFilter.ts PROGRAM_LAYOUT_NO_MUSIC. */
+const NO_MUSIC_LAYOUT = 'stage-nomusic';
+
 function Audio({ stream, volume = 1 }: { stream: MediaStream; volume?: number }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => { if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream; }, [stream]);
@@ -60,6 +63,9 @@ function Template() {
   // LiveKit passes the egress `layout`: 'portrait' is the 9:16 stream (1080x1920), 'square' the 1:1 one (1080x1080).
   const asked = params.get('layout') ?? params.get('format');
   const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
+  // 'stage-nomusic': the saved finished show of a take with "Keep music out" on (backend utils/musicFilter.ts).
+  // Cue's music (clips played into the show, soundboards) is left out; the live stream's own egress keeps it.
+  const music = asked !== NO_MUSIC_LAYOUT;
   const started = useRef(false);
   const heard = sceneSound(view.scene, view.sources.audio, view.hostOffAir);
   // The voices a ducked clip goes under: everyone on air plus the host's microphone sources (not screen or computer sound).
@@ -86,11 +92,11 @@ function Template() {
   }
 
   return (
-    <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
+    <main className="fixed inset-0 grid place-items-center" data-music={music ? 'on' : 'off'} style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
       <div className="relative w-full">
         {/* A clip played into the show is heard here, from the file on the server's clock (components/stage/SyncedMedia.tsx). */}
-        <MediaAudible.Provider value>
+        <MediaAudible.Provider value={music}>
           <ProgramDuck.Provider value={duck}>
             <BoardContext.Provider value={board}>
               <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
@@ -102,7 +108,7 @@ function Template() {
       </div>
       {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
       {heard.map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
-      {(view.board ?? []).map((s, i) => <Audio key={s.getAudioTracks()[0]?.id ?? i} stream={s} />)}
+      {music && (view.board ?? []).map((s, i) => <Audio key={s.getAudioTracks()[0]?.id ?? i} stream={s} />)}
     </main>
   );
 }

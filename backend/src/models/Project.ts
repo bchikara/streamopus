@@ -80,6 +80,7 @@ export interface IRecording extends Document, ITrashed {
   tempRecordingId?: string; // Frontend's temporary recording ID (for correlation with chunks)
   /** The take was recorded in audio-only mode: it has no picture by design. */
   audioOnly?: boolean;
+  music?: { out?: boolean; computerSound?: boolean }; // Keep music out switch + computer sound at take start (utils/musicFilter.ts)
   name: string;
   duration: number;
   thumbnail?: string;
@@ -305,6 +306,7 @@ const RecordingSchema = new Schema<IRecording>(
       index: true, // Index for correlation with chunks
     },
     audioOnly: { type: Boolean },
+    music: { out: { type: Boolean }, computerSound: { type: Boolean } },
     name: {
       type: String,
       required: true,

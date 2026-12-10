@@ -9,6 +9,7 @@ import { listenToVoices } from '@/lib/audio/sharedVoiceDuck';
 import { roomVoices } from '@/lib/audio/roomVoices';
 import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 import { BOARD_TRACK_NAME } from '@/lib/stage/playback';
+import { sendToMusic } from '@/lib/audio/musicBus';
 
 /**
  * The soundboard's sound path: the pad player -> fade -> ducker -> level, out
@@ -82,11 +83,14 @@ function usePublish(graph: Graph | null, live: boolean, getRoom: () => Room | nu
     if (!graph || !live || !room) return;
     let pub: LocalTrackPublication | null = null;
     let cancelled = false;
+    // What goes to everyone is music on the show: also onto the host's music track (lib/audio/musicBus.ts).
+    const unsend = sendToMusic(graph.level);
     publish(room, graph)
       .then((p) => { if (cancelled && p.track) void room.localParticipant.unpublishTrack(p.track, false).catch(() => undefined); else pub = p; })
       .catch((err) => logger.warn('[soundboard] could not send the sound to the room', { error: String(err) }));
     return () => {
       cancelled = true;
+      unsend();
       // Unpublish without stopping: the same track goes out again on the next "Play to everyone".
       if (pub?.track) void room.localParticipant.unpublishTrack(pub.track, false).catch(() => undefined);
     };

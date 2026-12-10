@@ -10,7 +10,7 @@ import { downloadUrl, length, type FileTrack, type SessionTake } from './data';
  * find"). Each track says whether it is safe, then offers the download.
  */
 
-const SOURCE: Record<string, string> = { camera: 'Camera', mic: 'Microphone', audio: 'Microphone', screen: 'Screen', 'system-audio': 'Screen audio', video: 'Video' };
+const SOURCE: Record<string, string> = { camera: 'Camera', mic: 'Microphone', audio: 'Microphone', screen: 'Screen', 'system-audio': 'Screen audio', music: 'Music played in the show', video: 'Video' };
 
 /** The file type in an editor's words, so nobody opens a download to find out what it is. */
 const FORMAT: Record<string, string> = {

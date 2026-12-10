@@ -9,7 +9,7 @@
  * Pure: no database, so services/__checks__/take-gaps.check.ts runs it.
  */
 
-export const TAKE_STREAMS = ['camera', 'screen', 'audio', 'wav'] as const;
+export const TAKE_STREAMS = ['camera', 'screen', 'audio', 'wav', 'music'] as const;
 export type TakeStream = typeof TAKE_STREAMS[number];
 
 export interface LostSegment { index: number; startMs: number; durationMs: number }

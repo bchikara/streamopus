@@ -10,6 +10,9 @@ import type { StreamType } from '@/types/recording';
  * can see each other, and a screen may be shared, but neither is recorded.
  * A muted mic is still recorded (as silence until it is unmuted), so nobody
  * drops out of the take by starting muted.
+ *
+ * The host also records Cue's music (soundboard, clips played into the show) as its own
+ * 'music' stream, so the saved voices never carry it (backend utils/musicFilter.ts).
  */
 
 export interface LocalMedia {
@@ -18,6 +21,8 @@ export interface LocalMedia {
   localStream: MediaStream | null;
   localMicStream: MediaStream | null;
   localScreenStream?: MediaStream | null;
+  /** The host's music bus (lib/audio/musicBus.ts): Cue's music on its own track. Host only; absent for everyone else. */
+  music?: MediaStream | null;
 }
 
 export type TakeStreams = Partial<Record<StreamType, MediaStream>>;
@@ -36,7 +41,7 @@ export function pickTakeStreams(media: LocalMedia, opts: { audioOnly: boolean; w
   if (opts.audioOnly) {
     const mic = micOnly(media);
     if (mic) streams.audio = mic;
-    return streams;
+    return withMusic(streams, media);
   }
   if (media.isCameraOn && media.localStream && media.localStream.getVideoTracks().some((t) => t.enabled)) {
     // localStream from LiveKit already includes the mic, so this is camera plus sound.
@@ -45,5 +50,11 @@ export function pickTakeStreams(media: LocalMedia, opts: { audioOnly: boolean; w
     streams.audio = media.localMicStream;
   }
   if (opts.withScreen && media.localScreenStream) streams.screen = media.localScreenStream;
-  return streams;
+  return withMusic(streams, media);
+}
+
+/** Music is recorded next to a person's own streams, never alone (a take needs a camera or mic first). */
+function withMusic(streams: TakeStreams, media: LocalMedia): TakeStreams {
+  if (!Object.keys(streams).length || !media.music?.getAudioTracks().some(live)) return streams;
+  return { ...streams, music: media.music };
 }

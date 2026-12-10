@@ -83,6 +83,8 @@ function Preview({ source, title }: { source: ComposeSource; title: string }) {
         {source.aiGenerated && <span data-testid="compose-ai-chip" className="absolute right-3 top-3 rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-black">AI-generated</span>}
       </div>
       <p className="text-[13px] text-[#6B6F76]">{source.name}{source.durationSec ? ` · ${Math.floor(source.durationSec / 60)}:${String(Math.round(source.durationSec % 60)).padStart(2, '0')}` : ''} · {(source.sizeBytes / 1048576).toFixed(source.sizeBytes > 1048576 * 100 ? 0 : 1)} MB</p>
+      {/* YouTube Studio Checks pattern: a reminder beside the video before posting, never a block (backend utils/musicFilter.ts). */}
+      {source.copyright && <p role="note" data-testid="copyright-reminder" className="rounded-[12px] border border-[#E3E5E8] bg-white px-3 py-2 text-[13px] text-[#4A4E55]"><span className="font-medium text-black">Copyright reminder. </span>{source.copyright}</p>}
     </div>
   );
 }
