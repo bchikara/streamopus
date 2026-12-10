@@ -13,11 +13,11 @@ import { FEATURE_ART } from './feature-art';
 
 const FEATURES = [
   { kind: 'link', title: 'Guests join from a link', body: 'No download, no account. They open the link, check their mic and they are in.' },
-  { kind: 'tracks', title: 'A track for every person', body: 'Separate audio and video for each guest, plus screen shares, ready to edit.' },
-  { kind: 'live', title: 'Go live while you record', body: 'Stream to YouTube, Twitch and LinkedIn at the same time as you record.' },
+  { kind: 'tracks', title: 'A track for every person', body: 'Separate audio and video for each guest, in sync and ready to edit.' },
+  { kind: 'live', title: 'Go live while you record', body: 'Stream to YouTube, Twitch or any RTMP destination while the full-quality recording keeps going.' },
   { kind: 'prompter', title: 'Teleprompter', body: 'Your notes scroll at your pace, right under the camera.' },
   { kind: 'backdrop', title: 'Swap the background', body: 'Blur the room or replace it, without a green screen.' },
-  { kind: 'screen', title: 'Share your screen', body: 'Recorded as its own track, so you can cut between you and your slides.' },
+  { kind: 'screen', title: 'Share your screen', body: 'Show slides, a browser tab or a demo to your guests and your live audience.' },
 ] as const;
 
 export function StudioSection() {

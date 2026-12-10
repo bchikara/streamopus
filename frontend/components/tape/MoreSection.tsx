@@ -6,10 +6,10 @@ import { BrandKitArt, EditByTextArt, LanguagesArt, StudioSoundArt } from './more
  */
 
 const ITEMS = [
-  { art: BrandKitArt, title: 'Your brand on every frame', body: 'Logo, colours, lower thirds and backgrounds, saved once and applied to every stream and every clip.' },
+  { art: BrandKitArt, title: 'Your brand on every frame', body: 'Logo, colours, fonts, name tags and frames, saved once and used on your streams and exports.' },
   { art: StudioSoundArt, title: 'Studio sound from any room', body: 'Background noise, echo and uneven levels are cleaned up after you stop recording.' },
   { art: EditByTextArt, title: 'Edit the video by editing the text', body: 'Delete a sentence in the transcript and it is gone from the video. No timeline needed.' },
-  { art: LanguagesArt, title: 'Every clip, in every language', body: 'Captions translated and a natural voiceover added for the languages your audience speaks.' },
+  { art: LanguagesArt, title: 'Your recording, in other languages', body: 'The transcript translated and a natural voiceover made for the languages your audience speaks.' },
 ] as const;
 
 export function MoreSection() {

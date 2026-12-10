@@ -82,7 +82,7 @@ function ControlDock({ phase, network, tracks, record, stop, setNetwork }: {
             <Square size={12} className="fill-current" /> Stop
           </button>
         ) : (
-          <button type="button" onClick={record} className={`flex items-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[15px] font-semibold text-white shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] sm:px-5 ${FOCUS}`}>
+          <button type="button" onClick={record} className={`flex items-center gap-2 rounded-full border-2 border-black bg-[#FF3B1F] px-4 py-2.5 text-[15px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] sm:px-5 ${FOCUS}`}>
             <span className="h-2.5 w-2.5 rounded-full bg-white" /> {phase === 'saved' ? 'Record again' : 'Record'}
           </button>
         )}
@@ -242,7 +242,7 @@ function StatusPill({ phase }: { phase: Phase }) {
   }
   const rec = phase === 'recording';
   return (
-    <span className={`flex shrink-0 items-center gap-[0.5em] rounded-full px-[0.7em] py-[0.2em] font-medium ${rec ? 'bg-[#FFECE8] text-[#C42A14]' : 'bg-[#EEF0F2] text-[#6B6F76]'}`}>
+    <span className={`flex shrink-0 items-center gap-[0.5em] rounded-full px-[0.7em] py-[0.2em] font-medium ${rec ? 'bg-[#FFECE8] text-[#C42A14]' : 'bg-[#EEF0F2] text-[#4A4E55]'}`}>
       <span className={`h-[0.5em] w-[0.5em] rounded-full ${rec ? 'animate-pulse bg-[#FF3B1F]' : 'bg-[#9AA0A8]'}`} />
       {rec ? 'Recording' : 'Ready'}
     </span>

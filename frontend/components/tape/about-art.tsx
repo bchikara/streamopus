@@ -57,7 +57,7 @@ export function RecordFirstArt() {
         <circle cx="105" cy="84" r="16" fill="#fff" {...S2} />
         <path d="M77 134 a28 22 0 0 1 56 0" fill="#fff" {...S2} />
         <rect x="48" y="58" width="38" height="16" rx="8" fill={RED} />
-        <text x="67" y="70" fontSize="9" fontWeight={700} textAnchor="middle" {...T} fill="#fff">REC</text>
+        <text x="67" y="70" fontSize="9" fontWeight={700} textAnchor="middle" {...T} fill={INK}>REC</text>
       </motion.g>
       <motion.g variants={settle} custom={1.5}>
         <path d="M208 52 a30 30 0 0 1 44 0 M216 62 a18 18 0 0 1 28 0" fill="none" stroke={RED} strokeWidth={2} strokeLinecap="round" />
