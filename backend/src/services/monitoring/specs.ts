@@ -28,6 +28,7 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   // One build at a time (each copies every file of an account) plus an hourly expiry pass.
   'content-export': { feature: 'content-export', label: 'Download all my content (archives)', maxWaitMin: 120, maxFailed15m: 2 },
   'trash-purge': { feature: 'trash', label: 'Trash: delete forever after 30 days', maxWaitMin: 120, maxFailed15m: 2 },
+  'lifecycle-email': { feature: 'lifecycle-email', label: 'Renewal reminders and lifecycle email', maxWaitMin: 120, maxFailed15m: 2 },
   'pack-sweep': { feature: 'show-pack-import', label: 'Expired show pack imports', maxWaitMin: 120, maxFailed15m: 2 },
   'backup-copy': { feature: 'backup-copy', label: 'Server backup copy of each person', maxWaitMin: 15, maxFailed15m: 2 },
   'media-prepare': { feature: 'media-prepare', label: 'Media prepare (added files)', maxWaitMin: 10, maxFailed15m: 3 },

@@ -4,7 +4,7 @@ import { env } from '../../config/env';
 import type { PlanId } from '../../config/plans';
 import { BILLING_EVENT_TTL_DAYS, BillingEvent } from '../../models/BillingEvent';
 import User from '../../models/User';
-import { applyGraceSweep, type BillingState, type Notice } from '../../utils/billing/billingRules';
+import { applyGraceSweep, effectivePlanId, type BillingState, type Notice } from '../../utils/billing/billingRules';
 import type { StripeEvent } from '../../utils/billing/stripeObjects';
 import { logger } from '../../utils/logger';
 import { PLAN_IDS } from '../../utils/analytics/catalogue';
@@ -86,12 +86,27 @@ export function billingDiff(billing: BillingState, prev: BillingState): { set: R
 }
 
 export async function saveAccount(userId: string, billing: BillingState, plan: PlanId, prev?: BillingState): Promise<void> {
-  const update = prev
-    ? (() => { const d = billingDiff(billing, prev); return { $set: { ...d.set, plan }, ...(Object.keys(d.unset).length ? { $unset: d.unset } : {}) }; })()
-    : { $set: { billing: clean(billing), plan } };
-  const before = await User.findOneAndUpdate({ _id: new mongoose.Types.ObjectId(userId) }, update, { new: false }).select('plan').lean<{ plan?: PlanId }>();
-  const from = before?.plan ?? 'free';
-  if (before && from !== plan) track(userId, 'plan_changed', { from, to: plan, upgrade: PLAN_IDS.indexOf(plan) > PLAN_IDS.indexOf(from) });
+  const _id = new mongoose.Types.ObjectId(userId);
+  if (!prev) {
+    const before = await User.findOneAndUpdate({ _id }, { $set: { billing: clean(billing), plan } }, { new: false }).select('plan').lean<{ plan?: PlanId }>();
+    trackChange(userId, before?.plan, plan, Boolean(before));
+    return;
+  }
+  // Only the changed fields, then the plan worked out from what is stored now (another event may have written in between).
+  const d = billingDiff(billing, prev);
+  const after = await User.findOneAndUpdate({ _id }, { $set: d.set, ...(Object.keys(d.unset).length ? { $unset: d.unset } : {}) }, { new: true })
+    .select('plan billing').lean<{ plan?: PlanId; billing?: BillingState }>();
+  if (!after) return;
+  const cfg = await billingConfig();
+  const target = after.billing?.status ? effectivePlanId(undefined, after.billing, cfg.graceDays, new Date()) : plan;
+  if (after.plan === target) return;
+  const before = await User.findOneAndUpdate({ _id }, { $set: { plan: target } }, { new: false }).select('plan').lean<{ plan?: PlanId }>();
+  trackChange(userId, before?.plan, target, Boolean(before));
+}
+
+function trackChange(userId: string, was: PlanId | undefined, now: PlanId, found: boolean): void {
+  const from = was ?? 'free';
+  if (found && from !== now) track(userId, 'plan_changed', { from, to: now, upgrade: PLAN_IDS.indexOf(now) > PLAN_IDS.indexOf(from) });
 }
 
 export async function sendBillingNotices(account: BillingAccount, notices: Notice[]): Promise<void> {
