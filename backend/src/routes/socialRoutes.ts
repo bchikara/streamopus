@@ -4,6 +4,7 @@ import { stubAuthorize, stubFault } from '../controllers/socialStubController';
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { postScheduleLimiter } from '../middleware/scaleLimits';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
   getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
@@ -39,7 +40,8 @@ router.get('/sources', getSources);
 router.get('/schedule', getPostingSchedule);
 router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
-router.post('/posts', fullAccountOnly, heavyWorkLimiter, postPosts);
+// Its own, higher limit: scheduling a week of clips in one sitting (middleware/scaleLimits.ts).
+router.post('/posts', fullAccountOnly, postScheduleLimiter, postPosts);
 router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);

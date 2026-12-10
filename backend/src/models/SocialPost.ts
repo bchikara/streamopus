@@ -160,6 +160,8 @@ SocialPostSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 // The results sweep: published posts whose next fetch is due.
 SocialPostSchema.index({ status: 1, 'metrics.nextAt': 1 });
 SocialPostSchema.index({ recordingId: 1 });
+// TikTok's daily cap per account (services/social/tiktokQuota.ts recentDirectPosts).
+SocialPostSchema.index({ accountId: 1, processingAt: -1 });
 // Posts held until their account is reconnected.
 SocialPostSchema.index({ accountId: 1, hold: 1 }, { partialFilterExpression: { hold: { $exists: true } } });
 

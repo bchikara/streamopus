@@ -14,7 +14,7 @@
 // test bucket, the export row written to the test database). LOAD_FAULT=transient:N
 // asks the stub to fail the next N upload starts (only reaches the process that
 // publishes when the API runs the jobs too, PROCESS_ROLE=all). Posts are made
-// through POST /api/social/posts; its limit (heavyWorkLimiter, 60 an hour per
+// through POST /api/social/posts; its limit (postScheduleLimiter, 300 an hour per
 // person) is reported, then cleared between batches with LOAD_RESET_LIMITS_REDIS.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -224,7 +224,7 @@ async function main() {
     const notes = [
       `Statuses ${JSON.stringify(verdict.statuses)}; tries per post ${JSON.stringify(verdict.attempts)} (more than one try without a fault would be a double upload).`,
       `Throughput from the first to the last published post: ${verdict.throughput ?? '-'} posts/s. Queue backlog peak: ${JSON.stringify(peak)}.`,
-      `POST /api/social/posts answered 429 ${made.limited} times (heavyWorkLimiter, 60 an hour per person) before the counters were cleared.`,
+      `POST /api/social/posts answered 429 ${made.limited} times (postScheduleLimiter, 300 an hour per person) before the counters were cleared.`,
       `Cleanup: ${cleanup.deleted} accounts deleted with their posts, ${cleanup.failed} failed.`,
     ];
     writeReport({ script: SCRIPT, target: target.href, startedAt, durationSec: windowSec, settings, steps, targets: TARGETS, verdicts, notes, extra: { ...verdict, lag: undefined, backlogPeak: peak } }, outDir());

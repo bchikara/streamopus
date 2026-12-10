@@ -7,8 +7,15 @@ import { redisOptions } from '../config/redis';
  * Rate-limit counts kept in Redis, so they hold across restarts and every
  * server instance counts together (in memory, each instance had its own
  * count and a restart wiped them all). A fixed window per key: the first hit
- * starts the clock. If Redis is unreachable the limiter lets requests
- * through rather than locking everyone out (passOnStoreError).
+ * starts the clock.
+ *
+ * While Redis is not connected (the first moments after a start, or an
+ * outage) the counts go to a per-process window in memory instead, so the
+ * limits apply from the very first request (load test 2026-12-10: the first
+ * requests after each start passed unlimited, 20 of 20 sign-in tries on one
+ * mailbox). The server also waits for the connection before it listens
+ * (`rateLimitStoreReady`, server.ts). Only a Redis error in the middle of a
+ * call still lets that request through (passOnStoreError).
  */
 
 let client: Redis | null = null;
@@ -21,14 +28,46 @@ function redis(): Redis {
   return client;
 }
 
+/** Connects the store's client and waits (at most `timeoutMs`) until it is ready; false when it is not, the memory windows then count. */
+export async function rateLimitStoreReady(timeoutMs = 5000): Promise<boolean> {
+  const c = redis();
+  if (c.status === 'ready') return true;
+  return new Promise((resolve) => {
+    const done = (ok: boolean) => { clearTimeout(timer); c.off('ready', onReady); resolve(ok); };
+    const onReady = () => done(true);
+    const timer = setTimeout(() => done(false), timeoutMs);
+    c.once('ready', onReady);
+  });
+}
+
+/** Fixed windows in this process, used only while Redis is not connected. */
+const local = new Map<string, { count: number; resetAt: number }>();
+const LOCAL_MAX_KEYS = 50_000;
+
+function localHit(key: string, windowMs: number, now = Date.now()): { count: number; ttlMs: number } {
+  let w = local.get(key);
+  if (!w || w.resetAt <= now) {
+    if (local.size >= LOCAL_MAX_KEYS) for (const [k, v] of local) if (v.resetAt <= now) local.delete(k);
+    // Still full of live windows: drop the oldest entry rather than grow without bound.
+    if (local.size >= LOCAL_MAX_KEYS) local.delete(local.keys().next().value as string);
+    w = { count: 0, resetAt: now + windowMs };
+    local.set(key, w);
+  }
+  w.count++;
+  return { count: w.count, ttlMs: w.resetAt - now };
+}
+
+const usable = (): boolean => redis().status === 'ready';
+
 const HIT = `
 local n = redis.call('INCR', KEYS[1])
 if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
 return { n, redis.call('PTTL', KEYS[1]) }
 `;
 
-/** One hit on a fixed window in Redis: the count so far and the milliseconds left. Throws when Redis is down. */
+/** One hit on a fixed window in Redis (in memory while Redis is not connected): the count so far and the milliseconds left. */
 export async function redisWindowHit(key: string, windowMs: number): Promise<{ count: number; ttlMs: number }> {
+  if (!usable()) return localHit(key, windowMs);
   const [count, ttl] = (await redis().eval(HIT, 1, key, String(windowMs))) as [number, number];
   return { count, ttlMs: ttl > 0 ? ttl : windowMs };
 }
@@ -47,15 +86,18 @@ export class RedisRateLimitStore implements Store {
   }
 
   async increment(key: string): Promise<ClientRateLimitInfo> {
-    const [totalHits, ttl] = (await redis().eval(HIT, 1, this.prefix + key, String(this.windowMs))) as [number, number];
-    return { totalHits, resetTime: new Date(Date.now() + (ttl > 0 ? ttl : this.windowMs)) };
+    const { count, ttlMs } = await redisWindowHit(this.prefix + key, this.windowMs);
+    return { totalHits: count, resetTime: new Date(Date.now() + ttlMs) };
   }
 
   async decrement(key: string): Promise<void> {
-    await redis().decr(this.prefix + key);
+    const w = local.get(this.prefix + key);
+    if (w && w.count > 0) w.count--;
+    if (usable()) await redis().decr(this.prefix + key);
   }
 
   async resetKey(key: string): Promise<void> {
-    await redis().del(this.prefix + key);
+    local.delete(this.prefix + key);
+    if (usable()) await redis().del(this.prefix + key);
   }
 }

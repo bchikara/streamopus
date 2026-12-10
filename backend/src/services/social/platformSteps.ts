@@ -12,6 +12,7 @@ import type { ReadRange } from './types';
 import { YT_UNITS, setThumbnail, youtubeLink, youtubeProcessing } from './youtubeApi';
 import { resumableUpload, type UploadDeps } from './youtubeUpload';
 import { creatorInfo, initUpload, publishStatus, uploadChunks } from './tiktokApi';
+import { recentDirectPosts, tiktokCapPlan } from './tiktokQuota';
 import { SocialError, type Http } from './types';
 import { youtubeChapters } from '../metadata/metadataDraft';
 import type { MediaUrlFor } from './mediaUrl';
@@ -92,6 +93,8 @@ export async function uploadTiktok(post: Post, acc: Account, src: PublishSource,
   const audited = socialConfig().tiktok.audited;
   let direct: Parameters<typeof initUpload>[3] = null;
   if (fields.mode === 'direct') {
+    const room = tiktokCapPlan(await recentDirectPosts(String(acc._id)));
+    if (!room.ok) throw room.error;
     const info = await withToken(acc, deps.tokens, (t) => creatorInfo(deps.http, t));
     if (info.username && info.username !== acc.handle) await SocialAccount.updateOne({ _id: acc._id }, { $set: { handle: info.username } });
     const checked = checkTiktok(fields, audited, info.privacyOptions);
