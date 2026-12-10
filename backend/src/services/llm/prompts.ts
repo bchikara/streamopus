@@ -39,6 +39,10 @@ export interface MetadataOutput {
   youtube: { title: string; description: string };
   tiktok: { caption: string };
   linkedin: { post: string };
+  /** The schema asks for these three; a test or an older answer may lack them (buildDraft fills them from the rest). */
+  instagram?: { caption: string };
+  x?: { post: string };
+  facebook?: { title: string; description: string };
 }
 
 export const METADATA_SCHEMA: JsonSchema = objectSchema({
@@ -52,6 +56,12 @@ export const METADATA_SCHEMA: JsonSchema = objectSchema({
   }),
   tiktok: objectSchema({ caption: stringSchema('A TikTok caption under 300 characters, without hashtags') }),
   linkedin: objectSchema({ post: stringSchema('A LinkedIn post of 600 to 1200 characters in first person, without hashtags') }),
+  instagram: objectSchema({ caption: stringSchema('An Instagram Reels caption: a hook line, then two or three short lines, under 600 characters, without hashtags') }),
+  x: objectSchema({ post: stringSchema('One X post under 250 characters, without hashtags or links') }),
+  facebook: objectSchema({
+    title: stringSchema('A Facebook video title under 100 characters'),
+    description: stringSchema('A Facebook video description of two or three short paragraphs, without hashtags'),
+  }),
 });
 
 const METADATA_SYSTEM = [

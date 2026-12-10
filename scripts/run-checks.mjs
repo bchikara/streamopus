@@ -364,6 +364,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/sound-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/transcribe-long.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/llm/__checks__/llm-client.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/metadata/__checks__/metadata-quality.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/repurpose/__checks__/repurpose.check.ts']],
   ['frontend', 'node', [...STRIP, 'components/tape/library/repurpose/__checks__/repurpose-text.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/services/momentScore/__checks__/moment-scoring.check.ts']],

@@ -1,5 +1,6 @@
 import type { MetadataOutput } from '../llm/prompts';
 import { MIN_GAP_SEC } from '../chapterGenerator';
+import { xLength } from '../social/lxRules';
 
 /**
  * Turns the model's answer into a draft that fits each platform, and checks
@@ -7,7 +8,10 @@ import { MIN_GAP_SEC } from '../chapterGenerator';
  *
  * Limits (each platform's help pages, 2026): YouTube title 100 characters,
  * description 5,000, tags 500 in total; TikTok caption 2,200 (some accounts
- * get more, this is safe everywhere); LinkedIn post 3,000.
+ * get more, this is safe everywhere); LinkedIn post 3,000; Instagram caption
+ * 2,200 with at most 30 hashtags; X 280 weighted characters (lxRules
+ * xLength: links count 23, wide characters 2); Facebook title 255 (the
+ * composer's META_LIMITS) and description kept to 5,000 to stay readable.
  */
 
 export const LIMITS = {
@@ -18,6 +22,11 @@ export const LIMITS = {
   youtubeTagsTotal: 500,
   tiktokCaption: 2200,
   linkedinPost: 3000,
+  instagramCaption: 2200,
+  instagramHashtags: 30,
+  xPost: 280,
+  facebookTitle: 255,
+  facebookDescription: 5000,
 } as const;
 
 const MAX_TITLES = 5;
@@ -37,6 +46,9 @@ export interface DraftFields {
     youtube: { title: string; description: string; tags: string[] };
     tiktok: { caption: string };
     linkedin: { post: string };
+    instagram: { caption: string };
+    x: { post: string };
+    facebook: { title: string; description: string };
   };
   chaptersIncluded: boolean;
 }
@@ -120,13 +132,34 @@ function withSuffix(body: string, suffix: string, max: number): string {
   return `${fit(body, Math.max(0, max - suffix.length - 2))}\n\n${suffix}`;
 }
 
-export function buildDraft(out: MetadataOutput, chapters: DraftChapter[]): DraftFields {
+/** Cut on a word until X's weighted count fits (lxRules xLength). */
+export function fitX(text: string, max = LIMITS.xPost): string {
+  let t = oneLine(text);
+  while (t && xLength(t) > max) t = fit(t, Math.max(1, t.length - Math.max(1, xLength(t) - max)));
+  return t;
+}
+
+/** The platforms added after the first three; an older answer without them gets them from the general copy. */
+function laterPlatforms(out: MetadataOutput, title: string, description: string, hashtags: string[]): Pick<DraftFields['platforms'], 'instagram' | 'x' | 'facebook'> {
+  const igTags = hashtags.slice(0, LIMITS.instagramHashtags).join(' ');
+  const igBody = (out.instagram?.caption ?? '').trim() || out.tiktok.caption.trim();
+  return {
+    instagram: { caption: igTags ? `${fit(igBody, LIMITS.instagramCaption - igTags.length - 2)}\n\n${igTags}` : fit(igBody, LIMITS.instagramCaption) },
+    x: { post: fitX((out.x?.post ?? '').trim() || out.tiktok.caption) },
+    facebook: {
+      title: fit(oneLine((out.facebook?.title ?? '').trim() || title), LIMITS.facebookTitle),
+      description: fit((out.facebook?.description ?? '').trim() || description, LIMITS.facebookDescription),
+    },
+  };
+}
+
+export function buildDraft(out: MetadataOutput, chapters: DraftChapter[], durationSec?: number): DraftFields {
   const titles = unique(out.titles.map((t) => fit(oneLine(t), LIMITS.title))).slice(0, MAX_TITLES);
   const youtubeTitle = fit(oneLine(out.youtube.title), LIMITS.youtubeTitle) || titles[0] || '';
   const allTitles = titles.length ? titles : [youtubeTitle].filter(Boolean);
   const tags = cleanTags(out.tags);
   const hashtags = cleanHashtags(out.hashtags);
-  const chapterText = youtubeChapters(chapters);
+  const chapterText = youtubeChapters(chapters, durationSec);
   const ytDescription = withSuffix(out.youtube.description.trim(), chapterText ? `Chapters\n${chapterText}` : '', LIMITS.youtubeDescription);
   const tagLine = hashtags.join(' ');
   return {
@@ -139,6 +172,7 @@ export function buildDraft(out: MetadataOutput, chapters: DraftChapter[]): Draft
       youtube: { title: youtubeTitle, description: ytDescription, tags: tagsWithin(tags, LIMITS.youtubeTagsTotal) },
       tiktok: { caption: tagLine ? `${fit(out.tiktok.caption, LIMITS.tiktokCaption - tagLine.length - 1)} ${tagLine}` : fit(out.tiktok.caption, LIMITS.tiktokCaption) },
       linkedin: { post: withSuffix(out.linkedin.post.trim(), hashtags.slice(0, 3).join(' '), LIMITS.linkedinPost) },
+      ...laterPlatforms(out, youtubeTitle || allTitles[0] || '', fit(out.description, LIMITS.description), hashtags),
     },
     chaptersIncluded: Boolean(chapterText),
   };
