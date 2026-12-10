@@ -3,7 +3,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { CalendarPlus } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
-import { Wordmark } from '../SiteChrome';
+import { MadeWithCue } from '../growth/MadeWithCue';
+import type { Badge } from '@/lib/growth/api';
 import { BTN_SECONDARY } from '../ui';
 import { CUE_LOOK, fontsHref, fontStack, pageColors, type PageTheme } from '@/lib/webinar/brandTheme';
 import { apiUrl, logoUrl, timeRange, type PageBrand, type PageDesign } from './api';
@@ -24,7 +25,7 @@ import type { ReportTarget } from '@/lib/trust/trustApi';
 
 interface ShellProps {
   brand?: PageBrand; theme?: PageTheme; host?: string; title?: string; start?: number; end?: number;
-  cover?: PageDesign['cover']; report?: ReportTarget; children: ReactNode;
+  cover?: PageDesign['cover']; report?: ReportTarget; badge?: Badge | null; children: ReactNode;
 }
 
 /** The colours and fonts as CSS variables, for the hero and the accent-coloured main button below it. */
@@ -55,7 +56,7 @@ function Cover({ cover, title }: { cover: PageDesign['cover']; title?: string })
   return null;
 }
 
-export function EventShell({ brand, theme, host, title, start, end, cover, report, children }: ShellProps) {
+export function EventShell({ brand, theme, host, title, start, end, cover, report, badge, children }: ShellProps) {
   const href = brand ? fontsHref(brand.fonts ?? CUE_LOOK.fonts) : null;
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`} style={brandVars(brand, theme)}>
@@ -75,8 +76,9 @@ export function EventShell({ brand, theme, host, title, start, end, cover, repor
       </div>
       <main className="mx-auto max-w-[680px] px-4 pb-[max(env(safe-area-inset-bottom),64px)] pt-8 sm:px-6">
         {children}
-        <footer className="mt-12 flex flex-wrap items-center gap-2 text-[13px] text-[#4A4E55]">
-          Hosted with <Wordmark className="!text-[15px]" />
+        {/* "Made with Cue" (gap-growth-loops): Free always, a paid host may turn it off; the report link (trust) at the end. */}
+        <footer className="mt-12 flex flex-wrap items-center gap-2 text-[13px] text-[#4A4E55] empty:hidden">
+          <MadeWithCue badge={badge} />
           {report && <ReportLink target={report} className="ml-auto" />}
         </footer>
       </main>

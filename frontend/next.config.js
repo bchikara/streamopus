@@ -33,8 +33,16 @@ const nextConfig = {
       { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()' },
     ];
     if (process.env.NODE_ENV === 'production') headers.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' });
+    // The embeddable player (/embed/<id>) is the one page other sites may frame: middleware.ts sets its
+    // frame-ancestors from the host's allowed sites; every other header stays, nothing else changes.
+    // Framed on someone else's page it never needs a camera or mic.
+    const embed = [
+      ...headers.filter((h) => !['X-Frame-Options', 'Content-Security-Policy', 'Permissions-Policy'].includes(h.key)),
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), display-capture=(), geolocation=(), payment=(), usb=()' },
+    ];
     return [
-      { source: '/:path*', headers },
+      { source: '/:path((?!embed/).*)', headers },
+      { source: '/embed/:path*', headers: embed },
       // Matching rules apply in order and a later one wins per header, so the specific rule comes last.
       { source: '/mediapipe/:file*', headers: [...MEDIAPIPE_HEADERS, { key: 'Cache-Control', value: 'public, max-age=86400' }] },
       // The runtime folder is versioned (tasks-vision-<version>), so it never changes under a URL.

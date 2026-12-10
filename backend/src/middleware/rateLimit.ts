@@ -60,7 +60,6 @@ export const refreshLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, error: 'Too many requests. Try again later.' },
 });
-
 export const signupLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,
@@ -68,7 +67,6 @@ export const signupLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, error: 'Too many signup attempts from this IP. Try again later.' },
 });
-
 export const passwordResetLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 5,
@@ -597,3 +595,5 @@ export const billingChangeLimiter = rateLimit({
   keyGenerator: (req) => `billchange:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of plan changes in an hour. Try again later.' },
 });
+
+export const growthPublicLimiter = rateLimit({ windowMs: ONE_HOUR_MS, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false, keyGenerator: (req) => `growth:${ipKeyGenerator(req.ip ?? 'unknown')}`, message: { success: false, code: 'slow-down', message: 'That is a lot of requests in an hour. Try again later.' } }); // Public growth routes per address (referral visits, embed viewers; routes/growthRoutes.ts). Appended last.

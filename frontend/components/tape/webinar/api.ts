@@ -2,6 +2,7 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { failureOfResponse } from '@/lib/net/loadError';
 import type { MusicBed } from '@/lib/webinar/musicBeds';
 import type { BrandLook, PageTheme } from '@/lib/webinar/brandTheme';
+import type { Badge } from '@/lib/growth/api';
 
 /**
  * Webinar registration, watch and host settings over REST (backend
@@ -34,6 +35,8 @@ export interface PublicPage {
   page?: PageDesign;
   /** The page's random id (the address may be its custom slug). */
   publicId?: string;
+  /** "Made with Cue" at the foot of the page (backend services/growth/profile.ts badgeFor). */
+  badge?: Badge;
 }
 
 export interface TicketOffer { price: number; currency: string; priceText: string; refundLine: string; onSale: boolean; mode: 'live' | 'replay' }
@@ -58,6 +61,8 @@ export interface WatchView {
   waiting?: { opensAt: number; open: boolean; chat: boolean; music: WaitingMusicSetting };
   /** The viewer's own email to draw over the player and replay (the host's watermark setting), else null. */
   watermark?: string | null;
+  /** "Made with Cue" at the foot of the page. */
+  badge?: Badge;
 }
 
 export interface RecordingPolicy { hostOnly: boolean; guestLocal: boolean; watermark: boolean }

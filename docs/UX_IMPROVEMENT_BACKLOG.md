@@ -102,7 +102,7 @@ Not checked here (needs a browser, owned by the integration run): focus order in
 
 ### C. Growth loops (the cheapest enterprise trick in the book)
 7. **Guest → user conversion**: branded join page + post-session "claim your recording" CTA — every episode recruits. (Zoom/Calendly playbook.)
-8. "Made with Cue" watermark on free-tier clips = clip-native distribution loop.
+8. "Made with Cue" watermark on free-tier clips = clip-native distribution loop. ✅ partly (2026-12-10, gap-growth-loops; Loom "Made with Loom"): a 2 s end card on Free video exports, a footer badge on registration/watch/replay pages and the embed, a line in podcast episode notes, all linking to `/made-with-cue?ref=`; paid plans can turn it off. Clip renders do not carry it yet. Referrals page and first-touch attribution built the same day.
 9. Lifecycle emails: recording ready, weekly digest, win-back. (Nodemailer infra already exists on the backend.)
 
 ### D. IA & efficiency
@@ -138,7 +138,7 @@ Not checked here (needs a browser, owned by the integration run): focus order in
 | **P0-4** | One-product polish after the 2026-11-25 merges: studio rail grouping (U1), session page density (U2), Library views (U3), shared load-failed / not-set-up components (U4, U5). Low-risk consistency fixes shipped in the same pass | ~30 features built in parallel read as 30 products | M |
 | **P0-3** | Run the app end-to-end (`/local-boot` → `/verify-recording-flow`) — still never done since restructure | Everything above assumes it works | M |
 | **P1-1** | Activation: checklist + demo studio + post-stop next-action screen (post-stop recap built 2026-12-06: `/dashboard/recap/<id>`, guest thank-you; checklist and demo studio still open) | Converts signups into habits | M |
-| **P1-2** | Guest→user loop: branded join page CTA + "claim your recording" + .ics invites | Free growth engine | S–M |
+| **P1-2** | Guest→user loop: branded join page CTA + "claim your recording" + .ics invites (2026-12-10: the guest end screen signs them up with name and invited address pre-filled, credited to the host; "claim your recording" still open) | Free growth engine | S–M |
 | **P1-3** | Lifecycle emails (recording ready, digest) | Retention | S |
 | **P1-4** | Recurring sessions (built 2026-12-06: weekly / every 2 weeks / monthly, rolling 4 dates, this one / this and following, RRULE invites; registration per date) | Weekly shows are the core persona | M |
 | **P1-5** | Cmd+K palette; nav cleanup (hide mock pages, add Schedule); studio shortcuts | Daily-driver feel | S–M |

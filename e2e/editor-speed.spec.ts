@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { endCardSec, signIn } from './support/helpers';
 import { api, editorUp, findVideoTake, redo, removeEditsNamed, saved, seek, storedDoc, undo } from './support/editor';
 
 /**
@@ -189,7 +189,7 @@ test('speed, reverse and freeze frames: set from the panel, undo, play, reload, 
     await export720(page, id, video);
     const probe = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames:format=duration', '-of', 'json', video], { encoding: 'utf8' })) as { streams: Array<{ nb_read_frames: string }>; format: { duration: string } };
     process.stdout.write(`[export] ${probe.streams[0].nb_read_frames} frames, ${probe.format.duration} s\n`);
-    expect(Number(probe.streams[0].nb_read_frames)).toBe(TOTAL_SEC * 30);
+    expect(Number(probe.streams[0].nb_read_frames)).toBe((TOTAL_SEC + endCardSec()) * 30);
 
     // Preview against export: in the 2x part, on the freeze, in the reversed part; each with a wrong-moment control.
     const rows: string[] = [];

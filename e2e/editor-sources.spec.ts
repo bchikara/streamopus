@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { endCardSec, signIn } from './support/helpers';
 import { API, api, editorUp, redo, saved, seek, undo } from './support/editor';
 
 /**
@@ -209,7 +209,7 @@ test('sources: add a file from the bin at the playhead and at the end, replace a
     const a440 = bandDb(out, 0.5, 3.5, 440); const a880 = bandDb(out, 0.5, 3.5, 880);
     const b440 = bandDb(out, 4.5, 9.5, 440); const b880 = bandDb(out, 4.5, 9.5, 880);
     process.stdout.write(`[export] ${p.duration.toFixed(3)} s ${p.width}x${p.height}; colours ${JSON.stringify(colours)}; A part 440/880 Hz ${a440}/${a880} dB; B part ${b440}/${b880} dB\n`);
-    expect(Math.abs(p.duration - 10)).toBeLessThan(0.1);
+    expect(Math.abs(p.duration - 10 - endCardSec())).toBeLessThan(0.1);
     expect([p.width, p.height]).toEqual([1280, 720]);
     const red = (c: number[]) => c[0] > 180 && c[2] < 80;
     const blue = (c: number[]) => c[2] > 180 && c[0] < 80;

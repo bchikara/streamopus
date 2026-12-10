@@ -68,6 +68,13 @@ export interface IRegistrant extends Document {
     paidAt?: Date;
     endedAt?: Date;
   };
+  /**
+   * 'embed': a viewer of the session's public embed (services/embed/viewer.ts):
+   * a chat name and a placeholder address only, never emailed, never in the
+   * registrant list or certificates; their watch link works only while the
+   * embed stays public.
+   */
+  source?: 'embed';
   createdAt: Date;
   updatedAt: Date;
 }
@@ -86,6 +93,7 @@ const RegistrantSchema = new Schema<IRegistrant>({
   tokenHash: { type: String, required: true, unique: true },
   tokenHashAlt: { type: String, unique: true, sparse: true },
   unsubscribedAt: { type: Date },
+  source: { type: String, enum: ['embed'] },
   lastWatchedAt: { type: Date },
   watch: {
     liveSec: { type: Number, default: 0 },

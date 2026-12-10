@@ -92,6 +92,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   // decides the role from the invite list, so no role travels in the URL.
   const enter = async (name?: string) => {
     if (!session || entering) return;
+    const inviteHint = new URLSearchParams(window.location.search).get('i');
     setEntering(true);
     setEnterError(null);
     try {
@@ -99,7 +100,8 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(name ? { name } : {}),
+        // `i`: their own invite email's address hint, kept only to pre-fill their own sign-up on the end screen.
+        body: JSON.stringify({ ...(name ? { name } : {}), ...(inviteHint ? { invite: inviteHint } : {}) }),
       });
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.message || body.error || 'Could not join this session.');

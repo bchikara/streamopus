@@ -36,6 +36,8 @@ export interface SignupData {
   teamSize?: string;
   /** Same-site page to land on after the verification link (kept with the token). */
   redirect?: string;
+  /** Where the sign-up started ('guest-end' from the guest end screen), for the signed_up event's `via`. */
+  from?: string;
 }
 
 export interface SigninData {
