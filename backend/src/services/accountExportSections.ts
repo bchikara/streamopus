@@ -17,6 +17,7 @@ import { ApiKey } from '../models/ApiKey';
 import { WebhookDelivery, WebhookEndpoint } from '../models/Webhook';
 import { ContentExport } from '../models/ContentExport';
 import mongoose from 'mongoose';
+import { growthExportQueries } from './growth/privacy';
 import Session from '../models/Session';
 import { SessionSeries } from '../models/SessionSeries';
 import Setup from '../models/Setup';
@@ -259,6 +260,8 @@ const MORE: ExportSection[] = [
   { name: 'webhookDeliveries', rows: async (c) => cursor(WebhookDelivery.find({ endpointId: { $in: await WebhookEndpoint.find({ createdBy: c.uid }).distinct('_id') } }).sort({ createdAt: 1 })) },
   // "Download all my content" requests (no storage keys; the archives themselves are downloaded from Settings).
   { name: 'contentExports', rows: (c) => cursor(ContentExport.find({ userId: c.uid }).select('scope workspaceName status totals error readyAt expiresAt createdAt')) },
+  // Referral code, badge choice, referrals made and the one they came through, embeds (no card keys).
+  ...(['growthProfile', 'referrals', 'referredBy', 'embeds'] as const).map((name) => ({ name, rows: (c: ExportCtx) => cursor(growthExportQueries(c.uid)[name] as mongoose.Query<unknown, unknown>) })),
 ];
 
 export const SECTIONS: readonly ExportSection[] = [...CORE, ...MORE];

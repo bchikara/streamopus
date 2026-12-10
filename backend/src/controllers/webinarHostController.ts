@@ -157,7 +157,7 @@ export const getRegistrants = async (req: Request, res: Response): Promise<void>
     const session = await ownSession(req);
     const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
     if (!session || !w) { notFound(res); return; }
-    const rows = await Registrant.find({ webinarId: w._id }).sort({ createdAt: -1 }).limit(5000)
+    const rows = await Registrant.find({ webinarId: w._id, source: { $exists: false } }).sort({ createdAt: -1 }).limit(5000)
       .select('name email answers createdAt unsubscribedAt lastWatchedAt payment.status payment.amount payment.currency payment.mode')
       .lean<Array<{ _id: unknown; name: string; email: string; answers: unknown[]; createdAt: Date; unsubscribedAt?: Date; lastWatchedAt?: Date; payment?: { status: PaymentStatus; amount: number; currency: string; mode: string } }>>();
     res.json({
@@ -173,7 +173,7 @@ export const getRegistrantsCsv = async (req: Request, res: Response): Promise<vo
     const session = await ownSession(req);
     const w = session ? await Webinar.findOne({ sessionId: session._id }) : null;
     if (!session || !w) { notFound(res); return; }
-    const rows = await Registrant.find({ webinarId: w._id }).sort({ createdAt: 1 }).lean<Array<{ name: string; email: string; answers: Array<{ fieldId: string; label: string; value: string }>; createdAt: Date; unsubscribedAt?: Date }>>();
+    const rows = await Registrant.find({ webinarId: w._id, source: { $exists: false } }).sort({ createdAt: 1 }).lean<Array<{ name: string; email: string; answers: Array<{ fieldId: string; label: string; value: string }>; createdAt: Date; unsubscribedAt?: Date }>>();
     await Webinar.updateOne({ _id: w._id }, { $set: { exportedAt: new Date() } });
     const csv = registrantsCsv(w.fields, rows.map((r) => ({ name: r.name, email: r.email, registeredAt: r.createdAt, answers: r.answers, unsubscribed: Boolean(r.unsubscribedAt) })));
     const file = `${session.name.replace(/[^\w -]+/g, '').trim().slice(0, 60) || 'registrants'} registrants.csv`;

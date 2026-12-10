@@ -3,6 +3,7 @@ import { NOT_SET_UP, billingConfig, isInterval, isPaidPlan } from '../config/bil
 import { PLANS } from '../config/plans';
 import { BillingRefusal, billingSummary, isStripeError, openPortal, startCheckout } from '../services/billing/billingAccount';
 import { processEvent } from '../services/billing/webhook';
+import { referralSignal } from '../services/growth/conversion';
 import { webhookDeps } from '../services/billing/webhookStore';
 import { usageReport } from '../services/usage';
 import { parseEvent } from '../utils/billing/stripeObjects';
@@ -72,6 +73,8 @@ export const stripeWebhook = async (req: Request, res: Response): Promise<void> 
   if (!event) { res.status(400).json({ success: false, message: 'Not a Stripe event' }); return; }
   try {
     const outcome = await processEvent(event, await webhookDeps());
+    // Referral conversions and refunds (services/growth/conversion.ts); never fails the webhook.
+    if (outcome !== 'duplicate') await referralSignal(event);
     logger.info('Stripe event', { id: event.id, type: event.type, outcome });
     res.json({ received: true, outcome });
   } catch (error) {

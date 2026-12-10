@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
+import { frameAncestorsFor } from '@/lib/embed/frame';
 
 /**
  * Signed in = the API's HTTP-only `accessToken` cookie reaches this host. On
@@ -9,9 +10,16 @@ import { safeRedirect } from '@/lib/auth/safeRedirect';
  * section 5). Only its presence is read here: the API checks the token itself,
  * and an expired one is renewed by the page (lib/auth/session.ts).
  */
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const token = request.cookies.get('accessToken')?.value;
   const { pathname } = request.nextUrl;
+
+  // The embeddable player: which sites may frame it is the host's choice, asked of the API (lib/embed/frame.ts).
+  if (pathname.startsWith('/embed/')) {
+    const res = NextResponse.next();
+    res.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(pathname.slice('/embed/'.length))}; object-src 'none'; base-uri 'self'`);
+    return res;
+  }
 
   // Protected routes that require authentication
   const protectedRoutes = ['/dashboard', '/support'];
@@ -50,5 +58,6 @@ export const config = {
     '/signin',
     '/login',
     '/signup',
+    '/embed/:path*',
   ],
 };

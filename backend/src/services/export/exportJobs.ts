@@ -24,6 +24,7 @@ import { voiceFxOf } from './renderVoiceFx';
 import { BackgroundJob, docHasBackground } from './backgroundMasks';
 import { resolveLooks } from './lookFilter';
 import { assertVideo, joinVideo, renderChunks } from './renderVideo';
+import { addEndCard } from './endCard';
 import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
 import { overlayTracks, type OverlayTrack } from './planOverlays';
@@ -57,6 +58,8 @@ export interface JobEnv {
   chapters?: TakeChapter[];
   /** Captions as files (exportOptions.ts): SRT and VTT next to the file, a subtitle track inside the MP4. */
   subtitles?: SubtitleOptions;
+  /** "Made with Cue" end card (endCard.ts): Free plans, and paid plans that keep the badge; the site shown under the words. */
+  endCard?: { site: string };
   /** A timeline for another editor (timelineJob.ts): which file, and whether the original media is copied into the export. */
   timelineFormat?: 'fcpxml' | 'xml';
   withMedia?: boolean;
@@ -169,7 +172,7 @@ function chaptersOf(e: JobEnv, plan: { totalFrames: number; durationSec: number 
 }
 const chapterNote = (chapters: Array<{ start: number; title: string }>) => (chapters.length ? { chapters: chapters.map((c) => ({ start: c.start, title: c.title })) } : {});
 
-interface PictureOptions { withSound: boolean; resolution: Resolution; file: string; encoder?: Encoder }
+interface PictureOptions { withSound: boolean; resolution: Resolution; file: string; encoder?: Encoder; endCard?: { site: string } }
 
 /** The codec the picture is made in: the encoder's own, H.264 when none is given. */
 const codecOfPicture = (o: PictureOptions): Codec => o.encoder?.codec ?? 'h264';
@@ -206,8 +209,9 @@ async function renderPicture(job: JobEnv, o: PictureOptions) {
     }, e, span(e.report, 0.14, 0.92));
     await closeOverlayJob(layers);
     const out = path.join(e.workDir, o.file);
-    await joinVideo(parts, audioPath, out, e, span(e.report, 0.92, 0.95), fps, codecOfPicture(o));
-    const checked = await assertVideo(out, w.to - w.from, plan.canvas, Boolean(audioPath), fps);
+    const card = o.endCard ? await addEndCard({ canvas: plan.canvas, fps, encoder: o.encoder, site: o.endCard.site, audioPath, pictureFrames: w.to - w.from }, e) : null;
+    await joinVideo(card ? [...parts, card.part] : parts, card ? card.audioPath : audioPath, out, e, span(e.report, 0.92, 0.95), fps, codecOfPicture(o));
+    const checked = await assertVideo(out, w.to - w.from + (card?.frames ?? 0), plan.canvas, Boolean(audioPath), fps);
     return { out, plan, w, checked, skipped: [...plan.skipped, ...readSkips(e.workDir)], ...(loudness ? { loudness } : {}) };
   } finally {
     await closeOverlayJob(layers);
@@ -242,7 +246,7 @@ export async function videoJob(e: JobEnv): Promise<JobResult> {
   const codec = e.codec ?? 'h264';
   const ext = containerOf(codec);
   const encoder = e.codec || e.quality ? { encoder: encoderFor(codec, e.quality) } : {};
-  const r = await renderPicture(e, { withSound: true, resolution: e.resolution, file: `export.${ext}`, ...encoder });
+  const r = await renderPicture(e, { withSound: true, resolution: e.resolution, file: `export.${ext}`, ...encoder, ...(e.endCard ? { endCard: e.endCard } : {}) });
   const chapters = chaptersOf(e, r.plan, r.w);
   await addChapters(r.out, chapters, ext, e);
   const captions = await captionFiles(e, r.w, r.checked.durationSec, r.out, codec);

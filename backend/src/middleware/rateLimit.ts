@@ -596,3 +596,4 @@ export const contentExportLimiter = rateLimit({
   keyGenerator: (req) => `contentexp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'You can ask for a full download 3 times a day. Use the one you have, or try again tomorrow.' },
 });
+export const growthPublicLimiter = rateLimit({ windowMs: ONE_HOUR_MS, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false, keyGenerator: (req) => `growth:${ipKeyGenerator(req.ip ?? 'unknown')}`, message: { success: false, code: 'slow-down', message: 'That is a lot of requests in an hour. Try again later.' } }); // Public growth routes per address (referral visits, embed viewers; routes/growthRoutes.ts). Appended last.

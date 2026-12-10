@@ -49,7 +49,7 @@ test('end the show: host sees the recap with uploads and a clips link; the guest
   await expect(guest.getByRole('heading', { name: 'Thanks for joining' })).toBeVisible({ timeout: 60_000 });
   await expect(guest.getByRole('list', { name: 'What happens next' })).toBeVisible();
   const growth = guest.getByTestId('end-growth');
-  await expect(growth.getByRole('link', { name: 'Make your own show with Cue' })).toHaveAttribute('href', /\/signup/);
+  await expect(growth.getByRole('button', { name: /^(Sign up as E2E|Make your own show with Cue)$/ })).toBeVisible({ timeout: 180_000 }); // shown once their upload is safe
   await guest.screenshot({ path: test.info().outputPath('guest-thank-you.png') });
   await growth.getByRole('button', { name: 'Hide this' }).click();
   await expect(growth).toHaveCount(0);

@@ -3,7 +3,8 @@
 import type { ReactNode } from 'react';
 import { CalendarPlus } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
-import { Wordmark } from '../SiteChrome';
+import { MadeWithCue } from '../growth/MadeWithCue';
+import type { Badge } from '@/lib/growth/api';
 import { BTN_SECONDARY } from '../ui';
 import { apiUrl, logoUrl, timeRange, type CalendarLinks, type PageBrand } from './api';
 
@@ -15,7 +16,7 @@ import { apiUrl, logoUrl, timeRange, type CalendarLinks, type PageBrand } from '
  * rest of Cue so the page reads as one product.
  */
 
-export function EventShell({ brand, host, title, start, end, children }: { brand?: PageBrand; host?: string; title?: string; start?: number; end?: number; children: ReactNode }) {
+export function EventShell({ brand, host, title, start, end, badge, children }: { brand?: PageBrand; host?: string; title?: string; start?: number; end?: number; badge?: Badge | null; children: ReactNode }) {
   const accent = brand?.accent ?? '#C7F000';
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
@@ -31,7 +32,8 @@ export function EventShell({ brand, host, title, start, end, children }: { brand
           {start !== undefined && end !== undefined && <p className="mt-3 text-[17px] font-medium">{timeRange(start, end)}</p>}
         </header>
         {children}
-        <footer className="mt-12 flex items-center gap-2 text-[13px] text-[#6B6F76]">Hosted with <Wordmark className="!text-[15px]" /></footer>
+        {/* "Made with Cue" (gap-growth-loops): Free always, a paid host may turn it off; nothing while loading. */}
+        <footer className="mt-12 flex items-center gap-2 empty:hidden"><MadeWithCue badge={badge} /></footer>
       </main>
     </div>
   );

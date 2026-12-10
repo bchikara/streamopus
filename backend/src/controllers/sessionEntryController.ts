@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { invitedAddress, rememberGuestContact } from '../services/growth/guestContact';
 import { resolveJoinToken, rotateSeriesLinks } from '../services/series/seriesLink';
 import { randomBytes } from 'crypto';
 import mongoose from 'mongoose';
@@ -209,6 +210,8 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
         return;
       }
       const guest = await createGuest(typedName);
+      // Their own invite link names them (?i=): kept only to pre-fill their own sign-up on the end screen.
+      await rememberGuestContact(guest._id, invitedAddress(req.body?.invite, session.invitees)).catch(() => undefined);
       accessToken = await startSignIn(res, guest);
       userId = String(guest._id);
       email = undefined;

@@ -11,6 +11,7 @@ import { podcastUrls, publicBase, type EpisodeRow, type PodcastRow } from '../se
 import { mongoDownloadStore } from '../services/podcast/podcastStore';
 import { emailHiddenAt } from '../services/podcast/emailExposure';
 import { logger } from '../utils/logger';
+import { badgeFor } from '../services/growth/profile';
 import { podcastStatsSalt } from '../config/secrets';
 import { NOT_TRASHED } from '../utils/trashRules';
 
@@ -68,7 +69,8 @@ export const getFeed = async (req: Request, res: Response): Promise<void> => {
     const episodes = await PodcastEpisode.find({ podcastId: p._id, ...liveFilter(now) }).sort({ publishAt: -1 }).limit(3000).lean<EpisodeRow[]>();
     const lastModified = new Date(Math.max(new Date(p.updatedAt).getTime(), emailHiddenAt(p, now)?.getTime() ?? 0, ...episodes.map((e) => Math.max(new Date(e.updatedAt).getTime(), pubDateOf(e).getTime()))));
     const urls = podcastUrls(publicBase(req), p.slug);
-    const xml = buildFeed(feedShow(p, urls, lastModified, now), episodes.map((e) => feedEpisode(e, urls)));
+    const badge = await badgeFor(p.userId);
+    const xml = buildFeed(feedShow(p, urls, lastModified, now), episodes.map((e) => ({ ...feedEpisode(e, urls), ...(badge.show ? { madeWith: badge.href } : {}) })));
     const etag = `"${createHash('sha1').update(xml).digest('hex').slice(0, 27)}"`;
     res.setHeader('Cache-Control', `public, max-age=${FEED_MAX_AGE}`);
     if (notModified(req, res, etag, lastModified)) { res.status(304).end(); return; }

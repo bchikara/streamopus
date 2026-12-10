@@ -28,7 +28,7 @@ type Send = (r: IRegistrant) => Promise<void>;
 
 async function eachSubscribed(w: IWebinar, extra: Record<string, unknown>, send: Send): Promise<number> {
   let n = 0;
-  const cursor = Registrant.find({ webinarId: w._id, unsubscribedAt: { $exists: false }, ...ACCESS_FILTER, ...extra }).cursor();
+  const cursor = Registrant.find({ webinarId: w._id, source: { $exists: false }, unsubscribedAt: { $exists: false }, ...ACCESS_FILTER, ...extra }).cursor();
   for await (const r of cursor) {
     try { await send(r); n++; } catch (e) {
       logger.warn('Webinar email failed', { webinarId: String(w._id), error: e instanceof Error ? e.message : String(e) });

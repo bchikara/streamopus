@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { encodeInviteHint } from '../utils/growthRules';
 import Session, { ISession } from '../models/Session';
 import User from '../models/User';
 import { senderAddress, sendDeps, sendEmail } from './emailService';
@@ -89,7 +90,9 @@ export async function sendSessionInvites(session: ISession, people: Person[], ki
   if (ahead && kind === 'invite' && newcomer && (session.inviteSequence ?? 0) > 0) await bumpInviteSequence(session);
   const sent: string[] = []; const failed: string[] = [];
   for (const p of people) {
-    const link = await linkFor(session, p.role);
+    const base = await linkFor(session, p.role);
+    // A guest's own copy carries their address (base64url), so the end screen can pre-fill their sign-up (services/growth/guestContact.ts).
+    const link = p.role === 'guest' ? `${base}?i=${encodeInviteHint(p.email)}` : base;
     const unsubscribe = { t: 'invitee' as const, sessionId: String(session._id), email: p.email };
     const mail = inviteEmail({
       host, title: session.name, role: p.role, link, when: ahead ? whenText(session, ahead.start) : undefined, note: session.description || undefined,

@@ -26,7 +26,7 @@ export const PLAN_IDS = ['free', 'creator', 'pro', 'business'] as const;
 export const INVITE_ROLES = ['guest', 'producer'] as const;
 
 export const EVENTS = {
-  signed_up: { from: 'server', props: { method: ['email', 'google', 'github'] }, about: 'An account was made (email sign-up, Google or GitHub).' },
+  signed_up: { from: 'server', props: { method: ['email', 'google', 'github'], via: ['direct', 'referral', 'badge', 'guest_end'] }, about: 'An account was made (email sign-up, Google or GitHub); via = how they arrived (first touch, services/growth/attribution.ts).' },
   studio_created: { from: 'server', props: {}, about: 'A show (UI "Studio") was made.' },
   recording_started: { from: 'server', props: { audio_only: 'boolean', rehearsal: 'boolean' }, about: 'The host pressed Record and the take started.' },
   recording_finished: { from: 'server', props: { minutes: 'number' }, about: 'A take finished assembling and is ready to edit (once per take).' },

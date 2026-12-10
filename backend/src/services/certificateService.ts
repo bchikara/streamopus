@@ -175,7 +175,7 @@ export async function issueDueCertificates(w: IWebinar, session: ISession, now =
     if (!certificatesDue({ status, live, slotEnd: slotOf(session).end, now })) return 0;
   }
   const have = new Set((await Certificate.find({ webinarId: w._id }).select('registrantId').lean<Array<{ registrantId?: unknown }>>()).map((c) => String(c.registrantId)));
-  const watched = await Registrant.find({ webinarId: w._id, $or: [{ 'watch.liveSec': { $gt: 0 } }, { 'watch.replaySec': { $gt: 0 } }] }).select('_id watch');
+  const watched = await Registrant.find({ webinarId: w._id, source: { $exists: false }, $or: [{ 'watch.liveSec': { $gt: 0 } }, { 'watch.replaySec': { $gt: 0 } }] }).select('_id watch');
   let issued = 0;
   for (const r of watched) {
     if (have.has(String(r._id)) || !attendanceFor(w, session, r).attended) continue;

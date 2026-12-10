@@ -25,6 +25,8 @@ interface Props {
   onGone: () => void;
   /** The viewer's email to draw over the picture (Watermark.tsx), when the host turned it on. */
   watermark?: string | null;
+  /** The embed's postMessage events (components/tape/embed/postEvents.ts): first picture, and the stream ending. */
+  onEvent?: (event: 'play' | 'ended') => void;
 }
 
 function Slate({ phase }: { phase: PlayerPhase }) {
@@ -76,9 +78,12 @@ function useAdmission(connected: boolean, watch: Props['watch'], onGone: () => v
   return { phase, player, onPlaying, onStall, onFail };
 }
 
-export function AudienceStage({ title, connected, watch, unwatch, onGone, watermark }: Props) {
+export function AudienceStage({ title, connected, watch, unwatch, onGone, watermark, onEvent }: Props) {
   const { phase, player, onPlaying, onStall, onFail } = useAdmission(connected, watch, onGone);
   useEffect(() => () => unwatch(), [unwatch]);
+  const tell = useRef(onEvent);
+  tell.current = onEvent;
+  useEffect(() => { if (phase === 'playing') tell.current?.('play'); else if (phase === 'ended') tell.current?.('ended'); }, [phase]);
   return (
     <div className="relative aspect-video w-full overflow-hidden rounded-[16px] border-2 border-black bg-black">
       {player && phase !== 'ended' && <HlsPlayer src={player.src} script={player.script} title={title} onPlaying={onPlaying} onStall={onStall} onFail={onFail} />}

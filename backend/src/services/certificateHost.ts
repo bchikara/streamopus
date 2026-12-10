@@ -20,7 +20,7 @@ export type { AttendanceRow };
 
 export async function attendanceRows(w: IWebinar, session: ISession): Promise<AttendanceRow[]> {
   const [rows, certs] = await Promise.all([
-    Registrant.find({ webinarId: w._id }).sort({ createdAt: 1 }).limit(5000).select('name email watch unsubscribedAt'),
+    Registrant.find({ webinarId: w._id, source: { $exists: false } }).sort({ createdAt: 1 }).limit(5000).select('name email watch unsubscribedAt'),
     Certificate.find({ webinarId: w._id }).lean<CertLean[]>(),
   ]);
   const byReg = new Map(certs.map((c) => [String(c.registrantId), c]));

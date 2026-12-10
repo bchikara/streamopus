@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { endCardSec, signIn } from './support/helpers';
 import { api, editorUp, removeEditsNamed, saved, seek, selectRange, findVideoTake } from './support/editor';
 
 /**
@@ -94,8 +94,8 @@ test('export options: preset, 25 fps, a selection, a still frame and a GIF', asy
     const f25 = probe(await download(page, r25.getByTestId('export-download'), test.info().outputPath('video25.mp4')));
     process.stdout.write(`\n[25 fps] ${f25.rate}, ${f25.frames} frames, ${f25.duration.toFixed(3)} s of ${edit.length.toFixed(3)} s\n`);
     expect(f25.rate).toBe('25/1');
-    expect(Math.abs(f25.duration - edit.length)).toBeLessThan(0.1);
-    expect(Math.abs(f25.frames - Math.round(edit.length * 25))).toBeLessThanOrEqual(1);
+    expect(Math.abs(f25.duration - edit.length - endCardSec())).toBeLessThan(0.1);
+    expect(Math.abs(f25.frames - Math.round((edit.length + endCardSec()) * 25))).toBeLessThanOrEqual(1);
     await closeSheet(page);
 
     // A selection: the file is exactly that part.
@@ -115,7 +115,7 @@ test('export options: preset, 25 fps, a selection, a still frame and a GIF', asy
     const fp = probe(await download(page, part.getByTestId('export-download'), test.info().outputPath('part.mp4')));
     process.stdout.write(`[part] ${partRow.range!.from.toFixed(2)}-${partRow.range!.to.toFixed(2)}, file ${fp.duration.toFixed(3)} s\n`);
     expect(partLen).toBeGreaterThan(3.5);
-    expect(Math.abs(fp.duration - partLen)).toBeLessThan(0.1);
+    expect(Math.abs(fp.duration - partLen - endCardSec())).toBeLessThan(0.1);
 
     // A GIF of the selection: its length, 480 wide, a sane size.
     await pick(page, 'What to make', /^GIF/);

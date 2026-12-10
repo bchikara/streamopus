@@ -18,6 +18,7 @@ import { webinarIcs } from './webinarIcs';
 import { hashWatchToken, newNonce, watchToken } from '../utils/watchToken';
 import { normalEmail, validateAnswers, registrationState, type RegistrationState, NAME_MAX } from '../utils/webinarRules';
 import { logger } from '../utils/logger';
+import { badgeFor } from './growth/profile';
 
 /**
  * Webinar registration: the public page's data, registering (capacity counted
@@ -92,6 +93,8 @@ export async function publicPage(publicId: string) {
     title: session.name, description: session.description ?? '', host: await hostNameOf(w.userId),
     start: slot.start, end: slot.end, timezone: session.timezone, state, spotsLeft: left,
     fields: w.fields, brand: await brandOf(w, session), consentText: CONSENT_TEXT, ticket,
+    // "Made with Cue" (services/growth/profile.ts): on Free always, on a paid plan unless the host turned it off.
+    badge: await badgeFor(w.userId),
   };
 }
 

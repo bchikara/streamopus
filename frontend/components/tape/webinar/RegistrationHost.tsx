@@ -14,6 +14,7 @@ import { RegistrationSettings } from './RegistrationSettings';
 import { RegistrantsTable } from './RegistrantsTable';
 import { CertificatesSection } from './CertificatesSection';
 import { AttendeeAnalytics } from './AttendeeAnalytics';
+import { EmbedSection } from '../embed/EmbedSection';
 import { loadSettings, saveSettings, type Choices, type WebinarSettings } from './api';
 
 /**
@@ -86,6 +87,7 @@ export function RegistrationHost({ sessionId }: { sessionId: string }) {
         {data && w && (
           <>
             <LinkCard w={w} busy={busy} onToggle={() => void save({ open: !w.open })} />
+            <EmbedSection sessionId={sessionId} title={name} />
             <section aria-label="Registrants" className="space-y-3">
               <h2 className="text-[18px] font-semibold">Registrants</h2>
               <RegistrantsTable sessionId={sessionId} title={name} retentionDays={w.retentionDays} exported={Boolean(w.exportedAt)} onExported={() => update({ ...w, exportedAt: new Date().toISOString() })} />

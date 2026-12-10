@@ -12,6 +12,7 @@ import { googleTokenVerdict, socialDecision } from '../utils/identityRules';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { track } from '../services/analytics/track';
+import { attributeSignup, signupVia } from '../services/growth/attribution';
 import { comingSoon } from '../utils/comingSoon';
 
 interface GithubEmail {
@@ -38,6 +39,9 @@ class OAuthRefusal extends Error {
   constructor(readonly status: number, message: string, readonly code?: string) { super(message); }
 }
 
+/** Accounts made by this request (the sign-up is credited to a referral and counted once, in finishSocial). */
+const madeNow = new WeakSet<IUser>();
+
 /** A new account for a Google/GitHub identity: verified (the provider vouched), first-run questions on. */
 async function createSocialAccount(p: SocialProfile, email: string): Promise<IUser> {
   const user = await User.create({
@@ -46,7 +50,7 @@ async function createSocialAccount(p: SocialProfile, email: string): Promise<IUs
     identities: [{ provider: p.provider, providerId: p.providerId, email, linkedAt: new Date() }],
     onboarding: { startedAt: new Date() },
   });
-  track(user._id, 'signed_up', { method: p.provider });
+  madeNow.add(user);
   return user;
 }
 
@@ -85,8 +89,12 @@ async function accountForSocial(p: SocialProfile): Promise<IUser> {
   return byEmail;
 }
 
-async function finishSocial(res: Response, p: SocialProfile, label: string): Promise<void> {
+async function finishSocial(req: Request, res: Response, p: SocialProfile, label: string): Promise<void> {
   const user = await accountForSocial(p);
+  if (madeNow.has(user)) {
+    const how = signupVia(await attributeSignup(req, res, user), (req.body as { from?: unknown } | undefined)?.from);
+    track(user._id, 'signed_up', { method: p.provider, via: how });
+  }
   const accessToken = await startSignIn(res, user);
   res.status(200).json({
     success: true, message: `${label} authentication successful!`,
@@ -158,7 +166,7 @@ export const googleAuth = async (req: Request, res: Response) => {
     if (!env.GOOGLE_CLIENT_ID) {
       return res.status(503).json({ success: false, message: comingSoon('Google sign-in') });
     }
-    await finishSocial(res, await verifiedGoogleProfile(req, credential), 'Google');
+    await finishSocial(req, res, await verifiedGoogleProfile(req, credential), 'Google');
   } catch (error: unknown) {
     oauthFailed(res, error, 'Google');
   }
@@ -218,7 +226,7 @@ export const githubAuth = async (req: Request, res: Response) => {
     if (kept.length !== 2 || !stateMatches(state, kept[0])) {
       return res.status(400).json({ success: false, code: 'state', message: 'This GitHub sign-in expired or was started elsewhere. Start again.' });
     }
-    await finishSocial(res, await githubProfile(code, kept[1]), 'GitHub');
+    await finishSocial(req, res, await githubProfile(code, kept[1]), 'GitHub');
   } catch (error: unknown) {
     oauthFailed(res, error, 'GitHub');
   }
