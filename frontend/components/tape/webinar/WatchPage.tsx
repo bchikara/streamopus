@@ -13,6 +13,7 @@ import { usePageVisible, useWatchBeat, useWatchPresence } from './useWatchBeat';
 import { AudienceLive } from './audience/AudienceLive';
 import { StartingSoon } from './waiting/StartingSoon';
 import { Watermark } from './Watermark';
+import { useReplayCaptions } from './useReplayCaptions';
 import { useCountdown, usePassed } from './waiting/useCountdown';
 
 /**
@@ -115,13 +116,17 @@ function Replay({ w, token }: { w: WatchView; token: string }) {
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   useWatchBeat(token, 'replay', playing);
+  const captions = useReplayCaptions(token);
   const expires = w.replay?.expiresAt ? new Date(w.replay.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' }) : null;
   return (
     <section aria-label="Replay" className="space-y-3">
       <p className="text-[15px] font-semibold">Replay{expires ? ` · available until ${expires}` : ''}</p>
       <ReplayFrame watermark={w.watermark}>
         <video controls playsInline preload="metadata" src={apiUrl(`/api/webinars/watch/${token}/replay`)} onError={() => setFailed(true)} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onWaiting={() => setPlaying(false)}
-          {...(w.watermark ? { controlsList: 'nofullscreen nodownload', disablePictureInPicture: true } : {})} className="aspect-video w-full bg-black" />
+          {...(w.watermark ? { controlsList: 'nofullscreen nodownload', disablePictureInPicture: true } : {})} className="aspect-video w-full bg-black">
+          {/* Captions on by default when the replay has them (WCAG 1.2.2); the player's CC button turns them off. */}
+          {captions && <track kind="captions" src={captions} label="Captions" default />}
+        </video>
       </ReplayFrame>
       {failed && <p role="status" className="text-[15px] text-[#4A4E55]">The replay did not load. Refresh the page to try again.</p>}
     </section>
