@@ -88,12 +88,19 @@ export const renameProject = async (req: Request, res: Response): Promise<void> 
  * takes and every take's track status (home's call sheet). One query per
  * collection, not per show.
  */
+/** Takes listed with the shows (newest first); the Library pages through the rest. */
+const MAX_LISTED_TAKES = 300;
+
 export const listProjects = async (req: Request, res: Response): Promise<void> => {
   try {
     const { filter } = await workspaceScope(String(req.user?.userId));
     const projects = await Project.find(filter).sort({ lastViewedAt: -1, updatedAt: -1 })
       .select('name thumbnail lastViewedAt').lean<Array<{ _id: mongoose.Types.ObjectId; name: string; thumbnail?: string; lastViewedAt?: Date }>>();
-    const recs = await Recording.find({ projectId: { $in: projects.map((p) => p._id) }, still: { $exists: false }, ...NOT_TRASHED }).sort({ createdAt: -1 })
+    const takeFilter = { projectId: { $in: projects.map((p) => p._id) }, still: { $exists: false }, ...NOT_TRASHED };
+    const counts = await Recording.aggregate<{ _id: mongoose.Types.ObjectId; n: number }>([{ $match: takeFilter }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]);
+    const countOf = new Map(counts.map((c) => [String(c._id), c.n]));
+    // Bounded like the Library (load test 2026-12-10): Today reads the newest takes; older ones are in the Library.
+    const recs = await Recording.find(takeFilter).sort({ createdAt: -1 }).limit(MAX_LISTED_TAKES)
       .select('projectId name duration status thumbnail posterKey createdAt tracks').lean<Array<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; createdAt: Date; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
     const tracks = await Track.find({ recordingId: { $in: recs.map((r) => r._id) } }).select('recordingId type status')
       .lean<Array<{ _id: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; type: string; status: string }>>();
@@ -104,10 +111,12 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
       tracksOf.get(k)!.push({ id: String(t._id), type: t.type, status: t.status });
     }
     const posters = await posterPaths(recs);
+    const takesOf = new Map<string, typeof recs>();
+    for (const r of recs) { const k = String(r.projectId); const list = takesOf.get(k); if (list) list.push(r); else takesOf.set(k, [r]); }
     const shows = projects.map((p) => {
-      const mine = recs.filter((r) => String(r.projectId) === String(p._id));
+      const mine = takesOf.get(String(p._id)) ?? [];
       return {
-        id: String(p._id), name: p.name, thumbnail: p.thumbnail ?? null, lastViewedAt: p.lastViewedAt ?? null, recordingCount: mine.length,
+        id: String(p._id), name: p.name, thumbnail: p.thumbnail ?? null, lastViewedAt: p.lastViewedAt ?? null, recordingCount: countOf.get(String(p._id)) ?? 0,
         recordings: mine.map((r) => ({
           id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: r.thumbnail ? true : null, poster: posters.get(String(r._id)) ?? null, createdAt: r.createdAt,
           // Older uploads keep their tracks on the recording itself.

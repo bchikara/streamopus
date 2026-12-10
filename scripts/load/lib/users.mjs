@@ -10,20 +10,27 @@
 // Or LOAD_USERS_FILE: a JSON list of {email, password} of verified test
 // accounts; these are signed in only and never deleted.
 //
-// Addresses are <run>-<n>@load-test.invalid: reserved, so the API's sending
-// mode refuses them and no real mail can go out.
+// Addresses are lt-<run>-<n>@load-test.example.com. Sign-up refuses .invalid and
+// .test addresses (utils/authRules.ts isReservedEmail), so the kit uses a name
+// under example.com (RFC 2606), whose null MX (RFC 7505) accepts no mail: even an
+// API that really sends cannot reach anyone. Run with EMAIL_MODE=outbox anyway.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { field, str, userIdOfToken } from './http.mjs';
+import { field, ipFor, str, userIdOfToken } from './http.mjs';
 import { checkAddress } from './guard.mjs';
-import { KIT_DIR, pool, sleep, strEnv } from './runner.mjs';
+import { KIT_DIR, intEnv, pool, sleep, strEnv } from './runner.mjs';
 
 /** @typedef {import('./http.mjs').Api} Api */
 /** @typedef {import('./stats.mjs').Sample} Sample */
-/** @typedef {{ email: string, password: string, token: string, userId: string, mine: boolean }} LoadUser */
+/** @typedef {{ email: string, password: string, token: string, userId: string, mine: boolean, ip: string }} LoadUser */
 
-export const LOAD_DOMAIN = 'load-test.invalid';
+/** Sign-ups and sign-ins in flight at once (each is a password hash on the API). */
+const AUTH_CONCURRENCY = intEnv('LOAD_AUTH_CONCURRENCY', 1, { min: 1, max: 32 });
+/** The n-th address of a run's accounts (see http.mjs ipFor). */
+const emailIndex = (/** @type {string} */ email) => Number(email.match(/-(\d+)@/)?.[1] ?? 0);
+
+export const LOAD_DOMAIN = 'load-test.example.com';
 const PASSWORD = 'Lt-9xq!Vb27-loadkit';
 
 /**
@@ -77,7 +84,7 @@ async function verifyInMongo(emails) {
  * @param {Sample[]} samples
  */
 async function signIn(api, email, password, samples) {
-  const { sample, answer } = await api.timed('auth.signin', 'POST', '/api/auth/signin', { json: { email, password } });
+  const { sample, answer } = await api.timed('auth.signin', 'POST', '/api/auth/signin', { json: { email, password }, ip: ipFor(emailIndex(email) + 1) });
   samples.push(sample);
   return str(field(answer?.body, 'data', 'accessToken'));
 }
@@ -93,13 +100,16 @@ async function signIn(api, email, password, samples) {
 async function signUpAll(api, run, count, samples) {
   /** @type {string[]} */
   const made = [];
-  for (let i = 0; i < count; i++) {
+  let limited = false;
+  await pool(Array.from({ length: count }, (_, i) => i), AUTH_CONCURRENCY, async (i) => {
+    if (limited) return;
     const email = emailFor(run, i);
-    const { sample } = await api.timed('auth.signup', 'POST', '/api/auth/signup', { json: { name: `Load ${i}`, email, password: PASSWORD } });
+    const { sample } = await api.timed('auth.signup', 'POST', '/api/auth/signup', { json: { name: `Load ${i}`, email, password: PASSWORD }, ip: ipFor(i + 1) });
     samples.push(sample);
-    if (sample.status === 429) throw new Error(`Sign-up hit its rate limit after ${made.length} accounts (10 an hour per address). Use LOAD_USERS_FILE or fewer users.`);
-    if (sample.ok) made.push(email);
-  }
+    if (sample.status === 429) limited = true;
+    else if (sample.ok) made.push(email);
+  });
+  if (limited) throw new Error(`Sign-up hit its rate limit after ${made.length} accounts (10 an hour per address). Use LOAD_USERS_FILE, fewer users, or LOAD_SPOOF_IPS=1 on a TRUST_PROXY=1 test stack.`);
   return made;
 }
 
@@ -116,8 +126,8 @@ export async function makeUsers(api, run, count, samples) {
   if (file) {
     /** @type {Array<{ email: string, password: string }>} */
     const list = JSON.parse(fs.readFileSync(file, 'utf8')).slice(0, count);
-    return pool(list, 4, async (u) => ({ ...u, token: await signIn(api, u.email, u.password, samples), userId: '', mine: false }))
-      .then((us) => us.filter((u) => u.token));
+    return pool(list, Math.max(4, AUTH_CONCURRENCY), async (u, i) => ({ ...u, token: await signIn(api, u.email, u.password, samples), userId: '', mine: false, ip: ipFor(i + 1) }))
+      .then((us) => us.filter((u) => u.token).map((u) => ({ ...u, userId: userIdOfToken(u.token) })));
   }
   const mode = strEnv('LOAD_VERIFY');
   if (mode !== 'outbox' && mode !== 'mongo') throw new Error('Set LOAD_VERIFY=outbox (with LOAD_OUTBOX_DIR) or LOAD_VERIFY=mongo (with LOAD_MONGO_URI), or give LOAD_USERS_FILE.');
@@ -126,7 +136,7 @@ export async function makeUsers(api, run, count, samples) {
   const users = [];
   if (mode === 'mongo') {
     await verifyInMongo(made);
-    for (const email of made) users.push({ email, password: PASSWORD, token: await signIn(api, email, PASSWORD, samples), userId: '', mine: true });
+    users.push(...(await pool(made, AUTH_CONCURRENCY, async (email) => ({ email, password: PASSWORD, token: await signIn(api, email, PASSWORD, samples), userId: '', mine: true, ip: ipFor(emailIndex(email) + 1) }))));
   } else {
     await sleep(1000);
     const dir = strEnv('LOAD_OUTBOX_DIR');
@@ -134,7 +144,7 @@ export async function makeUsers(api, run, count, samples) {
       const token = tokenFromOutbox(dir, email);
       const { sample, answer } = await api.timed('auth.verify', 'GET', `/api/auth/verify-email/${token || 'missing'}`);
       samples.push(sample);
-      users.push({ email, password: PASSWORD, token: str(field(answer?.body, 'data', 'accessToken')), userId: '', mine: true });
+      users.push({ email, password: PASSWORD, token: str(field(answer?.body, 'data', 'accessToken')), userId: '', mine: true, ip: ipFor(emailIndex(email) + 1) });
     }
   }
   return users.filter((u) => u.token).map((u) => ({ ...u, userId: userIdOfToken(u.token) }));
@@ -143,13 +153,13 @@ export async function makeUsers(api, run, count, samples) {
 /**
  * Deletes every account this run made (and any guest identities passed in).
  * @param {Api} api
- * @param {Array<{ token: string, mine: boolean }>} users
+ * @param {Array<{ token: string, mine: boolean, ip?: string, password?: string }>} users
  * @returns {Promise<{ deleted: number, failed: number }>}
  */
 export async function deleteUsers(api, users) {
   const ours = users.filter((u) => u.mine && u.token);
   const results = await pool(ours, 4, async (u) => {
-    try { return (await api.call('DELETE', '/api/auth/account', { token: u.token })).ok; } catch { return false; }
+    try { return (await api.call('DELETE', '/api/auth/account', { token: u.token, ip: u.ip, json: u.password ? { password: u.password } : {} })).ok; } catch { return false; }
   });
   const deleted = results.filter(Boolean).length;
   return { deleted, failed: results.length - deleted };
@@ -163,7 +173,7 @@ export async function deleteUsers(api, users) {
  * @param {Sample[]} samples
  */
 export async function makeShow(api, u, name, samples) {
-  const { sample, answer } = await api.timed('setup.show', 'POST', '/api/projects', { token: u.token, json: { name } });
+  const { sample, answer } = await api.timed('setup.show', 'POST', '/api/projects', { token: u.token, json: { name }, ip: u.ip });
   samples.push(sample);
   return str(field(answer?.body, 'show', 'id'));
 }
@@ -174,12 +184,16 @@ export async function makeShow(api, u, name, samples) {
  * @param {LoadUser} u
  * @param {string} name
  * @param {Sample[]} samples
+ * @param {string} [projectId] the show it belongs to (take uploads need one)
  */
-export async function makeSession(api, u, name, samples) {
+export async function makeSession(api, u, name, samples, projectId) {
   const date = new Date().toISOString().slice(0, 10);
   const { sample, answer } = await api.timed('setup.session', 'POST', '/api/sessions', {
-    token: u.token, json: { name, date, startTime: '00:00', endTime: '23:59', timezone: 'UTC' },
+    token: u.token, ip: u.ip, json: { name, date, startTime: '00:00', endTime: '23:59', timezone: 'UTC' },
   });
   samples.push(sample);
-  return str(field(answer?.body, 'session', '_id'));
+  const id = str(field(answer?.body, 'session', '_id'));
+  // A session is linked to its show by an update (PUT /api/sessions/:id {projectId}), as the app's schedule flow does.
+  if (id && projectId) samples.push((await api.timed('setup.session-link', 'PUT', `/api/sessions/${id}`, { token: u.token, ip: u.ip, json: { projectId } })).sample);
+  return id;
 }

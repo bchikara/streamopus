@@ -468,6 +468,8 @@ const SessionSchema = new Schema<ISession>(
 // Index for querying user sessions
 SessionSchema.index({ userId: 1, createdAt: -1 });
 SessionSchema.index({ userId: 1, status: 1 });
+// The invite-reminder loop (services/inviteReminders.ts): scheduled sessions in a date window. Scanned every session before (load test 2026-12-10).
+SessionSchema.index({ status: 1, date: 1 });
 SessionSchema.index({ 'crew.userId': 1 });
 SessionSchema.index({ slug: 1 }, { unique: true, sparse: true });
 // One session per occurrence: two rolling-window passes racing cannot make the same date twice.

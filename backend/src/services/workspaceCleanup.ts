@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Workspace, WorkspaceInvite } from '../models/Workspace';
+import { personalOfFilter, Workspace, WorkspaceInvite } from '../models/Workspace';
 import { Edit, Export, Project } from '../models/Project';
 import Setup from '../models/Setup';
 import Brand from '../models/Brand';
@@ -72,7 +72,7 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
   const alone: Id[] = [];
   for (const ws of owned) if (!(await handOver(ws, uid))) alone.push(ws._id);
   await keepTeamWork(uid);
-  const gone = await Workspace.find({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }).distinct('_id') as Id[];
+  const gone = await Workspace.find({ $or: [personalOfFilter(uid), { _id: { $in: alone } }] }).distinct('_id') as Id[];
   await Promise.all([
     purgeActivityOf(gone),
     MeetingPolicyAudit.deleteMany({ workspaceId: { $in: gone } }),
@@ -85,7 +85,7 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     // Imported show packs (rows, files in storage, takedowns) go with the workspace.
     deletePacksOfWorkspaces(gone),
     Workspace.updateMany({ 'members.userId': uid }, { $pull: { members: { userId: uid } } }),
-    Workspace.deleteMany({ $or: [{ personalOf: uid }, { _id: { $in: alone } }] }),
+    Workspace.deleteMany({ $or: [personalOfFilter(uid), { _id: { $in: alone } }] }),
     WorkspaceInvite.deleteMany({ $or: [{ invitedBy: uid }, { workspaceId: { $in: alone } }] }),
   ]);
   logger.info('Workspaces released for account deletion', { handedOver: owned.length - alone.length, removed: alone.length });

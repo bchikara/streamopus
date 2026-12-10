@@ -128,6 +128,8 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
     const sessionName = new Map(sessions.map((s) => [String(s._id), s.name]));
     const names = await namesFor(Array.from(new Set(tracks.map((t) => String(t.participantId)).filter((x) => mongoose.Types.ObjectId.isValid(x)))).map((x) => new mongoose.Types.ObjectId(x)), recs);
     const clipsBy = new Map(clips.map((c) => [String(c._id), c.n]));
+    const tracksBy = new Map<string, TrackLean[]>();
+    for (const t of tracks) { const k = String(t.recordingId); const list = tracksBy.get(k); if (list) list.push(t); else tracksBy.set(k, [t]); }
     const posters = await posterPaths(recs);
 
     const items = new Map<string, {
@@ -137,7 +139,7 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
     }>();
     for (const r of recs) {
       const key = itemKey(r);
-      const own = tracks.filter((t) => String(t.recordingId) === String(r._id));
+      const own = tracksBy.get(String(r._id)) ?? [];
       let item = items.get(key);
       if (!item) {
         item = {

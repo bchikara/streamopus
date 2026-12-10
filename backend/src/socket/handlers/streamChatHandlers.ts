@@ -140,6 +140,16 @@ async function onAct(io: Server, socket: Socket, p: ActPayload): Promise<void> {
   if (out.air) pushStage(io, sessionId);
 }
 
+/**
+ * A process that never leads a stream chat (the worker, which joins the Redis adapter to emit)
+ * still answers the forwards at once. The adapter waits for an answer from every server, so
+ * without this each watch page line and each Hide waited its 5 s timeout (load test 2026-12-10).
+ */
+export function answerForwardsAsBystander(io: Server): void {
+  io.on(FORWARD, (_p: unknown, answer: unknown) => { if (typeof answer === 'function') answer(null); });
+  io.on(FORWARD_CUE, (_p: unknown, answer: unknown) => { if (typeof answer === 'function') answer(false); });
+}
+
 let hooked = false;
 
 export function registerStreamChatHandlers(io: Server, socket: Socket): void {

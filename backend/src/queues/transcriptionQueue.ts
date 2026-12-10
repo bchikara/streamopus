@@ -14,6 +14,7 @@ import { addAiSeconds } from '../services/usage';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { redisOptions } from '../config/redis';
 import { workOn } from '../config/processRole';
+import { env } from '../config/env';
 
 export type { TranscriptionJob } from '../types/jobs';
 
@@ -38,6 +39,13 @@ export const transcriptionQueue = new Queue('transcription', {
 });
 const watch = monitorQueue(transcriptionQueue);
 
+/**
+ * Takes transcribed at once per worker. The local Whisper service is one model on one machine, so
+ * one at a time; a hosted provider is mostly waiting on HTTP, and one at a time made every
+ * finished take queue behind the others (load test 2026-12-10, docs/LOAD_TEST.md).
+ */
+const CONCURRENCY = env.TRANSCRIBE_PROVIDER === 'local' ? 1 : 4;
+
 function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefined, event: string, data: unknown): void {
   if (!io) return;
   try {
@@ -51,7 +59,7 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
   }
 }
 
-workOn(transcriptionQueue).process(watch(async (job) => {
+workOn(transcriptionQueue).process(CONCURRENCY, watch(async (job) => {
   const { recordingId, audioPath, language, userId, parts }: TranscriptionJob = job.data;
 
   logger.info('Transcription job started', { jobId: job.id, recordingId });
