@@ -69,7 +69,7 @@ function VendorRow({ v, picked, sessionId, onPick, onChanged }: { v: VendorView;
         </label>
         {soon ? <AvailabilityChip state="soon" />
           : v.connection ? <AvailabilityChip state={lost ? 'connect' : 'ready'} label={lost ? 'Reconnect' : `Connected: ${v.connection.accountName}`} />
-          : <AvailabilityChip state="connect" />}
+          : null}
         {!soon && v.auth === 'oauth' && (!v.connection || lost) && <button type="button" disabled={busy} onClick={() => void signIn()} className={BTN_SECONDARY}>{busy && <Loader2 size={15} className="animate-spin" />} {lost ? 'Reconnect' : 'Connect'}</button>}
         {v.connection && !lost && <button type="button" disabled={busy} onClick={() => void drop()} className={BTN_SECONDARY}>Disconnect</button>}
       </div>

@@ -82,8 +82,9 @@ export function pageColors(look: BrandLook, theme: PageTheme): PageColors {
   }
   // Black or white on any colour always reaches at least 4.58:1, so the button text never needs a warning.
   const onAccent = inkOn(accent);
-  const edge = contrast(accent, bg);
-  if (edge < 3) warnings.push(`The accent colour is close to the page colour (${ratio(edge)}). Buttons keep a ${text === '#000000' ? 'black' : 'white'} outline so they still stand out.`);
+  // Buttons and the form sit on the light sheet under the hero (EventShell), whatever the theme.
+  const edge = contrast(accent, '#FFFFFF');
+  if (edge < 3) warnings.push(`The accent colour is close to white (${ratio(edge)}). Buttons keep a black outline so they still stand out.`);
   return { bg, text, muted: mix(text, bg, 0.3), panel: mix(bg, text, 0.05), line: text, accent, onAccent, warnings };
 }
 

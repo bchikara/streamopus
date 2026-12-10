@@ -15,10 +15,10 @@ t('Cue look on light has no warning but the lime edge note', () => {
   const c = pageColors(CUE_LOOK, 'light');
   assert.equal(c.bg, '#FFFFFF');
   assert.equal(c.onAccent, '#000000');
-  assert.ok(c.warnings.every((w) => /close to the page colour/.test(w)));
+  assert.ok(c.warnings.every((w) => /close to white/.test(w)));
 });
 t('a dark brand theme uses its own colours', () => {
-  const c = pageColors({ ...CUE_LOOK, background: '#101820', text: '#F2F2F2', accent: '#FF6A13' }, 'brand');
+  const c = pageColors({ ...CUE_LOOK, background: '#101820', text: '#F2F2F2', accent: '#C2410C' }, 'brand');
   assert.equal(c.bg, '#101820');
   assert.equal(c.text, '#F2F2F2');
   assert.equal(c.warnings.length, 0);
@@ -35,7 +35,7 @@ t('button text always reads on any accent', () => {
   }
 });
 t('a pale accent on a white page warns', () => {
-  assert.ok(pageColors({ ...CUE_LOOK, accent: '#FFF5CC' }, 'light').warnings.some((w) => /close to the page colour/.test(w)));
+  assert.ok(pageColors({ ...CUE_LOOK, accent: '#FFF5CC' }, 'light').warnings.some((w) => /close to white/.test(w)));
 });
 t('bad colours fall back', () => {
   const c = pageColors({ ...CUE_LOOK, accent: 'red;background:url(x)', background: 'nope' }, 'brand');
