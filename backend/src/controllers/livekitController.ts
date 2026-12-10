@@ -32,6 +32,8 @@ import { withAudienceTarget } from '../utils/audienceRules';
 import { LIVEKIT_TOKEN_TTL_SECONDS, wasRemoved } from '../services/livekitKick';
 import { endBroadcastsOf } from '../services/social/liveConnect';
 import { forgetTargets, parseRefs, rememberTargets, resolveTargets, targetsOnEgress } from '../services/liveTargets';
+import { encodingForGroup, planLimitsFor } from '../services/streamEncoding';
+import type { SharedEncoding } from '../utils/streamPresets';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -89,14 +91,14 @@ type Canvas = StreamCanvas;
 
 /** One egress for one canvas. Cue's own renderer (stage only, branded) when configured; LiveKit's grid otherwise.
  * Every canvas, landscape included, gets explicit encoding: the setup's 720p/1080p for landscape, 1080 lines for the others. */
-export async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string, quality?: StreamQuality): Promise<{ egressId: string; status: unknown }> {
+export async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string, quality?: StreamQuality, preset?: SharedEncoding): Promise<{ egressId: string; status: unknown }> {
   const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
-  const enc = canvasEncoding(format, quality);
+  const enc = canvasEncoding(format, quality, preset);
   const { apiKey, apiSecret, host } = livekitConfig();
   const info = await new EgressClient(host, apiKey, apiSecret).startRoomCompositeEgress(room, new StreamOutput({ urls: streamUrls }), {
     layout: enc.layout,
     ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
-    encodingOptions: new EncodingOptions({ width: enc.width, height: enc.height, framerate: enc.framerate, videoBitrate: enc.videoBitrate, audioBitrate: enc.audioBitrate }),
+    encodingOptions: new EncodingOptions({ width: enc.width, height: enc.height, framerate: enc.framerate, videoBitrate: enc.videoBitrate, audioBitrate: enc.audioBitrate, audioFrequency: enc.audioFrequency, keyFrameInterval: enc.keyFrameInterval }),
   });
   logger.info('LiveKit egress started', { roomName: room, egressId: info.egressId, format, width: enc.width, height: enc.height });
   await openStreamRun(info.egressId, room, hostId).catch((e: Error) => logger.warn('Stream usage not opened', { error: e.message }));
@@ -127,9 +129,10 @@ async function canvasGroups(body: StartBody, hostId: string, live: GoLiveWith): 
   const resolved = await resolveTargets(live.userId, live.sessionId, refs);
   if (typeof resolved === 'string') return resolved;
   const format: Canvas = body.format === 'portrait' || body.format === 'square' ? body.format : 'landscape';
+  const encoding = encodingForGroup(format, resolved.map((r) => ({ platform: r.platform ?? 'custom', preset: r.preset })), body.quality, await planLimitsFor(live.userId));
   return [{
     format, destinations: resolved.map((r) => ({ url: r.url, streamKey: '' })), refs: resolved.map((r) => r.ref),
-    ...(isStreamQuality(body.quality) ? { quality: body.quality } : {}),
+    ...(isStreamQuality(body.quality) ? { quality: body.quality } : {}), ...(encoding ? { encoding } : {}),
   }];
 }
 
@@ -159,19 +162,19 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 
     const groups = await canvasGroups(body, hostId, { sessionId: room, userId: String(req.user?.userId), title: access.session.name });
     if (typeof groups === 'string') { res.status(400).json({ error: groups }); return; }
-    const typed = groups.map((g) => ({ format: g.format, quality: g.quality, refs: g.refs, urls: streamTargets(g.destinations) }));
+    const typed = groups.map((g) => ({ format: g.format, quality: g.quality, encoding: g.encoding, refs: g.refs, urls: streamTargets(g.destinations) }));
     if (typed.some((t) => !t.urls)) {
       res.status(400).json({ error: 'Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).' });
       return;
     }
     // A webinar's view-only audience watches the same program on its watch page (Cue's own media server).
-    const targets = withAudienceTarget(typed, await audiencePushFor(room), (url) => ({ format: 'landscape' as Canvas, quality: undefined, refs: [] as string[], urls: [url] }));
+    const targets = withAudienceTarget(typed, await audiencePushFor(room), (url) => ({ format: 'landscape' as Canvas, quality: undefined, encoding: undefined, refs: [] as string[], urls: [url] }));
     if (!targets.length) { res.status(400).json({ error: 'The watch page feed is off for this session.' }); return; }
 
     await syncStageToRoom(room);
     const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
     for (const t of targets) {
-      const one = await startCanvasEgress(room, t.format, t.urls as string[], hostId, t.quality);
+      const one = await startCanvasEgress(room, t.format, t.urls as string[], hostId, t.quality, t.encoding);
       started.push({ format: t.format, ...one });
       await rememberTargets(one.egressId, t.refs.map((ref, i) => ({ ref, url: (t.urls as string[])[i] })));
     }

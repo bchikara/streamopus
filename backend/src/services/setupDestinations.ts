@@ -8,6 +8,7 @@ import { personalWorkspace } from './workspaceAccess';
 import { accountForPublish } from './social/accounts';
 import { grants } from './social/oauth';
 import { isLivePlatform, PLATFORM_NAME, type SocialPlatform } from './social/types';
+import { isPresetId, type PresetId } from '../utils/streamPresets';
 
 /**
  * A setup's destinations: validating what the editor sends and what the
@@ -34,13 +35,22 @@ export const KNOWN_INGEST: Partial<Record<Platform, string>> = {
 };
 
 export interface DestinationInput {
-  id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string; format?: string;
+  id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string; format?: string; preset?: unknown;
   accountId?: string | null; live?: { privacy?: unknown; madeForKids?: unknown; categoryId?: unknown; categoryName?: unknown };
 }
 
 type Dest = ISetupDestination & { _id: mongoose.Types.ObjectId };
 const idOf = (d: ISetupDestination): string => String((d as Dest)._id);
 const formatOf = (raw: unknown, platform: Platform): 'landscape' | 'portrait' | 'square' => (raw === 'portrait' || raw === 'landscape' || raw === 'square' ? raw : defaultFormat(platform));
+
+/** The preset and the canvas it implies: Vertical is the 9:16 canvas, Square the 1:1, the 16:9 sizes landscape; Recommended keeps the chosen canvas. */
+function presetAndFormat(raw: DestinationInput, platform: Platform): { preset?: PresetId; format: 'landscape' | 'portrait' | 'square' } {
+  const preset = isPresetId(raw.preset) && raw.preset !== 'auto' ? raw.preset : undefined;
+  if (preset === 'vertical') return { preset, format: 'portrait' };
+  if (preset === 'square') return { preset, format: 'square' };
+  if (preset) return { preset, format: 'landscape' };
+  return { format: formatOf(raw.format, platform) };
+}
 
 function liveSettings(platform: Platform, raw: DestinationInput['live'], prior?: IDestinationLive): IDestinationLive {
   const r = raw ?? {};
@@ -62,7 +72,7 @@ async function signedIn(raw: DestinationInput, platform: Platform, userId: strin
   const sameAccount = prior?.accountId && String(prior.accountId) === String(acc._id);
   return {
     platform, label: raw.label?.trim() || undefined, rtmpUrl: '', keyCipher: '', keyLast4: '', accountId: acc._id as mongoose.Types.ObjectId,
-    live: liveSettings(platform, raw.live, sameAccount ? prior?.live : undefined), format: formatOf(raw.format, platform),
+    live: liveSettings(platform, raw.live, sameAccount ? prior?.live : undefined), ...presetAndFormat(raw, platform),
   };
 }
 
@@ -94,7 +104,7 @@ export async function buildDestinations(input: unknown, userId: string, home: st
       platform, label: raw.label?.trim() || undefined, rtmpUrl,
       keyCipher: key ? seal(key) : priorKey!.keyCipher,
       keyLast4: key ? key.slice(-4) : priorKey!.keyLast4,
-      format: formatOf(raw.format, platform),
+      ...presetAndFormat(raw, platform),
     });
   }
   return out;
@@ -117,7 +127,7 @@ export async function accountsOf(setups: ISetup[]): Promise<Map<string, AccountB
  * custom service can carry a secret in its URL); others see the host.
  */
 export function destinationView(d: ISetupDestination, accounts: Map<string, AccountBrief>, canEdit = true) {
-  const base = { id: idOf(d), platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
+  const base = { id: idOf(d), platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform), preset: d.preset ?? 'auto' };
   if (d.accountId) {
     const live = d.live ?? {};
     return {

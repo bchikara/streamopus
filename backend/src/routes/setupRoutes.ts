@@ -6,6 +6,7 @@ import { assetUpload, serveSetupAsset, slidesUpload, uploadSetupAsset, uploadSli
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { createOverlay, deleteOverlay, getOverlayLink } from '../controllers/overlayController';
 import { putSetupLook } from '../controllers/packLookController';
+import { previewStreamPresets } from '../controllers/streamPresetController';
 
 const router = express.Router();
 
@@ -13,6 +14,8 @@ const router = express.Router();
 router.post('/assets', protect, sceneAssetLimiter, assetUpload, uploadSetupAsset);
 router.post('/assets/slides', protect, sceneAssetLimiter, slidesUpload, uploadSlides);
 router.get('/assets/:file', serveSetupAsset);
+// Stream presets: the settings each destination would get, and why it gets less (stream-platform-presets).
+router.post('/presets/preview', protect, previewStreamPresets);
 router.get('/', protect, listSetups);
 router.post('/', protect, fullAccountOnly, createSetup);
 router.put('/:id', protect, updateSetup);

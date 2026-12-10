@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { defaultScenes, type Scene } from '../utils/sceneSchema';
+import { PRESET_IDS, type PresetId } from '../utils/streamPresets';
 
 /**
  * A setup: a reusable go-live kit (the OBS profile idea from
@@ -11,7 +12,7 @@ import { defaultScenes, type Scene } from '../utils/sceneSchema';
  * no key, only that platform's go-live settings.
  */
 
-export const PLATFORMS = ['youtube', 'twitch', 'facebook', 'linkedin', 'kick', 'tiktok', 'instagram', 'rumble', 'trovo', 'dlive', 'custom'] as const;
+export const PLATFORMS = ['youtube', 'twitch', 'facebook', 'linkedin', 'kick', 'tiktok', 'instagram', 'rumble', 'trovo', 'dlive', 'x', 'custom'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 /** Go-live settings of a signed-in destination. Title and description are per show (the Go live dialog). */
@@ -39,6 +40,8 @@ export interface ISetupDestination {
   live?: IDestinationLive;
   /** Which canvas this destination gets: the 16:9 stream or the 9:16 one. */
   format?: 'landscape' | 'portrait' | 'square';
+  /** Encoder preset (utils/streamPresets.ts); absent = 'auto', the platform's recommended settings. */
+  preset?: PresetId;
 }
 
 /** TikTok and Instagram take vertical video; everyone else starts landscape. */
@@ -87,6 +90,7 @@ const DestinationSchema = new Schema<ISetupDestination>({
     ytStreamId: { type: String, maxlength: 80 },
   },
   format: { type: String, enum: ['landscape', 'portrait', 'square'] },
+  preset: { type: String, enum: PRESET_IDS },
 });
 
 const SetupSchema = new Schema<ISetup>({

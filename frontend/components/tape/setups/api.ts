@@ -13,8 +13,10 @@ import { defaultFormat, startUrl, type Platform } from './platforms';
 /** A signed-in destination's account as the server lists it (null: it was disconnected). */
 export interface DestinationAccount { id: string; platform: 'youtube' | 'tiktok' | 'twitch'; name: string; status: 'connected' | 'reconnect'; canLive: boolean }
 export interface DestinationLive { privacy: 'public' | 'unlisted' | 'private' | null; madeForKids: boolean; categoryId: string | null; categoryName: string | null }
+/** Encoder presets (backend utils/streamPresets.ts). */
+export type PresetId = 'auto' | '1080p' | '720p' | '1080p60' | 'vertical' | 'square';
 export interface SetupDestination {
-  id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' | 'square';
+  id?: string; platform: Platform; label: string | null; rtmpUrl: string; keyLast4?: string; format?: 'landscape' | 'portrait' | 'square'; preset?: PresetId;
   /** Going live by signing in (stream-oauth-connect): no key, the account instead. */
   signedIn?: boolean; accountId?: string; account?: DestinationAccount | null; live?: DestinationLive;
 }
@@ -27,6 +29,7 @@ export interface Setup { id: string; name: string; isDefault: boolean; quality: 
 
 export interface DestinationDraft {
   id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' | 'square';
+  preset: PresetId;
   /** 'account': go live by signing in with accountId; 'key': the pasted URL and key. */
   mode: 'key' | 'account';
   accountId?: string;
@@ -57,7 +60,7 @@ export async function saveSetup(draft: SetupDraft): Promise<{ setup?: Setup; err
 }
 
 function destinationPayload(d: DestinationDraft) {
-  const base = { id: d.id, platform: d.platform, label: d.label, format: d.format };
+  const base = { id: d.id, platform: d.platform, label: d.label, format: d.format, preset: d.preset };
   if (d.mode === 'account' && canSignIn(d.platform)) {
     return { ...base, accountId: d.accountId ?? '', live: d.platform === 'youtube' ? { privacy: d.privacy, madeForKids: d.madeForKids } : { categoryId: d.categoryId, categoryName: d.categoryName } };
   }
@@ -66,7 +69,7 @@ function destinationPayload(d: DestinationDraft) {
 
 /** A blank destination: YouTube by signing in when this server can, else by key. */
 export function newDestination(platform: Platform, signIn: boolean): DestinationDraft {
-  return { platform, label: '', rtmpUrl: startUrl(platform), streamKey: '', format: defaultFormat(platform), mode: signIn && canSignIn(platform) ? 'account' : 'key', privacy: 'public', madeForKids: false };
+  return { platform, label: '', rtmpUrl: startUrl(platform), streamKey: '', format: defaultFormat(platform), preset: 'auto', mode: signIn && canSignIn(platform) ? 'account' : 'key', privacy: 'public', madeForKids: false };
 }
 
 export const deleteSetup = (id: string) => api.delete(`/api/setups/${id}`);
@@ -76,7 +79,7 @@ export function toDraft(s: Setup): SetupDraft {
   return {
     id: s.id, name: s.name, quality: s.quality,
     destinations: s.destinations.map((d) => ({
-      id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.signedIn ? startUrl(d.platform) : d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4 || undefined, format: d.format ?? defaultFormat(d.platform),
+      id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.signedIn ? startUrl(d.platform) : d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4 || undefined, format: d.format ?? defaultFormat(d.platform), preset: d.preset ?? 'auto',
       mode: d.signedIn ? 'account' as const : 'key' as const, accountId: d.accountId, ...(d.signedIn ? { savedAccount: d.account ?? null } : {}),
       privacy: d.live?.privacy ?? 'public', madeForKids: d.live?.madeForKids ?? false, categoryId: d.live?.categoryId ?? undefined, categoryName: d.live?.categoryName ?? undefined,
     })),

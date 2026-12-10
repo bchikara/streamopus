@@ -38,9 +38,9 @@ check(isStreamQuality('720p') && isStreamQuality('1080p') && !isStreamQuality('4
 // The controller hands the encoding to LiveKit for every canvas, never only for portrait and square.
 const controller = fs.readFileSync(path.resolve(__dirname, '../../controllers/livekitController.ts'), 'utf8');
 const body = controller.slice(controller.indexOf('export async function startCanvasEgress'), controller.indexOf('/** Typed destinations'));
-check(/canvasEncoding\(format, quality\)/.test(body), 'startCanvasEgress reads the encoding for its canvas and quality');
+check(/canvasEncoding\(format, quality, preset\)/.test(body), 'startCanvasEgress reads the encoding for its canvas and quality');
 check(/\n\s+encodingOptions: new EncodingOptions/.test(body) && !/canvas \?/.test(body), 'encoding options are passed unconditionally');
-check(/startCanvasEgress\(room, t\.format, t\.urls as string\[\], hostId, t\.quality\)/.test(controller), 'Go live passes the setup quality');
+check(/startCanvasEgress\(room, t\.format, t\.urls as string\[\], hostId, t\.quality, t\.encoding\)/.test(controller), 'Go live passes the setup quality');
 const setups = fs.readFileSync(path.resolve(__dirname, '../../services/hostSetups.ts'), 'utf8');
 check(/quality: setup\.quality/.test(setups), 'a saved setup carries its quality into each canvas group');
 

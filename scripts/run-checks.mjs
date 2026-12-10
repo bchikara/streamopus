@@ -416,6 +416,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/breakout-token.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/breakouts.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/egress-encoding.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/stream-presets.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/live-status-store.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/participants-store.check.mjs']],
   ['frontend', 'node', [...STRIP, 'components/tape/setups/__checks__/platform-limits.check.mjs']],
