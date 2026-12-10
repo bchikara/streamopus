@@ -26,7 +26,7 @@ export type WorkspaceLean = Pick<IWorkspace, 'name' | 'ownerId' | 'personalOf' |
 
 export const isPersonal = (ws: Pick<WorkspaceLean, 'personalOf'>): boolean => Boolean(ws.personalOf);
 
-/** Someone's role in a workspace, or null. */
+/** Someone's role in a workspace, or null. Membership only: to authorize the caller, use workspaceRole (team rules applied). */
 export function roleIn(ws: Pick<WorkspaceLean, 'members' | 'ownerId'>, userId: string): WorkspaceRole | null {
   if (String(ws.ownerId) === String(userId)) return 'owner';
   return ws.members.find((m) => String(m.userId) === String(userId))?.role ?? null;
@@ -64,9 +64,9 @@ export async function currentWorkspace(userId: string): Promise<WorkspaceContext
   const user = await User.findById(asId(userId)).select('currentWorkspaceId').lean<{ currentWorkspaceId?: Id }>();
   if (user?.currentWorkspaceId) {
     const ws = await loadWorkspace(user.currentWorkspaceId);
-    const role = ws ? roleIn(ws, userId) : null;
     // "Require two-step for all members": without it the team's work stays closed (services/teamRules.ts).
-    if (ws && role && !(await blockedByTwoStepRule(ws, userId))) return { ws, role };
+    const role = ws ? await workspaceRole(ws, userId) : null;
+    if (ws && role) return { ws, role };
   }
   const own = await personalWorkspace(userId);
   return { ws: own, role: 'owner' };
@@ -95,14 +95,20 @@ export async function roleForDoc(userId: string, doc: OwnedDoc | null | undefine
     // Made before workspaces: the maker owns it; their teammates reach it through the maker's personal workspace.
     if (home.ownerId === String(userId)) return 'owner';
     const ws = await Workspace.findOne({ personalOf: asId(home.ownerId) }).select('ownerId members personalOf settings.requireTwoStep').lean<WorkspaceLean>();
-    return ws ? roleUnderRules(ws, userId) : null;
+    return ws ? workspaceRole(ws, userId) : null;
   }
   const ws = await Workspace.findById(asId(home.id)).select('ownerId members personalOf settings.requireTwoStep').lean<WorkspaceLean>();
-  return ws ? roleUnderRules(ws, userId) : null;
+  return ws ? workspaceRole(ws, userId) : null;
 }
 
-/** The role, or none while the workspace requires two-step sign-in and this person has not turned it on. */
-async function roleUnderRules(ws: WorkspaceLean, userId: string): Promise<WorkspaceRole | null> {
+/**
+ * THE role check for acting in a workspace: the member's role, or none while
+ * the workspace requires two-step sign-in and they have not turned it on
+ * (services/teamRules.ts). Every authorization by workspace role goes through
+ * here; `roleIn` alone is only for reading someone else's role (targets of a
+ * change) and the small allow-list in services/workspaceMembers.ts.
+ */
+export async function workspaceRole(ws: Pick<WorkspaceLean, 'members' | 'ownerId' | 'personalOf' | 'settings'>, userId: string): Promise<WorkspaceRole | null> {
   const role = roleIn(ws, userId);
   return role && !(await blockedByTwoStepRule(ws, userId)) ? role : null;
 }

@@ -3,7 +3,7 @@ import { PublisherSettings, type IPublisherAccount, type PublisherMode } from '.
 import { PublisherDraft } from '../../models/PublisherDraft';
 import { PostingSchedule } from '../../models/PostingSchedule';
 import { SocialAccount } from '../../models/SocialAccount';
-import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
+import { currentWorkspace, loadWorkspace, workspaceRole } from '../workspaceAccess';
 import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { accountForPublish } from '../social/accounts';
 import { grants } from '../social/oauth';
@@ -188,5 +188,5 @@ export async function saveAccount(userId: string, accountId: string, body: unkno
 export async function mayEdit(workspaceId: Id, userId: string | Id | undefined): Promise<boolean> {
   if (!userId) return false;
   const ws = await loadWorkspace(workspaceId);
-  return Boolean(ws && can(roleIn(ws, String(userId)), 'edit'));
+  return Boolean(ws && can(await workspaceRole(ws, String(userId)), 'edit'));
 }

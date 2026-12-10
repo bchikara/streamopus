@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { isPersonal, loadWorkspace, roleIn, workspacesOf } from '../workspaceAccess';
+import { isPersonal, loadWorkspace, workspaceRole, workspacesOf } from '../workspaceAccess';
 import { scopeFilter } from '../../utils/workspaceRoles';
 import { canExport, type ExportScope } from '../../utils/contentExportRules';
 import type { ExportPlanScope } from './types';
@@ -22,7 +22,7 @@ export async function planScopeOf(userId: string, scope: ExportScope, workspaceI
     return { plan: { scope, showFilter, postFilter: { userId: uid, workspaceId: { $in: wsIds } }, podcastsOf: userId }, label: 'everything you made' };
   }
   const ws = workspaceId ? await loadWorkspace(workspaceId) : null;
-  if (!ws || !canExport('workspace', roleIn(ws, userId))) return null;
+  if (!ws || !canExport('workspace', await workspaceRole(ws, userId))) return null;
   return {
     plan: { scope, showFilter: scopeFilter({ _id: ws._id, ownerId: ws.ownerId, personal: isPersonal(ws) }), postFilter: { workspaceId: ws._id }, podcastsOf: null },
     label: `the workspace "${ws.name}"`,

@@ -579,3 +579,10 @@ export const twoStepSettingsLimiter = rateLimit({
   keyGenerator: (req) => `2faset:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'Too many tries. Wait 15 minutes, then try again.' },
 });
+
+/** "Ask after Google or GitHub sign-in" changes (PATCH /api/auth/two-step), per person: turning it off checks a code; 10 in 15 minutes. Appended after twoStepSettingsLimiter; never reorder. */
+export const twoStepPrefLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `2fapref:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'Too many changes. Wait 15 minutes, then try again.' },
+});

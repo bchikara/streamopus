@@ -134,8 +134,9 @@ async function limits(s: { secret: string }): Promise<void> {
   check((await b.call('POST', '/api/auth/two-step/verify', { body: { code: code(s.secret, 1) } })).status === 429, 'limit: even a right code waits');
 }
 
-async function remember(s: { secret: string }): Promise<string> {
-  const { TwoFactor } = await import('../../../models/TwoFactor');
+async function remember(s: On): Promise<string> {
+  const { TwoFactor, TrustedDevice } = await import('../../../models/TwoFactor');
+  const User = (await import('../../../models/User')).default;
   await TwoFactor.updateOne({}, { $set: { lastStep: null } });
   const b = new Browser();
   await signIn(b);
@@ -146,7 +147,32 @@ async function remember(s: { secret: string }): Promise<string> {
   check(next.status === 200 && Boolean(tokenOf(next)), 'remember: no code on that device', next.body);
   const fresh = new Browser();
   check((await signIn(fresh)).body.twoStep === true, 'remember: another device still asks');
-  return tokenOf(next);
+  // Security review: a remembered device ends with every sign-in (sign out everywhere, password reset, suspension...).
+  check((await b.call('POST', '/api/auth/logout-everywhere', { token: tokenOf(next) })).status === 200, 'remember: sign out everywhere');
+  check(!(await TrustedDevice.exists({})), 'remember: sign out everywhere forgets remembered devices');
+  b.jar.delete('accessToken'); b.jar.delete('refreshToken');
+  check((await signIn(b)).body.twoStep === true, 'remember: after sign out everywhere the device is asked again');
+  const again = await b.call('POST', '/api/auth/two-step/verify', { body: { code: code(s.secret, 1), rememberDevice: true } });
+  check(again.status === 200 && b.jar.has('cue_2fa_trust'), 'remember: remembered again', again.body);
+  await User.updateOne({ email: EMAIL }, { $inc: { tokenVersion: 1 } });
+  b.jar.delete('accessToken'); b.jar.delete('refreshToken');
+  check((await signIn(b)).body.twoStep === true, 'remember: a device remembered under an older token version is asked again');
+  const rec = await b.call('POST', '/api/auth/two-step/verify', { body: { code: s.codes[1] } });
+  check(rec.status === 200, 'remember: finished with a recovery code', rec.body);
+  return tokenOf(rec);
+}
+
+/** Security review: turning "Ask after Google or GitHub" off lowers protection, so it needs a code and is emailed. */
+async function alwaysAsk(s: On, token: string): Promise<void> {
+  const b = new Browser();
+  const on = await b.call('PATCH', '/api/auth/two-step', { token, body: { alwaysAsk: true } });
+  check(on.status === 200 && (on.body.twoStep as { alwaysAsk?: boolean }).alwaysAsk === true, 'always ask: on without a code', on.body);
+  const before = mails('two_step_changed', EMAIL);
+  const bare = await b.call('PATCH', '/api/auth/two-step', { token, body: { alwaysAsk: false } });
+  check(bare.status === 400 && bare.body.code === 'wrong-code', 'always ask: off without a code is refused', bare.body);
+  const off = await b.call('PATCH', '/api/auth/two-step', { token, body: { alwaysAsk: false, code: s.codes[2] } });
+  check(off.status === 200 && (off.body.twoStep as { alwaysAsk?: boolean }).alwaysAsk === false, 'always ask: off with a code', off.body);
+  check(await until(() => mails('two_step_changed', EMAIL) > before), 'always ask: turning it off is emailed');
 }
 
 async function emailLink(userId: Id): Promise<void> {
@@ -184,12 +210,23 @@ async function teamRule(owner: Id, ownerToken: string): Promise<void> {
   const proj = await Project.create({ userId: owner, workspaceId: ws._id, name: 'Team show' });
   const mt = generateAccessToken(member);
   const b = new Browser();
+  await User.updateOne({ _id: member._id }, { $set: { currentWorkspaceId: ws._id } });
+  const { createKey } = await import('../../developer/apiKeys');
+  const key = await createKey(String(member._id), { name: 'member key', scopes: ['shows:read'] });
+  check((await b.call('GET', '/api/v1/me', { token: key.secret })).status === 200, 'rule: the member API key works before');
   check((await b.call('GET', `/api/projects/${proj._id}/activity`, { token: mt })).status === 200, 'rule: the member opens the team show before');
   const refused = await b.call('PATCH', `/api/workspaces/${ws._id}/settings`, { token: generateAccessToken(plain), body: { requireTwoStep: true } });
   check(refused.status === 409 && refused.body.code === 'two-step-first', 'rule: an admin without two-step cannot require it', refused.body);
   const on = await b.call('PATCH', `/api/workspaces/${ws._id}/settings`, { token: ownerToken, body: { requireTwoStep: true } });
   check(on.status === 200 && (on.body.settings as { requireTwoStep?: boolean }).requireTwoStep === true, 'rule: the owner turns it on', on.body);
   check((await b.call('GET', `/api/projects/${proj._id}/activity`, { token: mt })).status >= 403, 'rule: the member without two-step is shut out');
+  // Security review: one shared role rule (services/workspaceAccess.ts workspaceRole) on every path.
+  check((await b.call('GET', '/api/v1/me', { token: key.secret })).status === 401, 'rule: the member API key stops too');
+  const ctx = await b.call('GET', `/api/workspaces/${ws._id}/members`, { token: mt });
+  check(ctx.status === 403 && ctx.body.code === 'two-step-required', 'rule: workspace settings refuse the member (memberContext)', ctx.body);
+  check((await b.call('POST', `/api/workspaces/${ws._id}/switch`, { token: mt })).status === 200, 'rule: picking it in the switcher is allowed (allow-list)');
+  const { revokeKey } = await import('../../developer/apiKeys');
+  check(await revokeKey(String(member._id), String(key.key.id)).then(() => false, () => true), 'rule: the member cannot manage keys there either');
   const me = await b.call('GET', '/api/auth/me', { token: mt });
   const reqBy = ((me.body.data as { user?: { twoStep?: { requiredBy?: Array<{ name: string }> } } }).user?.twoStep?.requiredBy ?? []);
   check(reqBy.some((w) => w.name === 'Team'), 'rule: /me names the workspace that requires it', me.body);
@@ -212,6 +249,11 @@ async function staffReset(owner: Id): Promise<void> {
   const { StaffAudit } = await import('../../../models/StaffAudit');
   check(Boolean(await StaffAudit.exists({ action: 'account.reset-two-step', actorId: STAFF })), 'reset: audit-logged');
   check(await until(() => mails('two_step_changed', EMAIL) >= 3), 'reset: emailed');
+  // This run signed in to one mailbox more than signinLimiter allows in 15 minutes: clear the throwaway Redis's counts.
+  const Redis = (await import('ioredis')).default;
+  const r2 = new Redis({ host: '127.0.0.1', port: Number(process.env.REDIS_PORT) });
+  await r2.flushall();
+  r2.disconnect();
   const after = await signIn(new Browser());
   check(after.status === 200 && Boolean(tokenOf(after)), 'reset: password alone signs in again', after.body);
 }
@@ -226,6 +268,7 @@ async function app(): Promise<Server> {
   a.use('/api/admin', (await import('../../../routes/adminRoutes')).default);
   a.use('/api/workspaces', (await import('../../../routes/workspaceRoutes')).default);
   a.use('/api/projects', (await import('../../../routes/projectRoutes')).default);
+  a.use('/api/v1', (await import('../../../routes/v1Routes')).default);
   port = await freePort();
   return new Promise((r) => { const s = a.listen(port, '127.0.0.1', () => r(s)); });
 }
@@ -241,6 +284,7 @@ async function main(): Promise<void> {
     await signInWithCode(s);
     await limits(s);
     const token = await remember(s);
+    await alwaysAsk(s, token);
     await signIns(token);
     await teamRule(owner._id as Id, token);
     await emailLink(owner._id as Id);

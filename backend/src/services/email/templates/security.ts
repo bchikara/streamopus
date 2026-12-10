@@ -25,11 +25,12 @@ export function newSignInMail(o: NewSignInData): RenderedEmail {
   });
 }
 
-export type TwoStepChange = 'on' | 'off' | 'recovery-used' | 'recovery-new' | 'reset-by-staff';
+export type TwoStepChange = 'on' | 'off' | 'ask-off' | 'recovery-used' | 'recovery-new' | 'reset-by-staff';
 
 const CHANGE: Record<TwoStepChange, { subject: string; heading: string; line: (left: number) => string }> = {
   on: { subject: 'Two-step sign-in is on', heading: 'Two-step sign-in is on', line: () => 'From now on, signing in with your password or an email link also asks for a code from your authenticator app. Every other device was signed out.' },
   off: { subject: 'Two-step sign-in was turned off', heading: 'Two-step sign-in is off', line: () => 'Signing in now needs only your password or an email link.' },
+  'ask-off': { subject: 'Cue no longer asks for a code after Google or GitHub', heading: 'Less checking after Google or GitHub', line: () => 'Signing in with Google or GitHub no longer asks for a code from your authenticator app. Password and email-link sign-ins still do.' },
   'recovery-used': { subject: 'A recovery code was used to sign in', heading: 'A recovery code was used', line: (left) => `Someone signed in to your account with one of your recovery codes. ${left} ${left === 1 ? 'code is' : 'codes are'} left; you can make a new set in Sign-in & security.` },
   'recovery-new': { subject: 'New recovery codes for your Cue account', heading: 'New recovery codes', line: () => 'A new set of recovery codes was made. The old codes no longer work.' },
   'reset-by-staff': { subject: 'Cue support reset your two-step sign-in', heading: 'Two-step sign-in was reset', line: () => 'At your request, Cue support turned off two-step sign-in so you can get back into your account, and signed out every device. Turn it on again in Sign-in & security.' },

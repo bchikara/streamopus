@@ -3,7 +3,7 @@ import { deletePublisherOfAccount } from '../publisher/privacy';
 import { SocialAccount, SocialOAuthState, type ISocialAccount, type ISocialOAuthState } from '../../models/SocialAccount';
 import { SocialPost } from '../../models/SocialPost';
 import User from '../../models/User';
-import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
+import { currentWorkspace, loadWorkspace, workspaceRole } from '../workspaceAccess';
 import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { logger } from '../../utils/logger';
 import { seal, open } from '../../utils/secretBox';
@@ -238,7 +238,7 @@ export async function accountForPublish(userId: string, accountId: unknown): Pro
   const acc = await withSecrets({ _id: id });
   if (!acc) return null;
   const ws = await loadWorkspace(acc.workspaceId);
-  return ws && can(roleIn(ws, userId), 'edit') ? (acc as SealedAccount) : null;
+  return ws && can(await workspaceRole(ws, userId), 'edit') ? (acc as SealedAccount) : null;
 }
 
 /** A stored account with its tokens, for the publish queue (rights were checked when the post was made). */
@@ -290,7 +290,7 @@ export async function disconnectAccount(userId: string, accountId: string, http:
   const acc = id ? await withSecrets({ _id: id }) : null;
   if (!acc) return false;
   const ws = await loadWorkspace(acc.workspaceId);
-  const role = ws ? roleIn(ws, userId) : null;
+  const role = ws ? await workspaceRole(ws, userId) : null;
   if (!role) return false;
   if (!canDisconnect(role, String(acc.userId), userId)) throw new SocialError('fatal', 'Only the person who connected it, or an owner or admin, can disconnect it.', 403);
   await revokeAndRemove(acc as SealedAccount, http, socialConfig());

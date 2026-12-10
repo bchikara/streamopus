@@ -18,7 +18,7 @@ import { endOneSignIn, listSignIns } from '../services/twoStep/signIns';
  *   POST   /api/auth/two-step/enable {code}   turn on: recovery codes once, other devices signed out
  *   POST   /api/auth/two-step/disable {code}  turn off (sudo; refused while a workspace requires it)
  *   POST   /api/auth/two-step/recovery-codes {code}  a new set (sudo)
- *   PATCH  /api/auth/two-step {alwaysAsk}
+ *   PATCH  /api/auth/two-step {alwaysAsk, code?}   turning it off needs a code
  *   DELETE /api/auth/two-step/devices         forget remembered devices
  *   GET    /api/auth/two-step/pending         a sign-in waiting for its code (public)
  *   POST   /api/auth/two-step/verify {code, rememberDevice}  finish that sign-in (public, rate limited)
@@ -83,7 +83,9 @@ export const postRecoveryCodes = handle('make new recovery codes', async (req, r
 });
 
 export const patchTwoStep = handle('change two-step sign-in', async (req, res) => {
-  await setAlwaysAsk(me(req), (req.body as { alwaysAsk?: unknown })?.alwaysAsk);
+  const body = (req.body ?? {}) as { alwaysAsk?: unknown; code?: unknown };
+  const { lowered } = await setAlwaysAsk(me(req), body.alwaysAsk, body.code);
+  if (lowered) void sendTwoStepChanged(me(req), 'ask-off');
   res.json({ success: true, twoStep: await twoStepStatus(me(req)) });
 });
 

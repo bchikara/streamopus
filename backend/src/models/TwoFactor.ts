@@ -47,12 +47,14 @@ const TwoFactorSchema = new Schema<ITwoFactor>({
 export const TwoFactor = mongoose.model<ITwoFactor>('TwoFactor', TwoFactorSchema);
 
 /** A browser that gave a code with "Remember this device": no code for 30 days. Only the cookie's hash is stored. */
-export interface ITrustedDevice { _id: Id; userId: Id; hash: string; label: string; expiresAt: Date; createdAt: Date }
+/** `tv`: the account's token version when remembered; a password reset, sign out everywhere, turning two-step on or a suspension raises it, and the device is asked again. */
+export interface ITrustedDevice { _id: Id; userId: Id; hash: string; label: string; tv: number; expiresAt: Date; createdAt: Date }
 
 const TrustedDeviceSchema = new Schema<ITrustedDevice>({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   hash: { type: String, required: true, unique: true },
   label: { type: String, default: '' },
+  tv: { type: Number, required: true },
   expiresAt: { type: Date, required: true },
 }, { timestamps: { createdAt: true, updatedAt: false } });
 TrustedDeviceSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

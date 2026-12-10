@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import RefreshToken from '../models/RefreshToken';
+import { TrustedDevice } from '../models/TwoFactor';
 import User, { IUser } from '../models/User';
 import { generateAccessToken } from '../utils/jwt';
 import { tokenStillValid } from './tokenVersion';
@@ -176,7 +177,10 @@ export async function endSignIn(req: Request, res: Response): Promise<void> {
 
 /** Every sign-in of this account (sign out everywhere, password reset, account deleted). */
 export async function endAllSignIns(userId: string): Promise<void> {
-  if (mongoose.Types.ObjectId.isValid(userId)) await RefreshToken.deleteMany({ userId });
+  if (!mongoose.Types.ObjectId.isValid(userId)) return;
+  await RefreshToken.deleteMany({ userId });
+  // "Remember this device" for two-step ends with them (services/twoStep/gate.ts).
+  await TrustedDevice.deleteMany({ userId: new mongoose.Types.ObjectId(userId) });
 }
 
 export function clearSignInCookies(res: Response): void {

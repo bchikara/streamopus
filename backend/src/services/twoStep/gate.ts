@@ -1,5 +1,4 @@
 import type { Request, Response } from 'express';
-import mongoose from 'mongoose';
 import User, { type IUser } from '../../models/User';
 import { TrustedDevice, TwoStepChallenge, type ITwoStepChallenge } from '../../models/TwoFactor';
 import { deviceLabel } from '../../utils/deviceLabel';
@@ -29,10 +28,11 @@ export const publicUser = (user: IUser) => ({
   emailVerified: user.emailVerified, useCase: user.useCase, teamSize: user.teamSize,
 });
 
-async function trustedHere(req: Request, userId: string): Promise<boolean> {
+/** A remembered device holds only for the account's current token version (any "sign out everywhere" kind of event ends it). */
+async function trustedHere(req: Request, user: IUser): Promise<boolean> {
   const token = readCookie(req, TRUST_COOKIE);
   if (!token) return false;
-  return Boolean(await TrustedDevice.exists({ hash: sha(token), userId: new mongoose.Types.ObjectId(userId), expiresAt: { $gt: new Date() } }));
+  return Boolean(await TrustedDevice.exists({ hash: sha(token), userId: user._id, tv: user.tokenVersion ?? 0, expiresAt: { $gt: new Date() } }));
 }
 
 const social = (m: SignInMethod) => m === 'google' || m === 'github';
@@ -42,7 +42,7 @@ export async function finishSignIn(req: Request, res: Response, user: IUser, met
   const factor = await factorForGate(userId);
   if (factor.enabled) {
     const asks = social(method) && !factor.alwaysAsk ? await workspaceAsksAfterSocial(userId) : false;
-    if (challengeNeeded(method, factor, asks, await trustedHere(req, userId))) {
+    if (challengeNeeded(method, factor, asks, await trustedHere(req, user))) {
       const token = newToken();
       await TwoStepChallenge.create({
         userId: user._id, hash: sha(token), method, remember: opts.remember !== false,
@@ -81,9 +81,9 @@ async function wrongCode(res: Response, ch: ITwoStepChallenge): Promise<VerifyAn
   return refuse(401, 'wrong-code', TWO_STEP_MESSAGES.wrong);
 }
 
-async function rememberDevice(req: Request, res: Response, userId: mongoose.Types.ObjectId): Promise<void> {
+async function rememberDevice(req: Request, res: Response, user: IUser): Promise<void> {
   const token = newToken();
-  await TrustedDevice.create({ userId, hash: sha(token), label: deviceLabel(req.headers['user-agent']), expiresAt: new Date(Date.now() + TRUST_MS) });
+  await TrustedDevice.create({ userId: user._id, tv: user.tokenVersion ?? 0, hash: sha(token), label: deviceLabel(req.headers['user-agent']), expiresAt: new Date(Date.now() + TRUST_MS) });
   setTrustCookie(res, token, TRUST_MS);
 }
 
@@ -101,7 +101,7 @@ export async function verifyChallenge(req: Request, res: Response): Promise<Veri
   const claimed = await TwoStepChallenge.findOneAndDelete({ _id: ch._id });
   clearChallengeCookie(res);
   if (!claimed) return refuse(401, 'expired', TWO_STEP_MESSAGES.expired);
-  if (body.rememberDevice === true) await rememberDevice(req, res, user._id as mongoose.Types.ObjectId);
+  if (body.rememberDevice === true) await rememberDevice(req, res, user);
   const { accessToken, family } = await startSignInFamily(res, user, { remember: ch.remember });
   await recordSignIn(req, res, String(user._id), ch.method, family, true);
   if (r.via === 'recovery') void sendTwoStepChanged(String(user._id), 'recovery-used', r.recoveryLeft);

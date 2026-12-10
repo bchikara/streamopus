@@ -153,11 +153,19 @@ export async function regenerateRecovery(userId: string, raw: unknown): Promise<
   return codes;
 }
 
-export async function setAlwaysAsk(userId: string, on: unknown): Promise<boolean> {
+/**
+ * "Ask after Google or GitHub sign-in". Turning it off lowers protection, so
+ * it needs a current code (or recovery code), like turning two-step off;
+ * turning it on does not. Returns whether protection was lowered.
+ */
+export async function setAlwaysAsk(userId: string, on: unknown, code?: unknown): Promise<{ lowered: boolean }> {
   if (typeof on !== 'boolean') throw new TwoStepError(400, 'Say whether to always ask.');
-  const r = await TwoFactor.updateOne({ userId: oid(userId), enabledAt: { $ne: null } }, { $set: { alwaysAsk: on } });
-  if (!r.matchedCount) throw new TwoStepError(409, 'Turn on two-step sign-in first.', 'off');
-  return on;
+  const doc = await TwoFactor.findOne({ userId: oid(userId), enabledAt: { $ne: null } }).select('alwaysAsk').lean<ITwoFactor>();
+  if (!doc) throw new TwoStepError(409, 'Turn on two-step sign-in first.', 'off');
+  const lowered = Boolean(doc.alwaysAsk) && !on;
+  if (lowered) await requireCode(userId, code);
+  await TwoFactor.updateOne({ _id: doc._id }, { $set: { alwaysAsk: on } });
+  return { lowered };
 }
 
 export async function forgetDevices(userId: string): Promise<number> {

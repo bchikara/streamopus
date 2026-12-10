@@ -26,6 +26,7 @@ import {
   twoStepCodeLimiter,
   twoStepIpLimiter,
   twoStepSettingsLimiter,
+  twoStepPrefLimiter,
 } from '../middleware/rateLimit';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { requireSudo } from '../middleware/requireSudo';
@@ -66,7 +67,7 @@ router.post('/two-step/setup', protect, fullAccountOnly, ...requireSudo, postSet
 router.post('/two-step/enable', protect, fullAccountOnly, twoStepSettingsLimiter, postEnable);
 router.post('/two-step/disable', protect, fullAccountOnly, twoStepSettingsLimiter, ...requireSudo, postDisable);
 router.post('/two-step/recovery-codes', protect, fullAccountOnly, twoStepSettingsLimiter, ...requireSudo, postRecoveryCodes);
-router.patch('/two-step', protect, fullAccountOnly, patchTwoStep);
+router.patch('/two-step', protect, fullAccountOnly, twoStepPrefLimiter, patchTwoStep);
 router.delete('/two-step/devices', protect, fullAccountOnly, deleteDevices);
 router.get('/sign-ins', protect, fullAccountOnly, getSignIns);
 router.delete('/sign-ins/:id', protect, fullAccountOnly, accountSecurityLimiter, deleteSignIn);
