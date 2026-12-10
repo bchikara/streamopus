@@ -56,7 +56,12 @@ async function stubState(): Promise<{ contacts: { hubspot: Array<{ email: string
 async function stubPost(path: string, body: unknown): Promise<void> {
   const prev = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-  try { await fetch(`${API}/api/crm/stub/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } finally {
+  try {
+    // A kept-alive socket the server already closed answers ECONNRESET once: try again.
+    for (let i = 0; ; i++) {
+      try { await fetch(`${API}/api/crm/stub/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Connection: 'close' }, body: JSON.stringify(body) }); break; } catch (e) { if (i >= 2) throw e; }
+    }
+  } finally {
     if (prev === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED; else process.env.NODE_TLS_REJECT_UNAUTHORIZED = prev;
   }
 }
@@ -108,6 +113,7 @@ test('branded page, custom form, CSV answers, HubSpot sync with attended update,
   const stamp = Date.now();
   await signIn(page);
   await page.goto('/dashboard');
+  await api(page, 'DELETE', '/api/crm/hubspot'); // a fresh connect each run (404 when not connected)
   const { sessionId, slug } = await setUp(page, stamp);
   const visitor = await browser.newContext({ ignoreHTTPSErrors: true, storageState: SIGNED_OUT });
   const v = await visitor.newPage();
@@ -116,7 +122,7 @@ test('branded page, custom form, CSV answers, HubSpot sync with attended update,
     await page.goto(`/dashboard/schedule/${sessionId}/registration`);
     await expect(page.getByRole('heading', { name: 'Registration page' })).toBeVisible({ timeout: 60_000 });
     await expect(page.getByLabel('Page preview').getByRole('img', { name: `Acme ${stamp}` })).toBeVisible();
-    await page.getByTestId('crm-hubspot').getByRole('button', { name: 'Connect' }).click();
+    await page.getByTestId('crm-hubspot').getByRole('button', { name: 'Connect', exact: true }).click();
     await page.waitForURL(/crm=hubspot&connected=1/, { timeout: 60_000 });
     await expect(page.getByTestId('crm-hubspot').getByText(/Connected: cue-stub\.hubspot\.com/)).toBeVisible({ timeout: 30_000 });
     await page.getByTestId('crm-hubspot').getByRole('radio').check();
@@ -161,7 +167,7 @@ test('branded page, custom form, CSV answers, HubSpot sync with attended update,
     await page.reload();
     const [csvDl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).first().click()]);
     const csv = fs.readFileSync(await csvDl.path() as string, 'utf8');
-    for (const s of ['"Company"', '"Acme Robotics"', '"11-50"', '"Video"', '"+1 555 010 0199"']) expect(csv).toContain(s);
+    for (const s of ['"Company"', '"Acme Robotics"', '"11-50"', '"Video"', `"'+1 555 010 0199"`]) expect(csv).toContain(s); // a leading + is defused like a formula (csvCell)
     const analytics = await page.evaluate(async (url) => (await fetch(url, { credentials: 'include', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })).text(), `${API}/api/webinars/session/${sessionId}/analytics.csv`);
     expect(analytics).toContain('"Team size"');
     expect(analytics).toContain('"Acme Robotics"');
