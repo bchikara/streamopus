@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { hasEnded, mediaFromLayer, syncStep, type MediaPlayback } from '@/lib/stage/playback';
 import type { Layer } from '@/lib/stage/scene';
 import { ProgramDuck } from './programDuck';
+import { ProgramMusicLevel } from './ProgramAudio';
 
 /**
  * A clip playing into the show, drawn as a scene layer (lib/stage/playback.ts
@@ -63,7 +64,9 @@ export function SyncedMedia({ layer, src }: { layer: Layer; src: string }) {
   const offset = Number(layer.props.offset) || 0;
   // One state per change of the layer's timing, so the sync effect restarts only when the server changed something.
   const key = JSON.stringify(layer.props);
-  const m = useMemo(() => mediaFromLayer(layer), [key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is the layer's props, the only part that matters
+  // The program mix's music level (stream page only; 1 elsewhere) scales the clip's own volume.
+  const music = useContext(ProgramMusicLevel);
+  const m = useMemo(() => { const x = mediaFromLayer(layer); return x && music !== 1 ? { ...x, volume: Math.min(1, x.volume * music) } : x; }, [key, music]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is the layer's props, the only part that matters
   const ended = useClipSync(el, m, offset);
   useDuckedLevel(el, audible ? m : null);
   if (layer.props.kind === 'audio') return <audio ref={setEl} src={src} preload="auto" muted={!audible} />;

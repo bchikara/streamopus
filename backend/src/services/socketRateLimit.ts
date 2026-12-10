@@ -20,6 +20,8 @@ export const SOCKET_LIMITS = {
   vote: { max: 20, windowMs: 10_000, message: 'Slow down a little and try again.' },
   hand: { max: 6, windowMs: 60_000, message: 'Wait a moment before raising your hand again.' },
   crew: { max: 40, windowMs: 10_000, message: 'Too many changes at once. Try again in a few seconds.' },
+  // The Mixer's faders send a few changes a second while dragged.
+  mix: { max: 80, windowMs: 10_000, message: 'The mixer is changing very fast. Let go of the fader for a moment.' },
 } satisfies Record<string, SocketLimit>;
 
 export type SocketLimitKind = keyof typeof SOCKET_LIMITS;

@@ -29,6 +29,8 @@ export interface EditSource {
   title: string;
   /** The show's name, for an opening title. */
   show?: string;
+  /** The show's id (its intro and outro, controllers/bookendController.ts). */
+  showId?: string;
   /** Seconds, the longest track. Recording.duration (also kept to the millisecond) is the fallback before any track is ready. */
   duration: number;
   audioOnly: boolean;
@@ -147,6 +149,7 @@ export async function buildEditSource(recording: OwnedRecording): Promise<EditSo
     sessionKey: recording.sessionId ? String(recording.sessionId) : `rec-${recording._id}`,
     title: recording.name,
     ...(show?.name ? { show: show.name } : {}),
+    showId: String(recording.projectId),
     duration: longest(tracks) || recording.duration || 0,
     audioOnly: Boolean(recording.audioOnly) || (tracks.length > 0 && !tracks.some((t) => t.type === 'video')),
     hasTranscript: Boolean(transcript),

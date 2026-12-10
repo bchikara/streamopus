@@ -1,5 +1,6 @@
 'use client';
 
+import { ShowBookends } from './ShowBookends';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import Image from 'next/image';
@@ -229,6 +230,8 @@ export function LibraryPage() {
           </nav>
 
           <section aria-label="Sessions">
+            {/* The picked show's intro and outro (ShowBookends.tsx), used on its exports and episodes. */}
+            {show && data && <ShowBookends key={show} showId={show} showName={data.shows.find((x) => x.id === show)?.name ?? 'this show'} items={data.items} />}
             {trashed.length > 0 && <TrashedNotice ids={trashed} onUndone={reload} onOpenTrash={() => pickTab('trash')} />}
             {data && libQ.error && libQ.error.kind !== 'offline' && <StaleNote what="your library" onRetry={reload} busy={libQ.busy} />}
             {failed && libQ.error ? <LoadFailed error={libQ.error} what="your library" onRetry={reload} />

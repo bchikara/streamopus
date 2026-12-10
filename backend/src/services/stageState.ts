@@ -25,6 +25,7 @@ import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeSt
 import { boardAirOf } from './whiteboardStore';
 import { emitPresenterStage } from './presenterFeed';
 import { sessionScenes } from './sceneOverlayStore';
+import { normalizeMix, type ProgramMix } from '../utils/programMix';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -101,6 +102,8 @@ export interface StageState {
   hands: AttendeeView['hands'];
   spotlight: AttendeeView['spotlight'];
   presenters: AttendeeView['presenters'];
+  /** The program mix (utils/programMix.ts); the crew's copy only, guests never get it. */
+  mix?: ProgramMix;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -109,7 +112,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show mix ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   // An ended session shows no setup (not even the host's default one).
@@ -153,6 +156,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     serverNow: Date.now(),
     next,
     needConsent,
+    mix: normalizeMix(s.mix),
     ...attendeeViewOf(s, hostId, stage),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };

@@ -27,7 +27,7 @@ import type { PersonAction } from '@/lib/studio/attendeeControls';
 import type { ProgramInput } from '@/components/stage/programTiles';
 import type { Scene } from '@/lib/stage/scene';
 import { AudiencePane } from '@/components/studio/streamChat/AudiencePane';
-import { AudiencePanel, InteractPanel, ShowPanel, WhiteboardPanel } from './lazyPanels';
+import { AudiencePanel, InteractPanel, MixerPanel, ShowPanel, WhiteboardPanel } from './lazyPanels';
 import type { StudioRole } from './hostViewParts';
 
 type User = Parameters<typeof resolveUserId>[0] & { name?: string; email?: string };
@@ -175,6 +175,7 @@ export const HostPanels = memo(function HostPanels(p: HostPanelsProps) {
       {canRun && panel === 'show' && <ShowPanelSlot p={p} onClose={closePanel} />}
       {canRun && <WhiteboardPanel isOpen={panel === 'board'} onClose={closePanel} handle={p.board} title={p.sessionName} />}
       {canRun && <HealthPanel isOpen={panel === 'health'} onClose={closePanel} state={p.streamHealth} />}
+      {canRun && panel === 'mixer' && <MixerPanel isOpen onClose={closePanel} socket={socket} sessionId={sessionId} />}
       <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />
       {canRun && <AudiencePanel isOpen={panel === 'audience'} onClose={closePanel} socket={socket} sessionId={sessionId} live={p.liveNow} />}
       <ChatSidebar
