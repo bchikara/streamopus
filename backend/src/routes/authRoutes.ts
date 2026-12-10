@@ -2,7 +2,7 @@ import express from 'express';
 import { signup, signin, verifyEmail } from '../controllers/authController';
 import { forgotPassword, resetPassword, deleteAccount } from '../controllers/passwordController';
 import { requestEmailChange, confirmEmailChange } from '../controllers/emailChangeController';
-import { resendVerification, logout, logoutEverywhere, getCurrentUser, refresh } from '../controllers/userSessionController';
+import { resendVerification, logout, logoutEverywhere, getCurrentUser, refresh, getViewAs, postViewAsEnd } from '../controllers/userSessionController';
 import {
   signupValidation,
   signinValidation,
@@ -40,6 +40,9 @@ router.post('/refresh', refreshLimiter, refresh);
 router.post('/logout', logout);
 router.post('/logout-everywhere', protect, logoutEverywhere);
 router.get('/me', protect, getCurrentUser);
+// Staff "view as" (services/admin/viewAs.ts): the banner's status, and the way out.
+router.get('/view-as', getViewAs);
+router.post('/view-as/end', refreshLimiter, postViewAsEnd);
 router.delete('/account', protect, accountSecurityLimiter, deleteAccount);
 router.post('/email-change', protect, accountSecurityLimiter, requestEmailChange);
 router.post('/email-change/confirm', passwordResetLimiter, confirmEmailChange);

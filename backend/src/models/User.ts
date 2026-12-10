@@ -2,6 +2,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import type { LinkedIdentity } from '../utils/identityRules';
 import type { BillingState } from '../utils/billing/billingRules';
+import type { PlanId } from '../config/plans';
 
 export interface IUser extends Document {
   name: string;
@@ -24,6 +25,10 @@ export interface IUser extends Document {
   currentWorkspaceId?: mongoose.Types.ObjectId;
   /** Raised to sign the account out everywhere (services/tokenVersion). */
   tokenVersion?: number;
+  /** Suspended by Cue staff (services/trust/suspension.ts): no sign-in, public pages, feeds, API keys, posts or streams. */
+  suspension?: { at?: Date | null; reason?: string; by?: mongoose.Types.ObjectId | null };
+  /** A plan given by staff without a payment (services/admin/plan.ts); the effective plan is the higher of this and billing's. */
+  comp?: { plan?: PlanId; until?: Date | null; by?: mongoose.Types.ObjectId; note?: string; at?: Date } | null;
   emailVerificationToken?: string;
   emailVerificationExpires?: Date;
   /** The same-site page to open after the verification link (utils/returnPath). */
@@ -145,6 +150,18 @@ const userSchema = new Schema<IUser>(
     tokenVersion: {
       type: Number,
       default: 0,
+    },
+    suspension: {
+      at: { type: Date, default: undefined },
+      reason: { type: String, maxlength: 40 },
+      by: { type: Schema.Types.ObjectId, ref: 'User' },
+    },
+    comp: {
+      plan: { type: String, enum: ['creator', 'pro', 'business'] },
+      until: { type: Date },
+      by: { type: Schema.Types.ObjectId, ref: 'User' },
+      note: { type: String, maxlength: 1000 },
+      at: { type: Date },
     },
     emailVerificationToken: {
       type: String,
@@ -273,6 +290,7 @@ userSchema.index({ emailChangeToken: 1 }, { sparse: true });
 userSchema.index({ 'billing.customerId': 1 }, { sparse: true });
 userSchema.index({ 'billing.subscriptionId': 1 }, { sparse: true });
 userSchema.index({ 'billing.status': 1, 'billing.pastDueSince': 1 }, { sparse: true });
+userSchema.index({ 'suspension.at': 1 }, { partialFilterExpression: { 'suspension.at': { $type: 'date' } } });
 
 const User = mongoose.model<IUser>('User', userSchema);
 

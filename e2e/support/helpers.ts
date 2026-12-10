@@ -27,7 +27,7 @@ export const E2E_PRODUCER = {
   name: 'E2E Producer',
 };
 /** bcrypt (cost 12) of E2E_PRODUCER.password, so the account can be made without the backend's libraries. */
-const E2E_PRODUCER_HASH = '$2b$12$MkJrpgiOOKbevL2TPoesDuG3sAjR3Fjrz1zXIb.Kd6s04LsTbnWBG';
+export const E2E_PRODUCER_HASH = '$2b$12$MkJrpgiOOKbevL2TPoesDuG3sAjR3Fjrz1zXIb.Kd6s04LsTbnWBG';
 
 /** Runs a mongosh expression against the stack's database and returns what it prints. */
 /**

@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import { env } from '../config/env';
 import { withTrash, type ITrashed } from './trash';
+import { withTakedown, type ITakedown } from './takedown';
 
 /**
  * Podcast hosting (services/podcast/): a show's public RSS feed, its
@@ -34,7 +35,7 @@ export interface IDirectoryEntry {
 export interface IPodcastFunding { url: string; text: string }
 export interface IPodcastTxt { purpose?: string; value: string }
 
-export interface IPodcast extends Document {
+export interface IPodcast extends Document, ITakedown {
   userId: mongoose.Types.ObjectId;
   slug: string;
   guid: string;
@@ -110,6 +111,8 @@ const PodcastSchema = new Schema<IPodcast>({
   coverColor: { type: String, maxlength: 16 },
   directories: { type: [DirectorySchema], default: [] },
 }, { timestamps: true });
+
+withTakedown(PodcastSchema);
 
 export const EPISODE_STATUSES = ['draft', 'scheduled', 'published'] as const;
 export type EpisodeStatus = (typeof EPISODE_STATUSES)[number];

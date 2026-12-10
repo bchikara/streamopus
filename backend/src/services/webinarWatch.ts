@@ -18,6 +18,8 @@ import { recordingPolicyOf } from '../utils/recordingPolicy';
 import { audienceChatOpen, waitingOpen, waitingOpensAt, waitingRoomOf, type WaitingMusic } from '../utils/waitingRoomRules';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { trashedAny } from './trash/links';
+import { holdOf } from './trust/holds';
+import { NOT_TAKEN_DOWN } from '../models/takedown';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -31,7 +33,12 @@ const REPLAY_LINK_SEC = 3 * 3600;
 
 export interface Opened { w: IWebinar; session: ISession; r: IRegistrant }
 
-export async function openByToken(token: unknown): Promise<Opened | null> {
+/**
+ * The registrant, webinar and session behind a watch link. A webinar taken
+ * down by staff, or one whose host is suspended, opens nothing (services/trust/holds.ts);
+ * `held: true` returns it anyway, for the pages that answer 410 and for reports.
+ */
+export async function openByToken(token: unknown, opts: { held?: boolean } = {}): Promise<Opened | null> {
   if (!looksLikeToken(token)) return null;
   const h = hashWatchToken(token);
   // Either secret during a WATCH_TOKEN_SECRET transition (services/watchTokenMigration.ts).
@@ -39,7 +46,9 @@ export async function openByToken(token: unknown): Promise<Opened | null> {
   // A paid ticket opens nothing until paid, and nothing again once refunded or disputed.
   if (!r || !hasAccess(r.payment)) return null;
   const [w, session] = await Promise.all([Webinar.findById(r.webinarId), Session.findById(r.sessionId)]);
-  return w && session ? { w, session, r } : null;
+  if (!w || !session) return null;
+  if (!opts.held && await holdOf({ ownerId: w.userId, takedown: w.takedown })) return null;
+  return { w, session, r };
 }
 
 export const isStreaming = async (sessionId: string): Promise<boolean> =>
@@ -54,7 +63,7 @@ export async function replayFile(w: IWebinar, session: ISession): Promise<Replay
     const f = ex?.files?.find((x) => !x.contentType || /^(video|audio)\//.test(x.contentType));
     if (f && !(await trashedAny(ex?.recordingId, ex?.editId))) return { key: f.key, name: f.name };
   }
-  const takes = await Recording.find({ sessionId: session._id, ...NOT_TRASHED }).select('_id').lean<Array<{ _id: unknown }>>();
+  const takes = await Recording.find({ sessionId: session._id, ...NOT_TRASHED, ...NOT_TAKEN_DOWN }).select('_id').lean<Array<{ _id: unknown }>>();
   if (!takes.length) return null;
   const t = await Track.findOne({ recordingId: { $in: takes.map((x) => x._id) }, sourceType: 'program', s3Key: { $exists: true, $ne: '' } })
     .sort({ createdAt: -1 }).select('s3Key name').lean<{ s3Key: string; name?: string }>();

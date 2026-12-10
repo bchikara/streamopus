@@ -93,6 +93,8 @@ export function initializeSocket(httpServer: HTTPServer): Server {
       if (!token) return next(new Error('Authentication required'));
 
       const decoded = verifyAccessToken(token);
+      // A staff "view as" sign-in is read only; a socket can change things, so it never connects.
+      if (decoded.va) return next(new Error('View as is read only'));
       if (!(await tokenStillValid(decoded.userId, decoded.tv))) return next(new Error('Invalid or expired token'));
       (socket as AuthedSocket).userId = decoded.userId;
       // Also on socket.data so room-wide lookups (fetchSockets, which crosses

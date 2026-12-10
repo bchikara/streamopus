@@ -6,6 +6,7 @@ import type { CommentStream } from '../../models/Comment';
 import type { AnchorDoc } from '../../utils/reviewAnchor';
 import { NOT_TRASHED } from '../../utils/trashRules';
 import { trashedAny } from '../trash/links';
+import { NOT_TAKEN_DOWN } from '../../models/takedown';
 
 /**
  * What a comment stream or a review link is about: a take, an edit, or a
@@ -47,7 +48,7 @@ const takePage = (r: RecLean) => `/dashboard/library/${r.sessionId ? String(r.se
 export async function takeTarget(recordingId: unknown): Promise<Target | null> {
   if (!validId(recordingId)) return null;
   // A take in the Trash is shown to nobody outside (services/trash/links.ts).
-  const r = await Recording.findOne({ _id: recordingId, ...NOT_TRASHED }).select('projectId sessionId name duration').lean<RecLean>();
+  const r = await Recording.findOne({ _id: recordingId, ...NOT_TRASHED, ...NOT_TAKEN_DOWN }).select('projectId sessionId name duration').lean<RecLean>();
   if (!r) return null;
   const ownerId = await ownerOfProject(r.projectId);
   if (!ownerId) return null;
@@ -65,7 +66,7 @@ const docOf = (v: unknown): AnchorDoc => {
 
 export async function editTarget(editId: unknown): Promise<Target | null> {
   if (!validId(editId)) return null;
-  const e = await Edit.findOne({ _id: editId, ...NOT_TRASHED }).select('projectId recordingId userId name timeline duration').lean<EditLean>();
+  const e = await Edit.findOne({ _id: editId, ...NOT_TRASHED, ...NOT_TAKEN_DOWN }).select('projectId recordingId userId name timeline duration').lean<EditLean>();
   if (!e || await trashedAny(e.recordingId)) return null;
   const ownerId = e.userId ? String(e.userId) : await ownerOfProject(e.projectId);
   if (!ownerId) return null;

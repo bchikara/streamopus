@@ -21,7 +21,7 @@ interface PostLike {
   scheduledAt: string | null;
   error?: string;
   privacy: string;
-  hold?: 'reconnect';
+  hold?: 'reconnect' | 'suspended';
   failureKind?: FailureKind;
   nextTryAt?: string;
 }
@@ -44,6 +44,9 @@ export function atText(iso: string, now = Date.now()): string {
 /** Held for a reconnect, or a short failure Cue retries by itself: said calmly, without counters. */
 function pausedWords(p: PostLike, on: string, now: number): StatusWords | null {
   if (p.status === 'failed' || p.status === 'published' || p.status === 'cancelled' || p.status === 'inbox') return null;
+  if (p.hold === 'suspended') {
+    return { label: 'Paused', line: p.error || 'Paused while the account is suspended.', tone: 'held', moving: false };
+  }
   if (p.hold === 'reconnect') {
     return { label: 'Waiting for reconnect', line: p.error || `Waiting for you to reconnect ${on}. It stays in the queue and goes out once you do.`, tone: 'held', moving: false };
   }

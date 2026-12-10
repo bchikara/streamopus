@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { env } from '../config/env';
 import { planOf, type Plan, type PlanId } from '../config/plans';
 import { effectivePlanId, type BillingState } from '../utils/billing/billingRules';
+import { withComp, type Comp } from '../utils/billing/comp';
 import { Project, Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import User from '../models/User';
@@ -34,8 +35,9 @@ const asId = (userId: string) => new mongoose.Types.ObjectId(userId);
  * Free). USAGE_ENFORCE still decides whether limits refuse anything.
  */
 export async function planFor(userId: string): Promise<Plan> {
-  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('plan billing').lean<{ plan?: PlanId; billing?: BillingState }>() : null;
-  return planOf(effectivePlanId(u?.plan, u?.billing, env.BILLING_GRACE_DAYS, new Date()));
+  const u = mongoose.Types.ObjectId.isValid(userId) ? await User.findById(userId).select('plan billing comp').lean<{ plan?: PlanId; billing?: BillingState; comp?: Comp | null }>() : null;
+  // A plan comped by staff (utils/billing/comp.ts) counts when it is higher.
+  return planOf(withComp(effectivePlanId(u?.plan, u?.billing, env.BILLING_GRACE_DAYS, new Date()), u?.comp));
 }
 
 async function add(userId: string, field: 'aiSeconds' | 'streamSeconds', seconds: number): Promise<void> {

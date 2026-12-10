@@ -1,6 +1,8 @@
 // Monitoring first, so it sees everything that loads after it.
 import { monitoringOn, Sentry } from './services/monitoring';
 import { env } from './config/env';
+// Before any model is compiled: view-as requests may not write (startup/readOnlyGuard.ts).
+import './startup/readOnlyGuard';
 
 import { livenessReport, readinessReport } from './services/healthChecks';
 import type { ReadyReport } from './services/health/aggregate';
@@ -25,6 +27,7 @@ import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { noOperators } from './middleware/noOperators';
+import { viewAsGuard } from './middleware/viewAsGuard';
 import packRoutes from './routes/packRoutes';
 import { startPackOrigin } from './services/packs/origin';
 import http from 'http';
@@ -48,6 +51,8 @@ import contactRoutes from './routes/contactRoutes';
 import emailRoutes, { emailPreviewRouter } from './routes/emailRoutes';
 import streamChatRoutes, { streamChatDevRouter } from './routes/streamChatRoutes';
 import supportRoutes from './routes/supportRoutes';
+import trustRoutes from './routes/trustRoutes';
+import adminRoutes from './routes/adminRoutes';
 import { getStatus } from './controllers/statusController';
 import sessionRoutes from './routes/sessionRoutes';
 import seriesRoutes from './routes/seriesRoutes';
@@ -172,6 +177,8 @@ app.use(cookieParser());
 app.use(noOperators);
 // After cookies are read: a cookie-signed change from another site is refused.
 app.use(rejectCrossSite);
+// A staff "view as" sign-in may only read (middleware/viewAsGuard.ts), on every route below.
+app.use(viewAsGuard);
 // Only camera backgrounds (public) and a person's own AI voice; the rest of the folder is never served (routes/uploadsFiles.ts).
 app.use('/uploads', uploadsFiles);
 
@@ -218,6 +225,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   // Fake platform chat for browser tests (POST /api/dev/stream-chat/:sessionId/inject); never in production.
   if (env.NODE_ENV !== 'production') app.use('/api/dev/stream-chat', streamChatDevRouter);
   app.use('/api/support', supportRoutes);
+  app.use('/api/trust', trustRoutes);
+  app.use('/api/admin', adminRoutes);
   // Public status page (frontend /status): plain component states and the team's notice.
   app.get('/api/status', getStatus);
   app.use('/api/sessions', sessionRoutes);

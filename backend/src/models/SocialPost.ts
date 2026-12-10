@@ -68,7 +68,7 @@ export interface ISocialPost extends Document {
    * is reconnected (services/social/reconnectRelease.ts). Never retried
    * against the platform while held.
    */
-  hold?: 'reconnect';
+  hold?: 'reconnect' | 'suspended';
   /** Why it stopped or is held, per post: the kind, the platform's own reason code, when. */
   failure?: { kind: 'reconnect' | 'policy' | 'gave-up' | 'other'; code?: string; at: Date };
   /** A transient failure: when Cue tries again by itself. */
@@ -124,7 +124,7 @@ const SocialPostSchema = new Schema<ISocialPost>(
     progress: { type: Number, default: 0 },
     error: { type: String },
     notes: { type: [String], default: [] },
-    hold: { type: String, enum: ['reconnect'] },
+    hold: { type: String, enum: ['reconnect', 'suspended'] },
     failure: { type: new Schema({ kind: { type: String, enum: ['reconnect', 'policy', 'gave-up', 'other'], required: true }, code: String, at: { type: Date, required: true } }, { _id: false }) },
     nextTryAt: { type: Date },
     remoteId: { type: String },

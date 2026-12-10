@@ -13,6 +13,7 @@ import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { track } from '../services/analytics/track';
 import { comingSoon } from '../utils/comingSoon';
+import { SUSPENDED_SIGNIN } from '../utils/trustRules';
 
 interface GithubEmail {
   email: string;
@@ -87,6 +88,7 @@ async function accountForSocial(p: SocialProfile): Promise<IUser> {
 
 async function finishSocial(res: Response, p: SocialProfile, label: string): Promise<void> {
   const user = await accountForSocial(p);
+  if (user.suspension?.at) { res.status(403).json({ success: false, code: 'suspended', message: SUSPENDED_SIGNIN }); return; }
   const accessToken = await startSignIn(res, user);
   res.status(200).json({
     success: true, message: `${label} authentication successful!`,

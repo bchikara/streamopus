@@ -5,6 +5,7 @@ import { AUDIENCE_DEFAULTS } from '../utils/audienceRules';
 import { DEFAULT_DESIGN, type CertificateDesign } from '../utils/certificateRules';
 import { RECORDING_POLICY_DEFAULTS, type RecordingPolicy } from '../utils/recordingPolicy';
 import { MUSIC_BEDS, WAITING_DEFAULTS, type WaitingRoomSettings } from '../utils/waitingRoomRules';
+import { withTakedown, type ITakedown } from './takedown';
 import { REFUND_POLICIES, TICKET_CURRENCIES, TICKET_DEFAULTS, type TicketSettings } from '../utils/payments/ticketRules';
 
 /**
@@ -12,7 +13,7 @@ import { REFUND_POLICIES, TICKET_CURRENCIES, TICKET_DEFAULTS, type TicketSetting
  * public page's settings, the reminder plan, the replay, and what was already
  * emailed. One per session. Registrants are in models/Registrant.ts.
  */
-export interface IWebinar extends Document {
+export interface IWebinar extends Document, ITakedown {
   userId: mongoose.Types.ObjectId;
   sessionId: mongoose.Types.ObjectId;
   /** The public page's address: /register/<publicId>. */
@@ -132,5 +133,7 @@ const WebinarSchema = new Schema<IWebinar>({
     watermark: { type: Boolean, default: RECORDING_POLICY_DEFAULTS.watermark },
   },
 }, { timestamps: true, minimize: false });
+
+withTakedown(WebinarSchema);
 
 export default mongoose.model<IWebinar>('Webinar', WebinarSchema);

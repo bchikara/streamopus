@@ -183,9 +183,9 @@ function Subscription({ token, initial, ask }: { token: string; initial: boolean
 export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubscribe: boolean }) {
   const { data: w, error, loading, retry } = useApiData<WatchView>(`watch:${token}`, () => loadWatch(token), { pollMs: 30_000 });
   if (loading) return <EventShell><div aria-busy className="h-64 animate-pulse rounded-[20px] bg-[#F6F7F8]" /></EventShell>;
-  if (!w) return <EventShell>{error && <LoadFailed error={error} what="your watch page" onRetry={retry} missing="This watch link does not work. Use the latest email about this event." />}</EventShell>;
+  if (!w) return <EventShell>{error && <LoadFailed error={error} what="your watch page" onRetry={retry} missing={error.status === 410 ? 'This content is no longer available.' : 'This watch link does not work. Use the latest email about this event.'} />}</EventShell>;
   return (
-    <EventShell brand={w.brand} host={w.host} title={w.title} start={w.start} end={w.end}>
+    <EventShell brand={w.brand} host={w.host} title={w.title} start={w.start} end={w.end} report={{ kind: 'webinar', token }}>
       <Body w={w} token={token} onRefresh={retry} />
       {w.certificate && <CertificateCard code={w.certificate} />}
       {w.description && <p className="mt-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{w.description}</p>}

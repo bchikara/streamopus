@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Edit, Recording } from '../../models/Project';
 import { ShareLink } from '../../models/ShareLink';
 import { IN_TRASH } from '../../utils/trashRules';
+import { TAKEN_DOWN } from '../../models/takedown';
 
 /**
  * What the Trash does to things that point at a trashed item from outside
@@ -17,13 +18,17 @@ import { IN_TRASH } from '../../utils/trashRules';
 type Id = mongoose.Types.ObjectId;
 const asId = (v: unknown): Id | null => (v && mongoose.Types.ObjectId.isValid(String(v)) ? new mongoose.Types.ObjectId(String(v)) : null);
 
-/** True when the take, or the edit (when given), is in the Trash. */
+/**
+ * True when the take, or the edit (when given), is in the Trash or was taken
+ * down by staff (models/takedown.ts): either way nobody outside sees it.
+ */
 export async function trashedAny(recordingId: unknown, editId?: unknown): Promise<boolean> {
   const rid = asId(recordingId);
   const eid = asId(editId);
+  const hidden = { $or: [IN_TRASH, TAKEN_DOWN] };
   const [take, edit] = await Promise.all([
-    rid ? Recording.exists({ _id: rid, ...IN_TRASH }) : null,
-    eid ? Edit.exists({ _id: eid, ...IN_TRASH }) : null,
+    rid ? Recording.exists({ _id: rid, ...hidden }) : null,
+    eid ? Edit.exists({ _id: eid, ...hidden }) : null,
   ]);
   return Boolean(take || edit);
 }

@@ -3,6 +3,7 @@ import { Fraunces, Figtree, IBM_Plex_Mono, Inter } from 'next/font/google'
 import './globals.css'
 import { RootProvider } from '@/components'
 import { SkipLink } from '@/components/SkipLink'
+import { ViewAsBanner } from '@/components/tape/admin/ViewAsBanner'
 
 // Cue type system (research-driven): Fraunces = warm editorial display serif
 // (headlines only), Figtree = humanist sans body (General Sans stand-in, since
@@ -70,6 +71,7 @@ export default function RootLayout({
       <body className="antialiased" suppressHydrationWarning>
         <SkipLink />
         <RootProvider>
+          <ViewAsBanner />
           {children}
         </RootProvider>
       </body>

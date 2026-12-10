@@ -11,6 +11,7 @@ import { CommentThreads, type ThreadActions } from './CommentThreads';
 import { ReviewPlayer, type ReviewPlayerHandle } from './ReviewPlayer';
 import { ReviewApproval } from './ReviewApproval';
 import { LoadFailed } from '../states/LoadFailed';
+import { ReportLink } from '../trust/ReportLink';
 import { failureOfStatus } from '@/lib/net/loadError';
 import type { LinkApproval } from '@/lib/approvals/api';
 
@@ -113,6 +114,7 @@ export function ReviewPage({ token }: { token: string }) {
           </aside>
         </main>
       )}
+      {info && <footer className="mx-auto flex max-w-[1280px] justify-end px-4 pb-[max(env(safe-area-inset-bottom),24px)] sm:px-6"><ReportLink target={{ kind: 'review', token }} /></footer>}
     </div>
   );
 }

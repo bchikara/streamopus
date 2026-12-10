@@ -475,6 +475,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/publicApi/__checks__/public-api-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/webhooks/__checks__/webhooks-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/trash/__checks__/trash-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/trust-rules.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/trust/__checks__/trust-admin-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],

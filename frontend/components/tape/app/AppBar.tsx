@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, type LucideIcon } from 'lucide-react';
+import { BookOpen, Clapperboard, House, Inbox, Library, LifeBuoy, LogOut, Search, Send, Settings, Shield, type LucideIcon } from 'lucide-react';
 import { SupportChat, openSupportChat } from '@/components/support';
 import { isSupportStaff } from '@/lib/support/inboxApi';
 import { useAuth } from '@/contexts/auth';
@@ -128,6 +128,7 @@ function AccountMenu() {
             <Link role="menuitem" href="/help/connect" onClick={() => setOpen(false)} className={item}><BookOpen size={15} aria-hidden /> Help &amp; guides</Link>
             <button role="menuitem" type="button" onClick={() => { setOpen(false); openSupportChat(); }} className={item}><LifeBuoy size={15} aria-hidden /> Chat with support</button>
             {staff && <Link role="menuitem" href="/support/inbox" onClick={() => setOpen(false)} className={item}><Inbox size={15} aria-hidden /> Support inbox</Link>}
+            {staff && <Link role="menuitem" href="/admin" onClick={() => setOpen(false)} className={item}><Shield size={15} aria-hidden /> Admin</Link>}
             <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} aria-hidden /> Sign out</button>
           </div>
         </div>

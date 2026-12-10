@@ -65,6 +65,12 @@ const BASE = {
   meeting_followup: { group: 'meetings', label: "Meeting follow-up the host wrote and sent", required: false, unsubscribe: 'meeting', automated: false, replyTo: 'sender' },
   meeting_reminder: { group: 'meetings', label: 'Action item due today (reminder the host turned on)', required: false, unsubscribe: 'meeting', automated: true, replyTo: 'sender' },
   contact_form: { group: 'support', label: 'Contact form message (to the Cue team)', required: true, unsubscribe: 'none', automated: true, replyTo: 'sender' },
+  content_taken_down: { ...account('Staff took down an item after a report or copyright notice, with how to appeal'), replyTo: 'support' },
+  content_restored: { ...account('A taken-down item is back'), replyTo: 'support' },
+  account_warning: { ...account('Staff warning about reported content (nothing removed)'), replyTo: 'support' },
+  account_suspended: { ...account('Account paused by staff, with how to appeal'), replyTo: 'support' },
+  account_unsuspended: { ...account('Account active again'), replyTo: 'support' },
+  dmca_counter_notice: { group: 'support', label: 'Counter-notice forwarded to the copyright complainant', required: true, unsubscribe: 'none', automated: true, replyTo: 'support' },
 } as const satisfies Record<string, EmailKindInfo>;
 
 export type NotifyEmailKind = `notify_${NotificationKind}`;

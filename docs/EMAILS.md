@@ -30,6 +30,11 @@ Required = cannot be turned off (account security, something the person just ask
 | `email_change_requested` | email change requested | `controllers/emailChangeController.ts` | the old address |
 | `email_change_taken` | change to an address that already has an account | `controllers/emailChangeController.ts` | the new address |
 | `email_changed` | change confirmed (Reply-To support) | `controllers/emailChangeController.ts` | the old address |
+| `content_taken_down` | staff took down an item after a report or a DMCA notice; says why and how to appeal (support, or the counter-notice link for copyright) (Reply-To support) | `services/trust/notify.ts` | the item's owner |
+| `content_restored` | a taken-down item is back (appeal upheld, or restored after a counter-notice) (Reply-To support) | `services/trust/notify.ts` | the item's owner |
+| `account_warning` | staff warned the owner about reported content; nothing removed (Reply-To support) | `services/trust/notify.ts` | the item's owner |
+| `account_suspended` | the account was paused by staff or the repeat-infringer rule, with how to appeal (Reply-To support) | `services/trust/notify.ts` | the account |
+| `account_unsuspended` | the account is active again (Reply-To support) | `services/trust/notify.ts` | the account |
 
 ### Sessions and team
 
@@ -84,6 +89,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `support_team` | new support thread, or a follow-up (max every 15 min) | `SUPPORT_EMAIL` | the person (when they left an address) | yes |
 | `support_reply` | the team answers in the staff inbox (or the key route) | the person's reply address | the signed per-thread inbound address when `SUPPORT_INBOUND_*` is set (the reply lands in the thread), else `SUPPORT_EMAIL` | no (a person wrote it) |
 | `contact_form` | public contact form | `CONTACT_INBOX` | the sender | yes |
+| `dmca_counter_notice` | the owner sent a counter-notice to a DMCA notice; a copy goes to the complainant with the earliest restore date | the complainant | `SUPPORT_EMAIL` | yes |
 
 ### Meetings (unsubscribe = that address's "Stop meeting follow-ups and reminders", `EmailSuppression` reason `unsubscribed` with `kinds`)
 

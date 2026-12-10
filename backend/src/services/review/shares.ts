@@ -5,6 +5,8 @@ import { env } from '../../config/env';
 import { open, seal } from '../../utils/secretBox';
 import { expiryFrom, hashReviewToken, linkState, looksLikeToken, newReviewToken, purgeAtOf, type LinkState } from '../../utils/reviewToken';
 import { exportTarget, takeTarget, type Target } from './targets';
+import { trashedAny } from '../trash/links';
+import { holdOf } from '../trust/holds';
 
 /**
  * Review links: made, listed, changed and revoked by the owner of the take or
@@ -110,6 +112,10 @@ export async function shareByToken(token: unknown, now = Date.now()): Promise<{ 
   if (state === 'expired') return { status: 410, message: 'This review link has expired' };
   // What it shows is in the Trash (services/trash/links.ts): closed until it is restored.
   if (share.suspendedAt) return { status: 410, message: 'What was shared here is no longer available' };
+  // Taken down by staff, or the owner's account is suspended (services/trust/holds.ts).
+  const takedown = await trashedAny(share.recordingId, share.editId) ? { at: new Date() } : null;
+  const hold = await holdOf({ ownerId: share.ownerId, takedown });
+  if (hold) return hold;
   return { share };
 }
 

@@ -8,6 +8,7 @@ import { startSignIn } from '../services/signInSession';
 import { sendAccountExistsEmail, sendVerificationEmail } from '../services/authEmails';
 import { findAccountByEmail, burnPasswordCompare } from '../services/accountLookup';
 import { safeReturnPath } from '../utils/returnPath';
+import { SUSPENDED_SIGNIN } from '../utils/trustRules';
 import { SIGNIN_FAILED, SIGNUP_SENT, VERIFY_TTL_MS, canonicalEmail, isReservedEmail, signupAction } from '../utils/authRules';
 
 const publicUser = (user: IUser) => ({
@@ -106,6 +107,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, code: 'invalid', message: 'This link was already used or is not valid.' });
     }
 
+    if (claimed.suspension?.at) return res.status(403).json({ success: false, code: 'suspended', message: SUSPENDED_SIGNIN });
     const accessToken = await startSignIn(res, claimed);
     // Where they were heading when they signed up (checked again by the page, lib/auth/safeRedirect).
     const redirect = safeReturnPath(user.emailVerificationRedirect);
@@ -146,6 +148,9 @@ export const signin = async (req: Request, res: Response) => {
         message: 'Verify your email first. We can send you a new link.',
       });
     }
+
+    // Only after the password is right, like the line above (services/trust/suspension.ts).
+    if (user.suspension?.at) return res.status(403).json({ success: false, code: 'suspended', message: SUSPENDED_SIGNIN });
 
     const accessToken = await startSignIn(res, user, { remember: rememberMe !== false });
     res.status(200).json({ success: true, message: 'Sign in successful!', data: { accessToken, user: publicUser(user) } });

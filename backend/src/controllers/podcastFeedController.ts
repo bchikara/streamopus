@@ -13,6 +13,8 @@ import { emailHiddenAt } from '../services/podcast/emailExposure';
 import { logger } from '../utils/logger';
 import { podcastStatsSalt } from '../config/secrets';
 import { NOT_TRASHED } from '../utils/trashRules';
+import { NOT_TAKEN_DOWN } from '../models/takedown';
+import { holdOf } from '../services/trust/holds';
 
 /**
  * The public side of podcast hosting, no sign-in (/api/pod/:slug/...): the
@@ -35,15 +37,18 @@ function openHeaders(res: Response): void {
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
 }
 
-async function podcastOf(slug: unknown): Promise<PodcastRow | null> {
+async function podcastOf(slug: unknown, opts: { held?: boolean } = {}): Promise<PodcastRow | null> {
   if (typeof slug !== 'string' || !SLUG.test(slug)) return null;
-  return Podcast.findOne({ slug }).lean<PodcastRow>();
+  const p = await Podcast.findOne({ slug }).lean<PodcastRow>();
+  // Taken down by staff or the owner suspended (services/trust/holds.ts): the feed says 410, files are not found.
+  if (!p || opts.held) return p;
+  return (await holdOf({ ownerId: p.userId, takedown: p.takedown })) ? null : p;
 }
 
 /** The episode when it is in the feed right now. */
 async function liveEpisode(p: PodcastRow, guid: unknown): Promise<EpisodeRow | null> {
   if (typeof guid !== 'string' || !GUID.test(guid)) return null;
-  const e = await PodcastEpisode.findOne({ podcastId: p._id, guid, ...NOT_TRASHED }).lean<EpisodeRow>();
+  const e = await PodcastEpisode.findOne({ podcastId: p._id, guid, ...NOT_TRASHED, ...NOT_TAKEN_DOWN }).lean<EpisodeRow>();
   if (!e || !isLive({ status: e.status, publishAt: e.publishAt, mediaReady: e.media?.state === 'ready' }, new Date())) return null;
   return e;
 }
@@ -61,9 +66,10 @@ function notModified(req: Request, res: Response, etag: string, lastModified: Da
 /** GET /api/pod/:slug/feed.xml: RSS 2.0 with itunes and podcast namespaces, ETag and Last-Modified. */
 export const getFeed = async (req: Request, res: Response): Promise<void> => {
   try {
-    const p = await podcastOf(req.params.slug);
+    const p = await podcastOf(req.params.slug, { held: true });
     if (!p) { notFound(res); return; }
     openHeaders(res);
+    if (await holdOf({ ownerId: p.userId, takedown: p.takedown })) { res.status(410).type('text/plain').send('This podcast is no longer available.'); return; }
     const now = new Date();
     const episodes = await PodcastEpisode.find({ podcastId: p._id, ...liveFilter(now) }).sort({ publishAt: -1 }).limit(3000).lean<EpisodeRow[]>();
     const lastModified = new Date(Math.max(new Date(p.updatedAt).getTime(), emailHiddenAt(p, now)?.getTime() ?? 0, ...episodes.map((e) => Math.max(new Date(e.updatedAt).getTime(), pubDateOf(e).getTime()))));

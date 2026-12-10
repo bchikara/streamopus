@@ -4,28 +4,32 @@ import User from '../models/User';
 /**
  * Sign-in tokens carry the account's token version. Resetting the password
  * bumps it, which signs out every device that held an older token (a stolen
- * token stops working), and a deleted account has no version at all. The
- * answer is cached briefly so a burst of requests costs one lookup.
+ * token stops working), and a deleted account has no version at all. A
+ * suspended account (services/trust/suspension.ts) has no valid token either,
+ * except a staff "view as" session, which is read only. The answer is cached
+ * briefly so a burst of requests costs one lookup.
  */
 
 const TTL_MS = 30_000;
-const cache = new Map<string, { version: number | null; at: number }>();
+interface Known { version: number | null; suspended: boolean; at: number }
+const cache = new Map<string, Known>();
 
-async function currentVersion(userId: string): Promise<number | null> {
+async function current(userId: string): Promise<Known> {
   const hit = cache.get(userId);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.version;
+  if (hit && Date.now() - hit.at < TTL_MS) return hit;
   const user = mongoose.Types.ObjectId.isValid(userId)
-    ? await User.findById(userId).select('tokenVersion').lean<{ tokenVersion?: number }>()
+    ? await User.findById(userId).select('tokenVersion suspension.at').lean<{ tokenVersion?: number; suspension?: { at?: Date | null } }>()
     : null;
-  const version = user ? user.tokenVersion ?? 0 : null;
+  const known = { version: user ? user.tokenVersion ?? 0 : null, suspended: Boolean(user?.suspension?.at), at: Date.now() };
   if (cache.size > 10_000) cache.clear();
-  cache.set(userId, { version, at: Date.now() });
-  return version;
+  cache.set(userId, known);
+  return known;
 }
 
-export async function tokenStillValid(userId: string, tv: number | undefined): Promise<boolean> {
-  const version = await currentVersion(userId);
-  return version !== null && version === (tv ?? 0);
+export async function tokenStillValid(userId: string, tv: number | undefined, opts: { viewAs?: boolean } = {}): Promise<boolean> {
+  const k = await current(userId);
+  if (k.suspended && !opts.viewAs) return false;
+  return k.version !== null && k.version === (tv ?? 0);
 }
 
 /** Sign this account out everywhere. */

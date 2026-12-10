@@ -8,6 +8,7 @@ import { redisWindowHit } from './rateLimitStore';
 import { sendError } from '../services/publicApi/errors';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { ownerSuspended } from '../services/trust/holds';
 
 /**
  * Sign-in for the public API (/api/v1): `Authorization: Bearer cue_live_...`
@@ -94,6 +95,8 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
     const makerRole = ws ? roleIn(ws, String(row.createdBy)) : null;
     const role = effectiveRole(row.role, makerRole);
     if (!ws || !makerRole || !role) { sendError(req, res, 401, 'inactive_api_key', 'The person who made this key is no longer in its workspace.'); return; }
+    // A suspended maker's keys stop with the account (services/trust/suspension.ts); unsuspending brings them back.
+    if (await ownerSuspended(row.createdBy)) { sendError(req, res, 403, 'account_suspended', 'The account that made this key is suspended.'); return; }
     if (!(await withinLimit(req, res, String(row._id)))) return;
     touch(row._id, row.lastUsedAt, row.lastUsedCountry, req);
     res.locals.api = { keyId: row._id, workspaceId: ws._id, makerId: String(row.createdBy), makerRole, role, scopes: row.scopes } satisfies ApiContext;

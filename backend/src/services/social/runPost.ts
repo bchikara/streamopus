@@ -16,6 +16,7 @@ import { emitPostEvent } from '../webhooks/emit';
 import { comingSoon } from '../../utils/comingSoon';
 import { env } from '../../config/env';
 import { failPost, holdForReconnect } from './postFailure';
+import { ownerSuspended } from '../trust/holds';
 import type { FailureKind } from './retryPlan';
 
 /**
@@ -49,6 +50,12 @@ async function fail(post: ISocialPost, message: string, kind: FailureKind | 'oth
 
 /** The account already needs reconnecting: hold the post without calling the platform. */
 const heldAlready = (acc: { status?: string }): boolean => acc.status === 'reconnect';
+
+/** The owner was suspended after the post was queued: hold it until staff unsuspend (services/trust/suspension.ts). */
+async function holdSuspended(post: ISocialPost): Promise<null> {
+  await SocialPost.updateOne({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { hold: 'suspended', error: 'Paused while the account is suspended.' } });
+  return null;
+}
 
 /** When the upload should start: now, or the chosen time (unless the platform publishes it at that time itself). */
 const waitMs = (post: ISocialPost, now: number): number => startDelayMs(post, platforms.get(post.platform), now);
@@ -146,8 +153,9 @@ async function onFailure(post: ISocialPost, raw: unknown, http: Http): Promise<n
 export async function runPost(postId: string, http: Http = fetchHttp): Promise<number | null> {
   const post = await SocialPost.findById(postId);
   if (!post || !['scheduled', 'waiting', 'uploading', 'processing'].includes(post.status)) return null;
-  // Held until the account is reconnected (reconnectRelease.ts queues it again then).
-  if (post.hold === 'reconnect') return null;
+  // Held until the account is reconnected (reconnectRelease.ts), or the owner is unsuspended (trust/suspension.ts).
+  if (post.hold) return null;
+  if (post.status !== 'processing' && await ownerSuspended(post.userId)) return holdSuspended(post);
   if (!platforms.get(post.platform)) return fail(post, comingSoon(`Publishing to ${post.platform}`));
   const now = Date.now();
   const wait = post.status === 'processing' ? 0 : waitMs(post, now);

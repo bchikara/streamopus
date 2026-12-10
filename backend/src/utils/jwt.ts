@@ -3,13 +3,15 @@ import { IUser } from '../models/User';
 import mongoose from 'mongoose';
 import { env } from '../config/env';
 
-interface TokenPayload {
+export interface TokenPayload {
   userId: string;
   email: string;
   /** Account token version at sign-in (services/tokenVersion). */
   tv?: number;
   /** When the person last proved who they are, in seconds (re-authentication for account deletion). */
   at?: number;
+  /** A staff "view as user" sign-in: the staff member's id (services/admin/viewAs.ts). Read only, short. */
+  va?: string;
 }
 
 const getJWTSecret = (): string => {
@@ -29,11 +31,22 @@ export const generateAccessToken = (user: IUser, authAt?: Date): string => {
 };
 
 /**
+ * A read-only "view as" sign-in for staff: the person's id and version, the
+ * staff member's id in `va`, and a short life. Writes are refused for it by
+ * middleware/viewAsGuard.ts; it never gets a refresh token.
+ */
+export const generateViewAsToken = (user: IUser, staffId: string, minutes: number): string => {
+  const payload: TokenPayload = { userId: toUserId(user), email: user.email, tv: user.tokenVersion ?? 0, va: staffId };
+  return jwt.sign(payload, getJWTSecret(), { expiresIn: minutes * 60 });
+};
+
+/**
  * Only a sign-in token. Tokens with a purpose (older email-link tokens were
  * signed with this secret too) or no user must never open the app.
  */
 export const verifyAccessToken = (token: string): TokenPayload => {
   const decoded = jwt.verify(token, getJWTSecret(), { algorithms: ['HS256'] }) as Partial<TokenPayload> & { purpose?: unknown };
   if (decoded.purpose !== undefined || typeof decoded.userId !== 'string' || !decoded.userId) throw new Error('Not a sign-in token');
+  if (decoded.va !== undefined && typeof decoded.va !== 'string') throw new Error('Not a sign-in token');
   return decoded as TokenPayload;
 };

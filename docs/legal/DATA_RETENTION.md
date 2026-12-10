@@ -195,6 +195,17 @@ AI avatars with a hosted provider (`AVATAR_PROVIDER=tavus`, off by default; noth
 | Database backups (when `BACKUP_ENABLED`) | Disaster recovery | LI | Cue team | **30 days** (`BACKUP_KEEP_DAYS`), daily 03:00 UTC | `services/backup.ts`, `queues/backupQueue.ts` | No |
 | Test email outbox (development only) | Tests | n/a | Developers | Until cleared; never in production | `services/emailOutbox.ts` | No |
 
+### Trust and safety and the admin console (gap-trust-safety, gap-admin-console)
+
+| Data | Purpose | Lawful basis | Who sees it | Kept | How |
+|---|---|---|---|---|---|
+| Reports from the Report link: what was reported (by ids, never the page's token), reason, details, the reporter's email if given, the signed-in reporter's id, a salted hash of the connection, staff decision and note (`models/TrustReport.ts`) | Find and act on content that breaks the rules | LI (platform safety), legal obligation for illegal content | Cue staff | Open until handled, then **2 years** | TTL `purgeAt` set when handled |
+| DMCA notices and counter-notices: the complainant's and the owner's name, postal address, phone, email and typed signature, the work, the links, the resolved items, strike, restore date (`models/DmcaCase.ts`) | 17 USC 512 notice-and-takedown and repeat-infringer policy | Legal obligation | Cue staff; the counter-notice is forwarded to the complainant as 512(g) requires; the owner sees the complainant's name and the work, not their address | Open until closed, then **3 years** | TTL `purgeAt` set when the case closes |
+| Takedown mark on a take, edit, podcast, episode or webinar: when, by which staff member, which report or notice, reason (`models/takedown.ts`) | Keep the item hidden from public pages | LI | Cue staff, the owner (the item stays in their Library) | With the item | Deleted with the item |
+| Suspension and comped plan on the account: when, why, which staff member; comped plan, end date, note (`models/User.ts`) | Enforce the rules; goodwill plans | Contract, LI | Cue staff | With the account | Deleted with the account |
+| Staff audit log: which staff member searched for, opened or changed which account, report or notice, view-as start and end, a short note; no content, tokens or passwords (`models/StaffAudit.ts`) | Accountability for staff access to people's data | LI | Cue staff, the owner | **2 years** after the entry | TTL index on `at`; kept when the account is deleted, as ids only |
+
+
 ## Recording consent
 
 Every person who is recorded agrees first, once per session (`backend/src/utils/recordingConsent.ts`):

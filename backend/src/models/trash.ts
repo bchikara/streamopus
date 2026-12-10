@@ -1,4 +1,5 @@
 import mongoose, { Schema } from 'mongoose';
+import { withTakedown, type ITakedown } from './takedown';
 
 /**
  * Trash fields shared by everything that can be put in the Trash: takes
@@ -10,7 +11,7 @@ import mongoose, { Schema } from 'mongoose';
  * take whose delete put this item in the Trash alongside it (an edit of a take),
  * so restoring that take brings it back too.
  */
-export interface ITrashed {
+export interface ITrashed extends ITakedown {
   deletedAt?: Date | null;
   deletedBy?: mongoose.Types.ObjectId;
   trashedWith?: mongoose.Types.ObjectId;
@@ -24,6 +25,8 @@ export function withTrash<T>(typed: Schema<T>): void {
     deletedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     trashedWith: { type: Schema.Types.ObjectId },
   });
+  // Everything that can go in the Trash can also be taken down by staff (models/takedown.ts).
+  withTakedown(typed);
   // The purge sweep's query: only rows in the Trash are in this index.
   schema.index({ deletedAt: 1 }, { partialFilterExpression: { deletedAt: { $type: 'date' } } });
 }

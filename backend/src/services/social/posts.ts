@@ -54,7 +54,7 @@ export interface PostView {
   /** The AI label (aiDisclosure.ts): how it was given, and whether the source required it. */
   aiDisclosure?: PostDisclosure;
   /** Held until the account is reconnected (postFailure.ts); nothing is lost. */
-  hold?: 'reconnect';
+  hold?: 'reconnect' | 'suspended';
   /** Why it stopped: reconnect (lost access), policy (the platform refused it), gave-up (5 tries), other. */
   failureKind?: string;
   /** A short failure: when Cue tries again by itself. */

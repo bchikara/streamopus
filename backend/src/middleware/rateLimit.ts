@@ -258,10 +258,7 @@ export const beatIpLimiter = rateLimit({
 
 /** Certificate verification by code: per connection. */
 export const certificateLimiter = rateLimit({
-  windowMs: FIFTEEN_MINUTES_MS,
-  limit: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  windowMs: FIFTEEN_MINUTES_MS, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
@@ -546,39 +543,27 @@ export const developerLimiter = rateLimit({
  * plenty; videos are also capped by plan minutes, this only stops a flood.
  */
 export const avatarCreateLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  windowMs: ONE_HOUR_MS, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `avatar:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of new avatars in an hour. Try again later.' },
 });
 
 export const avatarVideoLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 30,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `avvideo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of avatar videos in an hour. Try again later.' },
 });
 
 /** Show pack imports (routes/packRoutes.ts), per person: each unpacks up to 50 MB, probes and stores files; a few an hour is plenty. */
 export const packImportLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 20,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  windowMs: ONE_HOUR_MS, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `pack:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of pack imports in an hour. Try again later.' },
 });
 
 /** Show pack exports (routes/packRoutes.ts GET /:packId/export), per person: each reads up to 50 MB and builds the archive in memory. */
 export const packExportLimiter = rateLimit({
-  windowMs: ONE_HOUR_MS,
-  limit: 30,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `packexp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of pack exports in an hour. Try again later.' },
 });
@@ -595,4 +580,18 @@ export const contentExportLimiter = rateLimit({
   windowMs: 24 * ONE_HOUR_MS, limit: 3, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `contentexp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'You can ask for a full download 3 times a day. Use the one you have, or try again tomorrow.' },
+});
+
+/** Report links on public pages (routes/trustRoutes.ts), per connection: 10 an hour. Appended last; never reorder. */
+export const reportLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `report:${ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'You have sent a lot of reports in an hour. Try again later.' },
+});
+
+/** DMCA notices and counter-notices (routes/trustRoutes.ts), per connection: 5 a day. Appended after reportLimiter. */
+export const dmcaLimiter = rateLimit({
+  windowMs: 24 * ONE_HOUR_MS, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `dmca:${ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'You have sent several notices today. Try again tomorrow, or email the address on the copyright page.' },
 });

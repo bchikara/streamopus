@@ -3,13 +3,14 @@ import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
 import Session from '../models/Session';
 import { publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../services/webinarService';
-import { openByToken, replayLink, watchView } from '../services/webinarWatch';
+import { openByToken, replayLink, watchView, type Opened } from '../services/webinarWatch';
 import { googleCalendarLink, webinarIcs, type WebinarEvent } from '../services/webinarIcs';
 import { logger } from '../utils/logger';
 import { SoundFile } from '../models/SoundFile';
 import type { SoundFormat } from '../services/soundFiles';
 import { sendSound } from '../services/soundStream';
 import { waitingRoomOf } from '../utils/waitingRoomRules';
+import { holdOf, type Hold } from '../services/trust/holds';
 
 /**
  * The audience's side, no sign-in: the registration page, registering, the
@@ -27,9 +28,19 @@ function calendar(e: WebinarEvent, icsPath: string) {
   return { google: googleCalendarLink(e), ics: icsPath };
 }
 
+/** Taken down by staff or the host suspended (services/trust/holds.ts): 410 with a calm line. */
+async function heldPage(publicId: string): Promise<Hold> {
+  const w = await Webinar.findOne({ publicId }).select('userId takedown').lean<{ userId: unknown; takedown?: { at?: Date | null } }>();
+  return w ? holdOf({ ownerId: w.userId, takedown: w.takedown }) : null;
+}
+
+const sendHold = (res: Response, hold: NonNullable<Hold>) => { res.setHeader('Cache-Control', 'no-store'); res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); };
+
 /** GET /api/webinars/public/:publicId */
 export const getPublicPage = async (req: Request, res: Response): Promise<void> => {
   try {
+    const hold = await heldPage(String(req.params.publicId).slice(0, 64));
+    if (hold) { sendHold(res, hold); return; }
     const page = await publicPage(String(req.params.publicId).slice(0, 64));
     if (!page) { res.status(404).json({ success: false, message: 'This registration page does not exist.' }); return; }
     const url = registerLinkOf({ publicId: String(req.params.publicId) });
@@ -51,6 +62,8 @@ export const postRegister = async (req: Request, res: Response): Promise<void> =
       res.status(200).json({ success: true, kind: 'again' });
       return;
     }
+    const hold = await heldPage(String(req.params.publicId).slice(0, 64));
+    if (hold) { sendHold(res, hold); return; }
     const r = await register(String(req.params.publicId).slice(0, 64), body);
     if (r.kind === 'refused') { res.status(r.status).json({ success: false, message: r.message, ...(r.fieldId ? { field: r.fieldId } : {}) }); return; }
     if (r.kind === 'checkout') { res.status(201).json({ success: true, kind: 'checkout', checkoutUrl: r.url, checkoutKey: r.key }); return; }
@@ -78,11 +91,20 @@ function sendIcs(res: Response, ics: string): void {
 
 const gone = (res: Response) => res.status(404).json({ success: false, message: 'This watch link does not work. Use the latest email about this event.' });
 
+/** The watch link's webinar, or the hold on it (410) when staff took it down or the host is suspended. */
+async function openOrHold(token: unknown, res: Response): Promise<Opened | null> {
+  const o = await openByToken(token, { held: true });
+  if (!o) { gone(res); return null; }
+  const hold = await holdOf({ ownerId: o.w.userId, takedown: o.w.takedown });
+  if (hold) { sendHold(res, hold); return null; }
+  return o;
+}
+
 /** GET /api/webinars/watch/:token */
 export const getWatch = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await openByToken(req.params.token);
-    if (!o) { gone(res); return; }
+    const o = await openOrHold(req.params.token, res);
+    if (!o) return;
     const view = await watchView(o);
     const event = { uid: `webinar-${String(o.r._id)}`, title: view.title, start: view.start, end: view.end, url: watchLinkOf(o.r), description: view.description };
     res.setHeader('Cache-Control', 'no-store');
@@ -121,8 +143,8 @@ export const getWaitingMusic = async (req: Request, res: Response): Promise<void
 /** GET /api/webinars/watch/:token/replay — 302 to a signed link; ?json=1 answers with it instead. */
 export const getReplay = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await openByToken(req.params.token);
-    if (!o) { gone(res); return; }
+    const o = await openOrHold(req.params.token, res);
+    if (!o) return;
     const link = await replayLink(o);
     if ('refused' in link) { res.status(410).json({ success: false, message: link.refused }); return; }
     res.setHeader('Cache-Control', 'no-store');

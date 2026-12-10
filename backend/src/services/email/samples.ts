@@ -14,6 +14,7 @@ import { webinarMail } from '../webinarEmails';
 import { certificateMail } from '../certificateEmail';
 import { meetingFollowUpMail, meetingReminderMail } from './templates/meeting';
 import { contentExportReadyMail } from './templates/contentExport';
+import { accountRestoredMail, accountSuspendedMail, accountWarningMail, contentRestoredMail, contentTakenDownMail, dmcaCounterMail } from './templates/trust';
 
 /**
  * Every email kind rendered with sample data: the dev preview page
@@ -109,6 +110,12 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   }),
   meeting_reminder: (s) => meetingReminderMail({ host: s.who, meeting: s.title, day: 'Wednesday, November 25', item: s.note, link: link('/dashboard/library/meeting/sample'), stopLink: UNSUB }),
   contact_form: (s) => contactFormMail({ name: s.who, email: 'sam@cue.example', topic: 'support', message: s.note }),
+  content_taken_down: (s) => contentTakenDownMail({ name: s.who, title: s.title, reason: 'It was reported for harassment.', dmca: false, appealLink: link('/dashboard?support=open') }),
+  content_restored: (s) => contentRestoredMail({ name: s.who, title: s.title, link: link('/dashboard/library') }),
+  account_warning: (s) => accountWarningMail({ name: s.who, title: s.title, note: s.note, link: link('/terms') }),
+  account_suspended: (s) => accountSuspendedMail({ name: s.who, reason: 'Several of your items were reported and removed.', link: link('/contact') }),
+  account_unsuspended: (s) => accountRestoredMail({ name: s.who, link: link('/signin') }),
+  dmca_counter_notice: (s) => dmcaCounterMail({ name: s.who, work: s.title, restoreAfter: 'Monday, December 21', counter: s.note }),
 };
 
 /** One kind rendered with sample text. */

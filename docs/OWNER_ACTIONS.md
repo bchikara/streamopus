@@ -241,6 +241,17 @@ Send `docs/legal/OPEN_QUESTIONS.md` and the draft policies (`frontend/components
 
 ---
 
+### Trust and safety (gap-trust-safety, gap-admin-console): Owner/legal to fill
+
+The code is built (backend CLAUDE.md "Trust and safety and the admin console"); these are placeholders marked "Owner/legal to fill" on the pages.
+
+- [ ] **4.17 Register a DMCA designated agent** with the US Copyright Office (online form, a small fee, renew every 3 years) and put the agent's name, postal address, phone and email on `/dmca` (`frontend/components/tape/trust/DmcaForm.tsx`, `LegalPlaceholder`) and in the Terms. Without a registered agent the 512(c) safe harbor does not apply.
+- [ ] **4.18 Final wording** of `/dmca`, `/dmca/counter/<id>` (the two sworn statements and the jurisdiction consent follow 17 USC 512(c)(3) and 512(g)(3) word for word today), `/report`, the Report dialog and the five trust emails (`backend/src/services/email/templates/trust.ts`).
+- [ ] **4.19 Repeat-infringer policy numbers:** 3 upheld strikes in 365 days suspends (`backend/src/utils/trustRules.ts` REPEAT_INFRINGER_STRIKES, STRIKE_WINDOW_DAYS); restore 10 business days after the counter-notice is forwarded (public holidays not counted out). Confirm, and publish the policy in the Terms (512(i) requires it to be "reasonably implemented" and told to users).
+- [ ] **4.20 Content rules** the Report reasons point to (harassment, illegal, spam): write the community guidelines page the warning email links to (today it links to `/terms`). Also EU DSA notice-and-action duties (statement of reasons to the owner, a single point of contact) if Cue serves the EU.
+- [ ] **4.21 Who is staff:** the admin console and trust queue use the support staff list (`SUPPORT_STAFF_IDS` plus `ADMIN_USER_ID`). Set it in production; nobody listed = the console answers 404.
+- [ ] **4.22 Refunds from the console** go to Stripe (`POST /v1/refunds` on the latest charge). Tested only against Stripe's test mode shape; real refunds need the live keys (2.x Stripe) and a refund policy that matches the pricing page.
+
 ## 5. Things only a person can test
 
 The code is checked with fake devices and stubbed platforms only (LAUNCH_PLAN 1.1). Device passes are planned for weeks 4 and 6 (B11: an iPhone, an Android phone, a Mac with Safari, a Windows laptop, a USB mic, an external camera, or a device cloud).

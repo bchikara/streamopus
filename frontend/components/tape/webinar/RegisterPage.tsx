@@ -57,9 +57,9 @@ export function RegisterPage({ publicId }: { publicId: string }) {
   const unpaid = params.get('unpaid') === '1';
 
   if (loading) return <EventShell><div aria-busy className="h-64 animate-pulse rounded-[20px] bg-[#F6F7F8]" /></EventShell>;
-  if (!page) return <EventShell>{error && <LoadFailed error={error} what="this event" onRetry={retry} missing="This registration page does not exist. Check the link you were sent." />}</EventShell>;
+  if (!page) return <EventShell>{error && <LoadFailed error={error} what="this event" onRetry={retry} missing={error.status === 410 ? 'This event is no longer available.' : 'This registration page does not exist. Check the link you were sent.'} />}</EventShell>;
   return (
-    <EventShell brand={page.brand} host={page.host} title={page.title} start={page.start} end={page.end}>
+    <EventShell brand={page.brand} host={page.host} title={page.title} start={page.start} end={page.end} report={{ kind: 'register', id: publicId }}>
       {page.description && <p className="mb-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{page.description}</p>}
       {paidId ? <TicketReturn publicId={publicId} checkoutId={paidId} page={page} />
         : answer ? <Registered answer={answer} page={page} />

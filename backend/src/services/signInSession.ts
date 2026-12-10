@@ -68,6 +68,8 @@ async function issueRefresh(res: Response, g: Grant): Promise<void> {
 
 /** Signs the user in on this browser: sets both cookies and returns the access token for bearer calls. */
 export async function startSignIn(res: Response, user: IUser, opts: { remember?: boolean } = {}): Promise<string> {
+  // Callers answer a suspended account with 403 first; this is the last lock (services/trust/suspension.ts).
+  if (user.suspension?.at) throw new Error('Account suspended');
   const authAt = new Date();
   const persist = opts.remember !== false;
   const accessToken = generateAccessToken(user, authAt);
@@ -119,6 +121,22 @@ async function reuseOrMissing(token: string, res: Response): Promise<RefreshResu
   logger.warn('Refresh token reused; ending that sign-in', { userId: String(used.userId) });
   await RefreshToken.deleteMany({ family: used.family });
   return { ok: false };
+}
+
+/**
+ * Staff "view as" (services/admin/viewAs.ts): only the access cookie changes,
+ * to a short read-only token that lasts this browser session. The refresh
+ * cookie stays the staff member's own, so ending the view (or the token
+ * running out) is a refresh back to their own sign-in.
+ */
+export function setViewAsCookie(res: Response, token: string): void {
+  setAccessCookie(res, token, false);
+}
+
+/** Ends a view-as on this browser: the view-as access cookie goes, the staff member's refresh cookie stays. */
+export function clearAccessCookie(res: Response): void {
+  res.clearCookie(ACCESS_COOKIE, { ...accessBase(), ...sharedDomain() });
+  dropHostOnlyAccess(res);
 }
 
 /** Signs out this browser: cancels its sign-in and clears both cookies. */

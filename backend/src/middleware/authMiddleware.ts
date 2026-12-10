@@ -3,12 +3,19 @@ import { verifyAccessToken } from '../utils/jwt';
 import { logger } from '../utils/logger';
 import User from '../models/User';
 import { tokenStillValid } from '../services/tokenVersion';
+import { isStaff } from '../services/support/supportStaff';
+import { viewAsAllows } from '../utils/trustRules';
+import type { TokenPayload } from '../utils/jwt';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace -- global augmentation of Express.Request has no ES-module equivalent
   namespace Express {
     interface Request {
-      user?: { userId: string; email: string; /** ms; when this sign-in last proved who the person is. */ authAt?: number };
+      user?: {
+        userId: string; email: string;
+        /** ms; when this sign-in last proved who the person is. */ authAt?: number;
+        /** A staff member viewing as this person (read only, middleware/viewAsGuard.ts). */ viewAs?: string;
+      };
     }
   }
 }
@@ -19,6 +26,20 @@ function extractToken(req: Request): string | undefined {
     return req.headers.authorization.split(' ')[1];
   }
   return undefined;
+}
+
+/**
+ * Whether a decoded sign-in still holds. A "view as" sign-in (`va`) holds
+ * only while its staff member is still staff, works on a suspended account,
+ * and only for reads (the global guard refuses writes first; this is the
+ * second lock).
+ */
+export async function signInHolds(decoded: TokenPayload, method: string, path: string): Promise<boolean> {
+  if (decoded.va) {
+    if (!isStaff(decoded.va) || !viewAsAllows(method, path)) return false;
+    return tokenStillValid(decoded.userId, decoded.tv, { viewAs: true });
+  }
+  return tokenStillValid(decoded.userId, decoded.tv);
 }
 
 export const protect = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -33,8 +54,8 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
 
     try {
       const decoded = verifyAccessToken(token);
-      if (!(await tokenStillValid(decoded.userId, decoded.tv))) throw new Error('Signed out');
-      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}) };
+      if (!(await signInHolds(decoded, req.method, req.originalUrl))) throw new Error('Signed out');
+      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}), ...(decoded.va ? { viewAs: decoded.va } : {}) };
     } catch {
       res.status(401).json({ success: false, code: 'token-expired', message: 'Invalid or expired token. Please sign in again.' });
       return;
@@ -78,7 +99,7 @@ export const optionalAuth = async (req: Request, res: Response, next: NextFuncti
     if (token) {
       try {
         const decoded = verifyAccessToken(token);
-        if (await tokenStillValid(decoded.userId, decoded.tv)) req.user = { userId: decoded.userId, email: decoded.email };
+        if (await signInHolds(decoded, req.method, req.originalUrl)) req.user = { userId: decoded.userId, email: decoded.email, ...(decoded.va ? { viewAs: decoded.va } : {}) };
       } catch {
         // Invalid token — continue without user attached
       }

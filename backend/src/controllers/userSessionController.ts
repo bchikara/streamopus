@@ -6,6 +6,7 @@ import { findAccountByEmail } from '../services/accountLookup';
 import { RESEND_SENT } from '../utils/authRules';
 import { sendFreshVerification } from './authController';
 import { refreshSignIn, endSignIn, endAllSignIns, clearSignInCookies } from '../services/signInSession';
+import { endViewAs, viewAsOfRequest } from '../services/admin/viewAs';
 
 /** A new verification link, at most 5 an hour per mailbox; the same answer whether or not the address has an account. */
 export const resendVerification = async (req: Request, res: Response) => {
@@ -101,5 +102,35 @@ export const getCurrentUser = async (req: Request, res: Response) => {
   } catch (error: unknown) {
     logger.error('Get current user error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to get user information' });
+  }
+};
+
+/**
+ * GET /api/auth/view-as: whether this browser is in a staff "view as"
+ * session (services/admin/viewAs.ts), for the banner. Reads the cookie only.
+ */
+export const getViewAs = async (req: Request, res: Response) => {
+  try {
+    const v = viewAsOfRequest(req);
+    if (!v) return res.json({ success: true, viewAs: null });
+    const [user, staff] = await Promise.all([
+      User.findById(v.userId).select('name email').lean<{ name?: string; email?: string }>(),
+      User.findById(v.staffId).select('name').lean<{ name?: string }>(),
+    ]);
+    res.json({ success: true, viewAs: { userId: v.userId, name: user?.name ?? '', email: user?.email ?? '', staff: staff?.name ?? 'Cue staff', until: v.until } });
+  } catch (error) {
+    logger.error('View-as status failed', error as Error);
+    res.status(500).json({ success: false, message: 'Something went wrong' });
+  }
+};
+
+/** POST /api/auth/view-as/end: logged; the browser then refreshes back to the staff member's own sign-in. */
+export const postViewAsEnd = async (req: Request, res: Response) => {
+  try {
+    const ended = await endViewAs(req, res);
+    res.json({ success: true, ended });
+  } catch (error) {
+    logger.error('View-as end failed', error as Error);
+    res.status(500).json({ success: false, message: 'Something went wrong' });
   }
 };
