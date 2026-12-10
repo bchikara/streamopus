@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
-import { phoneCameraLinkLimiter, phoneCameraPhoneLimiter } from '../middleware/rateLimit';
+import { phoneCameraClaimLimiter, phoneCameraLinkLimiter, phoneCameraPhoneLimiter } from '../middleware/phoneCameraLimits';
 import { claim, createCamera, mineStatus, phoneState, phoneToken, sessionPhones, turnOff } from '../controllers/phoneCameraController';
 
 /** "Use your phone as a camera" (services/phoneCamera.ts). The phone's own calls carry X-Camera-Key, never a sign-in. */
 const router = Router();
 
-router.post('/claim', phoneCameraPhoneLimiter, claim);
+router.post('/claim', phoneCameraClaimLimiter, claim);
 router.get('/phone/state', phoneCameraPhoneLimiter, phoneState);
 router.post('/phone/token', phoneCameraPhoneLimiter, phoneToken);
 router.post('/', protect, phoneCameraLinkLimiter, createCamera);

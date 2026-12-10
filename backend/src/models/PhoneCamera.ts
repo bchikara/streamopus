@@ -22,6 +22,8 @@ export interface IPhoneCamera extends Document {
   revokeReason?: string;
   /** The crew put it on stage (it is drawn only while its owner is on stage too). */
   onStage: boolean;
+  /** Takes the server told this phone to record (services/phoneCamera.ts phoneTake): the only ones it may upload to. */
+  takes: string[];
   /** When the document may be removed (TTL). */
   purgeAt: Date;
   createdAt: Date;
@@ -41,6 +43,7 @@ const PhoneCameraSchema = new Schema<IPhoneCamera>(
     revokedAt: { type: Date },
     revokeReason: { type: String, maxlength: 40 },
     onStage: { type: Boolean, default: false },
+    takes: { type: [String], default: [] },
     purgeAt: { type: Date, required: true },
   },
   { timestamps: true },

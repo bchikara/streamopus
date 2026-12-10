@@ -10,7 +10,7 @@ declare global {
   namespace Express {
     interface Request {
       /** Set when the request came from a phone used as someone's camera (services/phoneCamera.ts). */
-      phoneCamera?: { id: string; sessionId: string; projectId: string | null; userId: string; activeTake: string | null };
+      phoneCamera?: { id: string; sessionId: string; projectId: string | null; userId: string; takes: string[] };
     }
   }
 }
@@ -31,7 +31,7 @@ function withCamera(fallback: (req: Request, res: Response, next: NextFunction) 
       const grant = await openCamera(Array.isArray(raw) ? raw[0] : raw);
       if (!grant) { res.status(401).json({ success: false, message: CAMERA_ENDED, cameraClosed: true }); return; }
       req.user = { userId: grant.userId, email: '' };
-      req.phoneCamera = { id: grant.id, sessionId: grant.sessionId, projectId: grant.projectId, userId: grant.userId, activeTake: grant.session.activeRecordingId ?? null };
+      req.phoneCamera = { id: grant.id, sessionId: grant.sessionId, projectId: grant.projectId, userId: grant.userId, takes: grant.takes };
       next();
     } catch (e) {
       logger.error('Phone camera check failed', e as Error);

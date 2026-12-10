@@ -95,6 +95,7 @@ async function main(): Promise<void> {
     await Session.updateOne({ _id: sid }, { $set: { recordingActive: true, activeRecordingId: 'take-1', recordingStartTime: new Date(), recordingQuality: { videoQuality: '1080p', audioQuality: 'high' } } });
     const take = await pc.phoneTake((await pc.openCamera(key))!);
     check(take?.id === 'take-1' && take.videoQuality === '1080p', 'the host phone records the running take', take);
+    check((await pc.openCamera(key))?.takes.join() === 'take-1', 'the take is remembered as one this phone may upload to');
     await Session.updateOne({ _id: sid }, { $set: { audioOnlyTakeIds: ['take-1'] } });
     check((await pc.phoneTake((await pc.openCamera(key))!)) === null, 'never in an audio-only take');
     await Session.updateOne({ _id: sid }, { $unset: { audioOnlyTakeIds: 1 } });

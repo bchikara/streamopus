@@ -242,8 +242,9 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
           if (!current || current.status === 'connected') { disconnectTimeouts.delete(socket.id); return; }
 
           await SessionStateService.removeParticipantAfterTimeout(participantId);
-          // Gone for good (no reconnect in the grace): their phone camera goes too.
-          if (userId) revokeCamerasQuietly({ sessionId, userId }, 'left');
+          // Gone for good (no reconnect in the grace, and no other tab of theirs in the studio): their phone camera goes too.
+          const back = userId && (await SessionStateService.getActiveParticipants(sessionId)).some((p) => String(p.userId) === userId);
+          if (userId && !back) revokeCamerasQuietly({ sessionId, userId }, 'left');
           io.to(`studio:${sessionId}`).emit('participant-timeout-removed', {
             socketId: socket.id,
             userId: userId || current.userId?.toString() || 'unknown',

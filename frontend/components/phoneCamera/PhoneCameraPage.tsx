@@ -41,6 +41,7 @@ function Closed({ line }: { line: string }) {
 }
 
 function statusLine(o: { room: RoomStatus; owner: string | null; recording: boolean; paused: boolean; offline: boolean }): { text: string; tone: 'live' | 'rec' | 'calm' } {
+  if (o.room === 'elsewhere') return { text: 'This camera is open in another tab. Use that one.', tone: 'calm' };
   if (o.room === 'reconnecting' || o.offline) return { text: 'Reconnecting. Keep this page open.', tone: 'calm' };
   if (o.room !== 'live' || !o.owner) return { text: 'Connecting to the studio', tone: 'calm' };
   const who = `You’re live as ${phoneLabel(o.owner).replace(/ phone$/, '')} second camera`;

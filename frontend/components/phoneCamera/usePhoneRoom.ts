@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Room, RoomEvent, Track, type LocalTrackPublication } from 'livekit-client';
+import { DisconnectReason, Room, RoomEvent, Track, type LocalTrackPublication } from 'livekit-client';
 import { logger } from '@/lib/logger';
 import { roomToken } from '@/lib/phoneCamera/phoneApi';
 
@@ -14,7 +14,8 @@ import { roomToken } from '@/lib/phoneCamera/phoneApi';
  * page says "Reconnecting" meanwhile (FaceTime-calm, never a blocking screen).
  */
 
-export type RoomStatus = 'connecting' | 'live' | 'reconnecting' | 'closed';
+/** `elsewhere`: this camera link was opened in another tab, which took over. */
+export type RoomStatus = 'connecting' | 'live' | 'reconnecting' | 'elsewhere' | 'closed';
 const RETRY_MS = 2500;
 
 async function publishVideo(room: Room, stream: MediaStream | null, pub: LocalTrackPublication | null): Promise<LocalTrackPublication | null> {
@@ -48,6 +49,8 @@ export function usePhoneRoom(key: string | null, stream: MediaStream | null, onC
         if (got) {
           try {
             await room.connect(got.wsUrl, got.token, { autoSubscribe: false });
+            // Unmounted while connecting: leave at once, or this copy would push the live one out (same identity).
+            if (stopped) { void room.disconnect(); return; }
             pubRef.current = null;
             pubRef.current = await publishVideo(room, streamRef.current, null);
             setStatus('live');
@@ -60,15 +63,19 @@ export function usePhoneRoom(key: string | null, stream: MediaStream | null, onC
     };
     room.on(RoomEvent.Reconnecting, () => setStatus('reconnecting'));
     room.on(RoomEvent.Reconnected, () => setStatus('live'));
-    room.on(RoomEvent.Disconnected, () => {
+    room.on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
       pubRef.current = null;
       if (stopped) return;
+      // Another tab holding this camera joined: it keeps the room; rejoining here would push it out again.
+      if (reason === DisconnectReason.DUPLICATE_IDENTITY) { setStatus('elsewhere'); return; }
       setStatus('reconnecting');
       // Taken out by the server (turned off) or a lost connection: the token call says which.
       window.setTimeout(() => { if (!stopped) void join(); }, RETRY_MS);
     });
-    void join();
-    return () => { stopped = true; roomRef.current = null; void room.disconnect(); };
+    // Joined on the next tick: a mount that is undone at once (React's double effect in development) never joins,
+    // so two copies of this camera never push each other out of the room.
+    const start = window.setTimeout(() => void join(), 0);
+    return () => { stopped = true; window.clearTimeout(start); roomRef.current = null; void room.disconnect(); };
   }, [key]);
 
   // A new picture: replace the published one (or publish it, the first time).

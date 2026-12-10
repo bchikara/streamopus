@@ -47,9 +47,10 @@ function phoneMayStart(req: Request, input: { projectId?: string; sessionId?: st
 }
 
 /**
- * A phone camera uploads only its own stream of a take of its session: the
- * take running now, or one it already sent segments of (its last segment may
- * start uploading after the take ended). Nobody else uploads that stream.
+ * A phone camera uploads only its own stream of a take of its session that
+ * the server told it to record (services/phoneCamera.ts phoneTake), also after
+ * that take ended (a segment starts uploading when it is full or over).
+ * Nobody else uploads that stream.
  */
 async function cameraMayStart(req: Request, input: { projectId?: string; sessionId?: string; recordingClientId?: string; streamType?: string; segmentIndex?: unknown; multitrack?: string }): Promise<void> {
   const cam = req.phoneCamera;
@@ -61,8 +62,7 @@ async function cameraMayStart(req: Request, input: { projectId?: string; session
   const shaped = input.streamType === 'phone' && Number.isInteger(Number(input.segmentIndex)) && input.multitrack === undefined
     && String(input.sessionId ?? '') === cam.sessionId && Boolean(cam.projectId) && String(input.projectId ?? '') === cam.projectId && take.length > 0;
   if (!shaped) throw new HttpError(403, 'This phone only records its own camera for this show.');
-  if (take === cam.activeTake) return;
-  if (!(await MultipartUpload.exists({ phoneCameraId: cam.id, recordingClientId: take }))) throw new HttpError(403, 'That take is not running.');
+  if (!cam.takes.includes(take)) throw new HttpError(403, 'This phone was not asked to record that take.');
 }
 
 /** A take segment from someone the session's recording policy keeps from recording locally (403). Exported for its check. */

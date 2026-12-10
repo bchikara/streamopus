@@ -74,6 +74,7 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'stage:get': session,
   'stage:set': bySession({ userId: 'id', on: 'bool?' }),
   'stage:all-on': session,
+  'stage:phone': bySession({ userId: 'id', on: 'bool' }),
   'talk:start': bySession({ userId: 'id' }),
   'talk:end': session,
   'stage:swap': bySession({ a: 'str:64', b: 'str:64' }),

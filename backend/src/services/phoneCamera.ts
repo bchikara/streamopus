@@ -26,10 +26,14 @@ const DAY_MS = 24 * 3600_000;
 const SEEN_EVERY_MS = 20_000;
 /** Kept while connected; a running phone pushes this along (`seenAt`). */
 const CONNECTED_KEEP_MS = 2 * DAY_MS;
+/** Takes remembered per phone (one per take of the show). */
+const MAX_TAKES = 200;
 
 export type CameraRole = 'host' | 'producer' | 'guest';
 export interface CameraGrant {
   id: string; userId: string; sessionId: string; projectId: string | null; role: CameraRole; onStage: boolean;
+  /** Takes this phone was told to record; its segments may go only to these. */
+  takes: string[];
   session: ISession;
 }
 
@@ -91,7 +95,10 @@ export async function openCamera(key: unknown, now = Date.now()): Promise<Camera
   if (!doc.seenAt || now - doc.seenAt.getTime() > SEEN_EVERY_MS) {
     await PhoneCamera.updateOne({ _id: doc._id }, { $set: { seenAt: new Date(now), purgeAt: new Date(now + CONNECTED_KEEP_MS) } });
   }
-  return { id: String(doc._id), userId, sessionId, projectId: doc.projectId ? String(doc.projectId) : null, role: access.role, onStage: Boolean(doc.onStage), session: access.session };
+  return {
+    id: String(doc._id), userId, sessionId, projectId: doc.projectId ? String(doc.projectId) : null, role: access.role, onStage: Boolean(doc.onStage),
+    takes: Array.isArray(doc.takes) ? doc.takes : [], session: access.session,
+  };
 }
 
 /**
@@ -171,6 +178,10 @@ export async function phoneTake(grant: CameraGrant): Promise<PhoneTake | null> {
   if (!onStage) return null;
   if (!mayRecordLocally(grant.role, await policyForSession(grant.sessionId))) return null;
   if (await isAudioOnlyTake(grant.sessionId, s.activeRecordingId)) return null;
+  // Remembered: the phone may upload this take's segments, also after it ended (a short take's only segment goes up at its end).
+  if (!grant.takes.includes(s.activeRecordingId)) {
+    await PhoneCamera.updateOne({ _id: grant.id }, { $push: { takes: { $each: [s.activeRecordingId], $slice: -MAX_TAKES } } });
+  }
   return {
     id: s.activeRecordingId,
     startedAt: s.recordingStartTime.getTime(),
