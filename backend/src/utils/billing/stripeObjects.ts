@@ -37,6 +37,9 @@ export interface SubscriptionSnap {
   cancelAtPeriodEnd: boolean;
   trialEnd?: Date;
   userId?: string;
+  /** The price's amount per period in the smallest currency unit, times the quantity (before tax and discounts). */
+  amount?: number;
+  currency?: string;
 }
 
 export function parseSubscription(o: Obj): SubscriptionSnap | null {
@@ -45,6 +48,7 @@ export function parseSubscription(o: Obj): SubscriptionSnap | null {
   if (!id || !status) return null;
   const items = obj(o.items).data;
   const item = Array.isArray(items) ? obj(items[0]) : {};
+  const unit = num(obj(item.price).unit_amount);
   return {
     id, status,
     customerId: idOf(o.customer),
@@ -54,6 +58,8 @@ export function parseSubscription(o: Obj): SubscriptionSnap | null {
     cancelAtPeriodEnd: o.cancel_at_period_end === true,
     trialEnd: dateOf(o.trial_end),
     userId: str(obj(o.metadata).userId),
+    amount: unit === undefined ? undefined : unit * (num(item.quantity) ?? 1),
+    currency: str(obj(item.price).currency),
   };
 }
 

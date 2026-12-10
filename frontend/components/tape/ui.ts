@@ -34,6 +34,8 @@ export const BTN_PRIMARY = `inline-flex items-center justify-center gap-2 rounde
 export const BTN_SECONDARY = `inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-4 py-2 text-[14px] font-medium text-black hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
 /** The main action at a smaller size, for rows and toolbars. */
 export const BTN_PRIMARY_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] px-4 py-1.5 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
+/** Same size and weight as BTN_PRIMARY_SM on white: an action that must be as easy to find as the main one (Cancel plan beside Upgrade). */
+export const BTN_EQUAL_SM = `inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-white px-4 py-1.5 text-[14px] font-semibold text-black shadow-[0_3px_0_0_#000] transition-[transform,box-shadow] hover:bg-[#F6F7F8] active:translate-y-[2px] active:shadow-[0_1px_0_0_#000] disabled:opacity-60 ${FOCUS}`;
 /**
  * The confirming step of a delete or other action that cannot be undone. Red is
  * kept for real danger (owner rule); white bold label on red passes 3:1 for bold

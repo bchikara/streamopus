@@ -54,17 +54,36 @@ export async function markNotificationsRead(target: { ids: string[] } | { all: t
   return Number((r as unknown as { unread?: number }).unread ?? 0);
 }
 
-export interface NotificationSettings { email: NotificationKind[]; emailAvailable: boolean }
+/** Lifecycle email topics (backend services/lifecycle/lifecycleRules.ts), on until turned off. */
+export type LifecycleTopic = 'tips' | 'digest' | 'usage';
+
+export const LIFECYCLE_LABELS: ReadonlyArray<{ topic: LifecycleTopic; label: string; hint: string }> = [
+  { topic: 'tips', label: 'Getting started tips', hint: 'A welcome, a nudge to record your first show, your first clips, inviting a guest, and one note if you have been away a month.' },
+  { topic: 'digest', label: 'Weekly digest', hint: 'Clips made, posts published and their results. Never sent for an empty week.' },
+  { topic: 'usage', label: 'Usage alerts', hint: 'When you reach 80% and 100% of a plan limit in a month.' },
+];
+
+export interface NotificationSettings { email: NotificationKind[]; lifecycle: LifecycleTopic[]; emailAvailable: boolean }
 
 const isSettings = (b: Record<string, unknown>): NotificationSettings | undefined =>
-  Array.isArray(b.email) ? { email: b.email as NotificationKind[], emailAvailable: b.emailAvailable === true } : undefined;
+  Array.isArray(b.email)
+    ? { email: b.email as NotificationKind[], lifecycle: Array.isArray(b.lifecycle) ? (b.lifecycle as LifecycleTopic[]) : [], emailAvailable: b.emailAvailable === true }
+    : undefined;
 
 export function loadNotificationSettings(): Promise<NotificationSettings> {
   return getData('/api/notifications/settings', isSettings);
 }
 
 export async function saveEmailKinds(email: NotificationKind[]): Promise<NotificationSettings> {
-  const r = await api.put<unknown>('/api/notifications/settings', { email });
+  return saveSettings({ email });
+}
+
+export async function saveLifecycleTopics(lifecycle: LifecycleTopic[]): Promise<NotificationSettings> {
+  return saveSettings({ lifecycle });
+}
+
+async function saveSettings(body: { email?: NotificationKind[]; lifecycle?: LifecycleTopic[] }): Promise<NotificationSettings> {
+  const r = await api.put<unknown>('/api/notifications/settings', body);
   if (r.success === false) throw failureOf(r);
   const s = isSettings(r as unknown as Record<string, unknown>);
   if (!s) throw failureOf({ success: false, status: 500 });

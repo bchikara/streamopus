@@ -67,11 +67,11 @@ export const TERMS: readonly LegalSection[] = [
   {
     id: 'plans', title: 'Plans and payment', body: (
       <>
-        <p>Cue has a free plan and paid plans, described on the <Link href="/pricing">pricing page</Link>. Paid plans start with a 14-day free trial. Subscriptions renew automatically until you cancel.</p>
+        <p>Cue has a free plan and paid plans, described on the <Link href="/pricing">pricing page</Link>. Subscriptions renew automatically until you cancel, and we email you before every renewal (7 days ahead for yearly plans, 3 for monthly) with the amount and date.</p>
         <ul>
-          <li>Cancel anytime from your account settings. You keep access until the end of the period you paid for.</li>
-          <li>If Cue is not right for you, ask within 30 days of a payment and we will refund it in full.</li>
-          <li>Yearly billing costs ten months&apos; price for twelve months.</li>
+          <li>Cancel in one step from Settings, Plan &amp; billing. You keep the plan until the end of the period you paid for and are not charged again.</li>
+          <li>Ending a plan never deletes your work. You can download everything at any time.</li>
+          <li>Refunds follow the <Link href="/refunds">refund policy</Link> (its terms are still to be confirmed).</li>
         </ul>
       </>
     ),

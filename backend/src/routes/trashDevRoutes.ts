@@ -3,11 +3,13 @@ import { protect } from '../middleware/authMiddleware';
 import { purgeExpired } from '../services/trash/purge';
 import { expireExports } from '../services/contentExport/store';
 import { logger } from '../utils/logger';
+import { runLifecycleTick } from '../services/lifecycle/tick';
 
 /**
  * Time hooks for browser tests (/api/dev/time, mounted only outside
  * production in server.ts): run the Trash's 30-day purge or the content
- * export's 7-day expiry as if `aheadDays` had passed, instead of waiting.
+ * export's 7-day expiry as if `aheadDays` had passed, instead of waiting,
+ * and the hourly lifecycle and renewal reminder email pass now.
  * The same functions the hourly queue passes run.
  */
 const router = express.Router();
@@ -28,6 +30,13 @@ router.post('/trash-purge', async (req: Request, res: Response) => {
 router.post('/content-export-expire', async (req: Request, res: Response) => {
   try { res.json({ success: true, ...(await expireExports(new Date(Date.now() + aheadMs(req)))) }); } catch (error) {
     logger.error('Dev content export expiry failed', error as Error);
+    res.status(500).json({ success: false });
+  }
+});
+
+router.post('/lifecycle-tick', async (req: Request, res: Response) => {
+  try { res.json({ success: true, passes: await runLifecycleTick(new Date(Date.now() + aheadMs(req))) }); } catch (error) {
+    logger.error('Dev lifecycle tick failed', error as Error);
     res.status(500).json({ success: false });
   }
 });

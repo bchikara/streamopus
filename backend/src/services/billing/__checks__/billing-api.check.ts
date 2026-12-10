@@ -9,7 +9,7 @@
  */
 import {
   STRIPE_API, StripeError, cancelSubscriptionNow, changeSubscriptionPrice, checkoutParams, createCheckoutSession, createPortalSession,
-  formEncode, type FetchLike, type StripeClient,
+  formEncode, previewNextInvoice, setCancelAtPeriodEnd, type FetchLike, type StripeClient,
 } from '../stripeApi';
 
 let failed = 0;
@@ -97,6 +97,19 @@ async function main(): Promise<void> {
   let threw = false;
   try { await createCheckoutSession(noUrl.client, { ...base, trialDays: 0 }, 'idem-7'); } catch { threw = true; }
   check(threw, 'a reply without an address is an error');
+
+  // Cancel at period end and undo it: one POST to the subscription, the "why" as Stripe's feedback.
+  const cancel = stub({ status: 200, body: { id: 'sub_1', status: 'active', cancel_at_period_end: true } });
+  await setCancelAtPeriodEnd(cancel.client, 'sub_1', true, 'too_expensive', 'idem-8');
+  const cb = new URLSearchParams(cancel.calls[0].body ?? '');
+  check(cancel.calls[0].url === `${STRIPE_API}/v1/subscriptions/sub_1` && cb.get('cancel_at_period_end') === 'true' && cb.get('cancellation_details[feedback]') === 'too_expensive' && cancel.calls[0].headers['Idempotency-Key'] === 'idem-8', 'cancel at period end with feedback', cancel.calls[0]);
+  await setCancelAtPeriodEnd(cancel.client, 'sub_1', false, 'too_expensive', 'idem-9');
+  const rb = new URLSearchParams(cancel.calls[1].body ?? '');
+  check(rb.get('cancel_at_period_end') === 'false' && !rb.has('cancellation_details[feedback]'), 'reactivate sends no feedback');
+  const prev = stub({ status: 200, body: { object: 'invoice', amount_due: 59000, currency: 'usd' } });
+  const amount = await previewNextInvoice(prev.client, 'cus_1', 'sub_1');
+  check(amount?.cents === 59000 && amount.currency === 'usd' && prev.calls[0].url.endsWith('/v1/invoices/create_preview'), 'next invoice preview', amount);
+
 
   process.stdout.write(`billing-api: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);

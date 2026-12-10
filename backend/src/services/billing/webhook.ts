@@ -39,7 +39,8 @@ export interface WebhookDeps {
   finish: (e: StripeEvent, record: EventRecord) => Promise<void>;
   release: (eventId: string) => Promise<void>;
   findAccount: (q: AccountQuery) => Promise<BillingAccount | null>;
-  saveAccount: (userId: string, billing: BillingState, plan: PlanId) => Promise<void>;
+  /** `prev` is the state the step started from: only the fields that changed are written, so two events applied at once do not undo each other. */
+  saveAccount: (userId: string, billing: BillingState, plan: PlanId, prev?: BillingState) => Promise<void>;
   notify: (account: BillingAccount, notices: Notice[]) => Promise<void>;
 }
 
@@ -81,7 +82,7 @@ async function apply(e: StripeEvent, p: Plan, deps: WebhookDeps): Promise<EventR
   const ids = { userId: account.userId, customerId: next.customerId, subscriptionId: next.subscriptionId };
   if (!changed) return { state: 'ignored', ...ids, summary: 'no change (stale, other subscription, or nothing to do)' };
   const plan = effectivePlanId(account.plan, next, deps.cfg.graceDays, deps.now());
-  await deps.saveAccount(account.userId, next, plan);
+  await deps.saveAccount(account.userId, next, plan, account.billing);
   if (notices.length) await deps.notify({ ...account, billing: next, plan }, notices);
   return { state: 'done', ...ids, summary: describe(next, plan) };
 }

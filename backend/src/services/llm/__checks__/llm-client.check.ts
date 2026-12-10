@@ -123,6 +123,10 @@ async function invalidOutput(): Promise<void> {
 
   const refused = harness([{ status: 200, body: { stop_reason: 'refusal', content: [], usage: { input_tokens: 10, output_tokens: 0 } } }]);
   await expectLlmError(refused.client.generateJson<Out>(call), 'refused');
+  // Failed runs are kept for cost but never count against the plan (only usable answers do).
+  assert.deepEqual(repaired.rows.map((r) => r.counted), [false, true], 'a repaired answer: the broken one is not counted');
+  assert.ok(broken.rows.every((r) => r.counted === false) && checked.rows.every((r) => r.counted === false), 'unusable answers are never counted');
+  assert.deepEqual(refused.rows.map((r) => r.counted), [false], 'a refusal is recorded, not counted');
 
   assert.equal(validateJson({ title: 'a', tags: ['b'] }, SCHEMA), null);
   assert.match(validateJson({ title: 'a' }, SCHEMA) ?? '', /tags is missing/);

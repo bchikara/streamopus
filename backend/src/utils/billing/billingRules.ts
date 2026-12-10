@@ -39,6 +39,9 @@ export interface BillingState {
   graceEndedAt?: Date;
   /** `created` of the newest subscription event applied, so an older one arriving late is ignored. */
   eventAt?: Date;
+  /** The price per period in the smallest currency unit (Stripe's list amount, before tax and discounts) and its currency. */
+  amount?: number;
+  currency?: string;
 }
 
 export type Notice =
@@ -47,7 +50,17 @@ export type Notice =
   | { kind: 'payment_failed'; graceEnds: Date; hostedUrl?: string }
   | { kind: 'recovered' }
   | { kind: 'canceled'; plan?: PaidPlanId }
-  | { kind: 'downgraded'; plan?: PaidPlanId };
+  | { kind: 'downgraded'; plan?: PaidPlanId }
+  /** Cancelled at the end of the period (in Settings or Stripe's portal): the plan runs until `endsAt`. */
+  | { kind: 'cancel_scheduled'; plan?: PaidPlanId; endsAt?: Date }
+  /** A scheduled cancel was undone: the plan renews as before. */
+  | { kind: 'reactivated'; plan?: PaidPlanId; renewsAt?: Date }
+  /** Sent before each renewal by the reminder pass (services/billing/renewalReminders.ts), never by an event. */
+  | { kind: 'renewal_reminder'; plan?: PaidPlanId; interval?: BillingInterval; renewsAt: Date; amount?: Money }
+  | { kind: 'trial_ending'; plan?: PaidPlanId; trialEnd: Date; amount?: Money };
+
+/** An amount in the smallest unit of `currency`; `estimate` when it is the list price, not Stripe's preview of the invoice. */
+export interface Money { cents: number; currency: string; estimate?: boolean }
 
 export interface Step { next: BillingState; notices: Notice[]; changed: boolean }
 
@@ -91,6 +104,17 @@ function startNotice(prev: BillingState, next: BillingState): Notice[] {
   return [];
 }
 
+/**
+ * A cancel set or undone on the same live subscription (Settings, or Stripe's
+ * portal). A plan change also clears a pending cancel; its own email says so.
+ */
+function cancelNotice(prev: BillingState, next: BillingState, otherSub: boolean): Notice[] {
+  if (otherSub || !isLive(prev) || !isLive(next)) return [];
+  if (!prev.cancelAtPeriodEnd && next.cancelAtPeriodEnd) return [{ kind: 'cancel_scheduled', plan: next.plan, endsAt: next.currentPeriodEnd }];
+  if (prev.cancelAtPeriodEnd && !next.cancelAtPeriodEnd && prev.plan === next.plan) return [{ kind: 'reactivated', plan: next.plan, renewsAt: next.currentPeriodEnd }];
+  return [];
+}
+
 /** customer.subscription.created / updated / deleted. */
 export function applySubscription(prev: BillingState, sub: SubscriptionSnap, eventCreated: number, cfg: BillingSource, now: Date): Step {
   const at = new Date(eventCreated * 1000);
@@ -112,13 +136,15 @@ export function applySubscription(prev: BillingState, sub: SubscriptionSnap, eve
     currentPeriodEnd: sub.currentPeriodEnd,
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
     trialEnd: sub.trialEnd,
+    amount: sub.amount ?? (otherSub ? undefined : prev.amount),
+    currency: sub.currency ?? (otherSub ? undefined : prev.currency),
     trialUsed: prev.trialUsed || status === 'trialing' || Boolean(sub.trialEnd),
     eventAt: at,
   };
   if (status === 'past_due') next.pastDueSince = (!otherSub && prev.pastDueSince) || now;
   else { next.pastDueSince = undefined; next.graceEndedAt = undefined; next.failureNotifiedAt = undefined; }
 
-  const notices: Notice[] = [...startNotice(prev, next)];
+  const notices: Notice[] = [...startNotice(prev, next), ...cancelNotice(prev, next, Boolean(otherSub))];
   if (status === 'canceled' && prev.status !== 'canceled' && !otherSub) notices.push({ kind: 'canceled', plan: prev.plan });
   if (prev.status === 'past_due' && (status === 'active' || status === 'trialing') && !otherSub) notices.push({ kind: 'recovered' });
   return { next, notices, changed: true };

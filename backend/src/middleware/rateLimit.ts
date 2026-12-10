@@ -77,7 +77,6 @@ export const passwordResetLimiter = rateLimit({
   keyGenerator: emailOrIpKey,
   message: { success: false, error: 'Too many password reset attempts. Try again later.' },
 });
-
 export const emailVerificationLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 5,
@@ -110,7 +109,6 @@ export const sessionEntryLimiter = rateLimit({
   keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
   message: { success: false, error: 'Too many attempts to join this session from this connection. Try again later.' },
 });
-
 export const sessionEntryIpLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 300,
@@ -214,7 +212,6 @@ export const registerLimiter = rateLimit({
   keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.publicId ?? '').slice(0, 64)}`,
   message: { success: false, message: 'Too many sign-ups from this connection. Try again later.' },
 });
-
 export const registerEmailLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 5,
@@ -246,7 +243,6 @@ export const beatLimiter = rateLimit({
   keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
-
 export const beatIpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 3000,
@@ -547,7 +543,6 @@ export const avatarCreateLimiter = rateLimit({
   keyGenerator: (req) => `avatar:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of new avatars in an hour. Try again later.' },
 });
-
 export const avatarVideoLimiter = rateLimit({
   windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `avvideo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
@@ -594,4 +589,11 @@ export const dmcaLimiter = rateLimit({
   windowMs: 24 * ONE_HOUR_MS, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `dmca:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'You have sent several notices today. Try again tomorrow, or email the address on the copyright page.' },
+});
+
+/** Cancel and reactivate in Settings (routes/billingRoutes.ts), per person, 10 an hour: each calls Stripe and may send an email. Appended after dmcaLimiter. */
+export const billingChangeLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `billchange:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of plan changes in an hour. Try again later.' },
 });

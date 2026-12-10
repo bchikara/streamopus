@@ -40,7 +40,9 @@ export interface IUser extends Document {
   emailChangeToken?: string;
   emailChangeExpires?: Date;
   /** Which notification kinds also arrive by email (models/Notification.ts); in-app always shows them. */
-  notificationPrefs?: { email: string[]; emailOff?: string[] };
+  notificationPrefs?: { email: string[]; emailOff?: string[]; lifecycleOff?: string[] };
+  /** Last day Cue saw the account signed in (services/lifecycle/activity.ts, at most twice a day); win-back email reads it. */
+  lastActiveAt?: Date;
   /** Meeting memory turned off (services/meetingMemory.ts): no new meetings are remembered. Unset = on. */
   meetingMemoryOff?: boolean;
   useCase?: string;
@@ -145,6 +147,8 @@ const userSchema = new Schema<IUser>(
       failureNotifiedAt: Date,
       graceEndedAt: Date,
       eventAt: Date,
+      amount: Number,
+      currency: String,
     },
     currentWorkspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace' },
     tokenVersion: {
@@ -186,6 +190,8 @@ const userSchema = new Schema<IUser>(
     notificationPrefs: {
       email: { type: [String], default: [] },
       emailOff: { type: [String], default: undefined },
+      /** Lifecycle email topics turned off (services/lifecycle/topics.ts: tips, digest, usage); on until turned off. */
+      lifecycleOff: { type: [String], default: undefined },
     },
     meetingMemoryOff: { type: Boolean },
     useCase: {
@@ -211,6 +217,7 @@ const userSchema = new Schema<IUser>(
       firstLiveAt: Date,
     },
     analyticsOptOut: { type: Boolean, default: undefined },
+    lastActiveAt: { type: Date },
     // Social Media Links
     website: {
       type: String,
@@ -291,6 +298,8 @@ userSchema.index({ 'billing.customerId': 1 }, { sparse: true });
 userSchema.index({ 'billing.subscriptionId': 1 }, { sparse: true });
 userSchema.index({ 'billing.status': 1, 'billing.pastDueSince': 1 }, { sparse: true });
 userSchema.index({ 'suspension.at': 1 }, { partialFilterExpression: { 'suspension.at': { $type: 'date' } } });
+userSchema.index({ 'billing.status': 1, 'billing.currentPeriodEnd': 1 }, { sparse: true });
+userSchema.index({ lastActiveAt: 1 }, { sparse: true });
 
 const User = mongoose.model<IUser>('User', userSchema);
 

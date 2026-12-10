@@ -1,4 +1,5 @@
-import { billingMail } from '../billing/billingEmails';
+import { billingLinksFor, billingMail } from '../billing/billingEmails';
+import { lifecycleLinksFor, lifecycleMail, type LifecycleData } from '../lifecycle/lifecycleEmails';
 import type { NotificationKind } from '../../models/Notification';
 import { notificationOf, type EmailKind } from './catalog';
 import type { RenderedEmail } from './layout';
@@ -32,6 +33,11 @@ const APP = 'https://app.cue.example';
 const link = (path: string) => `${APP}${path}`;
 const PREFS = link('/dashboard/settings?s=notifications');
 const UNSUB = 'https://api.cue.example/api/email/unsubscribe/sample-token';
+const LINKS = billingLinksFor(APP);
+const LIFE = lifecycleLinksFor(APP);
+const ON = new Date('2027-01-05T00:00:00Z');
+const life = (d: LifecycleData): Render => (s) => lifecycleMail(d, s.who, LIFE);
+const METERS = [{ name: 'AI hours', used: 8.4 * 3600, limit: 10 * 3600 }];
 
 const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string; body?: string; quoted?: boolean }> = {
   export_ready: (s) => ({ title: `${s.title} is exported`, body: 'Your file is ready to download.' }),
@@ -72,12 +78,24 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   password_changed: (s) => passwordChangedMail({ name: s.who, resetLink: link('/forgot-password') }),
   account_exists: (s) => accountExistsMail({ name: s.who, signInLink: link('/signin') }),
   sign_in_method_added: (s) => signInMethodAddedMail({ name: s.who, provider: 'google', resetLink: link('/forgot-password') }),
-  billing_started: (s) => billingMail({ kind: 'started', plan: 'creator' }, s.who, link('/dashboard/settings?s=plan')),
-  billing_changed: (s) => billingMail({ kind: 'changed', from: 'creator', to: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
-  billing_payment_failed: (s) => billingMail({ kind: 'payment_failed', graceEnds: new Date('2026-12-08T00:00:00Z') }, s.who, link('/dashboard/settings?s=plan')),
-  billing_recovered: (s) => billingMail({ kind: 'recovered' }, s.who, link('/dashboard/settings?s=plan')),
-  billing_canceled: (s) => billingMail({ kind: 'canceled', plan: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
-  billing_downgraded: (s) => billingMail({ kind: 'downgraded', plan: 'pro' }, s.who, link('/dashboard/settings?s=plan')),
+  billing_started: (s) => billingMail({ kind: 'started', plan: 'creator' }, s.who, LINKS),
+  billing_changed: (s) => billingMail({ kind: 'changed', from: 'creator', to: 'pro' }, s.who, LINKS),
+  billing_payment_failed: (s) => billingMail({ kind: 'payment_failed', graceEnds: new Date('2026-12-08T00:00:00Z') }, s.who, LINKS),
+  billing_recovered: (s) => billingMail({ kind: 'recovered' }, s.who, LINKS),
+  billing_canceled: (s) => billingMail({ kind: 'canceled', plan: 'pro' }, s.who, LINKS),
+  billing_downgraded: (s) => billingMail({ kind: 'downgraded', plan: 'pro' }, s.who, LINKS),
+  billing_cancel_scheduled: (s) => billingMail({ kind: 'cancel_scheduled', plan: 'pro', endsAt: ON }, s.who, LINKS),
+  billing_reactivated: (s) => billingMail({ kind: 'reactivated', plan: 'pro', renewsAt: ON }, s.who, LINKS),
+  billing_renewal_reminder: (s) => billingMail({ kind: 'renewal_reminder', plan: 'pro', interval: 'year', renewsAt: ON, amount: { cents: 59000, currency: 'usd' } }, s.who, LINKS),
+  billing_trial_ending: (s) => billingMail({ kind: 'trial_ending', plan: 'creator', trialEnd: ON, amount: { cents: 2900, currency: 'usd', estimate: true } }, s.who, LINKS),
+  lifecycle_welcome: life({ kind: 'welcome' }),
+  lifecycle_first_show: life({ kind: 'first_show' }),
+  lifecycle_first_clips: life({ kind: 'first_clips' }),
+  lifecycle_invite_guest: life({ kind: 'invite_guest' }),
+  lifecycle_usage_near: life({ kind: 'usage_near', meters: METERS, plan: 'Creator', resets: 'January 1' }),
+  lifecycle_usage_reached: life({ kind: 'usage_reached', meters: [{ name: 'Storage', used: 101e9, limit: 100e9 }], plan: 'Creator', resets: 'January 1' }),
+  lifecycle_digest: life({ kind: 'digest', numbers: { clips: 12, posts: 5, views: 4810 }, week: '2026-W49' }),
+  lifecycle_winback: life({ kind: 'winback' }),
   content_export_ready: (s) => contentExportReadyMail({ name: s.who, covers: `the workspace "${s.title}"`, parts: 3, links: 1, size: '5.4 GB', expires: 'Sunday, December 13', link: link('/dashboard/settings?s=privacy#download-content') }),
   sign_in_method_removed: (s) => signInMethodRemovedMail({ name: s.who, provider: 'github' }),
   password_added: (s) => passwordAddedMail({ name: s.who, resetLink: link('/forgot-password') }),

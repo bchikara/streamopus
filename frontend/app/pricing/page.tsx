@@ -3,7 +3,7 @@ import { PricingPage } from '@/components/tape/PricingPage';
 
 export const metadata: Metadata = {
   title: 'Pricing: Cue',
-  description: 'Start free. Creator $29 a month, Pro $79 a month, Enterprise from $299. Paid plans include a 14-day free trial and a 30-day refund.',
+  description: 'Start free, upgrade when you need more AI hours, streaming or storage. Cancel in one step, with a reminder before every renewal.',
 };
 
 export default function Pricing() {

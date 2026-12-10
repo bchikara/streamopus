@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (52 kinds)
+## Inventory (70 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -21,8 +21,12 @@ Required = cannot be turned off (account security, something the person just ask
 | `billing_changed` | Plan changed | `services/billing/webhookStore.ts` | the account |
 | `billing_payment_failed` | Payment failed; says when the grace period ends | `services/billing/webhookStore.ts` | the account |
 | `billing_recovered` | Payment went through after a failure | `services/billing/webhookStore.ts` | the account |
-| `billing_canceled` | Subscription ended | `services/billing/webhookStore.ts` | the account |
-| `billing_downgraded` | Moved to Free after the grace period | `services/billing/webhookStore.ts` | the account |
+| `billing_canceled` | Subscription ended; says nothing is deleted and offers the download | `services/billing/webhookStore.ts` | the account |
+| `billing_downgraded` | Moved to Free after the grace period; says nothing is deleted and offers the download | `services/billing/webhookStore.ts` | the account |
+| `billing_cancel_scheduled` | Cancelled at the end of the period (Settings > Plan & billing, or Stripe's portal): end date, "you will not be charged again", content kept, Download all my content, one-click Reactivate | `services/billing/billingAccount.ts setCancel` (at once) or the webhook, whichever is first; never both | the account |
+| `billing_reactivated` | A scheduled cancel was undone | same | the account |
+| `billing_renewal_reminder` | Before every renewal: 7 days ahead for yearly plans, 3 for monthly; the amount (Stripe's invoice preview, else the list price "plus any tax"), the date, Manage billing and Cancel the plan links. Not sent when the plan is set to end | `services/billing/renewalReminders.ts` (hourly, `queues/lifecycleQueue.ts`; once per period end) | the account |
+| `billing_trial_ending` | 3 days before a free trial turns into a charge (only when `STRIPE_TRIAL_DAYS` > 0) | same | the account |
 | `content_export_ready` | "Download all my content" finished (once per export; the button opens Settings, no download link in the email) | `services/contentExport/notify.ts` | the person who asked |
 | `sign_in_method_removed` | Google/GitHub unlinked in Settings > Account | `services/authEmails.ts` (identity unlink) | the account |
 | `password_added` | A password added to an account that only signed in with Google/GitHub | `services/authEmails.ts` (add password) | the account |
@@ -97,6 +101,21 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 |---|---|---|---|
 | `meeting_followup` | the host presses Send on the follow-up they reviewed (never on its own); Reply-To the host | `services/meetingFollowUp.ts`, `controllers/meetingFollowUpController.ts` | optional |
 | `meeting_reminder` | 9:00 on an action item's due day in the meeting's time zone, only for items the host turned a reminder on for; to the item's owner, Reply-To the host | `services/meetingReminderSend.ts`, `queues/meetingReminderQueue.ts` | optional |
+
+### Lifecycle (optional; unsubscribe = that topic for the account, `User.notificationPrefs.lifecycleOff`, also in Settings > Notifications "Emails from Cue")
+
+Sent by the hourly `queues/lifecycleQueue.ts` (`services/lifecycle/tick.ts`), each claimed once per (account, kind, key) in `models/LifecycleSend.ts` before it goes; a failed send releases the claim, a suppressed address keeps it. Only to full accounts with a verified address. Rules (pure): `services/lifecycle/lifecycleRules.ts`.
+
+| Kind | Sent when | Topic | Key |
+|---|---|---|---|
+| `lifecycle_welcome` | an account made in the last 7 days | tips | once |
+| `lifecycle_first_show` | 1 to 7 days in, no take and no session | tips | once |
+| `lifecycle_first_clips` | the first clip (idea or made) appeared in the last 14 days, account under 60 days | tips | once |
+| `lifecycle_invite_guest` | 3 to 30 days in, recorded, never invited anyone | tips | once |
+| `lifecycle_usage_near` | 80% of AI hours, streaming or storage this month (accounts with use this month) | usage | the month |
+| `lifecycle_usage_reached` | 100% of one of them (then no "near" that month) | usage | the month |
+| `lifecycle_digest` | last week's clips made, posts published and the views those posts have; skipped when no clips and no posts | digest | the ISO week |
+| `lifecycle_winback` | 30 to 90 days since Cue last saw the account signed in (`User.lastActiveAt`, recorded from this release on); Reply-To support | tips | once |
 
 When a new email is added: add its kind to `catalog.ts`, its sample to `samples.ts`, a row here, and send it with `sendEmail({ kind, ... })` (plus `unsubscribe` for optional kinds). The check fails until all four are done.
 

@@ -10,7 +10,7 @@ import { billingConfigFrom } from '../../../config/billing';
 import type { PlanId } from '../../../config/plans';
 import type { BillingState, Notice } from '../../../utils/billing/billingRules';
 import { parseEvent, type StripeEvent } from '../../../utils/billing/stripeObjects';
-import { billingMail } from '../billingEmails';
+import { billingLinksFor, billingMail } from '../billingEmails';
 import { processEvent, type BillingAccount, type EventRecord, type WebhookDeps } from '../webhook';
 
 let failed = 0;
@@ -110,11 +110,21 @@ async function main(): Promise<void> {
   check(await processEvent(ev('evt_8', 'customer.created', { object: 'customer', id: 'cus_1' }), f.deps) === 'ignored', 'unhandled type ignored');
 
   // Email rendering.
-  const mail = billingMail({ kind: 'payment_failed', graceEnds: new Date('2026-12-08T00:00:00Z') }, 'Ana <Lima>', 'https://app.test/dashboard/settings?s=plan');
+  const L = billingLinksFor('https://x');
+  const mail = billingMail({ kind: 'payment_failed', graceEnds: new Date('2026-12-08T00:00:00Z') }, 'Ana <Lima>', billingLinksFor('https://app.test'));
   check(mail.subject === 'Your payment did not go through' && mail.text.includes('December 8, 2026') && mail.html.includes('Ana') && !mail.html.includes('<Lima>'), 'payment failed email: date, escaped name', mail.text);
-  const kinds: Notice[] = [{ kind: 'started', plan: 'pro' }, { kind: 'started', plan: 'pro', trialEnd: now }, { kind: 'changed', from: 'creator', to: 'pro' }, { kind: 'recovered' }, { kind: 'canceled', plan: 'pro' }, { kind: 'downgraded', plan: 'pro' }];
-  check(kinds.every((k) => { const m = billingMail(k, undefined, 'https://x'); return m.subject.length > 0 && m.html.includes('https://x') && !/[^\x20-\x7E\n’]/.test(m.text); }), 'every email renders with the link and plain text');
-  check(billingMail({ kind: 'started', plan: 'pro', trialEnd: now }, 'A', 'https://x').text.includes('free trial'), 'trial start mentions the trial');
+  const kinds: Notice[] = [{ kind: 'started', plan: 'pro' }, { kind: 'started', plan: 'pro', trialEnd: now }, { kind: 'changed', from: 'creator', to: 'pro' }, { kind: 'recovered' }, { kind: 'canceled', plan: 'pro' }, { kind: 'downgraded', plan: 'pro' },
+    { kind: 'cancel_scheduled', plan: 'pro', endsAt: now }, { kind: 'reactivated', plan: 'pro', renewsAt: now },
+    { kind: 'renewal_reminder', plan: 'pro', interval: 'year', renewsAt: now, amount: { cents: 59000, currency: 'usd' } }, { kind: 'trial_ending', plan: 'pro', trialEnd: now }];
+  check(kinds.every((k) => { const m = billingMail(k, undefined, L); return m.subject.length > 0 && m.html.includes('https://x') && !/[^\x20-\x7E\n’]/.test(m.text); }), 'every email renders with the link and plain text');
+  check(billingMail({ kind: 'started', plan: 'pro', trialEnd: now }, 'A', L).text.includes('free trial'), 'trial start mentions the trial');
+  const renew = billingMail({ kind: 'renewal_reminder', plan: 'pro', interval: 'year', renewsAt: new Date('2027-01-05T00:00:00Z'), amount: { cents: 59000, currency: 'usd' } }, 'A', L);
+  check(renew.text.includes('$590.00') && renew.text.includes('January 5, 2027') && renew.text.includes(L.cancel) && renew.text.includes(L.plan), 'renewal reminder: amount, date, manage and cancel links', renew.text);
+  const est = billingMail({ kind: 'renewal_reminder', plan: 'pro', renewsAt: now, amount: { cents: 5900, currency: 'usd', estimate: true } }, 'A', L);
+  check(est.text.includes('$59.00 plus any tax'), 'list price is marked as before tax');
+  const ends = billingMail({ kind: 'cancel_scheduled', plan: 'pro', endsAt: new Date('2027-01-05T00:00:00Z') }, 'A', L);
+  check(ends.text.includes('January 5, 2027') && ends.text.includes(L.reactivate) && ends.text.includes(L.download) && /stays in your account/.test(ends.text), 'cancel confirmation: end date, content kept, download, reactivate', ends.text);
+  check(['canceled', 'downgraded'].every((k) => billingMail({ kind: k as 'canceled' }, 'A', L).text.includes(L.download)), 'plan ended emails offer the download');
 
   process.stdout.write(`billing-webhook: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);

@@ -41,7 +41,7 @@ export function SiteNav() {
 const FOOTER_COLUMNS = [
   { title: 'Product', links: [{ label: 'Studio', href: '/#studio' }, { label: 'AI', href: '/#engine' }, { label: 'Clips', href: '/#clips' }, { label: 'Pricing', href: '/pricing' }] },
   { title: 'Company', links: [{ label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }, { label: 'Status', href: '/status' }] },
-  { title: 'Legal', links: [{ label: 'Privacy', href: '/privacy' }, { label: 'Terms', href: '/terms' }, { label: 'Cookies', href: '/cookies' }, { label: 'Copyright (DMCA)', href: '/dmca' }, { label: 'Report content', href: '/report' }] },
+  { title: 'Legal', links: [{ label: 'Privacy', href: '/privacy' }, { label: 'Terms', href: '/terms' }, { label: 'Cookies', href: '/cookies' }, { label: 'Refunds', href: '/refunds' }, { label: 'Copyright (DMCA)', href: '/dmca' }, { label: 'Report content', href: '/report' }] },
 ] as const;
 
 export function SiteFooter() {

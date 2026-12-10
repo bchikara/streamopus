@@ -35,7 +35,7 @@ export function unsubscribeResultPage(message: string, ok: boolean): string {
 }
 
 const GROUP_LABEL: Record<EmailGroup, string> = {
-  account: 'Account', sessions: 'Sessions and invites', team: 'Team', notifications: 'Notifications', webinar: 'Webinars', support: 'Support', meetings: 'Meetings',
+  account: 'Account', sessions: 'Sessions and invites', team: 'Team', notifications: 'Notifications', webinar: 'Webinars', support: 'Support', meetings: 'Meetings', lifecycle: 'Lifecycle (tips, digest, usage)',
 };
 
 function row(kind: (typeof ALL_EMAIL_KINDS)[number]): string {

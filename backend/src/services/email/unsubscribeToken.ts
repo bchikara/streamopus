@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import type { NotificationKind } from '../../models/Notification';
 import { NOTIFICATION_KINDS } from '../../models/Notification';
+import { isLifecycleTopic, type LifecycleTopic } from '../lifecycle/lifecycleRules';
 
 /**
  * The signed token in a List-Unsubscribe address. It names exactly one thing
@@ -15,7 +16,9 @@ export type UnsubscribeScope =
   | { t: 'registrant'; registrantId: string }
   | { t: 'invitee'; sessionId: string; email: string }
   /** Meeting follow-ups and action item reminders to this address, from any host. */
-  | { t: 'meeting'; email: string };
+  | { t: 'meeting'; email: string }
+  /** One lifecycle topic (tips, digest, usage alerts) of one account. */
+  | { t: 'lifecycle'; userId: string; topic: LifecycleTopic };
 
 const b64 = (v: string): string => Buffer.from(v, 'utf8').toString('base64url');
 const unb64 = (v: string): string => Buffer.from(v, 'base64url').toString('utf8');
@@ -28,6 +31,7 @@ function payloadOf(s: UnsubscribeScope): string {
     case 'registrant': return `r|${s.registrantId}`;
     case 'invitee': return `i|${s.sessionId}|${s.email.trim().toLowerCase()}`;
     case 'meeting': return `m|${s.email.trim().toLowerCase()}`;
+    case 'lifecycle': return `l|${s.userId}|${s.topic}`;
   }
 }
 
@@ -36,6 +40,7 @@ function scopeOf(payload: string): UnsubscribeScope | null {
   if (t === 'n' && HEX_ID.test(a ?? '') && (NOTIFICATION_KINDS as readonly string[]).includes(b ?? '')) return { t: 'notification', userId: a, kind: b as NotificationKind };
   if (t === 'r' && HEX_ID.test(a ?? '') && b === undefined) return { t: 'registrant', registrantId: a };
   if (t === 'i' && HEX_ID.test(a ?? '') && b && b.includes('@') && b.length <= 254) return { t: 'invitee', sessionId: a, email: b };
+  if (t === 'l' && HEX_ID.test(a ?? '') && isLifecycleTopic(b)) return { t: 'lifecycle', userId: a, topic: b };
   if (t === 'm' && a && a.includes('@') && a.length <= 254 && b === undefined) return { t: 'meeting', email: a };
   return null;
 }

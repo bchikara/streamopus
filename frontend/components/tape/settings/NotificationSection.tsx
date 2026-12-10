@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import { logger } from '@/lib/logger';
 import { useApiData } from '@/lib/net/useApiData';
-import { KIND_LABELS, loadNotificationSettings, saveEmailKinds, type NotificationKind, type NotificationSettings } from '@/lib/notifications/api';
+import {
+  KIND_LABELS, LIFECYCLE_LABELS, loadNotificationSettings, saveEmailKinds, saveLifecycleTopics,
+  type LifecycleTopic, type NotificationKind, type NotificationSettings,
+} from '@/lib/notifications/api';
 import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
 import { Group, Toggle } from './parts';
@@ -13,7 +16,9 @@ import { NotSetUp } from '../states/NotSetUp';
  * Which notifications also come by email. Riverside and Descript: every event
  * shows in the app; email is a per-kind choice, off until you turn it on. A
  * change saves at once (no Save button, like the rest of Settings); a failed
- * save puts the switch back and says so in one calm line.
+ * save puts the switch back and says so in one calm line. "Emails from Cue"
+ * (tips, weekly digest, usage alerts) are on until turned off here or with
+ * the one-click unsubscribe in any of them.
  */
 export function NotificationSection() {
   const q = useApiData<NotificationSettings>('notification-settings', loadNotificationSettings);
@@ -22,16 +27,23 @@ export function NotificationSection() {
   if (!data && q.error) return <LoadFailed error={q.error} what="your notification settings" onRetry={q.retry} />;
   if (!data) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading your notification settings" lines={5} /></div>;
 
-  const set = (kind: NotificationKind, on: boolean) => {
+  const save = (next: NotificationSettings, write: () => Promise<NotificationSettings>) => {
     const before = data;
-    const email = on ? [...new Set([...data.email, kind])] : data.email.filter((k) => k !== kind);
-    q.setData({ ...data, email });
+    q.setData(next);
     setProblem(null);
-    saveEmailKinds(email).then((saved) => q.setData(saved)).catch((e: unknown) => {
+    write().then((saved) => q.setData(saved)).catch((e: unknown) => {
       logger.warn('Notification settings not saved', e);
       q.setData(before);
       setProblem('That change was not saved. Try again.');
     });
+  };
+  const set = (kind: NotificationKind, on: boolean) => {
+    const email = on ? [...new Set([...data.email, kind])] : data.email.filter((k) => k !== kind);
+    save({ ...data, email }, () => saveEmailKinds(email));
+  };
+  const setTopic = (topic: LifecycleTopic, on: boolean) => {
+    const lifecycle = on ? [...new Set([...data.lifecycle, topic])] : data.lifecycle.filter((t) => t !== topic);
+    save({ ...data, lifecycle }, () => saveLifecycleTopics(lifecycle));
   };
 
   return (
@@ -43,6 +55,11 @@ export function NotificationSection() {
       <Group title="Also email me when">
         {KIND_LABELS.map((k) => (
           <Toggle key={k.kind} label={k.label} hint={k.hint} on={data.email.includes(k.kind)} onChange={(on) => set(k.kind, on)} />
+        ))}
+      </Group>
+      <Group title="Emails from Cue">
+        {LIFECYCLE_LABELS.map((t) => (
+          <Toggle key={t.topic} label={t.label} hint={t.hint} on={data.lifecycle.includes(t.topic)} onChange={(on) => setTopic(t.topic, on)} />
         ))}
       </Group>
       {problem && <p role="status" className="text-[14px] text-black">{problem}</p>}

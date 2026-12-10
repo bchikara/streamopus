@@ -9,7 +9,8 @@ import { LinesSkeleton } from '../states/Skeleton';
 import { BTN_SECONDARY } from '../ui';
 import { Group, Row } from './parts';
 import { PlanCards } from './billing/PlanCards';
-import { loadBilling, openPortal, startCheckout, statusLine, yearlyPrice, type BillingData, type Interval, type PaidPlanId, type UsageReport } from './billing/billingApi';
+import { CancelButton, CancelPanel } from './billing/CancelPanel';
+import { loadBilling, openPortal, startCheckout, statusLine, type BillingData, type BillingSummary, type Interval, type PaidPlanId, type UsageReport } from './billing/billingApi';
 
 /**
  * Plan & billing. The plan card carries one calm status line (Notion's and
@@ -20,6 +21,8 @@ import { loadBilling, openPortal, startCheckout, statusLine, yearlyPrice, type B
  * Riverside, Vercel). Upgrades are plan cards with a Monthly / Yearly switch.
  * Returning from Checkout shows the resolved state and refreshes until the
  * plan arrives. Payments not set up: one line, buttons greyed, plan kept.
+ * Cancel lives on the plan card itself, as easy to find as Upgrade
+ * (billing/CancelPanel.tsx: Netflix/Spotify one-step cancel, Reactivate).
  */
 
 const hours = (s: number) => (s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(s < 36000 ? 1 : 0).replace(/\.0$/, '')} h`);
@@ -56,20 +59,28 @@ function UsageGroup({ u }: { u: UsageReport }) {
   );
 }
 
-function CurrentPlan({ data, busy, onPortal }: { data: BillingData; busy: string | null; onPortal: () => void }) {
+interface CurrentProps { data: BillingData; busy: string | null; onPortal: () => void; startCancel: boolean; onChanged: (b: BillingSummary) => void }
+
+function CurrentPlan({ data, busy, onPortal, startCancel, onChanged }: CurrentProps) {
   const { billing, plans } = data;
+  const [confirming, setConfirming] = useState(false);
   const plan = plans.find((p) => p.id === billing.effectivePlan) ?? data.usage.plan;
   const sub = billing.subscription;
   const line = statusLine(billing);
-  const price = sub?.interval === 'year' && plan.price ? `$${yearlyPrice(plan.price)} a year` : plan.price ? `$${plan.price} a month` : 'Free';
+  const live = sub?.status === 'active' || sub?.status === 'trialing' || sub?.status === 'past_due';
+  const price = plan.price ? `$${plan.price} a month${sub?.interval === 'year' ? ', billed yearly' : ''}` : 'Free';
   return (
     <Group>
       <Row title={`${plan.name} plan`} hint={line?.text ?? 'A recording in progress is never stopped by a limit.'}>
-        <span className="text-[15px] font-semibold">{price}</span>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <span className="text-[15px] font-semibold">{price}</span>
+          {billing.configured && live && !sub?.cancelAtPeriodEnd && !confirming && <CancelButton onClick={() => setConfirming(true)} disabled={busy !== null} />}
+        </div>
       </Row>
       {line?.urgent && <p role="status" className="px-5 pb-3 text-[14px] font-medium text-[#C42A14]">Payment needed</p>}
+      <CancelPanel billing={billing} planName={plan.name} startOpen={startCancel} onChanged={onChanged} open={confirming} setOpen={setConfirming} />
       {billing.canManage && (
-        <Row title="Billing" hint="Change your card, cancel, update billing details or download invoices. Opens Stripe, our payment provider.">
+        <Row title="Billing" hint="Change your card, update billing details or download invoices. Opens Stripe, our payment provider.">
           <div className="flex flex-wrap gap-2">
             <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={onPortal}>{busy === 'portal' ? 'Opening…' : 'Manage billing'}</button>
             <button type="button" className={BTN_SECONDARY} disabled={busy !== null} onClick={onPortal}>Invoices</button>
@@ -122,11 +133,11 @@ export function PlanSection() {
       {returned === 'done' && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{arrived ? 'Payment received. Your plan is on.' : 'Payment received. Your plan updates here in a moment.'}</p>}
       {returned === 'cancelled' && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">Checkout closed. Nothing was charged.</p>}
       {note && <p role="status" className="rounded-[12px] bg-[#F6F7F8] px-4 py-3 text-[14px] text-black">{note}</p>}
-      <CurrentPlan data={data} busy={busy} onPortal={() => void portal()} />
+      <CurrentPlan data={data} busy={busy} onPortal={() => void portal()} startCancel={params.get('do') === 'cancel'} onChanged={(b) => q.setData({ ...data, billing: b })} />
       <UsageGroup u={data.usage} />
       <Group title="Plans">
         <PlanCards plans={data.plans} billing={billing} busy={busy} onChoose={(p, i) => void choose(p, i)} />
-        <p className="px-5 pb-4 text-[13px] text-[#6B6F76]">Prices in US dollars; tax is added at checkout where it applies. Questions about plans: <a href="/contact" className="font-medium text-black underline underline-offset-2">talk to us</a>.</p>
+        <p className="px-5 pb-4 text-[13px] text-[#6B6F76]">Prices in US dollars; tax is added at checkout where it applies. Questions about plans: <a href="/contact" className="font-medium text-black underline underline-offset-2">talk to us</a>. <a href="/refunds" className="font-medium text-black underline underline-offset-2">Refund policy</a>.</p>
       </Group>
     </div>
   );

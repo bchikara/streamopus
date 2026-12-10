@@ -101,6 +101,7 @@ import v1Routes from './routes/v1Routes';
 import trashRoutes from './routes/trashRoutes';
 import contentExportRoutes from './routes/contentExportRoutes';
 import trashDevRouter from './routes/trashDevRoutes';
+import billingStubRouter from './routes/billingStubRoutes';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
 // Every queue, registered for /health/ready; processors run unless PROCESS_ROLE=api (config/processRole.ts).
@@ -252,6 +253,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/usage', usageRoutes);
   app.use('/api/ai-providers', aiProviderRoutes);
   app.use('/api/ai-avatars', aiAvatarRoutes);
+  // The fake Stripe's checkout page and renewal hook (BILLING_STUB, which env.ts never turns on in production).
+  if (env.BILLING_STUB && env.NODE_ENV !== 'production') app.use('/api/billing/stub', billingStubRouter);
   app.use('/api/billing', billingRoutes);
   app.use('/api/payouts', payoutRoutes);
   app.use('/api/uploads/multipart', multipartRoutes);
