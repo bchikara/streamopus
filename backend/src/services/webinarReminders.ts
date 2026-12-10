@@ -5,6 +5,7 @@ import { sendToRegistrant, slotOf, whenText } from './webinarService';
 import { bookedShowOver } from './sessionIdle';
 import { endedAtOf, isStreaming, replayFile } from './webinarWatch';
 import { issueDueCertificates } from './certificateService';
+import { afterShowPass } from './crm/sync';
 import { dueReminders, liveEmailDue, reminderKey, reminderLead, replayAccess, wantsReminder } from '../utils/webinarRules';
 import { logger } from '../utils/logger';
 import { ACCESS_FILTER } from '../utils/payments/ticketRules';
@@ -97,6 +98,8 @@ export async function sendDueWebinarEmails(now = Date.now()): Promise<number> {
       logger.warn('Certificates pass failed', { webinarId: String(w._id), error: e.message });
       return 0;
     });
+    // After the show: attended (live minutes) or no-show to the host's CRM and webhooks, once per start.
+    await afterShowPass(w, session, now).catch((e: Error) => logger.warn('CRM after-show pass failed', { webinarId: String(w._id), error: e.message }));
   }
   return sent;
 }

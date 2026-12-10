@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Check, Copy, ExternalLink, Loader2 } from 'lucide-react';
 import { useSession } from '@/contexts/SessionContext';
@@ -14,6 +14,8 @@ import { RegistrationSettings } from './RegistrationSettings';
 import { RegistrantsTable } from './RegistrantsTable';
 import { CertificatesSection } from './CertificatesSection';
 import { AttendeeAnalytics } from './AttendeeAnalytics';
+import { PageDesigner } from './PageDesigner';
+import { CrmSection } from './CrmSection';
 import { loadSettings, saveSettings, type Choices, type WebinarSettings } from './api';
 
 /**
@@ -56,6 +58,19 @@ function TurnOn({ name, onOn }: { name: string; onOn: () => Promise<void> }) {
   );
 }
 
+/** Back from HubSpot or Salesforce's sign-in (?crm=&connected=1 or &error=, #crm): say how it went and bring the CRM section into view. */
+function useCrmReturn(ready: boolean): string | null {
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const q = new URLSearchParams(window.location.search);
+    const vendor = q.get('crm');
+    if (vendor) setNote(q.get('connected') ? 'Connected. Pick the CRM below and save to start sending.' : (q.get('error') ?? '').slice(0, 300) || null);
+    if (window.location.hash === '#crm') window.setTimeout(() => document.getElementById('crm')?.scrollIntoView({ block: 'start' }), 300);
+  }, [ready]);
+  return note;
+}
+
 export function RegistrationHost({ sessionId }: { sessionId: string }) {
   const { sessions } = useSession();
   const session = sessions.find((s) => s.id === sessionId);
@@ -71,10 +86,11 @@ export function RegistrationHost({ sessionId }: { sessionId: string }) {
     setBusy(false);
   };
   const w = data?.webinar ?? null;
+  const crmNote = useCrmReturn(Boolean(w));
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`}>
       <AppBar current="today" />
-      <main className="mx-auto max-w-[880px] space-y-6 px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
+      <main className="mx-auto max-w-[1200px] space-y-6 px-5 pb-20 pt-8 sm:px-8 sm:pt-12">
         <div>
           <Link href="/dashboard/schedule" className={`inline-flex items-center gap-1.5 rounded text-[14px] text-[#4A4E55] hover:text-black ${FOCUS}`}><ArrowLeft size={15} /> Bookings</Link>
           <h1 className="mt-2 font-tape-display text-[40px] font-medium leading-none sm:text-[48px]">{name}</h1>
@@ -82,10 +98,19 @@ export function RegistrationHost({ sessionId }: { sessionId: string }) {
         {loading && <RowsSkeleton label="Loading registration" rows={3} frame={false} />}
         {!data && error && <LoadFailed error={error} what="registration" onRetry={retry} missing="This booking was not found." />}
         {note && <p role="status" className="text-[15px] text-[#4A4E55]">{note}</p>}
+        {crmNote && <p role="status" className="text-[15px] text-[#4A4E55]">{crmNote}</p>}
         {data && !w && <TurnOn name={name} onOn={() => save({})} />}
         {data && w && (
           <>
             <LinkCard w={w} busy={busy} onToggle={() => void save({ open: !w.open })} />
+            <section aria-label="Registration page" className="space-y-3">
+              <h2 className="text-[18px] font-semibold">Registration page</h2>
+              <PageDesigner key={`page-${w.publicId}`} sessionId={sessionId} settings={w} choices={data.choices} onSaved={update} />
+            </section>
+            <section id="crm" aria-label="CRM sync" className="scroll-mt-6 space-y-3">
+              <h2 className="text-[18px] font-semibold">CRM sync</h2>
+              <CrmSection sessionId={sessionId} fields={w.fields} />
+            </section>
             <section aria-label="Registrants" className="space-y-3">
               <h2 className="text-[18px] font-semibold">Registrants</h2>
               <RegistrantsTable sessionId={sessionId} title={name} retentionDays={w.retentionDays} exported={Boolean(w.exportedAt)} onExported={() => update({ ...w, exportedAt: new Date().toISOString() })} />

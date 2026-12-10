@@ -7,7 +7,9 @@ import AudienceMessage from '../models/AudienceMessage';
 import { audiencePatch, audienceOf } from '../utils/audienceRules';
 import Brand from '../models/Brand';
 import { Export } from '../models/Project';
-import { registerLinkOf, stateOf } from '../services/webinarService';
+import { brandOf, registerLinkOf, stateOf } from '../services/webinarService';
+import { CrmSync } from '../models/CrmSync';
+import { pageOf, readSlug, sanitizePage, type PageDesign } from '../utils/webinarPageRules';
 import { registrantsCsv } from '../services/webinarIcs';
 import {
   sanitizeCapacity, sanitizeExpiresDays, sanitizeFields, sanitizeOffsets, sanitizeRetentionDays,
@@ -52,15 +54,22 @@ async function settingsOf(w: IWebinar, session: ISession) {
     tickets: w.tickets ?? TICKET_DEFAULTS,
     waitingRoom: waitingRoomOf(w.waitingRoom),
     recordingPolicy: recordingPolicyOf(w.recordingPolicy),
+    slug: w.slug ?? null, page: pageOf(w.page), brand: await brandOf(w, session),
   };
 }
 
 /** The host's brands and finished exports of this session's takes, to pick from. */
 async function choices(session: ISession) {
-  const brands = await Brand.find({ userId: session.userId }).select('name').sort({ updatedAt: -1 }).lean<Array<{ _id: unknown; name: string }>>();
+  const brands = await Brand.find({ userId: session.userId }).select('name colors fonts logo').sort({ updatedAt: -1 })
+    .lean<Array<{ _id: unknown; name: string; colors?: Record<string, string>; fonts?: { heading?: string; body?: string }; logo?: string }>>();
   const exports = await Export.find({ userId: session.userId, status: { $in: ['ready', 'completed'] }, kind: { $nin: ['still', 'gif', 'timeline', 'tracks'] } })
     .sort({ createdAt: -1 }).limit(30).select('name createdAt').lean<Array<{ _id: unknown; name: string; createdAt?: Date }>>();
-  return { brands: brands.map((b) => ({ id: String(b._id), name: b.name })), exports: exports.map((e) => ({ id: String(e._id), name: e.name, at: e.createdAt ?? null })) };
+  // Each kit's look, so the page editor previews a pick before it is saved.
+  const look = (b: (typeof brands)[number]) => ({
+    accent: b.colors?.accent ?? '#C7F000', background: b.colors?.background ?? '#FFFFFF', text: b.colors?.text ?? '#000000',
+    fonts: { heading: b.fonts?.heading ?? 'Inter', body: b.fonts?.body ?? 'Inter' }, logo: typeof b.logo === 'string' && b.logo.startsWith('/api/setups/assets/') ? b.logo : '',
+  });
+  return { brands: brands.map((b) => ({ id: String(b._id), name: b.name, ...look(b) })), exports: exports.map((e) => ({ id: String(e._id), name: e.name, at: e.createdAt ?? null })) };
 }
 
 /** GET /api/webinars/session/:sessionId */
@@ -109,6 +118,9 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
     if (id && !(await Brand.exists({ _id: id, userId: session.userId }))) return 'That brand kit is not yours.';
     set.brandId = id;
   }
+  const design = await designPatch(body, session);
+  if (typeof design === 'string') return design;
+  Object.assign(set, design);
   const replay = body.replay && typeof body.replay === 'object' ? body.replay as Record<string, unknown> : null;
   if (replay) {
     if (typeof replay.enabled === 'boolean') set['replay.enabled'] = replay.enabled;
@@ -118,6 +130,31 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
       if (id && !(await Export.exists({ _id: id, userId: session.userId }))) return 'That export is not yours.';
       set['replay.exportId'] = id;
     }
+  }
+  return set;
+}
+
+/**
+ * The branded page (utils/webinarPageRules.ts): the custom address, unique
+ * across Cue and never another page's random id, and the page design merged
+ * over what was saved.
+ */
+async function designPatch(body: Record<string, unknown>, session: ISession): Promise<Patch | string> {
+  const set: Patch = {};
+  if ('slug' in body) {
+    const s = readSlug(body.slug);
+    if (!s.ok) return s.message;
+    if (s.slug) {
+      const taken = await Webinar.exists({ $or: [{ slug: s.slug }, { publicId: s.slug }], sessionId: { $ne: session._id } });
+      if (taken) return 'That page address is taken. Pick another.';
+    }
+    set.slug = s.slug;
+  }
+  if ('page' in body) {
+    const prev = (await Webinar.findOne({ sessionId: session._id }).select('page').lean<{ page?: Partial<PageDesign> }>())?.page;
+    const p = sanitizePage(body.page, prev);
+    if (typeof p === 'string') return p;
+    set.page = p;
   }
   return set;
 }
@@ -192,7 +229,7 @@ export const deleteRegistrant = async (req: Request, res: Response): Promise<voi
     if (!session || !w || !mongoose.Types.ObjectId.isValid(String(req.params.id))) { notFound(res); return; }
     const row = await Registrant.findOne({ _id: req.params.id, webinarId: w._id }).select('payment.status payment.mode').lean<{ payment?: { status: PaymentStatus; mode: string } }>();
     const r = await Registrant.deleteOne({ _id: req.params.id, webinarId: w._id });
-    if (r.deletedCount) await AudienceMessage.deleteMany({ registrantId: req.params.id, webinarId: w._id });
+    if (r.deletedCount) await Promise.all([AudienceMessage.deleteMany({ registrantId: req.params.id, webinarId: w._id }), CrmSync.deleteMany({ registrantId: req.params.id, webinarId: w._id })]);
     // Removing someone never refunds them (that is the Refund button); only a row holding a live seat frees one.
     const heldSeat = !row?.payment || (row.payment.mode === 'live' && holdsSeat(row.payment.status));
     if (r.deletedCount && heldSeat) await Webinar.updateOne({ _id: w._id, registered: { $gt: 0 } }, { $inc: { registered: -1 } });

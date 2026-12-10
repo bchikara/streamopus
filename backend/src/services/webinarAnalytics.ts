@@ -27,7 +27,7 @@ import {
  * with the registrant, the webinar or the account.
  */
 
-type RegLean = Pick<IRegistrant, 'name' | 'email' | 'createdAt' | 'watch' | 'audience' | 'payment'> & { _id: mongoose.Types.ObjectId };
+type RegLean = Pick<IRegistrant, 'name' | 'email' | 'createdAt' | 'watch' | 'audience' | 'payment' | 'answers'> & { _id: mongoose.Types.ObjectId };
 
 const ms = (d: Date | null | undefined): number | null => (d ? new Date(d).getTime() : null);
 
@@ -57,12 +57,13 @@ async function chatCounts(webinarId: mongoose.Types.ObjectId): Promise<Map<strin
   return new Map(rows.map((r) => [String(r._id), r.n]));
 }
 
-export interface WebinarAnalytics { summary: Summary; rows: AttendeeRow[]; scoreExplained: string; score: typeof SCORE }
+/** `fields`: the host's registration questions, so the table and CSV show each registrant's answers (tracker web-branded-pages-crm). */
+export interface WebinarAnalytics { summary: Summary; rows: AttendeeRow[]; scoreExplained: string; score: typeof SCORE; fields: Array<{ id: string; label: string }> }
 
 export async function webinarAnalytics(w: IWebinar, session: ISession, now = Date.now()): Promise<WebinarAnalytics> {
   const sessionId = String(session._id);
   const [regs, chat, interact, showSec, recap] = await Promise.all([
-    Registrant.find({ webinarId: w._id }).select('name email createdAt watch audience payment').limit(20_000).lean<RegLean[]>(),
+    Registrant.find({ webinarId: w._id }).select('name email createdAt watch audience payment answers').limit(20_000).lean<RegLean[]>(),
     chatCounts(w._id as mongoose.Types.ObjectId),
     loadInteract(sessionId),
     showSecOf(session, now),
@@ -76,13 +77,14 @@ export async function webinarAnalytics(w: IWebinar, session: ISession, now = Dat
       id, name: r.name, email: r.email, registeredAt: new Date(r.createdAt).getTime(),
       liveSec: r.watch?.liveSec ?? 0, replaySec: r.watch?.replaySec ?? 0,
       joinedAt: ms(r.watch?.liveFirstAt), leftAt: ms(r.watch?.liveLastAt), replayFirstAt: ms(r.watch?.replayFirstAt),
-      chat: chat.get(id) ?? 0, hands: r.audience?.hands ?? 0, ...c,
+      chat: chat.get(id) ?? 0, hands: r.audience?.hands ?? 0, ...c, answers: r.answers ?? [],
     };
   });
   const rows = rowsOf(facts, showSec);
   const fallback = peakFromStretches(rows.filter((r) => r.joinedAt !== null && r.leftAt !== null).map((r) => ({ from: r.joinedAt as number, to: r.leftAt as number })));
   const peak = recap.peak >= fallback.peak ? recap : fallback;
-  return { summary: summaryOf(rows, { showSec, peak: peak.peak, peakAt: peak.at }), rows, scoreExplained: SCORE_EXPLAINED, score: SCORE };
+  const fields = w.fields.map((f) => ({ id: f.id, label: f.label.slice(0, 120) }));
+  return { summary: summaryOf(rows, { showSec, peak: peak.peak, peakAt: peak.at }), rows, scoreExplained: SCORE_EXPLAINED, score: SCORE, fields };
 }
 
 const when = (v: number | null): string => (v === null ? '' : new Date(v).toISOString().replace('T', ' ').slice(0, 19));
@@ -91,10 +93,11 @@ const minutes = (sec: number): string => (sec / 60).toFixed(1);
 /** One row per registrant, times in UTC, spreadsheet formulas defused (csvCell). */
 export function analyticsCsv(a: WebinarAnalytics): string {
   const head = ['Name', 'Email', 'Registered (UTC)', 'Attended live', 'Joined (UTC)', 'Left (UTC)', 'Live minutes', 'Replay minutes',
-    'Chat messages', 'Questions', 'Upvotes', 'Poll votes', 'Raised hands', 'Engagement score'];
+    'Chat messages', 'Questions', 'Upvotes', 'Poll votes', 'Raised hands', 'Engagement score', ...a.fields.map((f) => f.label)];
   const body = a.rows.map((r) => [
     r.name, r.email, when(r.registeredAt), r.attended ? 'Yes' : 'No', when(r.joinedAt), when(r.leftAt), minutes(r.liveSec), minutes(r.replaySec),
     String(r.chat), String(r.questions), String(r.upvotes), String(r.votes), String(r.hands), String(r.score),
+    ...a.fields.map((f) => r.answers?.find((x) => x.fieldId === f.id)?.value ?? ''),
   ]);
   const note = [`Engagement score: ${a.scoreExplained}`];
   return [head, ...body, [], note].map((cells) => cells.map(csvCell).join(',')).join('\r\n');

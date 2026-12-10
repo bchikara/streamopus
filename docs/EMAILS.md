@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (72 kinds)
+## Inventory (73 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -76,6 +76,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_account_expiring` | a connected account's sign-in ends within `SOCIAL_EXPIRY_WARN_DAYS` (default 7) days (same people; once per end date) | `services/social/expiryWatch.ts` | on |
 | `notify_show_recap` | a producer ended the host's show (the host; once per session) | `socket/handlers/sessionHandlers.ts` | off |
 | `notify_voice_consent` | someone in a workspace asks to make an AI copy of this person's voice; carries the only copy of the consent link (to the voice's owner) | `services/voiceClone/voices.ts` | on |
+| `notify_crm_sync_failed` | webinar registrants could not be sent to the host's HubSpot, Salesforce or Mailchimp (refused, gave up after retries, or access lost), with the reason in plain words; at most once a day per webinar and CRM (to the host) | `services/crm/sync.ts` | on |
 
 ### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)
 

@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@/lib/api-config';
 import { failureOfResponse } from '@/lib/net/loadError';
 import type { MusicBed } from '@/lib/webinar/musicBeds';
+import type { BrandLook, PageTheme } from '@/lib/webinar/brandTheme';
 
 /**
  * Webinar registration, watch and host settings over REST (backend
@@ -8,9 +9,19 @@ import type { MusicBed } from '@/lib/webinar/musicBeds';
  * stored token like the rest of the dashboard.
  */
 
-export type FieldType = 'text' | 'choice' | 'checkbox';
+/** Backend utils/webinarFields.ts: short answer, paragraph, dropdown, checkboxes, one yes/no box, consent box, phone. */
+export type FieldType = 'text' | 'long' | 'choice' | 'multi' | 'checkbox' | 'consent' | 'phone';
 export interface WebinarField { id: string; label: string; type: FieldType; required: boolean; options: string[] }
-export interface PageBrand { name: string; accent: string; logo: string }
+/** The brand kit as the audience pages draw it (backend services/webinarService.ts brandOf). */
+export type PageBrand = BrandLook;
+export interface Speaker { name: string; title: string; bio: string; photo: string }
+export interface AgendaItem { at: string; title: string; detail: string }
+/** Backend utils/webinarPageRules.ts. */
+export interface PageDesign {
+  theme: PageTheme; cover: { kind: 'none' | 'image' | 'video'; url: string }; speakers: Speaker[]; agenda: AgendaItem[];
+  thankYou: { message: string; redirectUrl: string };
+}
+export const EMPTY_PAGE: PageDesign = { theme: 'light', cover: { kind: 'none', url: '' }, speakers: [], agenda: [], thankYou: { message: '', redirectUrl: '' } };
 export interface CalendarLinks { google: string; ics: string }
 export type RegistrationState = 'open' | 'closed' | 'full' | 'ended' | 'cancelled';
 
@@ -19,6 +30,10 @@ export interface PublicPage {
   state: RegistrationState; spotsLeft: number | null; fields: WebinarField[]; brand: PageBrand; consentText: string; calendar: CalendarLinks;
   /** A paid page (backend services/payments/ticketSales.ts); null or absent = free. */
   ticket?: TicketOffer | null;
+  /** Cover, speakers, agenda, thank-you and theme; absent from older servers. */
+  page?: PageDesign;
+  /** The page's random id (the address may be its custom slug). */
+  publicId?: string;
 }
 
 export interface TicketOffer { price: number; currency: string; priceText: string; refundLine: string; onSale: boolean; mode: 'live' | 'replay' }
@@ -29,7 +44,7 @@ export type PaymentStatus = 'pending' | 'paid' | 'expired' | 'failed' | 'refunde
 export type WatchState = 'upcoming' | 'live' | 'ended' | 'replay' | 'expired' | 'cancelled';
 export interface WatchView {
   title: string; description: string; host: string; name: string; start: number; end: number; timezone: string; state: WatchState;
-  brand: PageBrand; live: { embedUrl?: string; linkUrl?: string; platform: string } | null; replay: { expiresAt: number | null } | null;
+  brand: PageBrand; theme?: PageTheme; live: { embedUrl?: string; linkUrl?: string; platform: string } | null; replay: { expiresAt: number | null } | null;
   unsubscribed: boolean; calendar: CalendarLinks;
   /** Attendance certificates are on: the page sends watch heartbeats. */
   certificates: boolean;
@@ -60,8 +75,9 @@ export interface WebinarSettings {
   tickets?: TicketSettings;
   waitingRoom?: WaitingRoomSettings;
   recordingPolicy?: RecordingPolicy;
+  slug?: string | null; page?: PageDesign; brand?: PageBrand;
 }
-export interface Choices { brands: Array<{ id: string; name: string }>; exports: Array<{ id: string; name: string; at: string | null }> }
+export interface Choices { brands: Array<{ id: string; name: string } & Partial<Omit<BrandLook, 'name'>>>; exports: Array<{ id: string; name: string; at: string | null }> }
 export interface RegistrantRow {
   id: string; name: string; email: string; answers: Array<{ fieldId: string; label: string; value: string }>;
   registeredAt: string; unsubscribed: boolean; watched: boolean;
@@ -89,7 +105,7 @@ export async function loadWatch(token: string): Promise<WatchView> {
 }
 
 /** `checkoutKey`: on a paid page, the key this tab got with its open checkout, so trying again resumes it. */
-export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean>; consent: boolean; timezone: string; website: string; checkoutKey?: string }
+export interface RegisterBody { name: string; email: string; answers: Record<string, string | boolean | string[]>; consent: boolean; timezone: string; website: string; checkoutKey?: string }
 export type RegisterAnswer =
   | { ok: true; kind: 'new' | 'again'; watchUrl?: string }
   | { ok: true; kind: 'checkout'; checkoutUrl: string; checkoutKey: string }

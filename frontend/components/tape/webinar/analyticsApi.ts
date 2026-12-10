@@ -7,6 +7,8 @@ export interface Actions { chat: number; questions: number; upvotes: number; vot
 export interface AttendeeRow extends Actions {
   id: string; name: string; email: string; registeredAt: number; liveSec: number; replaySec: number;
   joinedAt: number | null; leftAt: number | null; replayFirstAt: number | null; attended: boolean; replay: boolean; score: number;
+  /** Registration answers (backend utils/webinarFields.ts). */
+  answers?: Array<{ fieldId: string; label: string; value: string }>;
 }
 export interface Summary {
   registered: number; attended: number; replayViewers: number; reached: number; attendanceRate: number;

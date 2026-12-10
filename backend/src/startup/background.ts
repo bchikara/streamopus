@@ -12,6 +12,7 @@ import { recoverSocialPosts } from '../queues/socialPublishQueue';
 import { recoverWebhookDeliveries } from '../queues/webhookQueue';
 import { recoverMeetingReminders } from '../queues/meetingReminderQueue';
 import { recoverPublisher } from '../queues/publisherQueue';
+import { recoverCrmSyncs } from '../queues/crmSyncQueue';
 import { startPackSweep } from '../queues/packSweepQueue';
 import { startTrashSweep } from '../queues/trashQueue';
 import { startContentExportExpiry } from '../queues/contentExportQueue';
@@ -38,6 +39,7 @@ async function recoverJobs(): Promise<void> {
   await recoverWebhookDeliveries().catch(failed('Webhook delivery recovery'));
   await recoverMeetingReminders().catch(failed('Meeting reminder recovery'));
   await recoverPublisher().catch(failed('Publisher recovery'));
+  await recoverCrmSyncs().catch(failed('CRM sync recovery'));
 }
 
 function startLoops(): void {

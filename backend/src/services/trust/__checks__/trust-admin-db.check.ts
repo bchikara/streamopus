@@ -130,6 +130,9 @@ async function reportFlow(p: People, w: Webinarish): Promise<void> {
   check((await call('GET', `/api/webinars/watch/${w.token}`)).status === 410, 'report: watch page 410 after takedown');
   check((await call('GET', `/api/webinars/watch/${w.token}/replay?json=1`)).status === 410, 'report: replay 410 after takedown');
   check((await call('GET', `/api/webinars/watch/${w.token}/captions.vtt`)).status === 410, 'report: replay captions 410 after takedown');
+  const { default: Webinar } = await import('../../../models/Webinar');
+  await Webinar.updateOne({ _id: w.webinarId }, { $set: { slug: 'trust-check-held' } });
+  check((await call('GET', '/api/webinars/public/trust-check-held')).status === 410, 'report: the page by its custom address 410 after takedown');
   check(await until(() => outboxHas('content_taken_down', 'owner@example.test')), 'report: owner emailed about the takedown');
   check((await call('POST', `/api/admin/reports/${id}/action`, { token: p.staffToken, body: { action: 'dismiss' } })).status === 409, 'report: handled once');
   const { StaffAudit } = await import('../../../models/StaffAudit');

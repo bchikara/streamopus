@@ -79,6 +79,8 @@ export async function recordBeat(o: Opened, kind: BeatKind, now = Date.now()): P
       // First and last beat: the join and leave times in the host's attendee analytics.
       const res = await Registrant.updateOne({ _id: r._id, 'watch.beatAt': watch.beatAt }, { $set: { 'watch.beatAt': at }, $inc: { [field]: c.credit }, $min: { [span.first]: at }, $max: { [span.last]: at } });
       counted = res.modifiedCount === 1 && c.credit > 0;
+      // The first replay minute credited: the host's CRM hears "watched the replay" (services/crm/sync.ts; never throws).
+      if (counted && kind === 'replay' && watch.replaySec === 0) void import('./crm/sync').then((m) => m.queueContact(r._id, 'replay', now));
       if (counted) watch[kind === 'live' ? 'liveSec' : 'replaySec'] += c.credit;
     }
   }

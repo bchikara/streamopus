@@ -7,6 +7,9 @@ import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant, { IRegistrant } from '../models/Registrant';
 import Certificate from '../models/Certificate';
 import AudienceMessage from '../models/AudienceMessage';
+import { CrmSync } from '../models/CrmSync';
+import { FONTS } from '../utils/brandSchema';
+import { isSlugShaped, pageOf } from '../utils/webinarPageRules';
 import { env } from '../config/env';
 import { watchSecret } from '../config/secrets';
 import { bookingSlot } from './inviteEmail';
@@ -34,7 +37,8 @@ const frontend = (): string => env.FRONTEND_URL.split(',')[0].trim().replace(/\/
 export const tokenOf = (r: Pick<IRegistrant, 'nonce'>): string => watchToken(watchSecret(), r.nonce);
 export const watchLinkOf = (r: Pick<IRegistrant, 'nonce'>): string => `${frontend()}/watch/${tokenOf(r)}`;
 export const unsubscribeLinkOf = (r: Pick<IRegistrant, 'nonce'>): string => `${watchLinkOf(r)}?unsubscribe=1`;
-export const registerLinkOf = (w: Pick<IWebinar, 'publicId'>): string => `${frontend()}/register/${w.publicId}`;
+/** The page's custom address when it has one, else its random id (both open the same page). */
+export const registerLinkOf = (w: Pick<IWebinar, 'publicId'> & { slug?: string | null }): string => `${frontend()}/register/${w.slug || w.publicId}`;
 
 export function slotOf(s: Pick<ISession, 'date' | 'startTime' | 'endTime' | 'timezone'>): { start: number; end: number } {
   return bookingSlot(s.date, s.startTime, s.endTime, s.timezone || 'UTC') ?? { start: new Date(s.date).getTime(), end: new Date(s.date).getTime() + 3600000 };
@@ -51,18 +55,39 @@ export function whenText(start: number, tz: string): string {
   return `${fmt({ weekday: 'long', month: 'long', day: 'numeric' })} at ${fmt({ hour: 'numeric', minute: '2-digit' })} ${fmt({ timeZoneName: 'short' }).split(' ').pop()}`;
 }
 
-export interface PageBrand { name: string; accent: string; logo: string }
+/**
+ * What the audience pages draw from the brand kit: logo, accent, the kit's
+ * background and text colours (used by the "brand" page theme) and its two
+ * Google Fonts. Contrast is checked where the page is drawn (frontend
+ * lib/webinar/brandTheme.ts); colours here are only ever #rrggbb.
+ */
+export interface PageBrand { name: string; accent: string; logo: string; background: string; text: string; fonts: { heading: string; body: string } }
+
+type BrandRow = { name: string; colors?: Record<string, string>; fonts?: { heading?: string; body?: string }; logo?: string };
+const hex6 = (v: unknown, d: string): string => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+const fontOf = (v: unknown): string => ((FONTS as readonly string[]).includes(String(v)) ? String(v) : 'Inter');
 
 /** The webinar's brand kit, else the one on the session's live setup, else the host's newest one, else Cue's. */
 export async function brandOf(w: IWebinar, session: ISession): Promise<PageBrand> {
   let id = w.brandId ?? null;
   if (!id && session.live?.setupId) id = (await Setup.findOne({ _id: session.live.setupId, userId: w.userId }).select('brandId').lean<{ brandId?: mongoose.Types.ObjectId }>())?.brandId ?? null;
   const brand = id
-    ? await Brand.findOne({ _id: id, userId: w.userId }).lean<{ name: string; colors?: { accent?: string }; logo?: string }>()
-    : await Brand.findOne({ userId: w.userId }).sort({ updatedAt: -1 }).lean<{ name: string; colors?: { accent?: string }; logo?: string }>();
-  const accent = brand?.colors?.accent && /^#[0-9a-f]{6}$/i.test(brand.colors.accent) ? brand.colors.accent : '#C7F000';
+    ? await Brand.findOne({ _id: id, userId: w.userId }).lean<BrandRow>()
+    : await Brand.findOne({ userId: w.userId }).sort({ updatedAt: -1 }).lean<BrandRow>();
   const logo = typeof brand?.logo === 'string' && /^(\/api\/setups\/assets\/[\w.-]+|https:\/\/\S+)$/.test(brand.logo) ? brand.logo : '';
-  return { name: brand?.name ?? 'Cue', accent, logo };
+  return {
+    name: brand?.name ?? 'Cue', accent: hex6(brand?.colors?.accent, '#C7F000'), logo,
+    background: hex6(brand?.colors?.background, '#FFFFFF'), text: hex6(brand?.colors?.text, '#000000'),
+    fonts: brand ? { heading: fontOf(brand.fonts?.heading), body: fontOf(brand.fonts?.body) } : { heading: 'Inter', body: 'Inter' },
+  };
+}
+
+/** A registration page by its random id first, then by its custom address, so a slug can never take over another page's link. */
+export async function findWebinarByPublicId(idOrSlug: string): Promise<IWebinar | null> {
+  const byId = await Webinar.findOne({ publicId: idOrSlug });
+  if (byId) return byId;
+  const slug = idOrSlug.toLowerCase();
+  return isSlugShaped(slug) ? Webinar.findOne({ slug }) : null;
 }
 
 export const hostNameOf = async (userId: mongoose.Types.ObjectId): Promise<string> =>
@@ -77,7 +102,7 @@ export async function stateOf(w: IWebinar, session: ISession, now = Date.now()):
 
 /** The public page: no registrant data, nothing about other people. */
 export async function publicPage(publicId: string) {
-  const w = await Webinar.findOne({ publicId });
+  const w = await findWebinarByPublicId(publicId);
   if (!w) return null;
   const session = await Session.findById(w.sessionId);
   if (!session) return null;
@@ -92,6 +117,7 @@ export async function publicPage(publicId: string) {
     title: session.name, description: session.description ?? '', host: await hostNameOf(w.userId),
     start: slot.start, end: slot.end, timezone: session.timezone, state, spotsLeft: left,
     fields: w.fields, brand: await brandOf(w, session), consentText: CONSENT_TEXT, ticket,
+    publicId: w.publicId, page: pageOf(w.page),
   };
 }
 
@@ -113,8 +139,9 @@ const REFUSED: Record<Exclude<RegistrationState, 'open'>, string> = {
   closed: 'Registration is closed.', full: 'This event is full.', ended: 'This event has already happened.', cancelled: 'This event was cancelled.',
 };
 
-export async function register(publicId: string, body: Record<string, unknown>): Promise<RegisterResult> {
-  const w = await Webinar.findOne({ publicId });
+export async function register(publicIdOrSlug: string, body: Record<string, unknown>): Promise<RegisterResult> {
+  const w = await findWebinarByPublicId(publicIdOrSlug);
+  const publicId = w?.publicId ?? publicIdOrSlug;
   const session = w ? await Session.findById(w.sessionId) : null;
   if (!w || !session) return { kind: 'refused', status: 404, message: 'This registration page does not exist.' };
   const state = await stateOf(w, session);
@@ -153,6 +180,8 @@ export async function register(publicId: string, body: Record<string, unknown>):
     throw e;
   }
   await sendToRegistrant(w, session, r, 'confirm').catch((e: Error) => logger.warn('Webinar confirmation failed', { webinarId: String(w._id), error: e.message }));
+  // The host's CRM and webhooks (services/crm/sync.ts): queued, never in the visitor's way; it never throws.
+  await (await import('./crm/sync')).queueContact(r._id, 'registered');
   return { kind: 'new', watchLink: watchLinkOf(r) };
 }
 
@@ -176,5 +205,5 @@ export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegis
 
 /** Removes a session's webinar and registrants (the session or account is being deleted). */
 export async function deleteWebinarsOf(filter: { sessionId?: unknown; userId?: unknown }): Promise<void> {
-  await Promise.all([Registrant.deleteMany(filter), Webinar.deleteMany(filter), Certificate.deleteMany(filter), AudienceMessage.deleteMany(filter)]);
+  await Promise.all([Registrant.deleteMany(filter), Webinar.deleteMany(filter), Certificate.deleteMany(filter), AudienceMessage.deleteMany(filter), CrmSync.deleteMany(filter)]);
 }

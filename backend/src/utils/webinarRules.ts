@@ -5,95 +5,16 @@
  * "We're live" and "Replay is ready" emails, replay access that ends after N
  * days, and how long registrant data is kept (docs/legal/DATA_RETENTION.md).
  *
- * Patterns: Zoom Webinars and Livestorm (custom questions: short text, one
- * choice, a checkbox; each required or not), Luma (capacity with a "full"
+ * Patterns: Zoom Webinars, Livestorm and HubSpot forms (custom questions,
+ * webinarFields.ts), Luma (capacity with a "full"
  * state, a host-closed state), Livestorm and StreamYard On-Air (reminders a
  * week, a day and an hour before plus a "we're live" email, replay link after).
  */
 
 import { showOver } from './idleClose';
 
-export type FieldType = 'text' | 'choice' | 'checkbox';
-
-export interface WebinarField {
-  id: string;
-  label: string;
-  type: FieldType;
-  required: boolean;
-  /** Choices for a 'choice' field; empty otherwise. */
-  options: string[];
-}
-
-export interface FieldAnswer { fieldId: string; label: string; value: string }
-
-export const MAX_FIELDS = 10;
-export const MAX_OPTIONS = 12;
-export const LABEL_MAX = 120;
-export const ANSWER_MAX = 500;
-export const NAME_MAX = 100;
-export const EMAIL_MAX = 200;
-
-const clean = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
-
-/** The host's field list as saved; a message for the first thing that is wrong. */
-export function sanitizeFields(input: unknown): WebinarField[] | string {
-  if (input === undefined || input === null) return [];
-  if (!Array.isArray(input)) return 'Fields must be a list.';
-  if (input.length > MAX_FIELDS) return `Add up to ${MAX_FIELDS} questions.`;
-  const out: WebinarField[] = [];
-  const ids = new Set<string>();
-  for (const raw of input) {
-    const f = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-    const label = clean(f.label, LABEL_MAX);
-    if (!label) return 'Every question needs a label.';
-    const type: FieldType = f.type === 'choice' || f.type === 'checkbox' ? f.type : 'text';
-    let id = clean(f.id, 40).replace(/[^\w-]/g, '');
-    if (!id || ids.has(id)) id = `f${out.length + 1}${ids.has(`f${out.length + 1}`) ? `-${ids.size}` : ''}`;
-    ids.add(id);
-    const options = type === 'choice' && Array.isArray(f.options)
-      ? Array.from(new Set(f.options.map((o) => clean(o, LABEL_MAX)).filter(Boolean))).slice(0, MAX_OPTIONS)
-      : [];
-    if (type === 'choice' && options.length < 2) return `"${label}" needs at least two choices.`;
-    out.push({ id, label, type, required: f.required === true, options });
-  }
-  return out;
-}
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Lower-cased and trimmed, or null when it is not an address. */
-export function normalEmail(v: unknown): string | null {
-  const e = clean(v, EMAIL_MAX + 1).toLowerCase();
-  return e && e.length <= EMAIL_MAX && EMAIL.test(e) ? e : null;
-}
-
-export type AnswerResult = { ok: true; answers: FieldAnswer[] } | { ok: false; error: string; fieldId: string };
-
-/** A visitor's answers checked against the host's fields; unknown keys are ignored. */
-export function validateAnswers(fields: WebinarField[], input: unknown): AnswerResult {
-  const given = (input && typeof input === 'object' && !Array.isArray(input) ? input : {}) as Record<string, unknown>;
-  const answers: FieldAnswer[] = [];
-  for (const f of fields) {
-    const raw = given[f.id];
-    if (f.type === 'checkbox') {
-      const on = raw === true || raw === 'true' || raw === 'on';
-      if (f.required && !on) return { ok: false, error: `Tick "${f.label}" to register.`, fieldId: f.id };
-      answers.push({ fieldId: f.id, label: f.label, value: on ? 'Yes' : 'No' });
-      continue;
-    }
-    const value = clean(raw, ANSWER_MAX + 1);
-    if (value.length > ANSWER_MAX) return { ok: false, error: `"${f.label}" is too long (up to ${ANSWER_MAX} characters).`, fieldId: f.id };
-    if (!value) {
-      if (f.required) return { ok: false, error: `"${f.label}" is required.`, fieldId: f.id };
-      answers.push({ fieldId: f.id, label: f.label, value: '' });
-      continue;
-    }
-    if (f.type === 'choice' && !f.options.includes(value)) return { ok: false, error: `Pick one of the choices for "${f.label}".`, fieldId: f.id };
-    answers.push({ fieldId: f.id, label: f.label, value });
-  }
-  return { ok: true, answers };
-}
-
+// The host's questions and a visitor's answers (types, limits, checks) live in webinarFields.ts.
+export * from './webinarFields';
 export type RegistrationState = 'open' | 'closed' | 'full' | 'ended' | 'cancelled';
 
 /**

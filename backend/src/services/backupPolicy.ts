@@ -22,7 +22,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
-  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs'],
+  publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs', 'crmconnections', 'crmsyncs'],
   developer: ['webhookendpoints'],
   setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders', 'showpacks', 'showpackversions', 'packblocks', 'packtakedowns'],
 };
@@ -36,7 +36,8 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',
   socialoauthstates: 'short-lived: 10-minute YouTube/TikTok/Meta/LinkedIn/X/Twitch connect handshakes, worthless after a restore',
   connectionoauthstates: 'short-lived: 10-minute connected-tool (Linear, Slack, Jira, Asana, Notion, Google Calendar) handshakes, worthless after a restore',
-  engagecomments: 'short-lived: third-party data kept out of backups on purpose, commenters\' handles and words, short-lived (ENGAGE_KEEP_DAYS) and still on the platform; after a restore only comments newer than the last poll come back',
+  crmoauthstates: 'short-lived: 10-minute CRM (HubSpot, Salesforce) connect handshakes, worthless after a restore',
+  engagecomments:'short-lived: third-party data kept out of backups on purpose, commenters\' handles and words, short-lived (ENGAGE_KEEP_DAYS) and still on the platform; after a restore only comments newer than the last poll come back',
   apiquotas: 'cache: per-day YouTube quota counter, no personal data; starts again at zero',
   apikeys: 'sign-ins: API keys; restoring could revive API keys revoked since the backup; owners make new keys after a restore (Settings > Developer)',
   contentexports: 'short-lived: "Download all my content" requests whose archives are deleted after 7 days; a restored row would point at parts already gone',

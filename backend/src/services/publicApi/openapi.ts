@@ -189,6 +189,10 @@ export const OPENAPI: Json = {
     'clips.ready': webhookOp('clips.ready', 'clip detection found clips in a recording (data.clip_count)'),
     'post.published': webhookOp('post.published', 'a post went out (status published, or inbox for a TikTok draft)'),
     'post.failed': webhookOp('post.failed', 'a post failed, with the reason in plain words'),
+    'webinar.registered': webhookOp('webinar.registered', 'someone registered for a webinar whose host turned on "Send to webhooks" (data.registrant with answers)'),
+    'webinar.attended': webhookOp('webinar.attended', 'after the show: the registrant watched live (data.registrant.live_minutes)'),
+    'webinar.replay_viewed': webhookOp('webinar.replay_viewed', 'the registrant started watching the replay'),
+    'webinar.no_show': webhookOp('webinar.no_show', 'after the show: the registrant did not attend'),
   },
   components: {
     securitySchemes: { apiKey: { type: 'http', scheme: 'bearer', bearerFormat: 'cue_live_...' } },

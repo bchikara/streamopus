@@ -128,4 +128,5 @@ export function endpointLine(e: Pick<EndpointView, 'enabled' | 'disabledReason' 
 export const EVENT_LABEL: Record<string, string> = {
   'recording.ready': 'A recording is ready', 'transcript.ready': 'A transcript is ready', 'clips.ready': 'Clips were found',
   'post.published': 'A post went out', 'post.failed': 'A post failed', ping: 'Test event',
+  'webinar.registered': 'Someone registered for a webinar', 'webinar.attended': 'A registrant attended', 'webinar.replay_viewed': 'A registrant watched the replay', 'webinar.no_show': 'A registrant did not attend',
 };

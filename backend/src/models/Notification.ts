@@ -22,6 +22,8 @@ export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
   'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
   'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring', 'show_recap', 'voice_consent',
+  // Webinar registrants did not reach the host's CRM (services/crm/sync.ts).
+  'crm_sync_failed',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -39,6 +41,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'post_failed', 'account_reconnect', 'account_expiring',
   // Someone asks to copy your voice: the consent link reaches you only this way (services/voiceClone/voices.ts).
   'voice_consent',
+  // Leads that never reach the CRM are lost sales; Livestorm and HubSpot email on a failed sync.
+  'crm_sync_failed',
 ];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;

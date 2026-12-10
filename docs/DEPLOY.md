@@ -480,6 +480,16 @@ On this Mac (Docker in Colima, arm64, 2 CPUs / 4 GB): every image above except t
 
 <!-- env:end -->
 
+### Webinar CRM sync (read by `backend/src/config/crmEnv.ts`, not in the table above)
+
+| Variable | Production | What |
+|---|---|---|
+| `HUBSPOT_CLIENT_ID` / `HUBSPOT_CLIENT_SECRET` | optional | HubSpot public app (docs/OWNER_ACTIONS.md 1.19). Empty: HubSpot is "coming soon to Cue". |
+| `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | optional | Salesforce connected app (OWNER_ACTIONS 1.20). Empty: coming soon. |
+| `SALESFORCE_LOGIN_URL` | default | `https://login.salesforce.com`; `https://test.salesforce.com` for a sandbox (nothing else is accepted). |
+| `CRM_MAILCHIMP` | default | `true`; `false` hides Mailchimp (hosts paste their own API key). |
+| `CRM_STUB`, `CRM_RETRY_SCALE` | never | Test only: in-process fake CRMs and shorter retries; ignored when `NODE_ENV=production`. |
+
 ### Web app (build time)
 
 Baked into the bundle by `next build` (Vercel project settings, or `--build-arg` to `frontend/Dockerfile`); a change needs a new build. Template `deploy/settings/frontend.env.example`. `deploy-env.check.mjs` fails when the frontend reads a `NEXT_PUBLIC_` variable not listed here.

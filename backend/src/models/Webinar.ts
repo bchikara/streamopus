@@ -1,6 +1,8 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import { randomBytes } from 'crypto';
-import { DEFAULT_OFFSETS, DEFAULT_RETENTION_DAYS, type WebinarField } from '../utils/webinarRules';
+import { DEFAULT_OFFSETS, DEFAULT_RETENTION_DAYS, FIELD_TYPES, type WebinarField } from '../utils/webinarRules';
+import type { PageDesign } from '../utils/webinarPageRules';
+import type { WebinarCrm } from '../utils/crmRules';
 import { AUDIENCE_DEFAULTS } from '../utils/audienceRules';
 import { DEFAULT_DESIGN, type CertificateDesign } from '../utils/certificateRules';
 import { RECORDING_POLICY_DEFAULTS, type RecordingPolicy } from '../utils/recordingPolicy';
@@ -55,14 +57,22 @@ export interface IWebinar extends Document, ITakedown {
   waitingRoom?: WaitingRoomSettings;
   /** Who may record and where copies are kept, and the viewer watermark (utils/recordingPolicy.ts). */
   recordingPolicy?: RecordingPolicy;
+  /** The custom page address /register/<slug> (utils/webinarPageRules.ts readSlug); absent = only the random publicId. */
+  slug?: string | null;
+  /** Cover, speakers, agenda, thank-you message and redirect, theme (utils/webinarPageRules.ts, sanitized before saving). */
+  page?: Partial<PageDesign>;
+  /** Where registrants go: HubSpot, Salesforce or Mailchimp, the field mapping, what is sent (utils/crmRules.ts). */
+  crm?: Partial<WebinarCrm>;
+  /** The booked start the after-show CRM pass (attended / no-show) ran for, claimed atomically (services/crm/sync.ts). */
+  crmAfterShowFor?: number;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const FieldSchema = new Schema<WebinarField>({
   id: { type: String, required: true },
-  label: { type: String, required: true, maxlength: 120 },
-  type: { type: String, enum: ['text', 'choice', 'checkbox'], required: true },
+  type:{ type: String, enum: [...FIELD_TYPES], required: true },
+  label: { type: String, required: true, maxlength: 400 },
   required: { type: Boolean, default: false },
   options: { type: [String], default: [] },
 }, { _id: false });
@@ -132,8 +142,13 @@ const WebinarSchema = new Schema<IWebinar>({
     guestLocal: { type: Boolean, default: RECORDING_POLICY_DEFAULTS.guestLocal },
     watermark: { type: Boolean, default: RECORDING_POLICY_DEFAULTS.watermark },
   },
+  slug: { type: String, default: undefined, maxlength: 60 },
+  page: { type: Schema.Types.Mixed, default: undefined },
+  crm: { type: Schema.Types.Mixed, default: undefined },
+  crmAfterShowFor: { type: Number },
 }, { timestamps: true, minimize: false });
 
 withTakedown(WebinarSchema);
+WebinarSchema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug: { $type: 'string' } } });
 
 export default mongoose.model<IWebinar>('Webinar', WebinarSchema);

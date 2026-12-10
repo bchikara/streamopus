@@ -51,7 +51,9 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   'meeting-reminders': { feature: 'meeting-reminders', label: 'Meeting action item reminders', maxWaitMin: 15, maxFailed15m: 3 },
   // Retries wait on purpose (delayed jobs); a receiver that is down does not fail jobs, so failures here are Cue's own.
   'webhook-delivery': { feature: 'webhooks', label: 'Outgoing webhooks (public API)', maxWaitMin: 10, maxFailed15m: 3 },
-  'db-backup': { feature: 'db-backup', label: 'Database backup and restore drill', maxWaitMin: 60, maxFailed15m: 1 },
+  // Webinar registrants to HubSpot, Salesforce, Mailchimp; retries wait on purpose, a vendor that refuses does not fail jobs.
+  'crm-sync': { feature: 'webinar-crm', label: 'Webinar CRM sync (HubSpot, Salesforce, Mailchimp)', maxWaitMin: 10, maxFailed15m: 3 },
+  'db-backup':{ feature: 'db-backup', label: 'Database backup and restore drill', maxWaitMin: 60, maxFailed15m: 1 },
 };
 
 /** Timed loops that are not queues. everyMs 0 = on demand (meeting chunks arrive with requests). */

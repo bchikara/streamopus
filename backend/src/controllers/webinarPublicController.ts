@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
-import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
 import Session from '../models/Session';
-import { publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../services/webinarService';
+import { findWebinarByPublicId, publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../services/webinarService';
 import { openByToken, replayCaptions, replayLink, watchView, type Opened } from '../services/webinarWatch';
 import { googleCalendarLink, webinarIcs, type WebinarEvent } from '../services/webinarIcs';
 import { logger } from '../utils/logger';
@@ -28,9 +27,9 @@ function calendar(e: WebinarEvent, icsPath: string) {
   return { google: googleCalendarLink(e), ics: icsPath };
 }
 
-/** Taken down by staff or the host suspended (services/trust/holds.ts): 410 with a calm line. */
-async function heldPage(publicId: string): Promise<Hold> {
-  const w = await Webinar.findOne({ publicId }).select('userId takedown').lean<{ userId: unknown; takedown?: { at?: Date | null } }>();
+/** Taken down by staff or the host suspended (services/trust/holds.ts): 410 with a calm line. By id or custom address, like the page itself. */
+async function heldPage(idOrSlug: string): Promise<Hold> {
+  const w = await findWebinarByPublicId(idOrSlug);
   return w ? holdOf({ ownerId: w.userId, takedown: w.takedown }) : null;
 }
 
@@ -74,7 +73,7 @@ export const postRegister = async (req: Request, res: Response): Promise<void> =
 /** GET /api/webinars/public/:publicId/event.ics — the event with the registration page as its link (before registering). */
 export const getPublicIcs = async (req: Request, res: Response): Promise<void> => {
   try {
-    const w = await Webinar.findOne({ publicId: String(req.params.publicId).slice(0, 64) });
+    const w = await findWebinarByPublicId(String(req.params.publicId).slice(0, 64));
     const session = w ? await Session.findById(w.sessionId) : null;
     if (!w || !session) { res.status(404).end(); return; }
     // Taken down or the host suspended: nothing from the event, the calendar file included (security review 2026-12-10).

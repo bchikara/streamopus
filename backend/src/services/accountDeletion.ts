@@ -60,6 +60,7 @@ import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
 import { revokeAllConnectionsOf } from './connectors/connections';
+import { revokeAllCrmOf } from './crm/connections';
 import { AgentAction, AgentActionLog } from '../models/AgentAction';
 import { forgetEngagerOf } from './engage/cleanup';
 import { removeAllSourcesOf } from './alerts/sources/connections';
@@ -188,6 +189,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   // Connected YouTube, TikTok, Instagram, Facebook, LinkedIn, X and Twitch accounts: access revoked at the platform first, then removed (and their posts).
   await revokeAllOf(userId).catch((e: Error) => logger.warn('Revoking connected accounts failed', { error: e.message }));
   await revokeAllConnectionsOf(userId).catch((e: Error) => logger.warn('Revoking connected tools failed', { error: e.message }));
+  // Webinar CRMs (HubSpot, Salesforce, Mailchimp): revoked at the vendor, then removed; the sync rows go with the registrants.
+  await revokeAllCrmOf(userId).catch((e: Error) => logger.warn('Revoking connected CRMs failed', { error: e.message }));
   // Alert sources: Twitch tokens revoked first, then every row (pasted tokens go with them).
   await removeAllSourcesOf(userId).catch((e: Error) => logger.warn('Removing alert sources failed', { error: e.message }));
 
