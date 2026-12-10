@@ -74,7 +74,7 @@ export function LiveArt() {
         <circle cx="64" cy="70" r="10" fill={FOG} stroke={INK} strokeWidth={1.4} />
         <path d="M46 104 a18 15 0 0 1 36 0" fill={FOG} stroke={INK} strokeWidth={1.4} />
         <rect x="26" y="38" width="36" height="16" rx="8" fill={RED} />
-        <text x="44" y="49" fontSize="8.5" fontWeight={700} textAnchor="middle" {...txt} fill="#fff">LIVE</text>
+        <text x="44" y="49" fontSize="8.5" fontWeight={700} textAnchor="middle" {...txt} fill={INK}>LIVE</text>
       </motion.g>
       {screens.map((y, i) => (
         <motion.path key={y} variants={settle} custom={1 + i * 0.4} {...line} strokeDasharray="4 5" d={`M112 77 C 140 77, 140 ${y + 13}, 168 ${y + 13}`} />

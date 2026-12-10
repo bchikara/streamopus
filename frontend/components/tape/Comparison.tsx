@@ -26,7 +26,7 @@ function Strip({ src, children }: { src: string; children?: React.ReactNode }) {
 }
 
 function Tag({ children, tone }: { children: React.ReactNode; tone: 'red' | 'lime' | 'dark' }) {
-  const cls = tone === 'red' ? 'bg-[#FF3B1F] text-white' : tone === 'lime' ? 'bg-[#C7F000] text-black' : 'bg-black/70 text-white';
+  const cls = tone === 'red' ? 'bg-[#FF3B1F] text-black' : tone === 'lime' ? 'bg-[#C7F000] text-black' : 'bg-black/70 text-white';
   return <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-medium sm:text-[13px] ${cls}`}>{children}</span>;
 }
 
@@ -80,7 +80,7 @@ export function Comparison() {
             <div className="absolute inset-y-0 bg-white" style={{ ...gapBox, backgroundImage: 'repeating-linear-gradient(135deg, #FF3B1F 0 2px, transparent 2px 8px)' }} />
             <span className="absolute left-2 top-2"><Tag tone="dark">Everyone, mixed</Tag></span>
           </Strip>
-          <p className="text-[14px] font-medium text-[#C42A14]" style={{ marginLeft: `calc(${gapBox.left} - 4px)` }}>
+          <p className="text-[14px] font-medium text-[#C42A14] sm:ml-[var(--at)]" style={{ '--at': `calc(${gapBox.left} - 4px)` } as React.CSSProperties}>
             Maya froze here. 3 seconds lost for good.
           </p>
         </Row>
@@ -92,7 +92,7 @@ export function Comparison() {
           <Strip src="/landing/tape/lane-sam.jpg">
             <span className="absolute left-2 top-2"><Tag tone="dark">Sam</Tag></span>
           </Strip>
-          <p className="flex items-center gap-2 text-[14px] font-medium" style={{ marginLeft: `calc(${gapBox.left} - 4px)` }}>
+          <p className="flex flex-wrap items-center gap-2 text-[14px] font-medium sm:ml-[var(--at)]" style={{ '--at': `calc(${gapBox.left} - 4px)` } as React.CSSProperties}>
             <Tag tone="lime">Still recorded</Tag> Both tracks complete, full quality.
           </p>
         </Row>

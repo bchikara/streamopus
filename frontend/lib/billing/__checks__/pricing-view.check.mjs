@@ -45,4 +45,22 @@ t('the pricing page has no hard-coded prices and no claims for features that are
   assert.ok(!/\$\d/.test(meta), 'no prices in the page description');
 });
 
+t('the landing has no prices, no invented proof and no claims for features that are not built', () => {
+  const dir = path.join(here, '../../../components/tape');
+  const files = ['TapeLanding.tsx', 'LandingPromises.tsx', 'landing-proof.ts', 'StudioSection.tsx', 'LiveSections.tsx', 'AiSections.tsx', 'MoreSection.tsx', 'SiteChrome.tsx', 'BroadcastScene.tsx', 'ClipSequence.tsx', 'AiPass.tsx', 'PostCalendar.tsx', 'EditBay.tsx'];
+  const meta = fs.readFileSync(path.join(here, '../../../app/page.tsx'), 'utf8');
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\$\{[^}]*\}/g, '');
+    assert.ok(!/\$\d/.test(src), `${f}: prices come from GET /api/billing/plans, on /pricing only`);
+    // Not built (scope audit 2026-12-10): clipping during a live stream with phone approval, best-time posting,
+    // translated clip captions; and no made-up social proof.
+    for (const claim of [/while you'?re still live/i, /when your audience is around/i, /every clip, in every language/i, /\b\d[\d,.]*k?\+? (creators|users|customers)\b/i, /trusted by/i, /★|stars? rating/i, /watermark/i]) {
+      assert.ok(!claim.test(src), `${f}: claim removed: ${claim}`);
+    }
+  }
+  assert.ok(!/\$\d/.test(meta), 'no prices in the landing description');
+  const proof = fs.readFileSync(path.join(dir, 'landing-proof.ts'), 'utf8');
+  assert.ok(/Owner to add/.test(proof), 'the proof slot says who fills it');
+});
+
 console.log(`${passed} passed`);

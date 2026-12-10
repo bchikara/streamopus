@@ -4,10 +4,10 @@ import { SiteFooterAction, SiteNavAccount } from './SiteAccount';
 /** Landing nav and footer: quiet on purpose, the tape is the loud part. Signed-in visitors get "Open Cue" (SiteAccount.tsx). */
 
 const NAV = [
+  { label: 'Promises', href: '/#promises' },
   { label: 'Studio', href: '/#studio' },
-  { label: 'Live', href: '/#live' },
   { label: 'AI', href: '/#engine' },
-  { label: 'Clips', href: '/#clips' },
+  { label: 'Grow', href: '/#grow' },
   { label: 'Pricing', href: '/pricing' },
 ] as const;
 
@@ -39,7 +39,7 @@ export function SiteNav() {
 }
 
 const FOOTER_COLUMNS = [
-  { title: 'Product', links: [{ label: 'Studio', href: '/#studio' }, { label: 'AI', href: '/#engine' }, { label: 'Clips', href: '/#clips' }, { label: 'Pricing', href: '/pricing' }] },
+  { title: 'Product', links: [{ label: 'Studio', href: '/#studio' }, { label: 'Live', href: '/#live' }, { label: 'AI', href: '/#engine' }, { label: 'Clips', href: '/#clips' }, { label: 'Grow', href: '/#grow' }, { label: 'Pricing', href: '/pricing' }, { label: 'Developers', href: '/developers' }] },
   { title: 'Company', links: [{ label: 'About', href: '/about' }, { label: 'Contact', href: '/contact' }, { label: 'Status', href: '/status' }] },
   { title: 'Legal', links: [{ label: 'Privacy', href: '/privacy' }, { label: 'Terms', href: '/terms' }, { label: 'Cookies', href: '/cookies' }, { label: 'Refunds', href: '/refunds' }, { label: 'Copyright (DMCA)', href: '/dmca' }, { label: 'Report content', href: '/report' }] },
 ] as const;

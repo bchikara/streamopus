@@ -9,6 +9,7 @@ import { cardOf, type CardView } from '@/lib/billing/pricingView';
 import { loadPublicPlans, type PublicPlans } from './settings/billing/billingApi';
 import { LoadFailed } from './states/LoadFailed';
 import { LinesSkeleton } from './states/Skeleton';
+import { BTN_PRIMARY, BTN_SECONDARY } from './ui';
 
 /**
  * Pricing in the landing's language. Every number and limit comes from the
@@ -41,7 +42,7 @@ export function PricingPage() {
   const d = q.data ?? null;
   const yearly = Boolean(d && Object.values(d.offered).some((list) => list.includes('year')));
   return (
-    <main className={`${tapeFontVars} min-h-screen overflow-x-clip bg-white font-tape text-black antialiased`}>
+    <main id="main" className={`${tapeFontVars} min-h-screen overflow-x-clip bg-white font-tape text-black antialiased`}>
       <SiteNav />
       <section className="mx-auto max-w-[1280px] px-5 pb-24 pt-12 sm:px-8 sm:pt-20" aria-labelledby="pricing-title">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16">
@@ -54,7 +55,7 @@ export function PricingPage() {
           </p>
         </div>
         {!d && q.error && <div className="mt-14"><LoadFailed error={q.error} what="the plans" onRetry={q.retry} /></div>}
-        {!d && !q.error && <div className="mt-14 rounded-[22px] border border-[#E3E5E8] p-6"><LinesSkeleton label="Loading the plans" lines={6} /></div>}
+        {!d && !q.error && <div className="mt-14 min-h-[560px] rounded-[22px] border border-[#E3E5E8] p-6"><LinesSkeleton label="Loading the plans" lines={6} /></div>}
         {d && (
           <ul className="mt-14 grid gap-4 md:grid-cols-2 xl:grid-cols-4" data-testid="pricing-plans">
             {d.plans.map((p) => <PlanCard key={p.id} card={cardOf(p, d.trialDays, yearly)} />)}
@@ -73,7 +74,7 @@ export function PricingPage() {
 function PlanCard({ card }: { card: CardView }) {
   const featured = card.featured;
   return (
-    <li className={`flex flex-col rounded-[22px] border p-6 ${featured ? 'border-2 border-black bg-[#C7F000]' : 'border-[#E3E5E8] bg-white'}`} data-plan={card.id}>
+    <li className={`flex flex-col rounded-[22px] border-2 border-black p-6 ${featured ? 'bg-[#C7F000] shadow-[0_4px_0_0_#000]' : 'bg-white'}`} data-plan={card.id}>
       <p className="text-[20px] font-semibold">{card.name}</p>
       <p className={`mt-1 min-h-[2.6em] text-[15px] leading-snug ${featured ? 'text-black/75' : 'text-[#4A4E55]'}`}>{card.pitch}</p>
       <p className="mt-6 flex items-baseline gap-1.5">
@@ -83,7 +84,7 @@ function PlanCard({ card }: { card: CardView }) {
       <p className={`mt-1.5 text-[14px] ${featured ? 'text-black/75' : 'text-[#6B6F76]'}`}>{card.note}</p>
       <Link
         href={card.href}
-        className={`mt-6 rounded-full px-5 py-3 text-center text-[15px] font-medium transition-colors ${FOCUS} ${featured ? 'bg-black text-white hover:bg-[#2a2a2a]' : 'border-[1.5px] border-black hover:bg-black hover:text-white'}`}
+        className={`mt-6 w-full !py-3 !text-[15px] ${featured ? `${BTN_PRIMARY} !bg-white` : `${BTN_SECONDARY} !font-semibold`}`}
       >
         {card.cta}
       </Link>
@@ -113,7 +114,7 @@ function PlanCard({ card }: { card: CardView }) {
 
 function Faq({ items }: { items: Array<{ q: string; a: React.ReactNode }> }) {
   return (
-    <section className="border-t border-[#E3E5E8]" aria-labelledby="faq-title">
+    <section id="faq" className="scroll-mt-6 border-t border-[#E3E5E8]" aria-labelledby="faq-title">
       <div className="mx-auto grid max-w-[1280px] gap-10 px-5 py-24 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20">
         <h2 id="faq-title" className="font-tape-display text-[clamp(2rem,3.6vw,3rem)] font-medium leading-[1.02] tracking-[-0.025em]">
           Questions about paying.

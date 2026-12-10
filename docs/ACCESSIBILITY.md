@@ -50,6 +50,8 @@ Rules:
 
 - `node scripts/run-checks.mjs` runs `lib/a11y/__checks__/icon-buttons.check.mjs`. It parses every `.tsx` in `components/tape`, `components/landing` and `app` (not `app/studio`) with the TypeScript compiler and fails on any `<button>` without visible text, `aria-label`, `aria-labelledby` or `title`.
 - It also runs `lib/a11y/__checks__/contrast.check.mjs`, which covers the theme token ratios and the grey-text scan.
+- `e2e/a11y-keyboard.spec.ts` "public pages" (2026-12-10) covers the landing and pricing signed out: skip link, rings on 30 Tab stops, one h1, named images and controls, no sideways scroll at 390 px, the hero video held still under reduced motion, prices read from the API, and the referral code carried to sign-up. It passed on an isolated stack.
+- `contrast.check.mjs` also fails on white text on the red fill in the landing components and illustrations (small labels on red are black, 5.9:1).
 - `e2e/a11y-keyboard.spec.ts` walks home, library, settings, schedule and the editor by keyboard. It checks the skip link, that every Tab stop has a ring, that dialogs trap and restore focus, that Escape closes, that tabs move with arrows, and that sliders have value text. **It has not been run yet.**
 
 ## Known gaps

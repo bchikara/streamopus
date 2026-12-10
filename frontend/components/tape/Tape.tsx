@@ -1,6 +1,8 @@
 'use client';
 
-import { motion, useTransform, type MotionValue } from 'framer-motion';
+import { useRef } from 'react';
+import { motion, useMotionValueEvent, useTransform, type MotionValue } from 'framer-motion';
+import { FOCUS } from './ui';
 import { EPISODE_DURATION, EPISODE_SRC, PEAKS, STRIP_FRAMES, timecode } from './episode';
 
 /**
@@ -97,23 +99,50 @@ function Playhead({ time }: { time: MotionValue<number> }) {
   );
 }
 
+/** Arrow keys move a second, Page keys five, Home and End jump to the ends (WAI-ARIA slider). */
+const STEP: Record<string, (t: number) => number> = {
+  ArrowLeft: (t) => t - 1, ArrowDown: (t) => t - 1, ArrowRight: (t) => t + 1, ArrowUp: (t) => t + 1,
+  PageDown: (t) => t - 5, PageUp: (t) => t + 5, Home: () => 0, End: () => EPISODE_DURATION,
+};
+
 export function Tape({ time, regions = [], onSeek, label = 'Episode timeline' }: TapeProps) {
+  const track = useRef<HTMLDivElement>(null);
+  // The slider's value follows playback without re-rendering: written straight onto the element.
+  useMotionValueEvent(time, 'change', (t) => {
+    const el = track.current;
+    if (!el || !onSeek) return;
+    const now = String(Math.round(t));
+    if (el.getAttribute('aria-valuenow') === now) return;
+    el.setAttribute('aria-valuenow', now);
+    el.setAttribute('aria-valuetext', `${timecode(t)} of ${timecode(EPISODE_DURATION)}`);
+  });
   const seek = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!onSeek) return;
     const box = e.currentTarget.getBoundingClientRect();
     onSeek(((e.clientX - box.left) / box.width) * EPISODE_DURATION);
+  };
+  const key = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = STEP[e.key];
+    if (!onSeek || !step) return;
+    e.preventDefault();
+    onSeek(step(time.get()));
   };
 
   return (
     <div className="select-none">
       <Ruler />
       <div
+        ref={track}
         role={onSeek ? 'slider' : 'img'}
         aria-label={label}
+        tabIndex={onSeek ? 0 : undefined}
         aria-valuemin={onSeek ? 0 : undefined}
         aria-valuemax={onSeek ? Math.round(EPISODE_DURATION) : undefined}
-        className={`relative ${onSeek ? 'cursor-col-resize' : ''}`}
+        aria-valuenow={onSeek ? 0 : undefined}
+        aria-valuetext={onSeek ? `${timecode(0)} of ${timecode(EPISODE_DURATION)}` : undefined}
+        className={`relative ${onSeek ? `cursor-col-resize rounded-[4px] ${FOCUS}` : ''}`}
         onPointerDown={seek}
+        onKeyDown={key}
       >
         <Film />
         <div className="relative pt-2">

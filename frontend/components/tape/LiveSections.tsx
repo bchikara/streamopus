@@ -1,11 +1,10 @@
-import { AutopilotArt, LayoutsArt } from './live-art';
-import { LiveClipScene } from './LiveClipScene';
+import { LayoutsArt } from './live-art';
 import { BroadcastScene } from './BroadcastScene';
 
 /**
- * Going live, then posting while live. Illustration-led on purpose: each
- * section opens on one large drawing that carries the idea, with a smaller
- * drawing and two lines of copy for the supporting feature.
+ * Going live. Illustration-led on purpose: the section opens on one large
+ * drawing that carries the idea, with a smaller drawing and two lines of copy
+ * for the supporting feature. Supporting is shared with AiSections (Workers).
  */
 
 const HEADING = 'font-tape-display [text-wrap:balance] text-[clamp(2rem,4.2vw,3.5rem)] font-medium leading-[1.02] tracking-[-0.025em]';
@@ -20,7 +19,7 @@ function SectionHead({ id, title, body }: { id: string; title: string; body: str
   );
 }
 
-function Supporting({ art, title, body }: { art: React.ReactNode; title: string; body: string }) {
+export function Supporting({ art, title, body }: { art: React.ReactNode; title: string; body: string }) {
   return (
     <div className="grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-16">
       <div className="mx-auto w-full max-w-[420px]">{art}</div>
@@ -39,36 +38,16 @@ export function LiveSection() {
         <SectionHead
           id="live-title"
           title="Go live everywhere at once."
-          body="One studio, every channel: YouTube, TikTok, Twitch, LinkedIn, Facebook, X or any RTMP address. Your guests join with a link, and your viewers watch wherever they already are."
+          body="Sign in to YouTube or Twitch, or paste the stream key for TikTok, LinkedIn, Facebook or any other platform that takes RTMP, and stream to several at once. Your guests join with a link; your viewers watch wherever they already are."
         />
         <div className="mx-auto mt-16 max-w-[1100px]"><BroadcastScene /></div>
         <div className="mt-24">
           <Supporting
             art={<LayoutsArt />}
             title="Your show, your layout."
-            body="Switch between solo, side by side, spotlight and vertical in one click, or build your own grid and save it as a template with your colours and lower thirds."
+            body="Switch between solo, side by side, spotlight and vertical in one click, or build your own layout and save it with your colours, logo and name tags."
           />
         </div>
-      </div>
-    </section>
-  );
-}
-
-export function LiveClipsSection() {
-  return (
-    <section id="live-clips" className="mx-auto max-w-[1280px] px-5 py-28 sm:px-8 sm:py-36" aria-labelledby="live-clips-title">
-      <SectionHead
-        id="live-clips-title"
-        title="Clips go out while you're still live."
-        body="Cue watches the stream with you. When a moment lands, it cuts the clip, captions it and drafts the post, then asks you on your phone. One tap and it's out while your audience is still watching."
-      />
-      <div className="mx-auto mt-16 max-w-[1100px]"><LiveClipScene /></div>
-      <div className="mt-24">
-        <Supporting
-          art={<AutopilotArt />}
-          title="Ask first, or autopilot. Your call, per platform."
-          body="Every clip waits for your approval, or for a producer's. Once you trust it, switch a platform to autopilot and leave the rest on ask first."
-        />
       </div>
     </section>
   );

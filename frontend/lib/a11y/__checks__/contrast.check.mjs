@@ -77,5 +77,14 @@ const greyText = /(?<![-:\w])(?:placeholder:)?text-\[#(9AA0A8|B5BAC1|7A7F87)\]/;
 const hits = SCAN.flatMap(walk).filter((f) => greyText.test(fs.readFileSync(f, 'utf8')));
 t('no #9AA0A8 / #B5BAC1 / #7A7F87 text outside disabled states', hits.length === 0, hits.join(', '));
 
+// The public landing and its illustrations: small labels on the red fill are black (5.9:1), never white
+// (3.6:1, below 4.5:1 for text under 18.66px bold). Flagged by the accessibility pass on LIVE / REC badges.
+t('black text on the red fill (small labels)', ratio(INK, '#FF3B1F') >= 4.5, `${ratio(INK, '#FF3B1F').toFixed(2)}:1`);
+const LANDING = walk('components/tape').filter((f) => f.endsWith('.tsx') && (!f.includes('/', 'components/tape/'.length) || /\/growth\//.test(f)));
+const redWhite = /bg-\[#FF3B1F\][^"'`]*\btext-white\b/;
+const svgRedWhite = /fill=\{RED\}[^\n]*\n[^\n]*<text[^\n]*fill="#fff"/;
+const redHits = LANDING.filter((f) => { const s = fs.readFileSync(f, 'utf8'); return redWhite.test(s) || svgRedWhite.test(s); });
+t('no white text on the red fill in landing components and illustrations', redHits.length === 0, redHits.join(', '));
+
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

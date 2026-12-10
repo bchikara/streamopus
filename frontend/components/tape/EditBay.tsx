@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { preload } from 'react-dom';
 import { useMotionValue, useReducedMotion } from 'framer-motion';
 import Image from 'next/image';
 import { Pause, Play } from 'lucide-react';
@@ -19,7 +20,17 @@ import { CLIPS, EPISODE_DURATION, EPISODE_SRC, cueAt, timecode, type Clip, type 
  * The caption under the monitor is the live transcript line.
  *
  * Autoplay is muted and pausable; with reduced motion it starts paused.
+ * Speed: the poster frame is preloaded at high priority and is what paints
+ * first (the page's largest paint); playback starts after the page's load
+ * event, so the 1.6 MB episode never competes with the page itself.
  */
+
+/** Runs `fn` once the page has finished loading (now, if it already has). */
+function afterLoad(fn: () => void): () => void {
+  if (document.readyState === 'complete') { const id = window.setTimeout(fn, 0); return () => window.clearTimeout(id); }
+  window.addEventListener('load', fn, { once: true });
+  return () => window.removeEventListener('load', fn);
+}
 
 function useEpisodePlayback() {
   const video = useRef<HTMLVideoElement>(null);
@@ -32,7 +43,7 @@ function useEpisodePlayback() {
   useEffect(() => {
     const el = video.current;
     if (!el) return;
-    if (!reduce) el.play().catch(() => setPlaying(false));
+    const stopWaiting = reduce ? () => undefined : afterLoad(() => { el.play().catch(() => setPlaying(false)); });
     let frame = 0;
     const tick = () => {
       const t = el.currentTime;
@@ -45,7 +56,7 @@ function useEpisodePlayback() {
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => { cancelAnimationFrame(frame); stopWaiting(); };
   }, [reduce, time]);
 
   const toggle = () => {
@@ -66,6 +77,7 @@ function useEpisodePlayback() {
 
 /** `intro` is the hero copy; the editor card sits under it at full width. */
 export function EditBay({ intro }: { intro: React.ReactNode }) {
+  preload(EPISODE_SRC.poster, { as: 'image', fetchPriority: 'high' });
   const { video, time, playing, setPlaying, cue, clock, toggle, seek } = useEpisodePlayback();
   const found = useMotionValue(1);
   const regions = CLIPS.map((c) => ({ start: c.start, end: c.end, selected: found }));
@@ -84,7 +96,7 @@ export function EditBay({ intro }: { intro: React.ReactNode }) {
               muted
               loop
               playsInline
-              preload="metadata"
+              preload="none"
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
             >

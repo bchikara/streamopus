@@ -235,7 +235,7 @@ export function LetterArt() {
       <path d="M90 614 L250 470 M510 614 L350 470" fill="none" {...S} />
       <Float delay={0.4} distance={6}>
         <circle cx="500" cy="356" r="26" fill={RED} stroke={INK} strokeWidth={2.2} />
-        <text x="500" y="364" fontSize="22" fontWeight={700} textAnchor="middle" {...T} fill="#fff">1</text>
+        <text x="500" y="364" fontSize="22" fontWeight={700} textAnchor="middle" {...T} fill={INK}>1</text>
       </Float>
       <Spark x={110} y={150} r={14} delay={0.6} />
       <Spark x={520} y={140} r={10} />
