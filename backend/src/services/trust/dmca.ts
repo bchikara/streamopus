@@ -166,7 +166,7 @@ export async function restoreAfterCounter(id: string, staffId: string, note: str
   await staffAudit({ actorId: staffId, action: 'dmca.restore', userId: c.ownerId ?? null, ref: { kind: 'dmca', id }, detail: note });
   for (const t of c.targets.filter((x) => x.kind !== 'link' && String(x.ownerId) === String(c.ownerId))) await restore(t);
   await DmcaCase.updateOne({ _id: c._id, status: 'countered' }, { $set: { status: 'restored', strike: false, note, closedAt: now, purgeAt: new Date(now.getTime() + KEEP_MS) } });
-  if (c.ownerId) void mailRestored(c.ownerId, c.targets.filter((x) => x.kind !== 'link').map((t) => t.label).join(', ').slice(0, 200));
+  if (c.ownerId) void mailRestored(c.ownerId, c.targets.filter((x) => x.kind !== 'link' && String(x.ownerId) === String(c.ownerId)).map((t) => t.label).join(', ').slice(0, 200));
   return reload(c._id);
 }
 
