@@ -1,5 +1,6 @@
 import { SEG_SIZE, level, steadyMask } from '@/lib/edit/background';
 import { logger } from '@/lib/logger';
+import { SELFIE_SEGMENTER, TASKS_VISION_VERSION, TASKS_VISION_WASM } from '@/lib/video/modelAssets';
 
 /**
  * AI person segmentation in the editor preview: MediaPipe's selfie segmenter (Apache-2.0), the same model file,
@@ -17,9 +18,10 @@ import { logger } from '@/lib/logger';
  */
 
 /** Must equal the version the export loads from node_modules (checked by export-background.check.ts). */
-export const VISION_VERSION = '0.10.14';
-const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VISION_VERSION}/wasm`;
-const MODEL = '/mediapipe/selfie_segmenter.tflite';
+export const VISION_VERSION = TASKS_VISION_VERSION;
+/** Cue's own copies (lib/video/modelAssets.ts): nothing is fetched from a CDN. */
+const WASM = TASKS_VISION_WASM;
+const MODEL = SELFIE_SEGMENTER;
 const BUDGET_MS = 14;
 const CACHE_FRAMES = 240;
 

@@ -180,13 +180,6 @@ export function nextPowerLevel(level: PowerLevel, frameMs: readonly number[]): P
   return slow / frameMs.length >= SLOW_SHARE ? 'low' : 'full';
 }
 
-const MODEL_BASE = 'https://storage.googleapis.com/mediapipe-models/image_segmenter';
-export function segmenterModelFor(level: PowerLevel): string {
-  return level === 'low'
-    ? `${MODEL_BASE}/selfie_segmenter_landscape/float16/latest/selfie_segmenter_landscape.tflite`
-    : `${MODEL_BASE}/selfie_segmenter/float16/latest/selfie_segmenter.tflite`;
-}
-
 /**
  * Which camera picture goes into the local recording. Default: what people saw
  * (the processed track). "Record my original camera" keeps the clean feed for

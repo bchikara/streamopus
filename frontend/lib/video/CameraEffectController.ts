@@ -4,8 +4,9 @@ import { logger } from '@/lib/logger';
 import type { ChromaKeyProcessor } from './ChromaKeyProcessor';
 import {
   NO_EFFECT, POWER_WINDOW_FRAMES, browserEffectSupport, clampToSupport, effectFamily, nextPowerLevel, sameEffect,
-  segmenterModelFor, type BackgroundEffect, type PowerLevel,
+  type BackgroundEffect, type PowerLevel,
 } from './cameraEffects';
+import { TASKS_VISION_WASM, segmenterModelFor } from './modelAssets';
 
 export interface CameraEffectControllerOptions {
   /**
@@ -164,7 +165,8 @@ export class CameraEffectController {
       // The canvas path (Safari, Firefox) draws on the main thread: a lower rate keeps the page responsive.
       maxFps: canvasPath || this.power === 'low' ? 24 : 30,
       segmenterOptions: { delegate: 'GPU' },
-      assetPaths: { modelAssetPath: segmenterModelFor(this.power) },
+      // Both from Cue's own origin: without tasksVisionFileSet LiveKit would fetch the WASM from cdn.jsdelivr.net.
+      assetPaths: { tasksVisionFileSet: TASKS_VISION_WASM, modelAssetPath: segmenterModelFor(this.power) },
       onFrameProcessed: (stats) => this.sampleFrame(stats.processingTimeMs),
     });
   }
