@@ -6,6 +6,7 @@ import { openByToken } from '../services/webinarWatch';
 import { dateText, pdfFileName, recordBeat, renderPdf } from '../services/certificateService';
 import { normalCode } from '../utils/certificateRules';
 import { logger } from '../utils/logger';
+import { holdOf, webinarHold } from '../services/trust/holds';
 
 /**
  * The public side of certificates, no sign-in: the watch page's heartbeat
@@ -40,6 +41,8 @@ export const getVerify = async (req: Request, res: Response): Promise<void> => {
   try {
     const c = await byCode(req.params.code);
     if (!c) { res.status(404).json({ success: false, message: 'No certificate has this code. Check it against the PDF.' }); return; }
+    const hold = await webinarHold(c.webinarId);
+    if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
     const session = await Session.findById(c.sessionId).select('timezone').lean<{ timezone?: string }>();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -58,6 +61,8 @@ export const getPublicPdf = async (req: Request, res: Response): Promise<void> =
     const c = await byCode(req.params.code);
     const [w, session] = c ? await Promise.all([Webinar.findById(c.webinarId), Session.findById(c.sessionId)]) : [null, null];
     if (!c || !w || !session) { res.status(404).json({ success: false, message: 'No certificate has this code.' }); return; }
+    const hold = await holdOf({ ownerId: w.userId, takedown: w.takedown });
+    if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
     if (c.revokedAt) { res.status(410).json({ success: false, message: 'This certificate was revoked by the host.' }); return; }
     const pdf = await renderPdf(c, w, session);
     res.setHeader('Content-Type', 'application/pdf');

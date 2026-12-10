@@ -15,6 +15,7 @@ import { mailRestored, mailTakenDown, mailWarning } from './notify';
  */
 
 type Id = mongoose.Types.ObjectId;
+const STAFF_TARGET = 'This is a staff account (or yours). It cannot be suspended from the queue: hand it to the owner to handle by hand.';
 const KEEP_MS = 2 * 365 * 86_400_000;
 
 export async function createReport(input: ReportInput, target: ReportTarget, ipHash: string, reporterId: string | null): Promise<string> {
@@ -79,7 +80,7 @@ export async function reportDetail(id: string): Promise<(ReportRow & { down: boo
 export type ActResult = { ok: true; row: ReportRow } | { ok: false; status: 400 | 404 | 409; message: string };
 
 /** The effect of one action on the item or account; the email follows. */
-async function apply(r: Lean, action: ReportAction, staffId: string, note: string): Promise<{ ok: true } | { ok: false; status: 400 | 404; message: string }> {
+async function apply(r: Lean, action: ReportAction, staffId: string, note: string): Promise<{ ok: true } | { ok: false; status: 400 | 404 | 409; message: string }> {
   const ownerId = r.target.ownerId ? String(r.target.ownerId) : null;
   if (action === 'takedown') {
     const done = await takeDown(r.target, { by: staffId, reportId: String(r._id), reason: r.reason });
@@ -90,7 +91,8 @@ async function apply(r: Lean, action: ReportAction, staffId: string, note: strin
     void mailWarning(ownerId, r.target.label, note);
   } else if (action === 'suspend') {
     if (!ownerId) return { ok: false, status: 400, message: 'This report has no owner on Cue to suspend.' };
-    await suspendAccount(ownerId, 'report', staffId);
+    const r2 = await suspendAccount(ownerId, 'report', staffId);
+    if (r2.refused) return { ok: false, status: 409, message: STAFF_TARGET };
   }
   return { ok: true };
 }

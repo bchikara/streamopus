@@ -11,6 +11,7 @@ import { checkoutState, refundAll, refundRegistrant } from '../services/payments
 import { parseConnectEvent } from '../utils/payments/connectEvents';
 import { verifyStripeSignature } from '../utils/billing/stripeSignature';
 import { logger } from '../utils/logger';
+import { webinarHoldByPublicId } from '../services/trust/holds';
 
 /**
  * Creator payouts and ticket sales over REST: the payout account (Settings >
@@ -73,6 +74,9 @@ export const getCheckoutState = async (req: Request, res: Response): Promise<voi
   try {
     const id = String(req.params.checkoutId);
     if (!CHECKOUT_ID.test(id)) { res.status(404).json({ success: false, message: 'Unknown payment.' }); return; }
+    // Taken down or the host suspended: no watch link handed out (security review 2026-12-10).
+    const hold = await webinarHoldByPublicId(String(req.params.publicId).slice(0, 64));
+    if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
     const s = await checkoutState(String(req.params.publicId).slice(0, 64), id, (req.body as { key?: unknown } | undefined)?.key);
     if (s.status === 'unknown') { res.status(404).json({ success: false, message: 'Unknown payment.' }); return; }
     res.setHeader('Cache-Control', 'no-store');

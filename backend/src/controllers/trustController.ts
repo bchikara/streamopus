@@ -37,7 +37,7 @@ export const postDmcaNotice = async (req: Request, res: Response): Promise<void>
     const checked = checkDmcaNotice(req.body);
     if (!checked.ok) { res.status(400).json({ success: false, field: checked.field, message: checked.message }); return; }
     const filed = await fileNotice(checked.value, ipHashOf(req.ip));
-    res.status(201).json({ success: true, reference: filed.id, message: 'We received your notice. We will email you when it has been reviewed.' });
+    res.status(201).json({ success: true, reference: filed.ids.join(', '), references: filed.ids, message: 'We received your notice. We will email you when it has been reviewed.' });
   } catch (e) { fail(res, 'DMCA notice not saved')(e); }
 };
 
