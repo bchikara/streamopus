@@ -11,7 +11,7 @@ import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters 
 import { generateRecordingMetadata, getRecordingMetadata, patchRecordingMetadata } from '../controllers/metadataController';
 import { generateRepurpose, getRepurpose, patchRepurpose, pushRepurposeNotes, restoreRepurpose } from '../controllers/repurposeController';
 import { correctTranscriptWords, updateTranscriptSpeakers } from '../controllers/transcriptCorrectionController';
-import { getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
+import { editTranslationLine, getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
 import { getEnhanceAudio, getEnhancedFile, startEnhanceAudio } from '../controllers/audioEnhanceController';
 import { deleteTakeChatRoute, exportTakeChat, getTakeChat } from '../controllers/takeChatController';
@@ -87,6 +87,9 @@ router.patch('/:id/repurpose/:kind', protect, editorLimiter, patchRepurpose);
 
 // POST /api/recordings/:id/transcript/translations — translate the transcript on the server and keep it
 router.post('/:id/transcript/translations', protect, heavyWorkLimiter, translateRecordingTranscript);
+
+// PATCH /api/recordings/:id/transcript/translations/:language/lines/:index — fix one translated line (dub review)
+router.patch('/:id/transcript/translations/:language/lines/:index', protect, editorLimiter, editTranslationLine);
 
 // POST /api/recordings/:id/transcript — trigger transcription
 router.post('/:id/transcript', protect, heavyWorkLimiter, generateTranscript);

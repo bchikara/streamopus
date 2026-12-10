@@ -67,6 +67,15 @@ export const POP_UP_SEC = 0.08;
 export const POP_DOWN_SEC = 0.16;
 /** Line height of the preview, as libass spaces lines of this font (ascent + descent). */
 export const CAPTION_LINE_HEIGHT = 1.21;
+/**
+ * The style's Encoding field. -1 makes libass find each line's base direction
+ * from its first strong letter (FriBidi), so an Arabic or Hebrew phrase is laid
+ * out right to left with its full stop on the left; Encoding 1 lays every line
+ * out left to right and puts the stop on the wrong end (measured with real
+ * ffmpeg in utils/__checks__/rtl-caption-burn.check.ts). Left-to-right text is
+ * unchanged.
+ */
+export const ENCODING_AUTO_DIRECTION = -1;
 
 export interface CaptionWordIn { start: number; end: number; text: string; speaker?: string }
 /** A word in CLIP seconds, its text cleaned for showing. */
@@ -286,7 +295,7 @@ function styleLine(preset: ClipCaptionPreset, layout: CaptionLayout): string {
   const shadow = preset.shadow ? Math.max(1, Math.round(layout.fontSize * 0.05)) : 0;
   return [
     'Style: Cue', CAPTION_FONT, layout.fontSize, primary, secondary, outline, back, preset.bold ? -1 : 0, 0, 0, 0, 100, 100, 0, 0,
-    boxed ? 3 : 1, border, shadow, 2, layout.marginL, layout.marginR, layout.marginV, 1,
+    boxed ? 3 : 1, border, shadow, 2, layout.marginL, layout.marginR, layout.marginV, ENCODING_AUTO_DIRECTION,
   ].join(',');
 }
 

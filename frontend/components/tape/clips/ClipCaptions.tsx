@@ -94,7 +94,8 @@ export function CaptionOverlay({ view, t, box }: OverlayProps) {
       {cue && (
         <div style={text}>
           {cue.lines.map((line, li) => (
-            <div key={li}>
+            // Each line finds its direction from its first letter, as libass does with Encoding -1 (ENCODING_AUTO_DIRECTION).
+            <div key={li} dir="auto">
               <span style={preset.box ? { background: preset.box, padding: '0 0.22em', boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' } : undefined}>
                 {line.map((w, wi) => {
                   const index = n++;

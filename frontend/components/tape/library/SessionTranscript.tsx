@@ -14,10 +14,11 @@ import { TakeChapters } from './TakeChapters';
 import { TakeMarks } from './TakeMarks';
 import { TakeMetadata } from './TakeMetadata';
 import { TakeRepurpose } from './repurpose/TakeRepurpose';
-import { clock, download, languageName, LANGUAGES, toLines, toText, type Line, type Word } from './transcriptText';
+import { clock, languageName, toLines, toText, type Line, type Word } from './transcriptText';
 import { TakeDownloads } from './TakeDownloads';
 import { TakeTranscriptText } from './TakeTranscriptText';
-import { TakeDub } from './TakeDub';
+import { TranslationView, type Translation } from './TranslationView';
+import { SpokenLanguageLine, SpokenLanguagePick, TranslateTo } from './TranscriptLanguage';
 import { UNAVAILABLE } from './voicesData';
 import type { WordChange } from '@/lib/edit/captionFixes';
 import { showSpeakers, type SpeakerEntry } from '@/lib/edit/speakers';
@@ -37,9 +38,8 @@ import { NotSetUp } from '../states/NotSetUp';
  * rather than pretending to line up word by word.
  */
 
-interface Translation { language: string; text: string }
 /** `automatic`/`note`: an added file's automatic transcript, and why it did not start (plan or AI minutes) when it did not. */
-interface Data { status: string; transcript: { language: string; words: Word[]; translations: Translation[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null; automatic?: string; note?: string; progress?: number; /** False when translation is not set up on this server. */ canTranslate?: boolean; /** False when transcription is not set up on this server. */ canTranscribe?: boolean }
+interface Data { status: string; transcript: { language: string; languageSource?: 'detected' | 'chosen'; words: Word[]; translations: Translation[]; speakers?: SpeakerEntry[]; fillers?: Array<[number, number]> } | null; automatic?: string; note?: string; progress?: number; /** False when translation is not set up on this server. */ canTranslate?: boolean; /** False when transcription is not set up on this server. */ canTranscribe?: boolean }
 
 function useTranscript(takeId: string) {
   const q = useApiData<Data>(`transcript:${takeId}`, async () => {
@@ -59,7 +59,7 @@ function useTranscript(takeId: string) {
   }, [busy, load]);
   const set = q.setData;
   const setData = useCallback((fn: (d: Data | null) => Data | null) => set((d) => fn(d ?? null) ?? (d as Data)), [set]);
-  return { data, setData, load, q };
+  return { data, setData, load, q, busy };
 }
 
 function mark(text: string, q: string) {
@@ -71,9 +71,10 @@ function mark(text: string, q: string) {
 /** `ready` false: no speech-to-text provider on this server, so one calm grey line instead of the button (as AI writing does without a key). */
 function Start({ takeId, status, note, ready, onStarted }: { takeId: string; status: string; note?: string; ready: boolean; onStarted: () => void }) {
   const [state, setState] = useState<{ busy: boolean; error?: string; off?: boolean }>({ busy: false });
+  const [language, setLanguage] = useState('');
   const start = async () => {
     setState({ busy: true });
-    const r = (await api.post(`/api/recordings/${takeId}/transcript`)) as { success?: boolean; code?: string; message?: string };
+    const r = (await api.post(`/api/recordings/${takeId}/transcript`, language ? { language } : {})) as { success?: boolean; code?: string; message?: string };
     if (r.success) onStarted(); else if (r.code === UNAVAILABLE) setState({ busy: false, off: true }); else setState({ busy: false, error: r.message || 'Could not start the transcript.' });
   };
   if (!ready || state.off) {
@@ -89,6 +90,7 @@ function Start({ takeId, status, note, ready, onStarted }: { takeId: string; sta
       <p className="text-[17px] font-medium">{status === 'error' ? 'The transcript didn’t finish.' : 'No transcript for this take yet.'}</p>
       <p className="mt-1 text-[15px] text-[#4A4E55]">Cue writes down everything said, with times, so you can search it, quote it and make subtitles.</p>
       {note && <p className="mt-2 text-[14px] text-[#4A4E55]">It did not start by itself: {note}</p>}
+      <SpokenLanguagePick value={language} onChange={setLanguage} disabled={state.busy} />
       <button type="button" onClick={() => void start()} disabled={state.busy} className={`mt-4 ${BTN_PRIMARY}`}>
         {state.busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {status === 'error' ? 'Try again' : 'Make the transcript'}
       </button>
@@ -97,33 +99,12 @@ function Start({ takeId, status, note, ready, onStarted }: { takeId: string; sta
   );
 }
 
-/** Translate on the server; when translation is not set up there, one calm grey line instead of the picker (as AI writing does without a key). */
-function TranslateTo({ takeId, have, ready, onDone }: { takeId: string; have: string[]; ready: boolean; onDone: (t: Translation) => void }) {
-  const [state, setState] = useState<{ busy: boolean; error?: string; off?: boolean }>({ busy: false });
-  const go = async (language: string) => {
-    if (!language) return;
-    setState({ busy: true });
-    const r = (await api.post(`/api/recordings/${takeId}/transcript/translations`, { language })) as { success?: boolean; code?: string; message?: string; translation?: Translation };
-    if (r.translation) { setState({ busy: false }); onDone(r.translation); } else if (r.code === UNAVAILABLE) setState({ busy: false, off: true }); else setState({ busy: false, error: r.message || 'Could not translate it.' });
-  };
-  if (!ready || state.off) return <NotSetUp inline testId="translate-unavailable" what="Translation" />;
-  return (
-    <span className="inline-flex items-center gap-2">
-      <select aria-label="Translate to" value="" disabled={state.busy} onChange={(e) => void go(e.target.value)} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[14px] ${FOCUS}`}>
-        <option value="">{state.busy ? 'Translating…' : 'Translate to…'}</option>
-        {LANGUAGES.filter(([c]) => !have.includes(c)).map(([c, n]) => <option key={c} value={c}>{n}</option>)}
-      </select>
-      {state.error && <span role="alert" className="text-[13px] text-[#C42A14]">{state.error}</span>}
-    </span>
-  );
-}
-
 export function SessionTranscript({ take, people, showId, onClipMade, onOpenMoments }: {
   take: SessionTake; people: number; /** Where an AI voice is kept when added. */ showId: string;
   /** A clip made from selected words (clips/SelectionClip), and the way to Moments from its confirmation. */
   onClipMade?: (m: Moment) => void; onOpenMoments?: () => void;
 }) {
-  const { data, setData, load, q: txQ } = useTranscript(take.id);
+  const { data, setData, load, q: txQ, busy } = useTranscript(take.id);
   const wordsBox = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLMediaElement | null>(null);
   const setMedia = (el: HTMLMediaElement | null) => { video.current = el; };
@@ -151,7 +132,6 @@ export function SessionTranscript({ take, people, showId, onClipMade, onOpenMome
 
   const seek = (sec: number) => { const v = video.current; if (!v) return; v.currentTime = sec; void v.play().catch(() => undefined); };
   const copy = () => { void navigator.clipboard.writeText(translation ? translation.text : toText(lines)).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }); };
-  const base = take.name.replace(/[^\w\- ]+/g, '').trim() || 'transcript';
 
   const player = playable
     ? playable.type === 'video'
@@ -186,14 +166,15 @@ export function SessionTranscript({ take, people, showId, onClipMade, onOpenMome
                 <option value="">{languageName(t.language)} (spoken)</option>
                 {t.translations.map((x) => <option key={x.language} value={x.language}>{languageName(x.language)}</option>)}
               </select>
-              <TranslateTo takeId={take.id} ready={data?.canTranslate !== false} have={[t.language, ...t.translations.map((x) => x.language)]} onDone={(tr) => { setData((d) => d && d.transcript ? { ...d, transcript: { ...d.transcript, translations: [...d.transcript.translations.filter((x) => x.language !== tr.language), tr] } } : d); setLang(tr.language); }} />
+              <TranslateTo<Translation> takeId={take.id} ready={data?.canTranslate !== false} have={[t.language, ...t.translations.map((x) => x.language)]} onDone={(tr) => { setData((d) => d && d.transcript ? { ...d, transcript: { ...d.transcript, translations: [...d.transcript.translations.filter((x) => x.language !== tr.language), tr] } } : d); setLang(tr.language); }} />
               <span className="ml-auto flex gap-2">
                 <button type="button" onClick={copy} className={BTN_SECONDARY}>{copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? 'Copied' : 'Copy'}</button>
               </span>
             </div>
+            {!translation && <SpokenLanguageLine takeId={take.id} language={t.language} source={t.languageSource ?? 'detected'} rewriting={busy} onStarted={() => void load()} />}
             <div className="mt-3 flex flex-wrap gap-2">
               {translation
-                ? <button type="button" onClick={() => download(`${base}-${lang}.txt`, translation.text)} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Text</button>
+                ? null
                 : <button type="button" data-testid="take-files-open" aria-expanded={files} onClick={() => setFiles((v) => !v)} className={BTN_SECONDARY}><Download size={14} aria-hidden /> Download</button>}
             </div>
             {files && !translation && <div className="mt-3"><TakeDownloads takeId={take.id} name={take.name} words={shownWords} /></div>}
@@ -202,10 +183,8 @@ export function SessionTranscript({ take, people, showId, onClipMade, onOpenMome
             {t.words.length === 0 ? (
               <p className="mt-5 rounded-[20px] bg-[#F6F7F8] p-5 text-[15px] text-[#4A4E55]">No speech was found in this take.</p>
             ) : translation ? (
-              <>
-                <div className="mt-5 whitespace-pre-wrap rounded-[20px] bg-[#F6F7F8] p-5 text-[16px] leading-relaxed">{translation.text}</div>
-                <TakeDub key={`${take.id}-${lang}`} takeName={take.name} language={lang} text={translation.text} showId={showId} />
-              </>
+              <TranslationView takeId={take.id} takeName={take.name} showId={showId} translation={translation}
+                onChange={(tr) => setData((d) => d && d.transcript ? { ...d, transcript: { ...d.transcript, translations: d.transcript.translations.map((x) => (x.language === tr.language ? tr : x)) } } : d)} />
             ) : (
               <>
                 <label className="relative mt-5 block">

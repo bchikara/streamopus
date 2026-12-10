@@ -11,7 +11,11 @@ import { apiOrigin } from '@/lib/api-config';
  * running on this server; screens show one calm grey line, not an error.
  */
 
-export interface Voice { id: string; name: string; gender: string; description: string }
+/** `languages`: what the voice can read (Cue's codes, from GET /api/voices); older servers send none. */
+export interface Voice { id: string; name: string; gender: string; description: string; languages?: string[] }
+
+/** Voices that read `language` (English when the server gives no list). */
+export const voicesFor = (voices: ReadonlyArray<Voice>, language: string): Voice[] => voices.filter((v) => (v.languages ?? ['en']).includes(language));
 export const MAX_SPEECH_CHARS = 20_000;
 /** The code the server answers when a speech service is not set up (backend services/speechServices.ts). */
 export const UNAVAILABLE = 'ai-unavailable';
@@ -36,8 +40,8 @@ export function useVoices(): VoicesState {
 export type Spoken = { file: File; url: string } | { unavailable: true } | { error: string };
 
 /** Speech for `text` in `voiceId`, fetched into a File named `name` (extension added). */
-export async function speak(text: string, voiceId: string, name: string): Promise<Spoken> {
-  const r = (await api.post('/api/voices/generate', { text, voiceId })) as { success?: boolean; code?: string; message?: string; audioUrl?: string };
+export async function speak(text: string, voiceId: string, name: string, language?: string): Promise<Spoken> {
+  const r = (await api.post('/api/voices/generate', { text, voiceId, ...(language ? { language } : {}) })) as { success?: boolean; code?: string; message?: string; audioUrl?: string };
   if (r.code === UNAVAILABLE) return { unavailable: true };
   if (!r.success || !r.audioUrl) return { error: r.message || 'The voice could not be made. Try again in a minute.' };
   try {

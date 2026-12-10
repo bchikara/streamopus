@@ -9,6 +9,9 @@ import { actionFor, canInProject } from '../services/workspaceAccess';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { trashTake } from '../services/trash/moves';
 import { startTranscription } from '../services/transcriptStart';
+import { currentLanguageMenu } from '../services/languages';
+import { canonicalLanguage, languageName } from '../utils/languages/catalog';
+import { offers } from '../utils/languages/menu';
 
 export const generateTranscript = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -29,8 +32,16 @@ export const generateTranscript = async (req: Request, res: Response): Promise<v
       return;
     }
 
+    // The spoken language when the owner names it (else detected); only one this server's provider can do.
+    const asked = (req.body as { language?: unknown } | undefined)?.language;
+    const language = asked === undefined || asked === null || asked === '' ? undefined : canonicalLanguage(asked);
+    if (asked !== undefined && asked !== null && asked !== '' && (!language || !offers((await currentLanguageMenu()).transcribe.languages, language))) {
+      res.status(400).json({ success: false, code: 'language', message: 'Transcription is not available in that language here. Pick another, or let Cue detect it.' });
+      return;
+    }
+
     // AI time is the take's real length, charged to the show's maker. Same path as the automatic start.
-    const started = await startTranscription(recording, String(project.userId));
+    const started = await startTranscription(recording, String(project.userId), language ?? undefined);
     if (!started.ok) {
       res.status(started.status).json({ success: false, message: started.message, ...(started.limit ? { limit: started.limit } : {}), ...(started.code ? { code: started.code } : {}) });
       return;
@@ -65,14 +76,11 @@ export const translateAudioTrack = async (req: Request, res: Response): Promise<
 
     const trackId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
-    const languageNames: Record<string, string> = {
-      en: 'English', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian',
-      pt: 'Portuguese', ru: 'Russian', ja: 'Japanese', ko: 'Korean',
-      zh: 'Chinese', ar: 'Arabic', hi: 'Hindi',
-    };
-
-    const languageName = languageNames[targetLanguage] || targetLanguage.toUpperCase();
-    const trackName = `${recording.name} (${languageName})`;
+    if (!offers((await currentLanguageMenu()).dub.languages, targetLanguage)) {
+      res.status(400).json({ success: false, code: 'language', message: 'Dubbing is not available in that language here' });
+      return;
+    }
+    const trackName = `${recording.name} (${languageName(targetLanguage)})`;
 
     const existingTrack = recording.tracks.find(
       (t) => t.targetLanguage === targetLanguage && t.voiceId === voiceId && t.type === 'audio'

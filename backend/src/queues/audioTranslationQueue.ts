@@ -7,6 +7,7 @@ import { generateAIVoice } from '../services/aiVoiceService';
 import { addTranscriptionJob, transcriptionQueue } from './transcriptionQueue';
 import { WaveformService } from '../services/waveformService';
 import { logger } from '../utils/logger';
+import { languageName } from '../utils/languages/catalog';
 
 import type { AudioTranslationJob } from '../types/jobs';
 import { emitToRecordingOwner } from '../services/ownerEmit';
@@ -18,11 +19,6 @@ export type { AudioTranslationJob } from '../types/jobs';
 
 const TRANSCRIPTION_TIMEOUT_MS = 15 * 60 * 1000;
 
-const LANGUAGE_NAMES: Record<string, string> = {
-  en: 'English', es: 'Spanish', fr: 'French', de: 'German',
-  it: 'Italian', pt: 'Portuguese', ru: 'Russian', ja: 'Japanese',
-  ko: 'Korean', zh: 'Chinese', ar: 'Arabic', hi: 'Hindi',
-};
 
 export const audioTranslationQueue = new Queue<AudioTranslationJob>('audio-translation', {
   redis: redisOptions(),
@@ -117,7 +113,7 @@ workOn(audioTranslationQueue).process(watch(async (job) => {
       translatedText = existingTranslation.fullText;
       emitProgress(60, 'Translation found in cache! Generating audio...');
     } else {
-      emitProgress(50, `Translating to ${LANGUAGE_NAMES[targetLanguage] || targetLanguage}...`);
+      emitProgress(50, `Translating to ${languageName(targetLanguage)}...`);
 
       logger.info('Translating transcript', {
         sourceLanguage, targetLanguage,
@@ -171,9 +167,8 @@ workOn(audioTranslationQueue).process(watch(async (job) => {
 
     emitProgress(95, 'Finalizing...');
 
-    const languageName = LANGUAGE_NAMES[targetLanguage] || targetLanguage.toUpperCase();
-    const recordingBaseName = recording!.name.replace(/\.[^/.]+$/, '');
-    const trackName = `${recordingBaseName}_${languageName}.mp3`;
+        const recordingBaseName = recording!.name.replace(/\.[^/.]+$/, '');
+    const trackName = `${recordingBaseName}_${languageName(targetLanguage)}.mp3`;
 
     const updatedRecording = await Recording.findById(recordingId);
     if (updatedRecording) {

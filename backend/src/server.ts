@@ -49,6 +49,7 @@ import emailRoutes, { emailPreviewRouter } from './routes/emailRoutes';
 import streamChatRoutes, { streamChatDevRouter } from './routes/streamChatRoutes';
 import supportRoutes from './routes/supportRoutes';
 import { getStatus } from './controllers/statusController';
+import { getLanguages } from './controllers/languageController';
 import sessionRoutes from './routes/sessionRoutes';
 import seriesRoutes from './routes/seriesRoutes';
 import streamRoutes from './routes/streamRoutes';
@@ -230,6 +231,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/projects', projectRoutes);
   app.use('/api/recordings', recordingRoutes);
   app.use('/api/voices', voiceRoutes);
+  // What transcription, translation and AI voices can do here, per language (utils/languages/).
+  app.get('/api/languages', protect, getLanguages);
   app.use('/api/transcripts', transcriptRoutes);
   app.use('/api/clips', clipRoutes);
   // The Library's Trash: restore or delete forever (services/trash/).
