@@ -1,4 +1,5 @@
 import type { MetadataOutput } from '../llm/prompts';
+import { MIN_GAP_SEC } from '../chapterGenerator';
 
 /**
  * Turns the model's answer into a draft that fits each platform, and checks
@@ -84,12 +85,34 @@ function stamp(sec: number, hours: boolean): string {
   return hours ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
 }
 
-/** "0:00 Title" lines YouTube turns into chapters; empty when it would ignore them (fewer than 3). */
-export function youtubeChapters(chapters: DraftChapter[]): string {
-  if (chapters.length < MIN_CHAPTERS) return '';
-  const sorted = [...chapters].sort((a, b) => a.startSec - b.startSec);
-  const hours = sorted.some((c) => c.startSec >= 3600);
-  return sorted.map((c, i) => `${stamp(i === 0 ? 0 : c.startSec, hours)} ${oneLine(c.title)}`).join('\n');
+/**
+ * The chapters YouTube will accept (its help page, and the rule the chapter
+ * editor already keeps, chapterGenerator MIN_GAP_SEC): the first at 0:00,
+ * each at least 10 seconds after the one before it as printed (whole seconds,
+ * which is all YouTube sees),
+ * the last at least 10 seconds before the end when the length is known, a
+ * title on every line, and three or more of them. A chapter that breaks the
+ * gap is left out rather than moved (moving it would put it mid-sentence);
+ * an export cut from a longer edit is where that happens.
+ */
+export function youtubeChapterList(chapters: DraftChapter[], durationSec?: number): DraftChapter[] {
+  const sorted = [...chapters].map((c) => ({ startSec: c.startSec, title: oneLine(c.title) })).filter((c) => c.title && Number.isFinite(c.startSec) && c.startSec >= 0).sort((a, b) => a.startSec - b.startSec);
+  const out: DraftChapter[] = [];
+  const end = durationSec && durationSec > 0 ? Math.floor(durationSec) : Infinity;
+  for (const c of sorted) {
+    const at = out.length === 0 ? 0 : Math.floor(c.startSec);
+    if (out.length && at - Math.floor(out[out.length - 1].startSec) < MIN_GAP_SEC) continue;
+    if (out.length && end - at < MIN_GAP_SEC) continue;
+    out.push({ startSec: at, title: c.title });
+  }
+  return out.length >= MIN_CHAPTERS ? out : [];
+}
+
+/** "0:00 Title" lines YouTube turns into chapters; empty when it would ignore them (see youtubeChapterList). */
+export function youtubeChapters(chapters: DraftChapter[], durationSec?: number): string {
+  const list = youtubeChapterList(chapters, durationSec);
+  const hours = list.some((c) => c.startSec >= 3600);
+  return list.map((c) => `${stamp(c.startSec, hours)} ${c.title}`).join('\n');
 }
 
 function withSuffix(body: string, suffix: string, max: number): string {

@@ -39,7 +39,7 @@ export function build(parts: Part[], seed = 7): Built {
     }
     t += p.pauseSec ?? 0;
   });
-  return { words, duration: Number((t + 0.5).toFixed(2)) };
+  return { words, duration: Number((t + 0.5).toFixed(2)), changes };
 }
 
 const SOLO_OPINION = [
@@ -206,4 +206,25 @@ export function chapterTake(order: string[], seed = 21): Built {
     parts.push({ speaker: 'Host', lines: rounds, wpm: 150 + Math.round(rand() * 20), pauseSec: 1.6 + rand() * 1.2 });
   });
   return build(parts, seed);
+}
+
+/**
+ * The same topics as an interview: the host turns the talk with a question
+ * (worded about the new topic half the time, a bare "and what else?" the
+ * rest), the guest answers at length, the host reacts now and then.
+ */
+export function chapterConversation(order: string[], seed = 31): Built {
+  const rand = rng(seed);
+  const parts: Part[] = [];
+  order.forEach((topic, ti) => {
+    const lines = CHAPTER_TOPICS[topic];
+    const ask = rand() < 0.5 ? `So tell me, how do you think about ${topic} these days?` : 'Okay, and what else did you have to learn the hard way?';
+    if (ti > 0) parts.push({ speaker: 'Host', lines: [ask], wpm: 165, pauseSec: 0.3 });
+    parts.push({ speaker: 'Guest', lines: [...lines, ...lines.slice(2, 6)], wpm: 150, pauseSec: 0.2 });
+    parts.push({ speaker: 'Host', lines: ['Right, that makes a lot of sense.'], wpm: 165, pauseSec: 0.2 });
+    parts.push({ speaker: 'Guest', lines: [...lines.slice(0, 5)].reverse(), wpm: 150, pauseSec: 1.2 + rand() });
+  });
+  const b = build(parts, seed);
+  // The real changes are where the host asks about the next topic (every fourth part after the first three).
+  return { ...b, changes: b.changes.filter((_, i) => i >= 2 && (i - 2) % 4 === 0) };
 }
