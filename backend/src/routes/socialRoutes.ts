@@ -4,6 +4,8 @@ import { stubAuthorize, stubBroadcasts, stubFault } from '../controllers/socialS
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { dripLimiter } from '../middleware/streamLimits';
+import { deleteDrip, getDrips, patchDrip, postDrip, postDripPlan } from '../controllers/dripController';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
   getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
@@ -45,6 +47,12 @@ router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
 router.post('/posts/:id/retry', heavyWorkLimiter, postRetry);
+// Drips: a set of clips spread over the posting times, planned first, then scheduled, moved or cancelled as one (social-crosspost-drip).
+router.get('/drips', getDrips);
+router.post('/drips/plan', dripLimiter, postDripPlan);
+router.post('/drips', fullAccountOnly, dripLimiter, postDrip);
+router.patch('/drips/:id', dripLimiter, patchDrip);
+router.delete('/drips/:id', dripLimiter, deleteDrip);
 // The Publisher worker (controllers/publisherController.ts): settings, Pause all, approval list, decision log.
 router.get('/publisher', getPublisher);
 router.put('/publisher', putPublisher);

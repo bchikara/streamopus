@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP as CHIP_QUIET, FOCUS } from '../ui';
 import { EditPostDialog } from './EditPostDialog';
+import { PublishComposer } from './PublishComposer';
 import { cancelPost, retryPost, startReconnect, type Post } from '@/lib/social/socialApi';
 import { postFixes, statusWords, type Tone } from '@/lib/social/postStatus';
 import { PlatformMark } from './PlatformMark';
@@ -31,8 +32,16 @@ const CHIP: Record<Tone, string> = {
 type Run = (fn: () => Promise<{ ok: boolean; message?: string }>) => Promise<void>;
 
 /** Edit / Try again / Reconnect / Cancel: the fixes this post's state allows. */
+/** The words a post went out with, to start a cross-post from. */
+function postWords(post: Post): string {
+  const f = post.fields ?? {};
+  for (const k of ['caption', 'commentary', 'text', 'description']) if (typeof f[k] === 'string' && (f[k] as string).trim()) return f[k] as string;
+  return post.title;
+}
+
 function PostActions({ post, busy, run, onChange }: { post: Post; busy: boolean; run: Run; onChange: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [crossing, setCrossing] = useState(false);
   const fixes = postFixes(post);
   const canCancel = post.status === 'scheduled' || post.status === 'waiting' || post.status === 'uploading';
   const canEdit = Boolean(post.fields) && (post.status === 'scheduled' || post.status === 'waiting' || post.status === 'failed');
@@ -47,6 +56,8 @@ function PostActions({ post, busy, run, onChange }: { post: Post; busy: boolean;
       {editing && <EditPostDialog post={post} open={editing} onClose={() => setEditing(false)} onSaved={onChange} />}
       {fixes.includes('retry') && <button type="button" disabled={busy} onClick={() => { void run(() => retryPost(post.id)); }} className={BTN_SECONDARY} data-testid={`post-retry-${post.id}`}>{busy && <Loader2 size={14} className="animate-spin" aria-hidden />}Try again</button>}
       {canCancel && <button type="button" disabled={busy} onClick={() => { void run(() => cancelPost(post.id)); }} className={BTN_SECONDARY}>Cancel</button>}
+      {post.status !== 'cancelled' && <button type="button" onClick={() => setCrossing(true)} className={BTN_SECONDARY} data-testid="post-crosspost">Cross-post</button>}
+      {crossing && <PublishComposer source={{ kind: post.source.kind, id: post.source.id }} open={crossing} onClose={() => setCrossing(false)} seed={postWords(post)} />}
     </span>
   );
 }

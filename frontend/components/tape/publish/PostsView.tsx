@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarClock, Plus } from 'lucide-react';
+import { CalendarClock, Droplets, Plus } from 'lucide-react';
 import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import { byDay } from '@/lib/social/postStatus';
 import { usePosts, usePublishing, useSchedule } from '@/lib/social/usePublishing';
@@ -15,6 +15,8 @@ import { CalendarView } from './CalendarView';
 import { NewPostDialog } from './NewPostDialog';
 import { PostingTimes } from './PostingTimes';
 import { PublisherPanel } from './PublisherPanel';
+import { DripDialog } from './DripDialog';
+import { DripsPanel } from './DripsPanel';
 import { PlatformChips } from './PlatformChips';
 import { ConnectPrompt } from '../states/Availability';
 import { comingSoonLine } from '@/lib/availability';
@@ -39,10 +41,11 @@ import { AccountHealthBanner, ReconnectedNote } from './AccountHealthBanner';
 
 type View = 'list' | 'month';
 
-function Toolbar({ view, setView, onNew, onTimes, next, ready }: { view: View; setView: (v: View) => void; onNew: () => void; onTimes: () => void; next: string; ready: boolean }) {
+function Toolbar({ view, setView, onNew, onDrip, onTimes, next, ready }: { view: View; setView: (v: View) => void; onNew: () => void; onDrip: () => void; onTimes: () => void; next: string; ready: boolean }) {
   return (
     <div className="mt-8 flex flex-wrap items-center gap-3">
       <button type="button" onClick={onNew} className={BTN_PRIMARY} data-testid="posts-new"><Plus size={16} aria-hidden /> New post</button>
+      <button type="button" onClick={onDrip} className={BTN_SECONDARY} data-testid="posts-drip"><Droplets size={14} aria-hidden /> Drip clips</button>
       <button type="button" onClick={onTimes} disabled={!ready} className={BTN_SECONDARY} data-testid="posts-times"><CalendarClock size={14} aria-hidden /> Posting times</button>
       {next && <span className="text-[14px] text-[#4A4E55]">{next}</span>}
       <div role="radiogroup" aria-label="View" className={`ml-auto inline-flex ${SEGMENTED}`}>
@@ -57,6 +60,8 @@ export function PostsView() {
   const [view, setView] = useState<View>('list');
   const [composing, setComposing] = useState(false);
   const [times, setTimes] = useState(false);
+  const [dripping, setDripping] = useState(false);
+  const [drips, setDrips] = useState(0);
   const { schedule, setSchedule } = useSchedule();
   const next = schedule?.next && schedule.timeZone ? `Next free posting time: ${formatInZone(new Date(schedule.next).getTime(), schedule.timeZone)}` : '';
   const health = useHealth();
@@ -75,9 +80,11 @@ export function PostsView() {
       {links.resolved && <div className="mb-6"><ReconnectedNote ok={links.resolved.ok} text={links.resolved.text} /></div>}
       <AccountHealthBanner accounts={health.accounts} highlightId={links.account} />
       <PublisherPanel />
-      <Toolbar view={view} setView={setView} onNew={() => setComposing(true)} onTimes={() => setTimes(true)} next={next} ready={schedule !== null} />
+      <Toolbar view={view} setView={setView} onNew={() => setComposing(true)} onDrip={() => setDripping(true)} onTimes={() => setTimes(true)} next={next} ready={schedule !== null} />
+      <DripsPanel version={drips} />
       {view === 'month' ? <CalendarView /> : <PostsList highlight={links.post} health={health.accounts} onChange={() => { void reloadHealth(); }} />}
       {composing && <NewPostDialog open={composing} onClose={() => setComposing(false)} />}
+      {dripping && <DripDialog open={dripping} onClose={() => setDripping(false)} onDone={() => setDrips((n) => n + 1)} />}
       {times && <PostingTimes schedule={schedule} open={times} onClose={() => setTimes(false)} onSaved={setSchedule} />}
     </div>
   );
