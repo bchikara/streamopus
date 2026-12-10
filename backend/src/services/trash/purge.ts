@@ -10,6 +10,7 @@ import { deleteEpisode } from '../podcast/podcastStore';
 import type { EpisodeRow } from '../podcast/access';
 import { IN_TRASH, purgeCutoff } from '../../utils/trashRules';
 import { logger } from '../../utils/logger';
+import { cancelPostsOfEdit, cancelPostsOfTake } from '../social/trashHold';
 
 /**
  * Deleting forever: the purges that ran on delete before the Trash existed,
@@ -25,6 +26,8 @@ const asId = (v: unknown): Id => new mongoose.Types.ObjectId(String(v));
 export async function purgeTake(recordingId: unknown): Promise<boolean> {
   const recording = await Recording.findOne({ _id: asId(recordingId), ...IN_TRASH });
   if (!recording) return false;
+  // Before the clips go: its posts that never went out are cancelled (social/trashHold.ts).
+  await cancelPostsOfTake(recording._id);
   const project = await Project.findById(recording.projectId);
   if (project) {
     await removeRecording(recording, project);
@@ -48,6 +51,7 @@ export async function purgeEditRows(editId: Id): Promise<void> {
 export async function purgeEdit(editId: unknown): Promise<boolean> {
   const row = await Edit.findOne({ _id: asId(editId), ...IN_TRASH }).select('_id').lean<{ _id: Id } | null>();
   if (!row) return false;
+  await cancelPostsOfEdit(row._id);
   await purgeEditRows(row._id);
   return true;
 }

@@ -66,9 +66,14 @@ export interface ISocialPost extends Document {
    * Held, not failed: Cue lost access to the account (token expired or
    * revoked), so the post waits in the queue and goes out once the account
    * is reconnected (services/social/reconnectRelease.ts). Never retried
-   * against the platform while held.
+   * against the platform while held. 'trash': its recording (or edit) is in
+   * the Trash (services/social/trashHold.ts); it goes on restore and is
+   * cancelled on delete forever.
    */
-  hold?: 'reconnect' | 'suspended';
+  hold?: 'reconnect' | 'suspended' | 'trash';
+  /** Deleted on the platform from Cue (the AI activity log's undo, services/aiActivity/undo.ts). */
+  removedAt?: Date;
+  removedBy?: mongoose.Types.ObjectId;
   /** Why it stopped or is held, per post: the kind, the platform's own reason code, when. */
   failure?: { kind: 'reconnect' | 'policy' | 'gave-up' | 'other'; code?: string; at: Date };
   /** A transient failure: when Cue tries again by itself. */
@@ -124,7 +129,9 @@ const SocialPostSchema = new Schema<ISocialPost>(
     progress: { type: Number, default: 0 },
     error: { type: String },
     notes: { type: [String], default: [] },
-    hold: { type: String, enum: ['reconnect', 'suspended'] },
+    hold: { type: String, enum: ['reconnect', 'suspended', 'trash'] },
+    removedAt: { type: Date },
+    removedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     failure: { type: new Schema({ kind: { type: String, enum: ['reconnect', 'policy', 'gave-up', 'other'], required: true }, code: String, at: { type: Date, required: true } }, { _id: false }) },
     nextTryAt: { type: Date },
     remoteId: { type: String },

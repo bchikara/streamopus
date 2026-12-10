@@ -67,7 +67,8 @@ export async function act(id: string, what: 'unhide' | 'escalate' | 'done' | 're
   return one((await api.post(path(id, what))) as Reply<{ comment: InboxComment }>, 'That did not work. Try again.');
 }
 
-export async function setAutopilot(accountId: string, autopilot: { on?: boolean; dailyCap?: number }): Promise<Result<EngageAccount[]>> {
+/** Turning autopilot on sends `acknowledge: true`: the person saw the one-line warning first (backend engage/inbox.ts). */
+export async function setAutopilot(accountId: string, autopilot: { on?: boolean; dailyCap?: number; acknowledge?: boolean }): Promise<Result<EngageAccount[]>> {
   const r = (await api.patch(`/api/engage/accounts/${encodeURIComponent(accountId)}/settings`, { autopilot })) as Reply<{ accounts: EngageAccount[] }>;
   return result(r, (x) => x.accounts, 'Could not save the settings.');
 }

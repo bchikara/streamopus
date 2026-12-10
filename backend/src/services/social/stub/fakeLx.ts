@@ -128,6 +128,8 @@ export function xApi(req: Req): Response {
   const m = /^\/2\/media\/upload\/([^/]+)\/(append|finalize)$/.exec(p);
   if (req.method === 'POST' && m) return xMediaCall(req, decodeURIComponent(m[1]), m[2]);
   if (req.method === 'GET' && p === '/2/media/upload' && req.url.searchParams.get('command') === 'STATUS') return xStatus(req);
+  const del = /^\/2\/tweets\/(\d+)$/.exec(p);
+  if (req.method === 'DELETE' && del) return reply(200, { data: { deleted: true } });
   if (req.method === 'POST' && p === '/2/tweets') {
     const ids = asRecord(req.json.media).media_ids;
     const mediaId = Array.isArray(ids) ? asString(ids[0]) : '';

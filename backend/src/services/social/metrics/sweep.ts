@@ -205,7 +205,8 @@ export async function sweepMetrics(over: Partial<SweepDeps> = {}): Promise<Sweep
   const total: SweepResult = { read: 0, failed: 0, deferred: 0 };
   if (!platforms.length) return total;
   const due = await SocialPost.find({
-    status: 'published', platform: { $in: platforms },
+    // A post deleted on the platform from Cue (AI activity undo) has no results left to read.
+    status: 'published', platform: { $in: platforms }, removedAt: { $exists: false },
     $or: [{ 'metrics.nextAt': { $lte: new Date(deps.now) } }, { 'metrics.nextAt': { $exists: false } }],
   }).sort({ 'metrics.nextAt': 1 }).limit(deps.limit);
   const byAccount = new Map<string, ISocialPost[]>();

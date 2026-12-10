@@ -79,6 +79,10 @@ export function youtubeApi(req: Req): Response {
   const p = req.path;
   if (req.method === 'GET' && p === '/youtube/v3/channels') return reply(200, { kind: 'youtube#channelListResponse', items: [channel()] });
   if (req.method === 'GET' && p === '/youtube/v3/videos') return videosList(req);
+  if (req.method === 'DELETE' && p === '/youtube/v3/videos') {
+    const id = req.url.searchParams.get('id') ?? '';
+    return ytVideos.delete(id) ? reply(204) : reply(404, { error: { code: 404, message: 'Video not found.', errors: [{ reason: 'videoNotFound' }] } });
+  }
   if (p === '/upload/youtube/v3/videos') {
     const sid = req.url.searchParams.get('upload_id');
     if (req.method === 'PUT' && sid) return putResumable(req, sid);

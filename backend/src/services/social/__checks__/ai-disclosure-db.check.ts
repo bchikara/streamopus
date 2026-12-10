@@ -211,7 +211,7 @@ async function publisher(ctx: Ctx): Promise<void> {
   await sched.saveSchedule(ctx.owner, { timeZone: 'UTC', slots });
   await settings.saveSettings(ctx.owner, { enabled: true });
   for (const p of PLATFORMS) await settings.saveAccount(ctx.owner, ctx.acc[p], { mode: 'drafts', dailyCap: 5, weeklyCap: 20 });
-  await settings.saveAccount(ctx.owner, ctx.acc.instagram, { mode: 'auto', autoThreshold: 80, dailyCap: 5, weeklyCap: 20 });
+  await settings.saveAccount(ctx.owner, ctx.acc.instagram, { mode: 'auto', autoThreshold: 80, dailyCap: 5, weeklyCap: 20, acknowledge: true });
   // Posts made above already hold the clip for X; the Publisher skips it there.
   await runForRecording(String(ctx.avatarTake), null);
   const rows = await PublisherDraft.find({ clipId: ctx.aiClip }).lean<Array<{ _id: Id; platform: string; status: string; fields: Record<string, unknown>; postId?: Id }>>();

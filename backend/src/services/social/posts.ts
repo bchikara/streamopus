@@ -53,8 +53,10 @@ export interface PostView {
   fields?: Record<string, unknown>;
   /** The AI label (aiDisclosure.ts): how it was given, and whether the source required it. */
   aiDisclosure?: PostDisclosure;
-  /** Held until the account is reconnected (postFailure.ts); nothing is lost. */
-  hold?: 'reconnect' | 'suspended';
+  /** Held until the account is reconnected (postFailure.ts) or its recording leaves the Trash (trashHold.ts) or the owner is unsuspended; nothing is lost. */
+  hold?: 'reconnect' | 'suspended' | 'trash';
+  /** Deleted on the platform from Cue (AI activity undo). */
+  removedAt?: string;
   /** Why it stopped: reconnect (lost access), policy (the platform refused it), gave-up (5 tries), other. */
   failureKind?: string;
   /** A short failure: when Cue tries again by itself. */
@@ -72,7 +74,7 @@ export function postView(p: ISocialPost, userId: string): PostView {
     status: p.status, progress: p.progress, error: p.error, notes: p.notes ?? [],
     url: p.url, privacy: sum.privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
     ...(EDITABLE.includes(p.status) ? { fields: sum.fields } : {}),
-    ...(p.hold ? { hold: p.hold } : {}), ...(p.failure ? { failureKind: p.failure.kind } : {}), ...(p.nextTryAt && !p.hold ? { nextTryAt: p.nextTryAt.toISOString() } : {}),
+    ...(p.hold ? { hold: p.hold } : {}), ...(p.removedAt ? { removedAt: p.removedAt.toISOString() } : {}), ...(p.failure ? { failureKind: p.failure.kind } : {}), ...(p.nextTryAt && !p.hold ? { nextTryAt: p.nextTryAt.toISOString() } : {}),
     ...(p.aiDisclosure ? { aiDisclosure: { how: p.aiDisclosure.how, required: p.aiDisclosure.required, ...(p.aiDisclosure.field ? { field: p.aiDisclosure.field } : {}) } } : {}),
   };
 }

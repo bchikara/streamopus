@@ -21,7 +21,7 @@ interface PostLike {
   scheduledAt: string | null;
   error?: string;
   privacy: string;
-  hold?: 'reconnect' | 'suspended';
+  hold?: 'reconnect' | 'suspended' | 'trash';
   failureKind?: FailureKind;
   nextTryAt?: string;
 }
@@ -47,6 +47,10 @@ function pausedWords(p: PostLike, on: string, now: number): StatusWords | null {
   if (p.hold === 'suspended') {
     return { label: 'Paused', line: p.error || 'Paused while the account is suspended.', tone: 'held', moving: false };
   }
+  // Its recording is in the Trash (backend social/trashHold.ts): held, amber, back on restore (Google Drive / Buffer pause what depends on a trashed item).
+  if (p.hold === 'trash') {
+    return { label: 'Held: recording in Trash', line: 'Its recording is in the Trash, so it will not go out. Restore the recording in Library > Trash and it goes out on its own time.', tone: 'held', moving: false };
+  }
   if (p.hold === 'reconnect') {
     return { label: 'Waiting for reconnect', line: p.error || `Waiting for you to reconnect ${on}. It stays in the queue and goes out once you do.`, tone: 'held', moving: false };
   }
@@ -59,6 +63,7 @@ function pausedWords(p: PostLike, on: string, now: number): StatusWords | null {
 
 /** What the row offers to fix a held or failed post, main fix first. */
 export function postFixes(p: Pick<PostLike, 'status' | 'hold' | 'failureKind'>): PostFix[] {
+  if (p.hold === 'trash') return [];
   if (p.hold === 'reconnect' && p.status !== 'failed' && p.status !== 'cancelled' && p.status !== 'published') return ['reconnect'];
   if (p.status !== 'failed') return [];
   if (p.failureKind === 'reconnect') return ['reconnect'];

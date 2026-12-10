@@ -17,6 +17,7 @@ import { comingSoon } from '../../utils/comingSoon';
 import { env } from '../../config/env';
 import { failPost, holdForReconnect } from './postFailure';
 import { ownerSuspended } from '../trust/holds';
+import { holdForTrash, sourceInTrash } from './trashHold';
 import type { FailureKind } from './retryPlan';
 
 /**
@@ -72,6 +73,8 @@ async function gate(post: ISocialPost): Promise<'go' | null> {
 
 async function upload(post: ISocialPost, http: Http, userId: string): Promise<number | null> {
   if ((await gate(post)) !== 'go') return null;
+  // Its recording is in the Trash: held until a restore (trashHold.ts).
+  if (post.status !== 'uploading' && await sourceInTrash(post)) return holdForTrash(post);
   const acc = await accountById(post.accountId);
   if (!acc) return fail(post, 'The account was disconnected. Connect it again and post once more.');
   if (heldAlready(acc)) return holdForReconnect(post, acc.lastError ?? `Cue can no longer post to ${acc.name}.`);
@@ -153,7 +156,7 @@ async function onFailure(post: ISocialPost, raw: unknown, http: Http): Promise<n
 export async function runPost(postId: string, http: Http = fetchHttp): Promise<number | null> {
   const post = await SocialPost.findById(postId);
   if (!post || !['scheduled', 'waiting', 'uploading', 'processing'].includes(post.status)) return null;
-  // Held until the account is reconnected (reconnectRelease.ts), or the owner is unsuspended (trust/suspension.ts).
+  // Held until the account is reconnected (reconnectRelease.ts), its recording is restored (trashHold.ts), or the owner is unsuspended (trust/suspension.ts).
   if (post.hold) return null;
   if (post.status !== 'processing' && await ownerSuspended(post.userId)) return holdSuspended(post);
   if (!platforms.get(post.platform)) return fail(post, comingSoon(`Publishing to ${post.platform}`));

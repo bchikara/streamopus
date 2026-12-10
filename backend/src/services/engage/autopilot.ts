@@ -28,6 +28,8 @@ import { sendReply, type SendDeps } from './send';
  */
 
 export const AUTOPILOT_DEFAULT_CAP = 20;
+/** The one-line warning shown before autopilot is turned on (ux-ai-trust). */
+export const AUTOPILOT_WARNING = 'Autopilot replies to comments on this account without asking you first.';
 export const AUTOPILOT_MAX_CAP = 50;
 
 export const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
@@ -72,9 +74,16 @@ async function modelAgrees(c: IEngageComment, deps: AutopilotDeps, now: number):
   return false;
 }
 
+/**
+ * Autopilot is on only when it was turned on with its warning accepted
+ * (ux-ai-trust: approve first). A switch stored before the warning existed
+ * counts as off, so every account drafts for a person until someone opts in.
+ */
+export const autopilotOn = (s: Pick<IEngageSettings, 'autopilot'> | null | undefined): boolean => Boolean(s?.autopilot?.on && s.autopilot.ackAt);
+
 /** Answers what autopilot may answer among the account's new comments. Returns how many were sent. */
 export async function runAutopilot(settings: IEngageSettings, deps: AutopilotDeps): Promise<number> {
-  if (!settings.autopilot.on) return 0;
+  if (!autopilotOn(settings)) return 0;
   const allowed = settings.autopilot.categories.filter((c) => (AUTOPILOT_SAFE as readonly string[]).includes(c));
   if (!allowed.length) return 0;
   const now = deps.now?.() ?? Date.now();

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Check, Minus, Plus } from 'lucide-react';
 import { tapeFontVars } from './fonts';
+import { NoTrainingBand } from './settings/NoTrainingNote';
 import { SiteFooter, SiteNav } from './SiteChrome';
 import { useApiData } from '@/lib/net/useApiData';
 import { cardOf, type CardView } from '@/lib/billing/pricingView';
@@ -64,6 +65,7 @@ export function PricingPage() {
           Prices in US dollars; tax is added at checkout where it applies.{d && !d.configured ? ' Paid plans open soon; these are their prices and limits.' : ''} Cancel anytime, and we remind you before every renewal.
         </p>
       </section>
+      <NoTrainingBand />
       <Faq items={faqFor(d)} />
       <SiteFooter />
     </main>

@@ -2,8 +2,9 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 /**
  * How the Publisher worker behaves in one workspace (services/publisher/).
- * Off until someone turns it on; then every connected account drafts posts
- * for approval. Autopilot (posting approved-by-rule drafts without a person)
+ * On by default in drafts-for-approval mode (ux-ai-trust: approve first):
+ * every connected account gets drafts a person approves; nothing posts by
+ * itself. Autopilot (posting approved-by-rule drafts without a person)
  * is opted into per account by someone who may publish with it (`setBy`),
  * and is re-checked against that person's rights when each post goes out.
  * Holds no post content. Deleted with the workspace; `userId` (who last
@@ -23,6 +24,12 @@ export interface IPublisherAccount {
   madeForKids: boolean;
   /** Who turned autopilot on: posts go out in their name and with their rights. */
   setBy?: mongoose.Types.ObjectId;
+  /**
+   * When that person accepted the autopilot warning ("posts go out without
+   * asking you"). Autopilot without it counts as drafts (settings.ts
+   * accountSettings), so a mode stored before the warning existed asks first.
+   */
+  autoAckAt?: Date;
 }
 
 export interface IPublisherSettings extends Document {
@@ -50,13 +57,15 @@ const AccountSchema = new Schema<IPublisherAccount>({
   weeklyCap: { type: Number, min: 0, max: 100, default: 5 },
   madeForKids: { type: Boolean, default: false },
   setBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  autoAckAt: { type: Date },
 }, { _id: false });
 
 const PublisherSettingsSchema = new Schema<IPublisherSettings>(
   {
     workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, unique: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
-    enabled: { type: Boolean, default: false },
+    // Approve first by default (ux-ai-trust): a workspace drafts for approval until someone turns it off.
+    enabled: { type: Boolean, default: true },
     paused: { type: Boolean, default: false },
     pausedAt: { type: Date },
     draftThreshold: { type: Number, min: 0, max: 100, default: 60 },

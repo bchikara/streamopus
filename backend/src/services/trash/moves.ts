@@ -4,6 +4,7 @@ import { Podcast, PodcastEpisode } from '../../models/Podcast';
 import { NOT_TRASHED, IN_TRASH, RESTORE_REFUSED } from '../../utils/trashRules';
 import { logger } from '../../utils/logger';
 import { resumeEditLinks, resumeTakeLinks, suspendLinks } from './links';
+import { holdPostsOfTake, releaseTrashHolds } from '../social/trashHold';
 
 /**
  * Moving takes, edits and podcast episodes into and out of the Trash
@@ -35,6 +36,8 @@ export async function trashTake(recordingId: unknown, actorId: string, now = new
   await Project.updateOne({ _id: rec.projectId }, { $pull: { recordings: rid, edits: { $in: edits } } });
   // Review links of the take and its exports stop now and come back on restore (links.ts).
   await suspendLinks({ recordingId: rid }, now);
+  // Scheduled posts of its clips and exports wait until a restore (social/trashHold.ts).
+  await holdPostsOfTake(rid);
   logger.info('Take moved to the Trash', { recordingId: String(rid), edits: edits.length });
   return true;
 }
@@ -51,6 +54,7 @@ export async function restoreTake(recordingId: unknown): Promise<RestoreResult> 
   if (edits.length) await Edit.updateMany({ _id: { $in: edits } }, { $set: { deletedAt: null }, $unset: { deletedBy: '', trashedWith: '' } });
   await Project.updateOne({ _id: rec.projectId }, { $addToSet: { recordings: rid, edits: { $each: edits } } });
   await resumeTakeLinks(rid);
+  await releaseTrashHolds(rec.projectId);
   logger.info('Take restored from the Trash', { recordingId: String(rid), edits: edits.length });
   return { ok: true };
 }
@@ -81,6 +85,7 @@ export async function restoreEdit(editId: unknown): Promise<RestoreResult> {
   await Edit.updateOne({ _id: eid, ...IN_TRASH }, { $set: { deletedAt: null }, $unset: { deletedBy: '', trashedWith: '' } });
   await Project.updateOne({ _id: row.projectId }, { $addToSet: { edits: eid } });
   await resumeEditLinks(eid);
+  await releaseTrashHolds(row.projectId);
   return { ok: true };
 }
 

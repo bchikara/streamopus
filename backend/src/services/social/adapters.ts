@@ -57,6 +57,8 @@ export interface PlatformAdapter {
   publishesItself?(post: ISocialPost): boolean;
   upload(post: ISocialPost, acc: ISocialAccount, src: PublishSource, deps: StepDeps): Promise<void>;
   poll(post: ISocialPost, acc: ISocialAccount, deps: StepDeps): Promise<PollResult>;
+  /** Deletes the published post on the platform (AI activity undo, platformRemove.ts). Absent: the platform's API cannot, or it is not wired. */
+  remove?(post: ISocialPost, acc: ISocialAccount, deps: StepDeps): Promise<void>;
   /** How long the queue keeps checking after the upload before giving up (default 6 hours). */
   pollForMs?: number;
   summary(post: ISocialPost): PostSummary;

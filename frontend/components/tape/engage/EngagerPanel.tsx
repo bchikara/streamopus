@@ -23,7 +23,10 @@ const CAPS = [5, 10, 20, 50];
 function AccountRow({ a, onSaved }: { a: EngageAccount; onSaved: (accounts: EngageAccount[]) => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  const save = async (patch: { on?: boolean; dailyCap?: number }) => {
+  // Approve first (ux-ai-trust): turning autopilot on shows its one-line warning and asks once more.
+  const [confirming, setConfirming] = useState(false);
+  const save = async (patch: { on?: boolean; dailyCap?: number; acknowledge?: boolean }) => {
+    setConfirming(false);
     setBusy(true); setNote('');
     const r = await setAutopilot(a.id, patch);
     setBusy(false);
@@ -69,8 +72,15 @@ function AccountRow({ a, onSaved }: { a: EngageAccount; onSaved: (accounts: Enga
                 </select>
               </label>
             )}
-            <Switch label={`Autopilot for ${a.name}`} on={a.autopilot.on} onChange={(v) => { void save({ on: v }); }} />
+            <Switch label={`Autopilot for ${a.name}`} on={a.autopilot.on} onChange={(v) => { if (v) setConfirming(true); else void save({ on: false }); }} />
           </div>
+          {confirming && (
+            <div className="flex w-full flex-wrap items-center gap-3" data-testid="engage-autopilot-warning">
+              <p className="text-[14px] font-medium">Autopilot replies to comments on this account without asking you first.</p>
+              <button type="button" disabled={busy} onClick={() => { void save({ on: true, acknowledge: true }); }} className={BTN_SECONDARY}>Turn on</button>
+              <button type="button" onClick={() => setConfirming(false)} className={BTN_SECONDARY}>Keep asking me</button>
+            </div>
+          )}
         </div>
       )}
       {note && <p role="status" className="text-[14px] text-[#4A4E55]">{note}</p>}

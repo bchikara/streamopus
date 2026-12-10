@@ -43,6 +43,7 @@ async function deepgram(): Promise<void> {
   const t = await deepgramTranscriber(KEY, 'nova-3', { fetch, readFile, sleep: noSleep }).transcribe({ file: '/tmp/take.flac' });
   const url = new URL(calls[0].url);
   ok('deepgram: POST /v1/listen with diarize + smart_format + model', url.origin + url.pathname === 'https://api.deepgram.com/v1/listen' && url.searchParams.get('diarize') === 'true' && url.searchParams.get('smart_format') === 'true' && url.searchParams.get('model') === 'nova-3');
+  ok('deepgram: kept out of its Model Improvement Program (mip_opt_out)', url.searchParams.get('mip_opt_out') === 'true');
   ok('deepgram: no language -> detect_language', url.searchParams.get('detect_language') === 'true' && !url.searchParams.has('language'));
   ok('deepgram: Token auth + audio content type + raw bytes', calls[0].headers.authorization === `Token ${KEY}` && calls[0].headers['content-type'] === 'audio/flac' && (calls[0].body as Uint8Array).length === audio.length);
   ok('deepgram: punctuated words, seconds, confidence', t.words.map((w) => w.text).join(' ') === 'Hola, que tal?' && t.words[0].start === 0.1 && t.words[1].confidence === 0.8);

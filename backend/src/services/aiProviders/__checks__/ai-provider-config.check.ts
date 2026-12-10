@@ -82,8 +82,18 @@ function helpers(): void {
   ok('transcript keeps speaker, fullText, duration from last word', t.words[1].speaker === 'Speaker 1' && t.fullText === 'Hi there' && t.duration === 1);
 }
 
+/** The no-training promise: a DeepL API Free key (its terms allow training on the texts) is refused in production, Pro is fine. */
+function noTraining(): void {
+  const free = resolveAiChoices(settings({ NODE_ENV: 'production', TRANSLATE_PROVIDER: 'deepl', DEEPL_API_KEY: 'abc:fx' }));
+  ok('production refuses a DeepL API Free key', !free.translate.ready && free.translate.reason === 'licence' && free.warnings.some((w) => w.includes('DeepL API Free')));
+  const pro = resolveAiChoices(settings({ NODE_ENV: 'production', TRANSLATE_PROVIDER: 'deepl', DEEPL_API_KEY: 'abc' }));
+  ok('production takes a DeepL API Pro key', pro.translate.ready);
+  ok('development still takes a free key', resolveAiChoices(settings({ TRANSLATE_PROVIDER: 'deepl', DEEPL_API_KEY: 'abc:fx' })).translate.ready);
+}
+
 defaults();
 licenceGuard();
+noTraining();
 missingKeys();
 infoHasNoSecrets();
 helpers();

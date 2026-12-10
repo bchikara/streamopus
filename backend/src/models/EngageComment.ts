@@ -102,7 +102,8 @@ export const EngageComment = mongoose.model<IEngageComment>('EngageComment', Eng
 export interface IEngageSettings extends Document {
   accountId: mongoose.Types.ObjectId;
   workspaceId: mongoose.Types.ObjectId;
-  autopilot: { on: boolean; categories: string[]; dailyCap: number; day: string; sent: number };
+  /** `ackAt`: when the person turning it on accepted the warning; autopilot without it stays off (services/engage/autopilot.ts autopilotOn). */
+  autopilot: { on: boolean; categories: string[]; dailyCap: number; day: string; sent: number; ackAt?: Date };
   voice: string[];
   /** Newest comment time seen: the next poll stops paging once it reaches it. */
   cursor?: Date;
@@ -121,7 +122,7 @@ const EngageSettingsSchema = new Schema<IEngageSettings>(
     autopilot: {
       type: new Schema({
         on: { type: Boolean, default: false }, categories: { type: [String], default: ['praise'] },
-        dailyCap: { type: Number, default: 20 }, day: { type: String, default: '' }, sent: { type: Number, default: 0 },
+        dailyCap: { type: Number, default: 20 }, day: { type: String, default: '' }, sent: { type: Number, default: 0 }, ackAt: { type: Date },
       }, { _id: false }),
       default: () => ({}),
     },

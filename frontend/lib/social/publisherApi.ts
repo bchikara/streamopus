@@ -45,7 +45,8 @@ export async function savePublisher(change: Partial<Pick<Publisher, 'enabled' | 
   return result((await api.put('/api/social/publisher', change)) as Reply<{ publisher: Publisher }>, (x) => x.publisher, 'Could not save it.');
 }
 
-export async function savePublisherAccount(accountId: string, change: Partial<Pick<PublisherAccount, 'mode' | 'autoThreshold' | 'dailyCap' | 'weeklyCap' | 'madeForKids'>>): Promise<Result<Publisher>> {
+/** `acknowledge`: the person saw autopilot's one-line warning (backend publisher/settings.ts needs it to turn autopilot on). */
+export async function savePublisherAccount(accountId: string, change: Partial<Pick<PublisherAccount, 'mode' | 'autoThreshold' | 'dailyCap' | 'weeklyCap' | 'madeForKids'>> & { acknowledge?: boolean }): Promise<Result<Publisher>> {
   return result((await api.put(`/api/social/publisher/accounts/${encodeURIComponent(accountId)}`, change)) as Reply<{ publisher: Publisher }>, (x) => x.publisher, 'Could not save the account.');
 }
 

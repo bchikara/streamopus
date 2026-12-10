@@ -13,6 +13,7 @@ import { SEGMENT, SEGMENTED } from '../ui';
 import { RepeatFields, ScopeChoice, type RepeatState } from './RepeatFields';
 import { DEFAULT_COUNT, repeatBody, type RepeatFreq } from '@/lib/series/repeat';
 import { createSeries, editFollowing, type SeriesInput, type SeriesView } from '@/lib/series/seriesApi';
+import { SeriesLinkReset } from './SeriesLinkReset';
 
 /**
  * Booking a session: the few things a host decides when planning an
@@ -244,6 +245,8 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
           </div>
 
           {(!editing || following) && <RepeatFields day={date} value={rep} onChange={setRep} allowNone={!following} />}
+
+          {inSeries && series && <SeriesLinkReset series={series} />}
 
           {library && library.shows.length > 0 && (
             <div>
