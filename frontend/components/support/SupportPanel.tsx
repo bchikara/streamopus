@@ -9,6 +9,7 @@ import { DiagnosticsCard } from './DiagnosticsCard';
 import type { SupportMessage } from './supportApi';
 import type { SupportChatState } from './useSupportChat';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
+import { duration, expectedReply } from '@/lib/support/inboxFormat';
 
 /**
  * The support chat window. Intercom's and Crisp's messenger pattern: a small
@@ -17,7 +18,12 @@ import { useFocusScope } from '@/lib/a11y/useFocusScope';
  * Riverside puts the same "Chat with us" in its lobby, where guests get stuck.
  * Status under the thread follows Intercom's messenger and Help Scout's
  * Beacon: the reply-time promise up front, then one line saying whose turn
- * it is (waiting for the team, answered, solved). A known incident shows as
+ * it is (waiting for the team, answered, solved). Per conversation it says
+ * when to expect the reply ("by 3:40 PM today") and, once answered, how long
+ * the reply took (Help Scout's reply-time report, shown to the person).
+ * Named "Talk to a person" (prod-human-support): there is no bot in front of
+ * the team; StreamYard's and Crowdcast's AI-bot support is a top one-star
+ * complaint, Restream's human support its most praised trait. A known incident shows as
  * one calm line linking the status page (Statuspage pattern), never a modal.
  */
 
@@ -37,12 +43,13 @@ function Bubble({ m }: { m: SupportMessage }) {
   );
 }
 
-function ReplyNote({ email, state, promise }: { email: string | null; state: 'waiting' | 'answered' | 'closed'; promise: string }) {
+function ReplyNote({ email, state, promise, expected, repliedIn }: { email: string | null; state: 'waiting' | 'answered' | 'closed'; promise: string; /** "by 3:40 PM today" */ expected: string | null; /** "2 h 5 min" */ repliedIn: string | null }) {
   if (state === 'closed') return <p role="status" className="text-[13px] text-[#4A4E55]">Marked as solved. Write again to open it back up.</p>;
-  if (state === 'answered') return <p role="status" className="text-[13px] text-[#4A4E55]">The Cue team replied. Write back any time.</p>;
+  if (state === 'answered') return <p role="status" data-testid="support-replied-in" className="text-[13px] text-[#4A4E55]">The Cue team replied{repliedIn ? <> in <span className="font-medium text-black">{repliedIn}</span></> : ''}. Write back any time.</p>;
   return (
-    <p role="status" className="text-[13px] text-[#4A4E55]">
-      <span className="font-medium text-black">Waiting for the Cue team.</span> We usually reply within {promise}.{' '}
+    <p role="status" data-testid="support-expected" className="text-[13px] text-[#4A4E55]">
+      <span className="font-medium text-black">Waiting for a person on the Cue team.</span>{' '}
+      {expected ? <>Expect a reply <span className="font-medium text-black">{expected}</span> (we reply within {promise}).</> : <>We usually reply within {promise}.</>}{' '}
       {email ? <>We&apos;ll also email you at <span className="font-medium text-black">{email}</span>.</> : 'Keep this tab open and the reply shows up here.'}
     </p>
   );
@@ -74,14 +81,14 @@ function Messages({ chat }: { chat: SupportChatState }) {
         <li className="flex flex-col items-start">
           <span className="mb-0.5 text-[11px] font-medium text-[#4A4E55]">Cue team</span>
           <p className="max-w-[85%] rounded-[14px] border-[1.5px] border-black bg-white px-3 py-2 text-[14px]">
-            Hi! Tell us what is going wrong and we will help you get in. Connecting a platform or a phone?{' '}
+            Hi! Tell us what is going wrong and a person on the team will help. Connecting a platform or a phone?{' '}
             <a href="/help/connect" target="_blank" rel="noopener" className={`rounded underline ${FOCUS}`}>See the how-to guides</a>.
           </p>
         </li>
         {chat.thread?.messages.map((m) => <Bubble key={m.id} m={m} />)}
         <li ref={end} aria-hidden="true" />
       </ul>
-      {chat.thread && <div className="mt-3"><ReplyNote email={replyEmail} state={state} promise={chat.replyPromise} /></div>}
+      {chat.thread && <div className="mt-3"><ReplyNote email={replyEmail} state={state} promise={chat.replyPromise} expected={expectedReply(t?.waitingSince, chat.replyHours, Date.now())} repliedIn={duration(t?.lastReplyMins)} /></div>}
       {chat.thread?.status === 'closed' && (
         <button type="button" onClick={chat.startNew} className={`mt-2 rounded text-[13px] font-medium underline ${FOCUS}`}>Start a new conversation</button>
       )}
@@ -119,8 +126,8 @@ export function SupportPanel({ chat, context, onClose }: Props) {
     >
       <header className="flex items-start gap-3 border-b border-[#E3E5E8] px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 id="support-title" className="font-tape-display text-[18px] font-semibold leading-tight">Chat with support</h2>
-          <p className="text-[12px] text-[#4A4E55]">Real people on the Cue team. Usually replies within {chat.replyPromise}.</p>
+          <h2 id="support-title" className="font-tape-display text-[18px] font-semibold leading-tight">Talk to a person</h2>
+          <p className="text-[12px] text-[#4A4E55]">A real person on the Cue team reads every message, never a bot. Usually replies within {chat.replyPromise}.</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close support chat" className={`grid h-8 w-8 place-items-center rounded-full hover:bg-[#F6F7F8] ${FOCUS}`}><X size={17} /></button>
       </header>

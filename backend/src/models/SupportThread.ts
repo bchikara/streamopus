@@ -87,6 +87,8 @@ export interface ISupportThread extends Document {
   /** Oldest unanswered person message; null once the team replied. Missing on threads made before 2026-11-30 (derived then). */
   waitingSince?: Date | null;
   firstReplyAt?: Date;
+  /** When the thread was last closed (resolution time); unset when it opens again. */
+  resolvedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -125,6 +127,7 @@ const threadSchema = new Schema<ISupportThread>(
     notes: { type: [noteSchema], default: [] },
     waitingSince: { type: Date },
     firstReplyAt: { type: Date },
+    resolvedAt: { type: Date },
   },
   { timestamps: true },
 );

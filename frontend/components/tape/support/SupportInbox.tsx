@@ -8,7 +8,7 @@ import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { useApiData } from '@/lib/net/useApiData';
 import { loadInbox, type InboxList, type InboxView } from '@/lib/support/inboxApi';
-import { EMPTY, ThreadRows, ViewList } from './InboxList';
+import { EMPTY, Summary, ThreadRows, ViewList } from './InboxList';
 import { InboxThread } from './InboxThread';
 import { NoticeEditor } from './NoticeEditor';
 
@@ -39,7 +39,7 @@ function NoAccess() {
   return (
     <div className="mx-auto max-w-[520px] px-5 py-20 text-center">
       <h1 className="font-tape-display text-[28px] font-semibold">Support inbox</h1>
-      <p className="mt-3 text-[15px] text-[#4A4E55]">This page is for the Cue support team. If you need help, choose Chat with support from your account menu.</p>
+      <p className="mt-3 text-[15px] text-[#4A4E55]">This page is for the Cue support team. If you need help, choose Talk to a person (the life ring at the top of every page).</p>
     </div>
   );
 }
@@ -76,6 +76,7 @@ export function SupportInbox() {
           {data && <SetupLine data={data} />}
         </div>
         <div className={`min-h-0 overflow-y-auto border-[#E3E5E8] lg:border-r ${selected ? 'max-lg:hidden' : ''}`}>
+          {data?.summary && <Summary s={data.summary} promise={data.replyPromise} />}
           {list.error && !data ? <div className="p-4"><LoadFailed error={list.error} what="the inbox" onRetry={retry} /></div>
             : !data ? <div className="p-4"><RowsSkeleton label="Loading conversations" /></div>
               : <ThreadRows rows={data.threads} selected={selected} now={now} onOpen={open} empty={EMPTY[view]} />}

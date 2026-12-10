@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 import { SupportThread, type ISupportThread, type SupportStatus } from '../../models/SupportThread';
 import User from '../../models/User';
 import {
-  deriveWaitingSince, personState, slaState, viewFilter, viewSort, INBOX_VIEWS,
-  type InboxView, type PersonState, type SlaState,
+  deriveWaitingSince, inboxSummary, personState, slaState, ticketTimes, viewFilter, viewSort, INBOX_VIEWS,
+  type InboxSummary, type InboxView, type PersonState, type SlaState, type SummaryRow,
 } from './staffRules';
 import { isId, threadView, type SupportThreadView } from './supportThreads';
 
@@ -54,6 +54,12 @@ export interface InboxRow {
   dueAt: string | null;
   messages: number;
   notes: number;
+  /** Minutes to the first team reply, and to being closed (null while not yet). */
+  firstResponseMins: number | null;
+  resolutionMins: number | null;
+  /** Waiting past the promised reply time: the row is marked. */
+  overdue: boolean;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -75,8 +81,24 @@ function row(t: ISupportThread, who: Map<string, Person>, replyHours: number, no
     dueAt: sla.dueAt ? sla.dueAt.toISOString() : null,
     messages: t.messages.length,
     notes: t.notes?.length ?? 0,
+    ...ticketTimes(t),
+    overdue: sla.state === 'breached',
+    createdAt: new Date(t.createdAt).toISOString(),
     updatedAt: new Date(t.updatedAt).toISOString(),
   };
+}
+
+const SUMMARY_DAYS = 30;
+const SUMMARY_FIELDS = 'createdAt firstReplyAt resolvedAt status waitingSince';
+
+/** First response and resolution medians over the last 30 days, share within the promise, and open threads overdue or due soon. */
+export async function inboxStats(replyHours: number, now = new Date()): Promise<InboxSummary> {
+  const since = new Date(now.getTime() - SUMMARY_DAYS * 24 * 3600_000);
+  const [recent, open] = await Promise.all([
+    SupportThread.find({ createdAt: { $gte: since } }).select(SUMMARY_FIELDS).limit(5000).lean<SummaryRow[]>(),
+    SupportThread.find({ status: 'open', waitingSince: { $ne: null } }).select(SUMMARY_FIELDS).limit(5000).lean<SummaryRow[]>(),
+  ]);
+  return inboxSummary(recent, open, replyHours, now, SUMMARY_DAYS);
 }
 
 export async function listInbox(view: InboxView, staffId: string, replyHours: number, now = new Date()): Promise<{ rows: InboxRow[]; counts: Record<InboxView, number> }> {
@@ -148,7 +170,9 @@ export async function setStatus(threadId: string, status: SupportStatus): Promis
   const t = await SupportThread.findById(threadId);
   if (!t) return null;
   const waitingSince = status === 'closed' ? null : deriveWaitingSince(t.messages);
-  return SupportThread.findOneAndUpdate({ _id: threadId }, { $set: { status, waitingSince } }, { new: true });
+  // Resolution time: when it was last closed; reopening clears it.
+  const change = status === 'closed' ? { $set: { status, waitingSince, resolvedAt: new Date() } } : { $set: { status, waitingSince }, $unset: { resolvedAt: 1 } };
+  return SupportThread.findOneAndUpdate({ _id: threadId }, change, { new: true });
 }
 
 /** Staff names for the assign menu, from SUPPORT_STAFF_IDS. */

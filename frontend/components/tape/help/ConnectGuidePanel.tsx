@@ -7,6 +7,7 @@ import { BTN_SECONDARY, DIALOG, FOCUS, TAP } from '../ui';
 import { tapeFontVars } from '../fonts';
 import { GROUP_LABEL, guideById, guidePath } from '@/lib/help/connectGuides';
 import { GuideBody, StatusLine } from './GuideBody';
+import { TalkToPerson } from '@/components/support';
 
 /**
  * How to connect side panel. Pattern from Stripe Dashboard's contextual help
@@ -91,7 +92,7 @@ export function ConnectGuidePanel({ guide: openId, onClose }: Props) {
           <div className="flex flex-wrap items-center gap-2 border-t border-[#E3E5E8] px-6 py-3.5">
             <CopyLink id={guide.id} />
             <a href={guidePath(guide.id)} target="_blank" rel="noreferrer" className={`${BTN_SECONDARY} !px-3.5 !py-1.5 !text-[13px]`}><ExternalLink size={14} aria-hidden /> Open as a page</a>
-            <a href="/contact" target="_blank" rel="noreferrer" className={`ml-auto text-[13px] font-medium text-black underline underline-offset-2 ${FOCUS}`}>Still stuck? Contact us</a>
+            <TalkToPerson className="ml-auto text-[13px]" />
           </div>
         </motion.aside>
       )}

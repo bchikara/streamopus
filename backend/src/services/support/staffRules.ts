@@ -147,6 +147,79 @@ export function stripQuotedReply(stripped: unknown, text: unknown): string {
   return out.join('\n').trim();
 }
 
+// Reply and resolution times (prod-human-support). Help Scout's reports pattern: first response time and
+// resolution time per conversation, their medians over a period, and the share answered within the promise.
+
+const MINUTE = 60_000;
+const minutesBetween = (from: Date, to: Date): number => Math.max(0, Math.round((to.getTime() - from.getTime()) / MINUTE));
+
+/**
+ * How long each team reply took: from the first person message the team had
+ * not yet answered to the reply. A team message with no person message
+ * before it (a second reply in a row) is not a reply time.
+ */
+export function replyTimes(messages: ReadonlyArray<{ from: string; createdAt: Date }>): number[] {
+  const out: number[] = [];
+  let waiting: Date | null = null;
+  for (const m of messages) {
+    if (m.from === 'team') {
+      if (waiting) out.push(minutesBetween(waiting, new Date(m.createdAt)));
+      waiting = null;
+    } else if (!waiting) waiting = new Date(m.createdAt);
+  }
+  return out;
+}
+
+export interface TicketTimes { firstResponseMins: number | null; resolutionMins: number | null }
+
+/** First response: thread start to the first team reply. Resolution: thread start to when it was last closed. */
+export function ticketTimes(t: { createdAt: Date; firstReplyAt?: Date | null; resolvedAt?: Date | null; status: string }): TicketTimes {
+  return {
+    firstResponseMins: t.firstReplyAt ? minutesBetween(new Date(t.createdAt), new Date(t.firstReplyAt)) : null,
+    resolutionMins: t.status === 'closed' && t.resolvedAt ? minutesBetween(new Date(t.createdAt), new Date(t.resolvedAt)) : null,
+  };
+}
+
+export function median(values: ReadonlyArray<number>): number | null {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2);
+}
+
+export interface InboxSummary {
+  /** Days the medians and share look back over. */
+  days: number;
+  conversations: number;
+  medianFirstResponseMins: number | null;
+  medianResolutionMins: number | null;
+  /** Share (0-100) of first replies sent within the promise; null before any reply. */
+  withinPromisePct: number | null;
+  /** Open and waiting past the promise, and within its last quarter (all open threads, any age). */
+  overdue: number;
+  dueSoon: number;
+}
+
+export interface SummaryRow { createdAt: Date; firstReplyAt?: Date | null; resolvedAt?: Date | null; status: string; waitingSince?: Date | null }
+
+/** The inbox's small summary: `recent` are threads started in the last `days`, `open` every open thread. */
+export function inboxSummary(recent: ReadonlyArray<SummaryRow>, open: ReadonlyArray<SummaryRow>, replyHours: number, now: Date, days = 30): InboxSummary {
+  const times = recent.map(ticketTimes);
+  const firsts = times.map((t) => t.firstResponseMins).filter((v): v is number => v !== null);
+  const resolved = times.map((t) => t.resolutionMins).filter((v): v is number => v !== null);
+  const promise = Math.max(1, replyHours) * 60;
+  const states = open.map((t) => slaState(t.waitingSince ?? null, replyHours, now).state);
+  return {
+    days,
+    conversations: recent.length,
+    medianFirstResponseMins: median(firsts),
+    medianResolutionMins: median(resolved),
+    withinPromisePct: firsts.length ? Math.round((firsts.filter((m) => m <= promise).length / firsts.length) * 100) : null,
+    overdue: states.filter((s) => s === 'breached').length,
+    dueSoon: states.filter((s) => s === 'soon').length,
+  };
+}
+
 /** Help-desk webhook body signature (X-Cue-Signature: sha256=<hex>). */
 export function webhookSignature(body: string, secret: string): string {
   return `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;

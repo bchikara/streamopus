@@ -52,6 +52,9 @@ export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () =
           </div>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {onSearch ? <SearchButton onClick={onSearch} /> : <GlobalSearchButton />}
+            {/* One click to a person on every screen (prod-human-support; Intercom's always-there launcher, no bot in front). */}
+            <button type="button" data-testid="appbar-talk-to-person" onClick={openSupportChat} aria-label="Talk to a person" title="Talk to a person"
+              className={`grid h-9 w-9 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}><LifeBuoy size={18} aria-hidden /></button>
             <NotificationBell />
             <AccountMenu />
             <SupportChat page="other" trigger="none" />
@@ -126,7 +129,7 @@ function AccountMenu() {
           <div className="border-t border-[#E3E5E8] pt-1.5">
             <Link role="menuitem" href="/dashboard/settings" onClick={() => setOpen(false)} className={item}><Settings size={15} aria-hidden /> Settings</Link>
             <Link role="menuitem" href="/help/connect" onClick={() => setOpen(false)} className={item}><BookOpen size={15} aria-hidden /> Help &amp; guides</Link>
-            <button role="menuitem" type="button" onClick={() => { setOpen(false); openSupportChat(); }} className={item}><LifeBuoy size={15} aria-hidden /> Chat with support</button>
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); openSupportChat(); }} className={item}><LifeBuoy size={15} aria-hidden /> Talk to a person</button>
             {staff && <Link role="menuitem" href="/support/inbox" onClick={() => setOpen(false)} className={item}><Inbox size={15} aria-hidden /> Support inbox</Link>}
             <button role="menuitem" type="button" onClick={() => void logout().then(() => router.replace('/signin'))} className={item}><LogOut size={15} aria-hidden /> Sign out</button>
           </div>

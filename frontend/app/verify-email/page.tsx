@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import Link from 'next/link';
+import { TalkToPerson } from '@/components/support';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Check, Mail } from 'lucide-react';
@@ -143,9 +144,7 @@ export default function VerifyEmailPage() {
         {/* Help text */}
         <p className="mt-4 text-sm text-[#4A4E55]">
           Didn&apos;t receive the email?{' '}
-          <Link href="/contact" className={authLink}>
-            Contact support
-          </Link>
+          <TalkToPerson />
         </p>
 
         {/* Divider */}

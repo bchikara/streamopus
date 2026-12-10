@@ -1,8 +1,8 @@
 'use client';
 
 import { FOCUS, SELECTED } from '../ui';
-import { slaLabel, waitingLabel } from '@/lib/support/inboxFormat';
-import type { InboxList as InboxData, InboxRow, InboxView } from '@/lib/support/inboxApi';
+import { duration, slaLabel, waitingLabel } from '@/lib/support/inboxFormat';
+import type { InboxList as InboxData, InboxRow, InboxSummary, InboxView } from '@/lib/support/inboxApi';
 
 /**
  * The inbox's left two columns. Views like Help Scout's folders (Waiting,
@@ -10,6 +10,10 @@ import type { InboxList as InboxData, InboxRow, InboxView } from '@/lib/support/
  * selected view is a black pill like every side list in Cue. Rows follow
  * Plain: who, the last line, and an SLA chip that turns red when the
  * reply-time promise is broken. Waiting is sorted by who waited longest.
+ * Linear's triage SLA: an overdue row also gets a red edge, so it stands out
+ * in a long list without reading every chip. Each row says its first
+ * response and resolution time (Help Scout's per-conversation times), and
+ * Summary is Help Scout's report header in one strip.
  */
 
 export const VIEWS: Array<{ id: InboxView; label: string }> = [
@@ -66,8 +70,10 @@ function Row({ row, selected, now, onOpen }: { row: InboxRow; selected: boolean;
         type="button"
         onClick={onOpen}
         aria-current={selected ? 'true' : undefined}
-        className={`block w-full px-4 py-3 text-left ${selected ? 'bg-[#F6F7F8]' : 'hover:bg-[#F6F7F8]'} ${FOCUS}`}
+        data-overdue={row.overdue ? 'true' : undefined}
+        className={`block w-full border-l-4 px-4 py-3 text-left ${row.overdue ? 'border-[#FF3B1F]' : 'border-transparent'} ${selected ? 'bg-[#F6F7F8]' : 'hover:bg-[#F6F7F8]'} ${FOCUS}`}
       >
+        {row.overdue && <span className="sr-only">Overdue. </span>}
         <span className="flex items-center gap-2">
           <span className={`min-w-0 flex-1 truncate text-[15px] ${row.state === 'waiting' ? 'font-semibold' : 'font-medium'}`}>{row.person.name}</span>
           <SlaChip row={row} now={now} />
@@ -79,8 +85,36 @@ function Row({ row, selected, now, onOpen }: { row: InboxRow; selected: boolean;
           <span>{row.assignee ? row.assignee.name : 'Unassigned'}</span>
           {row.notes > 0 && <span>{row.notes} {row.notes === 1 ? 'note' : 'notes'}</span>}
         </span>
+        <TimesLine row={row} />
       </button>
     </li>
+  );
+}
+
+/** "First reply 2 h 5 min · Solved in 1 day 3 h", only the parts that happened. */
+export function TimesLine({ row }: { row: Pick<InboxRow, 'firstResponseMins' | 'resolutionMins'> }) {
+  const first = duration(row.firstResponseMins);
+  const solved = duration(row.resolutionMins);
+  if (!first && !solved) return null;
+  return (
+    <span data-testid="inbox-row-times" className="mt-0.5 flex flex-wrap gap-x-2 text-[12px] text-[#6B6F76]">
+      {first && <span>First reply {first}</span>}
+      {solved && <span>Solved in {solved}</span>}
+    </span>
+  );
+}
+
+/** The strip above the list: overdue and due soon now, then the last 30 days' medians and the share within the promise. */
+export function Summary({ s, promise }: { s: InboxSummary; promise: string }) {
+  const cell = 'flex flex-col rounded-[14px] bg-[#F6F7F8] px-3 py-2';
+  return (
+    <section aria-label="Reply times" data-testid="inbox-summary" className="grid grid-cols-2 gap-2 border-b border-[#E3E5E8] p-3 text-[12px] text-[#4A4E55]">
+      <span className={`${cell} ${s.overdue > 0 ? 'ring-2 ring-[#FF3B1F]' : ''}`}><b className="text-[18px] font-semibold tabular-nums text-black" data-testid="inbox-overdue">{s.overdue}</b>Overdue now{s.dueSoon > 0 ? `, ${s.dueSoon} due soon` : ''}</span>
+      <span className={cell}><b className="text-[18px] font-semibold tabular-nums text-black">{s.withinPromisePct === null ? '–' : `${s.withinPromisePct}%`}</b>First replies within {promise}</span>
+      <span className={cell}><b className="text-[15px] font-semibold text-black">{duration(s.medianFirstResponseMins) ?? '–'}</b>Typical first reply</span>
+      <span className={cell}><b className="text-[15px] font-semibold text-black">{duration(s.medianResolutionMins) ?? '–'}</b>Typical time to solve</span>
+      <span className="col-span-2 text-[11px] text-[#6B6F76]">Medians of the {s.conversations} conversations started in the last {s.days} days.</span>
+    </section>
   );
 }
 

@@ -175,8 +175,8 @@ export function StudioTopBar(p: StudioTopBarProps) {
               <div role="menu" className={`absolute right-0 top-full z-50 mt-2 w-52 ${MENU}`}>
                 {p.onPlanStream && <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onPlanStream?.(); }} className={MENU_ITEM}><MonitorPlay size={16} /> Plan the stream</button>}
                 <button role="menuitem" type="button" onClick={() => { setMenu(false); p.onSettings(); }} className={MENU_ITEM}><Settings size={16} /> Settings</button>
-                <button role="menuitem" type="button" onClick={() => { setMenu(false); openSupportChat(); }} className={MENU_ITEM}><MessageCircle size={16} /> Chat with support</button>
-                <a role="menuitem" href="/contact" target="_blank" rel="noreferrer" className={MENU_ITEM}><HelpCircle size={16} /> Get help</a>
+                <button role="menuitem" type="button" onClick={() => { setMenu(false); openSupportChat(); }} className={MENU_ITEM}><MessageCircle size={16} /> Talk to a person</button>
+                <a role="menuitem" href="/help/connect" target="_blank" rel="noreferrer" className={MENU_ITEM}><HelpCircle size={16} /> Help &amp; guides</a>
               </div>
             )}
           </div>

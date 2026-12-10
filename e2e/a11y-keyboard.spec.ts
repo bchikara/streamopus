@@ -83,7 +83,7 @@ test.describe('keyboard: home, library, settings', () => {
     await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('menuitem', { name: 'Help & guides' })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('menuitem', { name: 'Chat with support' })).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: 'Talk to a person' })).toBeFocused();
     await page.keyboard.press('End');
     await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
     await page.keyboard.press('Escape');

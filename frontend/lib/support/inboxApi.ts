@@ -27,7 +27,24 @@ export interface InboxRow {
   dueAt: string | null;
   messages: number;
   notes: number;
+  /** Minutes to the first team reply and to being closed; null while not yet. Older servers leave them out. */
+  firstResponseMins?: number | null;
+  resolutionMins?: number | null;
+  /** Waiting past the promised reply time. */
+  overdue?: boolean;
+  createdAt?: string;
   updatedAt: string;
+}
+
+/** The inbox's summary strip (backend services/support/staffRules.ts inboxSummary). */
+export interface InboxSummary {
+  days: number;
+  conversations: number;
+  medianFirstResponseMins: number | null;
+  medianResolutionMins: number | null;
+  withinPromisePct: number | null;
+  overdue: number;
+  dueSoon: number;
 }
 
 export interface StaffNotice { level: NoticeLevel; body: string; startedAt: string; resolvedAt: string | null }
@@ -39,6 +56,7 @@ export interface InboxList {
   team: InboxPerson[];
   me: string;
   notice: StaffNotice | null;
+  summary?: InboxSummary;
   replyPromise: string;
   setup: { email: boolean; inbound: boolean; helpdesk: boolean };
 }

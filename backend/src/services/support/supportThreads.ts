@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { SupportThread, type ISupportThread, type SupportAuthor, type SupportContext, type SupportStatus } from '../../models/SupportThread';
 import { SUPPORT_MAX_MESSAGES, type CreateInput } from './supportRules';
-import { personState, type PersonState } from './staffRules';
+import { personState, replyTimes, type PersonState } from './staffRules';
 
 /**
  * Support threads in Mongo. Every read and write by the person is scoped to
@@ -20,6 +20,10 @@ export interface SupportThreadView {
   replyEmail?: string;
   context?: SupportContext;
   messages: SupportMessageView[];
+  /** Oldest message the team has not answered yet (the person's screen adds the promised hours to it); null once answered. */
+  waitingSince: string | null;
+  /** Minutes the team's latest reply took (Intercom's "replied in"), when there is one. */
+  lastReplyMins: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -37,6 +41,8 @@ export function threadView(t: ISupportThread): SupportThreadView {
     ...(t.replyEmail ? { replyEmail: t.replyEmail } : {}),
     ...(t.context ? { context: t.context } : {}),
     messages: t.messages.map((m) => ({ id: String(m._id), from: m.from, body: m.body, createdAt: new Date(m.createdAt).toISOString() })),
+    waitingSince: t.status === 'open' && t.waitingSince ? new Date(t.waitingSince).toISOString() : null,
+    lastReplyMins: replyTimes(t.messages).pop() ?? null,
     createdAt: new Date(t.createdAt).toISOString(),
     updatedAt: new Date(t.updatedAt).toISOString(),
   };
@@ -81,7 +87,7 @@ export async function appendPersonMessage(
   const now = new Date();
   const thread = await SupportThread.findOneAndUpdate(
     { _id: threadId, userId, [`messages.${SUPPORT_MAX_MESSAGES - 1}`]: { $exists: false } },
-    { $push: { messages: { from: 'person', body, createdAt: now, via } }, $set: { status: 'open', ...(replyEmail ? { replyEmail } : {}) } },
+    { $push: { messages: { from: 'person', body, createdAt: now, via } }, $set: { status: 'open', ...(replyEmail ? { replyEmail } : {}) }, $unset: { resolvedAt: 1 } },
     { new: true },
   );
   if (thread) {
@@ -103,7 +109,7 @@ export async function addTeamReply(threadId: string, body: string, close: boolea
   const message = { from: 'team', body, createdAt: now, via: 'app', ...(staffId && isId(staffId) ? { staffId: new mongoose.Types.ObjectId(staffId) } : {}) };
   const thread = await SupportThread.findOneAndUpdate(
     { _id: threadId },
-    { $push: { messages: message }, $set: { status: close ? 'closed' : 'open', waitingSince: null } },
+    { $push: { messages: message }, $set: { status: close ? 'closed' : 'open', waitingSince: null, ...(close ? { resolvedAt: now } : {}) }, ...(close ? {} : { $unset: { resolvedAt: 1 } }) },
     { new: true },
   );
   if (thread && !thread.firstReplyAt) {

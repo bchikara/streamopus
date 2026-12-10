@@ -7,6 +7,7 @@ import { BTN_SECONDARY, DIALOG, FOCUS, TAP, SEGMENT, SEGMENTED } from '@/compone
 import type { AudioClockState } from '@/lib/media/audioClock';
 import { guidePath } from '@/lib/help/connectGuideTypes';
 import { BROWSER_LABEL, BROWSER_STEPS, detectBrowser, type BrowserName } from './PermissionHelp';
+import { openSupportChat } from '@/components/support';
 
 /**
  * "How to connect", opened from the green room's Need help? (owner,
@@ -105,7 +106,7 @@ export function ConnectHelp({ open, onClose, sound }: ConnectHelpProps) {
               </Section>
             </div>
             <p className="border-t border-[#E3E5E8] px-6 py-4 text-[14px] text-[#4A4E55]">
-              Connecting a platform? <a href="/help/connect" target="_blank" rel="noreferrer" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>All guides</a>. Still stuck? <a href="/contact" target="_blank" rel="noreferrer" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>Contact us</a>
+              Connecting a platform? <a href="/help/connect" target="_blank" rel="noreferrer" className={`font-medium text-black underline underline-offset-2 ${FOCUS}`}>All guides</a>. Still stuck? <button type="button" onClick={() => { onClose(); openSupportChat(); }} className={`rounded font-medium text-black underline underline-offset-2 ${FOCUS}`}>Talk to a person</button>
             </p>
           </motion.div>
         </motion.div>

@@ -4,7 +4,7 @@ import { asInboxView, replyPromise } from '../services/support/staffRules';
 import { parseBody } from '../services/support/supportRules';
 import { addTeamReply } from '../services/support/supportThreads';
 import { deliverTeamReply } from '../services/support/supportDelivery';
-import { addNote, assign, listInbox, setStatus, staffPeople, staffThread } from '../services/support/supportInbox';
+import { addNote, assign, inboxStats, listInbox, setStatus, staffPeople, staffThread } from '../services/support/supportInbox';
 import { audit, auditOf } from '../services/support/supportAudit';
 import { isStaff, staffSet, staffInboxOn } from '../services/support/supportStaff';
 import { helpdeskOn } from '../services/support/helpdesk';
@@ -32,9 +32,9 @@ export const staffMe = (req: Request, res: Response): void => {
 export const staffList = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const view = asInboxView(req.query.view);
-    const [{ rows, counts }, team, notice] = await Promise.all([listInbox(view, me(req), env.SUPPORT_REPLY_HOURS), staffPeople(staffSet()), activeNotice()]);
+    const [{ rows, counts }, team, notice, summary] = await Promise.all([listInbox(view, me(req), env.SUPPORT_REPLY_HOURS), staffPeople(staffSet()), activeNotice(), inboxStats(env.SUPPORT_REPLY_HOURS)]);
     res.json({
-      success: true, view, threads: rows, counts, team, me: me(req), notice,
+      success: true, view, threads: rows, counts, team, me: me(req), notice, summary,
       replyHours: env.SUPPORT_REPLY_HOURS, replyPromise: replyPromise(env.SUPPORT_REPLY_HOURS),
       setup: { email: !!env.SUPPORT_EMAIL, inbound: !!(env.SUPPORT_INBOUND_ADDRESS && env.SUPPORT_INBOUND_SECRET), helpdesk: helpdeskOn() },
     });

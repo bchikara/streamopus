@@ -10,6 +10,7 @@ import { BTN_SECONDARY } from '../ui';
 import { Group, Row } from './parts';
 import { PlanCards } from './billing/PlanCards';
 import { loadBilling, openPortal, startCheckout, statusLine, yearlyPrice, type BillingData, type Interval, type PaidPlanId, type UsageReport } from './billing/billingApi';
+import { TalkToPerson } from '@/components/support';
 
 /**
  * Plan & billing. The plan card carries one calm status line (Notion's and
@@ -126,7 +127,7 @@ export function PlanSection() {
       <UsageGroup u={data.usage} />
       <Group title="Plans">
         <PlanCards plans={data.plans} billing={billing} busy={busy} onChoose={(p, i) => void choose(p, i)} />
-        <p className="px-5 pb-4 text-[13px] text-[#6B6F76]">Prices in US dollars; tax is added at checkout where it applies. Questions about plans: <a href="/contact" className="font-medium text-black underline underline-offset-2">talk to us</a>.</p>
+        <p className="px-5 pb-4 text-[13px] text-[#6B6F76]">Prices in US dollars; tax is added at checkout where it applies. Questions about plans? <TalkToPerson />.</p>
       </Group>
     </div>
   );

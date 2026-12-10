@@ -13,6 +13,10 @@ export interface SupportThread {
   replyEmail?: string;
   context?: SupportContext;
   messages: SupportMessage[];
+  /** Oldest unanswered message, for the expected reply time; null once answered. Older servers leave it out. */
+  waitingSince?: string | null;
+  /** Minutes the latest team reply took. */
+  lastReplyMins?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -42,10 +46,11 @@ const thread = (b: Record<string, unknown>) => b.thread as SupportThread;
 /** The team's status notice (also on /status). */
 export interface SupportNotice { level: 'maintenance' | 'degraded' | 'outage'; body: string; startedAt: string }
 
-export interface SupportList { threads: SupportThread[]; accountEmail: string | null; replyPromise: string | null; notice: SupportNotice | null }
+export interface SupportList { threads: SupportThread[]; accountEmail: string | null; replyPromise: string | null; replyHours: number | null; notice: SupportNotice | null }
 
 export function listSupportThreads(): Promise<SupportResult<SupportList>> {
   return call('GET', '/threads', (b) => ({
+    replyHours: typeof b.replyHours === 'number' && b.replyHours > 0 ? b.replyHours : null,
     threads: (b.threads as SupportThread[]) ?? [],
     accountEmail: (b.accountEmail as string | null) ?? null,
     replyPromise: typeof b.replyPromise === 'string' ? b.replyPromise : null,
