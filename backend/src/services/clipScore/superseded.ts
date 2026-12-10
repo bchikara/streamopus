@@ -12,7 +12,8 @@ import { OLDER_DETECTOR_VERSIONS } from '../clipDetectionService';
  * drafted by the Publisher or posted. Kept, cut, skipped or used clips stay.
  * Returns how many were removed.
  */
-export async function clearSuperseded(recordingId: mongoose.Types.ObjectId): Promise<number> {
+export async function clearSuperseded(take: unknown): Promise<number> {
+  const recordingId = new mongoose.Types.ObjectId(String(take));
   const old = await Clip.find({
     recordingId, detectorVersion: { $in: OLDER_DETECTOR_VERSIONS }, status: 'suggested',
     adjustedStartSec: { $exists: false }, adjustedEndSec: { $exists: false }, moment: { $exists: false },

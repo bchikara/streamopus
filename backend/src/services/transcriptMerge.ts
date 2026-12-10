@@ -2,6 +2,7 @@ import { transcribeFile } from './transcribeLong';
 import type { Transcript, TranscriptWord } from '../types/services';
 import type { TranscriptionPart } from '../types/jobs';
 import { logger } from '../utils/logger';
+import { mergeTrackWords } from '../utils/trackSpeakers';
 
 /**
  * A take with several people is transcribed person by person, from each
@@ -11,13 +12,18 @@ import { logger } from '../utils/logger';
  * and the words merge by time. The full text reads as speaker turns.
  */
 
-/** Words in order, each with its speaker. */
+/**
+ * Words in order, each with its track's person. A word one microphone heard
+ * from the other person (bleed) is dropped where the other track has it
+ * clearer (utils/trackSpeakers.ts), so it is neither doubled nor misattributed.
+ */
 export function mergeWords(parts: Array<{ speaker: string; words: TranscriptWord[] }>): TranscriptWord[] {
-  return parts.flatMap((p) => p.words.map((w) => ({ ...w, speaker: p.speaker }))).sort((a, b) => a.start - b.start || a.end - b.end);
+  return mergeTrackWords(parts);
 }
 
-/** "Name: what they said" per turn, a blank line between turns. */
+/** "Name: what they said" per turn, a blank line between turns; plain text when only one person speaks. */
 export function turnsText(words: TranscriptWord[]): string {
+  if (new Set(words.map((w) => w.speaker).filter(Boolean)).size <= 1) return words.map((w) => w.text.trim()).join(' ').trim();
   const turns: string[] = [];
   let who: string | undefined;
   let cur: string[] = [];
@@ -47,5 +53,6 @@ export async function transcribeParts(parts: TranscriptionPart[], language: stri
     words,
     fullText: turnsText(words),
     duration: Math.max(0, ...results.map((r) => r.t.duration || 0)),
+    speakerSource: 'tracks',
   };
 }

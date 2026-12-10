@@ -8,6 +8,7 @@ import { sourceDuration } from './editSource';
 import { refuseAi } from './usage';
 import { configured } from './aiProviders';
 import { comingSoon } from '../utils/comingSoon';
+import { voicesAreOwnTracks } from '../utils/trackSpeakers';
 
 /**
  * Starts a take's transcript: the Library's button (POST /api/recordings/:id/transcript)
@@ -19,14 +20,16 @@ export type StartResult = { ok: true } | { ok: false; status: number; message: s
 
 export const TRANSCRIPTION_OFF = comingSoon('Transcription');
 
-type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string; format?: string };
+type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Key?: string; format?: string; sourceId?: string };
 
 /** Each person's own voice: their mic track, else their camera's sound. Screens and desktop sound are left out. */
 export async function voices(recordingId: unknown): Promise<Map<string, SoundTrack>> {
   const studio = await Track.find({ recordingId, status: 'ready', hasAudio: { $ne: false }, isTranslatedTrack: { $ne: true }, sourceType: { $nin: ['screen', 'system-audio'] } })
-    .select('participantId type sourceType s3Key format').lean<SoundTrack[]>();
+    .select('participantId type sourceType sourceId s3Key format').lean<SoundTrack[]>();
+  // The program mix holds everyone: used only when nobody has a track of their own.
+  const own = studio.filter((t) => t.sourceType !== 'program');
   const byPerson = new Map<string, SoundTrack>();
-  for (const t of studio) {
+  for (const t of own.length ? own : studio) {
     if (!t.s3Key) continue;
     const who = String(t.participantId ?? 'unknown');
     const have = byPerson.get(who);
@@ -74,7 +77,10 @@ export async function startTranscription(recording: IRecording, ownerId: string)
       await addTranscriptionJob(id, await downloadFromR2(legacy.s3Key), undefined, ownerId);
     } else {
       const parts = await partsFor(byPerson, recording);
-      await addTranscriptionJob(id, parts[0].audioPath, undefined, ownerId, parts.length > 1 ? parts : undefined);
+      // Tracks first: each person's own track names its words exactly, one person included. Mixed audio (a program
+      // mix, an uploaded file) goes whole, and the provider's speaker labels are used (tracker ai-diarization).
+      const tracks = [...byPerson.entries()].map(([participantId, t]) => ({ participantId, sourceType: t.sourceType, sourceId: t.sourceId }));
+      await addTranscriptionJob(id, parts[0].audioPath, undefined, ownerId, voicesAreOwnTracks(tracks) ? parts : undefined);
     }
     return { ok: true };
   } catch (error) {

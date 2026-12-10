@@ -44,7 +44,7 @@ export function outcomeInputs(rows: ReadonlyArray<Pick<IClipOutcome, 'platform' 
   return out;
 }
 
-export async function workspaceModel(workspaceId: Id | string | null | undefined): Promise<LearnedModel> {
+export async function workspaceModel(workspaceId: unknown): Promise<LearnedModel> {
   if (!workspaceId || !mongoose.Types.ObjectId.isValid(String(workspaceId))) return defaultModel();
   const key = String(workspaceId);
   const hit = cache.get(key);
@@ -59,7 +59,7 @@ export async function workspaceModel(workspaceId: Id | string | null | undefined
 }
 
 /** The model for the workspace a show belongs to (detection runs per take). */
-export async function modelForProject(projectId: Id | string | null | undefined): Promise<LearnedModel> {
+export async function modelForProject(projectId: unknown): Promise<LearnedModel> {
   if (!projectId) return defaultModel();
   const project = await Project.findById(projectId).select('userId workspaceId').lean<{ userId?: Id; workspaceId?: Id }>();
   return workspaceModel(project ? await workspaceIdOfDoc(project) : null);

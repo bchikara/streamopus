@@ -48,7 +48,7 @@ function fakeLlm(answer: (user: string) => unknown, available = true): LlmClient
 }
 
 async function main(): Promise<void> {
-  const results = [];
+  const results: Array<{ name: string; t: (typeof takes)[number][1]; chapters: Awaited<ReturnType<typeof generateChapters>>['chapters']; m: ReturnType<typeof chapterMetrics> }> = [];
   for (const [name, t] of takes) {
     const { chapters } = await generateChapters(t.words, t.duration);
     const m = chapterMetrics(chapters, t.changes);
