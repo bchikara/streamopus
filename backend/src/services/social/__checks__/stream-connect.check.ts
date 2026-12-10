@@ -79,7 +79,7 @@ async function twitchOAuth(): Promise<void> {
     const u = new URL(authUrl('twitch', { creds, redirectUri: 'https://api.test/api/social/oauth/twitch/callback', state: 'st', scopes: scopesFor('twitch', ['live']) }));
     assert.equal(u.origin + u.pathname, 'https://id.twitch.tv/oauth2/authorize');
     assert.equal(u.searchParams.get('client_id'), 'twid');
-    assert.equal(u.searchParams.get('scope'), 'channel:read:stream_key channel:manage:broadcast');
+    assert.equal(u.searchParams.get('scope'), 'channel:read:stream_key channel:manage:broadcast channel:manage:schedule');
     assert.equal(u.searchParams.get('state'), 'st');
     assert.equal(u.searchParams.get('force_verify'), 'true');
     assert.equal(u.searchParams.get('response_type'), 'code');
