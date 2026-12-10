@@ -6,7 +6,7 @@ import { failureOf, getData } from '@/lib/net/loadError';
 export type NotificationKind =
   | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined'
   | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision' | 'upload_unfinished'
-  | 'engage_flagged' | 'webhook_disabled' | 'post_failed' | 'account_reconnect' | 'account_expiring';
+  | 'engage_flagged' | 'webhook_disabled' | 'post_failed' | 'account_reconnect' | 'account_expiring' | 'crm_sync_failed';
 
 export interface AppNotification {
   id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
@@ -33,10 +33,11 @@ export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string;
   { kind: 'post_failed', label: 'Post did not go out', hint: 'A platform turned down a post, with its reason and how to fix it.' },
   { kind: 'account_reconnect', label: 'Account needs reconnecting', hint: 'Cue lost access to a publishing account. Its posts wait in the queue until you reconnect.' },
   { kind: 'account_expiring', label: 'Sign-in ending soon', hint: 'A publishing account\'s sign-in ends in a few days. Reconnect so scheduled posts keep going out.' },
+  { kind: 'crm_sync_failed', label: 'CRM sync failed', hint: 'Webinar registrants did not reach HubSpot, Salesforce or Mailchimp, with the reason and a Retry.' },
   { kind: 'webhook_disabled', label: 'Webhook turned off', hint: 'Cue stopped sending to an endpoint that failed for 3 days (workspace owners).' },
 ];
 
-export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed', 'upload_unfinished', 'webhook_disabled', 'post_failed', 'account_reconnect']);
+export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed', 'upload_unfinished', 'webhook_disabled', 'post_failed', 'account_reconnect', 'crm_sync_failed']);
 
 const isPage = (b: Record<string, unknown>): NotificationPage | undefined =>
   Array.isArray(b.notifications) && typeof b.unread === 'number'

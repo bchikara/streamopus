@@ -3,39 +3,39 @@
 import { useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { BTN_PRIMARY, INPUT, LIST_CARD } from '../ui';
-import { FieldsEditor } from './FieldsEditor';
 import { RemindersEditor } from './RemindersEditor';
 import { AudienceSettingsRow, audienceDraftOf, audiencePatchOf, type AudienceDraft } from './AudienceSettingsRow';
 import { RecordingPolicyRow, policyDraftOf, policyPatchOf, type PolicyDraft } from './RecordingPolicyRow';
 import { WaitingRoomRow, waitingDraftOf, waitingPatchOf, type WaitingDraft } from './WaitingRoomRow';
 import { TicketsRow, ticketsDraftOf, ticketsPatchOf, type TicketsDraft } from './TicketsRow';
-import { saveSettings, type Choices, type WebinarField, type WebinarSettings } from './api';
+import { saveSettings, type Choices, type WebinarSettings } from './api';
 
 /**
  * The registration settings, one card per decision (settings rows in white
  * cards, the tape look), saved together with one button. Opening and closing
  * registration is not here: it is the switch at the top of the page and takes
- * effect at once.
+ * effect at once. The page's look, questions, speakers and thank-you are in
+ * PageDesigner (with its live preview); CRM sync in CrmSection.
  */
 
 interface Draft extends AudienceDraft, TicketsDraft, WaitingDraft, PolicyDraft {
-  capacity: string; fields: WebinarField[]; reminderOffsets: number[]; liveEmail: boolean; watchUrl: string;
-  replayEnabled: boolean; exportId: string; expiresDays: string; brandId: string; retentionDays: string;
+  capacity: string; reminderOffsets: number[]; liveEmail: boolean; watchUrl: string;
+  replayEnabled: boolean; exportId: string; expiresDays: string; retentionDays: string;
 }
 
 const draftOf = (w: WebinarSettings): Draft => ({
-  capacity: w.capacity ? String(w.capacity) : '', fields: w.fields, reminderOffsets: w.reminderOffsets, liveEmail: w.liveEmail, watchUrl: w.watchUrl,
+  capacity: w.capacity ? String(w.capacity) : '', reminderOffsets: w.reminderOffsets, liveEmail: w.liveEmail, watchUrl: w.watchUrl,
   replayEnabled: w.replay.enabled, exportId: w.replay.exportId ?? '', expiresDays: w.replay.expiresDays ? String(w.replay.expiresDays) : '',
-  brandId: w.brandId ?? '', retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience), ...ticketsDraftOf(w.tickets), ...waitingDraftOf(w.waitingRoom), ...policyDraftOf(w.recordingPolicy),
+  retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience), ...ticketsDraftOf(w.tickets), ...waitingDraftOf(w.waitingRoom), ...policyDraftOf(w.recordingPolicy),
 });
 
 const num = (v: string): number | null => (v.trim() && Number(v) >= 1 ? Math.floor(Number(v)) : null);
 
 function patchOf(d: Draft): Record<string, unknown> {
   return {
-    capacity: num(d.capacity), fields: d.fields, reminderOffsets: d.reminderOffsets, liveEmail: d.liveEmail, watchUrl: d.watchUrl.trim(),
+    capacity: num(d.capacity), reminderOffsets: d.reminderOffsets, liveEmail: d.liveEmail, watchUrl: d.watchUrl.trim(),
     replay: { enabled: d.replayEnabled, exportId: d.exportId || null, expiresDays: num(d.expiresDays) },
-    brandId: d.brandId || null, retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d), ...ticketsPatchOf(d), ...waitingPatchOf(d), ...policyPatchOf(d),
+    retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d), ...ticketsPatchOf(d), ...waitingPatchOf(d), ...policyPatchOf(d),
   };
 }
 
@@ -85,7 +85,6 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
     <div className="space-y-4">
       <div className={LIST_CARD}>
         <TicketsRow d={d} set={set} />
-        <Row title="Questions" hint="Name, email and the email consent box are always asked."><FieldsEditor fields={d.fields} onChange={(fields) => set({ fields })} /></Row>
         <Row title="Capacity" hint="Registration shows Full once this many people signed up. Empty means no limit.">
           <input type="number" min={1} aria-label="Capacity" value={d.capacity} onChange={(e) => set({ capacity: e.target.value })} className={`${INPUT} max-w-[180px]`} placeholder="No limit" />
         </Row>
@@ -100,12 +99,6 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
         <WaitingRoomRow d={d} set={set} audienceChat={d.audienceOn && d.audienceChat} />
         <ReplayRow d={d} set={set} choices={choices} />
         <RecordingPolicyRow d={d} onChange={set} />
-        <Row title="Look" hint="The page and emails use this brand kit's logo and accent colour.">
-          <select aria-label="Brand kit" value={d.brandId} onChange={(e) => set({ brandId: e.target.value })} className={`${INPUT} max-w-[320px]`}>
-            <option value="">Automatic (the setup's or your newest)</option>
-            {choices.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </select>
-        </Row>
         <Row title="Keep registrants for" hint="Days after the show, then names, emails and answers are deleted. Exporting the CSV keeps them until you delete the booking.">
           <input type="number" min={1} max={365} aria-label="Days to keep registrants" value={d.retentionDays} onChange={(e) => set({ retentionDays: e.target.value })} className={`${INPUT} max-w-[180px]`} />
         </Row>

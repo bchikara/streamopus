@@ -25,7 +25,7 @@ export const WINDOW = 4;
 const LIVE_STATES: ISession['status'][] = ['scheduled', 'waiting', 'active'];
 
 /** Webinar settings worth carrying to the next date; counts, links, keys, sends and replays stay with their own date. */
-const WEBINAR_SKIP = ['_id', 'id', '__v', 'sessionId', 'publicId', 'registered', 'exportedAt', 'sent', 'liveSentFor', 'replaySentAt', 'purgedAt', 'watchUrl', 'createdAt', 'updatedAt'];
+const WEBINAR_SKIP = ['_id', 'id', '__v', 'sessionId', 'publicId', 'registered', 'exportedAt', 'sent', 'liveSentFor', 'replaySentAt', 'purgedAt', 'watchUrl', 'createdAt', 'updatedAt', 'slug', 'crmAfterShowFor'];
 
 /** Copies the registration page of the latest earlier date with one (fresh address, nobody registered). */
 async function copyWebinar(series: ISessionSeries, session: ISession): Promise<void> {

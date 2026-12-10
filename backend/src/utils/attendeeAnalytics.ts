@@ -22,6 +22,8 @@ export interface AttendeeFacts extends Actions {
   joinedAt: number | null;
   leftAt: number | null;
   replayFirstAt: number | null;
+  /** The registration answers (shown with the row and in the CSV); absent in older callers. */
+  answers?: Array<{ fieldId: string; label: string; value: string }>;
 }
 
 export interface AttendeeRow extends AttendeeFacts { attended: boolean; replay: boolean; score: number }

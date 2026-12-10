@@ -18,6 +18,8 @@ import { recordingPolicyOf } from '../utils/recordingPolicy';
 import { audienceChatOpen, waitingOpen, waitingOpensAt, waitingRoomOf, type WaitingMusic } from '../utils/waitingRoomRules';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { trashedAny } from './trash/links';
+import { pageOf, type PageTheme } from '../utils/webinarPageRules';
+import type { PageBrand } from './webinarService';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -73,7 +75,9 @@ async function liveOf(w: IWebinar, session: ISession): Promise<LiveView | null> 
 export interface WatchView {
   title: string; description: string; host: string; name: string;
   start: number; end: number; timezone: string; state: WatchState;
-  brand: { name: string; accent: string; logo: string };
+  brand: PageBrand;
+  /** The host's page theme (utils/webinarPageRules.ts), so the watch and replay page look like the registration page. */
+  theme: PageTheme;
   live: LiveView | null; replay: { expiresAt: number | null } | null; unsubscribed: boolean;
   /** Attendance certificates are on: the page sends watch heartbeats. */
   certificates: boolean;
@@ -112,7 +116,7 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
   await Registrant.updateOne({ _id: r._id }, { $set: { lastWatchedAt: new Date(now) } });
   return {
     title: session.name, description: session.description ?? '', host: await hostNameOf(w.userId), name: r.name,
-    start: slot.start, end: slot.end, timezone: session.timezone, state, brand: await brandOf(w, session),
+    start: slot.start, end: slot.end, timezone: session.timezone, state, brand: await brandOf(w, session), theme: pageOf(w.page).theme,
     live: state === 'live' ? await liveOf(w, session) : null,
     replay: state === 'replay' ? { expiresAt: access.expiresAt } : null,
     unsubscribed: Boolean(r.unsubscribedAt),

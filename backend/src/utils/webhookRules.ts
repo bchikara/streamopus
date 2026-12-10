@@ -9,7 +9,7 @@ import { signedHeader, verifyStripeSignature, type SignatureResult } from './bil
  * rules checked before any DNS lookup. services/webhooks/ applies them.
  */
 
-export const WEBHOOK_EVENTS = ['recording.ready', 'transcript.ready', 'clips.ready', 'post.published', 'post.failed'] as const;
+export const WEBHOOK_EVENTS = ['recording.ready', 'transcript.ready', 'clips.ready', 'post.published', 'post.failed', 'webinar.registered', 'webinar.attended', 'webinar.replay_viewed', 'webinar.no_show'] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 /** The test button's event; never subscribed to, always allowed. */
 export const PING_EVENT = 'ping';

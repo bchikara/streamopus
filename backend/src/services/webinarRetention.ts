@@ -2,6 +2,7 @@ import Session from '../models/Session';
 import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
 import AudienceMessage from '../models/AudienceMessage';
+import { CrmSync } from '../models/CrmSync';
 import { endedAtOf } from './webinarWatch';
 import { registrantsDeleteAt } from '../utils/webinarRules';
 import { SWEEP_BATCH } from '../utils/retention';
@@ -19,12 +20,14 @@ export async function purgeOldRegistrants(now = Date.now()): Promise<number> {
   let purged = 0;
   for (const w of rows) {
     const session = await Session.findById(w.sessionId);
-    if (!session) { await Promise.all([Registrant.deleteMany({ webinarId: w._id }), AudienceMessage.deleteMany({ webinarId: w._id }), Webinar.deleteOne({ _id: w._id })]); continue; }
+    if (!session) { await Promise.all([Registrant.deleteMany({ webinarId: w._id }), AudienceMessage.deleteMany({ webinarId: w._id }), CrmSync.deleteMany({ webinarId: w._id }), Webinar.deleteOne({ _id: w._id })]); continue; }
     const at = registrantsDeleteAt({ endedAt: endedAtOf(session), retentionDays: w.retentionDays, exported: Boolean(w.exportedAt) });
     if (at === null || now < at) continue;
     const r = await Registrant.deleteMany({ webinarId: w._id });
     // The audience's chat goes with the people who wrote it.
     await AudienceMessage.deleteMany({ webinarId: w._id });
+    // Where each one stood in the host's CRM goes too (the CRM keeps its own copy, the host's to manage).
+    await CrmSync.deleteMany({ webinarId: w._id });
     await Webinar.updateOne({ _id: w._id }, { $set: { purgedAt: new Date(now), open: false } });
     purged += r.deletedCount ?? 0;
   }

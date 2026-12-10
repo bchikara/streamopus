@@ -81,6 +81,7 @@ const NOTIFY_LABEL: Record<NotificationKind, string> = {
   post_failed: 'A scheduled or autopilot post did not go out',
   account_reconnect: 'Cue can no longer post to a connected account (reconnect it)',
   account_expiring: 'A connected account needs reconnecting soon',
+  crm_sync_failed: 'Webinar registrants did not reach your CRM',
 };
 
 export const notifyKind = (k: NotificationKind): NotifyEmailKind => `notify_${k}`;

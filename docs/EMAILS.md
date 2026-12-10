@@ -65,6 +65,7 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `notify_post_failed` | a scheduled or autopilot post stopped for good (the platform refused it, or 5 tries failed), with the platform's reason in plain words (to the post's author) | `services/social/runPost.ts` -> `postFailure.ts` | on |
 | `notify_account_reconnect` | Cue lost access to a connected account (sign-in ran out or was removed); its waiting posts are held, not dropped (to whoever connected it and everyone with a post waiting on it; once per loss) | `services/social/accountLoss.ts` | on |
 | `notify_account_expiring` | a connected account's sign-in ends within `SOCIAL_EXPIRY_WARN_DAYS` (default 7) days (same people; once per end date) | `services/social/expiryWatch.ts` | on |
+| `notify_crm_sync_failed` | webinar registrants could not be sent to the host's HubSpot, Salesforce or Mailchimp (refused, gave up after retries, or access lost), with the reason in plain words; at most once a day per webinar and CRM (to the host) | `services/crm/sync.ts` | on |
 
 ### Webinars (unsubscribe = that registrant's "Stop emails about this event", `Registrant.unsubscribedAt`)
 

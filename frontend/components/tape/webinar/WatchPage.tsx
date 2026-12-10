@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { Award, ExternalLink, Maximize } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS_DARK } from '../ui';
-import { CalendarButtons, EventShell, Notice } from './EventShell';
+import { BTN_SECONDARY, FOCUS_DARK } from '../ui';
+import { BRAND_BUTTON, CalendarButtons, EventShell, Notice } from './EventShell';
 import { apiUrl, loadWatch, setSubscribed, type WatchView } from './api';
 import { publicPdfUrl } from './certApi';
 import { usePageVisible, useWatchBeat, useWatchPresence } from './useWatchBeat';
@@ -84,7 +84,7 @@ function Live({ w, token }: { w: WatchView; token: string }) {
     <section className="space-y-4 rounded-[20px] border-2 border-black bg-white p-5 shadow-[0_4px_0_0_#000] sm:p-6">
       <p className="flex items-center gap-2 text-[15px] font-semibold"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#FF3B1F]" /> Live now</p>
       {v?.linkUrl
-        ? <a href={v.linkUrl} target="_blank" rel="noreferrer" className={BTN_PRIMARY}><ExternalLink size={16} /> Watch on {v.platform}</a>
+        ? <a href={v.linkUrl} target="_blank" rel="noreferrer" className={BRAND_BUTTON}><ExternalLink size={16} /> Watch on {v.platform}</a>
         : <p className="text-[16px] text-[#4A4E55]">{v ? `The show is live on ${v.platform}. Find it on ${w.host}'s channel there.` : `${w.host} is live now. The watch link appears here as soon as the host adds it.`}</p>}
     </section>
   );
@@ -153,7 +153,7 @@ function CertificateCard({ code }: { code: string }) {
         <p className="text-[16px] font-semibold">Your certificate of attendance</p>
         <p className="font-mono text-[13px] text-[#4A4E55]">{code}</p>
       </div>
-      <a href={publicPdfUrl(code)} target="_blank" rel="noreferrer" className={BTN_PRIMARY}>Download PDF</a>
+      <a href={publicPdfUrl(code)} target="_blank" rel="noreferrer" className={BRAND_BUTTON}>Download PDF</a>
       <Link href={`/certificate/${code}`} className={BTN_SECONDARY}>Verification page</Link>
     </section>
   );
@@ -185,7 +185,7 @@ export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubsc
   if (loading) return <EventShell><div aria-busy className="h-64 animate-pulse rounded-[20px] bg-[#F6F7F8]" /></EventShell>;
   if (!w) return <EventShell>{error && <LoadFailed error={error} what="your watch page" onRetry={retry} missing="This watch link does not work. Use the latest email about this event." />}</EventShell>;
   return (
-    <EventShell brand={w.brand} host={w.host} title={w.title} start={w.start} end={w.end}>
+    <EventShell brand={w.brand} theme={w.theme} host={w.host} title={w.title} start={w.start} end={w.end}>
       <Body w={w} token={token} onRefresh={retry} />
       {w.certificate && <CertificateCard code={w.certificate} />}
       {w.description && <p className="mt-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{w.description}</p>}

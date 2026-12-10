@@ -263,6 +263,8 @@ async function confirmPaid(r: IRegistrant): Promise<void> {
   const session = w ? await Session.findById(w.sessionId) : null;
   if (!fresh || !w || !session) return;
   await sendToRegistrant(w, session, fresh, 'confirm').catch((e: Error) => logger.warn('Ticket confirmation email failed', { webinarId: String(w._id), error: e.message }));
+  // A paid registrant reaches the host's CRM once paid, never while pending.
+  await (await import('../crm/sync')).queueContact(fresh._id, 'registered');
 }
 
 export interface TicketMatch {

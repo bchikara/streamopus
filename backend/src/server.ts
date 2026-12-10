@@ -89,6 +89,8 @@ import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
 import socialRoutes from './routes/socialRoutes';
 import connectorRoutes from './routes/connectorRoutes';
+import crmRoutes from './routes/crmRoutes';
+import { crmSetupLines } from './services/crm/config';
 import engageRoutes from './routes/engageRoutes';
 import alertSourceRoutes from './routes/alertSourceRoutes';
 import developerRoutes from './routes/developerRoutes';
@@ -207,6 +209,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   logAiProviders();
   // Which social platforms have no OAuth app here (creators see "coming soon to Cue"; the env var names go to this log only).
   logSocialSetup();
+  crmSetupLines().forEach((line) => logger.info(line));
 
   app.use('/api/auth', authRoutes);
   app.use('/api/oauth', oauthRoutes);
@@ -278,6 +281,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/social', socialRoutes);
   app.use('/api/stream-chat', streamChatRoutes);
   app.use('/api/connectors', connectorRoutes);
+  app.use('/api/crm', crmRoutes);
   app.use('/api/engage', engageRoutes);
   app.use('/api/alert-sources', alertSourceRoutes);
   // Settings > Developer (signed in) and the public, versioned API (API keys only; API_DESIGN.md "Public API").

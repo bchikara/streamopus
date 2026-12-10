@@ -50,6 +50,7 @@ const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string
   post_failed: (s) => ({ title: `Your post to YouTube did not go out: ${s.title}`, body: 'YouTube refused the video: its title is too long. Change it and press Try again.' }),
   account_reconnect: (s) => ({ title: `Reconnect YouTube: Cue can no longer post to ${s.title}`, body: 'Your YouTube sign-in ran out or was removed. 2 posts are waiting; they stay in the queue and go out once you reconnect.' }),
   account_expiring: (s) => ({ title: 'Reconnect TikTok within 5 days', body: `TikTok ends Cue's access to ${s.title} on Friday, December 12. Reconnect before then so scheduled posts keep going out.` }),
+  crm_sync_failed: (s) => ({ title: `Some registrants did not reach HubSpot: ${s.title}`, body: 'HubSpot refused the contact: a required property is missing. Open the webinar to see who and press Retry.' }),
   webhook_disabled: (s) => ({ title: `Cue turned off a webhook endpoint in ${s.title}`, body: 'hooks.example.com failed every delivery for 3 days. Fix it, then turn it back on in Settings > Developer; Resend any events it missed.' }),
 };
 

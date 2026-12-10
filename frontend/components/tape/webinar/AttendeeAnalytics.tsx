@@ -49,11 +49,18 @@ function Stats({ a }: { a: Analytics }) {
   );
 }
 
+/** The registration answers under the name, one short line (also columns in the CSV). */
+function Answers({ answers }: { answers?: AttendeeRow['answers'] }) {
+  const given = (answers ?? []).filter((a) => a.value && a.value !== 'No');
+  if (!given.length) return null;
+  return <p data-testid="attendee-answers" className="mt-1 max-w-[320px] text-[13px] text-[#2B2E33]">{given.map((a) => `${a.label}: ${a.value}`).join(' · ')}</p>;
+}
+
 function Row({ r }: { r: AttendeeRow }) {
   const n = (v: number) => <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{v}</td>;
   return (
     <tr>
-      <td className="px-4 py-3"><p className="font-medium">{r.name}</p><p className="text-[13px] text-[#4A4E55]">{r.email}</p></td>
+      <td className="px-4 py-3"><p className="font-medium">{r.name}</p><p className="text-[13px] text-[#4A4E55]">{r.email}</p><Answers answers={r.answers} /></td>
       <td className="whitespace-nowrap px-3 py-3 tabular-nums">{r.attended ? `${clock(r.joinedAt)} - ${clock(r.leftAt)}` : <span className="text-[#6B6F76]">Did not attend</span>}</td>
       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{mins(r.liveSec)}</td>
       <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{r.replaySec ? mins(r.replaySec) : ''}</td>

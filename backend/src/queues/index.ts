@@ -10,6 +10,7 @@ import './audioExtractionQueue';
 import './audioTranslationQueue';
 import './backupCopyQueue';
 import './backupQueue';
+import './crmSyncQueue';
 import './cleanSoundQueue';
 import './contentExportQueue';
 import './clipDetectionQueue';

@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
-import Webinar from '../models/Webinar';
 import Registrant from '../models/Registrant';
 import Session from '../models/Session';
-import { publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../services/webinarService';
+import { findWebinarByPublicId, publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../services/webinarService';
 import { openByToken, replayLink, watchView } from '../services/webinarWatch';
 import { googleCalendarLink, webinarIcs, type WebinarEvent } from '../services/webinarIcs';
 import { logger } from '../utils/logger';
@@ -61,7 +60,7 @@ export const postRegister = async (req: Request, res: Response): Promise<void> =
 /** GET /api/webinars/public/:publicId/event.ics — the event with the registration page as its link (before registering). */
 export const getPublicIcs = async (req: Request, res: Response): Promise<void> => {
   try {
-    const w = await Webinar.findOne({ publicId: String(req.params.publicId).slice(0, 64) });
+    const w = await findWebinarByPublicId(String(req.params.publicId).slice(0, 64));
     const session = w ? await Session.findById(w.sessionId) : null;
     if (!w || !session) { res.status(404).end(); return; }
     const slot = slotOf(session);

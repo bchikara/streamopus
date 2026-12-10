@@ -19,6 +19,8 @@ export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
   'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
   'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring',
+  // Webinar registrants did not reach the host's CRM (services/crm/sync.ts).
+  'crm_sync_failed',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -34,6 +36,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'comment_mention', 'comment_reply', 'approval_request', 'approval_decision', 'webhook_disabled',
   // A post that did not go out, or an account Cue can no longer post to, must never fail silently (Buffer and Later email both).
   'post_failed', 'account_reconnect', 'account_expiring',
+  // Leads that never reach the CRM are lost sales; Livestorm and HubSpot email on a failed sync.
+  'crm_sync_failed',
 ];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;

@@ -40,7 +40,7 @@ check(Array.isArray(fields) && fields.length === 4, 'four fields kept', fields);
 check(fields[1].options.join('|') === 'Host|Producer', 'choices deduped and blanks dropped', fields[1].options);
 check(sanitizeFields([{ label: 'Pick', type: 'choice', options: ['Only one'] }]) === '"Pick" needs at least two choices.', 'a choice needs two options');
 check(sanitizeFields([{ label: '   ', type: 'text' }]) === 'Every question needs a label.', 'a label is required');
-check(typeof sanitizeFields(new Array(11).fill({ label: 'x' })) === 'string', 'more than ten questions refused');
+check(typeof sanitizeFields(new Array(16).fill({ label: 'x' })) === 'string', 'more than fifteen questions refused');
 const dupIds = sanitizeFields([{ id: 'a', label: 'One' }, { id: 'a', label: 'Two' }]) as WebinarField[];
 check(dupIds[0].id !== dupIds[1].id, 'duplicate field ids made unique', dupIds.map((f) => f.id));
 check(sanitizeFields([{ label: 'x', type: 'weird' }]) instanceof Array && (sanitizeFields([{ label: 'x', type: 'weird' }]) as WebinarField[])[0].type === 'text', 'unknown type becomes text');
