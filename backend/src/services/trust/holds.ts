@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import User from '../../models/User';
+import Webinar from '../../models/Webinar';
 import { REMOVED } from '../../utils/trustRules';
 
 /**
@@ -37,4 +38,17 @@ export async function holdOf(item: { ownerId: unknown; takedown?: { at?: Date | 
   if (item.takedown?.at) return { status: 410, message: REMOVED.takedown };
   if (await ownerSuspended(item.ownerId)) return { status: 410, message: REMOVED.suspended };
   return null;
+}
+
+/** The hold on a webinar by id (certificates, paid checkout): taken down, or its host suspended. */
+export async function webinarHold(webinarId: unknown): Promise<Hold> {
+  if (!webinarId || !mongoose.Types.ObjectId.isValid(String(webinarId))) return null;
+  const w = await Webinar.findById(webinarId).select('userId takedown').lean<{ userId: unknown; takedown?: { at?: Date | null } | null }>();
+  return w ? holdOf({ ownerId: w.userId, takedown: w.takedown }) : null;
+}
+
+/** The same by the registration page's public id. */
+export async function webinarHoldByPublicId(publicId: string): Promise<Hold> {
+  const w = await Webinar.findOne({ publicId }).select('userId takedown').lean<{ userId: unknown; takedown?: { at?: Date | null } | null }>();
+  return w ? holdOf({ ownerId: w.userId, takedown: w.takedown }) : null;
 }

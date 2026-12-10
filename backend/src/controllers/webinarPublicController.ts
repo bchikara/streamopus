@@ -77,6 +77,9 @@ export const getPublicIcs = async (req: Request, res: Response): Promise<void> =
     const w = await Webinar.findOne({ publicId: String(req.params.publicId).slice(0, 64) });
     const session = w ? await Session.findById(w.sessionId) : null;
     if (!w || !session) { res.status(404).end(); return; }
+    // Taken down or the host suspended: nothing from the event, the calendar file included (security review 2026-12-10).
+    const hold = await holdOf({ ownerId: w.userId, takedown: w.takedown });
+    if (hold) { sendHold(res, hold); return; }
     const slot = slotOf(session);
     sendIcs(res, webinarIcs({ uid: `register-${w.publicId}`, title: session.name, start: slot.start, end: slot.end, url: registerLinkOf(w), description: session.description }));
   } catch (e) { fail(res, 'Webinar calendar failed')(e); }
@@ -115,8 +118,8 @@ export const getWatch = async (req: Request, res: Response): Promise<void> => {
 /** GET /api/webinars/watch/:token/event.ics — with the personal watch link. */
 export const getWatchIcs = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await openByToken(req.params.token);
-    if (!o) { res.status(404).end(); return; }
+    const o = await openOrHold(req.params.token, res);
+    if (!o) return;
     const slot = slotOf(o.session);
     sendIcs(res, webinarIcs({ uid: `webinar-${String(o.r._id)}`, title: o.session.name, start: slot.start, end: slot.end, url: watchLinkOf(o.r), description: o.session.description }));
   } catch (e) { fail(res, 'Watch calendar failed')(e); }
@@ -129,8 +132,8 @@ export const getWatchIcs = async (req: Request, res: Response): Promise<void> =>
  */
 export const getWaitingMusic = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await openByToken(req.params.token);
-    if (!o) { gone(res); return; }
+    const o = await openOrHold(req.params.token, res);
+    if (!o) return;
     const music = waitingRoomOf(o.w.waitingRoom).music;
     const over = o.session.status === 'ended' || o.session.status === 'cancelled' || Date.now() >= slotOf(o.session).end;
     const s = music.kind === 'upload' && music.soundId && !over
@@ -156,7 +159,8 @@ export const getReplay = async (req: Request, res: Response): Promise<void> => {
 /** POST /api/webinars/watch/:token/subscription { subscribed: boolean } — the unsubscribe link (and undo). */
 export const postSubscription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const o = await openByToken(req.params.token);
+    // Stopping emails still works for a taken-down event: it shows nothing of it and only lets the person opt out.
+    const o = await openByToken(req.params.token, { held: true });
     if (!o) { gone(res); return; }
     const on = (req.body as { subscribed?: unknown })?.subscribed === true;
     await Registrant.updateOne({ _id: o.r._id }, on ? { $unset: { unsubscribedAt: 1 } } : { $set: { unsubscribedAt: new Date() } });

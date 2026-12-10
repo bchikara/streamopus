@@ -12,7 +12,11 @@
  *     inside a view-as request throw; start and end are audit-logged;
  *   - DMCA: notice, takedown with a strike, owner-only case view (others 404),
  *     counter-notice, no restore before the wait, restore after; three strikes
- *     suspend; no mass assignment on plan changes; the report limiter.
+ *     suspend; no mass assignment on plan changes; the report limiter;
+ *   - security review 2026-12-10: a notice over several owners is one case per
+ *     owner; every public webinar route (calendar files, waiting music,
+ *     certificates, paid checkout) honours a takedown; no path suspends a
+ *     staff account or the acting staff member.
  *
  *   run:   npx tsx src/services/trust/__checks__/trust-admin-db.check.ts
  *   needs: a mongod (CHECK_MONGO_URI's server, default localhost:27017; a
@@ -29,7 +33,8 @@ import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 const STAFF = new mongoose.Types.ObjectId();
 const OUTBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-trust-outbox-'));
-process.env.SUPPORT_STAFF_IDS = String(STAFF);
+const STAFF2 = new mongoose.Types.ObjectId();
+process.env.SUPPORT_STAFF_IDS = `${String(STAFF)},${String(STAFF2)}`;
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 process.env.EMAIL_MODE = 'outbox';
@@ -227,6 +232,92 @@ async function dmcaFlow(p: People, w: Webinarish): Promise<void> {
   check((await call('GET', `/api/webinars/watch/${w.token}`)).status === 200, 'dmca: watch page back');
 }
 
+/** The rate-limit counts in the throwaway Redis, cleared between flows that each send a few notices. */
+async function resetLimits(): Promise<void> {
+  const Redis = (await import('ioredis')).default;
+  const r = new Redis({ host: process.env.REDIS_HOST, port: Number(process.env.REDIS_PORT), lazyConnect: true });
+  await r.connect();
+  const keys = await r.keys('rl:*');
+  if (keys.length) await r.del(...keys);
+  await r.quit();
+}
+
+async function siblingRoutes(p: People): Promise<void> {
+  const Webinar = (await import('../../../models/Webinar')).default;
+  const Certificate = (await import('../../../models/Certificate')).default;
+  const { takeDown } = await import('../takedown');
+  const w = await webinar(p.owner);
+  const publicId = String((await Webinar.findById(w.webinarId).lean())?.publicId);
+  const code = 'CUE-ABCD-EFGH-JKMN';
+  await Certificate.create({ webinarId: w.webinarId, sessionId: w.sessionId, userId: p.owner, registrantId: new mongoose.Types.ObjectId(), code, name: 'Viewer', event: 'Show', issuer: 'Owner', eventAt: Date.now(), minutes: 30, via: 'live', issuedAt: new Date() });
+  check((await call('GET', `/api/webinars/public/${publicId}/event.ics`)).status === 200, 'siblings: registration calendar file before');
+  check((await call('GET', `/api/webinars/watch/${w.token}/event.ics`)).status === 200, 'siblings: watch calendar file before');
+  check((await call('GET', `/api/webinars/certificates/${code}`)).status === 200, 'siblings: certificate verifies before');
+  await takeDown({ kind: 'webinar', id: w.webinarId, ownerId: p.owner, label: 'show' }, { by: String(STAFF), reason: 'spam' });
+  const routes: Array<[string, string]> = [
+    ['GET', `/api/webinars/public/${publicId}`], ['GET', `/api/webinars/public/${publicId}/event.ics`], ['POST', `/api/webinars/public/${publicId}/register`],
+    ['POST', `/api/webinars/public/${publicId}/checkout/cs_test_${'a'.repeat(24)}`],
+    ['GET', `/api/webinars/watch/${w.token}`], ['GET', `/api/webinars/watch/${w.token}/event.ics`], ['GET', `/api/webinars/watch/${w.token}/replay?json=1`],
+    ['GET', `/api/webinars/watch/${w.token}/music`], ['GET', `/api/webinars/certificates/${code}`], ['GET', `/api/webinars/certificates/${code}/pdf`],
+  ];
+  for (const [m, u] of routes) {
+    const r = await call(m, u, m === 'POST' ? { body: { name: 'x', email: 'x@example.test', consent: true, answers: {} } } : {});
+    check(r.status === 410, `siblings: ${m} ${u.replace(w.token, '<token>')} 410 after takedown`, r.status);
+  }
+  for (const u of [`/api/webinars/watch/${w.token}/heartbeat`, `/api/webinars/watch/${w.token}/here`, `/api/webinars/watch/${w.token}/stage`]) {
+    const r = await call('POST', u, { body: { kind: 'live', name: 'x' } });
+    check(r.status === 404 || r.status === 410, `siblings: POST ${u.replace(w.token, '<token>')} refused after takedown`, r.status);
+  }
+}
+
+async function multiOwner(p: People): Promise<void> {
+  await resetLimits();
+  const { DmcaCase } = await import('../../../models/DmcaCase');
+  const a = await webinar(p.owner);
+  const b = await webinar(p.other);
+  const notice = { name: 'Bea Claimant', address: '3 Rights Road, London', phone: '+44 20 7946 0001', email: 'bea@example.test', work: `Two owners ${Date.now()}`, urls: `https://app.cue.example/watch/${a.token}\nhttps://app.cue.example/watch/${b.token}\nhttps://elsewhere.example/x`, goodFaith: true, accurate: true, signature: 'Bea Claimant' };
+  const filed = await call('POST', '/api/trust/dmca', { body: notice });
+  const ids = (filed.body.references ?? []) as string[];
+  check(filed.status === 201 && ids.length === 2, 'multi-owner: one case per owner', filed.body);
+  const [ca, cb] = await Promise.all(ids.map((id) => DmcaCase.findById(id).lean()));
+  check(String(ca?.ownerId) === String(p.owner) && String(cb?.ownerId) === String(p.other), 'multi-owner: each case has its own owner');
+  check(Boolean(ca?.targets.every((t) => t.kind === 'link' || String(t.ownerId) === String(p.owner))) && Boolean(cb?.targets.every((t) => String(t.ownerId) === String(p.other))), 'multi-owner: each case holds only its owner\'s items (plain link with the first)');
+  check((await call('GET', `/api/trust/dmca/${ids[0]}`, { token: p.otherToken })).status === 404 && (await call('GET', `/api/trust/dmca/${ids[1]}`, { token: p.otherToken })).status === 200, 'multi-owner: each owner sees only their own case');
+  await call('POST', `/api/admin/dmca/${ids[0]}/takedown`, { token: p.staffToken, body: { note: 'owner A only' } });
+  check((await call('GET', `/api/webinars/watch/${a.token}`)).status === 410 && (await call('GET', `/api/webinars/watch/${b.token}`)).status === 200, 'multi-owner: a takedown touches only its owner\'s items');
+  const down = await call('POST', `/api/admin/dmca/${ids[1]}/takedown`, { token: p.staffToken, body: { note: 'owner B' } });
+  check(down.status === 200 && (down.body.case as { strike?: boolean }).strike === true, 'multi-owner: the second owner gets their own strike');
+  check(await until(() => outboxHas('content_taken_down', 'other@example.test')), 'multi-owner: the second owner is emailed too');
+  const counter = { name: 'Other Ora', address: '4 Side Street, Accra', phone: '+233 30 000 0000', email: 'other@example.test', explanation: 'My own recording, all rights mine.', mistake: true, consent: true, signature: 'Other Ora' };
+  check((await call('POST', `/api/trust/dmca/${ids[0]}/counter`, { token: p.otherToken, body: counter })).status === 404, 'multi-owner: cannot counter another owner\'s case');
+  check((await call('POST', `/api/trust/dmca/${ids[1]}/counter`, { token: p.otherToken, body: counter })).status === 201, 'multi-owner: can counter their own');
+  await DmcaCase.updateMany({ _id: { $in: ids } }, { $set: { strike: false } });
+}
+
+async function staffNeverSuspended(p: People): Promise<void> {
+  const User = (await import('../../../models/User')).default;
+  const { TrustReport } = await import('../../../models/TrustReport');
+  const { suspendAccount } = await import('../suspension');
+  await User.create({ _id: STAFF2, email: 'staff2@example.test', name: 'Staff Two', password: PASSWORD, provider: 'local', emailVerified: true });
+  check((await suspendAccount(String(STAFF2), 'report', String(STAFF))).refused === 'staff', 'staff: suspendAccount refuses a staff target');
+  check((await suspendAccount(String(p.owner), 'report', String(p.owner))).refused === 'self', 'staff: suspendAccount refuses the acting person');
+  const w = await webinar(STAFF2);
+  await call('POST', '/api/trust/reports', { body: { target: { kind: 'webinar', token: w.token }, reason: 'spam' } });
+  const r = await TrustReport.findOne({ 'target.ownerId': STAFF2 }).lean();
+  const s = await call('POST', `/api/admin/reports/${String(r?._id)}/action`, { token: p.staffToken, body: { action: 'suspend', note: 'try staff' } });
+  check(s.status === 409 && !(await User.findById(STAFF2).lean())?.suspension?.at, 'staff: the report "suspend" refuses a staff account (409, for a person)', s.status);
+  check((await TrustReport.findById(r?._id).lean())?.status === 'open', 'staff: the report stays open for manual handling');
+  const { DmcaCase } = await import('../../../models/DmcaCase');
+  const { actionNotice } = await import('../dmca');
+  const link = { kind: 'link' as const, label: 'x', url: 'https://example.test' };
+  for (let i = 0; i < 2; i++) await DmcaCase.create({ complainant: { name: 'A', email: 'a@example.test' }, work: 'w', urls: [], targets: [link], ownerId: STAFF2, ipHash: 'h', strike: true, status: 'actioned', actionedAt: new Date() });
+  const third = await DmcaCase.create({ complainant: { name: 'A', email: 'a@example.test' }, work: 'w', urls: [], targets: [{ kind: 'webinar', id: w.webinarId, ownerId: STAFF2, label: 'show' }], ownerId: STAFF2, ipHash: 'h' });
+  const done = await actionNotice(String(third._id), String(STAFF), 'third on staff');
+  const { StaffAudit } = await import('../../../models/StaffAudit');
+  check(done.ok && done.suspended === false && !(await User.findById(STAFF2).lean())?.suspension?.at, 'staff: the repeat-infringer rule never suspends staff');
+  check(Boolean(await StaffAudit.exists({ action: 'account.suspend-manual', userId: STAFF2 })), 'staff: logged for manual handling');
+}
+
 async function repeatInfringer(p: People): Promise<void> {
   const { DmcaCase } = await import('../../../models/DmcaCase');
   const User = (await import('../../../models/User')).default;
@@ -289,6 +380,9 @@ async function main(): Promise<void> {
     await suspension(p);
     await viewAs(p);
     await dmcaFlow(p, w);
+    await siblingRoutes(p);
+    await multiOwner(p);
+    await staffNeverSuspended(p);
     await repeatInfringer(p);
     await massAssignment(p);
     await limiter();

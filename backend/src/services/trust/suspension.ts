@@ -5,6 +5,7 @@ import { SocialPost } from '../../models/SocialPost';
 import { StreamRun } from '../../models/Usage';
 import { bumpTokenVersion, forgetTokenVersion } from '../tokenVersion';
 import { forgetSuspension } from './holds';
+import { isStaff } from '../support/supportStaff';
 import { mailSuspended, mailUnsuspended } from './notify';
 import { endOnAir } from '../showEnd';
 import { socketRef } from '../socketRef';
@@ -41,10 +42,17 @@ async function stopStreams(userId: Id): Promise<number> {
   return runs.length;
 }
 
-export interface SuspendResult { changed: boolean; postsHeld: number; streamsStopped: number }
+export interface SuspendResult { changed: boolean; postsHeld: number; streamsStopped: number; refused?: 'staff' | 'self' }
 
-/** False `changed` when the account was already suspended (nothing sent twice). */
+/**
+ * False `changed` when the account was already suspended (nothing sent twice).
+ * A staff account, or the acting staff member, is never suspended here, by any
+ * caller (console, report action, repeat-infringer rule): `refused` says why,
+ * and the case goes to a person (security review 2026-12-10).
+ */
 export async function suspendAccount(userId: string, reason: SuspendReason, by: string | null): Promise<SuspendResult> {
+  if (by && String(by) === String(userId)) return { changed: false, postsHeld: 0, streamsStopped: 0, refused: 'self' };
+  if (isStaff(String(userId))) return { changed: false, postsHeld: 0, streamsStopped: 0, refused: 'staff' };
   const id = new mongoose.Types.ObjectId(userId);
   const done = await User.updateOne(
     { _id: id, 'suspension.at': { $not: { $type: 'date' } } },
