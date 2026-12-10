@@ -16,6 +16,8 @@ export interface Transcript {
   words: TranscriptWord[];
   fullText: string;
   duration: number;
+  /** Where the speaker labels came from (Transcript.speakerSource). */
+  speakerSource?: 'tracks' | 'model' | 'none';
 }
 
 // ─── Media / FFmpeg ───────────────────────────────────────────────────────────

@@ -1,13 +1,14 @@
 import { Request, Response } from 'express';
 import { Recording } from '../models/Project';
 import { getLlm, LlmError } from '../services/llm';
-import { momentAiState, scoreTake, takeMoments } from '../services/momentScore/takeMoments';
+import { momentAiState, scoreTake, takeMomentsWithBasis } from '../services/momentScore/takeMoments';
 import { canInProject } from '../services/workspaceAccess';
 import { logger } from '../utils/logger';
 
 /**
  * Moment labels and scores (tracker viral-llm-scoring).
- * GET  /api/clips/moments?recordingId=  every candidate's label, score and reason (AI when scored, else from the transcript)
+ * GET  /api/clips/moments?recordingId=  every candidate's label, calibrated score, why chips and reason (AI when scored, else from
+ *      the transcript), and `basis`: how many of the workspace's posted clips the score's weights were learned from
  * POST /api/clips/moments/score {recordingId}  run the AI pass; 503 'ai-unavailable' while it is not set up
  * Clip rows are scoped by their denormalised userId, like the rest of /api/clips.
  */
@@ -18,8 +19,8 @@ export const getMoments = async (req: Request, res: Response): Promise<void> => 
   const recordingId = String(req.query.recordingId ?? '');
   if (!ID.test(recordingId)) { res.status(400).json({ success: false, message: 'recordingId is required' }); return; }
   try {
-    const moments = await takeMoments(String(req.user!.userId), recordingId);
-    res.json({ success: true, moments, ai: momentAiState() });
+    const { moments, basis } = await takeMomentsWithBasis(String(req.user!.userId), recordingId);
+    res.json({ success: true, moments, basis, ai: momentAiState() });
   } catch (error) {
     logger.error('GET /api/clips/moments failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not load the moment labels' });

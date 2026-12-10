@@ -24,6 +24,16 @@ export interface ChapterTitler {
 }
 
 export const MAX_TITLE_CHARS = 100;
+
+const GENERIC = /^(?:part \d+|intro(?:duction)?|chapter \d+|conclusion|outro|summary|discussion|question|questions|q ?& ?a|topic|things?|stuff|people|more thoughts|it|this|that)$/i;
+const VAGUE_ONLY = /^(?:(?:the|a|an|this|that|it|they|some|more|other|one|two|really|just|so|and|okay)\s*)+$/i;
+
+/** A title that says nothing about its part ("Part 3", "Introduction", a lone pronoun). */
+export function isGenericTitle(title: string): boolean {
+  const t = title.replace(/[?.!,]/g, '').trim();
+  if (!t || GENERIC.test(t) || VAGUE_ONLY.test(t)) return true;
+  return t.split(/\s+/).filter((w) => w.length > 2).length === 0;
+}
 const MAX_PHRASE_WORDS = 3;
 const MAX_TITLE_WORDS = 7;
 
@@ -151,16 +161,34 @@ function statedTopic(segment: ChapterSegment, counts: Map<string, number>): stri
   return '';
 }
 
-/** Titles from the transcript's own words. No model, no network. */
+/**
+ * When no phrase stands out: the first few words of the chapter's first
+ * sentence that says something (lead-in filler dropped), so a chapter is
+ * never left as "Part 3", which says nothing in a player's list.
+ */
+function openingWords(segment: ChapterSegment): string {
+  for (const s of segment.sentences.slice(0, 4)) {
+    const text = s.text.replace(LEAD_IN, '').replace(/[.!?]+$/, '').trim();
+    const words = text.split(/\s+/);
+    if (words.filter((w) => isContentWord(w.toLowerCase())).length < 2) continue;
+    return capitalise(words.slice(0, MAX_TITLE_WORDS - 1).join(' '));
+  }
+  return '';
+}
+
+/** Titles from the transcript's own words. No model, no network. Two chapters never share a title. */
 export const keyPhraseTitler: ChapterTitler = {
-  name: 'keyphrase-v1',
+  name: 'keyphrase-v2',
   titles(segments) {
     const counts = segments.map(termCounts);
+    const used = new Set<string>();
     return segments.map((segment, n) => {
       if (segment.markLabel) return fit(capitalise(segment.markLabel) || segment.markLabel);
       const weights = termWeights(counts, n);
-      const title = openingQuestion(segment, counts[n]) || statedTopic(segment, counts[n]) || keyPhraseTitle(segment, weights);
-      return fit(title || `Part ${n + 1}`);
+      const options = [openingQuestion(segment, counts[n]), statedTopic(segment, counts[n]), keyPhraseTitle(segment, weights), openingWords(segment)];
+      const title = options.find((t) => t && !isGenericTitle(t) && !used.has(t.toLowerCase())) ?? `Part ${n + 1}`;
+      used.add(title.toLowerCase());
+      return fit(title);
     });
   },
 };

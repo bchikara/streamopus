@@ -105,8 +105,8 @@ test('without an AI key, moments are labelled from the transcript and can be fil
     await expect(labels).toHaveCount(3);
     for (const l of await labels.all()) await expect(l).toHaveAttribute('data-source', 'transcript');
     await expect(page.getByTestId('moment-reason').filter({ hasText: 'From the transcript: Laughter in the transcript.' })).toBeVisible();
-    // No number is shown for a transcript label.
-    await expect(page.getByTestId('moment-score')).toHaveCount(0);
+    // Every moment shows its clip score (clip-score-learns); these hand-made rows keep their stored one.
+    await expect(page.getByTestId('moment-score')).toHaveText(['70', '55', '40']);
 
     // Best score first: Q&A (70), insight (55), laugh (40).
     const titles = page.getByRole('listitem').locator('span.block');

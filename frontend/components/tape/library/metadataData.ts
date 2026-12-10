@@ -3,12 +3,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 
-/** A take's AI-written publishing copy (backend services/metadata), and the calls that change it. */
+/**
+ * A take's publishing copy (backend services/metadata): written by AI, or
+ * without AI as a starter from the transcript's own words (`source`), and
+ * the calls that change it. A draft for review; nothing is posted from it.
+ */
 
 export interface PlatformCopy {
   youtube: { title: string; description: string; tags: string[] };
   tiktok: { caption: string };
   linkedin: { post: string };
+  instagram: { caption: string };
+  x: { post: string };
+  facebook: { title: string; description: string };
 }
 
 export interface Metadata {
@@ -18,20 +25,27 @@ export interface Metadata {
   tags: string[];
   hashtags: string[];
   platforms: PlatformCopy;
+  source: 'ai' | 'starter';
   chaptersIncluded: boolean;
   transcriptMode: 'full' | 'summarised';
   edited: boolean;
   generatedAt: string;
 }
 
-export type Platform = 'youtube' | 'tiktok' | 'linkedin';
+export type Platform = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'linkedin' | 'x';
 
-/** Each platform's limits (YouTube Studio, TikTok and LinkedIn help pages); the server enforces the same numbers. */
-export const LIMITS = { youtubeTitle: 100, youtubeDescription: 5000, youtubeTags: 500, tiktokCaption: 2200, linkedinPost: 3000 } as const;
+/** Each platform's limits (their help pages); the server enforces the same numbers (X counts wide characters twice there). */
+export const LIMITS = {
+  youtubeTitle: 100, youtubeDescription: 5000, youtubeTags: 500, tiktokCaption: 2200, linkedinPost: 3000,
+  instagramCaption: 2200, xPost: 280, facebookTitle: 255, facebookDescription: 5000,
+} as const;
 
 export interface MetadataEdit {
   chosenTitle?: string;
-  platforms?: { youtube?: Partial<PlatformCopy['youtube']>; tiktok?: { caption: string }; linkedin?: { post: string } };
+  platforms?: {
+    youtube?: Partial<PlatformCopy['youtube']>; tiktok?: { caption: string }; linkedin?: { post: string };
+    instagram?: { caption: string }; x?: { post: string }; facebook?: Partial<PlatformCopy['facebook']>;
+  };
 }
 
 type Reply = { success?: boolean; message?: string; code?: string; status?: number; available?: boolean; metadata?: Metadata | null };
@@ -62,10 +76,11 @@ export function useTakeMetadata(takeId: string) {
     return () => { live = false; };
   }, [takeId]);
 
-  const generate = useCallback(async (replace = false) => {
+  /** `mode` 'starter' writes from the transcript's own words without AI (always available). */
+  const generate = useCallback(async (replace = false, mode: 'ai' | 'starter' = 'ai') => {
     setS((x) => ({ ...x, busy: true, error: '', askReplace: false }));
-    const b = (await api.post(`/api/recordings/${takeId}/metadata/generate`, { replace })) as Reply;
-    if (b.success && b.metadata) { setS((x) => ({ ...x, busy: false, available: true, metadata: b.metadata ?? null })); return; }
+    const b = (await api.post(`/api/recordings/${takeId}/metadata/generate`, { replace, mode })) as Reply;
+    if (b.success && b.metadata) { setS((x) => ({ ...x, busy: false, available: Boolean(b.available), metadata: b.metadata ?? null })); return; }
     // 503 with this code: the server has no AI key. Show the calm unavailable state, not an error.
     if (b.code === 'ai-unavailable') { setS((x) => ({ ...x, busy: false, available: false })); return; }
     setS((x) => ({ ...x, busy: false, askReplace: b.code === 'edited', error: b.code === 'edited' ? '' : b.message || 'Could not write them this time. Try again.' }));

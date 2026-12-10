@@ -14,7 +14,10 @@ export const LABEL_NAMES: Record<MomentLabel, string> = {
 
 export interface MomentView {
   label: MomentLabel | null;
+  /** The clip score, 0-100, calibrated so a typical suggestion is about 50 (backend utils/clipScoreModel). */
   score: number;
+  /** The signals that lifted the score most ("strong opening", "back-and-forth"). */
+  why: string[];
   reason: string;
   hook?: string;
   /** 'ai' from the language model; 'transcript' from the words alone (not AI). */
@@ -62,7 +65,38 @@ export function readMoments(raw: unknown): Record<string, MomentView> {
   for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
     const m = v as Partial<MomentView> | null;
     if (!m || typeof m.score !== 'number' || (m.source !== 'ai' && m.source !== 'transcript')) continue;
-    out[id] = { label: isMomentLabel(m.label) ? m.label : null, score: m.score, reason: typeof m.reason === 'string' ? m.reason : '', hook: typeof m.hook === 'string' && m.hook ? m.hook : undefined, source: m.source };
+    const why = Array.isArray(m.why) ? m.why.filter((w): w is string => typeof w === 'string' && w.length > 0 && w.length <= 40).slice(0, 4) : [];
+    out[id] = { label: isMomentLabel(m.label) ? m.label : null, score: m.score, why, reason: typeof m.reason === 'string' ? m.reason : '', hook: typeof m.hook === 'string' && m.hook ? m.hook : undefined, source: m.source };
   }
   return out;
+}
+
+/** What the scores are based on: the workspace's own posted clips once enough have results. */
+export interface ScoreBasis { clips: number; learned: boolean; needed: number; notes: string[] }
+
+export function readBasis(raw: unknown): ScoreBasis | null {
+  const b = raw as Partial<ScoreBasis> | null;
+  if (!b || typeof b !== 'object' || typeof b.clips !== 'number' || typeof b.needed !== 'number') return null;
+  const notes = Array.isArray(b.notes) ? b.notes.filter((n): n is string => typeof n === 'string').slice(0, 2) : [];
+  return { clips: Math.max(0, Math.floor(b.clips)), learned: b.learned === true, needed: Math.max(1, Math.floor(b.needed)), notes };
+}
+
+/** The one line under the list saying where the numbers come from. */
+export function basisLine(b: ScoreBasis | null): string {
+  if (!b) return '';
+  if (b.learned) return `Scores are tuned to your results: based on ${b.clips} of your past clip${b.clips === 1 ? '' : 's'}.`;
+  const left = Math.max(0, b.needed - b.clips);
+  return b.clips > 0
+    ? `Scores use Cue's starting weights. They start learning from your results after ${left} more posted clip${left === 1 ? '' : 's'} with a week of results.`
+    : `Scores use Cue's starting weights. Post clips from Cue and they learn from your results after ${b.needed}.`;
+}
+
+/** The score's own reasons first, then the detector's (laughter, marked by host), once each. */
+export function whyChips(view: Pick<MomentView, 'why'> | undefined, reasons: ReadonlyArray<string> | undefined, max = 4): string[] {
+  const out: string[] = [];
+  for (const r of [...(view?.why ?? []), ...(reasons ?? [])]) {
+    const key = r === 'strong opening line' ? 'strong opening' : r;
+    if (!out.some((o) => o === key)) out.push(key);
+  }
+  return out.slice(0, max);
 }

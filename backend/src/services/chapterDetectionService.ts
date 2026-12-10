@@ -22,7 +22,7 @@ import { buildSentences, type Sentence } from './chapterText';
  * are a separate step (chapterTitler.ts) so a language model can replace it.
  */
 
-export const CHAPTER_GENERATOR_VERSION = 'texttiling-v1';
+export const CHAPTER_GENERATOR_VERSION = 'texttiling-v2';
 
 /** Below this there is nothing to navigate; YouTube also needs three chapters of 10 s or more. */
 export const MIN_TAKE_SEC = 120;
@@ -98,11 +98,18 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 
 /**
  * About one chapter every four minutes at most, and none shorter than a
- * tenth of the take (45 s to 2.5 min): a 5 minute take gets up to 4, an hour
- * up to 17.
+ * tenth of the take (45 s to 2.5 min): an hour gets up to 17. A take under
+ * SHORT_TAKE_SEC may have one every 80 s instead (a 7 minute take with five
+ * subjects had room for only three of its four changes under the four-minute
+ * pace; chapter-quality check).
  */
+const SHORT_TAKE_SEC = 900;
+const SHORT_PACE_SEC = 80;
+
 export function limitsFor(durationSec: number): ChapterLimits {
-  const maxChapters = clamp(Math.ceil(durationSec / 240) + 2, 3, 18);
+  const paced = Math.ceil(durationSec / 240) + 2;
+  const short = durationSec < SHORT_TAKE_SEC ? Math.floor(durationSec / SHORT_PACE_SEC) : 0;
+  const maxChapters = clamp(Math.max(paced, short), 3, 18);
   return {
     minChapterSec: clamp(durationSec / 10, 45, 150),
     maxChapters,

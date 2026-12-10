@@ -9,6 +9,7 @@ import { ChapterSet } from '../../models/Chapter';
 import { Podcast, PodcastEpisode, type IEpisodeChapter } from '../../models/Podcast';
 import { getFile, putFileStreamed } from '../r2Service';
 import { ownedRecording } from '../editSource';
+import { speakerNameMap } from '../../utils/speakerNames';
 import { statusOf, type ExportRow } from '../export/exportStore';
 import { run } from '../media/probe';
 import { srtOf, vttOf } from '../../utils/subtitleFile';
@@ -85,8 +86,8 @@ async function takeSoundTrack(recordingId: mongoose.Types.ObjectId): Promise<Tra
 
 async function takeTranscript(transcriptId: mongoose.Types.ObjectId | undefined): Promise<Pick<Prepared, 'srt' | 'vtt' | 'language'>> {
   if (!transcriptId) return {};
-  const t = await Transcript.findById(transcriptId).select('words speakers language').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }>; speakers?: Array<{ id: string; name?: string }>; language?: string }>();
-  const names = new Map((t?.speakers ?? []).filter((s) => s.name).map((s) => [s.id, String(s.name)]));
+  const t = await Transcript.findById(transcriptId).select('words speakers language').lean<{ words?: Array<{ start: number; end: number; text: string; speaker?: string }>; speakers?: Array<{ id: string; name?: string; sameAs?: string }>; language?: string }>();
+  const names = speakerNameMap(t?.words ?? [], t?.speakers);
   const cues = wordsToCues(t?.words ?? [], names);
   return cues.length ? { srt: srtOf(cues), vtt: vttOf(cues), ...(t?.language ? { language: t.language } : {}) } : {};
 }

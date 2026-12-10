@@ -1,5 +1,6 @@
 import { srtOf, vttOf, stamp, windowCues } from '../../utils/subtitleFile';
 import { wordsToCues, type TimedWord } from '../podcast/transcriptCues';
+import { speakerNameMap } from '../../utils/speakerNames';
 
 /**
  * A take's transcript as the three files people ask for (plain text, SRT,
@@ -9,12 +10,8 @@ import { wordsToCues, type TimedWord } from '../podcast/transcriptCues';
 
 export interface TranscriptLean { words?: TimedWord[]; speakers?: Array<{ id: string; name?: string; sameAs?: string }>; fullText?: string; language?: string }
 
-function namesOf(t: TranscriptLean): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const s of t.speakers ?? []) if (s.name) names.set(s.id, s.name);
-  for (const s of t.speakers ?? []) if (s.sameAs && names.has(s.sameAs)) names.set(s.id, names.get(s.sameAs)!);
-  return names;
-}
+/** Every label's shown name: renames and merges, however chained (utils/speakerNames.ts). */
+const namesOf = (t: TranscriptLean): Map<string, string> => speakerNameMap(t.words ?? [], t.speakers);
 
 const cuesOf = (t: TranscriptLean) => wordsToCues(t.words ?? [], namesOf(t));
 

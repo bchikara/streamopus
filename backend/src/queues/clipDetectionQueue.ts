@@ -4,6 +4,8 @@ import { Transcript } from '../models/Transcript';
 import { Clip } from '../models/Clip';
 import Marker from '../models/Marker';
 import { detectClips, DETECTOR_VERSION, type AvInput } from '../services/clipDetectionService';
+import { modelForProject } from '../services/clipScore/workspaceModel';
+import { clearSuperseded } from '../services/clipScore/superseded';
 import { takeAvEvents } from '../services/avSignals/takeSignals';
 import { parseAvWeights } from '../utils/clipAvScore';
 import { getIO } from '../services/socketService';
@@ -83,12 +85,15 @@ workOn(clipDetectionQueue).process(watch(async (job) => {
   const av: AvInput | undefined = env.CLIP_AV_SIGNALS
     ? { events: await takeAvEvents(recordingId, transcript.words, transcript.duration), weights: parseAvWeights(env.CLIP_AV_WEIGHTS) }
     : undefined;
+  // The workspace's learned weights (defaults until it has enough posted clips with results).
+  const model = await modelForProject(recording.projectId);
   const candidates = detectClips(
     transcript.words,
     transcript.duration,
     MAX_CLIPS_PER_RECORDING,
     marks,
     av,
+    model.weights,
   );
 
   if (candidates.length === 0) {
@@ -144,6 +149,8 @@ workOn(clipDetectionQueue).process(watch(async (job) => {
 
   const result = await Clip.bulkWrite(ops, { ordered: false });
   const created = result.upsertedCount ?? 0;
+  // A re-run with a newer detector replaces the older version's untouched suggestions instead of listing both.
+  const cleared = await clearSuperseded(recording._id);
 
   logger.info('Clip detection complete', {
     jobId: job.id,
@@ -151,6 +158,8 @@ workOn(clipDetectionQueue).process(watch(async (job) => {
     candidates: candidates.length,
     created,
     updated: result.modifiedCount ?? 0,
+    cleared,
+    learnedFrom: model.basis,
     topScore: candidates[0]?.score,
   });
 

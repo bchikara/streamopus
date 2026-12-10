@@ -85,7 +85,7 @@ export async function uploadYoutube(post: Post, acc: Account, src: PublishSource
   });
 }
 
-const chapterLines = (src: PublishSource): string => youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })));
+const chapterLines = (src: PublishSource): string => youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })), src.durationSec);
 
 export async function uploadTiktok(post: Post, acc: Account, src: PublishSource, deps: StepDeps): Promise<void> {
   const fields = post.tiktok as TiktokFields;

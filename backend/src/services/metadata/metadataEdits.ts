@@ -1,4 +1,5 @@
 import { LIMITS, cleanTags } from './metadataDraft';
+import { xLength } from '../social/lxRules';
 
 /**
  * The owner's edits to a draft (PATCH body), checked field by field. Only
@@ -8,7 +9,7 @@ import { LIMITS, cleanTags } from './metadataDraft';
 
 export type EditOutcome = { ok: true; set: Record<string, string | string[]> } | { ok: false; message: string };
 
-interface TextRule { path: string; read: (b: Record<string, unknown>) => unknown; max: number; label: string }
+interface TextRule { path: string; read: (b: Record<string, unknown>) => unknown; max: number; label: string; /** Counted as X counts (links 23, wide characters 2). */ weighted?: boolean }
 
 const at = (b: Record<string, unknown>, ...keys: string[]): unknown => {
   let cur: unknown = b;
@@ -26,6 +27,10 @@ const TEXT_RULES: TextRule[] = [
   { path: 'platforms.youtube.description', read: (b) => at(b, 'platforms', 'youtube', 'description'), max: LIMITS.youtubeDescription, label: 'The YouTube description' },
   { path: 'platforms.tiktok.caption', read: (b) => at(b, 'platforms', 'tiktok', 'caption'), max: LIMITS.tiktokCaption, label: 'The TikTok caption' },
   { path: 'platforms.linkedin.post', read: (b) => at(b, 'platforms', 'linkedin', 'post'), max: LIMITS.linkedinPost, label: 'The LinkedIn post' },
+  { path: 'platforms.instagram.caption', read: (b) => at(b, 'platforms', 'instagram', 'caption'), max: LIMITS.instagramCaption, label: 'The Instagram caption' },
+  { path: 'platforms.x.post', read: (b) => at(b, 'platforms', 'x', 'post'), max: LIMITS.xPost, label: 'The X post', weighted: true },
+  { path: 'platforms.facebook.title', read: (b) => at(b, 'platforms', 'facebook', 'title'), max: LIMITS.facebookTitle, label: 'The Facebook title' },
+  { path: 'platforms.facebook.description', read: (b) => at(b, 'platforms', 'facebook', 'description'), max: LIMITS.facebookDescription, label: 'The Facebook description' },
 ];
 
 function readTags(value: unknown, max: number): string[] | string | undefined {
@@ -44,7 +49,10 @@ export function checkMetadataEdits(input: unknown): EditOutcome {
     const v = rule.read(body);
     if (v === undefined) continue;
     if (typeof v !== 'string') return { ok: false, message: `${rule.label} should be text.` };
-    if (v.length > rule.max) return { ok: false, message: `${rule.label} is ${v.length} characters; the limit is ${rule.max}.` };
+    const size = rule.weighted ? xLength(v) : v.length;
+    if (size > rule.max) return { ok: false, message: `${rule.label} is ${size} characters; the limit is ${rule.max}.` };
+    const tags = rule.path === 'platforms.instagram.caption' ? (v.match(/#[\p{L}\p{N}_]+/gu) ?? []).length : 0;
+    if (tags > LIMITS.instagramHashtags) return { ok: false, message: `Instagram takes up to ${LIMITS.instagramHashtags} hashtags; this has ${tags}.` };
     set[rule.path] = rule.path.endsWith('itle') ? v.replace(/\s+/g, ' ').trim() : v;
   }
   for (const [path, value, max] of [

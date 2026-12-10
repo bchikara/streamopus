@@ -4,7 +4,8 @@ import { Recording } from '../models/Project';
 import { Transcript, type ITranscript } from '../models/Transcript';
 import { logger } from '../utils/logger';
 import { actionFor, canInProject } from '../services/workspaceAccess';
-import { applySpeakerChange, cleanSpeakerList, readSpeakerChange, speakerLabels, type SpeakerEntry } from '../utils/speakerNames';
+import { applySpeakerChange, canonicalSpeaker, cleanSpeakerList, readSpeakerChange, speakerLabels, type SpeakerEntry } from '../utils/speakerNames';
+import { nameInOtherTakes, refreshNamedText } from '../services/speakerNamesEverywhere';
 
 /**
  * PATCH /api/recordings/:id/transcript/words: the owner corrects what
@@ -91,7 +92,11 @@ export const correctTranscriptWords = async (req: Request, res: Response): Promi
  * splits a merged label off again; { speakers: [...] } puts back a whole
  * list as it was (undo and redo). The words keep their labels (who talks
  * when and the multitrack files still match them); every screen and file
- * that shows the transcript shows the chosen name. Answers the full list.
+ * that shows the transcript shows the chosen name, and the stored full text
+ * is rebuilt with it. A rename also names the same person in the session's
+ * other takes when both were labelled from people's own tracks
+ * (services/speakerNamesEverywhere.ts). Answers the full list and `alsoIn`,
+ * how many other takes took the name.
  */
 export const updateTranscriptSpeakers = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -104,9 +109,14 @@ export const updateTranscriptSpeakers = async (req: Request, res: Response): Pro
     const plain = (t.speakers ?? []).map((e) => ({ id: e.id, ...(e.name ? { name: e.name } : {}), ...(e.sameAs ? { sameAs: e.sameAs } : {}) }));
     const next: SpeakerEntry[] | string = change ? applySpeakerChange(plain, labels, change) : cleanSpeakerList(whole, labels);
     if (typeof next === 'string') { res.status(400).json({ success: false, message: next }); return; }
+    const previous = change ? plain.find((e) => e.id === canonicalSpeaker(plain, change.id))?.name : undefined;
     t.set('speakers', next);
     await t.save();
-    res.json({ success: true, speakers: next });
+    await refreshNamedText(t);
+    const alsoIn = change && change.name !== undefined
+      ? await nameInOtherTakes(t.recordingId, canonicalSpeaker(next, change.id), change.name ? next.find((e) => e.id === canonicalSpeaker(next, change.id))?.name ?? null : null, previous)
+      : 0;
+    res.json({ success: true, speakers: next, alsoIn });
   } catch (error) {
     logger.error('updateTranscriptSpeakers failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the speaker' });
