@@ -15,7 +15,7 @@ import { checklistSummary, type CheckState, type FeedCheckLine } from '@/lib/pod
 function Mark({ state }: { state: CheckState }) {
   if (state === 'pass') return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#C7F000]"><Check size={14} aria-hidden /></span>;
   if (state === 'warn') return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white"><TriangleAlert size={13} aria-hidden /></span>;
-  return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#FF3B1F] text-white"><X size={14} aria-hidden /></span>;
+  return <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-[#FF3B1F] text-black"><X size={14} aria-hidden /></span>;
 }
 
 const STATE_WORD: Record<CheckState, string> = { pass: 'Passes', warn: 'Worth a look', fail: 'Fails' };

@@ -92,7 +92,7 @@ function GuestRecIndicator({ isRecording }: { isRecording: boolean }) {
     return <span role="status" aria-live="polite" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-2 text-[13px] font-semibold">Paused</span>;
   }
   return (
-    <span role="status" aria-live="polite" className={`items-center gap-2 rounded-full border-[1.5px] px-3 py-2 text-[13px] font-semibold ${isRecording ? 'inline-flex border-black bg-[#FF3B1F] text-white' : 'hidden border-black/15 text-[#4A4E55] sm:inline-flex'}`}>
+    <span role="status" aria-live="polite" className={`items-center gap-2 rounded-full border-[1.5px] px-3 py-2 text-[13px] font-semibold ${isRecording ? 'inline-flex border-black bg-[#FF3B1F] text-black' : 'hidden border-black/15 text-[#4A4E55] sm:inline-flex'}`}>
       <span className={`h-2 w-2 rounded-full ${isRecording ? 'animate-pulse bg-white' : 'bg-black/30'}`} aria-hidden="true" />
       {isRecording ? <><span className="sm:hidden">Rec</span><span className="hidden sm:inline">{audioOnly ? 'Your mic is being recorded' : 'You are being recorded'}</span></> : 'Not recording'}
     </span>
@@ -232,7 +232,7 @@ export function MicControl(p: MicControlProps) {
     <DockButton label={p.isMicOn ? 'Mute' : 'Muted'} danger={!p.isMicOn} onClick={p.onToggleMic} pressed={!p.isMicOn} title={p.isMicOn ? 'Mute your mic' : 'Unmute your mic'}
       level={p.isMicOn ? level : 0} icon={p.isMicOn ? <Mic size={19} /> : <MicOff size={19} />}>
       <button type="button" aria-label="Microphone and speaker" onClick={() => p.setShowSpeakerMenu(!p.showSpeakerMenu)}
-        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
+        className={`absolute -right-1.5 -top-0.5 grid h-6 w-6 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={p.showSpeakerMenu} onClose={() => p.setShowSpeakerMenu(false)}>
         <DockDeviceList kind="microphone" locked={p.isRecording} onPicked={() => p.setShowSpeakerMenu(false)} />
         {/* iOS Safari and Firefox cannot switch the speaker (no setSinkId): the section is left out rather than shown empty. */}
@@ -267,7 +267,7 @@ export function CameraControl(p: CameraControlProps & { open: boolean; setOpen: 
     <DockButton label={p.isCameraOn ? 'Camera' : 'Camera off'} danger={!p.isCameraOn} pressed={!p.isCameraOn} onClick={p.onToggleCamera}
       title={p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera'} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />}>
       <button type="button" aria-label="Camera settings" onClick={() => setOpen(!open)}
-        className={`absolute -right-1 top-0 grid h-5 w-5 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
+        className={`absolute -right-1.5 -top-0.5 grid h-6 w-6 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={open} onClose={() => setOpen(false)}>
         <DockDeviceList kind="camera" locked={p.isRecording} onPicked={() => setOpen(false)} />
         <button type="button" role="menuitemcheckbox" aria-checked={mirror} onClick={() => setMirror(!mirror)} className={`${ITEM} mt-1 border-t border-black/10`}>
@@ -388,7 +388,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
             ) : p.recordLocked ? <LockedRecord reason={p.recordLocked} isRecording={p.isRecording} /> : (
             <button type="button" onClick={p.isRecording ? p.onStopRecording : p.onStartRecording} disabled={p.isRecordingTransitioning}
               title={p.isRecordingTransitioning ? 'One moment' : p.isRecording ? 'Stop recording' : 'Start recording'}
-              className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 max-sm:px-3 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-white hover:brightness-105'} ${FOCUS}`}>
+              className={`inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-black px-4 text-[14px] font-semibold tabular-nums transition-colors disabled:opacity-50 max-sm:px-3 ${p.isRecording ? 'bg-black text-white' : 'bg-[#FF3B1F] text-black hover:brightness-105'} ${FOCUS}`}>
               {p.isRecording ? <span className="h-3 w-3 rounded-[3px] bg-[#FF3B1F]" aria-hidden="true" /> : <span className="h-3 w-3 rounded-full bg-white" aria-hidden="true" />}
               {p.isRecordingTransitioning ? <span className="max-sm:hidden">One moment…</span> : p.isRecording ? <span><span className="max-sm:hidden">Stop · </span><RecordClock read={p.readRecordingMs} /></span> : <span className="max-sm:hidden">Record</span>}
             </button>

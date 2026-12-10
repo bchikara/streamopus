@@ -143,7 +143,7 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
       <li className="px-3.5 py-3">
         <div role="alertdialog" aria-label={`Delete the ${label} export`} className="flex flex-wrap items-center gap-2 text-[13px]">
           <span className="min-w-0 flex-1">Delete this export{e.status === 'ready' ? ' and its files' : ''}? The edit stays.</span>
-          <button type="button" autoFocus onClick={() => void remove()} disabled={busy === 'delete'} className={`rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 font-semibold text-white ${FOCUS}`}>Delete</button>
+          <button type="button" autoFocus onClick={() => void remove()} disabled={busy === 'delete'} className={`rounded-full border-[1.5px] border-black bg-[#FF3B1F] px-3 py-1 font-semibold text-black ${FOCUS}`}>Delete</button>
           <button type="button" onClick={() => setAsking(false)} className={SMALL}>Keep</button>
         </div>
       </li>

@@ -94,9 +94,9 @@ export function Playhead({ player, pps, height, total, scroller }: { player: Pla
   }, [player, pps, scroller]);
   return (
     <div ref={el} data-role="playhead" data-testid="edit-playhead" role="slider" tabIndex={0} aria-label="Playhead" aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={Math.round(total * 100) / 100} aria-valuenow={Math.round(value * 100) / 100} aria-valuetext={`${timecode(value)} of ${timecode(total)}`}
-      className={`group/p absolute left-0 top-0 z-[6] -ml-[7px] w-[14px] cursor-ew-resize touch-none will-change-transform ${FOCUS}`} style={{ height }}>
-      <span className="absolute left-[1px] top-[3px] h-[12px] w-[12px] rounded-[3px] rounded-b-[7px] border-[1.5px] border-black bg-[#C7F000]" />
-      <span className="absolute bottom-0 left-[6px] top-[14px] w-[2px] bg-black" />
+      className={`group/p absolute left-0 top-0 z-[6] -ml-[12px] w-[24px] cursor-ew-resize touch-none will-change-transform ${FOCUS}`} style={{ height }}>
+      <span className="absolute left-[6px] top-[3px] h-[12px] w-[12px] rounded-[3px] rounded-b-[7px] border-[1.5px] border-black bg-[#C7F000]" />
+      <span className="absolute bottom-0 left-[11px] top-[14px] w-[2px] bg-black" />
     </div>
   );
 }

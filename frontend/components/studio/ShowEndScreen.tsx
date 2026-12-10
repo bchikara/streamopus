@@ -1,5 +1,6 @@
 'use client';
 
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
@@ -56,8 +57,10 @@ export function ShowEndScreen({ ended, sessionId, runsShow }: { ended: EndReason
   const busy = uploadInFlight(upload) || upload.phase === 'recording';
   const removed = ended === 'removed';
   const noAccount = !user || user.provider === 'guest';
+  // Nothing behind it can be used any more: Tab stays on this screen, and there is nothing to close.
+  const screen = useFocusScope<HTMLDivElement>(true, () => undefined, { trap: true, restore: false });
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="show-ended-title" data-testid="show-ended" className="fixed inset-0 z-[100] flex items-center justify-center bg-white px-4 font-tape text-black">
+    <div ref={screen} role="dialog" aria-modal="true" aria-labelledby="show-ended-title" data-testid="show-ended" className="fixed inset-0 z-[100] flex items-center justify-center bg-white px-4 font-tape text-black">
       <div className={`w-full max-w-md p-8 text-center ${DIALOG}`}>
         <h1 id="show-ended-title" className="mb-2 font-tape-display text-[28px] font-medium leading-tight tracking-tight">{removed ? 'You were removed' : 'Thanks for joining'}</h1>
         <p className="mb-5 text-[15px] text-[#4A4E55]">{reasonLine(ended)}</p>

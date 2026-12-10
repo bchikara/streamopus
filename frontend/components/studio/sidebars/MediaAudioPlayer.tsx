@@ -75,7 +75,7 @@ export function MediaAudioPlayer({
             Only me
           </button>
           <button type="button" role="radio" aria-checked={playMode === 'live'} onClick={() => onTogglePlayMode(playMode === 'live' ? 'preview' : 'live')}
-            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'live' ? 'bg-[#FF3B1F] text-white' : 'text-[#4A4E55] hover:text-black'}`}>
+            className={`rounded-full py-1.5 text-[13px] font-semibold transition-colors ${playMode === 'live' ? 'bg-[#FF3B1F] text-black' : 'text-[#4A4E55] hover:text-black'}`}>
             {playMode === 'live' ? 'Stop for everyone' : 'Play to everyone'}
           </button>
         </div>

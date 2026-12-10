@@ -172,7 +172,7 @@ export const VideoTile = memo(function VideoTile({
         {/* A shared screen always names its sharer (StreamYard labels every share), so nobody wonders whose it is. */}
         {isScreenShareTile && <Monitor className="h-3.5 w-3.5 shrink-0 text-white" aria-hidden="true" />}
         {!isScreenShareTile && !participant.isMicOn && (
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-[#FF3B1F] text-white" role="img" aria-label="Muted" title="Muted"><MicOff className="h-3.5 w-3.5" /></span>
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-[#FF3B1F] text-black" role="img" aria-label="Muted" title="Muted"><MicOff className="h-3.5 w-3.5" /></span>
         )}
         <span data-testid="tile-name" className="truncate text-[13px] font-medium text-white sm:text-[14px]">{participant.name}</span>
         {!isScreenShareTile && participant.isMicOn && <TileLevel stream={participant.stream} />}
@@ -215,7 +215,7 @@ function TileLevel({ stream }: { stream: MediaStream | null }) {
   const level = useAudioLevel(stream);
   if (level <= 0) return <Mic className="h-4 w-4 text-[#C7F000]" aria-label="Mic on" />;
   return (
-    <span className="flex h-4 items-end gap-[3px]" aria-label="Speaking">
+    <span className="flex h-4 items-end gap-[3px]" role="img" aria-label="Speaking">
       {[0.55, 1, 0.7].map((w, i) => (
         <span key={i} className="w-[3px] rounded-full bg-[#C7F000] transition-[height] duration-75" style={{ height: `${Math.max(20, Math.min(100, level * w * 160))}%` }} />
       ))}

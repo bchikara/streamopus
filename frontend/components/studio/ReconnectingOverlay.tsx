@@ -100,7 +100,7 @@ function ConnectionLostDialog({
             className="relative w-full max-w-md rounded-[24px] border-2 border-black bg-white p-7 text-black shadow-[0_4px_0_0_#000]"
             {...motionProps.panel}
           >
-            <span className="grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-black bg-[#FF3B1F] text-white">
+            <span className="grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-black bg-[#FF3B1F] text-black">
               <WifiOff size={20} />
             </span>
 

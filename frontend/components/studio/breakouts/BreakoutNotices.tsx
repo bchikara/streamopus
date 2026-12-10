@@ -1,5 +1,6 @@
 'use client';
 
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { BTN_SECONDARY, CARD_PICK, DIALOG } from '@/components/tape/ui';
@@ -62,9 +63,10 @@ export function BroadcastBanner({ view }: { view: BreakoutView | null }) {
 
 /** A guest picks a room (when the host lets people choose). */
 export function RoomChooser({ view, onChoose, onClose }: { view: BreakoutView; onChoose: (roomId: string) => void; onClose: () => void }) {
+  const box = useFocusScope<HTMLDivElement>(true, onClose, { trap: true });
   return (
     <div className="fixed inset-0 z-[56] grid place-items-center bg-black/30 p-4 font-tape text-black">
-      <div className={`${DIALOG} w-full max-w-md p-5`} role="dialog" aria-modal="true" aria-labelledby="breakout-choose-title" data-testid="breakout-chooser">
+      <div ref={box} className={`${DIALOG} w-full max-w-md p-5`} role="dialog" aria-modal="true" aria-labelledby="breakout-choose-title" data-testid="breakout-chooser">
         <h2 id="breakout-choose-title" className="font-tape-display text-[22px] font-semibold">Choose a breakout room</h2>
         <p className="mt-1 text-[14px] text-[#4A4E55]">Up to {view.cap} {view.cap === 1 ? 'person' : 'people'} per room.</p>
         <div className="mt-4 grid gap-2">

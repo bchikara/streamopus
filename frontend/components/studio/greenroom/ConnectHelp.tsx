@@ -1,5 +1,6 @@
 'use client';
 
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
@@ -65,28 +66,20 @@ function SoundSteps({ sound }: Pick<ConnectHelpProps, 'sound'>) {
 
 export function ConnectHelp({ open, onClose, sound }: ConnectHelpProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    if (!open) return;
-    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeRef.current?.focus();
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
-    window.addEventListener('keydown', esc);
-    return () => { window.removeEventListener('keydown', esc); back?.focus(); };
-  }, [open]);
+  // Focus starts on Close, Tab stays inside, Escape closes, focus goes back (lib/a11y/useFocusScope.ts).
+  const panel = useFocusScope<HTMLDivElement>(open, onClose, { trap: true });
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex justify-end bg-black/30 p-4 max-sm:items-end max-sm:p-2" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-          <motion.div role="dialog" aria-modal="true" aria-labelledby="connect-help-title" initial={{ x: 16 }} animate={{ x: 0 }} className={`${DIALOG} flex max-h-full w-full max-w-[440px] flex-col max-sm:max-h-[88dvh]`}>
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-labelledby="connect-help-title" initial={{ x: 16 }} animate={{ x: 0 }} className={`${DIALOG} flex max-h-full w-full max-w-[440px] flex-col max-sm:max-h-[88dvh]`}>
             <div className="flex items-start justify-between gap-3 px-6 pb-1 pt-5">
               <div>
                 <h2 id="connect-help-title" className="font-tape-display text-[26px] font-medium leading-tight">How to connect</h2>
                 <p className="mt-1 text-[14px] text-[#4A4E55]">Quick fixes for the usual snags.</p>
               </div>
-              <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}><X size={18} /></button>
+              <button ref={closeRef} data-autofocus type="button" onClick={onClose} aria-label="Close" className={`grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#F6F7F8] ${TAP} ${FOCUS}`}><X size={18} /></button>
             </div>
             <div className="min-h-0 flex-1 divide-y divide-[#E3E5E8] overflow-y-auto px-6 pb-2">
               <Section title="Allow your camera and mic"><AllowSteps /></Section>

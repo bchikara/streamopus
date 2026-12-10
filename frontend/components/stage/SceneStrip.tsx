@@ -91,7 +91,7 @@ export function SceneList({ scene, socket, sessionId, canEdit, screen, studio, o
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>
                 {/* OBS calls it Program until you stream; StreamYard and Restream show LIVE only while broadcasting: "Ready" until something really goes out. */}
                 {on && (onAir
-                  ? <span className="rounded-full bg-[#FF3B1F] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">On air</span>
+                  ? <span className="rounded-full bg-[#FF3B1F] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-black">On air</span>
                   : <span className="rounded-full bg-black px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Ready</span>)}
                 {staged && <span className="rounded-full border-[1.5px] border-black px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">Next</span>}
                 {s.hotkey && <kbd className="grid h-6 min-w-6 place-items-center rounded-md border border-black/20 bg-white px-1 font-sans text-[11px] text-[#4A4E55]">{s.hotkey}</kbd>}

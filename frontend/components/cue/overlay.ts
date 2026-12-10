@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
  * Shared behaviour for every cue overlay (Modal, Sheet, and anything else that
@@ -54,15 +55,6 @@ export function useOverlayMotion(offset = 16) {
   };
 }
 
-const FOCUSABLE = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',');
-
 /**
  * Esc-to-close, focus trap, focus restore, and background scroll lock for an
  * open overlay. Returns the ref to attach to the panel element.
@@ -70,6 +62,11 @@ const FOCUSABLE = [
  * Without the trap, Tab walks out of an open dialog into the page behind it —
  * which for a screen-reader or keyboard user means the modal effectively isn't
  * modal at all.
+ *
+ * Built on `useFocusScope` (lib/a11y, docs/ACCESSIBILITY.md): a menu opened
+ * inside a Modal or Sheet closes first on Escape, Tab from outside the panel
+ * comes back in, and `onClose` is read through a ref, so an inline callback no
+ * longer re-runs the effect and pulls focus to the first control on every render.
  */
 export function useOverlayBehavior({
   open,
@@ -80,57 +77,19 @@ export function useOverlayBehavior({
   onClose: () => void;
   closeOnEscape?: boolean;
 }) {
-  const panelRef = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useLayoutEffect(() => { close.current = onClose; });
+  const panelRef = useFocusScope<HTMLDivElement>(open, () => { if (closeOnEscape) close.current(); }, { trap: true, closeOnBlur: false });
 
   useEffect(() => {
     if (!open) return;
-
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-
-    // Move focus into the overlay so the first Tab stays inside it.
-    const panel = panelRef.current;
-    const first = panel?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? panel)?.focus({ preventScroll: true });
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && closeOnEscape) {
-        onClose();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-
-      const nodes = panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-      if (!nodes || nodes.length === 0) return;
-
-      const items = Array.from(nodes).filter((n) => n.offsetParent !== null);
-      if (items.length === 0) return;
-
-      const firstItem = items[0];
-      const lastItem = items[items.length - 1];
-      const active = document.activeElement;
-
-      if (e.shiftKey && (active === firstItem || !panelRef.current?.contains(active))) {
-        e.preventDefault();
-        lastItem.focus();
-      } else if (!e.shiftKey && active === lastItem) {
-        e.preventDefault();
-        firstItem.focus();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-
     // Scroll lock: an overlay that lets the page scroll behind it reads as a
     // rendering glitch. Restore the exact prior value, not a hardcoded one.
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = prevOverflow;
-      previouslyFocused?.focus?.({ preventScroll: true });
-    };
-  }, [open, onClose, closeOnEscape]);
+    return () => { document.body.style.overflow = prevOverflow; };
+  }, [open]);
 
   return panelRef;
 }
+

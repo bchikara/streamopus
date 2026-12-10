@@ -30,6 +30,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/settings/__checks__/sections.check.mjs']],
   ['frontend', 'node', ['lib/a11y/__checks__/icon-buttons.check.mjs']],
   ['frontend', 'node', ['lib/a11y/__checks__/contrast.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/a11y/__checks__/studio-announcements.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/post-status.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/webinar/__checks__/audience.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/webinar/__checks__/waiting-room.check.mjs']],

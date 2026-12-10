@@ -191,7 +191,7 @@ function Distances({ l, size }: { l: Layer; size: { w: number; h: number } }) {
   const gaps = { left: l.x, right: 100 - l.x - l.w, top: l.y, bottom: 100 - l.y - l.h };
   const px = (pct: number, axis: 'w' | 'h') => Math.round((pct / 100) * size[axis]);
   const midX = l.x + l.w / 2; const midY = l.y + l.h / 2;
-  const label = 'absolute whitespace-nowrap rounded-[4px] bg-[#FF3B1F] px-1 py-px text-[10px] font-semibold leading-none text-white';
+  const label = 'absolute whitespace-nowrap rounded-[4px] bg-[#FF3B1F] px-1 py-px text-[10px] font-semibold leading-none text-black';
   const show = (g: number) => g > 0.4;
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden="true">

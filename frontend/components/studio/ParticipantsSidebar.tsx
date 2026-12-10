@@ -66,7 +66,7 @@ function Person({ name, sub, badge, micOn, camOn, hand, you, ask, offStage, uplo
       {ask && !micOn && <button type="button" onClick={ask.onAsk} disabled={ask.asked} aria-label={ask.asked ? `${name} can unmute now` : `Ask ${name} to unmute`} className={`${BTN_SECONDARY} ${SMALL} shrink-0`}>{ask.asked ? 'Asked' : 'Ask to unmute'}</button>}
       {/* A producer's mic is push-to-talk and they have no camera: no red "muted" for them, it is their normal state. */}
       {offStage ? <span className={`grid h-7 w-7 place-items-center rounded-full ${micOn ? 'bg-[#C7F000] text-black' : 'text-black/40'}`} aria-label={micOn ? 'Talking' : 'Listening'}>{micOn ? <Mic size={15} /> : <MicOff size={15} />}</span> : <>
-      <span className={`grid h-7 w-7 place-items-center rounded-full ${micOn ? 'text-black' : 'bg-[#FF3B1F] text-white'}`} aria-label={micOn ? 'Mic on' : 'Muted'}>{micOn ? <Mic size={15} /> : <MicOff size={15} />}</span>
+      <span className={`grid h-7 w-7 place-items-center rounded-full ${micOn ? 'text-black' : 'bg-[#FF3B1F] text-black'}`} aria-label={micOn ? 'Mic on' : 'Muted'}>{micOn ? <Mic size={15} /> : <MicOff size={15} />}</span>
       <span className="grid h-7 w-7 place-items-center text-black/60" aria-label={camOn ? 'Camera on' : 'Camera off'}>{camOn ? <Video size={15} /> : <VideoOff size={15} />}</span>
       </>}
       {menu}

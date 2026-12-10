@@ -90,7 +90,7 @@ export function AudienceStage({ title, connected, watch, unwatch, onGone, waterm
         </span>
       )}
       {phase === 'playing' && (
-        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-white">Live</span>
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[12px] font-semibold uppercase tracking-wide text-black">Live</span>
       )}
     </div>
   );

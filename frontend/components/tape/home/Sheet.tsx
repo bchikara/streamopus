@@ -58,7 +58,7 @@ export function Sheet({ upcoming, groups, inFlight, momentsByTake, onReview, ren
         {upcoming.length ? upcoming.map((b) => <BookingLine key={b.id} b={b} />) : <NothingBooked />}
         <li className="relative -ml-[2px] flex items-center gap-3 py-3" aria-label="Now">
           <span className="h-[2px] w-6 bg-[#FF3B1F]" />
-          <span className="rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[12px] font-semibold text-white">Now</span>
+          <span className="rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[12px] font-semibold text-black">Now</span>
           <span className="h-[2px] flex-1 bg-[#FF3B1F]/25" />
         </li>
         {inFlight.length > 0 && <UploadingLine rows={inFlight} />}

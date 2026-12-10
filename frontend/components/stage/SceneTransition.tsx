@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_TRANSITION, type Scene } from '@/lib/stage/scene';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 import { PackStinger } from './packArt/PackArt';
+import { useCalmMotion } from '@/lib/a11y/useCalmMotion';
 
 /**
  * Plays a scene's transition when the live scene changes (OBS: Cut, Fade,
@@ -14,6 +15,10 @@ import { PackStinger } from './packArt/PackArt';
  * scene restyled with another show pack plays the new pack's stinger, like a
  * scene switch (docs/THEME_PACKS.md 4.2): the outgoing look keeps its own
  * brand until the cut, so the swap happens under the cover.
+ *
+ * Reduced motion (system or Settings): a preview in the app cuts instead of
+ * playing a fade, slide or stinger (docs/ACCESSIBILITY.md). The stream output
+ * (`output`, the egress renderer) always plays the real transition.
  */
 
 const KEYFRAMES = '@keyframes cue-fade-in{from{opacity:0}to{opacity:1}}@keyframes cue-slide-in{from{transform:translateX(100%)}to{transform:none}}@keyframes cue-slide-out{from{transform:none}to{transform:translateX(-100%)}}';
@@ -23,7 +28,9 @@ interface Shown { cur: Scene; prev: Scene | null; n: number; cutDone: boolean; b
 /** Which scene and which pack look: a change of either is a transition. */
 const lookKey = (s: Scene) => `${s.id}|${s.pack?.id ?? ''}`;
 
-export function SceneTransition({ scene, render, asset, animate, brand = DEFAULT_BRAND }: { scene: Scene; render: (s: Scene, brand: Brand) => ReactNode; asset: (src: string) => string; animate: boolean; brand?: Brand }) {
+export function SceneTransition({ scene, render, asset, animate: wanted, brand = DEFAULT_BRAND, output = false }: { scene: Scene; render: (s: Scene, brand: Brand) => ReactNode; asset: (src: string) => string; animate: boolean; brand?: Brand; output?: boolean }) {
+  const calm = useCalmMotion();
+  const animate = wanted && (output || !calm);
   const [shown, setShown] = useState<Shown>({ cur: scene, prev: null, n: 0, cutDone: true, brand, prevBrand: brand });
   const t = scene.transition ?? DEFAULT_TRANSITION;
 

@@ -449,7 +449,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       <div className="mt-5 space-y-3">
         {!isStreaming && <TestStream roomName={effectiveRoom} disabled={false} />}
         {isStreaming ? (
-          <button type="button" onClick={handleStopLive} className="w-full rounded-full border-2 border-black bg-[#FF3B1F] py-3 text-[15px] font-semibold text-white shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000]">
+          <button type="button" onClick={handleStopLive} className="w-full rounded-full border-2 border-black bg-[#FF3B1F] py-3 text-[15px] font-semibold text-black shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000]">
             End stream
           </button>
         ) : (

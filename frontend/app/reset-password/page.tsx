@@ -94,7 +94,7 @@ export default function ResetPasswordPage() {
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ duration: 0.5, type: 'spring' }}
-            className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full border-2 border-black bg-[#FF3B1F] text-white"
+            className="mx-auto mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full border-2 border-black bg-[#FF3B1F] text-black"
           >
             <X size={36} strokeWidth={2.5} />
           </motion.div>

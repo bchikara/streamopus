@@ -44,7 +44,7 @@ export default function EmailChangePage() {
   return (
     <AuthShell visual={{ art: bad ? 'letter' : 'verified', line: bad ? 'A fresh link is a click away.' : 'Same account, new address.' }}>
       <div className="text-center" aria-live="polite">
-        <span className={`mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-black ${bad ? 'bg-[#FF3B1F] text-white' : 'bg-[#C7F000] text-black'}`}>
+        <span className={`mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-black ${bad ? 'bg-[#FF3B1F] text-black' : 'bg-[#C7F000] text-black'}`}>
           {status === 'working' ? <Loader2 size={34} className="animate-spin" /> : status === 'done' ? <Check size={36} strokeWidth={2.6} /> : bad ? <X size={36} strokeWidth={2.6} /> : <Mail size={34} />}
         </span>
         <h1 className="mt-6 font-tape-display text-[34px] font-medium leading-tight tracking-[-0.02em]">{copy.title}</h1>

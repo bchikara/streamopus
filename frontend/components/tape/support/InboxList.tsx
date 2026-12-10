@@ -47,7 +47,7 @@ export function ViewList({ view, counts, onView }: { view: InboxView; counts?: I
 }
 
 const CHIP_TONE: Record<string, string> = {
-  breached: 'bg-[#FF3B1F] text-white',
+  breached: 'bg-[#FF3B1F] text-black',
   soon: 'bg-black text-white',
   ok: 'bg-white text-[#4A4E55] ring-1 ring-[#E3E5E8]',
 };

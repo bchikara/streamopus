@@ -1,5 +1,6 @@
 'use client';
 
+import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useEffect, useRef, useState } from 'react';
 import { Radio, Theater } from 'lucide-react';
 import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU } from '@/components/tape/ui';
@@ -48,14 +49,13 @@ export function RehearseButton({ onStart, recording }: { onStart: (record: boole
   const [open, setOpen] = useState(false);
   const [record, setRecord] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useFocusScope<HTMLDivElement>(open, () => setOpen(false), { trap: false });
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
-    };
+    // Escape, focus in and focus back to the button: useFocusScope (docs/ACCESSIBILITY.md).
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+    return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
   return (
@@ -66,7 +66,7 @@ export function RehearseButton({ onStart, recording }: { onStart: (record: boole
         <Theater size={15} /><span className="max-sm:hidden">Rehearse</span>
       </button>
       {open && (
-        <div role="dialog" aria-label="Start a rehearsal" className={`absolute right-0 top-full z-50 mt-2 w-72 p-4 ${MENU}`}>
+        <div ref={panel} role="dialog" aria-label="Start a rehearsal" className={`absolute right-0 top-full z-50 mt-2 w-72 p-4 ${MENU}`}>
           <p className="font-tape-display text-[16px] font-medium">Rehearse the show</p>
           <p className="mt-1 text-[13px] text-[#4A4E55]">Everyone on stage runs through it. Scenes, graphics, media and the Show panel work as live. Nothing is streamed.</p>
           <label className="mt-3 flex cursor-pointer items-start gap-2 text-[14px]">
