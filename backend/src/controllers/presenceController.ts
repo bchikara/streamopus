@@ -33,6 +33,8 @@ export const listPresence = async (req: Request, res: Response): Promise<void> =
     for (const room of open) {
       if (!room.numParticipants) continue;
       for (const p of await rooms.listParticipants(room.name)) {
+        // A phone used as someone's camera is not a person in the studio.
+        if (p.identity.startsWith('phone:')) continue;
         const live = (src: number) => p.tracks.some((t) => t.source === src && !t.muted);
         people.push({
           sessionId: room.name, sessionName: nameOf.get(room.name) ?? 'A session',

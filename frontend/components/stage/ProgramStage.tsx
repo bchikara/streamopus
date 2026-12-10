@@ -8,6 +8,7 @@ import { assetUrl } from '@/lib/stage/assets';
 import { SceneRenderer } from './SceneRenderer';
 import { useMyTilePhoto } from '@/components/studio/TilePhoto';
 import { programScreen, programTiles, type ProgramInput } from './programTiles';
+import { usePhoneCameras } from '@/lib/phoneCamera/usePhoneCameras';
 
 /**
  * The stage shows the program: the on-air scene exactly as viewers get it
@@ -23,7 +24,8 @@ type ProgramStageProps = ProgramInput & { scene: Scene; brand?: Brand; sources?:
 export const ProgramStage = memo(function ProgramStage({ scene, brand, sources, failed = NO_FAILED, cameraOffDevice = null, overlay, onStage, stageOrder, looks, me, hostId }: ProgramStageProps) {
   // A device this computer cannot open draws nothing; say which one so a black frame is never a mystery (OBS shows the same).
   const myPhoto = useMyTilePhoto();
-  const tiles = useMemo(() => programTiles({ onStage, stageOrder, looks, hostId, me: { ...me, photo: me.photo ?? myPhoto } }), [onStage, stageOrder, looks, hostId, me, myPhoto]);
+  const phones = usePhoneCameras();
+  const tiles = useMemo(() => programTiles({ onStage, stageOrder, looks, hostId, me: { ...me, photo: me.photo ?? myPhoto } }, phones), [onStage, stageOrder, looks, hostId, me, myPhoto, phones]);
   const screen = useMemo(() => programScreen(onStage), [onStage]);
   const missing = Array.from(new Set(scene.layers.filter((l) => l.visible && failed.includes(sourceKey(l) ?? '')).map((l) => l.name)));
   const hidden = cameraOffDevice ? Array.from(new Set(scene.layers.filter((l) => l.visible && (sourceKey(l) ?? '').startsWith(`camera:${cameraOffDevice}`)).map((l) => l.name))) : [];

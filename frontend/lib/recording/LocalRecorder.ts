@@ -50,7 +50,7 @@ export interface RecorderOptions {
   stream: MediaStream;
   participantId: string;
   /** 'wav' = the mic again, as lossless 48 kHz WAV (PcmRecorder), next to the camera recording. */
-  streamType: 'camera' | 'screen' | 'audio' | 'wav';
+  streamType: 'camera' | 'screen' | 'audio' | 'wav' | 'phone';
   qualitySettings: RecordingQualitySettings;
   /** A segment's first media arrived (it now has an index). Fired before its first onSegmentChunk. */
   onSegmentStart: (segment: SegmentInfo) => void;

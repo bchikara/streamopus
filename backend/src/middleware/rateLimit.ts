@@ -597,3 +597,17 @@ export const billingChangeLimiter = rateLimit({
   keyGenerator: (req) => `billchange:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of plan changes in an hour. Try again later.' },
 });
+
+/** "Add phone camera" in the studio (routes/phoneCameraRoutes.ts POST), per person, 30 an hour: each makes a new single-use link. Appended after billingChangeLimiter. */
+export const phoneCameraLinkLimiter = rateLimit({
+  windowMs: ONE_HOUR_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `phonecam:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of phone camera codes in an hour. Use the one on screen, or try again later.' },
+});
+
+/** The phone camera page's own calls (claim, state every 3 s, LiveKit token), per connection. Appended after phoneCameraLinkLimiter. */
+export const phoneCameraPhoneLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS, limit: 600, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `phonecamdev:${ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'Too many requests from this phone. Try again in a few minutes.' },
+});

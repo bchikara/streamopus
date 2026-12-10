@@ -62,14 +62,18 @@ export interface StagePerson { key: string; name: string; stream: MediaStream | 
 export function placePeople(scene: Scene, people: StagePerson[]): Map<string, StagePerson[]> {
   const placed = new Set<string>();
   const out = new Map<string, StagePerson[]>();
-  const guests = people.filter((p) => !p.host);
+  // A phone camera on stage (key `phone:<owner>`, lib/phoneCamera) is placed only by name: `host-phone` or `user:phone:<id>`, or the grid.
+  const persons = people.filter((p) => !p.key.startsWith('phone:'));
+  const guests = persons.filter((p) => !p.host);
+  const host = persons.find((p) => p.host);
   for (const layer of scene.layers) {
     if (layer.type !== 'person' || !layer.visible) continue;
     const bind = String(layer.props.bind ?? 'host');
-    const who = bind === 'host' ? people.find((p) => p.host)
-      : bind === 'speaker' ? people.find((p) => p.speaking) ?? people.find((p) => p.host) ?? people[0]
-        : bind.startsWith('guest-') ? guests[Number(bind.slice(6)) - 1]
-          : bind.startsWith('user:') ? people.find((p) => p.key === bind.slice(5)) : undefined;
+    const who = bind === 'host' ? host
+      : bind === 'host-phone' ? (host ? people.find((p) => p.key === `phone:${host.key}`) : undefined)
+        : bind === 'speaker' ? persons.find((p) => p.speaking) ?? host ?? persons[0]
+          : bind.startsWith('guest-') ? guests[Number(bind.slice(6)) - 1]
+            : bind.startsWith('user:') ? people.find((p) => p.key === bind.slice(5)) : undefined;
     out.set(layer.id, who ? [who] : []);
     if (who && bind !== 'speaker') placed.add(who.key);
   }

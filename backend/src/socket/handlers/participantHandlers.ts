@@ -9,6 +9,7 @@ import { emitStage, sendStage } from '../../services/stageView';
 import mongoose from 'mongoose';
 import { recordingSyncWithPolicy } from './recordingHandlers';
 import { ensureBackupCopy } from '../../services/backupCopy';
+import { revokeCamerasQuietly } from '../../services/phoneCamera';
 import { hostAway, hostBack, producerJoined, producerLeft, tellJoiner } from '../../services/hostPresence';
 import {
   socketToParticipant,
@@ -177,6 +178,7 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       const leaving = await SessionStateService.getParticipantBySocket(socket.id);
       await handleLeaveStudio(socket, data.sessionId, io, true);
       await afterLeaving(io, data.sessionId, leaving);
+      if (leaving?.userId && String(leaving.sessionId) === String(data.sessionId)) revokeCamerasQuietly({ sessionId: data.sessionId, userId: String(leaving.userId) }, 'left');
     } catch (error) {
       logger.error('Error handling browser-close', { error: (error as Error).message });
     }
@@ -188,6 +190,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
     if (id && mongoose.Types.ObjectId.isValid(sessionId)) {
       await Session.updateOne({ _id: sessionId }, { $pull: { stage: id, stageAsk: id } });
       await endTalksOf(sessionId, id);
+      // Leaving turns your phone camera off too (services/phoneCamera.ts).
+      revokeCamerasQuietly({ sessionId, userId: id }, 'left');
     }
     const leaving = await SessionStateService.getParticipantBySocket(socket.id);
     await handleLeaveStudio(socket, sessionId, io, true);
@@ -238,6 +242,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
           if (!current || current.status === 'connected') { disconnectTimeouts.delete(socket.id); return; }
 
           await SessionStateService.removeParticipantAfterTimeout(participantId);
+          // Gone for good (no reconnect in the grace): their phone camera goes too.
+          if (userId) revokeCamerasQuietly({ sessionId, userId }, 'left');
           io.to(`studio:${sessionId}`).emit('participant-timeout-removed', {
             socketId: socket.id,
             userId: userId || current.userId?.toString() || 'unknown',

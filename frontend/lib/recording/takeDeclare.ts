@@ -3,6 +3,7 @@
 import { apiOrigin as recordingApiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
 import type { UploadLink } from '@/lib/upload/uploadLink';
+import { cameraHeaders } from '@/lib/upload/multipartApi';
 import type { StreamType } from '@/types/recording';
 
 /**
@@ -50,7 +51,8 @@ export interface DeclareInput {
 async function post(input: DeclareInput): Promise<{ status: number; message?: string; missing?: Partial<Record<StreamType, number[]>> }> {
   const url = `${recordingApiOrigin()}/api/recordings/takes/${encodeURIComponent(input.takeId)}/complete`;
   const body = JSON.stringify({ streams: input.streams, lost: input.lost, name: input.name, startedAt: input.startedAt });
-  const res = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body });
+  const cam = cameraHeaders();
+  const res = await fetch(url, { method: 'POST', credentials: cam['X-Camera-Key'] ? 'omit' : 'include', headers: { 'Content-Type': 'application/json', ...cam }, body });
   const payload = await res.json().catch(() => ({})) as { message?: string; missing?: Partial<Record<StreamType, number[]>> };
   return { status: res.status, message: payload.message, missing: payload.missing };
 }
@@ -109,7 +111,8 @@ export async function waitForAssembly(takeId: string, aborted: () => boolean): P
   const deadline = Date.now() + POLL_LIMIT_MS;
   while (!aborted() && Date.now() < deadline) {
     try {
-      const res = await fetch(url, { credentials: 'include' });
+      const cam = cameraHeaders();
+      const res = await fetch(url, { credentials: cam['X-Camera-Key'] ? 'omit' : 'include', headers: cam });
       if (res.status === 200) {
         const body = await res.json() as { status?: string; error?: string; gaps?: TakeGap[] };
         if (body.status === 'ready') return { ok: true, gaps: Array.isArray(body.gaps) ? body.gaps : [] };

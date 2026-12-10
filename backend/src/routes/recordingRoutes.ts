@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { protect } from '../middleware/authMiddleware';
+import { protectOrCamera } from '../middleware/phoneCameraAuth';
 import { editorLimiter, heavyWorkLimiter } from '../middleware/rateLimit';
 import {
   generateTranscript,
@@ -19,10 +20,10 @@ import { deleteTakeChatRoute, exportTakeChat, getTakeChat } from '../controllers
 const router = Router();
 
 // POST /api/recordings/takes/:clientId/complete — assemble a studio take from its segments (S-1)
-router.post('/takes/:clientId/complete', protect, completeTake);
+router.post('/takes/:clientId/complete', protectOrCamera, completeTake);
 
 // GET /api/recordings/takes/:clientId/status — the caller's part of a take: assembling, ready or error
-router.get('/takes/:clientId/status', protect, getTakeStatus);
+router.get('/takes/:clientId/status', protectOrCamera, getTakeStatus);
 
 // POST /api/recordings/multitrack — several files of one moment as one take (a slot per file, then each upload)
 router.post('/multitrack', protect, editorLimiter, createMultitrackTake);

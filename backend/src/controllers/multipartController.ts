@@ -27,11 +27,13 @@ const me = (req: Request) => String(req.user?.userId);
 
 async function ownUpload(req: Request): Promise<string> {
   const uploadId = req.params.uploadId;
-  const upload = await MultipartUpload.findOne({ uploadId }).select('userId phoneUploadId');
+  const upload = await MultipartUpload.findOne({ uploadId }).select('userId phoneUploadId phoneCameraId');
   if (!upload) throw new HttpError(404, 'Upload not found');
   if (String(upload.userId) !== me(req)) throw new HttpError(403, 'This upload belongs to someone else');
   // A phone link reaches only the uploads made with that same link.
   if (req.phoneUpload && String(upload.phoneUploadId ?? '') !== req.phoneUpload.id) throw new HttpError(403, 'This upload belongs to someone else');
+  // A phone camera reaches only its own take segments.
+  if (req.phoneCamera && String(upload.phoneCameraId ?? '') !== req.phoneCamera.id) throw new HttpError(403, 'This upload belongs to someone else');
   return uploadId;
 }
 
@@ -42,6 +44,25 @@ function phoneMayStart(req: Request, input: { projectId?: string; sessionId?: st
   if (input.sessionId || input.recordingClientId || input.multitrack !== undefined || String(input.projectId ?? '') !== phone.projectId) {
     throw new HttpError(403, 'This link only adds files to its show.');
   }
+}
+
+/**
+ * A phone camera uploads only its own stream of a take of its session: the
+ * take running now, or one it already sent segments of (its last segment may
+ * start uploading after the take ended). Nobody else uploads that stream.
+ */
+async function cameraMayStart(req: Request, input: { projectId?: string; sessionId?: string; recordingClientId?: string; streamType?: string; segmentIndex?: unknown; multitrack?: string }): Promise<void> {
+  const cam = req.phoneCamera;
+  if (!cam) {
+    if (input.streamType === 'phone') throw new HttpError(403, 'That stream is only for a phone camera.');
+    return;
+  }
+  const take = String(input.recordingClientId ?? '');
+  const shaped = input.streamType === 'phone' && Number.isInteger(Number(input.segmentIndex)) && input.multitrack === undefined
+    && String(input.sessionId ?? '') === cam.sessionId && Boolean(cam.projectId) && String(input.projectId ?? '') === cam.projectId && take.length > 0;
+  if (!shaped) throw new HttpError(403, 'This phone only records its own camera for this show.');
+  if (take === cam.activeTake) return;
+  if (!(await MultipartUpload.exists({ phoneCameraId: cam.id, recordingClientId: take }))) throw new HttpError(403, 'That take is not running.');
 }
 
 /** A take segment from someone the session's recording policy keeps from recording locally (403). Exported for its check. */
@@ -80,6 +101,7 @@ export const initiate = handle(async (req) => {
   // Every upload belongs to a show or a session, so it is counted and can be deleted.
   if (!input.projectId && !input.sessionId) throw new HttpError(400, 'Choose a show for this upload');
   phoneMayStart(req, input);
+  await cameraMayStart(req, input);
   if (input.projectId) {
     if (!(await canUploadTo(me(req), input.projectId, input.sessionId))) throw new HttpError(403, 'You cannot upload into this project');
   } else if (input.sessionId && !(await findSessionRole(input.sessionId, me(req)))) {
@@ -109,6 +131,7 @@ export const initiate = handle(async (req) => {
   }
   const started = await r2MultipartService.initiateUpload({ userId: me(req), ...input });
   if (req.phoneUpload) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { phoneUploadId: req.phoneUpload.id } });
+  if (req.phoneCamera) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { phoneCameraId: req.phoneCamera.id } });
   return started;
 });
 
@@ -199,7 +222,7 @@ async function addWholeFile(upload: IMultipartUpload, key: string) {
 }
 
 /** GET /api/uploads/multipart: the caller's added files whose upload stopped part way, with the parts already in (a phone: its link's only). */
-export const listOpen = handle(async (req) => ({ success: true, uploads: await listOpenUploads(me(req), Date.now(), req.phoneUpload?.id) }));
+export const listOpen = handle(async (req) => ({ success: true, uploads: req.phoneCamera ? [] : await listOpenUploads(me(req), Date.now(), req.phoneUpload?.id) }));
 
 /** DELETE /api/uploads/multipart/:uploadId */
 export const abort = handle(async (req) => r2MultipartService.abortUpload(await ownUpload(req)));

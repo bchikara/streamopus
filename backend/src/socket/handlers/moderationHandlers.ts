@@ -9,6 +9,7 @@ import { keepOutOfRooms } from '../../services/livekitKick';
 import { setGuestCan, setMayUnmute, type GuestKey } from '../../services/guestPermissions';
 import { runsSession } from './access';
 import { logger } from '../../utils/logger';
+import { revokeCamerasQuietly } from '../../services/phoneCamera';
 
 /**
  * The host and producers moderating people in the room (Meet, Zoom and
@@ -86,6 +87,8 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
         { $pull: { crew: { userId: new mongoose.Types.ObjectId(userId) }, stage: userId, stageAsk: userId, mayUnmute: new mongoose.Types.ObjectId(userId) }, $addToSet: { removed: new mongoose.Types.ObjectId(userId) } },
       );
       await endTalksOf(sessionId, userId);
+      // Their phone camera goes with them, at once (services/phoneCamera.ts).
+      revokeCamerasQuietly({ sessionId, userId }, 'removed');
       // Their own browser stops and uploads its recording, then leaves; the room drop is the backstop.
       io.to(`user:${userId}`).emit('removed-from-session', { sessionId });
       await Participant.updateMany({ sessionId, userId, status: { $ne: 'left' } }, { $set: { status: 'left', leftAt: new Date() } });

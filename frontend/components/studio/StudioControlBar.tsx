@@ -6,7 +6,7 @@ import type { Socket } from 'socket.io-client';
 import {
   ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
-  FlipHorizontal, LayoutGrid, Lock, Sparkles,
+  FlipHorizontal, LayoutGrid, Lock, Smartphone, Sparkles,
 } from 'lucide-react';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
@@ -25,6 +25,7 @@ import { endConfirm } from '@/lib/studio/endSession';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
+import { openPhoneCamera } from '@/components/studio/phoneCamera/PhoneCameraLayer';
 import { canPickSpeaker } from '@/lib/media/speaker';
 
 /**
@@ -278,6 +279,9 @@ export function CameraControl(p: CameraControlProps & { open: boolean; setOpen: 
         <button type="button" role="menuitem" onClick={() => { setEffects(true); setOpen(false); }} className={`${ITEM} border-t border-black/10`}>
           <Sparkles size={16} /> Backgrounds and effects
         </button>
+        <button type="button" role="menuitem" onClick={() => { openPhoneCamera(); setOpen(false); }} className={`${ITEM} border-t border-black/10`} data-testid="add-phone-camera">
+          <Smartphone size={16} /> <span className="flex-1">Add phone camera <span className="block text-[12px] text-[#4A4E55]">Use your phone as a second camera.</span></span>
+        </button>
       </Popover>
     </DockButton>
     <CameraEffectsDialog open={effects} onClose={() => setEffects(false)} />
@@ -319,6 +323,9 @@ function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
             <LayoutGrid size={16} /> Breakout rooms
           </button>
         )}
+        <button type="button" role="menuitem" className={ITEM} onClick={() => { openPhoneCamera(); setOpen(false); }} data-testid="more-phone-camera">
+          <Smartphone size={16} /> Phone camera
+        </button>
         <button type="button" role="menuitem" className={`${ITEM} hidden sm:flex`} onClick={() => { window.dispatchEvent(new Event(SHORTCUTS_EVENT)); setOpen(false); }}>
           <Keyboard size={16} /> Keyboard shortcuts
         </button>

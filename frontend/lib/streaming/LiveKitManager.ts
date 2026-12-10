@@ -34,6 +34,7 @@ import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
 import { isMediaTrackName } from '@/lib/stage/playback';
 import { sameParticipantView, streamForTrack } from './trackStream';
+import { ownerOfPhone } from '@/lib/phoneCamera/identity';
 
 export type { BackgroundEffect } from '@/lib/video/cameraEffects';
 
@@ -402,6 +403,14 @@ export class LiveKitManager {
 
   private applyPolicyTo(participant: RemoteParticipant, pub: RemoteTrackPublication): void {
     const kind = pub.kind === Track.Kind.Audio ? 'audio' : 'video';
+    // A phone camera (lib/phoneCamera): its picture, when this client may see its owner's (or it is my own phone).
+    const phoneOf = ownerOfPhone(participant.identity);
+    if (phoneOf) {
+      const mine = phoneOf === this.joinContext?.identity;
+      const wantPhone = kind === 'video' && (mine || (this.policy ? this.policy(phoneOf, 'video') : false));
+      if (pub.isDesired !== wantPhone) pub.setSubscribed(wantPhone);
+      return;
+    }
     // A clip's room track (lib/stage/playback.ts) is for everyone in the studio, whatever the talk rules say about its sender.
     const want = isMediaTrackName(pub.trackName) ? true : pub.trackName.startsWith('src:')
       ? kind === 'video' && this.sourceFeed === participant.identity
@@ -433,6 +442,8 @@ export class LiveKitManager {
     });
 
     room.on(RoomEvent.ParticipantConnected, (participant: RemoteParticipant) => {
+      // A phone used as someone's camera is never a participant tile (lib/phoneCamera/usePhoneCameras.ts reads it).
+      if (ownerOfPhone(participant.identity)) return;
       const ps = this.buildParticipantStream(participant);
       this.participantStreams.set(participant.identity, ps);
       this.callbacks.onParticipantJoined(ps);
@@ -440,6 +451,7 @@ export class LiveKitManager {
     });
 
     room.on(RoomEvent.ParticipantDisconnected, (participant: RemoteParticipant) => {
+      if (ownerOfPhone(participant.identity)) return;
       this.participantStreams.delete(participant.identity);
       this.callbacks.onParticipantLeft(participant.identity);
     });
@@ -541,6 +553,7 @@ export class LiveKitManager {
   }
 
   private updateParticipantStream(participant: RemoteParticipant): void {
+    if (ownerOfPhone(participant.identity)) return;
     const ps = this.buildParticipantStream(participant);
     const before = this.participantStreams.get(participant.identity);
     this.participantStreams.set(participant.identity, ps);

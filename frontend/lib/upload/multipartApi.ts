@@ -15,9 +15,20 @@ import { HttpFailure } from './retry';
  */
 let uploadToken: string | null = null;
 export function setUploadLink(token: string | null): void { uploadToken = token; }
-export const sendingWithLink = (): boolean => uploadToken !== null;
+export const sendingWithLink = (): boolean => uploadToken !== null || cameraKey !== null;
+
+/**
+ * Set on a phone used as someone's camera (app/c/[token]): its take segments
+ * and take declaration carry the device key (X-Camera-Key) instead of a
+ * sign-in; the server limits it to its own stream of its own session's takes.
+ */
+let cameraKey: string | null = null;
+export function setCameraKey(key: string | null): void { cameraKey = key; }
+/** The phone camera's header, for the take calls (lib/recording/takeDeclare.ts); empty everywhere else. */
+export const cameraHeaders = (): Record<string, string> => (cameraKey ? { 'X-Camera-Key': cameraKey } : {});
 
 const authHeaders = (): Record<string, string> => {
+  if (cameraKey) return { 'X-Camera-Key': cameraKey };
   if (uploadToken) return { 'X-Upload-Token': uploadToken };
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -27,7 +38,7 @@ export async function multipartRest<T>(path: string, method: string, body?: unkn
   const res = await fetch(`${apiOrigin()}/api/uploads/multipart${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    credentials: uploadToken ? 'omit' : 'include',
+    credentials: uploadToken || cameraKey ? 'omit' : 'include',
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = (await res.json().catch(() => ({}))) as { message?: string };
