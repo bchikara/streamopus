@@ -3,7 +3,8 @@
  *  - Engager autopilot needs its warning accepted; a stored switch without it counts as off;
  *  - voice clones: someone else's track as "mine" and a missing checkbox are refused; one's own
  *    voice with the ticked statement is consented; someone else's waits for spoken consent on a
- *    single-use link, is refused by the gate until then, and the recording is kept with it;
+ *    single-use link sent only to them, refused to the maker and anyone else, is refused by the
+ *    gate until then, and the recording is kept with it; a voice whose owner has no account is blocked;
  *  - the AI activity log lists clips proposed, posts drafted (with who approved) and replies
  *    drafted; a viewer sees no undo and no replies; undo unschedules, rejects, deletes on YouTube
  *    (the stub platform), refuses Instagram (no delete API) and dismisses a reply draft;
@@ -40,7 +41,7 @@ async function load() {
 }
 type M = Awaited<ReturnType<typeof load>>;
 
-interface W { owner: Id; editor: Id; viewer: Id; guest: Id; ws: Id; show: Id; take: Id; ownTrack: Id; guestTrack: Id; clip: Id; yt: Id; ig: Id }
+interface W { owner: Id; editor: Id; viewer: Id; guest: Id; ws: Id; show: Id; take: Id; ownTrack: Id; guestTrack: Id; noAccountTrack: Id; clip: Id; yt: Id; ig: Id }
 
 async function world(seed: Seeder, m: M): Promise<W> {
   const [owner, editor, viewer, guest, ws] = [id(), id(), id(), id(), id()];
@@ -53,12 +54,13 @@ async function world(seed: Seeder, m: M): Promise<W> {
   await m.Project.updateOne({ _id: show }, { $set: { recordings: [take] } });
   const ownTrack = await seed.put(m.Track, { recordingId: take, participantId: owner, type: 'audio', sourceType: 'microphone', status: 'ready', s3Key: 'uploads/check/own.wav', size: 1000 });
   const guestTrack = await seed.put(m.Track, { recordingId: take, participantId: guest, type: 'audio', sourceType: 'microphone', status: 'ready', s3Key: 'uploads/check/guest.wav', size: 1000 });
+  const noAccountTrack = await seed.put(m.Track, { recordingId: take, participantId: id(), type: 'audio', sourceType: 'microphone', status: 'ready', s3Key: 'uploads/check/stranger.wav', size: 1000 });
   const clip = await seed.put(m.Clip, { recordingId: take, projectId: show, userId: owner, startSec: 1, endSec: 30, title: 'Best bit', score: 88, status: 'ready', s3Key: 'clips/check/c.mp4', size: 1000, detectorVersion: 'check' });
   const acc = (platform: 'youtube' | 'instagram') => seed.put(m.SocialAccount, {
     workspaceId: ws, userId: owner, platform, externalId: `${platform}-${process.pid}`, name: `${platform} account`, handle: 'me', status: 'connected',
     accessSealed: m.seal(`stub-${platform}-access-1`, 'platform-tokens'), expiresAt: new Date(Date.now() + 3600_000), scopes: m.scopes[platform].publish ?? [],
   });
-  return { owner, editor, viewer, guest, ws, show, take, ownTrack, guestTrack, clip, yt: await acc('youtube'), ig: await acc('instagram') };
+  return { owner, editor, viewer, guest, ws, show, take, ownTrack, guestTrack, noAccountTrack, clip, yt: await acc('youtube'), ig: await acc('instagram') };
 }
 
 async function engagerStep(m: M, w: W): Promise<void> {
@@ -85,24 +87,35 @@ async function voiceStep(m: M, w: W, r2: { sent: number }): Promise<void> {
   check(!viewer.ok && viewer.status === 403, 'a viewer cannot make a voice', viewer);
   const mine = await m.voices.createVoice(owner, { ...base, trackId: String(w.ownTrack), whose: 'mine', consent: { agree: true, signedName: 'Owner Name' } });
   check(mine.ok && mine.value.voice.status === 'consented' && mine.value.voice.consent?.method === 'checkbox', 'own voice with the checkbox is consented', mine);
+  const stranger = await m.voices.createVoice(owner, { ...base, trackId: String(w.noAccountTrack), whose: 'someone', subjectName: 'No Account' });
+  check(!stranger.ok && stranger.code === 'cannot-ask', 'a voice whose owner has no Cue account cannot be asked, so it is blocked', stranger);
   const other = await m.voices.createVoice(owner, { ...base, trackId: String(w.guestTrack), whose: 'someone', subjectName: 'Guest Person' });
-  check(other.ok && other.value.voice.status === 'awaiting-consent' && Boolean(other.value.consentUrl), 'someone else\'s voice waits for their consent, with a link', other);
-  if (!other.ok || !other.value.consentUrl) return;
+  check(other.ok && other.value.voice.status === 'awaiting-consent' && other.value.asked === 'Guest Person' && !JSON.stringify(other.value).includes('voice-consent/'), 'someone else\'s voice waits; the maker never gets the consent link', other);
+  if (!other.ok) return;
   const vid = other.value.voice.id;
   const gate = await m.voices.requireConsent(owner, vid);
   check(!gate.ok && gate.code === 'consent-required', 'the gate refuses a voice without consent', gate);
-  const token = other.value.consentUrl.split('/').pop() ?? '';
-  check((await m.consent.consentAsk('x'.repeat(32))).ok === false, 'a wrong link opens nothing');
-  const ask = await m.consent.consentAsk(token);
-  check(ask.ok && ask.value.phrase.includes('Guest Person') && ask.value.phrase.includes('Owner'), 'the link names both people in the phrase', ask);
-  check(!(await m.consent.giveConsent(token, Buffer.alloc(10), 'audio/webm', 'Guest Person')).ok, 'an empty recording is refused');
-  check(!(await m.consent.giveConsent(token, Buffer.alloc(4096, 1), 'text/html', 'Guest Person')).ok, 'a non-audio upload is refused');
+  const line = await m.Notification.findOne({ userId: w.guest, kind: 'voice_consent' }).lean();
+  const token = (line?.link ?? '').split('/').pop() ?? '';
+  check(Boolean(line?.link?.startsWith('/voice-consent/')) && token.length === 32, 'the link goes to the voice\'s owner only (inbox + email)', line);
+  check(!(await m.Notification.exists({ userId: w.owner, kind: 'voice_consent' })), 'the maker gets no copy of it');
+  const audio = Buffer.alloc(4096, 1);
+  const asMaker = await m.consent.giveConsent(token, owner, audio, 'audio/webm', 'Guest Person');
+  check(!asMaker.ok && asMaker.code === 'not-the-voice-owner', 'the maker cannot give consent for someone else, even with the link', asMaker);
+  check(!(await m.consent.consentAsk(token, owner)).ok, 'the maker cannot even open the ask');
+  check(!(await m.consent.giveConsent(token, String(w.editor), audio, 'audio/webm', 'Guest Person')).ok, 'nor can a teammate');
+  check((await m.consent.consentAsk('x'.repeat(32), String(w.guest))).ok === false, 'a wrong link opens nothing');
+  const ask = await m.consent.consentAsk(token, String(w.guest));
+  check(ask.ok && ask.value.phrase.includes('Guest Person') && ask.value.phrase.includes('Owner'), 'the owner, signed in, sees the phrase naming both people', ask);
+  check(!(await m.consent.giveConsent(token, String(w.guest), Buffer.alloc(10), 'audio/webm', 'Guest Person')).ok, 'an empty recording is refused');
+  check(!(await m.consent.giveConsent(token, String(w.guest), audio, 'text/html', 'Guest Person')).ok, 'a non-audio upload is refused');
   const sentBefore = r2.sent;
-  const given = await m.consent.giveConsent(token, Buffer.alloc(4096, 1), 'audio/webm;codecs=opus', 'Guest Person');
-  check(given.ok && r2.sent > sentBefore, 'the spoken consent is stored', given);
-  check(!(await m.consent.giveConsent(token, Buffer.alloc(4096, 1), 'audio/webm', 'Guest Person')).ok, 'the link works once');
+  const given = await m.consent.giveConsent(token, String(w.guest), audio, 'audio/webm;codecs=opus', 'Guest Person');
+  check(given.ok && r2.sent > sentBefore, 'the voice\'s owner, signed in, gives spoken consent and it is stored', given);
+  check(!(await m.consent.giveConsent(token, String(w.guest), audio, 'audio/webm', 'Guest Person')).ok, 'the link works once');
   const after = await m.voices.requireConsent(owner, vid);
-  check(after.ok && after.value.consent?.method === 'spoken' && Boolean(after.value.consent.audioKey), 'with spoken consent on file the gate passes', after.ok);
+  check(after.ok && after.value.consent?.method === 'spoken' && Boolean(after.value.consent.audioKey) && String(after.value.consent.userId) === String(w.guest), 'with spoken consent on file the gate passes, signed by the owner\'s account', after.ok);
+  await m.Notification.deleteMany({ userId: w.guest });
   await m.VoiceClone.deleteMany({ workspaceId: w.ws });
 }
 

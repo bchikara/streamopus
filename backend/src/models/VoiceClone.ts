@@ -33,6 +33,12 @@ export interface IVoiceClone extends Document {
   whose: 'mine' | 'someone';
   /** The voice's owner as the maker named them (someone else's voice). */
   subjectName?: string;
+  /**
+   * The Cue account the voice belongs to (the track's participant). Only
+   * that account, signed in, may give the spoken consent; the link goes to
+   * it by email and inbox, never to the maker.
+   */
+  subjectUserId?: mongoose.Types.ObjectId;
   source: { recordingId: mongoose.Types.ObjectId; trackId: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId };
   status: VoiceCloneStatus;
   consent?: IVoiceConsent;
@@ -60,6 +66,7 @@ const VoiceCloneSchema = new Schema<IVoiceClone>(
     name: { type: String, required: true, maxlength: 80 },
     whose: { type: String, enum: ['mine', 'someone'], required: true },
     subjectName: { type: String, maxlength: 80 },
+    subjectUserId: { type: Schema.Types.ObjectId, ref: 'User' },
     source: {
       type: new Schema({ recordingId: { type: Schema.Types.ObjectId, required: true }, trackId: { type: Schema.Types.ObjectId, required: true }, projectId: { type: Schema.Types.ObjectId, required: true } }, { _id: false }),
       required: true,

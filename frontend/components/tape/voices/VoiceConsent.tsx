@@ -10,14 +10,16 @@ import { tapeFontVars } from '../fonts';
 import { BTN_PRIMARY, BTN_SECONDARY, INPUT } from '../ui';
 
 /**
- * The voice consent link (/voice-consent/<token>, no sign-in). ElevenLabs'
+ * The voice consent link (/voice-consent/<token>), sent only to the voice's
+ * owner and opened signed in as them (the server refuses anyone else, the
+ * person who asked included). ElevenLabs'
  * voice verification and Descript's Overdub consent: the person whose voice
  * it is reads one sentence out loud, and that recording is kept with the
  * voice as the proof. They hear it back before sending; nothing is sent
  * until they press Send. Saying no is simply closing the page.
  */
 
-type Phase = { kind: 'loading' } | { kind: 'closed'; line: string } | { kind: 'ready'; ask: ConsentAsk } | { kind: 'done' };
+type Phase = { kind: 'loading' } | { kind: 'signin' } | { kind: 'closed'; line: string } | { kind: 'ready'; ask: ConsentAsk } | { kind: 'done' };
 
 function useRecorder() {
   const [blob, setBlob] = useState<Blob | null>(null);
@@ -32,7 +34,7 @@ function useRecorder() {
       const parts: Blob[] = [];
       r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
       r.onstop = () => { stream.getTracks().forEach((t) => t.stop()); setBlob(new Blob(parts, { type: r.mimeType || 'audio/webm' })); };
-      r.start();
+      r.start(1000);
       rec.current = r;
       setRecording(true);
     } catch (e) {
@@ -54,13 +56,19 @@ export function VoiceConsent({ token }: { token: string }) {
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   useEffect(() => {
     loadConsentAsk(token).then((ask) => { setPhase({ kind: 'ready', ask }); setName(ask.subjectName); })
-      .catch((e: unknown) => setPhase({ kind: 'closed', line: asLoadError(e).message || 'This consent link is not valid any more.' }));
+      .catch((e: unknown) => {
+        const err = asLoadError(e);
+        setPhase(err.kind === 'signed-out' ? { kind: 'signin' } : { kind: 'closed', line: err.message || 'This consent link is not valid any more.' });
+      });
   }, [token]);
   const send = async () => {
     if (!r.blob) return;
     setBusy(true); setError('');
     try {
-      const res = await fetch(`${apiOrigin()}/api/voice-consent/${encodeURIComponent(token)}?name=${encodeURIComponent(name.trim())}`, { method: 'POST', body: r.blob, headers: { 'Content-Type': r.blob.type || 'audio/webm' }, credentials: 'omit' });
+      const res = await fetch(`${apiOrigin()}/api/voice-consent/${encodeURIComponent(token)}?name=${encodeURIComponent(name.trim())}`, {
+        method: 'POST', body: r.blob, credentials: 'include',
+        headers: { 'Content-Type': r.blob.type || 'audio/webm', ...(localStorage.getItem('token') ? { Authorization: `Bearer ${localStorage.getItem('token')}` } : {}) },
+      });
       const body = (await res.json().catch(() => ({}))) as { message?: string };
       if (!res.ok) { setError(body.message ?? 'It was not sent. Try again.'); return; }
       setPhase({ kind: 'done' });
@@ -70,6 +78,12 @@ export function VoiceConsent({ token }: { token: string }) {
     <main className={`${tapeFontVars} mx-auto min-h-screen max-w-[640px] bg-white px-5 py-12 font-tape text-black antialiased`}>
       <h1 className="font-tape-display text-[36px] font-medium leading-tight">Your voice, your say</h1>
       {phase.kind === 'loading' && <p className="mt-6 text-[15px] text-[#4A4E55]"><Loader2 size={16} className="mr-2 inline animate-spin" aria-hidden />Opening the link</p>}
+      {phase.kind === 'signin' && (
+        <div className="mt-6 space-y-4" data-testid="consent-signin">
+          <p className="text-[16px]">Someone asked to make an AI copy of your voice. Only you can agree, so sign in to your Cue account first.</p>
+          <a href={`/signin?redirect=${encodeURIComponent(`/voice-consent/${token}`)}`} className={BTN_PRIMARY}>Sign in</a>
+        </div>
+      )}
       {phase.kind === 'closed' && <p role="alert" className="mt-6 text-[15px]" data-testid="consent-closed">{phase.line}</p>}
       {phase.kind === 'done' && <p className="mt-6 flex items-center gap-2 text-[16px] font-medium" data-testid="consent-done"><Check size={18} aria-hidden />Thank you. Your consent is recorded. You can ask them to delete the voice at any time.</p>}
       {phase.kind === 'ready' && (

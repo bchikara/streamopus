@@ -82,6 +82,7 @@ const NOTIFY_LABEL: Record<NotificationKind, string> = {
   account_reconnect: 'Cue can no longer post to a connected account (reconnect it)',
   account_expiring: 'A connected account needs reconnecting soon',
   show_recap: 'A producer ended your show: its recap',
+  voice_consent: 'Someone asks to make an AI copy of your voice (your consent link)',
 };
 
 export const notifyKind = (k: NotificationKind): NotifyEmailKind => `notify_${k}`;

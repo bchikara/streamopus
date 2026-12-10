@@ -9,7 +9,8 @@ import { API_URL, E2E, E2E_PRODUCER, SIGNED_OUT, ensureProducerAccount, mongo, s
  *  - a new YouTube account's Publisher drafts a post and posts nothing until it is approved;
  *  - Settings > AI activity shows the draft; after approval, Unschedule there cancels the post;
  *  - a voice clone of someone else's track, or without the ticked statement, is refused; someone
- *    else's voice waits for their spoken consent;
+ *    else's voice waits for their spoken consent, the link goes only to them, the maker cannot use
+ *    it, and the owner signed in records the sentence;
  *  - a trashed recording's scheduled post is held (shown on Publish) and released on restore;
  *  - a producer ending the show while the host is away puts the recap in the host's inbox and on Today;
  *  - the series' settings reset the series guest link.
@@ -30,8 +31,8 @@ async function call(page: Page, method: string, url: string, body?: unknown): Pr
 }
 
 /** A show with one take, two voices (the host's own track and a guest's) and one ready clip with its file. */
-function seedTake(): { show: string; take: string; own: string; guest: string; clip: string } {
-  const key = `clips/e2e-ai/${TAG}.mp4`;
+function seedTake(): { show: string; take: string; own: string; guest: string; clip: string; stranger: string } {
+  const key = `uploads/e2e-ai/${TAG}.mp4`;
   execFileSync('node', [S3, 'put', key, '200000']);
   const out = mongo(`
     const u=${user()}; const now=new Date(); const ws=db.users.findOne({_id:u}).currentWorkspaceId;
@@ -39,11 +40,13 @@ function seedTake(): { show: string; take: string; own: string; guest: string; c
     const take=db.recordings.insertOne({projectId:show,name:"${TAG} take",duration:120,status:"ready",tracks:[],participants:[],trackIds:[],deletedAt:null,createdAt:now,updatedAt:now}).insertedId;
     db.projects.updateOne({_id:show},{$set:{recordings:[take]}});
     const own=db.tracks.insertOne({recordingId:take,participantId:u,type:"audio",sourceType:"microphone",sourceName:"Mic",status:"ready",s3Key:"uploads/e2e-ai/own.wav",size:4096,createdAt:now,updatedAt:now}).insertedId;
-    const guest=db.tracks.insertOne({recordingId:take,participantId:new ObjectId(),type:"audio",sourceType:"microphone",sourceName:"Guest mic",status:"ready",s3Key:"uploads/e2e-ai/guest.wav",size:4096,createdAt:now,updatedAt:now}).insertedId;
+    const p=db.users.findOne({email:"${E2E_PRODUCER.email}"})._id;
+    const guest=db.tracks.insertOne({recordingId:take,participantId:p,type:"audio",sourceType:"microphone",sourceName:"Guest mic",status:"ready",s3Key:"uploads/e2e-ai/guest.wav",size:4096,createdAt:now,updatedAt:now}).insertedId;
+    const stranger=db.tracks.insertOne({recordingId:take,participantId:new ObjectId(),type:"audio",sourceType:"microphone",sourceName:"Stranger mic",status:"ready",s3Key:"uploads/e2e-ai/stranger.wav",size:4096,createdAt:now,updatedAt:now}).insertedId;
     const clip=db.clips.insertOne({recordingId:take,projectId:show,userId:u,startSec:5,endSec:35,transcript:"A great moment about consistency.",title:"${TAG} clip",score:92,signals:{paceRatio:1,energyRatio:1,laughter:0,questions:0,overlap:0,keywords:0},hostMarked:false,reasons:["a strong hook"],status:"ready",s3Key:"${key}",size:200000,aspectRatio:"9:16",detectorVersion:"e2e",createdAt:now,updatedAt:now}).insertedId;
-    print([show,take,own,guest,clip].map(String).join(" "));`);
-  const [show, take, own, guest, clip] = out.split(' ');
-  return { show, take, own, guest, clip };
+    print([show,take,own,guest,clip,stranger].map(String).join(" "));`);
+  const [show, take, own, guest, clip, stranger] = out.split(' ');
+  return { show, take, own, guest, clip, stranger };
 }
 
 function dropAll(show: string): void {
@@ -62,8 +65,8 @@ async function connectYoutube(page: Page): Promise<string> {
 }
 
 let ids: ReturnType<typeof seedTake>;
-test.beforeAll(() => { ids = seedTake(); });
-test.afterAll(() => { dropAll(ids.show); mongo(`db.notifications.deleteMany({kind:"show_recap"}); db.sessions.deleteMany({name:"${TAG} show date"})`); });
+test.beforeAll(() => { ensureProducerAccount(); ids = seedTake(); });
+test.afterAll(() => { if (ids) dropAll(ids.show); mongo(`db.notifications.deleteMany({kind:{$in:["show_recap","voice_consent"]}}); db.sessions.deleteMany({name:"${TAG} show date"})`); });
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
@@ -87,8 +90,8 @@ test('a new account drafts and waits for approval; the AI activity log shows it 
   expect(auto.status).toBe(400);
   expect(String(auto.body.message)).toContain('without asking you first');
 
-  expect((await call(page, 'POST', '/api/social/publisher/run', {})).status).toBe(200);
-  await expect.poll(async () => ((await call(page, 'GET', '/api/social/publisher/drafts?status=pending')).body.drafts as Json[] ?? []).filter((d) => d.clipId === ids.clip).length, { timeout: 90_000 }).toBe(1);
+  expect((await call(page, 'POST', '/api/social/publisher/run', {})).status).toBeLessThan(300);
+  await expect.poll(async () => ((await call(page, 'GET', '/api/social/publisher/drafts?status=pending')).body.drafts as Json[] ?? []).filter((d) => (d.clip as Json | undefined)?.id === ids.clip).length, { timeout: 90_000 }).toBe(1);
   expect(mongo(`print(db.socialposts.countDocuments({"source.id":ObjectId("${ids.clip}")}))`)).toBe('0');
 
   await page.goto('/dashboard/settings?s=ai-activity');
@@ -99,7 +102,7 @@ test('a new account drafts and waits for approval; the AI activity log shows it 
   await page.screenshot({ path: test.info().outputPath('ai-activity-draft.png'), fullPage: true });
 
   // Approved by a person: a scheduled post; Unschedule in the log cancels it.
-  const draft = ((await call(page, 'GET', '/api/social/publisher/drafts?status=pending')).body.drafts as Json[]).find((d) => d.clipId === ids.clip);
+  const draft = ((await call(page, 'GET', '/api/social/publisher/drafts?status=pending')).body.drafts as Json[]).find((d) => (d.clip as Json | undefined)?.id === ids.clip);
   expect((await call(page, 'POST', `/api/social/publisher/drafts/${String(draft?.id)}/approve`, {})).status).toBe(200);
   await expect.poll(() => mongo(`print(db.socialposts.findOne({"source.id":ObjectId("${ids.clip}")})?.status ?? "")`), { timeout: 30_000 }).toBe('scheduled');
   await page.reload();
@@ -118,30 +121,53 @@ test('a voice clone is blocked without consent', async ({ page }) => {
   const noBox = await call(page, 'POST', '/api/voices/clones', { ...base, trackId: ids.own, whose: 'mine', consent: { agree: false, signedName: 'E2E Host' } });
   expect(noBox.status).toBe(403);
   expect(noBox.body.code).toBe('consent-required');
+  const stranger = await call(page, 'POST', '/api/voices/clones', { ...base, trackId: ids.stranger, whose: 'someone', subjectName: 'Stranger' });
+  expect(stranger.status).toBe(409);
+  expect(stranger.body.code).toBe('cannot-ask');
   const other = await call(page, 'POST', '/api/voices/clones', { ...base, trackId: ids.guest, whose: 'someone', subjectName: 'Guest Person' });
   expect(other.status).toBe(201);
+  expect(JSON.stringify(other.body)).not.toContain('voice-consent/');
   const vid = String((other.body.voice as Json).id);
   const gate = await call(page, 'GET', `/api/voices/clones/${vid}/consent`);
   expect(gate.status).toBe(403);
   expect(gate.body.code).toBe('consent-required');
+  // The link went only to the voice's owner; even holding it, the maker cannot use it.
+  const link = mongo(`print(db.notifications.find({userId:db.users.findOne({email:"${E2E_PRODUCER.email}"})._id,kind:"voice_consent"}).sort({_id:-1}).limit(1).toArray()[0]?.link ?? "")`);
+  expect(link).toMatch(/^\/voice-consent\/[A-Za-z0-9_-]{32}$/);
+  expect(mongo(`print(db.notifications.countDocuments({userId:${user()},kind:"voice_consent"}))`)).toBe('0');
+  const token = link.split('/').pop() ?? '';
+  expect((await call(page, 'GET', `/api/voice-consent/${token}`)).status).toBe(403);
 
   await page.goto('/dashboard/settings?s=voices');
   await expect(page.getByTestId('voice-row').filter({ hasText: 'Guest Person' })).toHaveAttribute('data-status', 'awaiting-consent', { timeout: 60_000 });
-  // The consent link opens without an account and shows the sentence to say.
-  const link = new URL(String(other.body.consentUrl));
-  const guest = await page.context().browser()!.newContext({ ...SIGNED_OUT, ignoreHTTPSErrors: true });
-  const gp = await guest.newPage();
-  await gp.goto(`${new URL(page.url()).origin}${link.pathname}`);
+  await page.screenshot({ path: test.info().outputPath('voice-waiting.png'), fullPage: true });
+
+  // The voice's owner, signed in, says the sentence and sends it.
+  const ctx = await page.context().browser()!.newContext({ storageState: SIGNED_OUT, ignoreHTTPSErrors: true });
+  const gp = await ctx.newPage();
+  const origin = new URL(page.url()).origin;
+  await gp.goto(`${origin}/signin`);
+  await gp.getByPlaceholder('you@example.com').fill(E2E_PRODUCER.email);
+  await gp.getByPlaceholder('Enter your password').fill(E2E_PRODUCER.password);
+  await gp.getByPlaceholder('Enter your password').press('Enter');
+  await gp.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 120_000 });
+  await gp.goto(`${origin}${link}`);
   await expect(gp.getByTestId('consent-phrase')).toContainText('Guest Person', { timeout: 60_000 });
-  await gp.screenshot({ path: test.info().outputPath('voice-consent.png'), fullPage: true });
-  await guest.close();
+  await gp.getByRole('button', { name: 'Record the sentence' }).click();
+  await gp.waitForTimeout(5000);
+  await gp.getByRole('button', { name: 'Stop' }).click();
+  await gp.getByTestId('consent-send').click();
+  await expect(gp.getByTestId('consent-done')).toBeVisible({ timeout: 30_000 });
+  await gp.screenshot({ path: test.info().outputPath('voice-consent-done.png'), fullPage: true });
+  await ctx.close();
+  expect((await call(page, 'GET', `/api/voices/clones/${vid}/consent`)).status).toBe(200);
 });
 
 test('a trashed recording\'s scheduled post is held, then released on restore', async ({ page }) => {
   const accountId = await connectYoutube(page);
   const at = new Date(Date.now() + 3 * 86_400_000).toISOString();
   const made = await call(page, 'POST', '/api/social/posts', { source: { kind: 'clip', id: ids.clip }, when: 'at', scheduledAt: at, targets: [{ accountId, youtube: { title: `${TAG} held`, description: '', madeForKids: false, privacy: 'private', tags: [], categoryId: '22' } }] });
-  expect(made.status).toBe(200);
+  expect(made.status).toBeLessThan(300);
   const postId = String(((made.body.posts as Json[]) ?? [])[0]?.id);
   expect((await call(page, 'DELETE', `/api/recordings/${ids.take}`)).status).toBe(200);
   const held = (await call(page, 'GET', `/api/social/posts/${postId}`)).body.post as Json;
@@ -151,7 +177,7 @@ test('a trashed recording\'s scheduled post is held, then released on restore', 
   await expect(page.getByText('Held: recording in Trash').first()).toBeVisible({ timeout: 60_000 });
   await page.screenshot({ path: test.info().outputPath('publish-held.png'), fullPage: true });
 
-  expect((await call(page, 'POST', `/api/trash/recording/${ids.take}/restore`)).status).toBe(200);
+  expect((await call(page, 'POST', `/api/trash/take/${ids.take}/restore`)).status).toBe(200);
   const back = (await call(page, 'GET', `/api/social/posts/${postId}`)).body.post as Json;
   expect(back.hold).toBeUndefined();
   expect(back.status).toBe('scheduled');
@@ -171,18 +197,20 @@ test('the host gets the recap when a producer ends the show', async ({ page, bro
   const producerId = mongo(`print(String(db.users.findOne({email:"${E2E_PRODUCER.email}"})._id))`);
   const sessionId = mongo(`const now=new Date(); print(String(db.sessions.insertOne({userId:${user()},projectId:ObjectId("${ids.show}"),name:"${TAG} show date",shareToken:"${TAG}-g",producerToken:"${TAG}-p",status:"active",crew:[{userId:ObjectId("${producerId}"),role:"producer"}],stage:[],invitees:[],date:now,startTime:"10:00",endTime:"11:00",timezone:"UTC",createdAt:now,updatedAt:now}).insertedId))`);
   const hostToken = String(await page.evaluate(() => localStorage.getItem('token')));
-  const pctx = await browser.newContext({ ...SIGNED_OUT, ignoreHTTPSErrors: true });
+  const pctx = await browser.newContext({ storageState: SIGNED_OUT, ignoreHTTPSErrors: true });
   const signin = await pctx.request.post(`${API_URL}/api/auth/signin`, { data: { email: E2E_PRODUCER.email, password: E2E_PRODUCER.password } });
   const producerToken = String(((await signin.json()) as { data?: { accessToken?: string } }).data?.accessToken ?? '');
   await pctx.close();
   expect(producerToken).not.toBe('');
 
+  // The producer is in the studio covering when the host leaves, so the show stays open for them to end.
+  const producer = await connect(producerToken);
+  producer.emit('join-studio', { studioId: sessionId, userName: 'E2E Producer' });
   const host = await connect(hostToken);
   host.emit('join-studio', { studioId: sessionId, userName: 'E2E Host' });
   await new Promise((r) => setTimeout(r, 2000));
   host.emit('leave-studio', sessionId);
   host.disconnect();
-  const producer = await connect(producerToken);
   // The host's grace (HOST_GRACE_SECONDS, 10 on the test stack) must pass before a producer may end it.
   await expect.poll(async () => {
     producer.emit('end-session', sessionId);

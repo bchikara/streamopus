@@ -61,10 +61,11 @@ export interface NewVoice {
   consent?: { agree: boolean; signedName: string }; subjectName?: string;
 }
 
-export async function createVoice(input: NewVoice): Promise<{ voice: VoiceView; consentUrl?: string }> {
+/** For someone else's voice, `asked` names who was asked; the consent link goes only to them, never back here. */
+export async function createVoice(input: NewVoice): Promise<{ voice: VoiceView; asked?: string }> {
   const r = await api.post<unknown>('/api/voices/clones', input);
   if (r.success === false) throw failureOf(r);
-  return r as unknown as { voice: VoiceView; consentUrl?: string };
+  return r as unknown as { voice: VoiceView; asked?: string };
 }
 
 export async function deleteVoice(id: string): Promise<void> {

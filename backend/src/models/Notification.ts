@@ -12,7 +12,8 @@ import mongoose, { Document, Schema } from 'mongoose';
  * scheduled or autopilot post did not go out (services/social/postFailure.ts),
  * or Cue lost access to a connected account or will soon
  * (services/social/accountLoss.ts, expiryWatch.ts), or a producer ended the
- * host's show and the recap is ready (socket/handlers/sessionHandlers.ts).
+ * host's show and the recap is ready (socket/handlers/sessionHandlers.ts), or
+ * someone asks to copy your voice (services/voiceClone/voices.ts).
  * Rows go by themselves
  * after 90 days.
  */
@@ -20,7 +21,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 export const NOTIFICATION_KINDS = [
   'export_ready', 'export_failed', 'take_ready', 'upload_failed', 'transcript_ready', 'clips_ready', 'guest_joined',
   'comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision', 'upload_unfinished',
-  'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring', 'show_recap',
+  'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring', 'show_recap', 'voice_consent',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -36,6 +37,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'comment_mention', 'comment_reply', 'approval_request', 'approval_decision', 'webhook_disabled',
   // A post that did not go out, or an account Cue can no longer post to, must never fail silently (Buffer and Later email both).
   'post_failed', 'account_reconnect', 'account_expiring',
+  // Someone asks to copy your voice: the consent link reaches you only this way (services/voiceClone/voices.ts).
+  'voice_consent',
 ];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;

@@ -11,7 +11,7 @@ import { currentWorkspace, projectAccess } from '../workspaceAccess';
 import { workspaceIdOfDoc } from '../activity';
 import { can } from '../../utils/workspaceRoles';
 import { deleteObject } from '../r2Service';
-import { env } from '../../config/env';
+import { notify } from '../notify';
 import { logger } from '../../utils/logger';
 
 /**
@@ -21,8 +21,13 @@ import { logger } from '../../utils/logger';
  *   them, Track.participantId, the same own-likeness rule as AI avatars) and
  *   the ticked statement with a typed name; a track of anyone else is
  *   refused here (403 not-own-voice), never cloned on a checkbox;
- * - "someone" makes a row awaiting consent and a 7-day consent link; only
- *   the voice's owner saying the phrase there (consent.ts) makes it usable.
+ * - "someone" needs the track's participant to be a Cue account with an
+ *   email: the row waits for consent and a 7-day link goes to THEM by email
+ *   and inbox (notification `voice_consent`), never to the maker (security
+ *   review 2026-12-06: a link handed to the maker let them "consent" for the
+ *   other person). Only that account, signed in, can give the spoken
+ *   consent there (consent.ts). A guest without an account cannot be asked,
+ *   so their voice cannot be cloned.
  * `requireConsent` is the one gate every use of a cloned voice must pass.
  */
 
@@ -67,13 +72,22 @@ async function sourceOf(userId: string, recordingId: string, trackId: string): P
   return { ok: true, value: { track, projectId: rec.projectId, workspaceId } };
 }
 
-const consentUrl = (token: string): string => `${env.FRONTEND_URL.replace(/\/$/, '')}/voice-consent/${token}`;
+const consentPath = (token: string): string => `/voice-consent/${token}`;
+
+interface Subject { _id: Id; name?: string; email?: string; provider?: string }
+
+/** The Cue account whose voice the track is, when it can be asked (has an email, not a name-only guest). */
+async function askableSubject(participantId: Id | undefined): Promise<Subject | null> {
+  if (!participantId) return null;
+  const u = await User.findById(participantId).select('name email provider').lean<Subject | null>();
+  return u?.email && u.provider !== 'guest' ? u : null;
+}
 
 /**
  * POST /api/voices/clones {recordingId, trackId, name, whose, consent?: {agree, signedName}, subjectName?}.
- * Answers the voice, and for someone else's voice the consent link to send them (shown once).
+ * Answers the voice; for someone else's voice, who was asked (the link itself goes only to them).
  */
-export async function createVoice(userId: string, body: unknown): Promise<Outcome<{ voice: VoiceView; consentUrl?: string }>> {
+export async function createVoice(userId: string, body: unknown): Promise<Outcome<{ voice: VoiceView; asked?: string }>> {
   const p = parseCreate(body);
   if (!p.ok) return { ok: false, status: 400, message: p.message };
   const src = await sourceOf(userId, p.value.recordingId, p.value.trackId);
@@ -88,12 +102,27 @@ export async function createVoice(userId: string, body: unknown): Promise<Outcom
     const v = await VoiceClone.create({ ...base, whose: 'mine', status: 'consented', consent });
     return { ok: true, value: { voice: voiceView(v, userId) } };
   }
-  if (!p.value.subjectName) return { ok: false, status: 400, message: 'Type the name of the person whose voice it is.' };
+  if (own) return { ok: false, status: 400, code: 'own-voice', message: 'This track is your own voice. Choose "My own voice".' };
+  return askSomeone(userId, src.value.track.participantId, p.value.subjectName, base);
+}
+
+type Base = { workspaceId: Id; userId: Id; name: string; source: { recordingId: Id; trackId: Id; projectId: Id } };
+
+/** Someone else's voice: a row waiting for consent, and the link sent to that person only. */
+async function askSomeone(userId: string, participantId: Id | undefined, typedName: string, base: Base): Promise<Outcome<{ voice: VoiceView; asked: string }>> {
+  const subject = await askableSubject(participantId);
+  if (!subject) return { ok: false, status: 409, code: 'cannot-ask', message: 'This person has no Cue account to give consent from, so their voice cannot be copied.' };
+  const subjectName = typedName || subject.name?.trim() || 'them';
   const maker = await User.findById(userId).select('name').lean<{ name?: string } | null>();
   const { token, hash } = newConsentToken();
-  const request = { tokenHash: hash, expiresAt: new Date(Date.now() + CONSENT_LINK_DAYS * 86_400_000), phrase: spokenConsentPhrase(p.value.subjectName, maker?.name ?? '') };
-  const v = await VoiceClone.create({ ...base, whose: 'someone', subjectName: p.value.subjectName, status: 'awaiting-consent', request });
-  return { ok: true, value: { voice: voiceView(v, userId), consentUrl: consentUrl(token) } };
+  const request = { tokenHash: hash, expiresAt: new Date(Date.now() + CONSENT_LINK_DAYS * 86_400_000), phrase: spokenConsentPhrase(subjectName, maker?.name ?? '') };
+  const v = await VoiceClone.create({ ...base, whose: 'someone', subjectName, subjectUserId: subject._id, status: 'awaiting-consent', request });
+  await notify(String(subject._id), 'voice_consent', {
+    title: `${maker?.name?.trim() || 'Someone'} asks to make an AI copy of your voice`,
+    body: 'Nothing is made unless you open this, sign in and say the consent sentence yourself. Ignore it to say no.',
+    link: consentPath(token), dedupeKey: `voice_consent:${String(v._id)}`,
+  });
+  return { ok: true, value: { voice: voiceView(v, userId), asked: subjectName } };
 }
 
 /** Every use of a cloned voice asks this first: only a voice of this workspace with consent on file passes. */

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, Loader2, Mic, Trash2 } from 'lucide-react';
+import { Loader2, Mic, Trash2 } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { createVoice, deleteVoice, loadVoices, type VoiceView } from '@/lib/aiTrust/api';
 import { asLoadError } from '@/lib/net/loadError';
@@ -13,9 +13,10 @@ import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LIST_CARD, SEGMENT, SEGMENTED 
  * Settings > Voice clones (ux-ai-trust). ElevenLabs' voice verification and
  * Descript's Overdub: a voice is only copied with recorded consent from the
  * person it belongs to. One's own voice: the statement, a ticked box and a
- * typed name. Anyone else's: a link they open to say the consent sentence out
- * loud; until they do, the voice shows "Waiting for consent" and nothing is
- * made from it. The server decides whose a track is, so a guest's track can
+ * typed name. Anyone else's: Cue sends them (never the maker) a link to open
+ * signed in to their own account and say the consent sentence out loud;
+ * until they do, the voice shows "Waiting for consent" and nothing is made
+ * from it. The server decides whose a track is, so a guest's track can
  * never be made "mine".
  */
 
@@ -63,12 +64,12 @@ function NewVoice({ statement, onMade }: { statement: string; onMade: () => void
   const [subject, setSubject] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [link, setLink] = useState('');
+  const [asked, setAsked] = useState('');
   const submit = async () => {
-    setBusy(true); setError(''); setLink('');
+    setBusy(true); setError(''); setAsked('');
     try {
       const r = await createVoice({ recordingId: src.rec, trackId: src.track, name: name || 'Voice', whose, ...(whose === 'mine' ? { consent: { agree, signedName: signed } } : { subjectName: subject }) });
-      if (r.consentUrl) setLink(r.consentUrl);
+      if (r.asked) setAsked(r.asked);
       onMade();
     } catch (e) { setError(asLoadError(e).message || 'Could not make the voice.'); } finally { setBusy(false); }
   };
@@ -93,27 +94,14 @@ function NewVoice({ statement, onMade }: { statement: string; onMade: () => void
       ) : (
         <div className="space-y-2">
           <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={80} placeholder="Their full name" aria-label="Their full name" className={SELECT} data-testid="voice-subject" />
-          <p className="text-[13px] text-[#4A4E55]">You get a link to send them. They say a consent sentence out loud; nothing is made from their voice until they do.</p>
+          <p className="text-[13px] text-[#4A4E55]">Cue asks them by email and in their Cue inbox. Only they, signed in to their own account, can agree by saying a sentence out loud; nothing is made from their voice until they do. People without a Cue account cannot be asked.</p>
         </div>
       )}
       {error && <p role="alert" className="text-[14px] font-medium text-[#C42A14]" data-testid="voice-error">{error}</p>}
-      {link && <ConsentLink url={link} />}
+      {asked && <p role="status" className="text-[14px] font-medium" data-testid="voice-asked">We asked {asked} by email and in their Cue inbox.</p>}
       <button type="button" disabled={busy || !src.track} onClick={() => void submit()} className={BTN_PRIMARY} data-testid="voice-make">
         {busy && <Loader2 size={15} className="animate-spin" aria-hidden />}{whose === 'mine' ? 'Save my voice' : 'Get a consent link'}
       </button>
-    </div>
-  );
-}
-
-function ConsentLink({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className="space-y-2 rounded-[16px] bg-[#F6F7F8] p-4" data-testid="voice-consent-link">
-      <p className="text-[14px]">Send this link only to the person whose voice it is. It works once, for 7 days.</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 break-all text-[13px]">{url}</code>
-        <button type="button" onClick={() => { void navigator.clipboard.writeText(url).then(() => setCopied(true)); }} className={BTN_SECONDARY}>{copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? 'Copied' : 'Copy'}</button>
-      </div>
     </div>
   );
 }

@@ -10,8 +10,8 @@ import { logger } from '../utils/logger';
  * POST   /api/voices/clones              {recordingId, trackId, name, whose: mine|someone, consent?: {agree, signedName}, subjectName?}
  * GET    /api/voices/clones/:id/consent  403 consent-required until consent is on file (the gate every use asks)
  * DELETE /api/voices/clones/:id          the maker, or an owner/admin
- * GET    /api/voice-consent/:token       public: who asks and the phrase to say
- * POST   /api/voice-consent/:token?name= public: the recording of the phrase (audio body, 5 MB max)
+ * GET    /api/voice-consent/:token       signed in as the voice's owner: who asks and the phrase to say
+ * POST   /api/voice-consent/:token?name= signed in as the voice's owner: the recording of the phrase (audio body, 5 MB max)
  */
 
 const userOf = (req: Request): string => String(req.user?.userId);
@@ -46,12 +46,12 @@ export const deleteVoiceClone = async (req: Request, res: Response): Promise<voi
 };
 
 export const getConsentAsk = async (req: Request, res: Response): Promise<void> => {
-  try { answer(res, await consentAsk(req.params.token), (v) => ({ ask: v })); } catch (e) { failed(res, 'getConsentAsk', e); }
+  try { answer(res, await consentAsk(req.params.token, userOf(req)), (v) => ({ ask: v })); } catch (e) { failed(res, 'getConsentAsk', e); }
 };
 
 export const postConsent = async (req: Request, res: Response): Promise<void> => {
   try {
     const body = Buffer.isBuffer(req.body) ? req.body : null;
-    answer(res, await giveConsent(req.params.token, body, req.headers['content-type'], req.query.name), () => ({}));
+    answer(res, await giveConsent(req.params.token, userOf(req), body, req.headers['content-type'], req.query.name), () => ({}));
   } catch (e) { failed(res, 'postConsent', e); }
 };
