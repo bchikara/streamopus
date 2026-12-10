@@ -69,7 +69,9 @@ export async function timed(label, fn) {
     const { status, ok, value } = await fn();
     return { sample: { label, ok, status, ms: now() - t0 }, value };
   } catch (error) {
-    const name = error instanceof Error ? (error.name === 'Error' ? error.message.slice(0, 40) : error.name) : 'error';
+    // undici reports a network failure as TypeError('fetch failed') with the reason in `cause` (ECONNRESET, UND_ERR_SOCKET...).
+    const cause = error instanceof Error && error.cause && typeof error.cause === 'object' ? /** @type {{ code?: unknown }} */ (error.cause).code : undefined;
+    const name = typeof cause === 'string' ? cause : error instanceof Error ? (error.name === 'Error' ? error.message.slice(0, 40) : error.name) : 'error';
     return { sample: { label, ok: false, status: name, ms: now() - t0 }, value: undefined };
   }
 }

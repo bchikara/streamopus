@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Workspace, type IWorkspace } from '../models/Workspace';
+import { personalOfFilter, Workspace, type IWorkspace } from '../models/Workspace';
 import { Edit, Export, Project, type IProject } from '../models/Project';
 import User from '../models/User';
 import { logger } from '../utils/logger';
@@ -35,7 +35,7 @@ export function roleIn(ws: Pick<WorkspaceLean, 'members' | 'ownerId'>, userId: s
 export async function personalWorkspace(userId: string): Promise<WorkspaceLean> {
   const uid = asId(userId);
   if (!uid) throw new Error('Invalid user id');
-  const found = await Workspace.findOne({ personalOf: uid }).lean<WorkspaceLean>();
+  const found = await Workspace.findOne(personalOfFilter(uid)).lean<WorkspaceLean>();
   if (found) return found;
   const user = await User.findById(uid).select('name').lean<{ name?: string }>();
   const first = (user?.name ?? '').trim().split(/\s+/)[0];
@@ -45,7 +45,7 @@ export async function personalWorkspace(userId: string): Promise<WorkspaceLean> 
     return made.toObject() as unknown as WorkspaceLean;
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
-    const again = await Workspace.findOne({ personalOf: uid }).lean<WorkspaceLean>();
+    const again = await Workspace.findOne(personalOfFilter(uid)).lean<WorkspaceLean>();
     if (!again) throw error;
     return again;
   }
@@ -92,7 +92,7 @@ export async function roleForDoc(userId: string, doc: OwnedDoc | null | undefine
   if (home.kind === 'personal') {
     // Made before workspaces: the maker owns it; their teammates reach it through the maker's personal workspace.
     if (home.ownerId === String(userId)) return 'owner';
-    const ws = await Workspace.findOne({ personalOf: asId(home.ownerId) }).select('ownerId members').lean<WorkspaceLean>();
+    const ws = await Workspace.findOne(personalOfFilter(asId(home.ownerId) as Id)).select('ownerId members').lean<WorkspaceLean>();
     return ws ? roleIn(ws, userId) : null;
   }
   const ws = await Workspace.findById(asId(home.id)).select('ownerId members').lean<WorkspaceLean>();
@@ -152,7 +152,7 @@ export async function homeFilter(doc: OwnedDoc): Promise<Record<string, unknown>
     return ws ? scopeFilter({ _id: ws._id, ownerId: ws.ownerId, personal: isPersonal(ws) }) : { workspaceId: asId(home.id) };
   }
   if (home.kind === 'personal') {
-    const ws = await Workspace.findOne({ personalOf: asId(home.ownerId) }).select('_id').lean<{ _id: Id }>();
+    const ws = await Workspace.findOne(personalOfFilter(asId(home.ownerId) as Id)).select('_id').lean<{ _id: Id }>();
     return ws ? scopeFilter({ _id: ws._id, ownerId: asId(home.ownerId), personal: true }) : { workspaceId: null, userId: asId(home.ownerId) };
   }
   return { _id: null };
