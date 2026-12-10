@@ -15,6 +15,7 @@ import { workspaceInviteEmail } from './workspaceEmail';
 import { recordActivity } from './activity';
 import { disconnectMemberAccounts } from './social/accounts';
 import { dropMemberDeveloper } from './developer/privacy';
+import { TeamRuleError, setTeamRules, type TeamRules } from './teamRules';
 
 /**
  * People in a workspace: invites by email (7-day link, withdrawable, taken
@@ -68,15 +69,15 @@ export async function renameWorkspace(workspaceId: string, userId: string, rawNa
   return name;
 }
 
-/** Team rules (owners and admins): "Require approval before downloading the final". */
-export async function setWorkspaceSettings(workspaceId: string, userId: string, body: unknown): Promise<{ requireApproval: boolean }> {
+/** Team rules (owners and admins): services/teamRules.ts. */
+export async function setWorkspaceSettings(workspaceId: string, userId: string, body: unknown): Promise<TeamRules> {
   const { ws, role } = await memberContext(workspaceId, userId);
-  if (role !== 'owner' && role !== 'admin') fail(403, 'Only the owner and admins can change team rules.');
-  const want = (body as { requireApproval?: unknown } | null)?.requireApproval;
-  if (typeof want !== 'boolean') fail(400, 'Say whether approval is required.');
-  await Workspace.updateOne({ _id: ws._id }, { $set: { 'settings.requireApproval': want } });
-  void recordActivity({ actorId: userId, action: 'workspace.settings', target: { kind: 'workspace', id: ws._id, name: ws.name }, where: { workspaceId: ws._id }, detail: want ? 'Approval required before downloading' : 'Approval no longer required' });
-  return { requireApproval: want };
+  try {
+    return await setTeamRules(ws, role, userId, body);
+  } catch (error) {
+    if (error instanceof TeamRuleError) fail(error.status, error.message, error.code);
+    throw error;
+  }
 }
 
 /** Show this workspace from now on (header switcher). */

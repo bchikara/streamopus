@@ -14,7 +14,7 @@
  */
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
-  accounts: ['users', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'emailsuppressions', 'lifecyclesends'],
+  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'emailsuppressions', 'lifecyclesends'],
   support: ['supportaudits', 'statusnotices'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
@@ -32,6 +32,8 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   trackpeaks: 'cache: editor waveform detail; recomputed from the track on first open',
   trackshots: 'cache: shot changes and motion of a track; recomputed on first use',
   refreshtokens: 'sign-ins: restoring them could revive sessions signed out since the backup; everyone signs in again after a restore',
+  trusteddevices: 'sign-ins: "remember this device" for two-step; a restore must not revive a device the person told Cue to forget',
+  twostepchallenges: 'short-lived: 10-minute sign-ins waiting for a two-step code, worthless after a restore',
   phoneuploads: 'short-lived: 30-minute phone upload links, worthless after a restore',
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',
   socialoauthstates: 'short-lived: 10-minute YouTube/TikTok/Meta/LinkedIn/X/Twitch connect handshakes, worthless after a restore',

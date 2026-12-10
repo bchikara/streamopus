@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { TwoFactor } from '../../models/TwoFactor';
 import User from '../../models/User';
 import { Workspace } from '../../models/Workspace';
 import Session from '../../models/Session';
@@ -86,15 +87,17 @@ export async function userDetail(userId: string) {
     billing?: { status?: string; plan?: string; customerId?: string }; updatedAt: Date;
   }>();
   if (!u) return null;
-  const [workspaces, recent, usage, billing, reports, dmca, strikes] = await Promise.all([
+  const [workspaces, recent, usage, billing, reports, dmca, strikes, twoStep] = await Promise.all([
     workspacesOf(id), recentOf(id), usageReport(userId), billingOf(userId),
     listReports('all', { ownerId: userId, limit: 20 }), listCases('all', userId), strikesOf(id),
+    TwoFactor.findOne({ userId: id }).select('enabledAt').lean<{ enabledAt?: Date | null }>(),
   ]);
   return {
     account: {
       id: userId, name: u.name ?? '', email: u.email ?? '', provider: u.provider ?? 'local', emailVerified: Boolean(u.emailVerified),
       createdAt: new Date(u.createdAt).toISOString(),
       suspension: u.suspension?.at ? { at: u.suspension.at.toISOString(), reason: u.suspension.reason ?? 'other' } : null,
+      twoStep: twoStep?.enabledAt ? { since: twoStep.enabledAt.toISOString() } : null,
     },
     plan: {
       stored: u.plan ?? 'free', effective: usage.plan.id, comp: u.comp?.plan ? { plan: u.comp.plan, until: u.comp.until?.toISOString() ?? null, note: u.comp.note ?? '' } : null,

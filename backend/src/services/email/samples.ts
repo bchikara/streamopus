@@ -15,6 +15,7 @@ import { webinarMail } from '../webinarEmails';
 import { certificateMail } from '../certificateEmail';
 import { meetingFollowUpMail, meetingReminderMail } from './templates/meeting';
 import { contentExportReadyMail } from './templates/contentExport';
+import { newSignInMail, twoStepChangedMail } from './templates/security';
 import { accountRestoredMail, accountSuspendedMail, accountWarningMail, contentRestoredMail, contentTakenDownMail, dmcaCounterMail } from './templates/trust';
 
 /**
@@ -133,6 +134,8 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   account_warning: (s) => accountWarningMail({ name: s.who, title: s.title, note: s.note, link: link('/terms') }),
   account_suspended: (s) => accountSuspendedMail({ name: s.who, reason: 'Several of your items were reported and removed.', link: link('/contact') }),
   account_unsuspended: (s) => accountRestoredMail({ name: s.who, link: link('/signin') }),
+  new_sign_in: (s) => newSignInMail({ name: s.who, device: 'Chrome on macOS', place: 'Germany', when: 'December 10, 2026 at 09:14 UTC', method: 'password and code', securityLink: link('/dashboard/settings?s=security') }),
+  two_step_changed: (s) => twoStepChangedMail({ name: s.who, change: 'recovery-used', recoveryLeft: 9, securityLink: link('/dashboard/settings?s=security') }),
   dmca_counter_notice: (s) => dmcaCounterMail({ name: s.who, work: s.title, restoreAfter: 'Monday, December 21', counter: s.note }),
 };
 

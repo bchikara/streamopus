@@ -2,7 +2,7 @@ import express from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { requireStaff } from '../middleware/requireStaff';
 import {
-  getAudit, getMe, getSearch, getUser, postPlan, postRefund, postResendVerification, postSignOutEverywhere, postSuspend, postUnsuspend, postViewAs,
+  getAudit, getMe, getSearch, getUser, postPlan, postRefund, postResendVerification, postResetTwoStep, postSignOutEverywhere, postSuspend, postUnsuspend, postViewAs,
 } from '../controllers/adminUserController';
 import { getCase, getCases, getReport, getReports, postCaseStep, postReportAction, postReportRestore } from '../controllers/adminTrustController';
 
@@ -22,6 +22,7 @@ router.post('/users/:id/suspend', postSuspend);
 router.post('/users/:id/unsuspend', postUnsuspend);
 router.post('/users/:id/resend-verification', postResendVerification);
 router.post('/users/:id/sign-out-everywhere', postSignOutEverywhere);
+router.post('/users/:id/reset-two-step', postResetTwoStep);
 router.post('/users/:id/plan', postPlan);
 router.post('/users/:id/refund', postRefund);
 router.post('/users/:id/view-as', postViewAs);

@@ -7,6 +7,7 @@ import {
   removeMember, renameWorkspace, revokeInvite, seatState, setWorkspaceSettings, switchWorkspace, transferOwnership,
 } from '../services/workspaceMembers';
 import { policyPage, updatePolicy } from '../services/meetingPolicyAdmin';
+import { membersWithoutTwoStep, rulesOf } from '../services/teamRules';
 
 /**
  * Team workspaces over REST: the list for the header switcher, switching,
@@ -68,14 +69,16 @@ export const listMembers = handle('load the members', async (req, res) => {
     success: true,
     workspace: summary(ws, role, true),
     you: { userId: me(req), role, canManage: can(role, 'members') },
-    settings: { requireApproval: Boolean(ws.settings?.requireApproval) },
+    settings: rulesOf(ws),
+    // Who has not turned on two-step sign-in yet, for owners and admins (the "Require two-step" rule).
+    ...(can(role, 'members') ? { withoutTwoStep: await membersWithoutTwoStep(ws) } : {}),
     ...people,
     // Plan details are for the people who manage the team (billing-visible settings).
     seats: can(role, 'billing') ? seats : { used: seats.used, limit: seats.limit, enforced: seats.enforced },
   });
 });
 
-/** PATCH /api/workspaces/:id/settings {requireApproval}: team rules, owners and admins. */
+/** PATCH /api/workspaces/:id/settings {requireApproval?, requireTwoStep?, askAfterSocial?}: team rules, owners and admins. */
 export const patchSettings = handle('change the team rules', async (req, res) => {
   res.json({ success: true, settings: await setWorkspaceSettings(req.params.id, me(req), req.body) });
 });

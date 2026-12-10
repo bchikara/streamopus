@@ -3,7 +3,7 @@ import { Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import axios from 'axios';
 import User, { IUser } from '../models/User';
-import { startSignIn } from '../services/signInSession';
+import { finishSignIn, TWO_STEP_ANSWER } from '../services/twoStep/gate';
 import { findAccountByEmail } from '../services/accountLookup';
 import { addIdentity, findAccountByIdentity, migrateIdentities } from '../services/linkedIdentities';
 import { sendSignInMethodAddedEmail } from '../services/authEmails';
@@ -86,10 +86,13 @@ async function accountForSocial(p: SocialProfile): Promise<IUser> {
   return byEmail;
 }
 
-async function finishSocial(res: Response, p: SocialProfile, label: string): Promise<void> {
+async function finishSocial(req: Request, res: Response, p: SocialProfile, label: string): Promise<void> {
   const user = await accountForSocial(p);
   if (user.suspension?.at) { res.status(403).json({ success: false, code: 'suspended', message: SUSPENDED_SIGNIN }); return; }
-  const accessToken = await startSignIn(res, user);
+  // Google/GitHub ran their own sign-in: a code is asked only with "Always ask" or a workspace rule (utils/twoStepRules.ts).
+  const gate = await finishSignIn(req, res, user, p.provider);
+  if (gate.kind === 'two-step') { res.status(200).json(TWO_STEP_ANSWER); return; }
+  const accessToken = gate.accessToken;
   res.status(200).json({
     success: true, message: `${label} authentication successful!`,
     data: {
@@ -160,7 +163,7 @@ export const googleAuth = async (req: Request, res: Response) => {
     if (!env.GOOGLE_CLIENT_ID) {
       return res.status(503).json({ success: false, message: comingSoon('Google sign-in') });
     }
-    await finishSocial(res, await verifiedGoogleProfile(req, credential), 'Google');
+    await finishSocial(req, res, await verifiedGoogleProfile(req, credential), 'Google');
   } catch (error: unknown) {
     oauthFailed(res, error, 'Google');
   }
@@ -220,7 +223,7 @@ export const githubAuth = async (req: Request, res: Response) => {
     if (kept.length !== 2 || !stateMatches(state, kept[0])) {
       return res.status(400).json({ success: false, code: 'state', message: 'This GitHub sign-in expired or was started elsewhere. Start again.' });
     }
-    await finishSocial(res, await githubProfile(code, kept[1]), 'GitHub');
+    await finishSocial(req, res, await githubProfile(code, kept[1]), 'GitHub');
   } catch (error: unknown) {
     oauthFailed(res, error, 'GitHub');
   }

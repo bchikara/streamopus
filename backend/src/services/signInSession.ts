@@ -69,15 +69,37 @@ async function issueRefresh(res: Response, g: Grant): Promise<void> {
 
 /** Signs the user in on this browser: sets both cookies and returns the access token for bearer calls. */
 export async function startSignIn(res: Response, user: IUser, opts: { remember?: boolean } = {}): Promise<string> {
+  return (await startSignInFamily(res, user, opts)).accessToken;
+}
+
+/** startSignIn, also naming the new sign-in's refresh family (Recent sign-ins can end it, services/twoStep/signIns.ts). */
+export async function startSignInFamily(res: Response, user: IUser, opts: { remember?: boolean } = {}): Promise<{ accessToken: string; family: string }> {
   // Callers answer a suspended account with 403 first; this is the last lock (services/trust/suspension.ts).
   if (user.suspension?.at) throw new Error('Account suspended');
   const authAt = new Date();
   const persist = opts.remember !== false;
   const accessToken = generateAccessToken(user, authAt);
+  const family = crypto.randomUUID();
   setAccessCookie(res, accessToken, persist);
-  await issueRefresh(res, { userId: String(user._id), tv: user.tokenVersion ?? 0, family: crypto.randomUUID(), authAt, persist });
+  await issueRefresh(res, { userId: String(user._id), tv: user.tokenVersion ?? 0, family, authAt, persist });
   noteActive(user._id);
-  return accessToken;
+  return { accessToken, family };
+}
+
+/** The refresh family of this browser's sign-in, or null (to mark "this device" in Recent sign-ins). */
+export async function familyOfRequest(req: Request): Promise<string | null> {
+  const token: unknown = req.cookies?.[REFRESH_COOKIE];
+  if (typeof token !== 'string' || !token) return null;
+  const doc = await RefreshToken.findOne({ hash: hashOf(token) }).select('family').lean<{ family: string }>();
+  return doc?.family ?? null;
+}
+
+/** The persist choice of this browser's sign-in (a sign-in renewed after two-step keeps it). */
+export async function persistOfRequest(req: Request): Promise<boolean> {
+  const token: unknown = req.cookies?.[REFRESH_COOKIE];
+  if (typeof token !== 'string' || !token) return true;
+  const doc = await RefreshToken.findOne({ hash: hashOf(token) }).select('persist').lean<{ persist?: boolean }>();
+  return doc?.persist !== false;
 }
 
 type RefreshResult = { ok: true; accessToken: string } | { ok: false };

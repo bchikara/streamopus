@@ -7,6 +7,7 @@ import { RESEND_SENT } from '../utils/authRules';
 import { sendFreshVerification } from './authController';
 import { refreshSignIn, endSignIn, endAllSignIns, clearSignInCookies } from '../services/signInSession';
 import { endViewAs, viewAsOfRequest } from '../services/admin/viewAs';
+import { twoStepOn, workspacesRequiring } from '../services/twoStep/enrolled';
 
 /** A new verification link, at most 5 an hour per mailbox; the same answer whether or not the address has an account. */
 export const resendVerification = async (req: Request, res: Response) => {
@@ -79,6 +80,8 @@ export const getCurrentUser = async (req: Request, res: Response) => {
     const user = await User.findById(userId).select('+password +pendingEmail');
 
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    // Two-step on, and the workspaces whose rule requires it (the app's banner sends them to Settings).
+    const [twoStepEnabled, requiredBy] = await Promise.all([twoStepOn(String(user._id)), workspacesRequiring(String(user._id))]);
 
     res.status(200).json({
       success: true,
@@ -96,6 +99,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
           useCase: user.useCase,
           teamSize: user.teamSize,
           createdAt: user.createdAt,
+          twoStep: { enabled: twoStepEnabled, requiredBy },
         },
       },
     });

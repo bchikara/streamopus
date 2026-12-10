@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (70 kinds)
+## Inventory (72 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -38,6 +38,8 @@ Required = cannot be turned off (account security, something the person just ask
 | `content_restored` | a taken-down item is back (appeal upheld, or restored after a counter-notice) (Reply-To support) | `services/trust/notify.ts` | the item's owner |
 | `account_warning` | staff warned the owner about reported content; nothing removed (Reply-To support) | `services/trust/notify.ts` | the item's owner |
 | `account_suspended` | the account was paused by staff or the repeat-infringer rule, with how to appeal (Reply-To support) | `services/trust/notify.ts` | the account |
+| `new_sign_in` | a finished sign-in from a device (cookie) or country never seen on the account before; not the first sign-in (Reply-To support) | `services/twoStep/signIns.ts` | the account |
+| `two_step_changed` | two-step sign-in turned on or off, a recovery code used to sign in, new recovery codes, or reset by Cue staff (Reply-To support) | `services/twoStep/notify.ts` | the account |
 | `account_unsuspended` | the account is active again (Reply-To support) | `services/trust/notify.ts` | the account |
 
 ### Sessions and team

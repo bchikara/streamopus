@@ -5,6 +5,7 @@ import User from '../models/User';
 import { logger } from '../utils/logger';
 import { can, docHome, scopeFilter, type OwnedDoc, type WorkspaceAction, type WorkspaceRole } from '../utils/workspaceRoles';
 import { NOT_TRASHED } from '../utils/trashRules';
+import { blockedByTwoStepRule } from './twoStep/enrolled';
 
 /**
  * The one place that answers "may this person do this to that?" for
@@ -64,7 +65,8 @@ export async function currentWorkspace(userId: string): Promise<WorkspaceContext
   if (user?.currentWorkspaceId) {
     const ws = await loadWorkspace(user.currentWorkspaceId);
     const role = ws ? roleIn(ws, userId) : null;
-    if (ws && role) return { ws, role };
+    // "Require two-step for all members": without it the team's work stays closed (services/teamRules.ts).
+    if (ws && role && !(await blockedByTwoStepRule(ws, userId))) return { ws, role };
   }
   const own = await personalWorkspace(userId);
   return { ws: own, role: 'owner' };
@@ -92,11 +94,17 @@ export async function roleForDoc(userId: string, doc: OwnedDoc | null | undefine
   if (home.kind === 'personal') {
     // Made before workspaces: the maker owns it; their teammates reach it through the maker's personal workspace.
     if (home.ownerId === String(userId)) return 'owner';
-    const ws = await Workspace.findOne({ personalOf: asId(home.ownerId) }).select('ownerId members').lean<WorkspaceLean>();
-    return ws ? roleIn(ws, userId) : null;
+    const ws = await Workspace.findOne({ personalOf: asId(home.ownerId) }).select('ownerId members personalOf settings.requireTwoStep').lean<WorkspaceLean>();
+    return ws ? roleUnderRules(ws, userId) : null;
   }
-  const ws = await Workspace.findById(asId(home.id)).select('ownerId members').lean<WorkspaceLean>();
-  return ws ? roleIn(ws, userId) : null;
+  const ws = await Workspace.findById(asId(home.id)).select('ownerId members personalOf settings.requireTwoStep').lean<WorkspaceLean>();
+  return ws ? roleUnderRules(ws, userId) : null;
+}
+
+/** The role, or none while the workspace requires two-step sign-in and this person has not turned it on. */
+async function roleUnderRules(ws: WorkspaceLean, userId: string): Promise<WorkspaceRole | null> {
+  const role = roleIn(ws, userId);
+  return role && !(await blockedByTwoStepRule(ws, userId)) ? role : null;
 }
 
 export async function canOnDoc(userId: string, doc: OwnedDoc | null | undefined, action: WorkspaceAction): Promise<boolean> {

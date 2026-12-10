@@ -23,7 +23,15 @@ import {
   emailIpLimiter,
   signupMailboxLimiter,
   accountSecurityLimiter,
+  twoStepCodeLimiter,
+  twoStepIpLimiter,
+  twoStepSettingsLimiter,
 } from '../middleware/rateLimit';
+import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { requireSudo } from '../middleware/requireSudo';
+import {
+  deleteDevices, deleteSignIn, getPending, getSignIns, getTwoStep, patchTwoStep, postDisable, postEnable, postRecoveryCodes, postSetup, postVerify,
+} from '../controllers/twoStepController';
 
 const router = express.Router();
 
@@ -49,5 +57,18 @@ router.post('/email-change/confirm', passwordResetLimiter, confirmEmailChange);
 router.get('/sign-in-methods', protect, getSignInMethods);
 router.delete('/identities/:provider/:providerId', protect, accountSecurityLimiter, unlinkSignInMethod);
 router.post('/password', protect, accountSecurityLimiter, addPasswordValidation, rejectInvalid, addAccountPassword);
+
+// Two-step sign-in (services/twoStep/). verify finishes a sign-in that waits for its code; the rest is Settings > Sign-in & security.
+router.get('/two-step/pending', getPending);
+router.post('/two-step/verify', twoStepIpLimiter, twoStepCodeLimiter, postVerify);
+router.get('/two-step', protect, fullAccountOnly, getTwoStep);
+router.post('/two-step/setup', protect, fullAccountOnly, ...requireSudo, postSetup);
+router.post('/two-step/enable', protect, fullAccountOnly, twoStepSettingsLimiter, postEnable);
+router.post('/two-step/disable', protect, fullAccountOnly, twoStepSettingsLimiter, ...requireSudo, postDisable);
+router.post('/two-step/recovery-codes', protect, fullAccountOnly, twoStepSettingsLimiter, ...requireSudo, postRecoveryCodes);
+router.patch('/two-step', protect, fullAccountOnly, patchTwoStep);
+router.delete('/two-step/devices', protect, fullAccountOnly, deleteDevices);
+router.get('/sign-ins', protect, fullAccountOnly, getSignIns);
+router.delete('/sign-ins/:id', protect, fullAccountOnly, accountSecurityLimiter, deleteSignIn);
 
 export default router;

@@ -21,8 +21,12 @@ export interface IWorkspace extends Document {
   /** Set on a person's own workspace: their user id. */
   personalOf?: mongoose.Types.ObjectId;
   members: IWorkspaceMember[];
-  /** Team rules set by owners and admins. requireApproval: exports download only once approved (utils/approvalRules.ts). */
-  settings?: { requireApproval?: boolean; meetings?: Record<string, unknown>; chatWords?: { useDefaults?: boolean; words?: string[] } };
+  /**
+   * Team rules set by owners and admins. requireApproval: exports download only once approved (utils/approvalRules.ts).
+   * requireTwoStep: members without two-step sign-in cannot open the workspace's work (services/twoStep/enrolled.ts);
+   * askAfterSocial: members with two-step give a code after Google/GitHub sign-in too.
+   */
+  settings?: { requireApproval?: boolean; requireTwoStep?: boolean; askAfterSocial?: boolean; meetings?: Record<string, unknown>; chatWords?: { useDefaults?: boolean; words?: string[] } };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,7 +44,7 @@ const WorkspaceSchema = new Schema<IWorkspace>({
   members: { type: [MemberSchema], default: [] },
   // meetings: the workspace meeting policy (utils/meetingPolicy.ts policyOf fills what is missing).
   // chatWords: the stream chat's blocked words (services/streamChat/blockedWords.ts readChatWords).
-  settings: { requireApproval: { type: Boolean, default: false }, meetings: { type: Schema.Types.Mixed, default: undefined }, chatWords: { type: Schema.Types.Mixed, default: undefined } },
+  settings: { requireApproval: { type: Boolean, default: false }, requireTwoStep: { type: Boolean, default: false }, askAfterSocial: { type: Boolean, default: false }, meetings: { type: Schema.Types.Mixed, default: undefined }, chatWords: { type: Schema.Types.Mixed, default: undefined } },
 }, { timestamps: true });
 
 // One personal workspace per person, even when two first requests race.
