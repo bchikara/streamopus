@@ -92,7 +92,7 @@ Do these in order; each step names the owner item it needs.
 7. **Backend image** to the host's registry (section 3), then:
    - API service: `PROCESS_ROLE=api`, port 8000, 2 instances, health check `GET /health/ready` (readiness) and `/health/live` (liveness), `TRUST_PROXY=1` (one load balancer), HTTPS on `api.<domain>`, WebSocket upgrades allowed, idle timeout over 60 s (Socket.io pings every 25 s).
    - Worker service: same image and settings, command `node dist/worker.js`, `PROCESS_ROLE=worker`, `TIMED_LOOPS=true`, `BACKUP_ENABLED=true`, no public port, health on 8001, 2+ CPUs and 4+ GB RAM (ffmpeg, Chromium), `/dev/shm` 1 GB, 20+ GB temp disk at `/work/tmp`.
-8. **Web app on Vercel**. New project from the repository, root directory `frontend`, keep "Include files outside the root directory" on (the install uses the root lock file, `frontend/vercel.json`). Environment (Production): `NEXT_PUBLIC_API_URL=https://api.<domain>`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_SENTRY_DSN`. Add the domain `app.<domain>`. Staging gets its own project or the Preview environment with staging values.
+8. **Web app on Vercel**. New project from the repository, root directory `frontend`, keep "Include files outside the root directory" on (the install uses the root lock file, `frontend/vercel.json`). Environment (Production): `NEXT_PUBLIC_API_URL=https://api.<domain>`, `NEXT_PUBLIC_APP_URL=https://<domain>`, `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_SENTRY_DSN`. Add the domain `app.<domain>`. Staging gets its own project or the Preview environment with staging values.
 9. **Settings that depend on the addresses**: `FRONTEND_URL=https://app.<domain>`, `PUBLIC_API_URL=https://api.<domain>`, `EXPORT_LAYER_URL=https://app.<domain>`. Google sign-in client: authorized JavaScript origin `https://app.<domain>`.
 10. **Webhooks and OAuth redirects** (section 8), each as its provider is approved.
 11. **First start**: deploy the worker first (it runs the boot recoveries), then the API. Check `GET https://api.<domain>/health/ready` is 200 with `hard` all `ok`.
@@ -487,6 +487,7 @@ Baked into the bundle by `next build` (Vercel project settings, or `--build-arg`
 | Variable | Production | What |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | **required** | the API origin (`https://api.<domain>`) |
+| `NEXT_PUBLIC_APP_URL` | **required** for search and share cards | the public web origin (`https://<domain>`): canonical links, OpenGraph image URLs, `sitemap.xml` and `robots.txt` (`frontend/lib/seo/site.ts`); falls back to `http://localhost:3000` |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | for Google sign-in | same value as the backend `GOOGLE_CLIENT_ID` |
 | `NEXT_PUBLIC_SENTRY_DSN` | for error reports | frontend Sentry project |
 | `NEXT_PUBLIC_STATUS_PAGE_URL` | optional | outside status page instead of `/status` |
