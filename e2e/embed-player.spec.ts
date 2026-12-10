@@ -118,6 +118,7 @@ test('public embed on another site: plays, chat works with moderation, events re
   await expect.poll(() => events(site), { timeout: 30_000 }).toContain('play');
   await video.evaluate((v: HTMLVideoElement) => v.pause());
   await expect.poll(() => events(site)).toContain('pause');
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => Number.isFinite(v.duration) && v.duration > 0)).toBe(true);
   await video.evaluate((v: HTMLVideoElement) => { v.currentTime = Math.max(0, v.duration - 0.3); void v.play(); });
   await expect.poll(() => events(site), { timeout: 30_000 }).toContain('ended');
   await site.screenshot({ path: test.info().outputPath('embed-replay.png') });
@@ -132,7 +133,7 @@ async function seedReplay(host: Page, token: string, key: string): Promise<strin
   // The API's own upload path stores the file; the export row points at it as a ready video.
   const up = await host.request.post(`${API_URL}/api/upload`, { headers: { Authorization: `Bearer ${token}` }, multipart: { projectId: '6af40471c845a38a4dc6ee18', name: 'E2E replay', file: { name: 'replay.mp4', mimeType: 'video/mp4', buffer: file } } });
   expect(up.ok()).toBe(true);
-  const s3Key = mongo('const t=db.tracks.find({}).sort({createdAt:-1}).limit(1).toArray()[0]; print(t.s3Key||t.r2Key||"")');
+  const s3Key = mongo('const t=db.tracks.find({s3Key:{$regex:"^uploads/video/.*mp4$"}}).sort({createdAt:-1}).limit(1).toArray()[0]; print(t?t.s3Key:"")');
   expect(s3Key).not.toBe('');
   return mongo(`const u=db.users.findOne({email:"${E2E.email}"}); const r=db.exports.insertOne({userId:u._id,name:"E2E replay ${key}",kind:"video",status:"ready",files:[{key:"${s3Key}",name:"replay.mp4",contentType:"video/mp4",sizeBytes:${file.length}}],createdAt:new Date()}); db.webinars.updateOne({sessionId:ObjectId("${SESSION}")},{$set:{"replay.enabled":true,"replay.exportId":r.insertedId}}); print(String(r.insertedId))`);
 }

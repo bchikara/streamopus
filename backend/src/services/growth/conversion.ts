@@ -7,7 +7,7 @@ import { HOLD_DAYS, MAX_REWARDS_PER_REFERRER, REFERRAL_REWARD } from '../../conf
 import { logger } from '../../utils/logger';
 import { cardKeyOf, conversionVerdict, rewardDue } from '../../utils/growthRules';
 import type { StripeEvent } from '../../utils/billing/stripeObjects';
-import { stripeRequest } from '../billing/stripeApi';
+import { StripeError, stripeRequest } from '../billing/stripeApi';
 import { stripeClient } from '../billing/billingAccount';
 import { growthSecret } from './profile';
 
@@ -35,13 +35,36 @@ async function userByCustomer(customerId: string | undefined): Promise<string | 
   return u ? String(u._id) : null;
 }
 
+/** Payment method types whose details carry a fingerprint of the card or bank account (Stripe). */
+const FINGERPRINTED = ['card', 'card_present', 'us_bank_account', 'sepa_debit', 'bacs_debit', 'au_becs_debit', 'acss_debit'] as const;
+
+/** The payer's fingerprint from the charge's payment details, of whichever fingerprinted type it was. */
+export function fingerprintOf(details: unknown): string | null {
+  const d = obj(details);
+  for (const t of FINGERPRINTED) {
+    const fp = str(obj(d[t]).fingerprint);
+    if (fp) return `${t}:${fp}`;
+  }
+  return null;
+}
+
+const transient = (e: unknown): boolean => e instanceof StripeError ? e.status === 429 || e.status >= 500 : true;
+
+/** The charge's payer key, asked twice when Stripe answers with a passing error; null when there is none (Link, wallets without one) or it cannot be read. */
 async function cardKeyOfCharge(chargeId: string | undefined): Promise<string | null> {
   if (!chargeId) return null;
   const cfg = await billingConfig();
   if (!cfg.configured) return null;
-  const charge = await stripeRequest(stripeClient(cfg), 'GET', `/v1/charges/${encodeURIComponent(chargeId)}`);
-  const fp = str(obj(obj(charge.payment_method_details).card).fingerprint);
-  return fp ? cardKeyOf(growthSecret(), fp) : null;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const charge = await stripeRequest(stripeClient(cfg), 'GET', `/v1/charges/${encodeURIComponent(chargeId)}`);
+      const fp = fingerprintOf(charge.payment_method_details);
+      return fp ? cardKeyOf(growthSecret(), fp) : null;
+    } catch (e) {
+      if (attempt >= 2 || !transient(e)) { logger.warn('Referral payer read failed', { error: (e as Error).message }); return null; }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
 }
 
 /** The invoice's charge: `charge` on older API versions, `payments.data[0].payment.charge` on newer ones. */
@@ -54,7 +77,7 @@ async function onInvoicePaid(inv: Obj): Promise<void> {
   if (!(typeof inv.amount_paid === 'number' && inv.amount_paid > 0)) return;
   const userId = await userByCustomer(str(inv.customer));
   if (!userId) return;
-  const cardKey = await cardKeyOfCharge(chargeOfInvoice(inv)).catch((e: Error) => { logger.warn('Referral card read failed', { error: e.message }); return null; });
+  const cardKey = await cardKeyOfCharge(chargeOfInvoice(inv));
   if (cardKey) await GrowthProfile.updateOne({ userId: new mongoose.Types.ObjectId(userId) }, { $addToSet: { cards: cardKey }, $setOnInsert: { userId: new mongoose.Types.ObjectId(userId) } }, { upsert: true });
   const ref = await Referral.findOne({ userId: new mongoose.Types.ObjectId(userId), status: 'signed-up' });
   if (!ref) return;
@@ -63,8 +86,14 @@ async function onInvoicePaid(inv: Obj): Promise<void> {
     Referral.find({ referrerId: ref.referrerId, status: 'converted', cardKey: { $exists: true } }).select('cardKey').lean<Array<{ cardKey?: string }>>(),
   ]);
   const verdict = conversionVerdict({ cardKey, referrerCards: referrer?.cards ?? [], siblingCards: siblings.map((s) => s.cardKey ?? '').filter(Boolean) });
-  const set = verdict.ok ? { status: 'converted', convertedAt: new Date(), ...(cardKey ? { cardKey } : {}) } : { status: 'refused', reason: verdict.reason };
-  await Referral.updateOne({ _id: ref._id, status: 'signed-up' }, { $set: set });
+  if (!verdict.ok && verdict.reason === 'unverified') {
+    // Fail closed: no payer fingerprint, no conversion. It stays signed up for review; the next paid invoice tries again.
+    await Referral.updateOne({ _id: ref._id, status: 'signed-up' }, { $set: { reason: 'needs-review' } });
+    logger.warn('Referral conversion held: payer could not be verified');
+    return;
+  }
+  const set = verdict.ok ? { status: 'converted', convertedAt: new Date(), cardKey } : { status: 'refused', reason: verdict.reason };
+  await Referral.updateOne({ _id: ref._id, status: 'signed-up' }, { $set: set, ...(verdict.ok ? { $unset: { reason: 1 } } : {}) });
   logger.info(verdict.ok ? 'Referral converted' : 'Referral refused', verdict.ok ? {} : { reason: verdict.reason });
 }
 

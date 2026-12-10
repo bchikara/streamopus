@@ -8,7 +8,7 @@
 // Pure; needs nothing running.
 
 import {
-  attributionVerdict, badgeShown, cardKeyOf, conversionVerdict, countsOf, decodeInviteHint, encodeInviteHint, isCode, landingUrl,
+  attributionVerdict, badgeShown, cardKeyOf, conversionVerdict, countsOf, inviteeOfHint, inviteHintOf, isCode, landingUrl,
   mailboxKey, mayHideBadge, newCode, readRef, rewardDue, signRef, visitDecision,
 } from '../growthRules';
 import { cleanDomains, domainSource, embedPlays, frameAncestors, viewerName } from '../embedRules';
@@ -56,7 +56,8 @@ const k1 = cardKeyOf(SECRET, 'fp_1');
 t('card key is stable and not the fingerprint', k1 === cardKeyOf(SECRET, 'fp_1') && !k1.includes('fp_1'));
 t('same card as referrer refused', !conversionVerdict({ cardKey: k1, referrerCards: [k1], siblingCards: [] }).ok);
 t('same card as another referral refused', !conversionVerdict({ cardKey: k1, referrerCards: [], siblingCards: [k1] }).ok);
-t('new card converts', conversionVerdict({ cardKey: k1, referrerCards: ['x'], siblingCards: ['y'] }).ok && conversionVerdict({ cardKey: null, referrerCards: [k1], siblingCards: [] }).ok);
+t('new card converts', conversionVerdict({ cardKey: k1, referrerCards: ['x'], siblingCards: ['y'] }).ok);
+t('no fingerprint: not a conversion (fails closed)', (() => { const v = conversionVerdict({ cardKey: null, referrerCards: [], siblingCards: [] }); return !v.ok && v.reason === 'unverified'; })());
 
 // Badge
 t('free always shows', badgeShown('free', true) && badgeShown('free', false) && !mayHideBadge('free'));
@@ -75,8 +76,11 @@ t('not during the hold, not twice, not refused', !rewardDue({ status: 'converted
   && !rewardDue({ status: 'refused', convertedAt: conv, grantedAt: null, rewardKind: 'credit', now: new Date(now), holdDays: 30 }));
 
 // Invite hint
-t('invite hint round trip', decodeInviteHint(encodeInviteHint(' Guest@Example.COM ')) === 'guest@example.com');
-t('bad hints are null', decodeInviteHint('not base64!') === null && decodeInviteHint(Buffer.from('nope').toString('base64url')) === null && decodeInviteHint(undefined) === null);
+const inv = [{ email: 'Guest@Example.com', role: 'guest' }, { email: 'pro@example.com', role: 'producer' }];
+const hint = inviteHintOf(SECRET, 's1', ' guest@example.COM ');
+t('invite key is opaque: no address in any form', hint.length === 22 && !hint.toLowerCase().includes('guest') && !Buffer.from(hint, 'base64url').toString('latin1').includes('guest'));
+t('invite key names the guest invitee', inviteeOfHint(SECRET, 's1', hint, inv) === 'guest@example.com');
+t('another session, a producer, a forged key: nothing', inviteeOfHint(SECRET, 's2', hint, inv) === null && inviteeOfHint(SECRET, 's1', inviteHintOf(SECRET, 's1', 'pro@example.com'), inv) === null && inviteeOfHint(SECRET, 's1', 'A'.repeat(22), inv) === null && inviteeOfHint(SECRET, 's1', undefined, inv) === null);
 
 // Embed sites and frame-ancestors
 t('site forms', domainSource('Example.com') === 'https://example.com' && domainSource('https://blog.example.com/path') === 'https://blog.example.com' && domainSource('*.example.com') === 'https://*.example.com');

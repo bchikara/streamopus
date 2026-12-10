@@ -47,7 +47,7 @@ export const getReferrals = async (req: Request, res: Response): Promise<void> =
       badge: { off: profile.badgeOff, canHide: mayHideBadge(plan.id), plan: plan.name },
       recent: rows.slice(0, 20).map((r) => ({
         at: r.createdAt, via: r.via, status: r.status === 'signed-up' && !verified.has(String(r.userId)) ? 'pending' : r.status,
-        ...(r.status === 'refused' ? { reason: r.reason ?? 'refused' } : {}),
+        ...(r.status === 'refused' ? { reason: r.reason ?? 'refused' } : r.reason === 'needs-review' ? { reason: 'needs-review' } : {}),
       })),
     });
   } catch (e) { fail(res, 'Referrals read failed')(e); }

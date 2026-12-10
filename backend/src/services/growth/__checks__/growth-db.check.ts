@@ -44,8 +44,11 @@ function http(o: { jar?: Jar; userId?: string; body?: unknown; params?: Record<s
 
 // Fake Stripe: charges name their card fingerprint by id.
 const CARDS: Record<string, string> = { ch_alice: 'fp_shared', ch_bob: 'fp_shared', ch_dan: 'fp_dan' };
+let stripeDown = 0;
 globalThis.fetch = (async (url: string | URL) => {
   const id = String(url).split('/v1/charges/')[1]?.split('?')[0] ?? '';
+  if (id === 'ch_down') { stripeDown++; return new Response(JSON.stringify({ error: { message: 'down' } }), { status: 503, headers: { 'Content-Type': 'application/json' } }); }
+  if (id === 'ch_link') return new Response(JSON.stringify({ id, payment_method_details: { type: 'link', link: {} } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   return new Response(JSON.stringify({ id, payment_method_details: { card: { fingerprint: CARDS[id] ?? 'fp_other' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }) as typeof fetch;
 
@@ -66,7 +69,7 @@ async function main(): Promise<void> {
   const { openByToken } = await import('../../webinarWatch');
   const { guestPrefill, rememberGuestContact, invitedAddress } = await import('../guestContact');
   const { forgetGrowthOf } = await import('../privacy');
-  const { encodeInviteHint } = await import('../../../utils/growthRules');
+  const { inviteHintOf } = await import('../../../utils/growthRules');
 
   const mk = (name: string, email: string, extra: Record<string, unknown> = {}) => User.create({ name, email, password: 'Passw0rd!x', provider: 'local', emailVerified: true, ...extra });
   const alice = await mk('Alice', 'alice@acme.io', { billing: { customerId: 'cus_alice' } });
@@ -99,11 +102,16 @@ async function main(): Promise<void> {
 
   // Conversions: Alice paid with fp_shared first; Bob pays with the same card, Dan with his own.
   const paid = (id: string, customer: string, charge: string) => conversion.referralSignal({ id, type: 'invoice.paid', created: 1, object: { customer, charge, amount_paid: 900 } });
+  // Fails closed: Stripe down (asked twice) or a payment without a fingerprint never converts.
+  await paid('evt_x', 'cus_dan', 'ch_down');
+  t('payer unreadable: stays signed up, held for review, Stripe asked twice', (await Referral.findOne({ userId: dan._id }))?.status === 'signed-up' && (await Referral.findOne({ userId: dan._id }))?.reason === 'needs-review' && stripeDown === 2);
+  await paid('evt_y', 'cus_dan', 'ch_link');
+  t('no fingerprint (Link): still not converted', (await Referral.findOne({ userId: dan._id }))?.status === 'signed-up');
   await paid('evt_a', 'cus_alice', 'ch_alice');
   await paid('evt_b', 'cus_bob', 'ch_bob');
   await paid('evt_d', 'cus_dan', 'ch_dan');
   t('same card as the referrer is refused', (await Referral.findOne({ userId: bob._id }))?.reason === 'same-card');
-  t('own card converts', (await Referral.findOne({ userId: dan._id }))?.status === 'converted');
+  t('own card converts on the next paid invoice', (await Referral.findOne({ userId: dan._id }))?.status === 'converted' && !(await Referral.findOne({ userId: dan._id }))?.reason);
   const r1 = http({ userId: aliceId }); await growth.getReferrals(r1.req, r1.res);
   const counts = r1.out.body.counts as { invited: number; signedUp: number; converted: number };
   t('page counts fair rows only', counts.signedUp === 1 && counts.converted === 1 && counts.invited >= 1, counts);
@@ -125,7 +133,7 @@ async function main(): Promise<void> {
   const base = { date: new Date(Date.now() + 3 * 86_400_000), startTime: '10:00', endTime: '11:00', timezone: 'UTC', projectId: show._id, name: 'Episode 1' };
   const guest = await User.create({ name: 'Gina Guest', email: 'guest-x@guest.cue.invalid', provider: 'guest', emailVerified: true });
   const session = await Session.create({ ...base, userId: alice._id, invitees: [{ email: 'gina@example.org', role: 'guest' }], crew: [{ userId: guest._id, name: 'Gina Guest', role: 'guest' }] });
-  t('invite hint only for an invited guest', invitedAddress(encodeInviteHint('gina@example.org'), session.invitees) === 'gina@example.org' && invitedAddress(encodeInviteHint('x@example.org'), session.invitees) === null);
+  t('invite key only for an invited guest of this session', invitedAddress(session._id, inviteHintOf(profile.growthSecret(), String(session._id), 'gina@example.org'), session.invitees) === 'gina@example.org' && invitedAddress(session._id, inviteHintOf(profile.growthSecret(), String(session._id), 'x@example.org'), session.invitees) === null);
   await rememberGuestContact(guest._id, 'gina@example.org');
   const pre = await guestPrefill(String(guest._id), String(session._id));
   t('pre-fill: name, invited address, host code', pre?.name === 'Gina Guest' && pre.email === 'gina@example.org' && pre.ref === code, pre);

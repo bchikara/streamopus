@@ -88,9 +88,14 @@ export function attributionVerdict(o: { referrerId: string; referrerEmail: strin
 
 export type ReferralStatus = 'signed-up' | 'converted' | 'refused';
 
-/** A conversion paid with a card the referrer (or one of their other converted referrals) already used is the same payer. */
-export function conversionVerdict(o: { cardKey: string | null; referrerCards: readonly string[]; siblingCards: readonly string[] }): { ok: true } | { ok: false; reason: 'same-card' } {
-  if (!o.cardKey) return { ok: true };
+/**
+ * A conversion paid with a card (or bank account) the referrer or one of their other
+ * converted referrals already used is the same payer. Fails closed: a payment whose
+ * fingerprint could not be read is not a conversion yet ('unverified'; the referral
+ * stays signed up, marked for review, and the next paid invoice tries again).
+ */
+export function conversionVerdict(o: { cardKey: string | null; referrerCards: readonly string[]; siblingCards: readonly string[] }): { ok: true } | { ok: false; reason: 'same-card' | 'unverified' } {
+  if (!o.cardKey) return { ok: false, reason: 'unverified' };
   if (o.referrerCards.includes(o.cardKey) || o.siblingCards.includes(o.cardKey)) return { ok: false, reason: 'same-card' };
   return { ok: true };
 }
@@ -123,10 +128,21 @@ export function rewardDue(o: { status: ReferralStatus; convertedAt?: Date | null
   return o.now.getTime() - o.convertedAt.getTime() >= o.holdDays * 86_400_000;
 }
 
-/** The invited guest's address, carried in their invite link as base64url so it is not plain in history. */
-export const encodeInviteHint = (email: string): string => Buffer.from(email.trim().toLowerCase(), 'utf8').toString('base64url');
-export function decodeInviteHint(raw: unknown): string | null {
-  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 400 || !/^[A-Za-z0-9_-]+$/.test(raw)) return null;
-  const email = Buffer.from(raw, 'base64url').toString('utf8').trim().toLowerCase();
-  return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/.test(email) ? email : null;
+/**
+ * The invited guest's own invite link carries an opaque key (`?i=`): an HMAC of the
+ * session and their address, so the link never holds the address in any form. At
+ * entry the server matches it against the session's guest invitees.
+ */
+export const inviteHintOf = (secret: string, sessionId: string, email: string): string =>
+  createHmac('sha256', secret).update(`cue-invite-v1:${sessionId}:${email.trim().toLowerCase()}`).digest('base64url').slice(0, 22);
+
+export function inviteeOfHint(secret: string, sessionId: string, hint: unknown, invitees: ReadonlyArray<{ email: string; role: string }>): string | null {
+  if (typeof hint !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(hint)) return null;
+  const got = Buffer.from(hint);
+  for (const i of invitees) {
+    if (i.role !== 'guest') continue;
+    const want = Buffer.from(inviteHintOf(secret, sessionId, i.email));
+    if (want.length === got.length && timingSafeEqual(want, got)) return i.email.trim().toLowerCase();
+  }
+  return null;
 }

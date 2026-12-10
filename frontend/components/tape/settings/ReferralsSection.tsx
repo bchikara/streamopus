@@ -91,7 +91,7 @@ export function ReferralsSection() {
         <Group title="Recent">
           {v.recent.map((r, i) => (
             <div key={`${r.at}-${i}`} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-[14px]">
-              <span>{STATE[r.status] ?? r.status}{r.status === 'refused' && r.reason ? ` (${REASON[r.reason] ?? 'not allowed'})` : ''}</span>
+              <span>{r.reason === 'needs-review' && r.status === 'signed-up' ? 'Paid, payment being checked' : STATE[r.status] ?? r.status}{r.status === 'refused' && r.reason ? ` (${REASON[r.reason] ?? 'not allowed'})` : ''}</span>
               <span className="text-[#4A4E55]">via {VIA[r.via] ?? r.via} · {new Date(r.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
             </div>
           ))}

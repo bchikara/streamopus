@@ -23,7 +23,16 @@ import { api } from './support/editor';
 const PROJECT = '6af40471c845a38a4dc6ee18';
 const FIXTURE = path.join(__dirname, 'fixtures/short-clip.mp4');
 const hostId = () => mongo(`print(String(db.users.findOne({email:"${E2E.email}"})._id))`);
-const b64url = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
+const OUTBOX = process.env.E2E_OUTBOX_DIR ?? path.resolve(__dirname, '../backend/.outbox');
+/** The join link in the newest invite email to this address written after `since` (EMAIL_MODE=outbox). */
+function inviteLink(to: string, since: number): string {
+  if (!fs.existsSync(OUTBOX)) return '';
+  const mails = fs.readdirSync(OUTBOX).filter((f) => f.endsWith('.json') && fs.statSync(path.join(OUTBOX, f)).mtimeMs >= since - 1000)
+    .map((f) => JSON.parse(fs.readFileSync(path.join(OUTBOX, f), 'utf8')) as { to: string; text: string })
+    .filter((m) => String(m.to).toLowerCase().includes(to));
+  const m = mails.length ? /https?:\/\/\S+\/join\/\S+/.exec(mails[mails.length - 1].text) : null;
+  return m ? m[0].replace(/[).,]+$/, '') : '';
+}
 const cleanAccounts = () => mongo(`const ids=db.users.find({email:{$regex:/(\\.e2e@example\\.org|e2e-colleague@test\\.local)$/}}).toArray().map(u=>u._id); db.referrals.deleteMany({userId:{$in:ids}}); db.growthprofiles.deleteMany({userId:{$in:ids}}); db.users.deleteMany({_id:{$in:ids}})`);
 
 test.beforeEach(() => {
@@ -48,11 +57,17 @@ async function fillSignup(page: Page, password = 'GoodPass123'): Promise<void> {
 test('guest end screen: sign-up opens with their name and invited address, credited to the host', async ({ page: host, browser }) => {
   test.setTimeout(480_000);
   const email = 'gina.e2e@example.org';
-  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{invitees:[{email:"${email}",role:"guest"}]}})`);
+  await signIn(host);
+  // The host invites Gina by email; her own link (read from the outbox) carries an opaque key, never her address.
+  const since = Date.now();
+  expect((await api(host, 'POST', `/api/sessions/${E2E.sessionId}/invites`, { emails: [email], role: 'guest' })).status).toBe(200);
+  let link = '';
+  await expect.poll(() => { link = inviteLink(email, since); return link; }, { timeout: 30_000 }).toMatch(/\/join\/[^?]+\?i=[A-Za-z0-9_-]{22}$/);
+  expect(link).not.toContain('gina');
+  expect(Buffer.from(new URL(link).searchParams.get('i') ?? '', 'base64url').toString('latin1')).not.toContain('gina');
   await hostEntersStudio(host);
   const { ctx, page: guest } = await newPerson(browser);
-  // Their own invite email's link carries ?i= (backend services/sessionInvites.ts).
-  await guest.goto(`${E2E.guestLink}?i=${b64url(email)}`);
+  await guest.goto(`${new URL(link).pathname}${new URL(link).search}`);
   await guest.getByLabel('Your name').fill('Gina Guest', { timeout: 120_000 });
   await guest.getByRole('button', { name: /Join now/i }).click();
   await guestLeavesGreenRoom(guest);
