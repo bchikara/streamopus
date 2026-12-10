@@ -17,7 +17,8 @@ export interface ITrack extends Document {
 
   // Source identification
   sourceId: string; // 'camera-1', 'screen-1', 'mic-1', etc.
-  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'hdmi' | 'browser' | 'program';
+  /** 'music': sound played through Cue (soundboard, clips into the show), recorded on its own (utils/musicFilter.ts). */
+  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'hdmi' | 'browser' | 'program' | 'music';
   sourceName: string; // Display name: "John's Camera", "Screen Share", etc.
 
   // Track type
@@ -80,6 +81,8 @@ export interface ITrack extends Document {
 
   // UI state
   hidden: boolean; // Hide from UI (e.g., video track used only for playback)
+  /** Stretches of this computer-sound track silenced in its file (services/musicFilter.ts muteComputerSound). */
+  soundMutes?: Array<{ startSec: number; endSec: number }>;
   displayOrder?: number; // Order in timeline/editor
 
   // Translation/dubbing (for translated audio tracks)
@@ -119,7 +122,7 @@ const TrackSchema = new Schema<ITrack>(
     },
     sourceType: {
       type: String,
-      enum: ['camera', 'screen', 'mic', 'system-audio', 'hdmi', 'browser', 'program'],
+      enum: ['camera', 'screen', 'mic', 'system-audio', 'hdmi', 'browser', 'program', 'music'],
       required: true,
     },
     sourceName: {
@@ -246,6 +249,7 @@ const TrackSchema = new Schema<ITrack>(
       type: Boolean,
       default: false,
     },
+    soundMutes: { type: [{ _id: false, startSec: Number, endSec: Number }], default: undefined },
     displayOrder: {
       type: Number,
     },

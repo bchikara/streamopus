@@ -63,7 +63,7 @@ export interface Schedule { timeZone: string | null; slots: Slot[]; canEdit: boo
 export interface SourceItem { kind: 'export' | 'clip'; id: string; name: string; showName: string; aspect?: string; durationSec?: number; at: string }
 
 export interface SourceRef { kind: 'export' | 'clip'; id: string; aspect?: string }
-export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean; aiGenerated?: boolean }
+export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean; aiGenerated?: boolean; /** A reminder when the take may hold music (backend utils/musicFilter.ts); not a copyright check. */ copyright?: string | null }
 export interface ComposeDraft {
   youtube: { title: string; description: string; tags: string[] }; tiktok: { caption: string };
   instagram: { caption: string }; facebook: { title: string; description: string; format: 'reel' | 'video' }; chapterText: string;

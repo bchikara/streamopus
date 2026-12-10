@@ -76,7 +76,7 @@ export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
 // ─── Recording session types ──────────────────────────────────────────────────
 
 /** 'wav' is the mic recorded again as lossless WAV when that quality is chosen (lib/recording/PcmRecorder.ts). */
-export type StreamType = 'camera' | 'screen' | 'audio' | 'wav';
+export type StreamType = 'camera' | 'screen' | 'audio' | 'wav' | 'music';
 
 export type RecordingStatus =
   | 'recording'

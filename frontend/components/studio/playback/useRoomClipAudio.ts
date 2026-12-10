@@ -10,6 +10,7 @@ import { followGain } from '@/lib/audio/voiceSidechain';
 import { listenToVoices } from '@/lib/audio/sharedVoiceDuck';
 import { roomVoices } from '@/lib/audio/roomVoices';
 import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
+import { sendToMusic, sendTrackToMusic } from '@/lib/audio/musicBus';
 
 /**
  * How the people in the studio hear a clip. The host's browser plays the
@@ -53,6 +54,8 @@ async function buildGraph(room: Room, el: HTMLAudioElement): Promise<Graph> {
   duck.connect(out);
   // The host hears it too, at the same level as the room.
   duck.connect(ctx.destination);
+  // A clip's sound is music on the show: onto the host's music track (lib/audio/musicBus.ts); undone by releaseGraph's disconnect.
+  sendToMusic(duck);
   const track = out.stream.getAudioTracks()[0];
   const graph: Graph = { ctx, nodes: [source, gain, duck], gain, duck, pub: null, track, release: hold.release };
   try {
@@ -104,11 +107,13 @@ export function useClipPublisher({ sessionId, getRoom, media, offset, enabled }:
  * Everyone but the host: plays the clip's room track (and any soundboard track) while there is one.
  * `only`: just that track name; the host takes only a producer's soundboard (`media:board`) this way.
  */
-export function useClipReceiver({ getRoom, enabled, only }: { getRoom: () => Room | null; enabled: boolean; only?: string }): void {
+export function useClipReceiver({ getRoom, enabled, only, toMusic = false }: { getRoom: () => Room | null; enabled: boolean; only?: string; toMusic?: boolean }): void {
   useEffect(() => {
     const room = getRoom();
     if (!room || !enabled) return;
     const playing = new Map<string, HTMLMediaElement>();
+    // `toMusic`: the host takes a producer's soundboard onto the take's music track too (lib/audio/musicBus.ts).
+    const unsend = new Map<string, () => void>();
     const start = (track: RemoteTrack, pub: RemoteTrackPublication) => {
       if (!isMediaTrackName(pub.trackName) || (only && pub.trackName !== only) || track.kind !== Track.Kind.Audio || playing.has(pub.trackSid)) return;
       const el = track.attach();
@@ -117,6 +122,7 @@ export function useClipReceiver({ getRoom, enabled, only }: { getRoom: () => Roo
       el.hidden = true;
       document.body.appendChild(el);
       playing.set(pub.trackSid, el);
+      if (toMusic) unsend.set(pub.trackSid, sendTrackToMusic(track.mediaStreamTrack));
     };
     const stop = (track: RemoteTrack, pub: RemoteTrackPublication) => {
       const el = playing.get(pub.trackSid);
@@ -124,6 +130,8 @@ export function useClipReceiver({ getRoom, enabled, only }: { getRoom: () => Roo
       track.detach(el);
       el.remove();
       playing.delete(pub.trackSid);
+      unsend.get(pub.trackSid)?.();
+      unsend.delete(pub.trackSid);
     };
     room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => { if (pub.track) start(pub.track, pub); }));
     room.on(RoomEvent.TrackSubscribed, start);
@@ -133,6 +141,8 @@ export function useClipReceiver({ getRoom, enabled, only }: { getRoom: () => Roo
       room.off(RoomEvent.TrackUnsubscribed, stop);
       playing.forEach((el) => { el.pause(); el.remove(); });
       playing.clear();
+      unsend.forEach((undo) => undo());
+      unsend.clear();
     };
-  }, [getRoom, enabled, only]);
+  }, [getRoom, enabled, only, toMusic]);
 }

@@ -109,6 +109,6 @@ export async function takeMediaKeys(recordingId: Id): Promise<{ video?: string; 
   const videos = tracks.filter((t) => t.type === 'video' && t.sourceType !== 'screen');
   const voiced = videos.find((t) => t.hasAudio === true);
   if (voiced) return { video: keyOf(voiced) };
-  const audio = tracks.find((t) => t.type === 'audio');
+  const audio = tracks.find((t) => t.type === 'audio' && t.sourceType !== 'music');
   return { ...(videos[0] ? { video: keyOf(videos[0]) } : {}), ...(audio ? { audio: keyOf(audio) } : {}) };
 }

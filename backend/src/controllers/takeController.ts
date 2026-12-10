@@ -29,7 +29,7 @@ import { logger } from '../utils/logger';
  * cannot attach a take to someone else's studio.
  */
 
-const STREAMS = ['camera', 'screen', 'audio', 'wav'] as const;
+const STREAMS = ['camera', 'screen', 'audio', 'wav', 'music'] as const;
 type TakeStream = typeof STREAMS[number];
 const MAX_SEGMENTS = 2000;
 

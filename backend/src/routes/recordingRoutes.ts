@@ -15,6 +15,7 @@ import { editTranslationLine, getRecordingMarkers, getRecordingTranscript, renam
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
 import { getEnhanceAudio, getEnhancedFile, startEnhanceAudio } from '../controllers/audioEnhanceController';
 import { deleteTakeChatRoute, exportTakeChat, getTakeChat } from '../controllers/takeChatController';
+import { getTakeMusic, muteTakeComputerSound } from '../controllers/musicFilterController';
 
 const router = Router();
 
@@ -60,6 +61,12 @@ router.put('/:id/chapters', protect, saveRecordingChapters);
 
 // POST /api/recordings/:id/chapters/generate — make Cue's draft again
 router.post('/:id/chapters/generate', protect, generateRecordingChapters);
+
+// GET /api/recordings/:id/music — what may be music in the take (warning, publish reminder, muted stretches)
+router.get('/:id/music', protect, getTakeMusic);
+
+// POST /api/recordings/:id/music/mute — silence stretches of the take's computer sound (editors and up)
+router.post('/:id/music/mute', protect, heavyWorkLimiter, muteTakeComputerSound);
 
 // GET /api/recordings/:id/metadata — AI-written titles, description, tags and platform copy (and whether AI writing is on)
 router.get('/:id/metadata', protect, getRecordingMetadata);

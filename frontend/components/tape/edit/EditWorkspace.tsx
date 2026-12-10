@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MusicNotice } from '../music/MusicNotice';
 import type { Edit, EditSource, PlacedSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { pickedRange } from '@/lib/edit/exportOptions';
@@ -151,6 +152,8 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
     <main aria-label="Editor" className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
       <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} />
       {store.save === 'conflict' && <ConflictBar onKeep={store.keepMine} />}
+      {/* Music may be in this take's computer sound (rec-music-filter): one calm line, mute a stretch. */}
+      <MusicNotice recordingId={source.recordingId} className="mx-3 mt-2" />
       {editor && (
         <>
           <div className="flex min-h-0 flex-1">

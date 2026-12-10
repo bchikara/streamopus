@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Recording, IRecording } from '../models/Project';
+import Session from '../models/Session';
 import { noteActivationForShow } from './onboarding/activation';
 import type { TakeAssemblyJob } from '../types/jobs';
 import type { TakeGap } from './takeGaps';
@@ -60,8 +61,17 @@ const partPath = (userId: string) => {
  * the unique (projectId, tempRecordingId) index makes the loser of an insert
  * race fail with E11000, and it simply reads the winner's document.
  */
+/** The take's music facts as the studio stamped them at its start (utils/musicFilter.ts); null for any other take. */
+async function takeMusicOf(sessionId: string | undefined, takeId: string): Promise<{ out: boolean; computerSound: boolean } | null> {
+  if (!sessionId || !mongoose.Types.ObjectId.isValid(sessionId)) return null;
+  const s = await Session.findById(sessionId).select('recordingMusic').lean<{ recordingMusic?: { takeId?: string; out?: boolean; computerSound?: boolean } }>();
+  const m = s?.recordingMusic;
+  return m && m.takeId === takeId ? { out: Boolean(m.out), computerSound: Boolean(m.computerSound) } : null;
+}
+
 export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording> {
   const filter = { tempRecordingId: data.recordingClientId, projectId: data.projectId };
+  const music = await takeMusicOf(data.sessionId, data.recordingClientId);
   try {
     const recording = await Recording.findOneAndUpdate(
       filter,
@@ -77,6 +87,7 @@ export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording
           tracks: [],
           participants: [],
           recordingStartedAt: data.startedAt ? new Date(data.startedAt) : new Date(),
+          ...(music ? { music } : {}),
         },
         ...(data.audioOnly || data.pauses?.length ? { $set: { ...(data.audioOnly ? { audioOnly: true } : {}), ...(data.pauses?.length ? { pauses: data.pauses } : {}) } } : {}),
       },

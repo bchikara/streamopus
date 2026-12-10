@@ -28,7 +28,7 @@ function clock(sec: number): string {
 export function voicesOf(take: SessionTake): FileTrack[] {
   const byPerson = new Map<string, FileTrack>();
   for (const t of take.tracks) {
-    if (t.type !== 'audio' || t.status !== 'ready' || t.source === 'system-audio') continue;
+    if (t.type !== 'audio' || t.status !== 'ready' || t.source === 'system-audio' || t.source === 'music') continue;
     const have = byPerson.get(t.person);
     if (!have || (have.format.includes('wav') && !t.format.includes('wav'))) byPerson.set(t.person, t);
   }

@@ -76,7 +76,7 @@ async function twins(): Promise<void> {
   check(back.edgeAlpha(back.EDGE.lo) === 0 && back.edgeAlpha(back.EDGE.hi) === 1 && back.edgeAlpha(0.5 * (back.EDGE.lo + back.EDGE.hi)) === 0.5, 'edge opacity: 0 at the low end, 1 at the high end');
   const hash = (f: string) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
   check(hash(path.join(ROOT, 'backend/assets/segmentation/selfie_segmenter.tflite')) === hash(path.join(ROOT, 'frontend/public/mediapipe/selfie_segmenter.tflite')), 'preview and export load the same model file');
-  const fv = /VISION_VERSION = '([\d.]+)'/.exec(fs.readFileSync(path.join(ROOT, 'frontend/components/tape/edit/background/segmenter.ts'), 'utf8'))?.[1];
+  const fv = /VISION_VERSION = '([\d.]+)'/.exec(fs.readFileSync(path.join(ROOT, 'frontend/lib/video/modelAssets.ts'), 'utf8'))?.[1];
   const nv = (JSON.parse(fs.readFileSync(path.join(path.dirname(require.resolve('@mediapipe/tasks-vision', { paths: [path.join(ROOT, 'backend')] })), 'package.json'), 'utf8')) as { version: string }).version;
   check(fv === nv, 'the preview loads the tasks-vision version the export runs', { preview: fv, export: nv });
 }

@@ -24,7 +24,7 @@ export interface TrackSource {
   mimeType: string;
   /** Stable per recording, so a retried assembly can tell the track already exists. */
   sourceId: string;
-  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'program';
+  sourceType: 'camera' | 'screen' | 'mic' | 'system-audio' | 'program' | 'music';
   durationSec?: number;
   /**
    * Known to have no soundtrack (a screen share without system audio). Skips

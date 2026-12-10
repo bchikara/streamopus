@@ -3,8 +3,9 @@
 // the low-power step and which camera picture the recorder takes.
 import {
   BLUR_RADIUS, FRAME_BUDGET_MS, POWER_WINDOW_FRAMES, RECORD_ORIGINAL_KEY, clampToSupport, decideEffectSupport, effectFamily,
-  nextPowerLevel, parseSavedEffect, pickRecordedCameraTrack, readRecordOriginal, segmenterModelFor, toBackgroundEffect,
+  nextPowerLevel, parseSavedEffect, pickRecordedCameraTrack, readRecordOriginal, toBackgroundEffect,
 } from '../cameraEffects.ts';
+import { segmenterModelFor } from '../modelAssets.ts';
 
 let pass = 0;
 let fail = 0;

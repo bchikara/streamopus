@@ -54,6 +54,8 @@ export interface ISession extends Document {
   recordProgram?: boolean;
   /** Audio only: takes save each person's mic and never their camera or screen (services/recordingMode.ts). */
   audioOnly?: boolean;
+  /** The running take's music facts (utils/musicFilter.ts), copied to its Recording; read by the program recording. */
+  recordingMusic?: { takeId?: string; out?: boolean; computerSound?: boolean };
   /** Takes started while audio only was on; their uploads are held to it even if the switch changes later. */
   audioOnlyTakeIds?: string[];
   /** The 3-2-1 before a take, shown to everyone; endsAt is when recording starts (services/takeControl.ts). */
@@ -300,6 +302,7 @@ const SessionSchema = new Schema<ISession>(
     recordProgram: { type: Boolean, default: false },
     audioOnly: { type: Boolean, default: false },
     audioOnlyTakeIds: { type: [String], default: undefined },
+    recordingMusic: { takeId: { type: String }, out: { type: Boolean }, computerSound: { type: Boolean } },
     recordingCountdown: { endsAt: Date, seconds: Number },
     recordingPausedAt: { type: Date },
     recordingPauses: { type: [{ _id: false, from: Date, to: Date }], default: undefined },

@@ -58,6 +58,7 @@ const BASES = (
 const AI = (
   <>
     <p>Transcription runs on Cue&apos;s own servers. Translation uses Google Translate when you ask for it. AI writing (titles, descriptions, chapters) uses Anthropic&apos;s Claude API, but only once it is switched on for Cue; until then nothing is sent to Anthropic. We do not sell your recordings and we do not use them to train AI models.</p>
+    <p>Background blur, background images and green screen run in your own browser, with models and code served by Cue itself. No camera picture, and no request for a model, goes to Google or any other outside company.</p>
     <p>If we add another outside AI provider, we will list it here before your recordings are sent to it.</p>
   </>
 );

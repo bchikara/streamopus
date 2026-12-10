@@ -60,6 +60,8 @@ export interface ISetup extends Document {
   brandId?: mongoose.Types.ObjectId;
   /** Saved Show panel banners (utils/showBanners.ts), validated before every write. */
   banners?: Array<{ title: string; subtitle: string }>;
+  /** "Keep music out of recordings and clips"; unset: on when it streams to Twitch or YouTube (utils/musicFilter.ts musicKeptOut). */
+  musicOut?: boolean;
   lastUsedAt?: Date;
   /** Overlay link (OBS browser source, services/overlayLink.ts): SHA-256 of the secret for lookup, the secret sealed so its owner can copy it again, and when it was made. */
   overlayHash?: string;
@@ -100,6 +102,7 @@ const SetupSchema = new Schema<ISetup>({
   scenesRev: { type: Number, default: 0 },
   brandId: { type: Schema.Types.ObjectId, ref: 'Brand' },
   banners: { type: [{ _id: false, title: { type: String, maxlength: 80 }, subtitle: { type: String, maxlength: 120, default: '' } }], default: undefined },
+  musicOut: { type: Boolean },
   lastUsedAt: { type: Date },
   overlayHash: { type: String },
   overlayCipher: { type: String },

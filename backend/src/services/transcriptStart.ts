@@ -24,7 +24,7 @@ type SoundTrack = Pick<ITrack, 'participantId' | 'type' | 'sourceType'> & { s3Ke
 
 /** Each person's own voice: their mic track, else their camera's sound. Screens and desktop sound are left out. */
 export async function voices(recordingId: unknown): Promise<Map<string, SoundTrack>> {
-  const studio = await Track.find({ recordingId, status: 'ready', hasAudio: { $ne: false }, isTranslatedTrack: { $ne: true }, sourceType: { $nin: ['screen', 'system-audio'] } })
+  const studio = await Track.find({ recordingId, status: 'ready', hasAudio: { $ne: false }, isTranslatedTrack: { $ne: true }, sourceType: { $nin: ['screen', 'system-audio', 'music'] } })
     .select('participantId type sourceType sourceId s3Key format').lean<SoundTrack[]>();
   // The program mix holds everyone: used only when nobody has a track of their own.
   const own = studio.filter((t) => t.sourceType !== 'program');

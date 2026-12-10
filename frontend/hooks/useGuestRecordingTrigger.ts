@@ -9,6 +9,7 @@ import { resolveUserId } from '@/lib/auth/user';
 import { stageStore } from '@/lib/studio/stageStore';
 import { recordingModeStore } from '@/lib/studio/recordingModeStore';
 import { pickTakeStreams } from '@/lib/recording/takeStreams';
+import { musicStream } from '@/lib/audio/musicBus';
 
 import type { RecordingQualitySettings } from '@/types/recording';
 import { takeOriginFrom } from '@/lib/recording/takeOrigin';
@@ -105,7 +106,8 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
 
     // The take's mode was put in the store from the same server message that started this (see below).
     const streams = pickTakeStreams(
-      { isCameraOn, isMicOn, localStream, localMicStream, localScreenStream },
+      // The host (a rejoin, or a take a producer started) also records Cue's music on its own track.
+      { isCameraOn, isMicOn, localStream, localMicStream, localScreenStream, music: role === 'host' ? musicStream() : null },
       { audioOnly: recordingModeStore.get().audioOnly, withScreen: true },
     );
 
@@ -141,7 +143,7 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
       localChange.current?.(false);
       return true;
     }
-  }, [user, projectIdForSession, isCameraOn, isMicOn, localStream, localMicStream, localScreenStream]);
+  }, [user, role, projectIdForSession, isCameraOn, isMicOn, localStream, localMicStream, localScreenStream]);
 
   // Only people on stage are recorded (backstage guests and producers never are).
   const onStageNow = useCallback(() => {
