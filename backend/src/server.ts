@@ -84,6 +84,7 @@ import editSoundRoutes from './routes/editSoundRoutes';
 import assetRoutes from './routes/assetRoutes';
 import editLookRoutes from './routes/editLookRoutes';
 import editTemplateRoutes from './routes/editTemplateRoutes';
+import workspaceTemplateRoutes from './routes/workspaceTemplateRoutes';
 import trackRoutes from './routes/trackRoutes';
 import exportRoutes from './routes/exportRoutes';
 import onboardingRoutes from './routes/onboardingRoutes';
@@ -295,6 +296,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/assets', assetRoutes);
   app.use('/api/edit-looks', editLookRoutes);
   app.use('/api/edit-templates', editTemplateRoutes);
+  app.use('/api/workspace-templates', workspaceTemplateRoutes);
   app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
   app.use('/api/notifications', notificationRoutes);

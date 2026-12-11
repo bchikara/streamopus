@@ -60,7 +60,8 @@ export interface TemplateLook {
 }
 
 /** A template as the panel lists it. `builtin`: one of templateBuiltins.ts (copy it to change it). `showOnly`: kept for one show. */
-export interface EditTemplate { id: string; name: string; look: TemplateLook; builtin?: boolean; showOnly?: boolean; from?: string; hint?: string }
+/** `shared`: shared with the workspace (Templates library); `mine: false`: someone else shared it, so it is applied, never changed here. */
+export interface EditTemplate { id: string; name: string; look: TemplateLook; builtin?: boolean; showOnly?: boolean; from?: string; hint?: string; shared?: boolean; mine?: boolean }
 
 /** The parts of a template, in the order they are applied and listed. */
 export const TEMPLATE_PARTS = ['canvas', 'layout', 'captions', 'titles', 'transitions', 'sounds', 'audio', 'voice', 'picture', 'exportPreset'] as const;

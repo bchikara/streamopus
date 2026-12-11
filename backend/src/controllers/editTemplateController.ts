@@ -6,6 +6,8 @@ import { ownedRecording } from '../services/editSource';
 import { cleanTemplateName, keepOwnTemplateSounds, listFilter, MAX_TEMPLATES, ownedFilter } from '../services/editTemplates';
 import { isEmptyLook, sanitizeTemplateLook } from '../utils/editTemplateSchema';
 import { logger } from '../utils/logger';
+import { currentWorkspace } from '../services/workspaceAccess';
+import { MAX_SHARED } from '../services/workspaceTemplates';
 
 /**
  * A person's edit templates (/api/edit-templates): list, save, change, delete. Owner only;
@@ -17,10 +19,12 @@ import { logger } from '../utils/logger';
 const userIdOf = (req: Request) => String(req.user?.userId);
 const notFound = (res: Response) => { res.status(404).json({ success: false, message: 'Not found' }); };
 
-interface TemplateLean { _id: mongoose.Types.ObjectId; name: string; look: unknown; projectId?: mongoose.Types.ObjectId | null; from?: string; updatedAt: Date }
+interface TemplateLean { _id: mongoose.Types.ObjectId; userId?: mongoose.Types.ObjectId; name: string; look: unknown; projectId?: mongoose.Types.ObjectId | null; from?: string; workspaceId?: mongoose.Types.ObjectId | null; updatedAt: Date }
 
-const view = (t: TemplateLean) => ({
+/** `shared`: offered to the whole workspace (collab-templates); `mine`: the caller made it, so may change or delete it here. */
+const view = (t: TemplateLean, me?: string) => ({
   id: String(t._id), name: t.name, look: sanitizeTemplateLook(t.look), showOnly: Boolean(t.projectId), ...(t.from ? { from: t.from } : {}), updatedAt: t.updatedAt.toISOString(),
+  shared: Boolean(t.workspaceId), mine: me === undefined || String(t.userId) === me,
 });
 
 /** The show (project id) named by `editId` or `recordingId`, when it is the caller's; null when none is named; 'missing' when one is named but not theirs. */
@@ -41,10 +45,11 @@ async function showOf(q: { editId?: unknown; recordingId?: unknown }, userId: st
 export const listEditTemplates = async (req: Request, res: Response): Promise<void> => {
   try {
     const show = await showOf(req.query, userIdOf(req));
-    const filter = show === 'missing' ? null : listFilter(userIdOf(req), show);
+    const { ws } = await currentWorkspace(userIdOf(req));
+    const filter = show === 'missing' ? null : listFilter(userIdOf(req), show, String(ws._id));
     if (!filter) { notFound(res); return; }
-    const list = await EditTemplate.find(filter).sort({ updatedAt: -1 }).limit(MAX_TEMPLATES).lean<TemplateLean[]>();
-    res.json({ success: true, templates: list.map(view) });
+    const list = await EditTemplate.find(filter).sort({ updatedAt: -1 }).limit(MAX_TEMPLATES + MAX_SHARED).lean<TemplateLean[]>();
+    res.json({ success: true, templates: list.map((t) => view(t, userIdOf(req))) });
   } catch (error) {
     logger.error('listEditTemplates failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load your templates' });
@@ -68,7 +73,7 @@ export const createEditTemplate = async (req: Request, res: Response): Promise<v
     if (show === 'missing') { notFound(res); return; }
     const made = await lookFrom(body.look, userId);
     if ('message' in made) { res.status(400).json({ success: false, message: made.message }); return; }
-    if ((await EditTemplate.countDocuments({ userId })) >= MAX_TEMPLATES) {
+    if ((await EditTemplate.countDocuments({ userId, workspaceId: null })) >= MAX_TEMPLATES) {
       res.status(400).json({ success: false, message: `You can keep up to ${MAX_TEMPLATES} templates. Delete one first.` });
       return;
     }

@@ -16,17 +16,19 @@ const validId = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]
 
 /**
  * The templates a person may list: in a show, their own for every show and their own for this
- * show; with no show named, all of their own. Never anyone else's.
+ * show; with no show named, all of their own; never anyone else's private ones. With `workspaceId`,
+ * also every template shared with that workspace (services/workspaceTemplates.ts).
  */
-export function listFilter(userId: string, showId: string | null): Record<string, unknown> | null {
+export function listFilter(userId: string, showId: string | null, workspaceId?: string | null): Record<string, unknown> | null {
   if (!validId(userId)) return null;
   const uid = new mongoose.Types.ObjectId(userId);
-  if (showId === null) return { userId: uid };
-  if (!validId(showId)) return null;
-  return { userId: uid, $or: [{ projectId: null }, { projectId: new mongoose.Types.ObjectId(showId) }] };
+  if (showId !== null && !validId(showId)) return null;
+  const own: Record<string, unknown> = showId === null ? { userId: uid } : { userId: uid, $or: [{ projectId: null }, { projectId: new mongoose.Types.ObjectId(showId) }] };
+  if (!validId(workspaceId)) return own;
+  return { $or: [{ ...own, workspaceId: null }, { workspaceId: new mongoose.Types.ObjectId(workspaceId) }] };
 }
 
-/** One of the caller's templates by id; null for anything that is not a plain id (an operator object never reaches the filter). */
+/** One of the caller's templates by id (their private ones, and shared copies they made); null for anything that is not a plain id (an operator object never reaches the filter). */
 export function ownedFilter(id: unknown, userId: string): Record<string, unknown> | null {
   if (!validId(id) || !validId(userId)) return null;
   return { _id: new mongoose.Types.ObjectId(id), userId: new mongoose.Types.ObjectId(userId) };

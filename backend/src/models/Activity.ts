@@ -8,7 +8,7 @@ import { ACTIVITY_ACTIONS, ACTIVITY_TTL_SECONDS, type ActivityAction } from '../
  * their last change (TTL on `lastAt`; docs/legal/DATA_RETENTION.md).
  */
 
-export const ACTIVITY_TARGET_KINDS = ['show', 'take', 'edit', 'export', 'review_link', 'comment', 'member', 'workspace', 'setup', 'session', 'api_key', 'webhook', 'pack'] as const;
+export const ACTIVITY_TARGET_KINDS = ['show', 'take', 'edit', 'export', 'review_link', 'comment', 'member', 'workspace', 'setup', 'session', 'api_key', 'webhook', 'pack', 'template'] as const;
 export type ActivityTargetKind = (typeof ACTIVITY_TARGET_KINDS)[number];
 
 export interface IActivity extends Document {

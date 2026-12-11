@@ -14,7 +14,7 @@ const VERB: Record<string, string> = {
   'comment.resolved': 'resolved a comment on', 'comment.reopened': 'reopened a comment on',
   'member.invited': 'invited', 'member.joined': 'joined the workspace', 'member.removed': 'removed', 'member.left': 'left the workspace',
   'member.role_changed': 'changed the role of', 'member.owner_changed': 'made the owner:', 'workspace.settings': 'changed team rules',
-  'setup.created': 'created the setup', 'setup.changed': 'changed the setup', 'setup.deleted': 'deleted the setup',
+  'setup.created': 'created the setup', 'setup.changed': 'changed the setup', 'setup.deleted': 'deleted the setup', 'template.shared': 'shared the template', 'template.removed': 'removed the shared template',
   'live.started': 'went live in', 'live.ended': 'ended the stream in', 'live.chat_deleted': 'deleted a chat message in',
   'approval.requested': 'asked for approval on', 'approval.approved': 'approved', 'approval.changes_requested': 'asked for changes on',
   'approval.withdrawn': 'withdrew the approval request on', 'approval.reopened': 'reopened the approved',
