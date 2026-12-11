@@ -7,6 +7,8 @@ import { X, Plus, Sparkles, Wand2, Layers } from 'lucide-react';
 import { useCallback } from 'react';
 import { BLUR_RADIUS, blurStrengthOf, browserEffectSupport, type EffectSupport } from '@/lib/video/cameraEffects';
 import { RecordOriginalToggle } from '@/components/studio/RecordOriginalToggle';
+import { CameraLookSection } from '@/components/studio/effects/CameraLookSection';
+import { useCameraLook } from '@/hooks/useCameraLook';
 import { Modal } from '@/components/cue/Modal';
 import type { VideoEffect, ChromaSettings } from '@/types/media';
 
@@ -117,6 +119,7 @@ export default function VisualEffectsModal({
   // processor swaps — no second segmentation pipeline (was the stutter).
   // Feature detection (lib/video/cameraEffects.ts): options this browser cannot run are hidden, with one calm line.
   const [support] = useState<EffectSupport>(() => browserEffectSupport());
+  const { look, setLook } = useCameraLook();
 
   useEffect(() => {
     const video = videoRef.current;
@@ -254,7 +257,7 @@ export default function VisualEffectsModal({
                   )}
                 </div>
                 <p className="mt-3 text-center text-[13px] text-[#4A4E55]">
-                  {support.ai !== 'none' || support.chroma ? 'Live preview: exactly how you will look in the session.' : 'Your camera works as normal.'}
+                  {support.ai !== 'none' || support.chroma || support.grade ? 'Live preview: exactly how you will look in the session.' : 'Your camera works as normal.'}
                 </p>
               </div>
 
@@ -403,7 +406,9 @@ export default function VisualEffectsModal({
                 </section>
                 )}
 
-                {(support.ai !== 'none' || support.chroma) && <RecordOriginalToggle locked={recordingLocked} />}
+                {support.grade && <CameraLookSection look={look} onChange={setLook} />}
+
+                {(support.ai !== 'none' || support.chroma || support.grade) && <RecordOriginalToggle locked={recordingLocked} />}
               </div>
             </div>
           </div>

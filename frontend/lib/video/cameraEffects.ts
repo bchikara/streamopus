@@ -101,6 +101,8 @@ export interface EffectSupport {
   ai: 'modern' | 'canvas' | 'none';
   /** Green screen needs WebGL and a canvas that can become a camera track. */
   chroma: boolean;
+  /** Colour, looks and touch up (lib/video/GradedProcessor.ts): WebGL2 and a canvas that can become a camera track. */
+  grade: boolean;
   /** One calm line when something is hidden, else null. */
   note: string | null;
 }
@@ -111,10 +113,11 @@ export function decideEffectSupport(caps: BrowserCaps): EffectSupport {
   if (segmentation && caps.mediaStreamTrackProcessor && caps.mediaStreamTrackGenerator) ai = 'modern';
   else if (segmentation && caps.canvasCaptureStream) ai = 'canvas';
   const chroma = caps.webgl && caps.canvasCaptureStream;
+  const grade = caps.webgl2 && caps.canvasCaptureStream;
   let note: string | null = null;
   if (ai === 'none' && !chroma) note = 'This browser cannot add background effects. Your camera works as normal; Chrome, Edge or a recent Safari can.';
   else if (ai === 'none') note = 'Blur and background images need a newer browser. Green screen still works here.';
-  return { ai, chroma, note };
+  return { ai, chroma, grade, note };
 }
 
 /** An effect this browser cannot run becomes no effect, so the camera always opens. */

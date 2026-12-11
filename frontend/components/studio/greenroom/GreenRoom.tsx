@@ -32,6 +32,7 @@ import { ResumeCameraPrompt } from '@/components/studio/ResumeCamera';
 import { watchLevel } from '@/lib/audio/levelMeter';
 import { logger } from '@/lib/logger';
 import { OwnTitleField, useOwnTitle } from '@/components/studio/guest/OwnTitle';
+import { useCameraLook } from '@/hooks/useCameraLook';
 
 interface GreenRoomProps {
   /** The session's id (the address may be its slug; the studio page resolves it). */
@@ -178,7 +179,8 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
   });
 
   // Live effect (blur, background, green screen) on the preview: hooks/useEffectPreview.
-  const previewStream = useEffectPreview(stream, mediaSettings.videoEffect);
+  const { look: cameraLook } = useCameraLook();
+  const previewStream = useEffectPreview(stream, mediaSettings.videoEffect, cameraLook);
 
   // Role comes from the server (owner = host, crew = their role); the name
   // defaults to the account name, which for a link guest is what they typed.

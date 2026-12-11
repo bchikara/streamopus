@@ -18,6 +18,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { Group, Row, Toggle } from './parts';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
+import { useCameraLook } from '@/hooks/useCameraLook';
 
 /**
  * Audio and video (Zoom's Audio and Video tabs, Discord's Voice & Video):
@@ -165,7 +166,8 @@ export function VideoSection() {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [effects, setEffects] = useState(false);
   const [error, setError] = useState('');
-  const shown = useEffectPreview(stream, settings.videoEffect);
+  const { look: cameraLook } = useCameraLook();
+  const shown = useEffectPreview(stream, settings.videoEffect, cameraLook);
   const limits = cameraLimits(stream?.getVideoTracks()[0]);
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => { if (video.current) video.current.srcObject = shown; }, [shown]);

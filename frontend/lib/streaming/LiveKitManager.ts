@@ -32,6 +32,7 @@ import {
 // The effects pipeline loads its heavy parts (MediaPipe) only when an effect is on.
 import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
+import type { CameraLook } from '@/lib/video/cameraLook';
 import { isMediaTrackName } from '@/lib/stage/playback';
 import { sameParticipantView, streamForTrack } from './trackStream';
 import { ownerOfPhone } from '@/lib/phoneCamera/identity';
@@ -359,6 +360,11 @@ export class LiveKitManager {
   /** Safe before join: the effect is then applied to the camera before it is first published. */
   async setBackgroundEffect(effect: BackgroundEffect): Promise<void> {
     await this.effects.setEffect(effect);
+  }
+
+  /** Colour, look and touch up (lib/video/cameraLook.ts); safe before join, like the effect. */
+  async setCameraLook(look: CameraLook): Promise<void> {
+    await this.effects.setLook(look);
   }
 
   getBackgroundEffect(): BackgroundEffect {
