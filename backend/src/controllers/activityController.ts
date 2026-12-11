@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
 import { can } from '../utils/workspaceRoles';
-import { parseActivityQuery } from '../utils/activityRules';
+import { AUDIT_ONLY_TYPES, parseActivityQuery } from '../utils/activityRules';
 import { actorsOf, listActivity, workspaceIdOfDoc } from '../services/activity';
 import { memberContext, WorkspaceError } from '../services/workspaceMembers';
 import { loadWorkspace, projectAccess, workspaceRole } from '../services/workspaceAccess';
@@ -20,7 +20,8 @@ const me = (req: Request): string => String(req.user?.userId);
 export const getWorkspaceActivity = async (req: Request, res: Response): Promise<void> => {
   try {
     const { ws, role } = await memberContext(req.params.id, me(req));
-    const q = parseActivityQuery(req.query as Record<string, unknown>);
+    // Sign-ins, two-step, single sign-on and billing are for the audit log only (controllers/auditController.ts).
+    const q = { ...parseActivityQuery(req.query as Record<string, unknown>), exclude: AUDIT_ONLY_TYPES };
     const [page, people] = await Promise.all([
       listActivity({ workspaceId: ws._id }, q, { userId: me(req), managesPeople: can(role, 'members') }),
       q.before ? Promise.resolve(null) : actorsOf(ws._id),
@@ -41,7 +42,8 @@ export const getShowActivity = async (req: Request, res: Response): Promise<void
     const wsId = await workspaceIdOfDoc(access.project);
     const ws = wsId ? await loadWorkspace(wsId) : null;
     const manages = can(ws ? await workspaceRole(ws, me(req)) : access.role, 'members');
-    const q = parseActivityQuery(req.query as Record<string, unknown>);
+    // Sign-ins, two-step, single sign-on and billing are for the audit log only (controllers/auditController.ts).
+    const q = { ...parseActivityQuery(req.query as Record<string, unknown>), exclude: AUDIT_ONLY_TYPES };
     const page = await listActivity({ projectId: access.project._id as mongoose.Types.ObjectId }, q, { userId: me(req), managesPeople: manages });
     res.json({ success: true, ...page });
   } catch (error) {

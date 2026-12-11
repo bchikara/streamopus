@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { purgeSsoOf } from './sso/admin';
 import { deleteVoicesOfWorkspaces } from './voiceClone/voices';
 import { personalOfFilter, Workspace, WorkspaceInvite } from '../models/Workspace';
 import { Edit, Export, Project } from '../models/Project';
@@ -76,6 +77,8 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
   const gone = await Workspace.find({ $or: [personalOfFilter(uid), { _id: { $in: alone } }] }).distinct('_id') as Id[];
   await Promise.all([
     purgeActivityOf(gone),
+    // Single sign-on: connection, domains, linked identities.
+    purgeSsoOf(gone),
     MeetingPolicyAudit.deleteMany({ workspaceId: { $in: gone } }),
     PostingSchedule.deleteMany({ workspaceId: { $in: gone } }),
     deletePublisherOfWorkspaces(gone),

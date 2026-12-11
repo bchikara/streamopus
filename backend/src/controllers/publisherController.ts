@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { auditInCurrent } from '../services/audit/auditLog';
 import { logger } from '../utils/logger';
 import { currentWorkspace } from '../services/workspaceAccess';
 import { approveDraft, editDraft, listDrafts, rejectDraft } from '../services/publisher/drafts';
@@ -23,20 +24,42 @@ function fail(res: Response, error: unknown, what: string): void {
   res.status(500).json({ success: false, message: `Could not ${what}. Try again.` });
 }
 
+/** The audit line for an account's Publisher mode: autopilot on is its own line (adv-audit-logs). */
+function auditPublisherMode(userId: string, accountId: string, body: unknown): void {
+  const mode = (body as { mode?: unknown } | null)?.mode;
+  if (typeof mode !== 'string') return;
+  const target = { kind: 'publishing' as const, id: accountId, name: 'Publisher on an account' };
+  if (mode === 'auto') auditInCurrent(userId, 'autopilot.on', target, 'Publisher autopilot');
+  else auditInCurrent(userId, 'publishing.settings', target, `Publisher mode: ${mode.slice(0, 20)}`);
+}
+
 export const getPublisher = async (req: Request, res: Response): Promise<void> => {
   try { res.json({ success: true, publisher: await publisherView(userIdOf(req)) }); } catch (error) { fail(res, error, 'load the Publisher'); }
 };
 
 export const putPublisher = async (req: Request, res: Response): Promise<void> => {
-  try { res.json({ success: true, publisher: await saveSettings(userIdOf(req), req.body) }); } catch (error) { fail(res, error, 'save the Publisher'); }
+  try {
+    const publisher = await saveSettings(userIdOf(req), req.body);
+    auditInCurrent(userIdOf(req), 'publishing.settings', { kind: 'publishing', id: 'publisher', name: 'Publisher' }, 'Changed the Publisher settings');
+    res.json({ success: true, publisher });
+  } catch (error) { fail(res, error, 'save the Publisher'); }
 };
 
 export const putPublisherAccount = async (req: Request, res: Response): Promise<void> => {
-  try { res.json({ success: true, publisher: await saveAccount(userIdOf(req), String(req.params.id), req.body) }); } catch (error) { fail(res, error, 'save the account'); }
+  try {
+    const publisher = await saveAccount(userIdOf(req), String(req.params.id), req.body);
+    auditPublisherMode(userIdOf(req), String(req.params.id), req.body);
+    res.json({ success: true, publisher });
+  } catch (error) { fail(res, error, 'save the account'); }
 };
 
 export const postPublisherPause = async (req: Request, res: Response): Promise<void> => {
-  try { res.json({ success: true, publisher: await setPaused(userIdOf(req), (req.body as { paused?: unknown } | undefined)?.paused) }); } catch (error) { fail(res, error, 'pause the Publisher'); }
+  try {
+    const paused = (req.body as { paused?: unknown } | undefined)?.paused;
+    const publisher = await setPaused(userIdOf(req), paused);
+    auditInCurrent(userIdOf(req), 'publishing.settings', { kind: 'publishing', id: 'publisher', name: 'Publisher' }, paused === true ? 'Paused all posting' : 'Resumed posting');
+    res.json({ success: true, publisher });
+  } catch (error) { fail(res, error, 'pause the Publisher'); }
 };
 
 export const postPublisherRun = async (req: Request, res: Response): Promise<void> => {

@@ -1,4 +1,5 @@
 import path from 'path';
+import { SsoIdentity } from '../models/Sso';
 import { ShowBookends } from '../models/ShowBookends';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
@@ -172,6 +173,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetReviewOf(uid),
     // Activity lines they wrote stay with their teams as "Deleted account".
     forgetActivityOf(uid),
+    // Single sign-on identities linked to the account.
+    SsoIdentity.deleteMany({ userId: uid }),
     deletePostsOf(uid),
     deleteSchedulesOf(uid),
     forgetPublisherOf(uid),

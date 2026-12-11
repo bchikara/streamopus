@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { auditInCurrent } from '../services/audit/auditLog';
 import mongoose from 'mongoose';
 import { logger } from '../utils/logger';
 import { getLlm } from '../services/llm';
@@ -99,6 +100,8 @@ export const postReopen = simple(reopenComment, 'reopen it');
 export const patchAccountSettings = async (req: Request, res: Response): Promise<void> => {
   try {
     await updateSettings(userIdOf(req), req.params.id, req.body);
+    const on = (req.body as { autopilot?: { on?: unknown } } | null)?.autopilot?.on;
+    if (typeof on === 'boolean') auditInCurrent(userIdOf(req), on ? 'autopilot.on' : 'autopilot.off', { kind: 'publishing', id: req.params.id, name: 'Engager on an account' }, 'Engager autopilot');
     const { workspaceId } = await inboxScope(userIdOf(req));
     res.json({ success: true, accounts: await accountViews(workspaceId, utcDay(Date.now())) });
   } catch (error) { fail(res, error, 'save the settings'); }

@@ -24,16 +24,37 @@ export const ACTIVITY_ACTIONS = [
   'api_key.created', 'api_key.revoked', 'api_key.rolled',
   'webhook.created', 'webhook.deleted', 'webhook.secret_rolled', 'webhook.disabled',
   'pack.imported', 'pack.version_added', 'pack.disabled', 'pack.enabled', 'pack.deleted', 'pack.setup_updated', 'pack.exported', 'pack.built',
+  // Audit log (adv-audit-logs, utils/auditRules.ts): security and admin changes. Lines of the types in
+  // AUDIT_ONLY_TYPES are shown only in the owners' and admins' audit log, never in the members' Activity.
+  'account.signed_in', 'account.sign_in_refused',
+  'two_step.enabled', 'two_step.disabled', 'two_step.recovery_codes', 'two_step.reset',
+  'sso.configured', 'sso.tested', 'sso.enabled', 'sso.disabled', 'sso.domain_added', 'sso.domain_verified', 'sso.domain_removed', 'sso.required', 'sso.not_required',
+  'audit.exported',
+  'connection.added', 'connection.removed',
+  'billing.checkout', 'billing.cancelled', 'billing.reactivated', 'billing.portal',
+  'brand_kit.created', 'brand_kit.changed', 'brand_kit.deleted',
+  'content_export.requested',
+  'publishing.settings', 'autopilot.on', 'autopilot.off',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
-export const ACTIVITY_TYPES = ['show', 'take', 'edit', 'export', 'review', 'member', 'setup', 'live', 'approval', 'developer', 'pack'] as const;
+export const ACTIVITY_TYPES = ['show', 'take', 'edit', 'export', 'review', 'member', 'setup', 'live', 'approval', 'developer', 'pack', 'security', 'connection', 'billing', 'brand', 'publishing'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 const TYPE_BY_PREFIX: Record<string, ActivityType> = {
   show: 'show', take: 'take', edit: 'edit', export: 'export', review_link: 'review', comment: 'review',
   member: 'member', workspace: 'member', setup: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer', pack: 'pack',
+  account: 'security', two_step: 'security', sso: 'security', audit: 'security', connection: 'connection', billing: 'billing',
+  brand_kit: 'brand', content_export: 'export', publishing: 'publishing', autopilot: 'publishing',
 };
+
+/**
+ * Types shown only in the audit log (owners and admins): sign-ins, two-step,
+ * single sign-on and billing are about people's accounts and money, not the
+ * team's work, so the members' Activity leaves them out.
+ */
+export const AUDIT_ONLY_TYPES: readonly ActivityType[] = ['security', 'billing'];
+export const isAuditOnly = (action: ActivityAction): boolean => AUDIT_ONLY_TYPES.includes(typeOf(action));
 
 export const isActivityAction = (v: unknown): v is ActivityAction => typeof v === 'string' && (ACTIVITY_ACTIONS as readonly string[]).includes(v);
 export const isActivityType = (v: unknown): v is ActivityType => typeof v === 'string' && (ACTIVITY_TYPES as readonly string[]).includes(v);
@@ -88,6 +109,10 @@ export interface ActivityQuery {
   /** The last id of the previous page (newest first). */
   before: string | null;
   limit: number;
+  /** Set by the server, never by the query: types to leave out (the members' Activity leaves out AUDIT_ONLY_TYPES). */
+  exclude?: readonly ActivityType[];
+  /** Set by the server: the oldest time this reader may see (the audit log's plan window). */
+  since?: Date | null;
 }
 
 const OBJECT_ID = /^[0-9a-f]{24}$/i;
@@ -121,8 +146,12 @@ export function parseActivityQuery(q: Record<string, unknown>): ActivityQuery {
 export function activityFilter<Id>(scope: { workspaceId: Id } | { projectId: Id }, q: ActivityQuery, id: (s: string) => Id): Record<string, unknown> {
   const filter: Record<string, unknown> = { ...scope };
   if (q.actor) filter.actorId = id(q.actor);
-  if (q.type) filter.action = { $in: actionsOfType(q.type) };
-  if (q.from || q.to) filter.at = { ...(q.from ? { $gte: q.from } : {}), ...(q.to ? { $lte: q.to } : {}) };
+  const excluded = new Set(q.exclude ?? []);
+  if (q.type && !excluded.has(q.type)) filter.action = { $in: actionsOfType(q.type) };
+  else if (q.type) filter.action = { $in: [] };
+  else if (excluded.size) filter.action = { $nin: ACTIVITY_ACTIONS.filter((a) => excluded.has(typeOf(a))) };
+  const from = q.since && (!q.from || q.since > q.from) ? q.since : q.from;
+  if (from || q.to) filter.at = { ...(from ? { $gte: from } : {}), ...(q.to ? { $lte: q.to } : {}) };
   if (q.before) filter._id = { $lt: id(q.before) };
   return filter;
 }

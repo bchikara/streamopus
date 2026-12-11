@@ -10,6 +10,7 @@ import {
 } from '../utils/activityRules';
 import { docHome, type OwnedDoc } from '../utils/workspaceRoles';
 import { personalWorkspace } from './workspaceAccess';
+import { currentOrigin } from '../middleware/requestOrigin';
 
 /**
  * The workspace activity log. Controllers call recordActivity() after a
@@ -70,6 +71,12 @@ async function fold(base: Record<string, unknown>, input: ActivityInput, targetI
   return true;
 }
 
+/** Where the request came from (country and device, never an address), when the line is written while answering one. */
+function originField(): { from?: { country: string | null; device: string } } {
+  const o = currentOrigin();
+  return o ? { from: { country: o.country, device: o.device.slice(0, 80) } } : {};
+}
+
 async function write(input: ActivityInput): Promise<void> {
   const place = await placeOf(input.where);
   if (!place) return;
@@ -83,7 +90,7 @@ async function write(input: ActivityInput): Promise<void> {
     workspaceId: place.workspaceId, ...(place.projectId ? { projectId: place.projectId } : {}), actorId,
     ...(input.actorName ? { actorName: clip(input.actorName, 80) } : {}), action: input.action,
     target: { kind: input.target.kind, id: targetId, name: targetName }, ...(input.detail ? { detail: clip(input.detail, 200) } : {}),
-    count: 1, at: now, lastAt: now,
+    count: 1, at: now, lastAt: now, ...originField(),
   };
   if (ONCE.has(input.action)) {
     await Activity.updateOne({ workspaceId: place.workspaceId, action: input.action, 'target.id': targetId }, { $setOnInsert: row }, { upsert: true });
@@ -106,11 +113,13 @@ export async function recordActivity(input: ActivityInput): Promise<void> {
 export interface ActivityView {
   id: string; action: ActivityAction; type: ActivityType; actor: { id: string | null; name: string };
   target: { kind: ActivityTargetKind; id: string; name: string }; detail?: string; count: number; at: string; lastAt: string; projectId?: string;
+  /** Audit log only (owners and admins): where it came from. */
+  from?: { country: string | null; device: string };
 }
 
-type Row = Pick<IActivity, 'action' | 'actorId' | 'actorName' | 'target' | 'detail' | 'count' | 'at' | 'lastAt' | 'projectId'> & { _id: Id };
+export type Row = Pick<IActivity, 'action' | 'actorId' | 'actorName' | 'target' | 'detail' | 'count' | 'at' | 'lastAt' | 'projectId' | 'from'> & { _id: Id };
 
-async function namesOf(rows: Row[]): Promise<Map<string, string>> {
+export async function namesOf(rows: Row[]): Promise<Map<string, string>> {
   const ids = [...new Set(rows.filter((r) => r.actorId).map((r) => String(r.actorId)))];
   const users = ids.length ? await User.find({ _id: { $in: ids.map(oid) } }).select('name').lean<Array<{ _id: Id; name?: string }>>() : [];
   return new Map(users.map((u) => [String(u._id), u.name || 'Someone']));

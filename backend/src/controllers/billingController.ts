@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { auditInCurrent } from '../services/audit/auditLog';
 import { NOT_SET_UP, billingConfig, isInterval, isPaidPlan } from '../config/billing';
 import { PLANS } from '../config/plans';
 import { BillingRefusal, billingSummary, isStripeError, openPortal, setCancel, startCheckout } from '../services/billing/billingAccount';
@@ -47,13 +48,16 @@ export const postCheckout = async (req: Request, res: Response): Promise<void> =
   if (!isPaidPlan(body.plan) || !isInterval(body.interval)) { res.status(400).json({ success: false, message: 'Choose a paid plan and month or year' }); return; }
   try {
     const out = await startCheckout(String(req.user?.userId), body.plan, body.interval);
+    auditInCurrent(String(req.user?.userId), 'billing.checkout', { kind: 'billing', id: String(body.plan), name: 'Plan' }, `${String(body.plan)}, ${String(body.interval)}`);
     res.json({ success: true, ...out });
   } catch (error) { fail(res, error, 'Checkout'); }
 };
 
 export const postPortal = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, ...(await openPortal(String(req.user?.userId))) });
+    const portal = await openPortal(String(req.user?.userId));
+    auditInCurrent(String(req.user?.userId), 'billing.portal', { kind: 'billing', id: 'portal', name: 'Billing portal' });
+    res.json({ success: true, ...portal });
   } catch (error) { fail(res, error, 'Billing portal'); }
 };
 
@@ -62,14 +66,18 @@ export const postCancel = async (req: Request, res: Response): Promise<void> => 
   const reason = (req.body as { reason?: unknown } | undefined)?.reason;
   if (reason !== undefined && reason !== null && reason !== '' && !isCancelFeedback(reason)) { res.status(400).json({ success: false, message: 'Unknown reason' }); return; }
   try {
-    res.json({ success: true, billing: await setCancel(String(req.user?.userId), true, isCancelFeedback(reason) ? reason : undefined) });
+    const billing = await setCancel(String(req.user?.userId), true, isCancelFeedback(reason) ? reason : undefined);
+    auditInCurrent(String(req.user?.userId), 'billing.cancelled', { kind: 'billing', id: 'plan', name: 'Plan' }, 'Ends at the end of the period');
+    res.json({ success: true, billing });
   } catch (error) { fail(res, error, 'Cancel'); }
 };
 
 /** POST /api/billing/reactivate: undo a cancel at the end of the period. */
 export const postReactivate = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, billing: await setCancel(String(req.user?.userId), false) });
+    const billing = await setCancel(String(req.user?.userId), false);
+    auditInCurrent(String(req.user?.userId), 'billing.reactivated', { kind: 'billing', id: 'plan', name: 'Plan' });
+    res.json({ success: true, billing });
   } catch (error) { fail(res, error, 'Reactivate'); }
 };
 

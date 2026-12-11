@@ -10,6 +10,7 @@ import { logger } from '../../utils/logger';
 import { familyOfRequest } from '../signInSession';
 import { deviceIdOf, sha } from './cookies';
 import { sendNewSignIn } from './notify';
+import { auditForUser } from '../audit/auditLog';
 
 /**
  * Recent sign-ins (Settings > Sign-in & security), Google's "Your devices"
@@ -23,7 +24,7 @@ type Id = mongoose.Types.ObjectId;
 const KEEP_MS = 180 * 24 * 60 * 60 * 1000;
 const LIST = 20;
 
-const METHOD_WORDS: Record<SignInMethod, string> = { password: 'Password', 'email-link': 'Email link', google: 'Google', github: 'GitHub' };
+const METHOD_WORDS: Record<SignInMethod, string> = { password: 'Password', 'email-link': 'Email link', google: 'Google', github: 'GitHub', sso: 'Single sign-on' };
 const regionNames = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch { return null; } })();
 export const placeOf = (country: string | null | undefined): string => (country ? regionNames?.of(country) ?? country : 'Unknown location');
 
@@ -40,6 +41,7 @@ export async function recordSignIn(req: Request, res: Response, userId: string, 
     ]);
     const now = new Date();
     await SignInEvent.create({ userId: uid, at: now, method, device, country, deviceHash, family, twoStep, expiresAt: new Date(now.getTime() + KEEP_MS) });
+    auditForUser(userId, 'account.signed_in', twoStep ? `${METHOD_WORDS[method]} and code` : METHOD_WORDS[method]);
     if (anyBefore && (!sameDevice || !sameCountry)) {
       const how = twoStep ? `${METHOD_WORDS[method]} and code` : METHOD_WORDS[method];
       void sendNewSignIn(userId, { device, place: placeOf(country), when: `${now.toISOString().slice(0, 16).replace('T', ' ')} UTC`, method: how });

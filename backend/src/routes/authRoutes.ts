@@ -29,6 +29,9 @@ import {
   twoStepPrefLimiter,
 } from '../middleware/rateLimit';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
+import { optionalAuth } from '../middleware/authMiddleware';
+import { ssoCallbackLimiter, ssoStartLimiter } from '../middleware/teamTrustLimits';
+import { postSsoCallback, postSsoStart } from '../controllers/ssoController';
 import { requireSudo } from '../middleware/requireSudo';
 import {
   deleteDevices, deleteSignIn, getPending, getSignIns, getTwoStep, patchTwoStep, postDisable, postEnable, postRecoveryCodes, postSetup, postVerify,
@@ -71,5 +74,9 @@ router.patch('/two-step', protect, fullAccountOnly, twoStepPrefLimiter, patchTwo
 router.delete('/two-step/devices', protect, fullAccountOnly, deleteDevices);
 router.get('/sign-ins', protect, fullAccountOnly, getSignIns);
 router.delete('/sign-ins/:id', protect, fullAccountOnly, accountSecurityLimiter, deleteSignIn);
+
+// Workspace single sign-on (adv-sso, services/sso/). The callback reads the signed-in person only for an owner's test sign-in.
+router.post('/sso/start', ssoStartLimiter, postSsoStart);
+router.post('/sso/callback', ssoCallbackLimiter, optionalAuth, postSsoCallback);
 
 export default router;

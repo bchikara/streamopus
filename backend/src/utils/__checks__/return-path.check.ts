@@ -95,6 +95,9 @@ async function controllerChecks(): Promise<void> {
   (twoStep.TwoFactor as unknown as Record<string, unknown>).findOne = () => ({ select: () => ({ lean: async () => null }) });
   (twoStep.SignInEvent as unknown as Record<string, unknown>).exists = async () => null;
   (twoStep.SignInEvent as unknown as Record<string, unknown>).create = async () => ({});
+  // The gate also asks whether the address's domain requires single sign-on (services/sso/policy.ts): it does not.
+  const sso = await import('../../models/Sso');
+  (sso.SsoDomain as unknown as Record<string, unknown>).findOne = () => ({ select: () => ({ lean: async () => null }) });
   const verified = fakeRes();
   await auth.verifyEmail({ params: { token: 'x'.repeat(43) }, body: {}, cookies: {} } as unknown as Request, verified.res);
   const data = verified.out.body.data as { redirect?: string } | undefined;
