@@ -84,7 +84,7 @@ function NameForm({ onName }: { onName: (name: string) => Promise<boolean> }) {
   return (
     <form onSubmit={(e) => void submit(e)} className="flex gap-2">
       <input aria-label="Name the current version" data-testid="version-name-input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} placeholder="Name the current version" className={`${INPUT} !py-2`} />
-      <button type="submit" disabled={busy || !name.trim()} className={BTN_SECONDARY}>Save version</button>
+      <button type="submit" disabled={busy || !name.trim()} className={`${BTN_SECONDARY} shrink-0 whitespace-nowrap`}>Save version</button>
     </form>
   );
 }

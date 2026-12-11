@@ -116,7 +116,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       const body = r as Partial<ReviewData> & { success?: boolean };
       if (!body.success || !body.clip || !body.limits || !body.output) { setFailed(true); return; }
       const follow: FollowInfo = body.follow ?? { from: 'none', people: 0, available: false, keys: {} };
-      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output, follow, audio: body.audio ?? null, extras: body.extras ?? null });
+      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output, follow, audio: body.audio ?? null, extras: body.extras ?? null, captionAccent: body.captionAccent ?? null });
       setRangeState({ startSec: body.clip.startSec, endSec: body.clip.endSec });
       setBiasState(body.clip.cropBias);
       setFollowState(body.clip.follow !== false);

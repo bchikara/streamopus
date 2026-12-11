@@ -123,9 +123,10 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
     if (!current?.id || !(await makeDefaultBrand(current.id))) return;
     onBrands(brands.map((b) => ({ ...b, isDefault: b.id === current.id })));
   };
-  const uploaded = (b: Brand) => { onBrands(brands.map((x) => (x.id === b.id ? b : x))); setDraft(draft ? { ...draft, fontFiles: b.fontFiles } : b); };
   useEffect(() => { setDraft(current); setState('idle'); }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when another brand is picked
   const dirty = draft && current && JSON.stringify(draft) !== JSON.stringify(current);
+  // A font is saved on upload: unsaved edits stay in the draft, an untouched draft becomes the saved kit.
+  const uploaded = (k: Brand) => { onBrands(brands.map((x) => (x.id === k.id ? k : x))); setDraft(dirty && draft ? { ...draft, fontFiles: k.fontFiles } : k); };
   const scene = useMemo(() => setup.scenes.find((s) => s.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)) ?? setup.scenes[0], [setup.scenes]);
   const shown = draft ?? DEFAULT_BRAND;
 
