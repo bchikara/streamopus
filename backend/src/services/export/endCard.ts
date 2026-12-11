@@ -53,7 +53,7 @@ export function endCardArgs(o: { canvas: Canvas; fps: number; encoder?: Encoder;
     `drawtext=${font}text='${drawtextEscape('Made with Cue')}':fontsize=${big}:fontcolor=black:x=(w-text_w)/2:y=(h/2)-text_h`,
     `drawbox=x=(iw-${barW})/2:y=(ih/2)+${Math.round(big * 0.35)}:w=${barW}:h=${barH}:color=0xC7F000:t=fill`,
     `drawtext=${font}text='${drawtextEscape(o.site)}':fontsize=${small}:fontcolor=0x4A4E55:x=(w-text_w)/2:y=(h/2)+${Math.round(big * 0.35) + barH + Math.round(small * 0.9)}`,
-    `format=${pixFmtOf(enc.codec)}`,
+    `format=${pixFmtOf(enc.codec, enc.quality)}`,
   ].join(',');
   return [
     '-hide_banner', '-nostdin', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y',
