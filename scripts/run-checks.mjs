@@ -246,6 +246,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/music-filter.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/growth-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/end-card-render.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-upload-length.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/content-export-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-takedown-db.check.ts'], 'db'],
