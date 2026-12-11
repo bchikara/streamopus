@@ -249,13 +249,23 @@ async function staffReset(owner: Id): Promise<void> {
   const { StaffAudit } = await import('../../../models/StaffAudit');
   check(Boolean(await StaffAudit.exists({ action: 'account.reset-two-step', actorId: STAFF })), 'reset: audit-logged');
   check(await until(() => mails('two_step_changed', EMAIL) >= 3), 'reset: emailed');
-  // This run signed in to one mailbox more than signinLimiter allows in 15 minutes: clear the throwaway Redis's counts.
-  const Redis = (await import('ioredis')).default;
-  const r2 = new Redis({ host: '127.0.0.1', port: Number(process.env.REDIS_PORT) });
-  await r2.flushall();
-  r2.disconnect();
+  await resetLimits();
   const after = await signIn(new Browser());
   check(after.status === 200 && Boolean(tokenOf(after)), 'reset: password alone signs in again', after.body);
+}
+
+/**
+ * The run signs in to one mailbox more often than signinLimiter allows in 15
+ * minutes (10), so each flow starts with the throwaway Redis's counts cleared.
+ * The limiter counts from the first request (in memory until its Redis is
+ * connected, middleware/rateLimitStore.ts); main() waits for that connection
+ * first, so every count is in Redis and a flush clears it.
+ */
+async function resetLimits(): Promise<void> {
+  const Redis = (await import('ioredis')).default;
+  const r = new Redis({ host: '127.0.0.1', port: Number(process.env.REDIS_PORT) });
+  await r.flushall();
+  r.disconnect();
 }
 
 async function app(): Promise<Server> {
@@ -280,13 +290,20 @@ async function main(): Promise<void> {
   try {
     const User = (await import('../../../models/User')).default;
     const owner = await User.create({ email: EMAIL, name: 'Two Step', password: PASSWORD, provider: 'local', emailVerified: true });
+    const { rateLimitStoreReady } = await import('../../../middleware/rateLimitStore');
+    check(await rateLimitStoreReady(10_000), 'the rate-limit store reached its Redis');
     const s = await turnOn();
     await signInWithCode(s);
     await limits(s);
+    await resetLimits();
     const token = await remember(s);
+    await resetLimits();
     await alwaysAsk(s, token);
+    await resetLimits();
     await signIns(token);
+    await resetLimits();
     await teamRule(owner._id as Id, token);
+    await resetLimits();
     await emailLink(owner._id as Id);
     await User.updateOne({ _id: owner._id }, { $set: { emailVerified: true } });
     await staffReset(owner._id as Id);

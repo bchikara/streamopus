@@ -48,14 +48,17 @@ function redis(): Redis {
  * without the offline queue; wait for it briefly so the first write does not
  * land only in this process's memory while later reads come from Redis.
  */
+let opening: Promise<void> | null = null;
 async function ready(): Promise<Redis> {
   const c = redis();
   if (c.status === 'ready' || c.status === 'end') return c;
-  await new Promise<void>((resolve) => {
+  // One wait shared by every caller (a stage broadcast makes several reads at once).
+  opening ??= new Promise<void>((resolve) => {
     const t = setTimeout(done, 1000);
-    function done(): void { clearTimeout(t); c.off('ready', done); resolve(); }
+    function done(): void { clearTimeout(t); c.off('ready', done); opening = null; resolve(); }
     c.once('ready', done);
   });
+  await opening;
   return c;
 }
 

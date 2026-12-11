@@ -128,23 +128,29 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
   const { pending, held } = onAir;
   activeScenes.set(sessionId, active ?? null);
+  const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
+  const asked = (s.stageAsk ?? []).map(String);
+  // Independent reads at once (Mongo and Redis round trips; load test 2026-12-10, studio signalling).
+  const [kit, interact, chat, board, consented, next, talks, talkback, phones] = await Promise.all([
+    live ? kitForSetup(live) : null,
+    interactAirOf(sessionId), streamChatAirOf(sessionId), boardAirOf(sessionId),
+    consentedAmong(sessionId, [...asked, ...stage].filter((id) => id !== hostId)),
+    liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes } : null),
+    talksOf(sessionId), talkbacksOf(sessionId),
+    // Phone cameras the crew put on stage sit right after their owner (services/phoneCamera.ts); people-only rules use `stage`.
+    s.status === 'ended' ? [] : phonesOnStage(sessionId),
+  ]);
   // The setup's own kit, else its workspace's default kit (services/brandKits.ts), never another workspace's.
-  const brand = (live ? stageKit(await kitForSetup(live)) : null) ?? DEFAULT_BRAND;
+  const brand = stageKit(kit) ?? DEFAULT_BRAND;
   activeBrands.set(sessionId, brand);
   // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer;
   // the on-air scene and when it went on air travel with it too, so in animations start together everywhere.
-  const show: ShowState = { ...normalizeShow(s.show), interact: await interactAirOf(sessionId), chat: await streamChatAirOf(sessionId), board: await boardAirOf(sessionId), scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
-  const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
+  const show: ShowState = { ...normalizeShow(s.show), interact, chat, board, scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
   const guests = (s.crew ?? []).filter((c) => c.role === 'guest').map((c) => String(c.userId));
-  const asked = (s.stageAsk ?? []).map(String);
-  const consented = await consentedAmong(sessionId, [...asked, ...stage].filter((id) => id !== hostId));
   const needConsent = needingConsent({ hostId, stage, asked, guests, consented });
-  const next = await liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes } : null);
-  // Phone cameras the crew put on stage sit right after their owner (services/phoneCamera.ts); people-only rules above use `stage`.
   const producers = (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId));
-  const phones = s.status === 'ended' ? [] : await phonesOnStage(sessionId);
   return {
     sessionId,
     hostId,
@@ -153,8 +159,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     order: withPhones(seatOrder(stage, (s.seats?.order ?? []).map(String)), phones, producers),
     looks,
     producers,
-    talks: await talksOf(sessionId),
-    talkback: await talkbacksOf(sessionId),
+    talks,
+    talkback,
     guestCan: guestCanOf(s),
     mayUnmute: (s.mayUnmute ?? []).map(String),
     show,
@@ -223,7 +229,9 @@ export function seatOrder(stage: string[], saved: string[]): string[] {
 /** The setup a session shows: the one chosen for it, else the host's default. */
 export async function liveSetup(hostId: string, setupId?: string) {
   const query = setupId && mongoose.Types.ObjectId.isValid(setupId) ? { _id: setupId, userId: hostId } : { userId: hostId, isDefault: true };
-  const setup = await Setup.findOne(query).select('name scenes brandId banners userId workspaceId');
+  // Plain objects: the scenes are read, never saved through this document (hydrating them cost CPU on every stage change).
+  const setup = await Setup.findOne(query).select('name scenes brandId banners userId workspaceId')
+    .lean<{ _id: mongoose.Types.ObjectId; name: string; scenes: Scene[]; brandId?: mongoose.Types.ObjectId; banners?: SavedBanner[]; userId?: mongoose.Types.ObjectId; workspaceId?: mongoose.Types.ObjectId }>();
   if (!setup || !Array.isArray(setup.scenes) || setup.scenes.length === 0) return null;
   return setup;
 }
@@ -239,27 +247,63 @@ const activeBrands = new Map<string, BrandKit>();
  * go too, as who started one only: that person is off air (frontend
  * lib/studio/routing.ts heardOnAir); whom they talk to stays in the control room.
  */
+let roomService: RoomServiceClient | null = null;
+/** What was last mirrored per room (without its time), so a change that leaves the on-air view as it was costs no LiveKit call. */
+const lastMirror = new Map<string, string>();
+const MIRROR_KEEP = 5000;
+
 export async function mirrorStageToRoom(state: StageState): Promise<void> {
   try {
-    const rooms = new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
+    roomService ??= new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
     // Every participant can read room metadata, guests too: only what is on air goes in (services/stageView.ts roomMirror).
-    await rooms.updateRoomMetadata(state.sessionId, JSON.stringify(roomMirror(state, activeScenes.get(state.sessionId) ?? null, activeBrands.get(state.sessionId) ?? DEFAULT_BRAND)));
+    const mirror = roomMirror(state, activeScenes.get(state.sessionId) ?? null, activeBrands.get(state.sessionId) ?? DEFAULT_BRAND);
+    const same = JSON.stringify({ ...mirror, at: 0 });
+    if (lastMirror.get(state.sessionId) === same) return;
+    await roomService.updateRoomMetadata(state.sessionId, JSON.stringify(mirror));
+    if (lastMirror.size >= MIRROR_KEEP) lastMirror.delete(lastMirror.keys().next().value as string);
+    lastMirror.set(state.sessionId, same);
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
+    lastMirror.delete(state.sessionId);
     logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });
   }
 }
 
-export async function broadcastStage(io: Server, sessionId: string): Promise<void> {
+interface Lane { running: Promise<void> | null; pending: Promise<void> | null }
+const lanes = new Map<string, Lane>();
+
+/**
+ * Sends the session's stage to everyone. At most one broadcast per session
+ * runs at a time in this process: changes made while one runs share a single
+ * follow-up broadcast that starts after it (it reads the newest state, so no
+ * change is lost), instead of each reading and sending everything again.
+ */
+export function broadcastStage(io: Server, sessionId: string): Promise<void> {
+  const lane = lanes.get(sessionId) ?? { running: null, pending: null };
+  lanes.set(sessionId, lane);
+  if (lane.pending) return lane.pending;
+  const start = async (): Promise<void> => {
+    lane.pending = null;
+    const run = broadcastNow(io, sessionId);
+    lane.running = run;
+    try {
+      await run;
+    } finally {
+      if (lane.running === run) lane.running = null;
+      if (!lane.running && !lane.pending) lanes.delete(sessionId);
+    }
+  };
+  if (!lane.running) return start();
+  lane.pending = lane.running.catch(() => undefined).then(start);
+  return lane.pending;
+}
+
+async function broadcastNow(io: Server, sessionId: string): Promise<void> {
   const state = await readStageState(sessionId);
   if (!state) return;
-  // The crew get it all, each guest a projection of it (services/stageView.ts).
-  await emitStage(io, state);
-  await mirrorStageToRoom(state);
-  // The setup's overlay link pages (OBS browser sources) follow the same change.
-  await emitOverlayFromStage(io, state);
-  // Presenter windows (/studio/<id>/presenter) follow the slides too.
-  await emitPresenterStage(io, state);
+  // Independent sends, at once: the crew get it all and each guest a projection (services/stageView.ts), the
+  // stream renderer the room metadata, the setup's overlay pages (OBS) and presenter windows the same change.
+  await Promise.all([emitStage(io, state), mirrorStageToRoom(state), emitOverlayFromStage(io, state), emitPresenterStage(io, state)]);
 }
 
 /** People whose sockets are in the room right now (user ids). */

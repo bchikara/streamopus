@@ -10,7 +10,8 @@
 // on, so chat is open without a live stream. Each registration comes from its
 // own address (LOAD_SPOOF_IPS=1 on a TRUST_PROXY=1 test stack), as real sign-ups do.
 // Registrants use @load-test.example.com addresses (no mail can be delivered);
-// they are deleted with the host's account at the end.
+// they are deleted with the host's account at the end. LOAD_OFFICE_IPS=1 has every viewer
+// watch from one address after signing up (the per-address limits of an office network).
 import { Api, field, ipFor, str } from './lib/http.mjs';
 import { allPassed, print, printErr, verdictsFor, writeReport } from './lib/report.mjs';
 import { intEnv, now, outDir, pool, requireTarget, runId, sleep, strEnv, timed } from './lib/runner.mjs';
@@ -33,6 +34,8 @@ const settings = {
   beatEveryMs: intEnv('LOAD_BEAT_MS', 30_000, { min: 1000 }),
   hideEvery: intEnv('LOAD_HIDE_EVERY', 10, { min: 1 }),
   observers: intEnv('LOAD_OBSERVERS', 20, { min: 1 }),
+  // Viewers watch from this many shared addresses (an office or campus behind one NAT); 0 = each from their own.
+  officeIps: intEnv('LOAD_OFFICE_IPS', 0, { min: 0 }),
 };
 
 /** Starting assumptions: a sign-up answers within 1 s, a chat line reaches viewers within 1 s, at p95. */
@@ -94,7 +97,7 @@ async function registerBurst(api, publicId, run) {
     const { sample, answer } = await api.timed('register', 'POST', `/api/webinars/public/${publicId}/register`, { ip, json: { name: `Viewer ${i}`, email: `wr-${run}-${i}@${LOAD_DOMAIN}`, consent: true, timezone: 'UTC' } });
     samples.push(sample);
     const token = str(field(answer?.body, 'watchUrl')).split('/').filter(Boolean).pop() ?? '';
-    if (token) viewers.push({ token, ip });
+    if (token) viewers.push({ token, ip: settings.officeIps ? ipFor(60_000 + (i % settings.officeIps)) : ip });
   }));
   return { samples, viewers };
 }

@@ -1,6 +1,7 @@
 import express from 'express';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
 import { getAudience, postAcceptStage, postAttendeeAct, postHide } from '../controllers/audienceController';
+import { watchMissLimiter } from '../middleware/scaleLimits';
 import { beatIpLimiter, beatLimiter, certificateLimiter, registerEmailLimiter, registerLimiter, viewerPingLimiter, watchLimiter } from '../middleware/rateLimit';
 import { pingWatchViewer } from '../controllers/viewerController';
 import { deleteRegistrant, getAnalytics, getAnalyticsCsv, getRegistrants, getRegistrantsCsv, getWebinar, putWebinar } from '../controllers/webinarHostController';
@@ -19,17 +20,17 @@ router.get('/public/:publicId', watchLimiter, getPublicPage);
 router.get('/public/:publicId/event.ics', watchLimiter, getPublicIcs);
 router.post('/public/:publicId/register', registerLimiter, registerEmailLimiter, postRegister);
 router.post('/public/:publicId/checkout/:checkoutId', watchLimiter, getCheckoutState);
-router.get('/watch/:token', watchLimiter, getWatch);
-router.get('/watch/:token/event.ics', watchLimiter, getWatchIcs);
-router.get('/watch/:token/replay', watchLimiter, getReplay);
-router.get('/watch/:token/captions.vtt', watchLimiter, getReplayCaptions);
-router.get('/watch/:token/music', watchLimiter, getWaitingMusic);
-router.post('/watch/:token/subscription', watchLimiter, postSubscription);
+router.get('/watch/:token', watchMissLimiter, watchLimiter, getWatch);
+router.get('/watch/:token/event.ics', watchMissLimiter, watchLimiter, getWatchIcs);
+router.get('/watch/:token/replay', watchMissLimiter, watchLimiter, getReplay);
+router.get('/watch/:token/captions.vtt', watchMissLimiter, watchLimiter, getReplayCaptions);
+router.get('/watch/:token/music', watchMissLimiter, watchLimiter, getWaitingMusic);
+router.post('/watch/:token/subscription', watchMissLimiter, watchLimiter, postSubscription);
 // The view-only audience: accept the host's invite to the stage (seated as a named guest).
-router.post('/watch/:token/stage', watchLimiter, optionalAuth, postAcceptStage);
-router.post('/watch/:token/heartbeat', beatIpLimiter, beatLimiter, postHeartbeat);
+router.post('/watch/:token/stage', watchMissLimiter, watchLimiter, optionalAuth, postAcceptStage);
+router.post('/watch/:token/heartbeat', watchMissLimiter, beatIpLimiter, beatLimiter, postHeartbeat);
 // Live viewer count (controllers/viewerController.ts): counts only, never credited as watch time.
-router.post('/watch/:token/here', beatIpLimiter, viewerPingLimiter, pingWatchViewer);
+router.post('/watch/:token/here', watchMissLimiter, beatIpLimiter, viewerPingLimiter, pingWatchViewer);
 router.get('/certificates/:code', certificateLimiter, getVerify);
 router.get('/certificates/:code/pdf', certificateLimiter, getPublicPdf);
 

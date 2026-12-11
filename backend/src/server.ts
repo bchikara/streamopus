@@ -44,6 +44,7 @@ import { errorHandler, notFound } from './middleware/errorHandler';
 import { requestLogger, requestId, securityHeaders } from './middleware/logger';
 import { isAllowedOrigin, rejectCrossSite } from './middleware/origin';
 import { closeSocket, initializeSocket } from './services/socketService';
+import { rateLimitStoreReady } from './middleware/rateLimitStore';
 import { serverAdapter as bullBoardAdapter } from './config/bullBoard';
 
 import authRoutes from './routes/authRoutes';
@@ -355,6 +356,8 @@ startServer()
     installShutdown([{ name: 'sockets and HTTP', run: closeSocket }]);
     // Dev and single-host runs: imported show pack files on their own origin (PACK_CONTENT_PORT; production runs dist/packOrigin.js).
     startPackOrigin();
+    // Limits count in Redis from the first request; until it answers they count in this process (middleware/rateLimitStore.ts).
+    if (!(await rateLimitStoreReady())) logger.warn('Rate limits count in this process until Redis answers');
     server.listen(PORT, () => {
       const protocol = USE_HTTPS ? 'https' : 'http';
       logger.info(`Server started on ${protocol}://localhost:${PORT}`, {

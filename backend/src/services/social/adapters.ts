@@ -61,6 +61,8 @@ export interface PlatformAdapter {
   remove?(post: ISocialPost, acc: ISocialAccount, deps: StepDeps): Promise<void>;
   /** How long the queue keeps checking after the upload before giving up (default 6 hours). */
   pollForMs?: number;
+  /** Uploads to this platform running at once across every worker (default 16; publishSlots.ts). Each connected account also uploads one post at a time, so its daily caps are counted exactly. */
+  maxParallelUploads?: number;
   summary(post: ISocialPost): PostSummary;
 }
 

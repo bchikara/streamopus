@@ -43,6 +43,8 @@ const youtube: PlatformAdapter = {
     return withMedia('YouTube', RULES.youtube, ctx, { doc, notes: c.notes }, { ...c.value });
   },
   publishesItself: (post) => Boolean(post.youtube?.publishAt),
+  // One daily quota for the whole Google project, checked before each upload and charged when it starts: fewer at once, so few start past it.
+  maxParallelUploads: 8,
   upload: uploadYoutube,
   poll: pollYoutube,
   remove: removeYoutube,

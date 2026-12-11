@@ -201,18 +201,18 @@ export const registerEmailLimiter = rateLimit({
   message: { success: false, message: 'Too many sign-ups for this address. Check your inbox for the confirmation.' },
 });
 
-/** Opening watch links and unsubscribing (token lookups): per connection, so tokens cannot be guessed at speed. */
+/** Watch links and unsubscribing: per connection and link (an office behind one address is many viewers); guessing is stopped by scaleLimits.ts watchMissLimiter. */
 export const watchLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 300,
   standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? req.params.publicId ?? '').slice(0, 64)}`,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
 
 /**
- * Watch heartbeats (one per 30 s while playing): per connection and link, so
- * many viewers behind one office connection do not share a limit, with a
- * per-connection ceiling below so tokens still cannot be guessed at speed.
+ * Watch heartbeats (one per 30 s while playing): per connection and link, so an office's viewers do not
+ * share a limit. Below, a flood ceiling per connection (about 2,000 viewers); guessing: watchMissLimiter.
  */
 export const beatLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
@@ -223,7 +223,7 @@ export const beatLimiter = rateLimit({
 });
 export const beatIpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
-  limit: 3000,
+  limit: 120_000,
   standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many requests. Try again later.' },

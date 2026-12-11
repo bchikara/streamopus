@@ -19,6 +19,7 @@ import { failPost, holdForReconnect } from './postFailure';
 import { ownerSuspended } from '../trust/holds';
 import { holdForTrash, sourceInTrash } from './trashHold';
 import type { FailureKind } from './retryPlan';
+import { DEFAULT_PLATFORM_UPLOADS, slotRetryMs, takeUploadSlot } from './publishSlots';
 
 /**
  * One turn of a post in the publish queue: wait for its time, upload, then
@@ -82,10 +83,18 @@ async function upload(post: ISocialPost, http: Http, userId: string): Promise<nu
   if (!found.ok) return fail(post, found.message);
   // A post made before the AI label existed (or written around posts.ts) never goes out unlabelled; saving it again adds the label.
   if (found.src.aiGenerated && !post.aiDisclosure) return fail(post, 'This video was made with an AI avatar and the post has no AI label yet. Open the post and save it to add the label, then try again.');
-  const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 }, $unset: { nextTryAt: 1 } }, { new: true });
-  if (!claimed) return null;
-  await platforms.require(post.platform).upload(claimed, acc, found.src, { http, tokens: tokenDepsFor(acc, http) });
-  return 15_000;
+  // One upload per account and a ceiling per platform across every worker (publishSlots.ts); no slot = ask again in a few seconds.
+  const adapter = platforms.require(post.platform);
+  const slot = await takeUploadSlot(post.platform, String(post.accountId), adapter.maxParallelUploads ?? DEFAULT_PLATFORM_UPLOADS);
+  if (!slot) return slotRetryMs();
+  try {
+    const claimed = await SocialPost.findOneAndUpdate({ _id: post._id, status: { $in: ['scheduled', 'waiting', 'uploading'] } }, { $set: { status: 'uploading' }, $inc: { attempts: 1 }, $unset: { nextTryAt: 1 } }, { new: true });
+    if (!claimed) return null;
+    await adapter.upload(claimed, acc, found.src, { http, tokens: tokenDepsFor(acc, http) });
+    return 15_000;
+  } finally {
+    await slot.release();
+  }
 }
 
 async function poll(post: ISocialPost, http: Http): Promise<number | null> {
