@@ -20,6 +20,7 @@ import { StageNotices } from '../StageNotices';
 import { HostDock } from './HostDock';
 import { JoinFailed } from './hostViewParts';
 import { useHostControls, useHostCore, useHostLayout } from './useHostView';
+import { useLiveTranscriptCapture } from '@/components/studio/liveTranscript/useLiveTranscript';
 
 /**
  * The host's, producer's and guest's studio. A thin wiring layer: the hooks
@@ -148,6 +149,8 @@ function HostScreen({ sessionId, role, core, controls, layout, view }: ScreenPro
   const openInvite = useCallback(() => setShowInvitePeople(true), [setShowInvitePeople]);
   const openSettings = useCallback(() => setShowStudioSettings(true), [setShowStudioSettings]);
   const { reconnect, error } = useDialogInputs(s);
+  // Everyone being recorded sends their own mic while the crew has the live transcript on; nothing is shown for it.
+  useLiveTranscriptCapture(s.socket, sessionId, s.localMicStream ?? s.localStream, s.isMicOn, view.beingRecorded);
 
   return (
     <BoardDocProvider store={core.board.store}>

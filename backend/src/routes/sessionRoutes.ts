@@ -31,6 +31,8 @@ import { getRoles, postRole } from '../controllers/sessionRoleController';
 import { exportInteract } from '../controllers/interactController';
 import { getWhiteboard, getWhiteboardFeed } from '../controllers/whiteboardController';
 import { getRecap } from '../controllers/recapController';
+import { deleteHighlight, getLiveTranscript, postHighlight, postLiveChunk, putLiveTranscript } from '../controllers/liveTranscriptController';
+import { liveActionLimiter, liveChunkLimiter } from '../middleware/liveInsightLimits';
 
 const router = express.Router();
 
@@ -54,6 +56,12 @@ router.delete('/:id/invites/:email', protect, inviteLimiter, removeInvite);
 router.post('/:id/check', protect, reportCheck);
 // The recap after the show (host and producers): length, people, uploads, clips, stream, next date.
 router.get('/:id/recap', protect, getRecap);
+// The studio's live transcript: anyone in the session sends their own mic; the crew reads, turns it on and highlights.
+router.get('/:id/live-transcript', protect, getLiveTranscript);
+router.put('/:id/live-transcript', protect, liveActionLimiter, putLiveTranscript);
+router.post('/:id/live-transcript/chunks', protect, liveChunkLimiter, express.raw({ type: ['audio/*', 'application/octet-stream'], limit: '2mb' }), postLiveChunk);
+router.post('/:id/live-transcript/lines/:lineId/highlight', protect, liveActionLimiter, postHighlight);
+router.delete('/:id/live-transcript/lines/:lineId/highlight', protect, liveActionLimiter, deleteHighlight);
 // The host changes someone's seat, guest <-> producer, never while recording.
 router.get('/:id/roles', protect, getRoles);
 router.post('/:id/roles', protect, postRole);

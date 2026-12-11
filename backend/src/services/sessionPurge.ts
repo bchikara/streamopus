@@ -4,6 +4,7 @@ import { StreamChatMessage } from '../models/StreamChatMessage';
 import Participant from '../models/Participant';
 import UserSessionScript from '../models/UserSessionScript';
 import Marker from '../models/Marker';
+import { LiveTranscriptLine } from '../models/LiveTranscriptLine';
 import Meeting from '../models/Meeting';
 import MeetingAsk from '../models/MeetingAsk';
 import MeetingMemory from '../models/MeetingMemory';
@@ -41,6 +42,7 @@ export async function purgeSessionData(sessionIds: Array<string | mongoose.Types
     Participant.deleteMany({ sessionId: { $in: oids } }),
     UserSessionScript.deleteMany({ sessionId: { $in: oids } }),
     Marker.deleteMany({ sessionId: { $in: oids } }),
+    LiveTranscriptLine.deleteMany({ sessionId: { $in: oids } }),
     Meeting.deleteMany({ sessionId: { $in: oids } }),
     MeetingAsk.deleteMany({ sessionId: { $in: oids } }),
     MeetingMemory.deleteMany({ sessionId: { $in: oids } }),

@@ -11,6 +11,7 @@ import { Project, Recording, Edit } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import Session from '../models/Session';
 import Marker from '../models/Marker';
+import { LiveTranscriptLine } from '../models/LiveTranscriptLine';
 import { StreamChatMessage } from '../models/StreamChatMessage';
 import { ChapterSet } from '../models/Chapter';
 import { MetadataDraft } from '../models/MetadataDraft';
@@ -138,6 +139,7 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     WaveformChunk.deleteMany({ recordingId }),
     ProcessingJob.deleteMany({ recordingId }),
     ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),
+    ...(target.tempRecordingId ? [LiveTranscriptLine.deleteMany({ takeId: target.tempRecordingId })] : []),
     // Viewer stream chat saved with this take (services/streamChat/persist.ts).
     ...(target.tempRecordingId ? [StreamChatMessage.deleteMany({ takeId: target.tempRecordingId })] : []),
     MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),

@@ -34,6 +34,7 @@ const loaders = {
   interact: () => import('@/components/studio/interact/InteractPanel').then((m) => m.InteractPanel),
   audience: () => import('@/components/studio/audience/AudiencePanel').then((m) => m.AudiencePanel),
   mixer: () => import('@/components/studio/mixer/MixerPanel').then((m) => m.MixerPanel),
+  transcript: () => import('@/components/studio/liveTranscript/LiveTranscriptPanel').then((m) => m.LiveTranscriptPanel),
   settings: () => import('@/components/studio/modals/StudioSettings').then((m) => m.StudioSettings),
   invite: () => import('@/components/studio/modals/InvitePeopleModal').then((m) => m.default),
   goLive: () => import('@/components/studio/modals/LiveStreamPanel').then((m) => m.default),
@@ -45,6 +46,7 @@ export const ShowPanel = lazyPanel(loaders.show, 'show');
 export const InteractPanel = lazyPanel(loaders.interact, 'interact');
 export const AudiencePanel = lazyPanel(loaders.audience, 'audience');
 export const MixerPanel = lazyPanel(loaders.mixer, 'mixer');
+export const LiveTranscriptPanel = lazyPanel(loaders.transcript, 'transcript');
 export const StudioSettings = lazyPanel(loaders.settings, 'settings');
 export const InvitePeopleModal = lazyPanel(loaders.invite, 'invite');
 export const LiveStreamPanel = lazyPanel(loaders.goLive, 'go-live');
