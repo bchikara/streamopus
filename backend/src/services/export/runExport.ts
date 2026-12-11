@@ -108,6 +108,8 @@ function optionsOf(row: ExportRow): Partial<JobEnv> {
     ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}),
     ...(row.kind === 'video' && isCodec(row.codec) ? { codec: row.codec } : {}),
     ...(row.kind === 'video' && isQuality(row.quality) ? { quality: row.quality } : {}),
+    // A show's intro and outro go on whole audio and video exports only (a part of an edit is a clip, not an episode).
+    ...(row.bookends && !row.range && (row.kind === 'audio' || row.kind === 'video') ? { bookends: row.bookends } : {}),
     ...(row.takeChapters?.length ? { chapters: row.takeChapters.map((c) => ({ startSec: c.startSec, title: c.title })) } : {}),
     ...(row.subtitles && row.subtitleCues?.length ? { subtitles: { cues: row.subtitleCues.map((c) => ({ start: c.start, end: c.end, text: c.text, ...(c.speaker ? { speaker: c.speaker } : {}) })), sidecar: Boolean(row.subtitles.sidecar), track: Boolean(row.subtitles.track), ...(row.subtitles.language ? { language: row.subtitles.language } : {}) } } : {}),
   };
@@ -140,7 +142,7 @@ async function render(row: ExportRow, control: AbortController, workDir: string,
     keeper.stop();
     const done = await endExport(exportId, 'ready', {
       ...stored, durationSec: Math.round(result.durationSec * 1000) / 1000, skipped: result.skipped, ...(result.loudness ? { loudness: result.loudness } : {}),
-      ...(result.chapters ? { chapters: result.chapters } : {}),
+      ...(result.chapters ? { chapters: result.chapters } : {}), ...(typeof result.bookendAt === 'number' ? { bookendAt: result.bookendAt } : {}),
     }, row.claim);
     if (!done) { await deleteExportFiles(uploaded); return 'cancelled'; }
     logger.info('Export ready', { exportId, kind: row.kind, files: stored.files.length, sizeBytes: stored.sizeBytes, durationSec: result.durationSec, loudness: result.loudness });

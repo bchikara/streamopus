@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { Switch } from '../settings/parts';
-import { getCreatorInfo, type Account, type Category, type ComposeSource, type CreatorInfo, type TiktokInput, type YoutubeInput } from '@/lib/social/socialApi';
+import { CaptionPicker } from './CaptionPicker';
+import { getCreatorInfo, type Account, type CaptionChoice, type Category, type Quota, type ComposeSource, type CreatorInfo, type TiktokInput, type YoutubeInput } from '@/lib/social/socialApi';
 
 /**
  * Each platform's own fields, as its own upload screen asks for them:
@@ -31,12 +32,14 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
   );
 }
 
-export function youtubeStart(title: string, description: string, tags: string[], hasThumb: boolean, chapters: number): YoutubeInput {
-  return { title: title.slice(0, 100), description, tags, categoryId: '22', privacy: 'private', madeForKids: null, thumbnail: hasThumb, chapters: chapters >= 3 };
+/** `captionChoices`: the transcript's own language starts ticked (YouTube Studio adds the original first); translations are opt-in. */
+export function youtubeStart(title: string, description: string, tags: string[], hasThumb: boolean, chapters: number, captionChoices: CaptionChoice[] = []): YoutubeInput {
+  const original = captionChoices.filter((c) => c.original).map((c) => c.language);
+  return { title: title.slice(0, 100), description, tags, categoryId: '22', privacy: 'private', madeForKids: null, thumbnail: hasThumb, chapters: chapters >= 3, ...(original.length ? { captions: original } : {}) };
 }
 
-export function YoutubeFields({ value, onChange, audited, categories, source, chapterText }: {
-  value: YoutubeInput; onChange: (v: YoutubeInput) => void; audited: boolean; categories: Category[]; source: ComposeSource; chapterText: string;
+export function YoutubeFields({ value, onChange, audited, categories, source, chapterText, quota }: {
+  value: YoutubeInput; onChange: (v: YoutubeInput) => void; audited: boolean; categories: Category[]; source: ComposeSource; chapterText: string; quota?: Quota | null;
 }) {
   const set = (patch: Partial<YoutubeInput>) => onChange({ ...value, ...patch });
   const [tagText, setTagText] = useState(value.tags.join(', '));
@@ -83,6 +86,7 @@ export function YoutubeFields({ value, onChange, audited, categories, source, ch
           <Switch label="Use the cover as the thumbnail" on={value.thumbnail} onChange={(v) => set({ thumbnail: v })} />
         </div>
       )}
+      <CaptionPicker choices={source.captionChoices ?? []} value={value.captions ?? []} onChange={(captions) => set({ captions })} quota={quota} />
     </div>
   );
 }

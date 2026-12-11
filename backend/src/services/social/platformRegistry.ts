@@ -7,6 +7,7 @@ import { pollTiktok, pollYoutube, uploadTiktok, uploadYoutube } from './platform
 import { facebook, instagram } from './metaAdapters';
 import { linkedin, x } from './lxAdapters';
 import { removeYoutube } from './platformRemove';
+import { isShort } from './sources';
 
 /**
  * The platforms this server can publish to: YouTube and TikTok here (real
@@ -33,6 +34,11 @@ const youtube: PlatformAdapter = {
   build(input, ctx) {
     const c = checkYoutube(input, ctx.cfg.youtube.audited);
     if (!c.ok) return c;
+    // Caption tracks go with a long video export only (a clip or a Short has burned-in captions).
+    if (c.value.captions?.length && (ctx.src.kind !== 'export' || isShort(ctx.src))) {
+      delete c.value.captions;
+      c.notes.push('Caption tracks are added to long videos only.');
+    }
     const doc = { youtube: { ...c.value, publishAt: youtubePublishAt(c.value, ctx.cfg.youtube.audited, ctx.at) } };
     return withMedia('YouTube', RULES.youtube, ctx, { doc, notes: c.notes }, { ...c.value });
   },

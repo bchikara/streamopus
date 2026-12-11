@@ -11,8 +11,9 @@ import { COLOR_TOKENS, DEFAULT_BRAND, FONTS, TOKEN_LABEL, fontsHref, type Brand,
 import { BrandContext, ColorField } from './scenes/ColorField';
 import { sample } from './scenes/EditorCanvas';
 import { FilePick } from './scenes/SourceFields';
-import { deleteBrand, saveBrand, setSetupBrand, type Setup } from './api';
+import { deleteBrand, makeDefaultBrand, saveBrand, setSetupBrand, type Setup } from './api';
 import { HandlesSection } from './HandlesSection';
+import { ContrastNote, DarkLogo, FontUploads, KitStatus, VoiceNotes } from './BrandKitExtras';
 
 /**
  * A setup's brand kit (docs/setups/02 and 05). Pattern: Canva's brand kit and
@@ -39,10 +40,11 @@ function TagSample({ style, brand }: { style: NameTagStyle; brand: Brand }) {
   return <span className="inline-block px-2 py-0.5 text-[12px] font-semibold" style={{ fontFamily: `'${brand.fonts.body}'`, ...look[style] }}>Maya Chen</span>;
 }
 
-function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
+function Editor({ draft, set, onUploaded }: { draft: Brand; set: (b: Brand) => void; onUploaded: (b: Brand) => void }) {
   const patch = (p: Partial<Brand>) => set({ ...draft, ...p });
+  const own = (draft.fontFiles ?? []).map((f) => f.family);
   return (
-    <div className="space-y-6">
+    <fieldset disabled={draft.canEdit === false} className="min-w-0 space-y-6 disabled:opacity-80">
       <label className="block text-[13px] text-[#6B6F76]">Brand name<input value={draft.name} onChange={(e) => patch({ name: e.target.value })} className={`${FIELD} mt-1`} /></label>
       <section className="space-y-2">
         <h2 className={H}>Colours</h2>
@@ -54,12 +56,14 @@ function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
             </label>
           ))}
         </div>
+        <ContrastNote colors={draft.colors} />
       </section>
       <section className="grid grid-cols-2 gap-3">
         <h2 className={`${H} col-span-2`}>Fonts</h2>
         {(['heading', 'body'] as const).map((k) => (
           <label key={k} className="block text-[13px] text-[#6B6F76]">{k === 'heading' ? 'Headings' : 'Body and name tags'}
             <select value={draft.fonts[k]} onChange={(e) => patch({ fonts: { ...draft.fonts, [k]: e.target.value } })} className={`${FIELD} mt-1`} style={{ fontFamily: `'${draft.fonts[k]}'` }}>
+              {own.length > 0 && <optgroup label="Your fonts">{own.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>}
               {FONTS.map((f) => <option key={f} value={f} style={{ fontFamily: `'${f}'` }}>{f}</option>)}
             </select>
           </label>
@@ -95,8 +99,17 @@ function Editor({ draft, set }: { draft: Brand; set: (b: Brand) => void }) {
           <div className="w-40"><FilePick want="image" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" label={draft.logo ? 'Replace logo' : 'Upload logo'} onFiles={(u) => u[0] && patch({ logo: u[0] })} /></div>
           {draft.logo && <button type="button" onClick={() => patch({ logo: '' })} className={`text-[13px] underline ${FOCUS}`}>Remove</button>}
         </div>
+        <DarkLogo draft={draft} patch={patch} />
       </section>
-    </div>
+      <section className="space-y-2">
+        <h2 className={H}>Your fonts</h2>
+        <FontUploads draft={draft} patch={patch} onUploaded={onUploaded} />
+      </section>
+      <section className="space-y-2">
+        <h2 className={H}>Brand voice</h2>
+        <VoiceNotes draft={draft} patch={patch} />
+      </section>
+    </fieldset>
   );
 }
 
@@ -105,8 +118,15 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
   const [draft, setDraft] = useState<Brand | null>(current);
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [confirmDel, setConfirmDel] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const makeDefault = async () => {
+    if (!current?.id || !(await makeDefaultBrand(current.id))) return;
+    onBrands(brands.map((b) => ({ ...b, isDefault: b.id === current.id })));
+  };
   useEffect(() => { setDraft(current); setState('idle'); }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- reset only when another brand is picked
   const dirty = draft && current && JSON.stringify(draft) !== JSON.stringify(current);
+  // A font is saved on upload: unsaved edits stay in the draft, an untouched draft becomes the saved kit.
+  const uploaded = (k: Brand) => { onBrands(brands.map((x) => (x.id === k.id ? k : x))); setDraft(dirty && draft ? { ...draft, fontFiles: k.fontFiles } : k); };
   const scene = useMemo(() => setup.scenes.find((s) => s.layers.some((l) => (l.type === 'grid' || l.type === 'person') && l.visible)) ?? setup.scenes[0], [setup.scenes]);
   const shown = draft ?? DEFAULT_BRAND;
 
@@ -115,8 +135,10 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
     if (s) onSetup(s);
   };
   const create = async () => {
-    const r = await saveBrand({ ...(current ?? DEFAULT_BRAND), id: undefined, name: current ? `${current.name} copy` : `${setup.name} brand` });
-    if (!r.brand) return;
+    const base = current ?? DEFAULT_BRAND;
+    const r = await saveBrand({ ...base, id: undefined, isDefault: undefined, fontFiles: [], name: current ? `${current.name} copy` : `${setup.name} brand` });
+    if (!r.brand) { setCreateError(r.error ?? 'Could not make the brand.'); return; }
+    setCreateError('');
     onBrands([...brands, r.brand]);
     const s = await setSetupBrand(setup.id, r.brand.id!);
     if (s) onSetup(s);
@@ -144,16 +166,20 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
         <div className="flex flex-wrap items-end gap-2">
           <label className="block min-w-[220px] flex-1 text-[13px] text-[#6B6F76]">Brand for this setup
             <select aria-label="Brand for this setup" value={setup.brandId ?? ''} onChange={(e) => void pick(e.target.value)} className={`${FIELD} mt-1`}>
-              <option value="">Cue default look</option>
-              {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              <option value="">{brands.some((b) => b.isDefault) ? 'Workspace default kit' : 'Cue default look'}</option>
+              {brands.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isDefault ? ' (default)' : ''}</option>)}
             </select>
           </label>
           <button type="button" onClick={() => void create()} className={`flex items-center gap-1.5 rounded-full border-[1.5px] border-black px-3.5 py-2 text-[14px] font-medium hover:bg-black hover:text-white ${FOCUS}`}><Plus size={15} aria-hidden /> New brand</button>
         </div>
         {draft?.pack && <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">Made from a show pack. Change the pack, its palette and its words in <Link href={`/dashboard/setups?setup=${setup.id}&mode=look`} className={`font-medium text-black underline ${FOCUS}`}>Look</Link>.</p>}
-        {!draft && <p className="rounded-[14px] bg-[#F5F6F7] p-3 text-[14px] text-[#4A4E55]">This setup uses Cue’s default look. Make a brand to set your colours, fonts, name tags and webcam frames; any setup can share it.</p>}
-        {draft && <Editor draft={draft} set={(b) => { setDraft(b); setState('idle'); }} />}
-        {draft && (
+        {!draft && <p className="rounded-[14px] bg-[#F5F6F7] p-3 text-[14px] text-[#4A4E55]">{brands.some((b) => b.isDefault)
+          ? `This setup follows the workspace default kit, ${brands.find((b) => b.isDefault)?.name}. Pick it above to see or change it.`
+          : 'This setup uses Cue’s default look. Make a brand to set your colours, fonts, name tags and webcam frames; any setup can share it.'}</p>}
+        {createError && <p role="alert" className="text-[14px] text-[#C42A14]">{createError}</p>}
+        {current && <KitStatus brand={current} onMakeDefault={() => void makeDefault()} />}
+        {draft && <Editor draft={draft} set={(b) => { setDraft(b); setState('idle'); }} onUploaded={uploaded} />}
+        {draft && draft.canEdit !== false && (
           <div className="sticky bottom-0 flex items-center gap-3 border-t border-[#E3E5E8] bg-white py-3" title="Saving updates every setup that uses this brand, live streams included">
             <button type="button" disabled={!dirty || state === 'saving'} onClick={() => void save()} className={BTN_PRIMARY_SM}>{state === 'saving' ? 'Saving…' : 'Save brand'}</button>
             <span role="status">{state === 'saved' && !dirty && <span className="flex items-center gap-1 text-[14px] text-[#4A4E55]"><Check size={15} aria-hidden /> Saved</span>}</span>

@@ -18,6 +18,9 @@ import { applyScenes } from '../services/setupScenes';
 import { refreshOverlay } from '../services/overlayLink';
 import { actionFor, canOnDoc, homeFilter, sameHome, VIEW_ONLY_MESSAGE, workspaceScope } from '../services/workspaceAccess';
 import { can } from '../utils/workspaceRoles';
+import { defaultKitIn, kitInHome } from '../services/brandKits';
+import { deleteDocVersions, versionAfterChange } from '../services/docVersions';
+import { setupRef, setupSnapshot } from '../services/docSnapshots';
 import { musicKeptOut } from '../utils/musicFilter';
 
 /**
@@ -103,8 +106,10 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
     // Imported show packs stay in their workspace (services/packs/setupLayers.ts).
     const scenes = cleaned && await keepOwnPackRefs(cleaned, scope.ws._id);
     const first = (await Setup.countDocuments(scope.filter)) === 0;
+    // A new setup wears the workspace's default brand kit unless it names one of the same workspace (services/brandKits.ts).
+    const kit = (await kitInHome(scope.fields, req.body?.brandId)) ?? (await defaultKitIn(scope.filter));
     const setup = await Setup.create({
-      ...scope.fields, name, destinations, isDefault: first,
+      ...scope.fields, name, destinations, isDefault: first, ...(kit ? { brandId: kit._id } : {}),
       quality: req.body?.quality === '720p' ? '720p' : '1080p',
       ...(typeof req.body?.musicOut === 'boolean' ? { musicOut: req.body.musicOut } : {}),
       ...(scenes ? { scenes } : {}),
@@ -140,6 +145,7 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
   try {
     const setup = await owned(req);
     if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
+    const before = setupSnapshot(setup);
     if (typeof req.body?.name === 'string' && req.body.name.trim()) setup.name = req.body.name.trim();
     if (req.body?.quality === '720p' || req.body?.quality === '1080p') setup.quality = req.body.quality;
     // true/false: the creator's choice; null: back to the default from the destinations.
@@ -162,6 +168,8 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
       setup.set('destinations', destinations);
     }
     await setup.save();
+    // Version history (services/docVersions.ts): saves of one person within a minute fold into one version.
+    void versionAfterChange(setupRef(setup), before, setupSnapshot(setup), String(req.user?.userId));
     if (req.body?.scenes !== undefined || req.body?.brandId !== undefined) {
       await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
       if (setup.overlayHash) await refreshOverlay(String(setup._id));
@@ -178,6 +186,7 @@ export const deleteSetup = async (req: Request, res: Response): Promise<void> =>
   const setup = await owned(req);
   if (!setup) { res.status(404).json({ success: false, message: 'Setup not found' }); return; }
   await setup.deleteOne();
+  await deleteDocVersions('setup', [setup._id]).catch((e: Error) => logger.warn('Setup versions not removed', { error: e.message }));
   await deleteNotesOfSetup(setup).catch((e: Error) => logger.warn('Slide notes not removed with setup', { error: e.message }));
   logSetup(req, 'setup.deleted', setup);
   if (setup.isDefault) {

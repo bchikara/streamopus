@@ -13,7 +13,7 @@ export interface IMultipartUpload extends Document {
   sessionId?: mongoose.Types.ObjectId; // Studio session this upload belongs to (optional — file uploads have none)
   recordingClientId?: string; // Client-generated recordingId, links uploads from same recording session
   /** Studio take segments only; see InitiateUploadParams in types/services.ts. */
-  streamType?: 'camera' | 'screen' | 'audio' | 'wav' | 'music';
+  streamType?: 'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music';
   segmentIndex?: number;
   segmentStartMs?: number;
   /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/multitrackImport.ts). */
@@ -24,6 +24,8 @@ export interface IMultipartUpload extends Document {
   partSize?: number;
   /** Sent from a phone with a "From your phone" link (services/phoneUpload.ts): that link's id. */
   phoneUploadId?: mongoose.Types.ObjectId;
+  /** A take segment recorded by a phone used as someone's camera (services/phoneCamera.ts): that phone's id. */
+  phoneCameraId?: mongoose.Types.ObjectId;
   /** A whole file once it became a recording. */
   recordingId?: mongoose.Types.ObjectId;
   uploadId: string; // R2 multipart upload ID
@@ -60,13 +62,14 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
     sessionId: { type: Schema.Types.ObjectId, ref: 'Session', index: true },
     recordingClientId: { type: String, index: true },
-    streamType: { type: String, enum: ['camera', 'screen', 'audio', 'wav', 'music'] },
+    streamType: { type: String, enum: ['camera', 'screen', 'audio', 'wav', 'phone', 'music'] },
     segmentIndex: { type: Number, min: 0 },
     segmentStartMs: { type: Number, min: 0 },
     multitrack: { type: String, maxlength: 40 },
     fingerprint: { type: String, maxlength: 120 },
     partSize: { type: Number, min: 1 },
     phoneUploadId: { type: Schema.Types.ObjectId, ref: 'PhoneUpload', index: true, sparse: true },
+    phoneCameraId: { type: Schema.Types.ObjectId, ref: 'PhoneCamera' },
     recordingId: { type: Schema.Types.ObjectId, ref: 'Recording' },
     uploadId: { type: String, required: true, unique: true, index: true },
     key: { type: String, required: true },

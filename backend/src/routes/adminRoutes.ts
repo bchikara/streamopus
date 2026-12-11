@@ -4,6 +4,8 @@ import { requireStaff } from '../middleware/requireStaff';
 import {
   getAudit, getMe, getSearch, getUser, postPlan, postRefund, postResendVerification, postResetTwoStep, postSignOutEverywhere, postSuspend, postUnsuspend, postViewAs,
 } from '../controllers/adminUserController';
+import { deleteStaffWhatsNew, getStaffWhatsNew, postStaffWhatsNew } from '../controllers/prefsController';
+import { whatsNewStaffLimiter } from '../middleware/prefsLimits';
 import { getCase, getCases, getReport, getReports, postCaseStep, postReportAction, postReportRestore } from '../controllers/adminTrustController';
 
 /**
@@ -35,5 +37,10 @@ router.post('/reports/:id/restore', postReportRestore);
 router.get('/dmca', getCases);
 router.get('/dmca/:id', getCase);
 router.post('/dmca/:id/:step', postCaseStep);
+
+// What's new entries (every add and removal audited first).
+router.get('/whats-new', getStaffWhatsNew);
+router.post('/whats-new', whatsNewStaffLimiter, postStaffWhatsNew);
+router.delete('/whats-new/:id', whatsNewStaffLimiter, deleteStaffWhatsNew);
 
 export default router;

@@ -7,10 +7,14 @@ import {
   accountForPublish, connectPurposes, disconnectAccount, fetchHttp, finishConnect, listAccounts, NotSetUpError, startConnect, tokenDepsFor,
 } from '../services/social/accounts';
 import { createPosts, editPost, listPosts, postFor, postView, PostError, removePost, retryPost } from '../services/social/posts';
+import { SocialPost } from '../models/SocialPost';
+import { versionAfterChange } from '../services/docVersions';
+import { postRef, postSnapshot } from '../services/docSnapshots';
 import { getSchedule, saveSchedule, ScheduleError } from '../services/social/postingSchedule';
 import { listSources } from '../services/social/sourceList';
 import { platforms as platformRegistry } from '../services/social/platformRegistry';
 import { draftFor, isShort, resolveSource } from '../services/social/sources';
+import { captionChoices } from '../services/social/youtubeCaptions';
 import { youtubeQuota } from '../services/social/quotaStore';
 import { YT_CATEGORIES } from '../services/social/postRules';
 import { META_LIMITS } from '../services/social/metaRules';
@@ -168,6 +172,7 @@ export const getCompose = async (req: Request, res: Response): Promise<void> => 
       success: true,
       source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s), aiGenerated: s.aiGenerated, copyright },
       draft,
+      captions: await captionChoices(s),
     });
   } catch (error) { fail(res, error, 'open the composer'); }
 };
@@ -193,7 +198,14 @@ export const getPost = async (req: Request, res: Response): Promise<void> => {
 /** PATCH /api/social/posts/:id {fields?, when?, scheduledAt?}: edit or move a post that has not started. */
 export const patchPost = async (req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ success: true, post: await editPost(userIdOf(req), req.params.id, req.body) });
+    const userId = userIdOf(req);
+    const was = await postFor(userId, req.params.id, true);
+    const before = postSnapshot(was);
+    const post = await editPost(userId, req.params.id, req.body);
+    // Version history (services/docVersions.ts): the words and time as they were, and as they are now.
+    const now = await SocialPost.findById(was._id);
+    if (now) void versionAfterChange(postRef(now), before, postSnapshot(now), userId);
+    res.json({ success: true, post });
   } catch (error) { fail(res, error, 'change the post'); }
 };
 

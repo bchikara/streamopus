@@ -17,6 +17,8 @@ import { wordsToCues } from './transcriptCues';
 import { storageKeys, type EpisodeRow } from './access';
 import { logger } from '../../utils/logger';
 import { ffArgs } from '../../utils/ffmpegInput';
+import { withEpisodeBookends } from './episodeBookends';
+import { ExportError } from '../export/inputs';
 
 /**
  * Stores an episode's files where the feed serves them from
@@ -73,7 +75,7 @@ async function fromExport(row: ExportRow, dir: string): Promise<Prepared> {
 interface TrackLean { _id: mongoose.Types.ObjectId; s3Key?: string; type: string; sourceType?: string; hasAudio?: boolean }
 
 /** The one file of the take that holds everyone's sound: the program recording, or the only track with sound. */
-async function takeSoundTrack(recordingId: mongoose.Types.ObjectId): Promise<TrackLean> {
+export async function takeSoundTrack(recordingId: mongoose.Types.ObjectId): Promise<TrackLean> {
   const tracks = await Track.find({ recordingId, status: 'ready', isTranslatedTrack: { $ne: true } })
     .select('s3Key type sourceType hasAudio').lean<TrackLean[]>();
   const program = tracks.find((t) => t.sourceType === 'program' && t.s3Key);
@@ -144,10 +146,12 @@ export async function prepareEpisode(episodeId: string): Promise<void> {
     } else {
       prepared = await fromTake(String(ep.source.id), userId, dir);
     }
+    // The show's intro and outro (episodeBookends.ts), levelled with the episode to -16 LUFS.
+    if (ep.bookends) prepared = await withEpisodeBookends(prepared, ep.bookends, dir, new AbortController().signal);
     await store(ep, prepared, dir);
   } catch (error) {
-    const message = error instanceof EpisodeMediaError ? error.message : 'The episode’s sound could not be stored. Try again.';
-    if (!(error instanceof EpisodeMediaError)) logger.error('Podcast episode media failed', error as Error);
+    const message = error instanceof EpisodeMediaError ? error.message : error instanceof ExportError ? error.userMessage : 'The episode’s sound could not be stored. Try again.';
+    if (!(error instanceof EpisodeMediaError) && !(error instanceof ExportError)) logger.error('Podcast episode media failed', error as Error);
     await PodcastEpisode.updateOne({ _id: ep._id }, { $set: { 'media.state': 'error', 'media.error': message } });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

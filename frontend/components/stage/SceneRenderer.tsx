@@ -6,7 +6,7 @@ import type { Scene, StagePerson as StageTile } from '@/lib/stage/scene';
 import { SeatDrag, type SeatControls } from './SeatDrag';
 import { CANVAS, PORTRAIT_SAFE, SQUARE_SAFE, canvasScene, type CanvasFormat } from '@/lib/stage/vertical';
 import { newLayer } from '@/lib/stage/scene';
-import { fontsHref, type Brand } from '@/lib/stage/brand';
+import { fontFacesCss, fontsHref, type Brand } from '@/lib/stage/brand';
 import { LayerStage, type StageMode } from './LayerStage';
 import { SceneTransition } from './SceneTransition';
 import { TilePhoto } from '@/components/studio/TilePhoto';
@@ -104,6 +104,7 @@ export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, look =
     return (
       <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: transparent ? 'transparent' : brand?.colors.background ?? look.background, containerType: 'size' }}>
         {brand && <link rel="stylesheet" href={fontsHref(brand, fontsOf(scene))} />}
+        {brand?.fontFiles?.length ? <style>{fontFacesCss(brand, asset)}</style> : null}
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset} brand={brand} output={output}
           render={(s, b) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} brand={brand ? b : undefined} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} output={output} fillEmptyScreen={!transparent} />} />
       </div>

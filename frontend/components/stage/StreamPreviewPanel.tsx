@@ -11,6 +11,8 @@ import type { Scene } from '@/lib/stage/scene';
 import { assetUrl } from '@/lib/stage/assets';
 import { programScreen, programTiles } from './programTiles';
 import { useMyTilePhoto } from '@/components/studio/TilePhoto';
+import { usePhoneCameras } from '@/lib/phoneCamera/usePhoneCameras';
+import { isPhoneKey } from '@/lib/phoneCamera/identity';
 
 /**
  * The Scenes panel: "what viewers see" on top (the same SceneRenderer the
@@ -52,9 +54,11 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
   const portrait = format === 'portrait';
   const narrow = format === 'portrait' ? 'mx-auto w-[62%]' : format === 'square' ? 'mx-auto w-[80%]' : '';
   const myPhoto = useMyTilePhoto();
-  const tiles: StageTile[] = programTiles({ onStage, stageOrder, me: { ...me, photo: myPhoto }, hostId, looks });
+  const phones = usePhoneCameras();
+  const tiles: StageTile[] = programTiles({ onStage, stageOrder, me: { ...me, photo: myPhoto }, hostId, looks }, phones);
   const selected = tiles.find((t) => t.key === picked) ?? null;
-  const seats = onSwap ? { selected: selected?.key ?? null, onSelect: (k: string) => setPicked((cur) => (cur === k ? null : k)), onSwap, accent: '#C7F000' } : undefined;
+  // A phone camera keeps its seat right after its owner (backend readStageState): it is never picked to swap.
+  const seats = onSwap ? { selected: selected?.key ?? null, onSelect: (k: string) => { if (!isPhoneKey(k)) setPicked((cur) => (cur === k ? null : k)); }, onSwap, accent: '#C7F000' } : undefined;
   const screen = programScreen(onStage);
   const hint = 'text-[12px] leading-relaxed text-[#4A4E55]';
   return (

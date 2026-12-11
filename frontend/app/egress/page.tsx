@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_LOOK, SceneRenderer } from '@/components/stage/SceneRenderer';
-import { useStageRoom } from '@/lib/stage/useStageRoom';
+import { useStageRoom, type StageRoomView } from '@/lib/stage/useStageRoom';
+import { ProgramAudio, ProgramMusicLevel, type ProgramChannel } from '@/components/stage/ProgramAudio';
+import { busLevel, DEFAULT_MIX, levelOf, personLevel } from '@/lib/audio/programMix';
 import { useShowScene } from '@/lib/stage/useShow';
 import { assetUrl } from '@/lib/stage/assets';
 import { sourceKey, type Scene } from '@/lib/stage/scene';
@@ -25,11 +27,19 @@ import { useRendererHealth } from '@/lib/stage/useRendererHealth';
 /** Mirrors backend utils/musicFilter.ts PROGRAM_LAYOUT_NO_MUSIC. */
 const NO_MUSIC_LAYOUT = 'stage-nomusic';
 
-function Audio({ stream, volume = 1 }: { stream: MediaStream; volume?: number }) {
-  const ref = useRef<HTMLAudioElement>(null);
-  useEffect(() => { if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream; }, [stream]);
-  useEffect(() => { if (ref.current) ref.current.volume = Math.min(1, Math.max(0, volume)); }, [volume]);
-  return <audio ref={ref} autoPlay />;
+/**
+ * Everything this page plays, as program mix channels (lib/audio/programMix.ts): each person at
+ * their level, the host's scene sound at the scene mixer's volume, the soundboard at its level
+ * (left out with `music` off, the "Keep music out" finished show); the master on all of them.
+ */
+function programChannels(view: Pick<StageRoomView, 'voices' | 'board' | 'mix'>, heard: Array<{ key: string; stream: MediaStream; volume: number }>, music: boolean): ProgramChannel[] {
+  const mix = view.mix ?? DEFAULT_MIX;
+  const master = levelOf(mix.master);
+  return [
+    ...(view.voices ?? []).map((v) => ({ key: `voice:${v.who}:${v.stream.id}`, stream: v.stream, level: personLevel(mix, v.who) })),
+    ...heard.map((a) => ({ key: `scene:${a.key}`, stream: a.stream, level: a.volume * master })),
+    ...(music ? (view.board ?? []) : []).map((s, i) => ({ key: `board:${s.getAudioTracks()[0]?.id ?? i}`, stream: s, level: busLevel(mix, 'board') })),
+  ];
 }
 
 /**
@@ -97,18 +107,19 @@ function Template() {
       <div className="relative w-full">
         {/* A clip played into the show is heard here, from the file on the server's clock (components/stage/SyncedMedia.tsx). */}
         <MediaAudible.Provider value={music}>
+          <ProgramMusicLevel.Provider value={busLevel(view.mix ?? DEFAULT_MIX, 'music')}>
           <ProgramDuck.Provider value={duck}>
             <BoardContext.Provider value={board}>
               <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
             </BoardContext.Provider>
           </ProgramDuck.Provider>
+          </ProgramMusicLevel.Provider>
         </MediaAudible.Provider>
         {/* Marks drawn while presenting are placed on the 16:9 program; the 9:16 and 1:1 versions re-place layers, so they go without. */}
         {format === 'landscape' && <AnnotationLayer state={view.annot} output />}
       </div>
-      {view.audio.map((s) => <Audio key={s.id} stream={s} />)}
-      {heard.map((a) => <Audio key={a.key} stream={a.stream} volume={a.volume} />)}
-      {music && (view.board ?? []).map((s, i) => <Audio key={s.getAudioTracks()[0]?.id ?? i} stream={s} />)}
+      {/* Voices, scene sound and the soundboard through the program mix (components/stage/ProgramAudio.tsx). */}
+      <ProgramAudio channels={programChannels(view, heard, music)} />
     </main>
   );
 }

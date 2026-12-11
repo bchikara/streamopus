@@ -27,6 +27,12 @@ export class SessionStateService {
     // Drawn marks and the Keep setting end with the session, so they never reappear in the next show.
     if (status === 'ended') endAnnotations(sessionId);
     // YouTube broadcasts Cue opened by signing in end with the session (loaded late: the social layer imports sessions).
+    // Phone cameras end with the session (services/phoneCamera.ts; loaded late, it reads sessions).
+    if (status === 'ended') {
+      void import('./phoneCamera')
+        .then((m) => m.revokeCameras({ sessionId }, 'ended'))
+        .catch((e: Error) => logger.warn('Phone cameras not turned off with the session', { sessionId, error: e.message }));
+    }
     if (status === 'ended') {
       void import('./social/liveConnect')
         .then((m) => m.endBroadcastsOf(sessionId))

@@ -6,9 +6,9 @@ import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
 import { withNested, type Scene } from '../utils/sceneSchema';
-import Brand from '../models/Brand';
 import { StreamRun } from '../models/Usage';
-import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
+import { DEFAULT_BRAND, type BrandKit } from '../utils/brandSchema';
+import { kitForSetup, stageKit } from './brandKits';
 import { normalizeShow, type ShowState } from '../utils/showState';
 import { normalizeBanners, type SavedBanner } from '../utils/showBanners';
 import { talkbacksOf, type Talkback } from './talkback';
@@ -25,6 +25,9 @@ import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeSt
 import { boardAirOf } from './whiteboardStore';
 import { emitPresenterStage } from './presenterFeed';
 import { sessionScenes } from './sceneOverlayStore';
+import { phonesOnStage } from './phoneCamera';
+import { withPhones } from '../utils/phoneCameraToken';
+import { normalizeMix, type ProgramMix } from '../utils/programMix';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -101,6 +104,8 @@ export interface StageState {
   hands: AttendeeView['hands'];
   spotlight: AttendeeView['spotlight'];
   presenters: AttendeeView['presenters'];
+  /** The program mix (utils/programMix.ts); the crew's copy only, guests never get it. */
+  mix?: ProgramMix;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -109,7 +114,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show mix ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   // An ended session shows no setup (not even the host's default one).
@@ -123,8 +128,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
   const { pending, held } = onAir;
   activeScenes.set(sessionId, active ?? null);
-  const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
-  const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
+  // The setup's own kit, else its workspace's default kit (services/brandKits.ts), never another workspace's.
+  const brand = (live ? stageKit(await kitForSetup(live)) : null) ?? DEFAULT_BRAND;
   activeBrands.set(sessionId, brand);
   // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer;
   // the on-air scene and when it went on air travel with it too, so in animations start together everywhere.
@@ -137,14 +142,17 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const consented = await consentedAmong(sessionId, [...asked, ...stage].filter((id) => id !== hostId));
   const needConsent = needingConsent({ hostId, stage, asked, guests, consented });
   const next = await liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes } : null);
+  // Phone cameras the crew put on stage sit right after their owner (services/phoneCamera.ts); people-only rules above use `stage`.
+  const producers = (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId));
+  const phones = s.status === 'ended' ? [] : await phonesOnStage(sessionId);
   return {
     sessionId,
     hostId,
     ...(s.status === 'ended' ? { ended: true } : {}),
-    stage,
-    order: seatOrder(stage, (s.seats?.order ?? []).map(String)),
+    stage: withPhones(stage, phones, producers),
+    order: withPhones(seatOrder(stage, (s.seats?.order ?? []).map(String)), phones, producers),
     looks,
-    producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
+    producers,
     talks: await talksOf(sessionId),
     talkback: await talkbacksOf(sessionId),
     guestCan: guestCanOf(s),
@@ -153,6 +161,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     serverNow: Date.now(),
     next,
     needConsent,
+    mix: normalizeMix(s.mix),
     ...attendeeViewOf(s, hostId, stage),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };
@@ -214,7 +223,7 @@ export function seatOrder(stage: string[], saved: string[]): string[] {
 /** The setup a session shows: the one chosen for it, else the host's default. */
 export async function liveSetup(hostId: string, setupId?: string) {
   const query = setupId && mongoose.Types.ObjectId.isValid(setupId) ? { _id: setupId, userId: hostId } : { userId: hostId, isDefault: true };
-  const setup = await Setup.findOne(query).select('name scenes brandId banners');
+  const setup = await Setup.findOne(query).select('name scenes brandId banners userId workspaceId');
   if (!setup || !Array.isArray(setup.scenes) || setup.scenes.length === 0) return null;
   return setup;
 }

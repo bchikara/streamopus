@@ -1,4 +1,5 @@
 import fs from 'fs';
+import type { ResolvedBookends } from '../../utils/bookendRules';
 import os from 'os';
 import path from 'path';
 import mongoose from 'mongoose';
@@ -51,6 +52,7 @@ export interface ExportRow {
   takeChapters?: Array<{ startSec: number; title: string }>; chapters?: Array<{ start: number; title: string }>;
   withMedia?: boolean;
   subtitles?: { sidecar: boolean; track: boolean; language?: string }; subtitleCues?: Array<{ start: number; end: number; text: string; speaker?: string }>;
+  bookends?: ResolvedBookends; bookendAt?: number;
 }
 
 export type ExportKind = 'video' | 'audio' | 'tracks' | 'still' | 'gif' | 'timeline';
@@ -71,6 +73,8 @@ export interface ExportView {
   /** Fingerprint of the document the export was made from; absent on exports made before it was kept. */
   docHash?: string;
   files?: Array<{ name: string; sizeBytes: number; personId?: string }>; loudness?: ExportLoudness;
+  /** The intro and outro it was made with (names only), and where the edit starts in the file once ready. */
+  bookends?: { intro?: string; outro?: string; at?: number };
   createdAt: string; readyAt?: string;
 }
 
@@ -96,6 +100,7 @@ export function viewOf(row: ExportRow): ExportView {
     ...(status === 'error' ? { error: row.error ?? 'The export could not be finished. Try again.' } : {}),
     ...(status === 'ready' && row.files?.length ? { files: row.files.map((f) => ({ name: f.name, sizeBytes: f.sizeBytes, ...(f.personId ? { personId: f.personId } : {}) })) } : {}),
     ...(row.loudness ? { loudness: row.loudness } : {}),
+    ...(row.bookends ? { bookends: { ...(row.bookends.intro ? { intro: row.bookends.intro.name } : {}), ...(row.bookends.outro ? { outro: row.bookends.outro.name } : {}), ...(typeof row.bookendAt === 'number' ? { at: row.bookendAt } : {}) } } : {}),
     createdAt: row.createdAt.toISOString(), ...(row.readyAt ? { readyAt: row.readyAt.toISOString() } : {}),
   };
 }

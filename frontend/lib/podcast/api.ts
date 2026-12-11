@@ -20,6 +20,8 @@ export type EpisodeStatus = 'draft' | 'scheduled' | 'published';
 
 export interface Episode {
   id: string; guid: string; title: string; notes: string; season?: number; episode?: number; explicit?: boolean;
+  /** Names of the intro and outro added to its sound. */
+  bookends?: { intro?: string; outro?: string };
   status: EpisodeStatus; live: boolean; publishAt?: string; source: { kind: 'export' | 'take'; id: string };
   media: { state: 'preparing' | 'ready' | 'error'; sizeBytes?: number; durationSec?: number; error?: string };
   chapters: number; transcript: boolean; downloads: number; enclosureUrl?: string;
@@ -27,7 +29,8 @@ export interface Episode {
 
 export interface PodcastPageData { podcast: Podcast; episodes: Episode[]; stats: { total: number; days: Array<{ day: string; count: number }> } }
 
-export interface SourceOption { kind: 'export' | 'take'; id: string; name: string; detail: string; durationSec?: number; at: string }
+/** `showId`: whose intro and outro apply; `bookends`: an export that already has them. */
+export interface SourceOption { kind: 'export' | 'take'; id: string; name: string; detail: string; durationSec?: number; at: string; showId?: string; bookends?: boolean }
 
 export interface PodcastMeta { categories: Record<string, string[]>; languages: string[] }
 
@@ -63,7 +66,7 @@ export const podcastApi = {
     return call<{ podcast: Podcast; recommended: boolean; size: number }>('PUT', `/api/podcasts/${encodeURIComponent(id)}/cover`, form);
   },
   sources: (id: string) => call<{ sources: SourceOption[] }>('GET', `/api/podcasts/${encodeURIComponent(id)}/sources`),
-  createEpisode: (id: string, body: EpisodeBody & { source: { kind: 'export' | 'take'; id: string } }) =>
+  createEpisode: (id: string, body: EpisodeBody & { source: { kind: 'export' | 'take'; id: string }; bookends?: unknown }) =>
     call<{ episode: Episode }>('POST', `/api/podcasts/${encodeURIComponent(id)}/episodes`, body),
   updateEpisode: (id: string, episodeId: string, body: Partial<EpisodeBody>) =>
     call<{ episode: Episode }>('PATCH', `/api/podcasts/${encodeURIComponent(id)}/episodes/${encodeURIComponent(episodeId)}`, body),

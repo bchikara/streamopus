@@ -30,6 +30,8 @@ import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
 import { overlayTracks, type OverlayTrack } from './planOverlays';
 import { fourKGate } from './fourK';
 import { containerOf, encoderFor, mimeOf, subtitleCodecOf, type Codec, type Quality } from './codecs';
+import { bookendAudio, bookendsFor, bookendVideo, fetchBookends } from './bookends';
+import { shiftChapters, shiftCues, soundOnlyNote, type BookendPlan, type ResolvedBookends } from '../../utils/bookendRules';
 import { closeOverlayJob, dropChunkOverlay, overlayForChunk, prepareOverlayJob, readSkips } from './renderOverlays';
 
 /**
@@ -66,10 +68,12 @@ export interface JobEnv {
   /** A video's codec and quality (codecs.ts); absent: H.264, standard. */
   codec?: Codec;
   quality?: Quality;
+  /** The show's intro and outro (utils/bookendRules.ts), whole audio and video exports only. */
+  bookends?: ResolvedBookends;
 }
 export interface LocalFile { path: string; name: string; contentType: string; personId?: string }
 /** `chapters`: what was written into the file, EDITED seconds of the file. */
-export interface JobResult { files: LocalFile[]; durationSec: number; skipped: string[]; loudness?: Loudness; chapters?: Array<{ start: number; title: string }> }
+export interface JobResult { files: LocalFile[]; durationSec: number; skipped: string[]; loudness?: Loudness; chapters?: Array<{ start: number; title: string }>; bookendAt?: number }
 
 const span = (report: Report, from: number, to: number): Report => (f) => report(from + (to - from) * Math.min(1, Math.max(0, f)));
 const fileName = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Export';
@@ -224,11 +228,12 @@ async function renderPicture(job: JobEnv, o: PictureOptions) {
  * length): written into the MP4 as a subtitle track when asked, and returned as SRT and VTT files to
  * store next to it when asked. None when the part has no captions.
  */
-async function captionFiles(e: JobEnv, w: FrameWindow, durationSec: number, mp4: string | null, codec: Codec = 'h264'): Promise<LocalFile[]> {
+async function captionFiles(e: JobEnv, w: FrameWindow, durationSec: number, mp4: string | null, codec: Codec = 'h264', shift = 0): Promise<LocalFile[]> {
   const s = e.subtitles;
   if (!s) return [];
   const fps = e.fps ?? FPS;
-  const cues = windowCues(s.cues, w.from / fps, Math.min(w.to / fps, w.from / fps + durationSec));
+  // After an intro the captions start where the edit starts in the file.
+  const cues = shiftCues(windowCues(s.cues, w.from / fps, Math.min(w.to / fps, w.from / fps + durationSec)), shift);
   if (cues.length === 0) return [];
   if (s.track && mp4) await addSubtitles(mp4, srtOf(cues), trackLanguage(s.language), e, subtitleCodecOf(codec), containerOf(codec));
   if (!s.sidecar) return [];
@@ -247,13 +252,26 @@ export async function videoJob(e: JobEnv): Promise<JobResult> {
   const ext = containerOf(codec);
   const encoder = e.codec || e.quality ? { encoder: encoderFor(codec, e.quality) } : {};
   const r = await renderPicture(e, { withSound: true, resolution: e.resolution, file: `export.${ext}`, ...encoder, ...(e.endCard ? { endCard: e.endCard } : {}) });
-  const chapters = chaptersOf(e, r.plan, r.w);
-  await addChapters(r.out, chapters, ext, e);
-  const captions = await captionFiles(e, r.w, r.checked.durationSec, r.out, codec);
+  const b = bookendsFor(e.bookends, true);
+  const note = soundOnlyNote(e.bookends);
+  const done = b ? await videoBookends(e, r, b, codec, ext) : { out: r.out, durationSec: r.checked.durationSec, loudness: r.loudness, plan: null };
+  const chapters = done.plan ? shiftChapters(chaptersOf(e, r.plan, r.w), done.plan) : chaptersOf(e, r.plan, r.w);
+  await addChapters(done.out, chapters, ext, e);
+  const captions = await captionFiles(e, r.w, r.checked.durationSec, done.out, codec, done.plan?.mainAt ?? 0);
   return {
-    files: [{ path: r.out, name: `${fileName(e.name)}.${ext}`, contentType: mimeOf(codec) }, ...captions], durationSec: r.checked.durationSec, skipped: r.skipped,
-    ...(r.loudness ? { loudness: r.loudness } : {}), ...chapterNote(chapters),
+    files: [{ path: done.out, name: `${fileName(e.name)}.${ext}`, contentType: mimeOf(codec) }, ...captions], durationSec: done.durationSec, skipped: [...r.skipped, ...(note ? [note] : [])],
+    ...(done.loudness ? { loudness: done.loudness } : {}), ...chapterNote(chapters), ...(done.plan ? { bookendAt: done.plan.mainAt } : {}),
   };
+}
+
+/** The finished video with the show's video intro and outro joined on (bookends.ts), levelled to the edit's loudness again. */
+async function videoBookends(e: JobEnv, r: { out: string; checked: { frames: number }; plan: { canvas: { w: number; h: number } } }, b: ResolvedBookends, codec: Codec, ext: string) {
+  const fps = e.fps ?? FPS;
+  const inputs = await fetchBookends(b, e.workDir, e.signal);
+  const out = path.join(e.workDir, `final.${ext}`);
+  const v = await bookendVideo({ mainPath: r.out, mainFrames: r.checked.frames, fps, canvas: r.plan.canvas, inputs, b, codec, encoder: encoderFor(codec, e.quality), loudness: e.doc.audio.loudness, workDir: e.workDir, outPath: out }, e);
+  fs.rmSync(r.out, { force: true });
+  return { out, durationSec: v.frames / fps, loudness: v.loudness, plan: v.plan };
 }
 
 /** Near-lossless, so the PNG holds what the renderer drew and not the video encoder's blur. */
@@ -286,15 +304,28 @@ export async function audioJob(e: JobEnv): Promise<JobResult> {
   const w = windowOf(e, plan.totalFrames);
   const inputs = await prepareInputs(soundInputs(plan.voices), e.workDir, e.signal, span(e.report, 0, 0.1));
   const out = path.join(e.workDir, `export.${AUDIO_EXT[e.audioFormat]}`);
-  const loudness = await makeMix(e, plan, inputs, e.audioFormat, out, span(e.report, 0.1, 0.95), w);
-  const chapters = e.audioFormat === 'wav' ? [] : chaptersOf(e, plan, w);
+  const b = bookendsFor(e.bookends, false);
+  // With an intro or outro the edit is mixed to WAV first, so the finished file is encoded once.
+  const main = b ? path.join(e.workDir, 'main.wav') : out;
+  let loudness = await makeMix(e, plan, inputs, b ? 'wav' : e.audioFormat, main, span(e.report, 0.1, b ? 0.7 : 0.95), w);
+  let durationSec = (w.to - w.from) / fps;
+  let placed: BookendPlan | null = null;
+  if (b) {
+    const r = await bookendAudio({ mainPath: main, mainSec: durationSec, inputs: await fetchBookends(b, e.workDir, e.signal), b, overlap: true, loudness: e.doc.audio.loudness, format: e.audioFormat, outPath: out }, e, span(e.report, 0.7, 0.95));
+    fs.rmSync(main, { force: true });
+    loudness = r.loudness;
+    placed = r.plan;
+    durationSec = r.plan.totalSec;
+  }
+  const own = e.audioFormat === 'wav' ? [] : chaptersOf(e, plan, w);
+  const chapters = placed ? shiftChapters(own, placed) : own;
   if (e.audioFormat !== 'wav') await addChapters(out, chapters, e.audioFormat, e);
-  const captions = await captionFiles(e, w, (w.to - w.from) / fps, null);
+  const captions = await captionFiles(e, w, (w.to - w.from) / fps, null, 'h264', placed?.mainAt ?? 0);
   // Overlays and captions are only ever seen; video overlays' sound is in the mix.
   const skipped = plan.skipped;
   return {
-    files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }, ...captions], durationSec: (w.to - w.from) / fps, skipped,
-    ...(loudness ? { loudness } : {}), ...chapterNote(chapters),
+    files: [{ path: out, name: `${fileName(e.name)}.${AUDIO_EXT[e.audioFormat]}`, contentType: AUDIO_MIME[e.audioFormat] }, ...captions], durationSec, skipped,
+    ...(loudness ? { loudness } : {}), ...chapterNote(chapters), ...(placed ? { bookendAt: placed.mainAt } : {}),
   };
 }
 

@@ -14,17 +14,17 @@
  */
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
-  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'emailsuppressions', 'lifecyclesends', 'growthprofiles', 'referrals'],
-  support: ['supportaudits', 'statusnotices'],
+  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
+  support: ['supportaudits', 'statusnotices', 'whatsnewentries'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
-  shows: ['projects', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
+  shows: ['projects', 'showbookends', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones', 'editassistruns'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
   publishing: ['podcasts', 'podcastepisodes', 'podcastdownloads', 'webinars', 'registrants', 'certificates', 'audiencemessages', 'socialaccounts', 'socialposts', 'livebroadcasts', 'scheduledstreams', 'dripcampaigns', 'alertsourceconnections', 'postingschedules', 'publishersettings', 'publisherdrafts', 'publisherlogs', 'postmetricsnapshots', 'clipoutcomes', 'connections', 'agentactions', 'agentactionlogs', 'meetingpolicyaudits', 'engagesettings', 'engagelogs', 'crmconnections', 'crmsyncs', 'sessionembeds'],
   developer: ['webhookendpoints'],
-  setups: ['setups', 'brands', 'templates', 'backgrounds', 'assets', 'assetfolders', 'showpacks', 'showpackversions', 'packblocks', 'packtakedowns'],
+  setups: ['setups', 'brands', 'docversions', 'templates', 'backgrounds', 'assets', 'assetfolders', 'showpacks', 'showpackversions', 'packblocks', 'packtakedowns'],
 };
 
 export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
@@ -35,6 +35,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   trusteddevices: 'sign-ins: "remember this device" for two-step; a restore must not revive a device the person told Cue to forget',
   twostepchallenges: 'short-lived: 10-minute sign-ins waiting for a two-step code, worthless after a restore',
   phoneuploads: 'short-lived: 30-minute phone upload links, worthless after a restore',
+  phonecameras: 'short-lived: studio phone camera links and device keys, turned off when the person leaves or the session ends; worthless after a restore',
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',
   socialoauthstates: 'short-lived: 10-minute YouTube/TikTok/Meta/LinkedIn/X/Twitch connect handshakes, worthless after a restore',
   connectionoauthstates: 'short-lived: 10-minute connected-tool (Linear, Slack, Jira, Asana, Notion, Google Calendar) handshakes, worthless after a restore',

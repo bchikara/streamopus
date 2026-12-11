@@ -17,11 +17,15 @@ const TT_UPLOAD_BASE = 'https://open-upload.tiktokapis.com/video/';
 interface YtSession { total: number; got: number; videoId: string; privacy: string; title: string }
 interface TtPublish { total: number; got: number; direct: boolean; postId: string }
 
+/** A caption track the fake took (captions.insert): kept so checks and e2e can read what YouTube would show. */
+export interface StubCaption { id: string; videoId: string; language: string; name: string; srt: string }
+
 const ytSessions = new Map<string, YtSession>();
 const ytVideos = new Map<string, { privacy: string; title: string }>();
+const ytCaptions: StubCaption[] = [];
 const ttPublishes = new Map<string, TtPublish>();
 const ttUploads = new Map<string, string>();
-onReset(() => { ytSessions.clear(); ytVideos.clear(); ttPublishes.clear(); ttUploads.clear(); });
+onReset(() => { ytSessions.clear(); ytVideos.clear(); ytCaptions.length = 0; ttPublishes.clear(); ttUploads.clear(); });
 
 export function googleOAuth(req: Req): Response {
   if (req.method === 'POST' && req.path === '/token') return tokenEndpoint('youtube', req);
@@ -74,6 +78,32 @@ function putResumable(req: Req, sid: string): Response {
   return reply(308, undefined, s.got > 0 ? { range: `bytes=0-${s.got - 1}` } : {});
 }
 
+/** The caption tracks the fake holds for a video (all videos when none is named). */
+export const stubCaptions = (videoId?: string): StubCaption[] => ytCaptions.filter((c) => !videoId || c.videoId === videoId).map((c) => ({ ...c }));
+
+/** multipart/related: part 1 the snippet (JSON), part 2 the caption file. */
+function multipartParts(req: Req): string[] {
+  const m = /boundary=([^;]+)/i.exec(req.headers.get('content-type') ?? '');
+  if (!m) return [];
+  return req.text.split(`--${m[1].trim()}`).slice(1, -1).map((part) => {
+    const at = part.indexOf('\r\n\r\n');
+    return at < 0 ? '' : part.slice(at + 4).replace(/\r\n$/, '');
+  });
+}
+
+function insertCaption(req: Req): Response {
+  if (req.url.searchParams.get('uploadType') !== 'multipart') return reply(400, { error: { code: 400, message: 'uploadType=multipart is required.', errors: [{ reason: 'badRequest' }] } });
+  const [meta, file] = multipartParts(req);
+  let snippet: Record<string, unknown> = {};
+  try { snippet = asRecord(asRecord(JSON.parse(meta ?? '') as unknown).snippet); } catch { snippet = {}; }
+  const videoId = asString(snippet.videoId);
+  if (!ytVideos.has(videoId)) return reply(404, { error: { code: 404, message: 'Video not found.', errors: [{ reason: 'videoNotFound' }] } });
+  if (!asString(snippet.language) || !file) return reply(400, { error: { code: 400, message: 'Caption language and file are required.', errors: [{ reason: 'invalidMetadata' }] } });
+  const c: StubCaption = { id: `stubcap${nextNumber()}`, videoId, language: asString(snippet.language), name: asString(snippet.name), srt: file };
+  ytCaptions.push(c);
+  return reply(200, { kind: 'youtube#caption', id: c.id, snippet: { videoId, language: c.language, name: c.name, status: 'serving' } });
+}
+
 export function youtubeApi(req: Req): Response {
   const denied = guard('youtube', req);
   if (denied) return denied;
@@ -91,6 +121,7 @@ export function youtubeApi(req: Req): Response {
     if (req.method === 'PUT' && sid) return putResumable(req, sid);
     if (req.method === 'POST' && !sid) return startResumable(req);
   }
+  if (req.method === 'POST' && p === '/upload/youtube/v3/captions') return insertCaption(req);
   if (req.method === 'POST' && p === '/upload/youtube/v3/thumbnails/set') {
     markThumbnail(req.url.searchParams.get('videoId') ?? '');
     return reply(200, { kind: 'youtube#thumbnailSetResponse', items: [{ default: { url: 'https://i.ytimg.com/vi/stub/default.jpg' } }] });

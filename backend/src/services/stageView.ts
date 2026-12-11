@@ -3,6 +3,7 @@ import { OUT_GRACE_MS, type ShowState } from '../utils/showState';
 import type { LiveScene, StageState, Talk } from './stageState';
 import type { Talkback } from './talkback';
 import type { NextScene } from '../utils/nextScene';
+import { DEFAULT_MIX, mirrorMix } from '../utils/programMix';
 
 /**
  * Who gets which copy of the stage state (docs/research/reports "Cue studio
@@ -105,7 +106,9 @@ export function roomMirror(state: StageState, scene: unknown, brand: unknown) {
   if (state.ended) return { v: 3, ended: true, stage: [], host: state.hostId, order: [], looks: {}, scene: null, brand: null, show: null, talks: [], spotlight: null, at: Date.now() };
   return {
     v: 3, stage: state.stage, host: state.hostId, order: state.order, looks: state.looks,
-    scene, brand, show: onAirShow(state.show, state.serverNow), talks: state.talks.map(hiddenTalk), spotlight: state.spotlight, at: Date.now(),
+    scene, brand, show: onAirShow(state.show, state.serverNow), talks: state.talks.map(hiddenTalk), spotlight: state.spotlight,
+    // The program mix for people on stage (utils/programMix.ts): levels only, applied by the renderer.
+    mix: mirrorMix(state.mix ?? DEFAULT_MIX, state.stage), at: Date.now(),
   };
 }
 

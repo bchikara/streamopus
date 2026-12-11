@@ -11,6 +11,7 @@ import { accessToken, withToken, type TokenDeps } from './tokens';
 import type { ReadRange } from './types';
 import { YT_UNITS, setThumbnail, youtubeLink, youtubeProcessing } from './youtubeApi';
 import { resumableUpload, type UploadDeps } from './youtubeUpload';
+import { sendCaptions } from './youtubeCaptions';
 import { creatorInfo, initUpload, publishStatus, uploadChunks } from './tiktokApi';
 import { SocialError, type Http } from './types';
 import { youtubeChapters } from '../metadata/metadataDraft';
@@ -63,7 +64,7 @@ async function youtubeThumbnail(post: Post, acc: Account, src: PublishSource, vi
 export async function uploadYoutube(post: Post, acc: Account, src: PublishSource, deps: StepDeps): Promise<void> {
   const cfg = socialConfig().youtube;
   const fields = post.youtube as YoutubeFields & { publishAt?: string };
-  const cost = uploadCost(cfg.uploadUnits, Boolean(fields.thumbnail && src.thumbnailKey));
+  const cost = uploadCost(cfg.uploadUnits, Boolean(fields.thumbnail && src.thumbnailKey), fields.captions?.length ?? 0);
   const sealed = (await SocialPost.findById(post._id).select('+sessionSealed').lean<{ sessionSealed?: string }>())?.sessionSealed;
   if (!sealed) {
     const afford = await canAfford(mongoQuotaStore, cfg.dailyQuota, cost);
@@ -79,9 +80,11 @@ export async function uploadYoutube(post: Post, acc: Account, src: PublishSource
     },
   });
   const note = await youtubeThumbnail(post, acc, src, videoId, deps).catch((e: Error) => `The thumbnail was not set. ${e.message}`);
+  const captions = await sendCaptions(post, acc, src, videoId, deps).catch((e: Error) => `The captions were not added. ${e.message}`);
+  const notes = [note, captions].filter((n): n is string => Boolean(n));
   await SocialPost.updateOne({ _id: post._id }, {
     $set: { status: 'processing', remoteId: videoId, url: youtubeLink(videoId, isShort(src)), progress: 1, processingAt: new Date() },
-    $unset: { sessionSealed: 1, error: 1 }, ...(note ? { $push: { notes: note } } : {}),
+    $unset: { sessionSealed: 1, error: 1 }, ...(notes.length ? { $push: { notes: { $each: notes } } } : {}),
   });
 }
 

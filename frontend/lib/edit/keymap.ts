@@ -20,7 +20,11 @@
  * and Ctrl elsewhere. Keys are the browser's `KeyboardEvent.key`, lower case
  * for letters. Shift is part of the combo for letters and named keys only:
  * for other characters it is already in the character ('?' is Shift+/).
- * Checked by lib/edit/__checks__/timeline-workflow.check.mjs.
+ * Checked by lib/edit/__checks__/timeline-workflow.check.mjs. Every function
+ * takes the action list (default: the editor's), so the studio's keys
+ * (lib/studio/studioKeymap.ts) use the same rules. The person's keys are kept
+ * on their account (lib/keys/shortcutStore.ts; the server keeps a twin of
+ * RESERVED in backend utils/shortcutPrefs.ts).
  */
 
 export type PresetId = 'cue' | 'premiere';
@@ -95,7 +99,7 @@ export const ACTIONS: ReadonlyArray<Action> = [
 export const GROUPS = [...new Set(ACTIONS.map((a) => a.group))];
 
 /** Keys the browser or the system keep; a page cannot reliably have them. */
-const RESERVED = new Set(['mod+w', 'mod+t', 'mod+n', 'mod+q', 'mod+r', 'mod+l', 'mod+shift+t', 'mod+shift+n', 'mod+shift+w', 'mod+tab', 'tab', 'shift+tab', 'mod+shift+r', 'mod+shift+m', 'mod+shift+a', 'f5']);
+export const RESERVED = new Set(['mod+w', 'mod+t', 'mod+n', 'mod+q', 'mod+r', 'mod+l', 'mod+shift+t', 'mod+shift+n', 'mod+shift+w', 'mod+tab', 'tab', 'shift+tab', 'mod+shift+r', 'mod+shift+m', 'mod+shift+a', 'f5']);
 const MODIFIER_KEYS = new Set(['shift', 'control', 'alt', 'meta', 'os', 'capslock', 'dead', 'unidentified']);
 
 /** What a key press is, as a combo; null for a press of a modifier alone. */
@@ -135,8 +139,8 @@ export interface KeyPrefs { preset: PresetId; changed: Record<string, string[]> 
 export const DEFAULT_PREFS: KeyPrefs = { preset: 'cue', changed: {} };
 
 /** Every action's keys under these preferences. */
-export function bindingsOf(prefs: KeyPrefs): Map<string, string[]> {
-  return new Map(ACTIONS.map((a) => [a.id, prefs.changed[a.id] ?? a.keys[prefs.preset]]));
+export function bindingsOf(prefs: KeyPrefs, actions: ReadonlyArray<Action> = ACTIONS): Map<string, string[]> {
+  return new Map(actions.map((a) => [a.id, prefs.changed[a.id] ?? a.keys[prefs.preset]]));
 }
 
 /** Combo to action, for handling a key press. The first action listed wins a key that is (wrongly) used twice. */
@@ -156,11 +160,11 @@ export function conflictsOf(bindings: Map<string, string[]>): Map<string, string
 export type BindCheck = { ok: true } | { ok: false; reason: 'reserved' | 'taken'; by?: string; message: string };
 
 /** Whether `combo` can be given to `actionId`: not kept by the browser, not used by another action. */
-export function checkBind(bindings: Map<string, string[]>, actionId: string, combo: string, mac = true): BindCheck {
+export function checkBind(bindings: Map<string, string[]>, actionId: string, combo: string, mac = true, actions: ReadonlyArray<Action> = ACTIONS): BindCheck {
   if (RESERVED.has(combo)) return { ok: false, reason: 'reserved', message: `${showCombo(combo, mac)} belongs to the browser. Pick another key.` };
   for (const [id, keys] of bindings) {
     if (id !== actionId && keys.includes(combo)) {
-      const by = ACTIONS.find((a) => a.id === id);
+      const by = actions.find((a) => a.id === id);
       return { ok: false, reason: 'taken', by: id, message: `${showCombo(combo, mac)} is used by "${by?.label ?? id}".` };
     }
   }
@@ -168,8 +172,8 @@ export function checkBind(bindings: Map<string, string[]>, actionId: string, com
 }
 
 /** Preferences with `actionId` set to `keys`; `steal` takes `keys` away from any other action first. */
-export function withKeys(prefs: KeyPrefs, actionId: string, keys: string[], steal = false): KeyPrefs {
-  const bindings = bindingsOf(prefs);
+export function withKeys(prefs: KeyPrefs, actionId: string, keys: string[], steal = false, actions: ReadonlyArray<Action> = ACTIONS): KeyPrefs {
+  const bindings = bindingsOf(prefs, actions);
   const changed = { ...prefs.changed, [actionId]: [...new Set(keys)] };
   if (steal) {
     for (const [id, own] of bindings) {
@@ -178,7 +182,7 @@ export function withKeys(prefs: KeyPrefs, actionId: string, keys: string[], stea
       if (kept.length !== own.length) changed[id] = kept;
     }
   }
-  return tidy({ ...prefs, changed });
+  return tidy({ ...prefs, changed }, actions);
 }
 
 /** One action back to its preset keys. */
@@ -188,9 +192,9 @@ export function resetAction(prefs: KeyPrefs, actionId: string): KeyPrefs {
 }
 
 /** Drops changes that equal the preset, so a preset switch carries only real changes. */
-function tidy(prefs: KeyPrefs): KeyPrefs {
+function tidy(prefs: KeyPrefs, actions: ReadonlyArray<Action> = ACTIONS): KeyPrefs {
   const changed: Record<string, string[]> = {};
-  for (const a of ACTIONS) {
+  for (const a of actions) {
     const mine = prefs.changed[a.id];
     if (!mine) continue;
     const preset = a.keys[prefs.preset];
@@ -200,16 +204,16 @@ function tidy(prefs: KeyPrefs): KeyPrefs {
 }
 
 /** Preferences read back from storage; anything unreadable falls back to the default. */
-export function parsePrefs(raw: unknown): KeyPrefs {
+export function parsePrefs(raw: unknown, actions: ReadonlyArray<Action> = ACTIONS): KeyPrefs {
   if (!raw || typeof raw !== 'object') return DEFAULT_PREFS;
   const r = raw as { preset?: unknown; changed?: unknown };
   const preset: PresetId = r.preset === 'premiere' ? 'premiere' : 'cue';
   const changed: Record<string, string[]> = {};
   if (r.changed && typeof r.changed === 'object') {
-    for (const a of ACTIONS) {
+    for (const a of actions) {
       const keys = (r.changed as Record<string, unknown>)[a.id];
       if (Array.isArray(keys)) changed[a.id] = keys.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length < 40 && !RESERVED.has(k)).slice(0, 4);
     }
   }
-  return tidy({ preset, changed });
+  return tidy({ preset, changed }, actions);
 }

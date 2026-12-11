@@ -6,7 +6,7 @@ import type { Socket } from 'socket.io-client';
 import {
   ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
-  FlipHorizontal, LayoutGrid, Lock, Sparkles,
+  FlipHorizontal, LayoutGrid, Lock, Smartphone, Sparkles,
 } from 'lucide-react';
 
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
@@ -14,7 +14,7 @@ import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { RecordOptions } from '@/components/studio/RecordOptions';
 import { RecordPauseButton } from '@/components/studio/RecordPauseButton';
 import { useTakeControl, useTickingValue } from '@/lib/studio/takeControlStore';
-import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
+import { SHORTCUTS_EVENT, useStudioKeys, withKey } from '@/components/studio/StudioShortcuts';
 import { BREAKOUTS_EVENT } from '@/components/studio/breakouts/BreakoutLayer';
 import { useAudioLevel } from '@/hooks/useAudioLevel';
 import { useMutedSpeech } from '@/hooks/useMutedSpeech';
@@ -25,6 +25,7 @@ import { endConfirm } from '@/lib/studio/endSession';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
+import { openPhoneCamera } from '@/components/studio/phoneCamera/PhoneCameraLayer';
 import { canPickSpeaker } from '@/lib/media/speaker';
 
 /**
@@ -228,8 +229,9 @@ export type LeaveControlProps = Pick<StudioControlBarProps, 'isHost' | 'stillUpl
 export function MicControl(p: MicControlProps) {
   const level = useAudioLevel(p.micStream, p.isMicOn);
   const nudge = useMutedSpeech(!p.isMicOn);
+  const keys = useStudioKeys();
   return (
-    <DockButton label={p.isMicOn ? 'Mute' : 'Muted'} danger={!p.isMicOn} onClick={p.onToggleMic} pressed={!p.isMicOn} title={p.isMicOn ? 'Mute your mic' : 'Unmute your mic'}
+    <DockButton label={p.isMicOn ? 'Mute' : 'Muted'} danger={!p.isMicOn} onClick={p.onToggleMic} pressed={!p.isMicOn} title={withKey(p.isMicOn ? 'Mute your mic' : 'Unmute your mic', keys.hint('studio.mic'))}
       level={p.isMicOn ? level : 0} icon={p.isMicOn ? <Mic size={19} /> : <MicOff size={19} />}>
       <button type="button" aria-label="Microphone and speaker" onClick={() => p.setShowSpeakerMenu(!p.showSpeakerMenu)}
         className={`absolute -right-1.5 -top-0.5 grid h-6 w-6 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
@@ -262,10 +264,11 @@ export function CameraControl(p: CameraControlProps & { open: boolean; setOpen: 
   const { open, setOpen } = p;
   const [mirror, setMirror] = useSelfMirror();
   const [effects, setEffects] = useState(false);
+  const keys = useStudioKeys();
   return (
     <>
     <DockButton label={p.isCameraOn ? 'Camera' : 'Camera off'} danger={!p.isCameraOn} pressed={!p.isCameraOn} onClick={p.onToggleCamera}
-      title={p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera'} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />}>
+      title={withKey(p.isCameraOn ? 'Turn off your camera' : 'Turn on your camera', keys.hint('studio.camera'))} icon={p.isCameraOn ? <Video size={19} /> : <VideoOff size={19} />}>
       <button type="button" aria-label="Camera settings" onClick={() => setOpen(!open)}
         className={`absolute -right-1.5 -top-0.5 grid h-6 w-6 max-sm:hidden [@media(pointer:coarse)]:hidden place-items-center rounded-full border-[1.5px] border-black bg-white text-black ${FOCUS}`}><ChevronUp size={12} /></button>
       <Popover open={open} onClose={() => setOpen(false)}>
@@ -277,6 +280,9 @@ export function CameraControl(p: CameraControlProps & { open: boolean; setOpen: 
         </button>
         <button type="button" role="menuitem" onClick={() => { setEffects(true); setOpen(false); }} className={`${ITEM} border-t border-black/10`}>
           <Sparkles size={16} /> Backgrounds and effects
+        </button>
+        <button type="button" role="menuitem" onClick={() => { openPhoneCamera(); setOpen(false); }} className={`${ITEM} border-t border-black/10`} data-testid="add-phone-camera">
+          <Smartphone size={16} /> <span className="flex-1">Add phone camera <span className="block text-[12px] text-[#4A4E55]">Use your phone as a second camera.</span></span>
         </button>
       </Popover>
     </DockButton>
@@ -319,6 +325,9 @@ function MoreControl(p: StudioControlBarProps & { onOpenCamera: () => void }) {
             <LayoutGrid size={16} /> Breakout rooms
           </button>
         )}
+        <button type="button" role="menuitem" className={ITEM} onClick={() => { openPhoneCamera(); setOpen(false); }} data-testid="more-phone-camera">
+          <Smartphone size={16} /> Phone camera
+        </button>
         <button type="button" role="menuitem" className={`${ITEM} hidden sm:flex`} onClick={() => { window.dispatchEvent(new Event(SHORTCUTS_EVENT)); setOpen(false); }}>
           <Keyboard size={16} /> Keyboard shortcuts
         </button>
@@ -370,6 +379,7 @@ export function useCanShareScreen(): boolean {
 }
 
 export function StudioControlBar(p: StudioControlBarProps) {
+  const markKey = useStudioKeys().hint('studio.mark');
   const canShare = useCanShareScreen();
   const [camMenu, setCamMenu] = useState(false);
   // Phones: icons only, 44 px targets, tighter spacing, no dividers, so the whole bar fits a 360 px screen
@@ -397,7 +407,7 @@ export function StudioControlBar(p: StudioControlBarProps) {
               <RecordPauseButton paused={Boolean(p.paused)} disabled={p.isRecordingTransitioning} onPause={p.onPause} onResume={p.onResume} />
             )}
             {p.isRecording && p.onMark && (
-              <button type="button" onClick={p.onMark} title="Mark this moment (K)" aria-label={`Mark this moment. ${p.markCount ?? 0} marked so far`}
+              <button type="button" onClick={p.onMark} title={withKey('Mark this moment', markKey)} data-testid="studio-mark" aria-label={`Mark this moment. ${p.markCount ?? 0} marked so far`}
                 className={`relative inline-flex h-11 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 text-[14px] font-semibold tabular-nums text-black hover:bg-[#F6F7F8] max-sm:w-11 max-sm:justify-center max-sm:px-0 ${FOCUS}`}>
                 <Flag size={16} aria-hidden="true" /><span className="hidden sm:inline">Mark</span>{(p.markCount ?? 0) > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#C7F000] px-1 text-[12px] max-sm:absolute max-sm:-right-1 max-sm:-top-1 max-sm:border max-sm:border-black">{p.markCount}</span>}
               </button>

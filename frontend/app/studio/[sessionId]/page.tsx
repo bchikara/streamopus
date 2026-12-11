@@ -20,6 +20,7 @@ import { useStudioIdentityGuard } from '@/hooks/useStudioIdentityGuard';
 import { StudioRemovedLine } from '@/components/studio/StudioRemovedLine';
 import { RoleChangeWatcher } from '@/components/studio/roles/RoleChangeWatcher';
 import { BreakoutLayer } from '@/components/studio/breakouts/BreakoutLayer';
+import { PhoneCameraLayer } from '@/components/studio/phoneCamera/PhoneCameraLayer';
 
 /*
  * Each seat's studio is its own chunk: a guest no longer downloads the host's
@@ -206,13 +207,14 @@ export default function StudioPage({ params }: StudioPageProps) {
   // A meeting has its own room: people, chat and the live transcript, never the recording studio.
   if (meeting) return <><MeetingStudio sessionId={sessionId} role={userRole === 'audience' ? 'guest' : userRole} title={meeting.name} />{userRole !== 'host' && <RoleChangeWatcher sessionId={sessionId} role={userRole} />}</>;
   // Breakout rooms sit over every view (components/studio/breakouts).
-  if (userRole === 'host') return <><HostView sessionId={sessionId} /><BreakoutLayer sessionId={sessionId} role="host" /></>;
+  if (userRole === 'host') return <><HostView sessionId={sessionId} /><BreakoutLayer sessionId={sessionId} role="host" /><PhoneCameraLayer sessionId={sessionId} role="host" /></>;
   // The host can change a producer's or guest's seat mid-session; this tab then reloads into the new view.
   return (
     <>
       {userRole === 'producer' ? <ProducerView sessionId={sessionId} /> : <GuestView sessionId={sessionId} />}
       <RoleChangeWatcher sessionId={sessionId} role={userRole} />
       <BreakoutLayer sessionId={sessionId} role={userRole === 'producer' ? 'producer' : 'guest'} />
+      <PhoneCameraLayer sessionId={sessionId} role={userRole === 'producer' ? 'producer' : 'guest'} />
     </>
   );
 }

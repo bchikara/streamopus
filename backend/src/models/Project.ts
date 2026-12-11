@@ -1,4 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import type { ResolvedBookends } from '../utils/bookendRules';
 import type { IMultitrack } from './Multitrack';
 import type { RecordingBackupCopy } from '../types/backupCopy';
 import type { ImportTags } from '../services/media/importTags';
@@ -185,6 +186,8 @@ export interface IExport extends Document {
   /** Captions as files: SRT and VTT next to the file, a subtitle track inside the MP4; `subtitleCues` (the editor's, EDITED seconds, not loaded unless asked for) are what is written. */
   subtitles?: { sidecar: boolean; track: boolean; language?: string };
   subtitleCues?: Array<{ start: number; end: number; text: string; speaker?: string }>;
+  /** The show's intro and outro this export was asked with (utils/bookendRules.ts), copied at request time; `bookendAt`: where the edit starts in the finished file once added. */
+  bookends?: ResolvedBookends; bookendAt?: number;
   /** The edit's rev and document when the export was asked for: later saves do not change a running export. */
   rev?: number;
   doc?: unknown;
@@ -448,22 +451,10 @@ const ExportSchema = new Schema<IExport>(
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
     editId: { type: Schema.Types.ObjectId, ref: 'Edit' },
     recordingId: { type: Schema.Types.ObjectId, ref: 'Recording', required: true },
-    name: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    format: {
-      type: String,
-      enum: ['mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a', 'png', 'gif', 'fcpxml', 'xml'],
-      required: true,
-    },
-    resolution: {
-      type: String,
-    },
-    url: {
-      type: String,
-    },
+    name: { type: String, required: true, trim: true },
+    format: { type: String, enum: ['mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a', 'png', 'gif', 'fcpxml', 'xml'], required: true },
+    resolution: { type: String },
+    url: { type: String },
     status: {
       type: String,
       enum: ['pending', 'processing', 'completed', 'error', 'queued', 'rendering', 'ready', 'cancelled'],
@@ -483,6 +474,8 @@ const ExportSchema = new Schema<IExport>(
     chapters: { type: [{ _id: false, start: Number, title: String }], default: undefined },
     subtitles: { type: { _id: false, sidecar: Boolean, track: Boolean, language: String }, default: undefined },
     subtitleCues: { type: [{ _id: false, start: Number, end: Number, text: String, speaker: String }], default: undefined, select: false },
+    bookends: { type: Schema.Types.Mixed, default: undefined },
+    bookendAt: { type: Number },
     rev: { type: Number },
     doc: { type: Schema.Types.Mixed },
     docHash: { type: String },

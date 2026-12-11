@@ -51,6 +51,8 @@ export interface StageState {
   spotlight?: string | null;
   /** Guests who present: may share a screen, advance slides and draw on them (attendee controls, utils/presenter.ts). */
   presenters?: string[];
+  /** The program mix (lib/audio/programMix.ts), host and producers only; read with readMix. */
+  mix?: unknown;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }

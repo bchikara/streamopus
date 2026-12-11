@@ -48,6 +48,8 @@ interface ReviewData {
   audio: { trackId: string | null; levels?: number[] | null; levelsFrom?: number; levelsPerSec?: number } | null;
   /** Brand kit, sounds, loudness and marks for the extras panel; null for an audiogram. */
   extras: ExtrasInfo | null;
+  /** The workspace brand kit's accent for the captions' spoken word (lib/clips/clipCaptions brandedPreset). */
+  captionAccent?: string | null;
 }
 type Reply = { success?: boolean; message?: string; clip?: ReviewClip; kept?: 'all' | 'start' | 'best' };
 type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean; autoFrame?: boolean; captions?: ClipCaptionChoice; extras?: ClipExtras };
@@ -114,7 +116,7 @@ export function useClipReview(clipId: string, onClip?: (clip: ReviewClip) => voi
       const body = r as Partial<ReviewData> & { success?: boolean };
       if (!body.success || !body.clip || !body.limits || !body.output) { setFailed(true); return; }
       const follow: FollowInfo = body.follow ?? { from: 'none', people: 0, available: false, keys: {} };
-      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output, follow, audio: body.audio ?? null, extras: body.extras ?? null });
+      setData({ clip: body.clip, source: body.source ?? null, words: body.words ?? [], limits: body.limits, output: body.output, follow, audio: body.audio ?? null, extras: body.extras ?? null, captionAccent: body.captionAccent ?? null });
       setRangeState({ startSec: body.clip.startSec, endSec: body.clip.endSec });
       setBiasState(body.clip.cropBias);
       setFollowState(body.clip.follow !== false);

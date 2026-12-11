@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { env } from '../config/env';
-import { fakeBroadcasts, resetStub, setStubFault, stubAuthorizeRedirect, stubFaults, type StubFault } from '../services/social/stub/fakePlatforms';
+import { fakeBroadcasts, resetStub, setStubFault, stubAuthorizeRedirect, stubCaptions, stubFaults, type StubFault } from '../services/social/stub/fakePlatforms';
 import { isPublishPlatform } from '../services/social/types';
 
 /**
@@ -44,4 +44,11 @@ export const stubFault = (req: Request, res: Response): void => {
 export const stubBroadcasts = (_req: Request, res: Response): void => {
   if (!env.SOCIAL_STUB) { res.status(404).end(); return; }
   res.json({ success: true, broadcasts: fakeBroadcasts() });
+};
+
+/** GET /api/social/stub/captions?videoId=: the caption tracks the fake YouTube took (language, name, the SRT). */
+export const stubCaptionList = (req: Request, res: Response): void => {
+  if (!env.SOCIAL_STUB) { res.status(404).end(); return; }
+  const videoId = typeof req.query.videoId === 'string' ? req.query.videoId : undefined;
+  res.json({ success: true, captions: stubCaptions(videoId) });
 };

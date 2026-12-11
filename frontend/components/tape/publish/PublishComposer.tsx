@@ -160,7 +160,7 @@ export function PublishComposer({ source, open, onClose, seed }: { source: Sourc
     if (!a || !data) return;
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
     const d = seeded(data.draft, seed);
-    if (a.platform === 'youtube') start('yt', id, youtubeStart(d.youtube.title, d.youtube.description, d.youtube.tags, data.source.hasThumbnail, data.source.chapters));
+    if (a.platform === 'youtube') start('yt', id, youtubeStart(d.youtube.title, d.youtube.description, d.youtube.tags, data.source.hasThumbnail, data.source.chapters, data.source.captionChoices));
     if (a.platform === 'tiktok') start('tt', id, tiktokStart(d.tiktok.caption, pub.platforms?.tiktok.audited ?? false));
     if (a.platform === 'instagram') start('ig', id, instagramStart(d));
     if (a.platform === 'facebook') start('fb', id, facebookStart(d));
@@ -257,7 +257,7 @@ function ComposerBody(b: BodyProps) {
           return (
             <section key={id} aria-label={`${PLATFORM_NAME[a.platform]}: ${a.name}`} className="rounded-[16px] border-[1.5px] border-black p-4">
               <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><PlatformMark platform={a.platform} size={24} />{a.name}</h3>
-              {a.platform === 'youtube' && yt[id] && <YoutubeFields value={yt[id]} onChange={set('yt')} audited={b.pub.platforms?.youtube.audited ?? false} categories={b.pub.categories} source={source} chapterText={draft.chapterText} />}
+              {a.platform === 'youtube' && yt[id] && <YoutubeFields value={yt[id]} onChange={set('yt')} audited={b.pub.platforms?.youtube.audited ?? false} categories={b.pub.categories} source={source} chapterText={draft.chapterText} quota={quota} />}
               {a.platform === 'instagram' && ig[id] && <InstagramFields value={ig[id]} onChange={set('ig')} source={source} limits={limits} />}
               {a.platform === 'facebook' && fb[id] && <FacebookFields value={fb[id]} onChange={set('fb')} source={source} limits={limits} />}
               {a.platform === 'linkedin' && li[id] && <LinkedinFields value={li[id]} onChange={set('li')} account={a} orgPosting={b.pub.platforms?.linkedin?.orgPosting ?? false} />}

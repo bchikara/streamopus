@@ -55,7 +55,8 @@ function BackLink({ source, store }: { source: EditSource; store: EditStore }) {
   );
 }
 
-export function TopBar({ source, store, onHelp, exportWhere }: { source: EditSource; store: EditStore; onHelp: () => void; exportWhere?: () => ExportWhere }) {
+export function TopBar({ source, store, onHelp, exportWhere, keyHint }: { source: EditSource; store: EditStore; onHelp: () => void; exportWhere?: () => ExportWhere; /** The person's key for an action (keys/useKeymap.ts). */ keyHint?: (actionId: string) => string }) {
+  const key = (id: string, fallback: string) => keyHint?.(id) ?? fallback;
   const bad = store.save === 'error' || store.save === 'conflict';
   return (
     <>
@@ -68,9 +69,9 @@ export function TopBar({ source, store, onHelp, exportWhere }: { source: EditSou
         <Editable value={store.name} label="Edit name" showPencil className="text-[14px] font-semibold" onSave={store.rename} />
       </div>
       <span className="mx-1.5 h-6 w-px shrink-0 bg-[#E3E5E8]" />
-      <button type="button" onClick={store.undo} disabled={!store.canUndo} aria-label={store.undoLabel ? `Undo ${store.undoLabel}` : 'Undo'} title={store.undoLabel ? `Undo ${store.undoLabel} (⌘Z)` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} aria-hidden /></button>
-      <button type="button" onClick={store.redo} disabled={!store.canRedo} aria-label={store.redoLabel ? `Redo ${store.redoLabel}` : 'Redo'} title={store.redoLabel ? `Redo ${store.redoLabel} (⇧⌘Z)` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} aria-hidden /></button>
-      <button type="button" onClick={onHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" className={TOOL}><Keyboard size={17} aria-hidden /></button>
+      <button type="button" onClick={store.undo} disabled={!store.canUndo} aria-label={store.undoLabel ? `Undo ${store.undoLabel}` : 'Undo'} title={store.undoLabel ? `Undo ${store.undoLabel}${key('edit.undo', '⌘Z') ? ` (${key('edit.undo', '⌘Z')})` : ''}` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} aria-hidden /></button>
+      <button type="button" onClick={store.redo} disabled={!store.canRedo} aria-label={store.redoLabel ? `Redo ${store.redoLabel}` : 'Redo'} title={store.redoLabel ? `Redo ${store.redoLabel}${key('edit.redo', '⇧⌘Z') ? ` (${key('edit.redo', '⇧⌘Z')})` : ''}` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} aria-hidden /></button>
+      <button type="button" onClick={onHelp} aria-label="Keyboard shortcuts" title={key('help.keys', '?') ? `Keyboard shortcuts (${key('help.keys', '?')})` : 'Keyboard shortcuts'} className={TOOL}><Keyboard size={17} aria-hidden /></button>
       <p role="status" data-testid="edit-save" data-save={store.save} className={`ml-auto mr-2 flex items-center gap-1.5 whitespace-nowrap text-[13px] ${bad ? 'font-medium text-[#C42A14]' : 'text-[#6B6F76]'}`}>
         {store.save === 'saved' && <Check size={14} aria-hidden />}
         {store.save === 'saving' && <Loader2 size={13} className="animate-spin" aria-hidden />}

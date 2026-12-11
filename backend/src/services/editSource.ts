@@ -29,6 +29,8 @@ export interface EditSource {
   title: string;
   /** The show's name, for an opening title. */
   show?: string;
+  /** The show's id (its intro and outro, controllers/bookendController.ts). */
+  showId?: string;
   /** Seconds, the longest track. Recording.duration (also kept to the millisecond) is the fallback before any track is ready. */
   duration: number;
   audioOnly: boolean;
@@ -49,7 +51,7 @@ export interface OwnedRecording {
 }
 interface TrackLean {
   _id: Id; participantId?: Id; type: string; sourceType?: string; format?: string; duration?: number; width?: number; height?: number;
-  hasAudio?: boolean; proxy?: { status?: string }; fps?: number;
+  hasAudio?: boolean; proxy?: { status?: string }; fps?: number; sourceId?: string;
 }
 
 /** The take when the caller may do `action` in its show's workspace (services/workspaceAccess.ts), otherwise null. Ids must be plain strings. */
@@ -64,7 +66,7 @@ export async function ownedRecording(recordingId: unknown, userId: string, actio
 
 async function playableTracks(recordingId: Id): Promise<TrackLean[]> {
   return Track.find({ recordingId, status: 'ready', isTranslatedTrack: { $ne: true } })
-    .select('participantId type sourceType format duration width height hasAudio proxy.status fps').sort({ createdAt: 1 }).lean<TrackLean[]>();
+    .select('participantId type sourceType sourceId format duration width height hasAudio proxy.status fps').sort({ createdAt: 1 }).lean<TrackLean[]>();
 }
 
 const longest = (tracks: TrackLean[]): number => tracks.reduce((max, t) => Math.max(max, Number.isFinite(t.duration) ? Number(t.duration) : 0), 0);
@@ -95,7 +97,9 @@ function soundRank(t: TrackLean): number {
 
 function personFrom(id: string, name: string, own: TrackLean[]): SourcePerson {
   const videos = own.filter((t) => t.type === 'video');
-  const camera = videos.find((t) => t.sourceType === 'camera') ?? videos.find((t) => t.sourceType !== 'screen');
+  // A studio phone camera (take stream `phone`, queues/takeAssemblyQueue.ts) is always another angle, never the main camera.
+  const phone = (t: TrackLean) => /-phone$/.test(t.sourceId ?? '');
+  const camera = videos.find((t) => t.sourceType === 'camera' && !phone(t)) ?? videos.find((t) => t.sourceType !== 'screen' && !phone(t)) ?? videos.find((t) => t.sourceType !== 'screen');
   const screen = videos.find((t) => t.sourceType === 'screen');
   // Every other camera or capture card is another angle (a multitrack import with two cameras for one person, a studio take with two video sources).
   const angles = videos.filter((t) => t !== camera && (t.sourceType === undefined || t.sourceType === 'camera' || t.sourceType === 'hdmi'));
@@ -148,6 +152,7 @@ export async function buildEditSource(recording: OwnedRecording): Promise<EditSo
     sessionKey: recording.sessionId ? String(recording.sessionId) : `rec-${recording._id}`,
     title: recording.name,
     ...(show?.name ? { show: show.name } : {}),
+    showId: String(recording.projectId),
     duration: longest(tracks) || recording.duration || 0,
     audioOnly: Boolean(recording.audioOnly) || (tracks.length > 0 && !tracks.some((t) => t.type === 'video')),
     hasTranscript: Boolean(transcript),

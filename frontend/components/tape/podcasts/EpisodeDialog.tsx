@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '@/components/cue/Modal';
 import { BTN_PRIMARY, BTN_SECONDARY, INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { BookendChoice } from '../bookends/BookendChoice';
+import type { BookendChoice as BookendPick } from '@/lib/bookends/api';
 import { clock, podcastApi, type Episode, type EpisodeBody, type SourceOption } from '@/lib/podcast/api';
 
 /**
@@ -78,6 +80,7 @@ function useEpisodeForm(e: Episode | null, nextNumber: number) {
 export function EpisodeDialog({ podcastId, episode, nextNumber, onClose, onSaved }: { podcastId: string; episode: Episode | null; nextNumber: number; onClose: () => void; onSaved: () => void }) {
   const f = useEpisodeForm(episode, nextNumber);
   const [source, setSource] = useState<SourceOption | null>(null);
+  const [bookends, setBookends] = useState<BookendPick>('show');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async () => {
@@ -87,7 +90,7 @@ export function EpisodeDialog({ podcastId, episode, nextNumber, onClose, onSaved
     const words = { title: body.title, notes: body.notes, season: body.season, episode: body.episode, explicit: body.explicit };
     const r = episode
       ? await podcastApi.updateEpisode(podcastId, episode.id, f.publishChanged ? body : words)
-      : await podcastApi.createEpisode(podcastId, { ...body, source: { kind: source?.kind ?? 'export', id: source?.id ?? '' } });
+      : await podcastApi.createEpisode(podcastId, { ...body, source: { kind: source?.kind ?? 'export', id: source?.id ?? '' }, ...(bookends !== 'show' ? { bookends } : {}) });
     setBusy(false);
     if (r.ok) onSaved(); else setError(r.message);
   };
@@ -98,6 +101,11 @@ export function EpisodeDialog({ podcastId, episode, nextNumber, onClose, onSaved
       footer={<div className="flex justify-end gap-2"><button type="button" onClick={onClose} className={BTN_SECONDARY}>Cancel</button><button type="button" disabled={!canSave} onClick={() => void save()} className={BTN_PRIMARY} data-testid="episode-save">{busy ? 'Saving' : action}</button></div>}>
       <div className="space-y-4">
         {!episode && <SourcePicker podcastId={podcastId} value={source ? `${source.kind}:${source.id}` : ''} onPick={(s) => { setSource(s); if (s && !f.title.trim()) f.setTitle(s.name); }} />}
+        {/* The show's intro and outro, levelled with the episode to -16 LUFS (backend services/podcast/episodeBookends.ts). */}
+        {!episode && source && (source.bookends
+          ? <p className="text-[13px] text-[#4A4E55]" data-testid="bookend-line">This export already starts and ends with the show&apos;s intro and outro.</p>
+          : <BookendChoice showId={source.showId} picture={false} value={bookends} onChange={setBookends} preview={{ kind: source.kind, id: source.id }} />)}
+        {episode?.bookends && <p className="text-[13px] text-[#4A4E55]">Intro and outro: {[episode.bookends.intro, episode.bookends.outro].filter(Boolean).join(' and ')}.</p>}
         <div><label htmlFor="episode-title" className={LABEL}>Title</label><input id="episode-title" value={f.title} maxLength={255} onChange={(e) => f.setTitle(e.target.value)} className={INPUT} /></div>
         <div>
           <label htmlFor="episode-notes" className={LABEL}>Show notes</label>

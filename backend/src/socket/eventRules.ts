@@ -49,6 +49,8 @@ export const EVENT_RULES: Record<string, EventRule> = {
   // audioHandlers
   'update-audio-settings': bySession({ targetUserId: 'str?:64', sourceId: 'str?:200', sourceType: 'str?:40', sourceName: 'str?:200', settings: 'obj' }),
   'request-audio-settings': session,
+  // mixHandlers: the live Mixer (utils/programMix.ts)
+  'mix:set': bySession({ target: 'str:16', person: 'id?', gain: 'num?', muted: 'bool?' }),
   // participantHandlers
   'join-studio': { fields: { studioId: 'id', userName: 'str?:200', email: 'str?:320', deviceInfo: 'obj?', isMicOn: 'bool?', isCameraOn: 'bool?', isScreenSharing: 'bool?' } },
   signal: { fields: { to: 'str:64', type: 'str?:32' }, maxBytes: 64 * KB },
@@ -74,6 +76,7 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'stage:get': session,
   'stage:set': bySession({ userId: 'id', on: 'bool?' }),
   'stage:all-on': session,
+  'stage:phone': bySession({ userId: 'id', on: 'bool' }),
   'talk:start': bySession({ userId: 'id' }),
   'talk:end': session,
   'stage:swap': bySession({ a: 'str:64', b: 'str:64' }),

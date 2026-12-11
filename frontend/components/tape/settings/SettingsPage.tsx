@@ -16,6 +16,7 @@ import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, TermsLinkF
 import { TwoStepSection } from './security/TwoStepSection';
 import { RecentSignIns } from './security/RecentSignIns';
 import { DownloadContent } from './DownloadContent';
+import { ShortcutsSection } from './ShortcutsSection';
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
@@ -119,11 +120,11 @@ function Section({ id }: { id: SectionId }) {
     case 'audio': return <AudioSection />;
     case 'video': return <VideoSection />;
     case 'shortcuts': return (
-      <div className="space-y-8">
+      <ShortcutsSection>
         <Keys title="Home" rows={SHORTCUTS} />
-        <Keys title="Studio" rows={STUDIO_SHORTCUTS} />
+        <Keys title="Studio scenes and teleprompter" rows={STUDIO_SHORTCUTS} />
         <Keys title="Scene editor" rows={EDITOR_SHORTCUTS} />
-      </div>
+      </ShortcutsSection>
     );
     case 'accessibility': return (
       <Group>

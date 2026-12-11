@@ -1,4 +1,5 @@
 import path from 'path';
+import { ShowBookends } from '../models/ShowBookends';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
@@ -41,6 +42,7 @@ import { EditAssistRun } from '../models/EditAssistRun';
 import { RepurposeDraft } from '../models/RepurposeDraft';
 import { LlmUsage } from '../models/LlmUsage';
 import { LifecycleSend } from '../models/LifecycleSend';
+import { UserPrefs } from '../models/UserPrefs';
 import { StreamRun, Usage } from '../models/Usage';
 import { ViewerStats } from '../models/ViewerStats';
 import { BillingEvent } from '../models/BillingEvent';
@@ -56,12 +58,14 @@ import { forgetActivityOf } from './activity';
 import { purgeSessionData } from './sessionPurge';
 import { purgeQuoteCards } from './quoteCardPurge';
 import { deleteWebinarsOf } from './webinarService';
+import { DocVersion } from '../models/DocVersion';
 import { deleteNotesOfUser, slideSrcsIn } from './slideNotes';
 import { SupportThread } from '../models/SupportThread';
 import RefreshToken from '../models/RefreshToken';
 import { SignInEvent, TrustedDevice, TwoFactor, TwoStepChallenge } from '../models/TwoFactor';
 import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
+import { PhoneCamera } from '../models/PhoneCamera';
 import { revokeAllOf } from './social/accounts';
 import { revokeAllConnectionsOf } from './connectors/connections';
 import { revokeAllCrmOf } from './crm/connections';
@@ -154,13 +158,13 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     Meeting.updateMany({ $or: [{ memoryOn: String(uid) }, { memoryOff: String(uid) }] }, { $pull: { memoryOn: String(uid), memoryOff: String(uid) } }),
     // Due-date reminders other hosts set for them: no reminder goes to a deleted account.
     Meeting.updateMany({ 'reminders.ownerUserId': String(uid) }, { $pull: { reminders: { ownerUserId: String(uid) } } }),
-    Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),
+    Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine), DocVersion.deleteMany({ authorId: uid }),
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
-    Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
-    LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine), EditAssistRun.deleteMany(mine), LifecycleSend.deleteMany(mine),
+    Asset.deleteMany(mine), AssetFolder.deleteMany(mine), ShowBookends.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
+    LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine), EditAssistRun.deleteMany(mine), LifecycleSend.deleteMany(mine), UserPrefs.deleteMany(mine),
     Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), PayoutAccount.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine), TwoFactor.deleteMany(mine), TrustedDevice.deleteMany(mine), TwoStepChallenge.deleteMany(mine), SignInEvent.deleteMany(mine),
-    UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), LiveBroadcast.deleteMany(mine), ScheduledStream.deleteMany(mine), DripCampaign.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
+    UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), PhoneCamera.deleteMany(mine), LiveBroadcast.deleteMany(mine), ScheduledStream.deleteMany(mine), DripCampaign.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),
     // Review comments and links: on their work they go; written on others' work they stay as "Former member".

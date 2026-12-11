@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { api } from '@/lib/api';
 import { DEFAULT_AUDIOGRAM, type AudiogramAspect, type AudiogramStyle } from '@/lib/clips/audiogram';
 import { ASPECTS, DEFAULT_TARGETS, safeZoneFor } from '@/lib/clips/platformFormats';
-import { captionPreset, clipCaptionCues } from '@/lib/clips/clipCaptions';
+import { brandedPreset, captionPreset, clipCaptionCues } from '@/lib/clips/clipCaptions';
 import { lengthOf } from '@/lib/clips/adjust';
 import { AudiogramPreview, type AudiogramLevels, type AudiogramPreviewHandle } from './AudiogramPreview';
 import { AudiogramControls, type AudiogramChoices } from './AudiogramControls';
@@ -105,8 +105,8 @@ export function AudiogramReview({ r, flushRef, keyRef, folded }: Props) {
     const preset = captionPreset(r.captions);
     if (!preset) return null;
     const { cues, layout } = clipCaptionCues(words, r.range, shown, ASPECTS[shown], safeZoneFor([...DEFAULT_TARGETS], shown));
-    return { preset, cues, layout };
-  }, [r.captions, r.range, words, shown]);
+    return { preset: brandedPreset(preset, data.captionAccent), cues, layout };
+  }, [r.captions, r.range, words, shown, data.captionAccent]);
   const levels: AudiogramLevels | null = data.audio ? { levels: data.audio.levels ?? null, levelsFrom: data.audio.levelsFrom ?? 0, levelsPerSec: data.audio.levelsPerSec ?? 20 } : null;
   const saving = look.save === 'saving' || r.save === 'saving';
   const error = look.save === 'error' ? look.problem : r.save === 'error' ? r.problem : '';

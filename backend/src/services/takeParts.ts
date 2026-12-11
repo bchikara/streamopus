@@ -51,9 +51,12 @@ const DERIVED_STATUS = {
 export const PROGRAM_PART = 'program';
 
 const partPath = (userId: string) => {
-  if (userId !== PROGRAM_PART && !/^[0-9a-f]{24}$/i.test(userId)) throw new Error(`Invalid participant id for a take: ${userId}`);
+  if (userId !== PROGRAM_PART && !/^(phone-)?[0-9a-f]{24}$/i.test(userId)) throw new Error(`Invalid participant id for a take: ${userId}`);
   return `takeParts.${userId}`;
 };
+
+/** Where one assembly's progress is kept: the person's own part, or `phone-<userId>` for their phone camera. */
+export const takePartKey = (userId: string, part?: 'phone'): string => (part === 'phone' ? `phone-${userId}` : userId);
 
 /**
  * Every participant of a session take uploads under the host's take id, so all

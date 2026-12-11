@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { env } from '../config/env';
-import { stubAuthorize, stubBroadcasts, stubFault } from '../controllers/socialStubController';
+import { stubAuthorize, stubBroadcasts, stubCaptionList, stubFault } from '../controllers/socialStubController';
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
@@ -31,6 +31,7 @@ router.get('/accounts', getAccounts);
 router.get('/health', getHealth);
 if (env.SOCIAL_STUB) router.all('/stub/fault', stubFault);
 if (env.SOCIAL_STUB) router.get('/stub/broadcasts', stubBroadcasts);
+if (env.SOCIAL_STUB) router.get('/stub/captions', stubCaptionList);
 router.post('/accounts/:platform/connect', fullAccountOnly, heavyWorkLimiter, connectAccount);
 router.delete('/accounts/:id', deleteAccount);
 router.get('/accounts/:id/creator-info', getCreatorInfo);

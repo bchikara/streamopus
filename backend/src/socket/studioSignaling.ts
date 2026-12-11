@@ -11,6 +11,7 @@ import { registerParticipantHandlers } from './handlers/participantHandlers';
 import { registerMediaStateHandlers } from './handlers/mediaStateHandlers';
 import { registerPlaybackHandlers } from './handlers/playbackHandlers';
 import { registerAudioHandlers } from './handlers/audioHandlers';
+import { registerMixHandlers } from './handlers/mixHandlers';
 import { registerChatHandlers } from './handlers/chatHandlers';
 import { registerStageHandlers } from './handlers/stageHandlers';
 import { registerModerationHandlers } from './handlers/moderationHandlers';
@@ -40,6 +41,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerMediaStateHandlers(io, socket);
     registerPlaybackHandlers(io, socket);
     registerAudioHandlers(io, socket);
+    registerMixHandlers(io, socket);
     registerChatHandlers(io, socket);
     registerStageHandlers(io, socket);
     registerModerationHandlers(io, socket);

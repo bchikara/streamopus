@@ -30,6 +30,30 @@ export interface Brand {
   graphics?: WidgetStyle;
   /** The show pack this brand was made from (docs/THEME_PACKS.md). */
   pack?: string;
+  /** The logo for dark backgrounds; '' or absent: `logo` everywhere. */
+  logoDark?: string;
+  /** Brand voice notes for Cue's AI writing (never on viewers' pages). */
+  voice?: string;
+  /** The workspace's own font files, usable as heading or body by family name. */
+  fontFiles?: BrandFontFile[];
+  /** The workspace's default kit: new setups, clips, audiograms and webinar pages start from it. */
+  isDefault?: boolean;
+  /** WCAG contrast of the pairs Cue draws together (backend utils/brandContrast.ts). */
+  contrast?: ContrastPair[];
+  /** May the person change this kit (owners and admins; editors for a pack's look). */
+  canEdit?: boolean;
+}
+
+export interface BrandFontFile { family: string; url: string }
+export interface ContrastPair { id: string; label: string; ratio: number; min: number; ok: boolean }
+
+/** @font-face rules for the kit's uploaded fonts; `resolve` turns a stored address into one the page can load. */
+export function fontFacesCss(brand: Pick<Brand, 'fontFiles'> | null | undefined, resolve: (src: string) => string = (s) => s): string {
+  const safe = (v: string) => v.replace(/["\\<>]/g, '');
+  return (brand?.fontFiles ?? [])
+    .filter((f) => /^\/api\/setups\/assets\/f-[0-9a-f-]{36}\.(woff2|woff|ttf|otf)$/.test(f.url))
+    .map((f) => `@font-face{font-family:"${safe(f.family)}";src:url("${safe(resolve(f.url))}");font-display:swap;}`)
+    .join('');
 }
 
 export const DEFAULT_BRAND: Brand = {

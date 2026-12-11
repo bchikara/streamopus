@@ -53,6 +53,8 @@ export interface ExportChoice {
   timelineFormat?: TimelineFormat; withMedia?: boolean;
   /** A video's codec and quality; H.264 at standard quality is not sent. */
   codec?: Codec; quality?: Quality;
+  /** The show's intro and outro (backend utils/bookendRules.ts): absent or 'show' = the show's; whole audio and video exports only. */
+  bookends?: 'show' | 'none' | { mode: 'custom'; intro: string | null; outro: string | null };
 }
 
 /** What the rules need to know of the take (lib/edit/api.ts EditSource fits). */
@@ -258,13 +260,13 @@ export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> &
 }
 
 export interface SubtitleChoice { cues: FileCue[]; sidecar: boolean; track: boolean; language?: string }
-type Body = { kind: ExportKind; timelineFormat?: TimelineFormat; withMedia?: true; resolution?: Resolution; audioFormat?: AudioFormat; fps?: RateChoice | GifRate; range?: EditedRange; at?: number; gifWidth?: GifWidth; chapters?: true; preset?: string; subtitles?: SubtitleChoice; codec?: Codec; quality?: Quality };
+type Body = { kind: ExportKind; timelineFormat?: TimelineFormat; withMedia?: true; resolution?: Resolution; audioFormat?: AudioFormat; fps?: RateChoice | GifRate; range?: EditedRange; at?: number; gifWidth?: GifWidth; chapters?: true; preset?: string; subtitles?: SubtitleChoice; codec?: Codec; quality?: Quality; bookends?: ExportChoice['bookends'] };
 
 /** What to send to POST /api/edits/:id/exports. Options not chosen are not sent (30 fps, the whole edit, no chapters). */
 export function bodyOf(c: ExportChoice): Body {
   const range = c.range ? { range: { from: c.range.from, to: c.range.to } } : {};
   const subtitles = c.subtitles && c.subtitles.cues.length && (c.subtitles.sidecar || (c.subtitles.track && c.kind === 'video')) ? { subtitles: c.subtitles } : {};
-  const extra = { ...(c.chapters ? { chapters: true as const } : {}), ...(c.preset ? { preset: c.preset } : {}), ...subtitles };
+  const extra = { ...(c.chapters ? { chapters: true as const } : {}), ...(c.preset ? { preset: c.preset } : {}), ...subtitles, ...(c.bookends && c.bookends !== 'show' && !c.range ? { bookends: c.bookends } : {}) };
   const coded = { ...(c.codec && c.codec !== 'h264' ? { codec: c.codec } : {}), ...(c.quality && c.quality !== 'standard' ? { quality: c.quality } : {}) };
   if (c.kind === 'video') return { kind: 'video', resolution: c.resolution, ...(c.rate && c.rate !== 30 ? { fps: c.rate } : {}), ...range, ...extra, ...coded };
   if (c.kind === 'audio') return { kind: 'audio', audioFormat: c.audioFormat, ...range, ...extra };

@@ -2,7 +2,6 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import Brand from '../models/Brand';
 import Marker from '../models/Marker';
 import { Recording } from '../models/Project';
 import { SoundFile } from '../models/SoundFile';
@@ -17,7 +16,7 @@ import { probeMedia } from './media/probe';
 import { R2FileManager } from './r2Service';
 import { SOUND_KEY_PREFIX } from './soundFiles';
 import { KEY_PREFIX } from './setupAssets';
-import { workspaceScope } from './workspaceAccess';
+import { workspaceKit } from './brandKits';
 import type { EffectiveClip } from './clipAdjustService';
 import type { RenderExtras } from './clipRenderService';
 import { logger } from '../utils/logger';
@@ -36,12 +35,13 @@ export interface ClipBrandKit {
   handles: SocialHandles;
 }
 
-/** The person's newest brand kit in their workspace, or Cue's own colours. */
+/** The workspace's default brand kit (services/brandKits.ts), or Cue's own colours. */
 export async function clipBrandKit(userId: string): Promise<ClipBrandKit> {
-  const row = await Brand.findOne((await workspaceScope(userId)).filter).sort({ updatedAt: -1 })
-    .select('colors logo handles').lean<{ colors?: { accent?: string }; logo?: string; handles?: unknown }>();
+  const row = await workspaceKit(userId);
   const accent = row?.colors?.accent && /^#[0-9a-f]{6}$/i.test(row.colors.accent) ? row.colors.accent : DEFAULT_BRAND.colors.accent;
-  return { accent, logo: typeof row?.logo === 'string' ? row.logo : '', handles: normalizeHandles(row?.handles) };
+  // The end card dims the picture, so the kit's logo for dark backgrounds is used when it has one.
+  const logo = row?.logoDark || row?.logo;
+  return { accent, logo: typeof logo === 'string' ? logo : '', handles: normalizeHandles(row?.handles) };
 }
 
 /** A logo ffmpeg can draw: a stored PNG, JPEG or WebP. */

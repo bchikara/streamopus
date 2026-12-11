@@ -14,6 +14,8 @@ import { ChaptersToggle, CodecPicker, GifSettings, PartPicker, PresetRow, RatePi
 import { useFourK } from './useFourK';
 import { CaptionsSection, useExportCaptions, type ExportText } from './ExportCaptions';
 import type { Exports } from './useExports';
+import { BookendChoice } from '../../bookends/BookendChoice';
+import type { BookendChoice as BookendPick } from '@/lib/bookends/api';
 
 /**
  * Choosing what to make. Descript's and Riverside's export panels: pick the
@@ -131,6 +133,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
   const captions = useExportCaptions(where.text, store.doc);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [bookends, setBookends] = useState<BookendPick>('show');
   const kind: ExportKind = PICTURE_KINDS.includes(c.picked) && !video.ok ? 'audio' : c.picked;
   const loudness = store.doc.audio.loudness;
   const total = totalLength(store.doc);
@@ -152,7 +155,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
       kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate, codec, quality: c.quality } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
       ...(kind === 'still' ? { at: where.at } : {}), ...(kind === 'gif' ? { gifRate: c.gifRate, gifWidth: c.gifWidth } : {}), ...(withChapters ? { chapters: true } : {}), ...(preset ? { preset } : {}),
       ...(kind === 'timeline' ? { timelineFormat: c.timelineFormat, withMedia: c.withMedia } : {}),
-      subtitles: captions.choice(kind),
+      subtitles: captions.choice(kind), ...(kind === 'audio' || kind === 'video' ? { bookends } : {}),
     });
     setProblem(wrong ?? '');
     setBusy(false);
@@ -196,6 +199,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
           <p data-testid="export-loudness-hint" className={HINT}>{LOUDNESS.find((l) => l.id === loudness)?.hint} {loudness !== 'off' && 'The whole export is brought to one even level.'}</p>
         </div>
       )}
+      {(kind === 'video' || kind === 'audio') && !c.part && <BookendChoice showId={source.showId} picture={kind === 'video'} value={bookends} onChange={setBookends} preview={{ kind: 'take', id: source.recordingId }} />}
       {kind === 'timeline' && <TimelineSettings format={c.timelineFormat} onFormat={c.setTimelineFormat} withMedia={c.withMedia} onMedia={c.setWithMedia} />}
       {where.chapters > 0 && chapterKind && <ChaptersToggle on={c.chapters} onChange={c.setChapters} count={where.chapters} />}
       <CaptionsSection c={captions} kind={kind} burned={store.doc.captions.on} name={store.name} text={where.text} />
