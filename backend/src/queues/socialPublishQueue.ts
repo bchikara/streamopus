@@ -50,7 +50,8 @@ export async function isCurrentTurn(job: SocialPublishJob): Promise<boolean> {
   return Boolean(row && row.jobSeq === job.seq);
 }
 
-workOn(socialPublishQueue).process(2, watch(async (job) => {
+// SOCIAL_PUBLISH_CONCURRENCY turns per worker (default 8); the platforms' own caps are kept per upload (services/social/publishSlots.ts).
+workOn(socialPublishQueue).process(env.SOCIAL_PUBLISH_CONCURRENCY, watch(async (job) => {
   if (!(await isCurrentTurn(job.data))) return;
   const next = await runPost(job.data.postId);
   if (next !== null) await enqueuePost(job.data.postId, next);

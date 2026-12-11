@@ -155,8 +155,9 @@ async function capsAndRateLimit(c: Ctx): Promise<void> {
   const express = (await import('express')).default;
   const { avatarCreateLimiter } = await import('../../../middleware/rateLimit');
   // The limiter's Redis client connects on first use and lets requests through until then (passOnStoreError).
-  const { redisWindowHit } = await import('../../../middleware/rateLimitStore');
-  for (let i = 0; i < 50; i++) { if (await redisWindowHit('check:warmup', 1000).then(() => true, () => false)) break; await pause(100); }
+  // Counts go to Redis once it answers (before that, to this process): wait for it.
+  const { rateLimitStoreReady } = await import('../../../middleware/rateLimitStore');
+  await rateLimitStoreReady(10_000);
   const app = express();
   app.post('/make', (req, _res, next) => { (req as unknown as { user: { userId: string } }).user = { userId: String(c.owner) }; next(); }, avatarCreateLimiter, (_req, res) => { res.json({ success: true }); });
   const server = app.listen(0);

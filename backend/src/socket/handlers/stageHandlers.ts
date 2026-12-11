@@ -175,8 +175,8 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       if (!access) return deny(socket, 'Only the host or a producer can switch scenes.');
       const ownerSetup = setupId ?? (access.session.live?.setupId ? String(access.session.live.setupId) : undefined);
       const setup = ownerSetup && mongoose.Types.ObjectId.isValid(ownerSetup)
-        ? await Setup.findOne({ _id: ownerSetup, userId: access.session.userId }).select('scenes')
-        : await Setup.findOne({ userId: access.session.userId, isDefault: true }).select('scenes');
+        ? await Setup.findOne({ _id: ownerSetup, userId: access.session.userId }).select('scenes').lean()
+        : await Setup.findOne({ userId: access.session.userId, isDefault: true }).select('scenes').lean();
       const sceneId = asked ?? (setup && String(access.session.live?.setupId ?? '') === String(setup._id) ? access.session.live?.sceneId : undefined) ?? setup?.scenes[0]?.id;
       const next = setup?.scenes.find((x) => x.id === sceneId);
       if (!setup || !next || !sceneId) return deny(socket, setup && !setup.scenes.length ? 'That setup has no scenes yet.' : 'That scene is not in this setup.');

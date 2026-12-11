@@ -1,5 +1,5 @@
-import bcrypt from 'bcryptjs';
 import { viewingAs } from '../startup/readOnlyGuard';
+import { hashPassword } from './passwordHash';
 import User, { IUser } from '../models/User';
 import { reauthenticate, REAUTH_MESSAGES } from './accountLookup';
 import { sendPasswordAddedEmail, sendSignInMethodRemovedEmail } from './authEmails';
@@ -101,7 +101,7 @@ export async function addPassword(userId: string, password: string, authAt: numb
   if (!user || user.provider === 'guest') throw new AccountRefusal(404, 'User not found');
   if (user.password) throw new AccountRefusal(409, 'Your account already has a password. Change it with an emailed link.');
   await requireReauth(userId, undefined, authAt);
-  const hash = await bcrypt.hash(password, 12);
+  const hash = await hashPassword(password);
   const done = await User.updateOne(
     { _id: user._id, $or: [{ password: { $exists: false } }, { password: null }, { password: '' }] },
     { $set: { password: hash } },

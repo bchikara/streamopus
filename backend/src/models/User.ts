@@ -1,5 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from '../services/passwordHash';
 import type { LinkedIdentity } from '../utils/identityRules';
 import type { BillingState } from '../utils/billing/billingRules';
 import type { PlanId } from '../config/plans';
@@ -270,8 +270,7 @@ userSchema.pre('save', async function (next) {
   if (!this.password) return next();
 
   try {
-    const salt = await bcrypt.genSalt(12);
-    this.password = await bcrypt.hash(this.password, salt);
+    this.password = await hashPassword(this.password);
     next();
   } catch (error: unknown) {
     next(error instanceof Error ? error : new Error(String(error)));
@@ -283,7 +282,7 @@ userSchema.methods.comparePassword = async function (
   candidatePassword: string
 ): Promise<boolean> {
   if (!this.password) return false;
-  return await bcrypt.compare(candidatePassword, this.password);
+  return verifyPassword(candidatePassword, this.password);
 };
 
 // Index for better query performance

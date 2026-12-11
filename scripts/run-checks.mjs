@@ -494,6 +494,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-live-unique-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/session-idle-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/load-query-plans-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/password-hash.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/scale-fixes-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/series/__checks__/series-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/pack-look-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/show-end-db.check.ts'], 'db'],

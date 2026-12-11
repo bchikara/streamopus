@@ -1,4 +1,4 @@
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from './passwordHash';
 import User, { IUser } from '../models/User';
 import { emailLookupKeys, reauthVerdict, type ReauthVerdict } from '../utils/authRules';
 
@@ -25,8 +25,8 @@ let dummyHash: Promise<string> | null = null;
 
 /** Costs one bcrypt compare like a real wrong password, so a missing account answers in the same time. */
 export async function burnPasswordCompare(password: string): Promise<void> {
-  dummyHash ??= bcrypt.hash('timing-equaliser-not-a-password', 12);
-  await bcrypt.compare(password, await dummyHash);
+  dummyHash ??= hashPassword('timing-equaliser-not-a-password');
+  await verifyPassword(password, await dummyHash);
 }
 
 /**
