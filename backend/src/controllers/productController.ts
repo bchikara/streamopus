@@ -2,7 +2,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
-import { SELLING_NOT_SET_UP } from '../config/payments';
+import { paymentsConfig, SELLING_NOT_SET_UP } from '../config/payments';
 import { moneyEnv } from '../config/moneyEnv';
 import { StripeError } from '../services/billing/stripeApi';
 import { NotSetUpError } from '../services/payments/payoutAccounts';
@@ -80,7 +80,10 @@ export const postVideoProduct = guard('Pay-per-view create failed', async (req, 
 });
 
 /** GET /api/money/products */
-export const getProducts = guard('Products read failed', async (req, res) => { res.json({ success: true, products: await productsOf(me(req)) }); });
+export const getProducts = guard('Products read failed', async (req, res) => {
+  const cfg = await paymentsConfig();
+  res.json({ success: true, products: await productsOf(me(req)), maxFileMb: moneyEnv.PRODUCT_FILE_MAX_MB, feePercent: cfg.productFeePercent ?? 5 });
+});
 
 /** GET /api/money/products/sources: replays and exports that can be sold to watch. */
 export const getProductSources = guard('Product sources read failed', async (req, res) => { res.json({ success: true, sources: await sourcesOf(me(req)) }); });
