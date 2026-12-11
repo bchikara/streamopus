@@ -3,6 +3,8 @@ import { logger } from '@/lib/logger';
 import { GradeRenderer } from './gradeShader';
 import { FRAME_BUDGET_MS, POWER_WINDOW_FRAMES, nextPowerLevel, type PowerLevel } from './cameraEffects';
 import { NO_GRADE, type CameraGrade } from './cameraLook';
+import type { FaceTracker } from './faceTracker';
+import { cropOf, detectEveryMs, FULL_FRAME, initialFraming, letGo, mainFace, observe, stepFraming, type FramingState } from './liveFraming';
 
 type VideoProcessor = TrackProcessor<Track.Kind.Video>;
 
@@ -17,6 +19,10 @@ type VideoProcessor = TrackProcessor<Track.Kind.Video>;
  * Draws on a canvas (captureStream), like ChromaKeyProcessor, on a timer while the tab is hidden so the
  * picture never freezes for the others. It times its own frames: when they keep missing the budget it
  * reports low power once (CameraEffectController then drops touch up and the segmenter steps down).
+ *
+ * Auto-framing (vfx-auto-framing) is a crop in the same draw: a face detector (faceTracker.ts, on the CPU a
+ * few times a second) feeds liveFraming.ts, whose spring moves the crop every frame. Off, the crop eases
+ * back to the whole picture and the detector is closed.
  */
 export class GradedProcessor implements VideoProcessor {
   name = 'cue-grade';
@@ -37,6 +43,10 @@ export class GradedProcessor implements VideoProcessor {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastDraw = 0;
   private running = false;
+  private framing: FramingState = initialFraming();
+  private tracker: FaceTracker | null = null;
+  private lastDetect = 0;
+  private lastStep = 0;
 
   constructor(private readonly onLowPower?: () => void) {
     this.video.muted = true;
@@ -81,6 +91,8 @@ export class GradedProcessor implements VideoProcessor {
     this.releaseInnerElement();
     this.renderer?.dispose();
     this.renderer = null;
+    this.tracker?.close();
+    this.tracker = null;
     this.source = undefined;
   }
 
@@ -98,6 +110,32 @@ export class GradedProcessor implements VideoProcessor {
   setGrade(grade: CameraGrade): void {
     this.grade = grade;
     this.renderer?.setLut(grade.lut);
+    if (grade.frame && !this.tracker) void this.startTracker();
+  }
+
+  private async startTracker(): Promise<void> {
+    const { FaceTracker: Tracker } = await import('./faceTracker');
+    if (!this.grade.frame || this.tracker) return;
+    this.tracker = new Tracker();
+    await this.tracker.load();
+  }
+
+  /** The crop for this frame: detection a few times a second while framing, the spring every frame. */
+  private frameCrop(now: number): { x: number; y: number; w: number; h: number } {
+    const dt = this.lastStep ? (now - this.lastStep) / 1000 : 0;
+    this.lastStep = now;
+    const t = now / 1000;
+    if (this.grade.frame && this.tracker && now - this.lastDetect >= detectEveryMs(this.power === 'low')) {
+      this.lastDetect = now;
+      const faces = this.tracker.detect(this.video);
+      if (faces) observe(this.framing, mainFace(faces), t);
+    } else if (!this.grade.frame) {
+      letGo(this.framing);
+      if (this.tracker) { this.tracker.close(); this.tracker = null; }
+    }
+    stepFraming(this.framing, dt);
+    const crop = cropOf(this.framing);
+    return crop.w > 0.999 ? FULL_FRAME : crop;
   }
 
   setPower(level: PowerLevel): void {
@@ -138,7 +176,7 @@ export class GradedProcessor implements VideoProcessor {
     if (now - this.lastDraw >= minGap && this.renderer) {
       this.lastDraw = now;
       const smooth = this.power === 'low' ? 0 : this.grade.smooth;
-      if (this.renderer.draw(this.video, smooth)) this.sample(performance.now() - now);
+      if (this.renderer.draw(this.video, smooth, this.frameCrop(now))) this.sample(performance.now() - now);
     }
     if (typeof document !== 'undefined' && document.hidden) this.timer = setTimeout(this.loop, 33);
     else this.raf = requestAnimationFrame(this.loop);

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { SELFIE_SEGMENTER, SELFIE_SEGMENTER_LANDSCAPE, TASKS_VISION_VERSION, TASKS_VISION_WASM, segmenterModelFor } from '../modelAssets.ts';
+import { FACE_DETECTOR, SELFIE_SEGMENTER, SELFIE_SEGMENTER_LANDSCAPE, TASKS_VISION_VERSION, TASKS_VISION_WASM, segmenterModelFor } from '../modelAssets.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(here, '../../..');
@@ -46,7 +46,7 @@ const wasmDir = TASKS_VISION_WASM.replace(/^\/mediapipe\//, '');
 for (const f of ['vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'vision_wasm_nosimd_internal.js', 'vision_wasm_nosimd_internal.wasm']) {
   ok(`runtime ${f} is listed where the code loads it`, listed.has(`${wasmDir}/${f}`), `${wasmDir}/${f}`);
 }
-for (const url of [SELFIE_SEGMENTER, SELFIE_SEGMENTER_LANDSCAPE, segmenterModelFor('full'), segmenterModelFor('low')]) {
+for (const url of [FACE_DETECTOR, SELFIE_SEGMENTER, SELFIE_SEGMENTER_LANDSCAPE, segmenterModelFor('full'), segmenterModelFor('low')]) {
   ok(`${url} is same-origin and listed`, url.startsWith('/mediapipe/') && listed.has(url.replace(/^\/mediapipe\//, '')), url);
 }
 
@@ -64,6 +64,9 @@ ok('no source file loads MediaPipe from Google or a CDN', remote.length === 0, r
 // The camera pipeline must pass both paths: LiveKit's defaults are jsdelivr (WASM) and Google (model).
 const controller = fs.readFileSync(path.join(FRONTEND, 'lib/video/CameraEffectController.ts'), 'utf8');
 ok('camera effects pass their own WASM folder and model to LiveKit', /tasksVisionFileSet:\s*TASKS_VISION_WASM/.test(controller) && /modelAssetPath:\s*segmenterModelFor/.test(controller));
+
+const tracker = fs.readFileSync(path.join(FRONTEND, 'lib/video/faceTracker.ts'), 'utf8');
+ok('auto-framing loads its face model and WASM from Cue', /forVisionTasks\(TASKS_VISION_WASM\)/.test(tracker) && /modelAssetPath:\s*FACE_DETECTOR/.test(tracker));
 
 // next build used to copy @mediapipe/selfie_segmentation over public/mediapipe (CopyPlugin): nothing may write there.
 const config = fs.readFileSync(path.join(FRONTEND, 'next.config.js'), 'utf8').replace(/\/\/.*$/gm, '');

@@ -33,7 +33,7 @@ async function lookLutOf(id: string | null): Promise<Lut | null> {
 }
 
 export async function resolveGrade(look: CameraLook): Promise<CameraGrade> {
-  if (colourNeutral(look)) return look.smooth > 0 ? { lut: null, smooth: look.smooth } : NO_GRADE;
+  if (colourNeutral(look)) return look.smooth > 0 || look.frame ? { lut: null, smooth: look.smooth, frame: look.frame } : NO_GRADE;
   const lookLut = await lookLutOf(look.lookAmount > 0 ? look.lookId : null);
-  return { lut: bakeLook(look, lookLut), smooth: look.smooth };
+  return { lut: bakeLook(look, lookLut), smooth: look.smooth, frame: look.frame };
 }

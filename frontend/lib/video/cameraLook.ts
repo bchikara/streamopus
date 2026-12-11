@@ -22,9 +22,10 @@ export interface CameraLook {
   /** A built-in look id or `lut:<id>`; null = none. */ lookId: string | null;
   /** The look's intensity, 0..1. */ lookAmount: number;
   /** Touch up: skin smoothing, 0..1. */ smooth: number;
+  /** Auto-framing: the crop follows the face (lib/video/liveFraming.ts). */ frame: boolean;
 }
 
-export const NEUTRAL_LOOK: CameraLook = { brightness: 0, contrast: 0, warmth: 0, lookId: null, lookAmount: 1, smooth: 0 };
+export const NEUTRAL_LOOK: CameraLook = { brightness: 0, contrast: 0, warmth: 0, lookId: null, lookAmount: 1, smooth: 0, frame: false };
 
 /** Built-in look ids (lib/edit/looks.ts BUILTIN_LOOKS) and the imported-look id shape. */
 const BUILTIN_IDS = new Set(['warm', 'cool', 'film', 'mono', 'punchy', 'soft']);
@@ -54,6 +55,7 @@ export function parseCameraLook(raw: unknown): CameraLook {
     lookId: isLookId(r.lookId) ? r.lookId : null,
     lookAmount: num(r.lookAmount, 0, 1, 1),
     smooth: num(r.smooth, 0, 1, 0),
+    frame: r.frame === true,
   };
 }
 
@@ -63,7 +65,7 @@ export function colourNeutral(l: CameraLook): boolean {
 }
 
 /** True when nothing is applied at all: the camera then runs with no grading stage. */
-export const lookNeutral = (l: CameraLook): boolean => colourNeutral(l) && l.smooth === 0;
+export const lookNeutral = (l: CameraLook): boolean => colourNeutral(l) && l.smooth === 0 && !l.frame;
 
 export const sameLook = (a: CameraLook, b: CameraLook): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -169,8 +171,8 @@ export function bakeLook(look: CameraLook, lookLut: Lut | null, size = BAKE_SIZE
   return { size, data };
 }
 
-/** What the grading stage is given: the baked table (null = colour unchanged) and the touch-up amount. */
-export interface CameraGrade { lut: Lut | null; smooth: number }
+/** What the grading stage is given: the baked table (null = colour unchanged), the touch-up amount and auto-framing. */
+export interface CameraGrade { lut: Lut | null; smooth: number; frame: boolean }
 
-export const NO_GRADE: CameraGrade = { lut: null, smooth: 0 };
-export const gradeActive = (g: CameraGrade): boolean => !!g.lut || g.smooth > 0;
+export const NO_GRADE: CameraGrade = { lut: null, smooth: 0, frame: false };
+export const gradeActive = (g: CameraGrade): boolean => !!g.lut || g.smooth > 0 || g.frame;

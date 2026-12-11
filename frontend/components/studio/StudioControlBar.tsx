@@ -25,6 +25,7 @@ import { endConfirm } from '@/lib/studio/endSession';
 import { useLiveStatus } from '@/hooks/useLiveStatus';
 import { DockDeviceList, Radio } from '@/components/studio/DockDeviceList';
 import { CameraEffectsDialog } from '@/components/studio/CameraEffectsDialog';
+import { AutoFrameMenuItem } from '@/components/studio/effects/AutoFrameToggle';
 import { openPhoneCamera } from '@/components/studio/phoneCamera/PhoneCameraLayer';
 import { canPickSpeaker } from '@/lib/media/speaker';
 
@@ -278,6 +279,7 @@ export function CameraControl(p: CameraControlProps & { open: boolean; setOpen: 
           <span className="flex-1">Mirror my view <span className="block text-[12px] text-[#4A4E55]">Only for you. Others and the stream see the true picture.</span></span>
           <span className={`relative h-5 w-8 shrink-0 rounded-full border-[1.5px] border-black ${mirror ? 'bg-[#C7F000]' : 'bg-white'}`}><span className={`absolute top-[2px] h-3 w-3 rounded-full bg-black transition-[left] ${mirror ? 'left-[14px]' : 'left-[2px]'}`} /></span>
         </button>
+        <AutoFrameMenuItem className={`${ITEM} border-t border-black/10`} />
         <button type="button" role="menuitem" onClick={() => { setEffects(true); setOpen(false); }} className={`${ITEM} border-t border-black/10`}>
           <Sparkles size={16} /> Backgrounds and effects
         </button>
