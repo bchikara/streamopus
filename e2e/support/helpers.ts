@@ -96,9 +96,9 @@ export function endCardSec(): number {
   return shown === '1' ? 2 : 0;
 }
 
-/** Empty stage, nobody on the crew, no take running, no live scene. */
+/** Scheduled again (a spec that ends the show leaves it ended), empty stage, nobody on the crew, no take running, no live scene. */
 export function resetSession(): void {
-  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{crew:[],stage:[],stageAsk:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1,sceneOverlay:1,guestCan:1,mayUnmute:1,show:1,recordingCountdown:1,recordingPausedAt:1,recordingPauses:1}})`);
+  mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{status:"scheduled",crew:[],stage:[],stageAsk:[],recordingActive:false},$unset:{endedAt:1,activeRecordingId:1,seats:1,live:1,sceneOverlay:1,guestCan:1,mayUnmute:1,show:1,recordingCountdown:1,recordingPausedAt:1,recordingPauses:1}})`);
 }
 
 /** Makes (or refreshes) the test producer account in the test database. Safe to run again. */
