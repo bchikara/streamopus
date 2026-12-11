@@ -147,6 +147,8 @@ export interface ISession extends Document {
     at?: number };
   /** Which picture each click-to-advance slideshow shows right now, by layer id (socket slide:set); survives scene switches. */
   slides?: Record<string, number>;
+  /** The program mix: each person's, the soundboard's, music's and the master level in the stream (utils/programMix.ts, socket mix:set). */
+  mix?: unknown;
   /**
    * A producer's scene edits for this session only (utils/sceneOverlay.ts): a
    * patch laid over the setup `setupId` while it is the session's setup.
@@ -374,6 +376,7 @@ const SessionSchema = new Schema<ISession>(
       at: { type: Number },
     },
     slides: { type: Schema.Types.Mixed },
+    mix: { type: Schema.Types.Mixed },
     sceneOverlay: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },
     slug: { type: String, trim: true, lowercase: true },

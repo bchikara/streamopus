@@ -23,6 +23,8 @@ export interface EpisodeView {
   source: { kind: 'export' | 'take'; id: string };
   media: { state: string; sizeBytes?: number; durationSec?: number; error?: string };
   chapters: number; transcript: boolean; downloads: number; enclosureUrl?: string;
+  /** Names of the intro and outro added to its sound. */
+  bookends?: { intro?: string; outro?: string };
 }
 
 export function episodeView(e: EpisodeRow, base: string, slug: string, now = new Date()): EpisodeView {
@@ -36,6 +38,7 @@ export function episodeView(e: EpisodeRow, base: string, slug: string, now = new
     media: { state: e.media?.state ?? 'preparing', ...(e.media?.sizeBytes ? { sizeBytes: e.media.sizeBytes } : {}), ...(e.media?.durationSec ? { durationSec: e.media.durationSec } : {}), ...(e.media?.error ? { error: e.media.error } : {}) },
     chapters: e.chapters?.length ?? 0, transcript: Boolean(e.transcript?.vttKey || e.transcript?.srtKey), downloads: e.downloads ?? 0,
     ...(ready ? { enclosureUrl: podcastUrls(base, slug).enclosure(e.guid, e.media.type) } : {}),
+    ...(e.bookends ? { bookends: { ...(e.bookends.intro ? { intro: e.bookends.intro.name } : {}), ...(e.bookends.outro ? { outro: e.bookends.outro.name } : {}) } } : {}),
   };
 }
 
@@ -84,20 +87,21 @@ export function mongoDownloadStore(podcastId: mongoose.Types.ObjectId): Download
   };
 }
 
-export interface SourceOption { kind: 'export' | 'take'; id: string; name: string; detail: string; durationSec?: number; at: string }
+/** `showId`: the show it belongs to (its intro and outro); `bookends`: an export that already starts with them. */
+export interface SourceOption { kind: 'export' | 'take'; id: string; name: string; detail: string; durationSec?: number; at: string; showId: string; bookends?: boolean }
 
 /** What an episode can be made from: the owner's finished MP3/M4A exports, newest first, and their takes. */
 export async function sourceOptions(userId: string): Promise<SourceOption[]> {
   const exports = await Export.find({ userId, format: { $in: ['mp3', 'm4a'] }, status: { $in: ['ready', 'completed'] } })
-    .select('name format durationSec chapters readyAt createdAt subtitles').sort({ createdAt: -1 }).limit(50)
-    .lean<Array<{ _id: mongoose.Types.ObjectId; name: string; format: string; durationSec?: number; chapters?: unknown[]; readyAt?: Date; createdAt: Date; subtitles?: { sidecar?: boolean } }>>();
+    .select('name format durationSec chapters readyAt createdAt subtitles projectId bookendAt').sort({ createdAt: -1 }).limit(50)
+    .lean<Array<{ _id: mongoose.Types.ObjectId; name: string; format: string; durationSec?: number; chapters?: unknown[]; readyAt?: Date; createdAt: Date; subtitles?: { sidecar?: boolean }; projectId: mongoose.Types.ObjectId; bookendAt?: number }>>();
   const shows = await Project.find({ userId }).select('_id').lean<Array<{ _id: mongoose.Types.ObjectId }>>();
   const takes = await Recording.find({ projectId: { $in: shows.map((s) => s._id) }, still: { $exists: false }, ...NOT_TRASHED })
-    .select('name duration createdAt').sort({ createdAt: -1 }).limit(50).lean<Array<{ _id: mongoose.Types.ObjectId; name: string; duration?: number; createdAt: Date }>>();
+    .select('name duration createdAt projectId').sort({ createdAt: -1 }).limit(50).lean<Array<{ _id: mongoose.Types.ObjectId; name: string; duration?: number; createdAt: Date; projectId: mongoose.Types.ObjectId }>>();
   const extras = (e: { chapters?: unknown[]; subtitles?: { sidecar?: boolean } }) => [e.chapters?.length ? 'chapters' : '', e.subtitles?.sidecar ? 'transcript' : ''].filter(Boolean).join(', ');
   return [
-    ...exports.map((e) => ({ kind: 'export' as const, id: String(e._id), name: e.name, detail: `${e.format.toUpperCase()} export${extras(e) ? ` with ${extras(e)}` : ''}`, ...(e.durationSec ? { durationSec: e.durationSec } : {}), at: (e.readyAt ?? e.createdAt).toISOString() })),
-    ...takes.map((t) => ({ kind: 'take' as const, id: String(t._id), name: t.name, detail: 'Take (sound made into an MP3)', ...(t.duration ? { durationSec: t.duration } : {}), at: t.createdAt.toISOString() })),
+    ...exports.map((e) => ({ kind: 'export' as const, id: String(e._id), name: e.name, detail: `${e.format.toUpperCase()} export${extras(e) ? ` with ${extras(e)}` : ''}`, ...(e.durationSec ? { durationSec: e.durationSec } : {}), at: (e.readyAt ?? e.createdAt).toISOString(), showId: String(e.projectId), ...(typeof e.bookendAt === 'number' ? { bookends: true } : {}) })),
+    ...takes.map((t) => ({ kind: 'take' as const, id: String(t._id), name: t.name, detail: 'Take (sound made into an MP3)', ...(t.duration ? { durationSec: t.duration } : {}), at: t.createdAt.toISOString(), showId: String(t.projectId) })),
   ];
 }
 

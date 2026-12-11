@@ -12,7 +12,7 @@ export interface MediaRef { trackId: string; url: string; format: string; durati
 /** `host`: the show's owner. `angles`: their other cameras after `video` (multicam, lib/edit/angles.ts); absent with one camera. */
 export interface SourcePerson { id: string; name: string; host?: boolean; video?: MediaRef; screen?: MediaRef; audio?: MediaRef; angles?: MediaRef[] }
 export interface EditSource {
-  recordingId: string; sessionKey: string; title: string; /** The show's name. */ show?: string; /** Length of the take, seconds. */ duration: number;
+  recordingId: string; sessionKey: string; title: string; /** The show's name. */ show?: string; /** The show's id (its intro and outro). */ showId?: string; /** Length of the take, seconds. */ duration: number;
   audioOnly: boolean; hasTranscript: boolean; people: SourcePerson[]; program?: MediaRef;
   /** A picture added for the editor: its file and size; it has no people (backend services/stillRecording.ts). */
   still?: MediaRef & { width: number; height: number };

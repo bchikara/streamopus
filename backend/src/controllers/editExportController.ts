@@ -22,6 +22,8 @@ import { LOCKED_MESSAGE } from '../utils/approvalRules';
 import type { EditDoc } from '../utils/editSchema';
 import { actionFor, editFor, exportFor } from '../services/workspaceAccess';
 import type { WorkspaceAction } from '../utils/workspaceRoles';
+import { readChoice, type ResolvedBookends } from '../utils/bookendRules';
+import { BookendError, resolveBookends } from '../services/bookends/showBookends';
 
 /**
  * The editor's exports over REST (owner only): start one, follow it, download
@@ -112,14 +114,28 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
       return;
     }
     const takeChapters = options.chapters ? await chaptersOf(String(recording._id), clean.doc.sources ?? []) : [];
-    const made = await insertExport(userId, edit, clean.doc, want, activeKey, options, takeChapters);
+    const bookends = await exportBookends(req.body?.bookends, want.kind, options, String(edit.projectId), userId);
+    if (typeof bookends === 'string') { res.status(400).json({ success: false, message: bookends }); return; }
+    const made = await insertExport(userId, edit, clean.doc, want, activeKey, { ...options, ...(bookends ? { bookends } : {}) }, takeChapters);
     if (!made.already) void recordActivity({ actorId: userId, action: 'export.created', target: { kind: 'export', id: made.row._id, name: edit.name }, where: { projectId: edit.projectId }, detail: [want.kind, want.resolution, want.format].filter(Boolean).join(' ') });
     res.status(made.already ? 200 : 202).json({ success: true, export: viewOf(made.row), ...(made.already ? { alreadyRunning: true } : {}) });
   } catch (error) {
+    if (error instanceof BookendError) { res.status(error.status).json({ success: false, message: error.message }); return; }
     logger.error('createExport failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not start the export' });
   }
 };
+
+/**
+ * The show's intro and outro for a whole audio or video export (services/bookends/showBookends.ts), copied
+ * onto the row now; `body.bookends` picks the show's (default), none, or other files. Null: none apply.
+ */
+async function exportBookends(raw: unknown, kind: Kind, o: ExportOptions, projectId: string, userId: string): Promise<ResolvedBookends | null | string> {
+  if ((kind !== 'audio' && kind !== 'video') || o.range) return null;
+  const choice = readChoice(raw);
+  if (typeof choice === 'string') return choice;
+  return resolveBookends(projectId, userId, choice);
+}
 
 /** 4K or why not, after reading the sizes of pictures that have none stored (takes recorded in Cue). */
 async function sharpness(sources: PlanSource[], doc: EditDoc) {
@@ -167,14 +183,14 @@ async function chaptersOf(recordingId: string, added: ReadonlyArray<{ id: string
 const storedHash = (edit: EditLean): string => docHashOf({ ...(edit.timeline as Record<string, unknown>), people: (edit.timeline as { people?: unknown }).people ?? {} });
 
 /** Inserts and queues the export. Two requests at the same moment end with one export: the unique activeKey refuses the second insert. */
-async function insertExport(userId: string, edit: EditLean, doc: unknown, want: Asked, activeKey: string, o: ExportOptions = {}, takeChapters: Array<{ startSec: number; title: string }> = []): Promise<{ row: ExportRow; already: boolean }> {
+async function insertExport(userId: string, edit: EditLean, doc: unknown, want: Asked, activeKey: string, o: ExportOptions & { bookends?: ResolvedBookends } = {}, takeChapters: Array<{ startSec: number; title: string }> = []): Promise<{ row: ExportRow; already: boolean }> {
   try {
     const created = await Export.create({
       projectId: edit.projectId, editId: edit._id, recordingId: edit.recordingId, userId, name: edit.name, format: want.format,
       ...(want.resolution ? { resolution: want.resolution } : {}), status: 'queued', kind: want.kind, rev: edit.rev ?? 1, doc, docHash: storedHash(edit), progress: 0, activeKey,
       ...(o.fps ? { fps: o.fps } : {}), ...(o.range ? { range: o.range } : {}), ...(o.at !== undefined ? { at: o.at } : {}), ...(o.gifWidth ? { gifWidth: o.gifWidth } : {}),
       ...(o.preset ? { preset: o.preset } : {}), ...(o.withMedia ? { withMedia: true } : {}), ...(takeChapters.length ? { takeChapters } : {}),
-      ...(o.codec ? { codec: o.codec } : {}), ...(o.quality ? { quality: o.quality } : {}),
+      ...(o.codec ? { codec: o.codec } : {}), ...(o.quality ? { quality: o.quality } : {}), ...(o.bookends ? { bookends: o.bookends } : {}),
       ...(o.subtitles ? { subtitles: { sidecar: o.subtitles.sidecar, track: o.subtitles.track, ...(o.subtitles.language ? { language: o.subtitles.language } : {}) }, subtitleCues: o.subtitles.cues } : {}),
     });
     try {

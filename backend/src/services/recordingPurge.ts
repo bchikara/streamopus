@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { ShowBookends } from '../models/ShowBookends';
 import { Track } from '../models/Track';
 import { Clip } from '../models/Clip';
 import { Chunk } from '../models/Chunk';
@@ -173,6 +174,7 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
     deleteVersions({ editIdIn: editIds }),
     MediaFolder.deleteMany({ projectId }),
     purgeReviewOf({ projectId }),
+    ShowBookends.deleteMany({ projectId }),
   ]);
   await Project.deleteOne({ _id: projectId });
   logger.info('Show deleted with its recordings', { projectId, recordings: recordings.length });

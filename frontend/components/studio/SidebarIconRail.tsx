@@ -1,6 +1,6 @@
 'use client';
 
-import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal, Tv } from 'lucide-react';
+import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal, Tv, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useMenu } from '@/lib/a11y/useMenu';
 import { MENU, MENU_ITEM } from '@/components/tape/ui';
@@ -21,7 +21,7 @@ import { MENU, MENU_ITEM } from '@/components/tape/ui';
  * while one of them is open.
  */
 
-export type StudioPanel = 'people' | 'chat' | 'media' | 'stream' | 'show' | 'interact' | 'audience' | 'board' | 'health';
+export type StudioPanel = 'people' | 'chat' | 'media' | 'mixer' | 'stream' | 'show' | 'interact' | 'audience' | 'board' | 'health';
 
 interface SidebarIconRailProps {
   /** Host or producer: may play media into the room. */
@@ -43,6 +43,8 @@ const TABS: ReadonlyArray<Tab> = [
 
 const MORE: ReadonlyArray<Tab> = [
   { id: 'media', label: 'Sounds', Icon: Music, runOnly: true },
+  // Each person's, the soundboard's, music's and the master level in the stream (components/studio/mixer).
+  { id: 'mixer', label: 'Mixer', Icon: SlidersHorizontal, runOnly: true },
   // Polls and Q&A (components/studio/interact).
   { id: 'interact', label: 'Polls and Q&A', Icon: Vote },
   // The webinar's view-only people on the watch page: chat, hands, stage invites (components/studio/audience).

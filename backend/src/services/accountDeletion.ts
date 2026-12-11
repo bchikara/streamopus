@@ -1,4 +1,5 @@
 import path from 'path';
+import { ShowBookends } from '../models/ShowBookends';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
@@ -155,7 +156,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine), DocVersion.deleteMany({ authorId: uid }),
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
-    Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
+    Asset.deleteMany(mine), AssetFolder.deleteMany(mine), ShowBookends.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine), LifecycleSend.deleteMany(mine), UserPrefs.deleteMany(mine),
     Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), PayoutAccount.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
     UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), PhoneCamera.deleteMany(mine), LiveBroadcast.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
