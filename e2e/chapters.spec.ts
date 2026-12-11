@@ -110,7 +110,8 @@ test('chapters: draft, rename, remove, copy for YouTube and Spotify, make again,
     // Deleting the take (to the Trash, then for good) removes its chapters.
     await page.getByRole('button', { name: 'Delete' }).click();
     await page.getByRole('button', { name: 'Move to Trash' }).click();
-    await page.waitForURL(/\/dashboard\/library/);
+    // The take's own page is under /dashboard/library too: wait for the list it lands on once the move is done.
+    await page.waitForURL(/\/dashboard\/library\?/);
     expect((await page.request.delete(`${API_URL}/api/trash/take/${recId}`)).ok()).toBe(true);
     await expect.poll(() => mongo(`print(db.chaptersets.countDocuments({recordingId:ObjectId("${recId}")}))`)).toBe('0');
   } finally {
