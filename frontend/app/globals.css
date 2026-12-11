@@ -529,4 +529,9 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
     --app-tabs: calc(58px + env(safe-area-inset-bottom));
     padding-bottom: var(--app-tabs);
   }
+  /* The upload tray folded to its bar (components/tape/uploadTray/UploadTray.tsx): pages end above it too, and bottom notices add --upload-tray to sit above it. */
+  body:has([data-upload-tray="bar"]) {
+    --upload-tray: 92px;
+    padding-bottom: calc(var(--app-tabs, 0px) + var(--upload-tray));
+  }
 }

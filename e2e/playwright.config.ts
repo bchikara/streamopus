@@ -7,6 +7,11 @@ import { defineConfig } from '@playwright/test';
  * and R2 for uploads. Tests share one test session and test account, so they
  * run one at a time.
  */
+function viewportFromEnv(v: string | undefined): { width: number; height: number } | null {
+  const m = /^(\d+)x(\d+)$/.exec(v ?? '');
+  return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
+}
+
 export default defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.ts/,
@@ -23,7 +28,8 @@ export default defineConfig({
     // The host is signed in once (support/global-setup.ts); guests use SIGNED_OUT.
     storageState: path.join(__dirname, '.auth/host.json'),
     ignoreHTTPSErrors: true,
-    viewport: { width: 1440, height: 900 },
+    // E2E_VIEWPORT=390x844 runs the same specs at phone size.
+    viewport: viewportFromEnv(process.env.E2E_VIEWPORT) ?? { width: 1440, height: 900 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     channel: 'chrome',

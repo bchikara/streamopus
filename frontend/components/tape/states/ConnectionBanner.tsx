@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Check, CloudOff } from 'lucide-react';
 import { isReachable, onReachability, retryNow, startReachabilityWatch } from '@/lib/net/reachability';
+import { useModalOpen } from '@/lib/a11y/useModalOpen';
 import { FOCUS } from '../ui';
 
 /**
@@ -13,6 +14,9 @@ import { FOCUS } from '../ui';
  * Retry now, says "Back online" for a moment when it recovers, and every
  * list on the page refreshes then (lib/net/useApiData). Panels stay quiet
  * meanwhile, so there is never a red box per panel at the same time.
+ *
+ * While a dialog or sheet is open it moves to the top edge, so it never sits
+ * over the dialog's buttons at the bottom of a phone screen.
  *
  * Waits a second before showing, so a single dropped request never flashes
  * it. Not shown where the page owns the message: the studio and green room
@@ -44,9 +48,10 @@ export function ConnectionBanner() {
     return () => { off(); window.clearTimeout(showTimer); window.clearTimeout(hideTimer); };
   }, []);
 
+  const modal = useModalOpen(view !== 'hidden');
   if (view === 'hidden' || OWN_MESSAGE.test(path)) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1.25rem+var(--app-tabs,0px))] z-[90] flex justify-center px-4">
+    <div className={`pointer-events-none fixed inset-x-0 z-[90] flex justify-center px-4 ${modal ? 'top-[calc(env(safe-area-inset-top)+12px)]' : 'bottom-[calc(1.25rem+var(--app-tabs,0px)+var(--upload-tray,0px))]'}`}>
       <div role="status" aria-live="polite" data-testid="connection-banner" data-state={view} className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border-2 border-black bg-white py-2 pl-4 pr-2 text-[14px] text-black shadow-[0_4px_0_0_#000] motion-safe:animate-[cue-appear_200ms_ease-out_both]">
         {view === 'down' ? (
           <>

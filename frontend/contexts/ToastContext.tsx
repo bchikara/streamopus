@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { AlertTriangle, Check, Info, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useModalOpen } from '@/lib/a11y/useModalOpen';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -71,47 +72,58 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <ToastContext.Provider value={{ toasts, showToast, removeToast }}>
       {children}
 
-      {/* Bottom centre (the bottom-right corner belongs to the upload pills);
-          above the dock in the studio. Toasts sit above dialogs on the layer
-          ladder so an action in a dialog can still confirm. */}
-      <div
-        role="region"
-        aria-live="polite"
-        aria-label="Notifications"
-        style={{ zIndex: 'var(--z-toast)' }}
-        className="pointer-events-none fixed bottom-5 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 [.tape-studio_&]:bottom-[calc(112px+env(safe-area-inset-bottom))]"
-      >
-        <AnimatePresence mode="popLayout" initial={false}>
-          {toasts.map((toast) => {
-            const { bg, Icon, label } = MARK[toast.type];
-            return (
-              <motion.div
-                key={toast.id}
-                layout
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 6 }}
-                transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
-                className="pointer-events-auto"
-                role={toast.type === 'error' ? 'alert' : 'status'}
-              >
-                <div className="flex w-max max-w-[min(440px,calc(100vw-32px))] items-center gap-2.5 rounded-full border-[1.5px] border-black bg-white py-1.5 pl-1.5 pr-2 font-tape text-black shadow-[0_3px_0_0_#000]">
-                  <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${bg}`} role="img" aria-label={label}><Icon size={15} strokeWidth={2.5} /></span>
-                  <span className="min-w-0 text-[14px] font-medium leading-snug">{toast.message}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeToast(toast.id)}
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#4A4E55] transition-colors hover:bg-[#F6F7F8] hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
-                    aria-label="Close notification"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              </motion.div>
-            );
-          })}
-        </AnimatePresence>
-      </div>
+      <ToastStack toasts={toasts} onClose={removeToast} />
     </ToastContext.Provider>
   );
 };
+
+/**
+ * Bottom centre (the bottom-right corner belongs to the upload pills), above
+ * the phone tab bar, and above the dock in the studio. Toasts sit above dialogs on the layer ladder so an
+ * action in a dialog can still confirm; while a dialog or sheet is open they
+ * move to the top edge, so they never sit over its buttons on a phone (the
+ * dialog's footer is at the bottom of the screen there).
+ */
+function ToastStack({ toasts, onClose }: { toasts: Toast[]; onClose: (id: string) => void }) {
+  const modal = useModalOpen(toasts.length > 0);
+  return (
+    <div
+      role="region"
+      aria-live="polite"
+      aria-label="Notifications"
+      style={{ zIndex: 'var(--z-toast)' }}
+      className={`pointer-events-none fixed left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 ${modal ? 'top-[calc(env(safe-area-inset-top)+12px)]' : 'bottom-[calc(1.25rem+var(--app-tabs,0px)+var(--upload-tray,0px))] [.tape-studio_&]:bottom-[calc(112px+env(safe-area-inset-bottom))]'}`}
+    >
+      <AnimatePresence mode="popLayout" initial={false}>
+        {toasts.map((toast) => {
+          const { bg, Icon, label } = MARK[toast.type];
+          return (
+            <motion.div
+              key={toast.id}
+              layout
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+              className="pointer-events-auto"
+              role={toast.type === 'error' ? 'alert' : 'status'}
+            >
+              <div className="flex w-max max-w-[min(440px,calc(100vw-32px))] items-center gap-2.5 rounded-full border-[1.5px] border-black bg-white py-1.5 pl-1.5 pr-2 font-tape text-black shadow-[0_3px_0_0_#000]">
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${bg}`} role="img" aria-label={label}><Icon size={15} strokeWidth={2.5} /></span>
+                <span className="min-w-0 text-[14px] font-medium leading-snug">{toast.message}</span>
+                <button
+                  type="button"
+                  onClick={() => onClose(toast.id)}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#4A4E55] transition-colors hover:bg-[#F6F7F8] hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black"
+                  aria-label="Close notification"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </div>
+  );
+}
