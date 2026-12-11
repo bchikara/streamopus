@@ -481,6 +481,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/publicApi/__checks__/openapi-routes.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/developer/__checks__/developer-view.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/queues/__checks__/clip-render-timeout-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notifications.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-threads.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-inbox.check.ts'], 'db'],

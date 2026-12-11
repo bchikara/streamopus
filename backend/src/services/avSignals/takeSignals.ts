@@ -10,6 +10,7 @@ import { getPresignedDownloadUrl } from '../r2Service';
 import { streamService } from '../streamService';
 import { logger } from '../../utils/logger';
 import { analyseAudio, analyseVideo } from './analyse';
+import { attemptSignal } from '../jobAttempt';
 
 /**
  * The sound and picture moments of a take for clip detection
@@ -140,7 +141,9 @@ async function mediaEvents(recordingId: string, durationSec: number): Promise<Av
   if (kept?.source === source) return kept.events;
 
   const started = Date.now();
-  const signal = AbortSignal.timeout(budgetMs(durationSec));
+  // Its own budget, and the clip-detection run's time limit (services/jobAttempt.ts) when it runs inside one.
+  const run = attemptSignal();
+  const signal = run ? AbortSignal.any([AbortSignal.timeout(budgetMs(durationSec)), run]) : AbortSignal.timeout(budgetMs(durationSec));
   const { events, failed } = await measureAv(pick, signal);
   if (signal.aborted) throw new Error('Sound and picture analysis ran out of time');
   const ms = Date.now() - started;

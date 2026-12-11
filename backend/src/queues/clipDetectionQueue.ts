@@ -18,6 +18,7 @@ import type { ClipDetectionJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { redisOptions } from '../config/redis';
 import { workOn } from '../config/processRole';
+import { startAttempt, throwIfAttemptAborted } from '../services/jobAttempt';
 
 export type { ClipDetectionJob } from '../types/jobs';
 
@@ -57,7 +58,10 @@ function emitToUser(userId: string | undefined, event: string, data: unknown): v
   }
 }
 
-workOn(clipDetectionQueue).process(watch(async (job) => {
+type DetectResult = { success: boolean; reason?: string; clipsCreated: number; candidates?: number };
+
+/** One run of detection. Past the job's time limit it stops (services/jobAttempt.ts) and writes nothing. */
+async function detectOnce(job: Queue.Job<ClipDetectionJob>): Promise<DetectResult> {
   const { recordingId, userId } = job.data;
 
   const transcript = await Transcript.findOne({ recordingId });
@@ -147,6 +151,8 @@ workOn(clipDetectionQueue).process(watch(async (job) => {
     },
   }));
 
+  // A run that timed out leaves the clips to the retry (a later write would undo the retry's newer rows).
+  throwIfAttemptAborted();
   const result = await Clip.bulkWrite(ops, { ordered: false });
   const created = result.upsertedCount ?? 0;
   // A re-run with a newer detector replaces the older version's untouched suggestions instead of listing both.
@@ -180,6 +186,11 @@ workOn(clipDetectionQueue).process(watch(async (job) => {
   // The Publisher drafts posts from these clips when it is on for the workspace (it checks).
   await addPublisherRun(String(recording._id)).catch((e: Error) => logger.warn('Publisher run not queued', { recordingId, error: e.message }));
   return { success: true, clipsCreated: created, candidates: candidates.length };
+}
+
+workOn(clipDetectionQueue).process(watch(async (job) => {
+  const attempt = startAttempt(job);
+  return attempt.run(() => detectOnce(job));
 }));
 
 clipDetectionQueue.on('failed', (job, err) => {

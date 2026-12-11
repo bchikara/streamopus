@@ -25,6 +25,7 @@ import { step, tag } from '../services/monitoring/context';
 import { hashed } from '../services/monitoring/tags';
 import { redisOptions } from '../config/redis';
 import { workOn } from '../config/processRole';
+import { startAttempt, throwIfAttemptAborted } from '../services/jobAttempt';
 
 export type { TakeAssemblyJob } from '../types/jobs';
 
@@ -191,49 +192,58 @@ async function announce(data: TakeAssemblyJob, recordingId: string, upload: 'com
   trackForShow(data.projectId, 'recording_finished', { minutes: Math.round((take.duration ?? 0) / 6) / 10 }, { dedupeKey: recordingId });
 }
 
+/** One run of the assembly; past its time limit it stops (services/jobAttempt.ts) and writes nothing more. */
+async function assembleOnce(data: TakeAssemblyJob, recording: IRecording, part: string): Promise<{ recordingId: string }> {
+  const recordingId = String(recording._id);
+  let longest = 0;
+  const entries = Object.entries(data.streams) as [TakeStream, number][];
+  for (const [streamType, declared] of entries) {
+    if (!declared) continue;
+    step('assemble stream', { stream: streamType, segments: declared });
+    longest = Math.max(longest, await assembleStream(data, recording, streamType, declared));
+  }
+  const gaps = entries.flatMap(([streamType]) => gapsOf(streamType, data.lost?.[streamType]));
+  step('streams assembled', { gaps: gaps.length });
+  throwIfAttemptAborted();
+  await setTakeGaps(recordingId, part, gaps);
+  if (gaps.length) logger.warn('Take assembled around lost segments', { recordingId, userId: data.userId, gaps });
+
+  // $max: participants finish in any order; the take is as long as its longest track.
+  await Recording.updateOne(
+    { _id: recording._id },
+    { $set: { recordingEndedAt: new Date() }, $max: { duration: Math.round(longest * 1000) / 1000 } },
+  );
+  await setTakePart(String(recording._id), part, 'ready');
+  await Project.updateOne(
+    { _id: new mongoose.Types.ObjectId(data.projectId) },
+    { $addToSet: { recordings: recording._id } },
+  );
+
+  if (!data.part) emitToUser(data.userId, 'recording-take-ready', { recordingClientId: data.recordingClientId, recordingId });
+  await announce(data, recordingId, gaps.length ? 'gaps' : 'complete', gaps.length);
+  return { recordingId };
+}
+
 workOn(takeAssemblyQueue).process(watch(async (job) => {
   const data = job.data;
   const recording = await ensureRecording(data);
   const recordingId = String(recording._id);
   const part = takePartKey(data.userId, data.part);
   tag('recording', hashed(recordingId));
-
+  // Read once at the start: Bull raises job.attemptsMade on this same object when a run times out,
+  // and a leftover run reading it later took itself for the last one and marked the part failed under the retry.
+  const attempt = startAttempt(job);
   try {
-    let longest = 0;
-    const entries = Object.entries(data.streams) as [TakeStream, number][];
-    for (const [streamType, declared] of entries) {
-      if (!declared) continue;
-      step('assemble stream', { stream: streamType, segments: declared });
-      longest = Math.max(longest, await assembleStream(data, recording, streamType, declared));
-    }
-    const gaps = entries.flatMap(([streamType]) => gapsOf(streamType, data.lost?.[streamType]));
-    step('streams assembled', { gaps: gaps.length });
-    await setTakeGaps(recordingId, part, gaps);
-    if (gaps.length) logger.warn('Take assembled around lost segments', { recordingId, userId: data.userId, gaps });
-
-    // $max: participants finish in any order; the take is as long as its longest track.
-    await Recording.updateOne(
-      { _id: recording._id },
-      { $set: { recordingEndedAt: new Date() }, $max: { duration: Math.round(longest * 1000) / 1000 } },
-    );
-    await setTakePart(String(recording._id), part, 'ready');
-    await Project.updateOne(
-      { _id: new mongoose.Types.ObjectId(data.projectId) },
-      { $addToSet: { recordings: recording._id } },
-    );
-
-    if (!data.part) emitToUser(data.userId, 'recording-take-ready', { recordingClientId: data.recordingClientId, recordingId });
-    await announce(data, recordingId, gaps.length ? 'gaps' : 'complete', gaps.length);
-    return { recordingId };
+    return await attempt.run(() => assembleOnce(data, recording, part));
   } catch (error) {
     const message = (error as Error).message;
-    const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    const isFinalAttempt = attempt.final;
     if (isFinalAttempt) {
       await setTakePart(String(recording._id), part, 'error', message);
       if (!data.part) emitToUser(data.userId, 'recording-take-failed', { recordingClientId: data.recordingClientId, recordingId, error: message });
       await announce(data, recordingId, 'failed');
     }
-    logger.error('Take assembly failed', { jobId: job.id, recordingId, attempt: job.attemptsMade + 1, final: isFinalAttempt, error: message });
+    logger.error('Take assembly failed', { jobId: job.id, recordingId, attempt: attempt.number, final: isFinalAttempt, error: message });
     throw error;
   }
 }));

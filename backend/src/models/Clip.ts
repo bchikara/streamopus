@@ -165,6 +165,8 @@ export interface IClip extends Document {
   audiogram?: AudiogramStyle;
   /** How far the render in flight is, 0..1. */
   renderProgress?: number;
+  /** The render run allowed to write this clip (`<job id>:<attempt>`, services/jobAttempt.ts); a run that timed out or was replaced writes nothing. */
+  renderAttempt?: string;
   /** What the file at `s3Key` was actually cut with, to tell when it is out of date. */
   rendered?: { startSec: number; endSec: number; cropBias: number };
 
@@ -264,6 +266,7 @@ const ClipSchema = new Schema<IClip>(
       }, { _id: false }),
     },
     renderProgress: { type: Number, min: 0, max: 1 },
+    renderAttempt: { type: String },
     rendered: {
       type: new Schema({
         startSec: { type: Number, required: true },
