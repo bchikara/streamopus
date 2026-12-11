@@ -194,6 +194,33 @@ async function revenue(c: Ctx): Promise<void> {
   check(empty.currencies.length === 0 && !empty.everSold, 'a creator with no sales gets an empty report');
 }
 
+async function sponsors(c: Ctx): Promise<void> {
+  const { createDeal, updateDeal, dealsOf, sponsorTagFor } = await import('../sponsors');
+  const { Recording, Export } = await import('../../../models/Project');
+  const take = new mongoose.Types.ObjectId();
+  await Recording.collection.insertOne({ _id: take, sessionId: c.showId, userId: new mongoose.Types.ObjectId(c.a), status: 'ready', createdAt: new Date() });
+  check(!(await createDeal(c.b, { brand: 'Sneaky', sessionIds: [String(c.showId)] })).ok, "a deal cannot name another creator's show");
+  check((await sponsorTagFor(take)) === null, 'no deal: not sponsored');
+  const deal = await createDeal(c.a, { brand: 'Acme', link: 'https://acme.test/cue', dueAt: Date.now() - 86_400_000, amount: 50000, currency: 'usd', sessionIds: [String(c.showId)] });
+  check(deal.ok && deal.value.state === 'overdue' && deal.value.shows[0]?.name === 'Launch show', 'deal saved, overdue, its show named', deal);
+  const tag = await sponsorTagFor(take);
+  check(tag?.brand === 'Acme' && tag.link === 'https://acme.test/cue', 'a take of a covered show is sponsored', tag);
+  if (deal.ok) {
+    const paid = await updateDeal(c.a, deal.value.id, { paid: true });
+    check(paid.ok && paid.value.state === 'paid' && paid.value.paidAt !== null, 'marked paid');
+    check(!(await updateDeal(c.b, deal.value.id, { paid: false })).ok, "another creator cannot change it");
+    await updateDeal(c.a, deal.value.id, { archived: true });
+    check((await sponsorTagFor(take)) === null, 'an archived deal no longer tags posts');
+  }
+  const other = new mongoose.Types.ObjectId();
+  await Recording.collection.insertOne({ _id: other, userId: new mongoose.Types.ObjectId(c.a), status: 'ready', createdAt: new Date() });
+  const ex = new mongoose.Types.ObjectId();
+  await Export.collection.insertOne({ _id: ex, userId: new mongoose.Types.ObjectId(c.a), recordingId: other, name: 'Cut', status: 'ready', doc: { markers: [{ id: 'm1', at: 3, label: 'Ad read', sponsor: true }] }, createdAt: new Date() });
+  const marked = await sponsorTagFor(other, ex);
+  check(marked?.brand === null && marked.link === '', 'an export with a sponsor-read marker is sponsored (no brand named)');
+  check((await dealsOf(c.a)).length === 1 && (await dealsOf(c.b)).length === 0, 'deals are per creator');
+}
+
 async function deletion(c: Ctx): Promise<void> {
   const Product = (await import('../../../models/Product')).default;
   const Purchase = (await import('../../../models/Purchase')).default;
@@ -213,6 +240,7 @@ async function main(): Promise<void> {
     await dashboardRefund(c, key);
     await links(c);
     await revenue(c);
+    await sponsors(c);
     await deletion(c);
   } finally {
     await closeCheckDb();

@@ -26,9 +26,11 @@ export function addMarkerHere(editor: Editor): string | null {
   return made.id;
 }
 
-export function setMarker(editor: Editor, id: string, patch: { label?: string; color?: MarkerColor }): void {
+export function setMarker(editor: Editor, id: string, patch: { label?: string; color?: MarkerColor; sponsor?: boolean }): void {
   const next = updateMarker(editor.store.doc, editor.marks.studio, id, patch);
-  if (next) editor.store.commit(next, patch.color ? 'Recoloured a marker' : `Renamed a marker to ${patch.label}`);
+  if (!next) return;
+  if (patch.sponsor !== undefined) editor.store.commit(next, patch.sponsor ? 'Marked a sponsor read' : 'Unmarked a sponsor read');
+  else editor.store.commit(next, patch.color ? 'Recoloured a marker' : `Renamed a marker to ${patch.label}`);
 }
 
 export function placeMarker(editor: Editor, id: string, edited: number): void {

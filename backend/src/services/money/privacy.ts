@@ -6,6 +6,7 @@ import Tip from '../../models/Tip';
 import Product from '../../models/Product';
 import Purchase from '../../models/Purchase';
 import MemberPayment from '../../models/MemberPayment';
+import SponsorDeal from '../../models/SponsorDeal';
 import { deleteObject } from '../r2Service';
 import { logger } from '../../utils/logger';
 import { connectClient } from '../payments/payoutAccounts';
@@ -54,6 +55,6 @@ export async function forgetMoneyOf(userId: string): Promise<void> {
   for (const f of files) if (f.file?.key && !(await deleteObject(f.file.key))) logger.warn('Product file not deleted', { key: f.file.key });
   await Promise.all([
     CreatorMoney.deleteMany({ userId: uid }), MemberTier.deleteMany({ userId: uid }), Membership.deleteMany({ userId: uid }), Tip.deleteMany({ userId: uid }),
-    Product.deleteMany({ userId: uid }), Purchase.deleteMany({ userId: uid }), MemberPayment.deleteMany({ userId: uid }),
+    Product.deleteMany({ userId: uid }), Purchase.deleteMany({ userId: uid }), MemberPayment.deleteMany({ userId: uid }), SponsorDeal.deleteMany({ userId: uid }),
   ]);
 }

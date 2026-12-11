@@ -410,6 +410,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/payments/__checks__/payments-api.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/payments/__checks__/money-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/payments/__checks__/product-revenue-rules.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/payments/__checks__/sponsor-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/invite-ics.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/series/__checks__/series-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/email-outbox.check.ts']],

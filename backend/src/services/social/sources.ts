@@ -16,6 +16,8 @@ import { THREAD_SEPARATOR } from '../repurpose/starter';
 import { fitX, lxDraft } from './lxPosts';
 import { exportIsAiMade, takeIsAiMade } from './provenance';
 import { withAiLine } from './aiDisclosure';
+import { sponsorTagFor } from '../money/sponsors';
+import type { SponsorTag } from '../../utils/payments/sponsorRules';
 
 /**
  * What can be published: a ready video export (the editor's) or a rendered
@@ -44,6 +46,8 @@ export interface PublishSource {
   chapters: Array<{ start: number; title: string }>;
   /** Made with Cue's AI avatar (provenance.ts): every post of it carries the AI label (aiDisclosure.ts). */
   aiGenerated: boolean;
+  /** Sponsored content (services/money/sponsors.ts): every post of it carries the paid partnership line (utils/payments/sponsorRules.ts). */
+  sponsor?: SponsorTag | null;
 }
 
 export type SourceResult = { ok: true; src: PublishSource } | { ok: false; status: 404 | 409 | 403; message: string };
@@ -77,7 +81,7 @@ async function fromExport(userId: string, id: string): Promise<SourceResult> {
     src: {
       kind: 'export', id, projectId: row.projectId, recordingId: row.recordingId, name: row.name, key: file.key, size: file.sizeBytes,
       contentType: VIDEO_TYPES[row.format], durationSec: row.durationSec, aspect: aspectOf(row.resolution), thumbnailKey: row.thumbnail, chapters: row.chapters ?? [],
-      aiGenerated: await exportIsAiMade(row._id, row.recordingId),
+      aiGenerated: await exportIsAiMade(row._id, row.recordingId), sponsor: await sponsorTagFor(row.recordingId, row._id),
     },
   };
 }
@@ -103,7 +107,7 @@ async function fromClip(userId: string, id: string, aspect?: string): Promise<So
     src: {
       kind: 'clip', id, projectId: clip.projectId, recordingId: clip.recordingId, name: clip.title || 'Clip', key, size, contentType: 'video/mp4',
       durationSec: Math.max(0, end - start), aspect: render?.aspect ?? clip.aspectRatio ?? '9:16', thumbnailKey: clip.thumbnail, chapters: [],
-      aiGenerated: await takeIsAiMade(clip.recordingId),
+      aiGenerated: await takeIsAiMade(clip.recordingId), sponsor: await sponsorTagFor(clip.recordingId),
     },
   };
 }

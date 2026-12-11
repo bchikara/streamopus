@@ -24,6 +24,7 @@ import { PayoutsSection } from './PayoutsSection';
 import { MoneySection } from './MoneySection';
 import { ProductsSection } from './ProductsSection';
 import { RevenueSection } from './RevenueSection';
+import { SponsorsSection } from './SponsorsSection';
 import { ReferralsSection } from './ReferralsSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { ConnectedTools } from './ConnectedTools';
@@ -106,6 +107,7 @@ function Section({ id }: { id: SectionId }) {
     case 'money': return <MoneySection />;
     case 'products': return <ProductsSection />;
     case 'revenue': return <RevenueSection />;
+    case 'sponsors': return <SponsorsSection />;
     case 'referrals': return <ReferralsSection />;
     case 'security': return (
       <div className="space-y-8">

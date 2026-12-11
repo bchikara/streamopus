@@ -163,3 +163,23 @@ test('revenue: totals match the seeded payments and the CSV downloads', async ({
   expect(csv).toContain('"refund"');
   mongo('db.tips.deleteMany({}); db.registrants.deleteMany({email:/@revenue.test$/})');
 });
+
+test('sponsor deal: tracked with its due date, marked paid', async ({ page: host }) => {
+  test.setTimeout(120_000);
+  await signIn(host);
+  mongo('db.sponsordeals.deleteMany({})');
+  await host.goto('/dashboard/settings?s=sponsors');
+  await expect(host.locator('[data-deals-empty]')).toBeVisible();
+  await host.locator('[data-new-deal]').click();
+  await host.getByLabel('Brand').fill('Acme Mics');
+  await host.getByLabel('Due date').fill('2020-01-15');
+  await host.getByLabel('Fee', { exact: true }).fill('1500');
+  await host.getByLabel('Sponsor link').fill('https://acme.test/cue');
+  await host.getByRole('button', { name: 'Save deal' }).click();
+  const row = host.locator('[data-deal-row="Acme Mics"]');
+  await expect(row.locator('[data-deal-state]')).toHaveText('Overdue');
+  await row.locator('[data-deal-paid]').click();
+  await expect(row.locator('[data-deal-state]')).toHaveText('Paid');
+  expect(mongo('print(db.sponsordeals.findOne({brand:"Acme Mics"}).amount)')).toBe('150000');
+  mongo('db.sponsordeals.deleteMany({})');
+});

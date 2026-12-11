@@ -17,7 +17,7 @@
  */
 
 export type SectionId =
-  | 'account' | 'security' | 'making' | 'notifications' | 'team' | 'activity' | 'plan' | 'payouts' | 'money' | 'products' | 'revenue' | 'referrals'
+  | 'account' | 'security' | 'making' | 'notifications' | 'team' | 'activity' | 'plan' | 'payouts' | 'money' | 'products' | 'revenue' | 'sponsors' | 'referrals'
   | 'publishing' | 'live' | 'alerts' | 'meeting-tools'
   | 'meeting-rules'
   | 'audio' | 'video' | 'shortcuts' | 'accessibility'
@@ -47,6 +47,7 @@ export const GROUPS: readonly GroupDef[] = [
     { id: 'money', label: 'Tips and members', intro: 'Tips from viewers and monthly memberships, paid to your own Stripe account.', rows: ['Tips', 'Tip amounts', 'Tips in the studio', 'Your page', 'Tips received', 'Memberships', 'Tiers', 'Members'] },
     { id: 'products', label: 'Products', intro: 'Sell files and pay-per-view replays once, paid to your own Stripe account. Buyers get their own link by email.', rows: ['New product', 'Digital products', 'Pay-per-view', 'Downloads per buyer', 'Sales', 'Refund a sale'] },
     { id: 'revenue', label: 'Revenue', intro: 'Everything you earned in Cue: tickets, tips, memberships and products, by source and by show.', rows: ['Gross', 'Net', 'Refunds', 'Cue fee', 'By show', 'Monthly recurring revenue', 'Churn', 'Download CSV'] },
+    { id: 'sponsors', label: 'Sponsors', intro: 'Your brand deals: deliverables, due dates and paid status. Posts from sponsored shows say #ad and carry the sponsor link.', rows: ['Sponsor deals', 'New deal', 'Mark paid', 'Paid partnership', 'Sponsor link', 'Due dates'] },
     { id: 'referrals', label: 'Referrals', intro: 'Your link to share Cue, who came through it, and the Made with Cue badge on your pages and exports.', rows: ['Your referral link', 'Invited', 'Signed up', 'Started a paid plan', 'Made with Cue badge'] },
   ] },
   { id: 'connections', label: 'Connections', sections: [

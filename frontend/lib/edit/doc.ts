@@ -122,7 +122,8 @@ export interface EditDoc {
   exportPreset?: 'youtube' | 'vertical' | 'square' | 'podcast';
 }
 export type MarkerColor = 'lime' | 'red' | 'blue' | 'orange' | 'purple' | 'grey';
-export interface EditMarker { id: string; at: number; label: string; color?: MarkerColor }
+/** `sponsor`: a sponsor read sits here (Settings > Sponsors); posts of an export with one carry the paid partnership line. */
+export interface EditMarker { id: string; at: number; label: string; color?: MarkerColor; sponsor?: true }
 export interface EditSourceRef { id: string; at: number; dur: number }
 
 /** Slot k of the source axis starts at k * SOURCE_STRIDE seconds (longer than any source may be). */

@@ -13,6 +13,7 @@ import {
   getProducts, getProductSources, getPublicProduct, getPurchase, getPurchases, getRevenue, getRevenueCsv, patchProduct, postBuy, postDownload,
   postFileProduct, postPurchaseLinks, postPurchaseRefund, postVideoProduct, postWatch, productUpload, removeProduct,
 } from '../controllers/productController';
+import { getDeals, patchDeal, postDeal, removeDeal } from '../controllers/sponsorController';
 
 /** Tips and memberships (/api/money; mon-tips, mon-memberships). Connect events arrive on /api/payments/webhook. */
 const router = express.Router();
@@ -38,6 +39,11 @@ router.get('/purchases', ...own, getPurchases);
 router.post('/purchases/:id/refund', ...own, postPurchaseRefund);
 router.get('/revenue', ...own, getRevenue);
 router.get('/revenue.csv', ...own, getRevenueCsv);
+// Sponsor deals (mon-sponsorship).
+router.get('/sponsors', ...own, getDeals);
+router.post('/sponsors', ...own, postDeal);
+router.patch('/sponsors/:id', ...own, patchDeal);
+router.delete('/sponsors/:id', ...own, removeDeal);
 router.get('/public/products/:publicId', moneyPublicLimiter, getPublicProduct);
 router.post('/public/products/:publicId/buy', purchaseStartLimiter, postBuy);
 router.post('/public/products/:publicId/links', purchaseLinkLimiter, postPurchaseLinks);

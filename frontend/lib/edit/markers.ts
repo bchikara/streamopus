@@ -63,14 +63,19 @@ export function addMarker(doc: EditDoc, studio: ReadonlyArray<StudioMark>, edite
 }
 
 /** Renames or recolours a marker. Null when nothing changes. */
-export function updateMarker(doc: EditDoc, studio: ReadonlyArray<StudioMark>, id: string, patch: { label?: string; color?: MarkerColor }): EditDoc | null {
+export function updateMarker(doc: EditDoc, studio: ReadonlyArray<StudioMark>, id: string, patch: { label?: string; color?: MarkerColor; sponsor?: boolean }): EditDoc | null {
   const all = markersOf(doc, studio);
   const m = all.find((x) => x.id === id);
   if (!m) return null;
   const label = patch.label === undefined ? m.label : cleanLabel(patch.label) || m.label;
   const color = patch.color ?? m.color;
-  if (label === m.label && color === m.color) return null;
-  return withMarkers(doc, all.map((x) => (x.id === id ? { ...x, label, ...(color ? { color } : {}) } : x)));
+  const sponsor = patch.sponsor === undefined ? Boolean(m.sponsor) : patch.sponsor;
+  if (label === m.label && color === m.color && sponsor === Boolean(m.sponsor)) return null;
+  return withMarkers(doc, all.map((x) => {
+    if (x.id !== id) return x;
+    const { sponsor: _was, ...rest } = x;
+    return { ...rest, label, ...(color ? { color } : {}), ...(sponsor ? { sponsor: true as const } : {}) };
+  }));
 }
 
 /** Moves a marker to an EDITED time (it then marks the content shown there). */

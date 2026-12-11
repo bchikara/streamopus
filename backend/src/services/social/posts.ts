@@ -18,6 +18,7 @@ import { startDelayMs, type BuildContext, type Built } from './adapters';
 import { platforms } from './platformRegistry';
 import { nextQueueTime } from './postingSchedule';
 import { applyDisclosure, markBuilt, type PostDisclosure } from './aiDisclosure';
+import { applySponsor } from '../../utils/payments/sponsorRules';
 
 /**
  * Posts: made from the composer (one per chosen account), listed for the
@@ -110,7 +111,7 @@ async function resolveWhen(b: { when?: unknown; scheduledAt?: unknown }, wsId: I
 function buildFields(platform: string, t: Target, src: PublishSource, at: Date | null, account?: BuildContext['account']): Built & { disclosure: PostDisclosure | null } {
   const adapter = platforms.get(platform);
   if (!adapter) throw new PostError(409, `Publishing to ${platform} is not available yet.`, 'not-available');
-  const d = applyDisclosure(adapter.disclosure, t[platform], src.aiGenerated);
+  const d = applyDisclosure(adapter.disclosure, applySponsor(platform, t[platform], src.sponsor), src.aiGenerated);
   const c = adapter.build(d.input, { src, at, cfg: socialConfig(), account });
   if (!c.ok) throw new PostError(400, c.errors.join(' '));
   return { doc: markBuilt(c.value.doc, platform, d.disclosure), notes: [...c.value.notes, ...d.notes], disclosure: d.disclosure };
