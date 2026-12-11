@@ -236,7 +236,9 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                     ) : m.status === 'error' ? (
                       <p role="alert" className="mt-3 text-[14px] text-[#C42A14]">This clip could not be made. Press K to try again.</p>
                     ) : (
-                      <div className="mt-3 grid grid-cols-2 gap-2">
+                      // On a phone the open moment's Skip / Keep stay pinned to the sheet's bottom edge while its
+                      // preview and words scroll (iOS Photos' duplicate review, Tinder): the decision is always one tap away.
+                      <div data-testid="moment-actions" className={`mt-3 grid grid-cols-2 gap-2 ${open ? 'max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-1 max-sm:bg-white max-sm:px-1 max-sm:py-3' : ''}`}>
                         <button type="button" onClick={() => skip(m)} className={`flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] bg-white py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><X size={15} /> Skip</button>
                         <button type="button" onClick={() => { void keep(m); }} className={`flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] py-2 text-[14px] font-semibold ${FOCUS}`}><Check size={15} /> Keep</button>
                       </div>
