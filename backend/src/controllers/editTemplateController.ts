@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { EditTemplate } from '../models/EditTemplate';
 import { Edit } from '../models/Project';
 import { ownedRecording } from '../services/editSource';
-import { cleanTemplateName, keepOwnTemplateSounds, listFilter, MAX_TEMPLATES, ownedFilter } from '../services/editTemplates';
+import { cleanTemplateName, keepOwnTemplateSounds, listFilter, MAX_TEMPLATES, ownedFilter, ownedTemplateFilter } from '../services/editTemplates';
 import { isEmptyLook, sanitizeTemplateLook } from '../utils/editTemplateSchema';
 import { logger } from '../utils/logger';
 import { currentWorkspace } from '../services/workspaceAccess';
@@ -90,7 +90,7 @@ export const createEditTemplate = async (req: Request, res: Response): Promise<v
 export const updateEditTemplate = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = userIdOf(req);
-    const filter = ownedFilter(req.params.id, userId);
+    const filter = ownedTemplateFilter(req.params.id, userId);
     if (!filter) { notFound(res); return; }
     const body = (req.body ?? {}) as { name?: unknown; look?: unknown; editId?: unknown; recordingId?: unknown; showOnly?: unknown };
     const set: Record<string, unknown> = {};
@@ -122,7 +122,7 @@ export const updateEditTemplate = async (req: Request, res: Response): Promise<v
 /** DELETE /api/edit-templates/:id. Edits made with it keep their look (a template is copied in, never linked). */
 export const deleteEditTemplate = async (req: Request, res: Response): Promise<void> => {
   try {
-    const filter = ownedFilter(req.params.id, userIdOf(req));
+    const filter = ownedTemplateFilter(req.params.id, userIdOf(req));
     const gone = filter ? await EditTemplate.deleteOne(filter) : null;
     if (!gone?.deletedCount) { notFound(res); return; }
     res.json({ success: true });

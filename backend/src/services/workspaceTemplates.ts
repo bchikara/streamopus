@@ -113,8 +113,12 @@ export async function shareTemplate(userId: string, kind: unknown, id: unknown):
   return { ok: true, template: kind === 'edit' ? editView(row as EditRow, names, userId) : sceneView(row as SceneRow, names, userId, true) };
 }
 
-/** May this member remove a shared template? The person who shared it, or an owner/admin. */
-export const mayRemove = (role: WorkspaceRole | null, makerId: string, userId: string): boolean => Boolean(role) && (makerId === userId || can(role, 'members'));
+/**
+ * May this member remove a shared template? An owner/admin, or the person who shared it while they
+ * are still an editor or above (role read fresh on every call: someone downgraded to viewer or
+ * removed from the workspace can no longer change the team's copy).
+ */
+export const mayRemove = (role: WorkspaceRole | null, makerId: string, userId: string): boolean => can(role, 'members') || (makerId === userId && can(role, 'edit'));
 
 /** Removes a template shared with the caller's current workspace. Private copies are never touched. */
 export async function removeShared(userId: string, kind: unknown, id: unknown): Promise<{ ok: true } | { ok: false; status: 403 | 404; message: string }> {

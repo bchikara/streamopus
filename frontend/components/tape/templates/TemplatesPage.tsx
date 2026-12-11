@@ -82,7 +82,7 @@ export function TemplatesPage() {
         {lib && lib.shared.length > 0 && (
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Shared templates">
             {lib.shared.map((t) => (
-              <TemplateCard key={`${t.kind}-${t.id}`} t={t} busy={busy === t.id} canRemove={t.mine || lib.canManage} onUse={() => void use(t)} onRemove={() => void remove(t)} />
+              <TemplateCard key={`${t.kind}-${t.id}`} t={t} busy={busy === t.id} canRemove={lib.canManage || (t.mine && lib.canShare)} onUse={() => void use(t)} onRemove={() => void remove(t)} />
             ))}
           </ul>
         )}

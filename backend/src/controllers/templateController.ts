@@ -47,6 +47,7 @@ export const createTemplate = async (req: Request, res: Response): Promise<void>
 
 export const deleteTemplate = async (req: Request, res: Response): Promise<void> => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) { res.status(404).json({ success: false, message: 'Template not found.' }); return; }
-  const gone = await Template.findOneAndDelete({ _id: req.params.id, userId: req.user?.userId });
+  // Private rows only: a shared copy is removed through /api/workspace-templates, which re-checks membership and role.
+  const gone = await Template.findOneAndDelete({ _id: req.params.id, userId: req.user?.userId, workspaceId: null });
   res.status(gone ? 200 : 404).json({ success: Boolean(gone) });
 };

@@ -11,7 +11,9 @@
  * workspace never does; a viewer cannot share (403); nobody can share someone else's template (404);
  * another editor cannot remove it (403), the owner/admin can, and the maker can remove their own;
  * private templates are never removed through the library; an unknown kind or an operator id is 404;
- * each share and removal is one activity line.
+ * each share and removal is one activity line; a maker downgraded to viewer or removed from the
+ * workspace can no longer change or delete their shared copy, through the library or the
+ * private-template routes (security review 2026-12-11).
  */
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
@@ -91,9 +93,22 @@ async function main(): Promise<void> {
   t('the maker removes their own', (await call(lib.deleteShared, editor, { kind: 'edit', id: shared.edit })).status === 200);
   t('a private template is never removed through the library (404)', (await call(lib.deleteShared, owner, { kind: 'scene', id: String(sceneT._id) })).status === 404 && Boolean(await Template.findById(sceneT._id)));
   t('the kind must match (404)', (await call(lib.deleteShared, owner, { kind: 'setup', id: shared.scene })).status === 404);
+  // Security review 2026-12-11: a member removed or downgraded cannot change or delete the copies they shared.
+  const again = await call(lib.postShare, editor, {}, { kind: 'scene', id: String(sceneT._id) });
+  const scene2 = String((again.body.template as { id: string }).id);
+  const edit2 = String(((await call(lib.postShare, editor, {}, { kind: 'edit', id: String(editT._id) })).body.template as { id: string }).id);
+  await Workspace.updateOne({ _id: ws._id, 'members.userId': editor }, { $set: { 'members.$.role': 'viewer' } });
+  t('a maker downgraded to viewer cannot remove their shared copy (403)', (await call(lib.deleteShared, editor, { kind: 'scene', id: scene2 })).status === 403);
+  t('the private-template routes never reach a shared copy', (await call(own.deleteTemplate, editor, { id: scene2 })).status === 404
+    && (await call(edits.deleteEditTemplate, editor, { id: edit2 })).status === 404
+    && (await call(edits.updateEditTemplate, editor, { id: edit2 }, { name: 'Hijacked' })).status === 404);
+  await Workspace.updateOne({ _id: ws._id }, { $pull: { members: { userId: editor } } });
+  t('a removed member cannot remove it either (404)', (await call(lib.deleteShared, editor, { kind: 'edit', id: edit2 })).status === 404);
+  t('the shared copies are untouched', Boolean(await Template.findById(scene2)) && (await EditTemplate.findById(edit2).lean<{ name: string }>())?.name === 'Clean look');
+  t('the owner can still remove them', (await call(lib.deleteShared, owner, { kind: 'scene', id: scene2 })).status === 200 && (await call(lib.deleteShared, owner, { kind: 'edit', id: edit2 })).status === 200);
   await new Promise((r) => setTimeout(r, 500));
   const lines = await Activity.find({ workspaceId: ws._id }).lean<Array<{ action: string }>>();
-  t('shares and removals are in the activity log', lines.filter((l) => l.action === 'template.shared').length === 3 && lines.filter((l) => l.action === 'template.removed').length === 2, lines.map((l) => l.action).join());
+  t('shares and removals are in the activity log', lines.filter((l) => l.action === 'template.shared').length === 5 && lines.filter((l) => l.action === 'template.removed').length === 4, lines.map((l) => l.action).join());
 }
 
 main()

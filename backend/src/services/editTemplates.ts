@@ -23,12 +23,13 @@ export function listFilter(userId: string, showId: string | null, workspaceId?: 
   if (!validId(userId)) return null;
   const uid = new mongoose.Types.ObjectId(userId);
   if (showId !== null && !validId(showId)) return null;
-  const own: Record<string, unknown> = showId === null ? { userId: uid } : { userId: uid, $or: [{ projectId: null }, { projectId: new mongoose.Types.ObjectId(showId) }] };
+  // Private rows only: copies shared with a workspace are listed through that workspace, never as one's own.
+  const own: Record<string, unknown> = showId === null ? { userId: uid, workspaceId: null } : { userId: uid, workspaceId: null, $or: [{ projectId: null }, { projectId: new mongoose.Types.ObjectId(showId) }] };
   if (!validId(workspaceId)) return own;
-  return { $or: [{ ...own, workspaceId: null }, { workspaceId: new mongoose.Types.ObjectId(workspaceId) }] };
+  return { $or: [own, { workspaceId: new mongoose.Types.ObjectId(workspaceId) }] };
 }
 
-/** One of the caller's templates by id (their private ones, and shared copies they made); null for anything that is not a plain id (an operator object never reaches the filter). */
+/** One of the caller's documents by id (an edit, or with ownedTemplateFilter a template); null for anything that is not a plain id (an operator object never reaches the filter). */
 export function ownedFilter(id: unknown, userId: string): Record<string, unknown> | null {
   if (!validId(id) || !validId(userId)) return null;
   return { _id: new mongoose.Types.ObjectId(id), userId: new mongoose.Types.ObjectId(userId) };
@@ -45,4 +46,15 @@ export async function keepOwnTemplateSounds(look: TemplateLook, userId: string):
   const sounds = (look.sounds ?? []).filter((s) => { const f = soundFileOf(s.src); return !f || owned.has(f); });
   const { sounds: _all, ...rest } = look;
   return sounds.length ? { ...rest, sounds } : rest;
+}
+
+/**
+ * One of the caller's PRIVATE edit templates by id. A copy shared with a workspace is never
+ * matched: changing or removing it goes through services/workspaceTemplates.ts, which re-checks
+ * current membership and role (security review 2026-12-11: a removed or downgraded member could
+ * otherwise still change the team's copy through /api/edit-templates).
+ */
+export function ownedTemplateFilter(id: unknown, userId: string): Record<string, unknown> | null {
+  const f = ownedFilter(id, userId);
+  return f ? { ...f, workspaceId: null } : null;
 }
