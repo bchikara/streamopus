@@ -46,8 +46,9 @@ test('host deletes a guest message for everyone and it is logged', async ({ page
   const detail = mongo(`print(db.activities.find({action:"live.chat_deleted","target.id":"${E2E.sessionId}"}).sort({at:-1}).limit(1).toArray()[0].detail)`);
   expect(detail).toBe(`A message from ${GUEST}`);
 
-  // Gone after a reload too.
-  await guestJoins(guest, GUEST);
+  // Gone after a reload too (the guest is back in the studio by itself, as in guest-rules.spec.ts).
+  await guest.reload();
+  await expect(guest.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
   await guest.getByRole('tab', { name: 'Chat' }).click();
   await expect(guest.getByText(fromHost)).toBeVisible();
   await expect(guest.getByText(text)).toHaveCount(0);

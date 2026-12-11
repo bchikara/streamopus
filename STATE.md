@@ -8,6 +8,14 @@ _Last updated: 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-0
 
 ## START HERE
 
+**2026-12-11: P3 batch (trackers live-chat-delete, live-browser-embed-source, overlay-custom-html, collab-templates, live-multi-screenshare, social-best-time; branch `worktree-agent-a165ecb7dbd6defd7`, not merged).** Details backend/CLAUDE.md "P3 batch 2026-12-11".
+- Studio chat: host and producers delete any backstage message for everyone (inline "Delete for everyone?", Slack/Discord), logged as `live.chat_deleted`.
+- Scenes: "Video or slides link" source (YouTube, Vimeo, Twitch clips, Google Slides only; player address rebuilt from the id, sandboxed, same on /egress); browser sources never frame Cue's own origins. Custom HTML widget now runs on the pack origin (`/ch` host + `/cw` page, CSP connect-src 'none'), no longer srcdoc on the app origin.
+- Setups > Templates (`/dashboard/templates`): share a copy of your setup/scene/edit-look template with the workspace, use it, remove it (maker while editor+, or owner/admin).
+- Studio: "Another screen" while sharing (up to 3 per person), each share its own scene source (`pick`) and recorded track (`screen2`, `screen3`).
+- Publish: best times per platform from own results (8+ posts), else labelled typical times; "Suggest a time" in the scheduler.
+- Not done: ai-live-transcript-tools, viral-chat-peaks (item 7). Gaps: extra screens added mid-take are not recorded until the next take; the host's own extra screens are not drawn in their own program preview; best-time e2e is API-level (composer needs connected accounts).
+
 **2026-12-10: use your phone as an extra camera (tracker live-multi-camera, branch `worktree-agent-addc4dd96a93fffed`, not merged).** Research: Riverside second camera (local full-quality recording, angle in the editor), StreamYard phone link (arrives backstage, crew puts it on stage), Ecamm / Camo (full-bleed phone preview, lens and torch at thumb reach, keep awake). Details backend/CLAUDE.md "Phone as an extra camera".
 - Studio camera menu or More > "Add phone camera" (host, guests, producers): QR + short single-use link (10 min to open). The phone page `/c/<token>` (no sign-in) joins as `phone:<owner>` with a publish-only camera grant; never a participant tile. Front/back, flip, torch where offered, Wake Lock, "You're live as Sam's second camera", camera reopened after screen-off or tab switch, room rejoined by itself.
 - Crew switch "On stage" (dialog): the phone sits right after its owner on stage (grid, layouts, stream renderer); scenes can bind "The host's phone camera". Limited producers use the switch (no scene edit needed).
