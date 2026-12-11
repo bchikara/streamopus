@@ -52,13 +52,24 @@ export interface TranscriptionPart {
   speaker: string;
 }
 
-export interface TranscriptionJob {
+/**
+ * Where a transcription job's audio is: `s3Key` in storage (each attempt makes or reuses a local copy in
+ * the job's own folder, services/transcriptionAudio.ts), or `audioPath`, a file on this server (a legacy
+ * track stored on disk, and jobs queued before 2026-12-11, whose path was a download made at queue time).
+ */
+export interface TranscriptionSource {
+  s3Key?: string;
+  audioPath?: string;
+}
+
+export interface TranscriptionJob extends TranscriptionSource {
   recordingId: string;
-  audioPath: string;
   language?: string;
   userId?: string;
-  /** Each person's audio; when set, audioPath is the first of them. */
-  parts?: TranscriptionPart[];
+  /** Names the job's own folder for its audio copies; set with `s3Key` sources. */
+  workId?: string;
+  /** Each person's audio; when set, the job's own source is the first of them. */
+  parts?: Array<TranscriptionSource & { speaker: string }>;
 }
 
 export interface ClipDetectionJob {

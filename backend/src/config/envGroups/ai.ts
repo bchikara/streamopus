@@ -33,6 +33,8 @@ export interface AiEnv {
   OPENAI_API_KEY: string;
   /** OpenAI transcription model. */
   OPENAI_TRANSCRIBE_MODEL: string;
+  /** Time limit of one transcription request, ms; 0 = each provider's own (10 min, AssemblyAI's polling an hour). */
+  TRANSCRIBE_TIMEOUT_MS: number;
   /** TRANSLATE_PROVIDER=deepl. */
   DEEPL_API_KEY: string;
   /** TRANSLATE_PROVIDER=google-cloud or TTS_PROVIDER=google. */
@@ -102,6 +104,7 @@ export const aiEnv: AiEnv = {
   ASSEMBLYAI_SPEECH_MODEL: optional('ASSEMBLYAI_SPEECH_MODEL', ''),
   OPENAI_API_KEY: optional('OPENAI_API_KEY', ''),
   OPENAI_TRANSCRIBE_MODEL: optional('OPENAI_TRANSCRIBE_MODEL', 'whisper-1'),
+  TRANSCRIBE_TIMEOUT_MS: num('TRANSCRIBE_TIMEOUT_MS', 0),
   DEEPL_API_KEY: optional('DEEPL_API_KEY', ''),
   GOOGLE_CLOUD_API_KEY: optional('GOOGLE_CLOUD_API_KEY', ''),
   ELEVENLABS_API_KEY: optional('ELEVENLABS_API_KEY', ''),

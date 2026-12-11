@@ -3,7 +3,6 @@ import { Recording, type IRecording } from '../models/Project';
 import { Track, type ITrack } from '../models/Track';
 import User from '../models/User';
 import { addTranscriptionJob } from '../queues/transcriptionQueue';
-import { downloadFromR2 } from './r2Service';
 import { sourceDuration } from './editSource';
 import { refuseAi } from './usage';
 import { configured } from './aiProviders';
@@ -41,13 +40,14 @@ export async function voices(recordingId: unknown): Promise<Map<string, SoundTra
   return byPerson;
 }
 
-async function partsFor(byPerson: Map<string, SoundTrack>, recording: IRecording): Promise<Array<{ audioPath: string; speaker: string }>> {
+/** Each person's audio in storage, named: the job fetches it when it runs (services/transcriptionAudio.ts). */
+async function partsFor(byPerson: Map<string, SoundTrack>, recording: IRecording): Promise<Array<{ s3Key: string; speaker: string }>> {
   const people = await User.find({ _id: { $in: Array.from(byPerson.keys()).filter((id) => mongoose.Types.ObjectId.isValid(id)) } }).select('name').lean<Array<{ _id: mongoose.Types.ObjectId; name?: string }>>();
   // Files imported together name their people (services/multitrack/), who are not users.
   const given = (id: string) => (recording.participants ?? []).find((p) => String(p.participantId) === id)?.participantName;
   const nameOf = (id: string) => people.find((u) => String(u._id) === id)?.name || given(id) || 'Speaker';
-  const parts: Array<{ audioPath: string; speaker: string }> = [];
-  for (const [who, t] of byPerson) parts.push({ audioPath: await downloadFromR2(t.s3Key as string), speaker: nameOf(who) });
+  const parts: Array<{ s3Key: string; speaker: string }> = [];
+  for (const [who, t] of byPerson) parts.push({ s3Key: t.s3Key as string, speaker: nameOf(who) });
   // Same first names would read as one person: number them.
   const seen = new Map<string, number>();
   for (const part of parts) { const n = (seen.get(part.speaker) ?? 0) + 1; seen.set(part.speaker, n); if (n > 1) part.speaker = `${part.speaker} ${n}`; }
@@ -77,13 +77,13 @@ export async function startTranscription(recording: IRecording, ownerId: string,
   try {
     const id = String(recording._id);
     if (legacy?.s3Key) {
-      await addTranscriptionJob(id, await downloadFromR2(legacy.s3Key), language, ownerId);
+      await addTranscriptionJob(id, { s3Key: legacy.s3Key }, language, ownerId);
     } else {
       const parts = await partsFor(byPerson, recording);
       // Tracks first: each person's own track names its words exactly, one person included. Mixed audio (a program
       // mix, an uploaded file) goes whole, and the provider's speaker labels are used (tracker ai-diarization).
       const tracks = [...byPerson.entries()].map(([participantId, t]) => ({ participantId, sourceType: t.sourceType, sourceId: t.sourceId }));
-      await addTranscriptionJob(id, parts[0].audioPath, language, ownerId, voicesAreOwnTracks(tracks) ? parts : undefined);
+      await addTranscriptionJob(id, { s3Key: parts[0].s3Key }, language, ownerId, voicesAreOwnTracks(tracks) ? parts : undefined);
     }
     return { ok: true };
   } catch (error) {
