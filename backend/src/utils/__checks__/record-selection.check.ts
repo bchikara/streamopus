@@ -1,6 +1,6 @@
 // Pure check of what is recorded of each person (../recordSelection.ts, rec-selective-mixminus).
 //   run (from backend/):  npx tsx src/utils/__checks__/record-selection.check.ts
-import { applySelect, micLeftOut, segmentRefusal, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
+import { applySelect, LATE_UPLOAD_GRACE_MS, micLeftOut, NEEDS_ANCHOR, segmentRefusal, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
 
 let pass = 0;
 let fail = 0;
@@ -51,7 +51,7 @@ check(noBackupFor({ takeId: 'rec-1', skip: [{ userId: B, sources: ['mic'] }] }, 
 
 // Take ids are checked against the session's takes (security review 2026-12-11).
 const history = [{ takeId: 'rec-1', skip: [{ userId: A, sources: ['camera', 'mic'] }] }, { takeId: 'rec-2', skip: [] }];
-const seg = (over: Partial<Parameters<typeof segmentRefusal>[0]>) => segmentRefusal({ history, current: [], isHost: false, takeId: 'rec-1', userId: A, stream: 'camera', ...over });
+const seg = (over: Partial<Parameters<typeof segmentRefusal>[0]>) => segmentRefusal({ history, current: [], isHost: false, takeId: 'rec-1', userId: A, stream: 'camera', now: 0, ...over });
 check(typeof seg({}) === 'string', 'a left-out camera of a known take is refused');
 check(typeof seg({ takeId: 'rec-made-up' }) === 'string', 'a mismatched (made-up) take id is refused for a guest');
 check(typeof seg({ takeId: 'rec-made-up', history: [], current: [{ userId: A, sources: ['camera'] }] }) === 'string', 'no takes yet but left out now: a made-up take id is refused');
@@ -59,6 +59,22 @@ check(seg({ takeId: 'rec-made-up', history: [], current: [] }) === null, 'a sess
 check(seg({ takeId: 'rec-2' }) === null, 'a later take with nothing left out is accepted');
 check(seg({ takeId: 'rec-1', stream: 'screen' }) === null, 'their screen in that take is accepted');
 check(seg({ takeId: 'rec-early', isHost: true, stream: 'screen' }) === null, 'the host starting a moment before the stamp is accepted');
+// Take substitution (security review 2026-12-11): someone left out now cannot use an older take.
+const T = 10_000_000;
+const h2 = [
+  { takeId: 'rec-old', skip: [], endedAt: T - 10 * 60_000 },
+  { takeId: 'rec-just', skip: [], endedAt: T - 60_000 },
+  { takeId: 'rec-late', skip: [], endedAt: T - LATE_UPLOAD_GRACE_MS - 1000 },
+  { takeId: 'rec-new', skip: [{ userId: A, sources: ['camera'] }] },
+];
+const now2 = { history: h2, current: [{ userId: A, sources: ['camera'] }], activeTakeId: 'rec-new', now: T };
+check(typeof seg({ ...now2, takeId: 'rec-old' }) === 'string', 'left out now: an old take outside the grace window is refused');
+check(typeof seg({ ...now2, takeId: 'rec-late' }) === 'string', 'left out now: a take that ended just past the grace window is refused');
+check(seg({ ...now2, takeId: 'rec-just' }) === NEEDS_ANCHOR, 'left out now: a take that just ended needs an earlier upload of theirs to it');
+check(typeof seg({ ...now2, takeId: 'rec-new' }) === 'string' && seg({ ...now2, takeId: 'rec-new', stream: 'audio' }) === null, 'the running take: the left-out camera refused, the mic accepted');
+check(seg({ ...now2, userId: B, takeId: 'rec-old' }) === null, 'someone not left out may still finish an old take (late uploads after an outage)');
+check(seg({ ...now2, current: [], activeTakeId: null, takeId: 'rec-old' }) === 'That take is not running in this session.', 'left out in the newest take (even after the selection is cleared): old takes refused');
+
 check(micLeftOut(history, 'rec-1', A) && !micLeftOut(history, 'rec-2', A) && !micLeftOut(history, 'rec-1', B) && !micLeftOut(history, 'rec-x', A), 'mic left out is per take and person');
 
 check(recordedLine([]) === 'Your camera, screen and microphone are recorded.', 'nothing left out');

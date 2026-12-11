@@ -51,6 +51,9 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'request-audio-settings': session,
   // mixHandlers: the live Mixer (utils/programMix.ts)
   'mix:set': bySession({ target: 'str:16', person: 'id?', gain: 'num?', muted: 'bool?' }),
+  // recordSelectHandlers: what is recorded of each person, and mix-minus (utils/recordSelection.ts)
+  'record:select': bySession({ person: 'id', source: 'str:16', recorded: 'bool' }),
+  'mix:minus': bySession({ on: 'bool' }),
   // participantHandlers
   'join-studio': { fields: { studioId: 'id', userName: 'str?:200', email: 'str?:320', deviceInfo: 'obj?', isMicOn: 'bool?', isCameraOn: 'bool?', isScreenSharing: 'bool?' } },
   signal: { fields: { to: 'str:64', type: 'str?:32' }, maxBytes: 64 * KB },

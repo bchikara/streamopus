@@ -56,6 +56,9 @@ export async function endTakeOnSession(session: ISession, now = Date.now()): Pro
   session.recordingEndTime = new Date(now);
   session.activeRecordingId = undefined;
   session.recordingQuality = undefined;
+  // When the take ended, for the late-upload grace of utils/recordSelection.ts segmentRefusal.
+  const stamp = (session.recordingTakes ?? []).find((t) => t.takeId === takeId);
+  if (stamp && !stamp.endedAt) stamp.endedAt = now;
   await session.save();
   if (takeId) await rememberTakePauses(String(session._id), takeId, cuts);
   return takeId;

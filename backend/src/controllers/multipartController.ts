@@ -15,7 +15,7 @@ import { policyForSession } from '../services/recordingPolicy';
 import { mayRecordLocally, NO_LOCAL_MESSAGE } from '../utils/recordingPolicy';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
-import { segmentRefusal, type TakeStamp } from '../utils/recordSelection';
+import { NEEDS_ANCHOR, segmentRefusal, type TakeStamp } from '../utils/recordSelection';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -80,9 +80,17 @@ export async function refuseLocalCopy(sessionId: string, userId: string): Promis
  */
 export async function refuseLeftOut(sessionId: string, userId: string, takeId: unknown, stream: unknown): Promise<void> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
-  const s = await Session.findById(sessionId).select('userId recordingTakes recordSkip').lean<{ userId?: unknown; recordingTakes?: TakeStamp[]; recordSkip?: unknown }>();
+  const s = await Session.findById(sessionId).select('userId recordingTakes recordSkip recordingActive activeRecordingId').lean<{ userId?: unknown; recordingTakes?: TakeStamp[]; recordSkip?: unknown; recordingActive?: boolean; activeRecordingId?: string }>();
   if (!s) return;
-  const why = segmentRefusal({ history: s.recordingTakes, current: s.recordSkip, isHost: String(s.userId) === userId, takeId, userId, stream });
+  const why = segmentRefusal({
+    history: s.recordingTakes, current: s.recordSkip, isHost: String(s.userId) === userId, takeId, userId, stream,
+    activeTakeId: s.recordingActive ? s.activeRecordingId : null, now: Date.now(),
+  });
+  if (why === NEEDS_ANCHOR) {
+    // A take that just ended: only one this person was already uploading to.
+    if (await MultipartUpload.exists({ userId, recordingClientId: String(takeId) })) return;
+    throw new HttpError(403, 'That take is not running in this session.');
+  }
   if (why) throw new HttpError(403, why);
 }
 

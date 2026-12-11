@@ -156,7 +156,7 @@ export interface ISession extends Document {
   /** The selection as it was when the running take started; take segment uploads are checked against it. */
   recordingSkip?: { takeId?: string; skip?: Array<{ userId: unknown; sources: string[] }> };
   /** Every take of this session with its selection, newest last (at most MAX_TAKE_STAMPS): a take segment must name one (security review 2026-12-11). */
-  recordingTakes?: Array<{ takeId: string; skip?: Array<{ userId: unknown; sources: string[] }> }>;
+  recordingTakes?: Array<{ takeId: string; skip?: Array<{ userId: unknown; sources: string[] }>; endedAt?: number }>;
   /** Mix-minus: guests hear the program mix (the Mixer's levels) without themselves (socket mix:minus). */
   mixMinus?: boolean;
   /**
@@ -391,7 +391,7 @@ const SessionSchema = new Schema<ISession>(
     recordSkip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, sources: [String] }], default: undefined },
     recordingSkip: { takeId: { type: String }, skip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId }, sources: [String] }], default: undefined } },
     mixMinus: { type: Boolean },
-    recordingTakes: { type: [{ _id: false, takeId: { type: String }, skip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId }, sources: [String] }], default: undefined } }], default: undefined },
+    recordingTakes: { type: [{ _id: false, takeId: { type: String }, endedAt: { type: Number }, skip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId }, sources: [String] }], default: undefined } }], default: undefined },
     sceneOverlay: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },
     slug: { type: String, trim: true, lowercase: true },

@@ -81,7 +81,13 @@ export function refusedStream(stamped: { takeId?: string; skip?: unknown } | nul
 /** How many takes a session remembers with their selection (late uploads of older takes are still placed). */
 export const MAX_TAKE_STAMPS = 100;
 
-export interface TakeStamp { takeId?: string; skip?: unknown }
+export interface TakeStamp { takeId?: string; skip?: unknown; /** When the take ended, ms (services/takeControl.ts endTakeOnSession). */ endedAt?: number }
+
+/** How long after a take ends a person who is left out of something may still upload its segments. */
+export const LATE_UPLOAD_GRACE_MS = 2 * 60_000;
+/** Answer of segmentRefusal: allowed only when this person already uploaded a segment of that take. */
+export const NEEDS_ANCHOR = 'needs-anchor' as const;
+const NOT_RUNNING = 'That take is not running in this session.';
 
 /** The remembered stamp of a take, or null. */
 export function stampOf(history: readonly TakeStamp[] | null | undefined, takeId: unknown): TakeStamp | null {
@@ -89,21 +95,39 @@ export function stampOf(history: readonly TakeStamp[] | null | undefined, takeId
   return (history ?? []).find((t) => t.takeId === takeId) ?? null;
 }
 
+export interface SegmentAsk {
+  history: readonly TakeStamp[] | null | undefined; current: unknown; isHost: boolean; takeId: unknown; userId: string; stream: unknown;
+  /** The running take's id, if one runs. */ activeTakeId?: string | null;
+  now: number;
+}
+
+/** Left out of something now: in the current selection, or in the newest take's. */
+function leftOutNow(p: SegmentAsk): boolean {
+  const newest = (p.history ?? [])[(p.history ?? []).length - 1];
+  return (skipOf(p.current)[p.userId] ?? []).length > 0 || (skipOf(newest?.skip)[p.userId] ?? []).length > 0;
+}
+
 /**
- * Why a take segment upload is refused, or null (security review 2026-12-11). The take must be one this session
- * started (its id is in the history) for anyone but the host, once the session has a history or the person has
- * something left out: a made-up take id can never carry a left-out source past the check. The host starts
- * recording a moment before the server stamps the take, and decides what is left out, so their own uploads only
- * meet the source rule.
+ * Why a take segment upload is refused, null when it may go, or NEEDS_ANCHOR when it may go only if this person
+ * already uploaded a segment of that take (security review 2026-12-11).
+ *  - The host starts recording a moment before the server stamps the take and decides what is left out: their
+ *    uploads meet only the source rule.
+ *  - Someone left out of something now may upload only to the running take, or to a take that ended less than
+ *    LATE_UPLOAD_GRACE_MS ago and that they were already uploading to (NEEDS_ANCHOR), so an older take where
+ *    they were not left out, or a made-up one, can never carry what is left out now.
+ *  - Anyone else: any take of this session (late uploads after an outage still land; once the session has a
+ *    take, a made-up id is refused).
+ * The take's own selection then decides the source (refusedStream).
  */
-export function segmentRefusal(p: { history: readonly TakeStamp[] | null | undefined; current: unknown; isHost: boolean; takeId: unknown; userId: string; stream: unknown }): string | null {
+export function segmentRefusal(p: SegmentAsk): string | null | typeof NEEDS_ANCHOR {
   const stamp = stampOf(p.history, p.takeId);
-  if (!stamp) {
-    if (p.isHost) return null;
-    const leftOutNow = (skipOf(p.current)[p.userId] ?? []).length > 0;
-    return (p.history ?? []).length > 0 || leftOutNow ? 'That take is not running in this session.' : null;
-  }
-  return refusedStream(stamp, p.takeId, p.userId, p.stream);
+  if (p.isHost) return stamp ? refusedStream(stamp, p.takeId, p.userId, p.stream) : null;
+  const strict = leftOutNow(p);
+  if (!stamp) return (p.history ?? []).length > 0 || strict ? NOT_RUNNING : null;
+  const source = refusedStream(stamp, p.takeId, p.userId, p.stream);
+  if (source || !strict || (p.activeTakeId && p.activeTakeId === p.takeId)) return source;
+  if (!stamp.endedAt || p.now - stamp.endedAt > LATE_UPLOAD_GRACE_MS) return NOT_RUNNING;
+  return NEEDS_ANCHOR;
 }
 
 /** True when the host left this person's microphone out of this take: the sound of their camera is not kept. */
