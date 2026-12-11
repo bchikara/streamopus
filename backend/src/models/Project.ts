@@ -81,6 +81,7 @@ export interface IRecording extends Document, ITrashed {
   tempRecordingId?: string; // Frontend's temporary recording ID (for correlation with chunks)
   /** The take was recorded in audio-only mode: it has no picture by design. */
   audioOnly?: boolean;
+  music?: { out?: boolean; computerSound?: boolean }; // Keep music out switch + computer sound at take start (utils/musicFilter.ts)
   name: string;
   duration: number;
   thumbnail?: string;
@@ -308,6 +309,7 @@ const RecordingSchema = new Schema<IRecording>(
       index: true, // Index for correlation with chunks
     },
     audioOnly: { type: Boolean },
+    music: { out: { type: Boolean }, computerSound: { type: Boolean } },
     name: {
       type: String,
       required: true,
@@ -563,6 +565,7 @@ ProjectSchema.index({ userId: 1, name: 1 });
 ProjectSchema.index({ workspaceId: 1, lastViewedAt: -1 });
 
 RecordingSchema.index({ projectId: 1, createdAt: -1 });
+RecordingSchema.index({ 'backupCopy.pieces.deleteAfter': 1 }, { sparse: true }); // backupCopy/retention.ts, was a full scan
 RecordingSchema.index({ posterKey: 1 }, { unique: true, partialFilterExpression: { posterKey: { $type: 'string' } } });
 // One Recording per studio take. Host and guests assemble their takes in
 // parallel and all upsert the same Recording; without uniqueness two racing
@@ -578,6 +581,7 @@ ExportSchema.index({ projectId: 1, createdAt: -1 });
 ExportSchema.index({ editId: 1, createdAt: -1 });
 ExportSchema.index({ userId: 1, status: 1 });
 ExportSchema.index({ recordingId: 1 });
+ExportSchema.index({ status: 1, createdAt: 1 }); // export recovery (editExportQueue.ts), was a full scan
 // One running export per edit and settings: a second identical request finds the first.
 ExportSchema.index({ activeKey: 1 }, { unique: true, partialFilterExpression: { activeKey: { $type: 'string' } } });
 

@@ -222,7 +222,8 @@ async function queueSamples(queues, ids) {
 async function makeHome(api, run, setup) {
   const [user] = await makeUsers(api, run, 1, setup);
   if (!user) throw new Error('The account could not sign in; see setup steps.');
-  return { user, showId: await makeShow(api, user, `Load ${run}`, setup), sessionId: await makeSession(api, user, `Load ${run}`, setup) };
+  const showId = await makeShow(api, user, `Load ${run}`, setup);
+  return { user, showId, sessionId: await makeSession(api, user, `Load ${run}`, setup, showId) };
 }
 
 async function main() {

@@ -63,7 +63,7 @@ export interface Schedule { timeZone: string | null; slots: Slot[]; canEdit: boo
 export interface SourceItem { kind: 'export' | 'clip'; id: string; name: string; showName: string; aspect?: string; durationSec?: number; at: string }
 
 export interface SourceRef { kind: 'export' | 'clip'; id: string; aspect?: string }
-export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean; aiGenerated?: boolean; captionChoices?: CaptionChoice[] }
+export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean; aiGenerated?: boolean; captionChoices?: CaptionChoice[]; /** A reminder when the take may hold music (backend utils/musicFilter.ts); not a copyright check. */ copyright?: string | null }
 /** A caption language a long video export can take to YouTube: the transcript's own, or a translation. */
 export interface CaptionChoice { language: string; name: string; original: boolean }
 export interface ComposeDraft {

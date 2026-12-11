@@ -24,6 +24,8 @@ import { withToken } from '../services/social/tokens';
 import { isSocialError, isSocialPlatform, type SocialPlatform } from '../services/social/types';
 import { releaseHeldPosts } from '../services/social/reconnectRelease';
 import { accountHealth } from '../services/social/accountHealth';
+import { takeMusicRisk } from '../services/musicFilter';
+import { COPYRIGHT_REMINDER } from '../utils/musicFilter';
 
 /**
  * Publishing to YouTube, TikTok, Instagram and Facebook Pages over REST (services/social/). Everything
@@ -163,10 +165,12 @@ export const getCompose = async (req: Request, res: Response): Promise<void> => 
     const found = await resolveSource(userIdOf(req), { kind: req.query.kind, id: req.query.id, aspect: req.query.aspect });
     if (!found.ok) { res.status(found.status).json({ success: false, message: found.message }); return; }
     const s = found.src;
-    const draft = await draftFor(s);
+    const [draft, music] = await Promise.all([draftFor(s), takeMusicRisk(String(s.recordingId))]);
+    // A reminder before publishing when the take may hold music (utils/musicFilter.ts); not a copyright check.
+    const copyright = music.remind ? COPYRIGHT_REMINDER : null;
     res.json({
       success: true,
-      source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s), aiGenerated: s.aiGenerated },
+      source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s), aiGenerated: s.aiGenerated, copyright },
       draft,
       captions: await captionChoices(s),
     });

@@ -24,7 +24,7 @@ export interface SetupDestination {
 export const SIGN_IN_PLATFORMS = ['youtube', 'twitch'] as const;
 export type SignInPlatform = (typeof SIGN_IN_PLATFORMS)[number];
 export const canSignIn = (p: Platform): p is SignInPlatform => p === 'youtube' || p === 'twitch';
-export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; destinations: SetupDestination[]; scenes: Scene[]; scenesRev?: number; brandId?: string | null }
+export interface Setup { id: string; name: string; isDefault: boolean; quality: '720p' | '1080p'; lastUsedAt: string | null; musicOut?: boolean; musicOutSet?: boolean; destinations: SetupDestination[]; scenes: Scene[]; scenesRev?: number; brandId?: string | null }
 
 export interface DestinationDraft {
   id?: string; platform: Platform; label: string; rtmpUrl: string; streamKey: string; keyLast4?: string; format: 'landscape' | 'portrait' | 'square';
@@ -38,7 +38,11 @@ export interface DestinationDraft {
   categoryId?: string;
   categoryName?: string;
 }
-export interface SetupDraft { id?: string; name: string; quality: '720p' | '1080p'; destinations: DestinationDraft[] }
+/** musicOut: the creator's choice for "Keep music out of recordings and clips"; null = the default from the destinations (musicOutDefault). */
+export interface SetupDraft { id?: string; name: string; quality: '720p' | '1080p'; musicOut?: boolean | null; destinations: DestinationDraft[] }
+
+/** Mirrors backend utils/musicFilter.ts musicKeptOut: on when the setup streams to Twitch or YouTube. */
+export const musicOutDefault = (destinations: Array<{ platform: string }>): boolean => destinations.some((d) => d.platform === 'twitch' || d.platform === 'youtube');
 
 type Body = { success?: boolean; message?: string; setups?: Setup[]; setup?: Setup };
 
@@ -51,6 +55,7 @@ export async function saveSetup(draft: SetupDraft): Promise<{ setup?: Setup; err
   const payload = {
     name: draft.name,
     quality: draft.quality,
+    ...(draft.musicOut !== undefined ? { musicOut: draft.musicOut } : {}),
     destinations: draft.destinations.map(destinationPayload),
   };
   const r = (draft.id ? await api.put(`/api/setups/${draft.id}`, payload) : await api.post('/api/setups', payload)) as Body;
@@ -75,7 +80,7 @@ export const makeDefault = (id: string) => api.post(`/api/setups/${id}/default`,
 
 export function toDraft(s: Setup): SetupDraft {
   return {
-    id: s.id, name: s.name, quality: s.quality,
+    id: s.id, name: s.name, quality: s.quality, musicOut: s.musicOutSet ? Boolean(s.musicOut) : null,
     destinations: s.destinations.map((d) => ({
       id: d.id, platform: d.platform, label: d.label ?? '', rtmpUrl: d.signedIn ? startUrl(d.platform) : d.rtmpUrl, streamKey: '', keyLast4: d.keyLast4 || undefined, format: d.format ?? defaultFormat(d.platform),
       mode: d.signedIn ? 'account' as const : 'key' as const, accountId: d.accountId, ...(d.signedIn ? { savedAccount: d.account ?? null } : {}),

@@ -131,3 +131,45 @@ test('blur from the green room is on the published camera and in the local recor
   const recorded = await sharpness(page, 'recorded');
   expect(recorded, `recorded ${recorded.toFixed(2)} vs raw ${raw.toFixed(2)}`).toBeLessThan(raw * 0.7);
 });
+
+// Offline / no Google (vfx-bg-blur-virtual): every request leaving this machine is refused, as on a local
+// network with no internet. Blur must still start, from the models and WASM Cue serves itself
+// (frontend/public/mediapipe), and the page must not even try Google's model bucket or a CDN.
+test('blur works with every outside request blocked, from Cue\'s own model files @needs-gpu', async ({ page, context }) => {
+  test.setTimeout(600_000);
+  const outside: string[] = [];
+  const local = /^(localhost|127\.0\.0\.1|\[::1\]|[\w.-]+\.localhost)$/;
+  await context.route('**/*', (route) => {
+    const host = new URL(route.request().url()).hostname;
+    if (local.test(host)) return route.continue();
+    outside.push(route.request().url());
+    return route.abort('internetdisconnected');
+  });
+  const own: Array<{ url: string; status: number; corp: string | null }> = [];
+  page.on('response', (r) => {
+    if (new URL(r.url()).pathname.startsWith('/mediapipe/')) own.push({ url: r.url(), status: r.status(), corp: r.headers()['cross-origin-resource-policy'] ?? null });
+  });
+  await installSpies(page);
+  await signIn(page);
+  await page.goto(`/studio/${E2E.sessionId}`);
+
+  await page.getByRole('button', { name: /^Effects$/ }).click({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Strong', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /Enter studio/i }).click({ timeout: 120_000 });
+  await expect(page.getByRole('tab', { name: 'People' })).toBeVisible({ timeout: 120_000 });
+  await expect.poll(() => page.evaluate(() => window.__cue.sent.length), { timeout: 60_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(4000);
+
+  // Started from Cue's own files: the model and the WASM runtime came from /mediapipe, same-origin only.
+  await expect.poll(() => own.filter((r) => /selfie_segmenter\.tflite$/.test(r.url) && r.status < 400).length, { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(own.some((r) => /tasks-vision-[\d.]+\/vision_wasm_(nosimd_)?internal\.wasm$/.test(r.url) && r.status < 400), JSON.stringify(own)).toBe(true);
+  expect(own.every((r) => r.corp === 'same-origin'), JSON.stringify(own)).toBe(true);
+  // Nothing tried Google's model bucket or a CDN, and no effect fell back to the plain camera.
+  const google = outside.filter((u) => /storage\.googleapis\.com|mediapipe|jsdelivr\.net|unpkg\.com/.test(u));
+  expect(google, google.join('\n')).toEqual([]);
+  await expect(page.getByText(/background effect could not start/i)).toHaveCount(0);
+  const raw = await sharpness(page, 'raw');
+  const sent = await sharpness(page, 'sent');
+  expect(sent, `published ${sent.toFixed(2)} vs raw ${raw.toFixed(2)}`).toBeLessThan(raw * 0.6);
+});

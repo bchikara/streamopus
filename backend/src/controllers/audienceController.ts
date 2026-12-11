@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { rememberGuestContact } from '../services/growth/guestContact';
 import User from '../models/User';
 import Webinar from '../models/Webinar';
 import { findSessionRole } from '../services/sessionAccess';
@@ -120,6 +121,8 @@ export const postAcceptStage = async (req: Request, res: Response): Promise<void
     if (o.session.status === 'cancelled') { res.status(410).json({ success: false, message: 'This event was cancelled.' }); return; }
     const name = cleanGuestName((req.body as { name?: unknown })?.name, o.r.name);
     const seat = await seatOf(req, res, name);
+    // A new guest from a registration: their address pre-fills their own sign-up on the end screen (services/growth/guestContact.ts).
+    if (seat.accessToken && !o.r.email.endsWith('.invalid')) await rememberGuestContact(seat.userId, o.r.email).catch(() => undefined);
     if (o.session.removed?.some((x) => String(x) === seat.userId)) { res.status(403).json({ success: false, message: 'The host removed you from this session.' }); return; }
     const role = await addToCrew(o.session, { userId: seat.userId, name, email: seat.email, viaProducerLink: false, invitedProducer: false });
     const sessionId = String(o.session._id);

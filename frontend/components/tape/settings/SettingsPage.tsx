@@ -19,6 +19,7 @@ import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
 import { PayoutsSection } from './PayoutsSection';
+import { ReferralsSection } from './ReferralsSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { ConnectedTools } from './ConnectedTools';
 import { AlertSourcesSection } from './AlertSourcesSection';
@@ -97,6 +98,7 @@ function Section({ id }: { id: SectionId }) {
     case 'alerts': return <AlertSourcesSection />;
     case 'plan': return <PlanSection />;
     case 'payouts': return <PayoutsSection />;
+    case 'referrals': return <ReferralsSection />;
     case 'security': return (
       <Group>
         <Row title="Password" hint="We email you a link to set a new one."><Password /></Row>

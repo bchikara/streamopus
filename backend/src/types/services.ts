@@ -16,6 +16,8 @@ export interface Transcript {
   words: TranscriptWord[];
   fullText: string;
   duration: number;
+  /** Where the speaker labels came from (Transcript.speakerSource). */
+  speakerSource?: 'tracks' | 'model' | 'none';
 }
 
 // ─── Media / FFmpeg ───────────────────────────────────────────────────────────
@@ -111,7 +113,7 @@ export interface InitiateUploadParams {
 }
 
 /** 'wav' = a person's mic again as lossless WAV (frontend lib/recording/PcmRecorder). */
-export type TakeStreamType = 'camera' | 'screen' | 'audio' | 'wav' | 'phone';
+export type TakeStreamType = 'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music';
 
 export interface UploadResult {
   success: boolean;

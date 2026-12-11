@@ -1,5 +1,7 @@
 import { AiPass } from './AiPass';
 import { CleanupArt, ClipperArt, EngagerArt, PublisherArt } from './illustrations';
+import { AutopilotArt } from './live-art';
+import { Supporting } from './LiveSections';
 
 /**
  * The engine half of the page. The dark block is the hands-on demo (the AI
@@ -34,8 +36,8 @@ export function AiSection() {
 const WORKERS = [
   { name: 'Clipper', art: ClipperArt, title: 'Finds the moments and cuts them', body: 'Ranks every stretch of the episode by how well it stands on its own, then cuts it to 9:16, 1:1 or 16:9 with the speaker in frame and captions on.' },
   { name: 'Clean-up', art: CleanupArt, title: 'Makes everyone sound good', body: 'Evens out levels between guests and takes down hum, clicks and room echo, on every track.' },
-  { name: 'Publisher', art: PublisherArt, title: 'Fills your week', body: 'Writes the post for each platform and puts each clip in a slot when your audience is around.' },
-  { name: 'Engager', art: EngagerArt, title: 'Helps you reply', body: 'Drafts replies to comments in your voice. Nothing is sent until you approve it.' },
+  { name: 'Publisher', art: PublisherArt, title: 'Fills your week', body: 'Writes the post for each platform and puts each clip in the next of the posting times you set.' },
+  { name: 'Engager', art: EngagerArt, title: 'Helps you reply', body: 'Drafts replies to comments on YouTube, Instagram and Facebook. Nothing is sent until you approve it, unless you turn on autopilot.' },
 ] as const;
 
 export function Workers() {
@@ -60,6 +62,13 @@ export function Workers() {
           </li>
         ))}
       </ul>
+      <div className="mt-24">
+        <Supporting
+          art={<AutopilotArt />}
+          title="Ask first, or autopilot. Your call, per account."
+          body="Every clip and post starts as a draft waiting for you, or for a producer you invite. Once you trust it, switch one account to autopilot, with a daily and weekly limit, and leave the rest on ask first."
+        />
+      </div>
     </section>
   );
 }

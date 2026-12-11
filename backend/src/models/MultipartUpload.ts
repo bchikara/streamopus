@@ -13,7 +13,7 @@ export interface IMultipartUpload extends Document {
   sessionId?: mongoose.Types.ObjectId; // Studio session this upload belongs to (optional — file uploads have none)
   recordingClientId?: string; // Client-generated recordingId, links uploads from same recording session
   /** Studio take segments only; see InitiateUploadParams in types/services.ts. */
-  streamType?: 'camera' | 'screen' | 'audio' | 'wav' | 'phone';
+  streamType?: 'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music';
   segmentIndex?: number;
   segmentStartMs?: number;
   /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/multitrackImport.ts). */
@@ -62,7 +62,7 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true, index: true },
     sessionId: { type: Schema.Types.ObjectId, ref: 'Session', index: true },
     recordingClientId: { type: String, index: true },
-    streamType: { type: String, enum: ['camera', 'screen', 'audio', 'wav', 'phone'] },
+    streamType: { type: String, enum: ['camera', 'screen', 'audio', 'wav', 'phone', 'music'] },
     segmentIndex: { type: Number, min: 0 },
     segmentStartMs: { type: Number, min: 0 },
     multitrack: { type: String, maxlength: 40 },

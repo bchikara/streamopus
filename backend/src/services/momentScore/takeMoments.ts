@@ -6,6 +6,8 @@ import { llmAvailable, LLM_UNAVAILABLE_MESSAGE, type LlmClient } from '../llm';
 import type { LabelWord } from '../../utils/momentLabels';
 import { aiScoreMoments, MOMENT_MAX_CANDIDATES } from './momentAi';
 import { candidateOf, momentKey, viewOf, wordsIn, type MomentClip, type MomentView } from './momentView';
+import { basisOf, modelForProject, type ScoreBasis } from '../clipScore/workspaceModel';
+import type { ScoreSignals, ScoreWeights } from '../../utils/clipScoreModel';
 
 /**
  * Moment labels and scores for one take's clip candidates (GET and POST
@@ -20,18 +22,18 @@ export const momentAiState = (): MomentAiState => (llmAvailable() ? { state: 're
 interface ClipRow {
   _id: mongoose.Types.ObjectId;
   startSec: number; endSec: number; adjustedStartSec?: number; adjustedEndSec?: number;
-  score: number; transcript: string; reasons?: string[]; status: string;
-  signals?: { av?: Partial<Record<string, number>> };
+  score: number; transcript: string; reasons?: string[]; status: string; detectorVersion?: string; projectId?: mongoose.Types.ObjectId;
+  signals?: ScoreSignals & { av?: Partial<Record<string, number>> };
   moment?: MomentClip['moment'];
 }
 
-interface Loaded { clip: MomentClip; words: LabelWord[]; key: string; status: string }
+interface Loaded { clip: MomentClip; words: LabelWord[]; key: string; status: string; projectId?: mongoose.Types.ObjectId }
 
 /** The take's video candidates of this user with their words and cache keys, best detector score first. */
 async function loadTake(userId: string, recordingId: string): Promise<Loaded[]> {
   if (!mongoose.Types.ObjectId.isValid(recordingId)) return [];
   const rows = await Clip.find({ recordingId, userId, kind: { $ne: 'audiogram' } })
-    .select('startSec endSec adjustedStartSec adjustedEndSec score transcript reasons status signals.av moment')
+    .select('startSec endSec adjustedStartSec adjustedEndSec score transcript reasons status signals moment projectId detectorVersion')
     .sort({ score: -1 }).lean<ClipRow[]>();
   if (!rows.length) return [];
   const transcript = await Transcript.findOne({ recordingId }).select('words').lean<{ words?: LabelWord[] }>();
@@ -41,18 +43,29 @@ async function loadTake(userId: string, recordingId: string): Promise<Loaded[]> 
     const clip: MomentClip = {
       id: String(r._id), startSec: cut.startSec, endSec: cut.endSec, score: r.score, transcript: r.transcript,
       reasons: r.reasons, av: r.signals?.av, moment: r.moment,
+      // Hand-made selections carry the detector's signals too, but their stored score is the person's choice of span.
+      ...(r.signals && r.detectorVersion?.startsWith('heuristic') ? { signals: r.signals } : {}),
     };
     const words = wordsIn(all, cut.startSec, cut.endSec);
-    return { clip, words, key: momentKey(cut.startSec, cut.endSec, words, r.transcript), status: r.status };
+    return { clip, words, key: momentKey(cut.startSec, cut.endSec, words, r.transcript), status: r.status, projectId: r.projectId };
   });
 }
 
-const viewsOf = (loaded: ReadonlyArray<Loaded>): Record<string, MomentView> =>
-  Object.fromEntries(loaded.map((l) => [l.clip.id, viewOf(l.clip, l.words, l.key)]));
+const viewsOf = (loaded: ReadonlyArray<Loaded>, weights?: ScoreWeights): Record<string, MomentView> =>
+  Object.fromEntries(loaded.map((l) => [l.clip.id, viewOf(l.clip, l.words, l.key, weights)]));
 
-/** What the review shows for each candidate of the take, by clip id. */
+/** The take's workspace model (all of a take's clips share one show). */
+const modelOf = (loaded: ReadonlyArray<Loaded>) => modelForProject(loaded[0]?.projectId);
+
+/** What the review shows for each candidate of the take, by clip id, and what the scores are based on. */
+export async function takeMomentsWithBasis(userId: string, recordingId: string): Promise<{ moments: Record<string, MomentView>; basis: ScoreBasis }> {
+  const loaded = await loadTake(userId, recordingId);
+  const model = await modelOf(loaded);
+  return { moments: viewsOf(loaded, model.weights), basis: basisOf(model) };
+}
+
 export async function takeMoments(userId: string, recordingId: string): Promise<Record<string, MomentView>> {
-  return viewsOf(await loadTake(userId, recordingId));
+  return (await takeMomentsWithBasis(userId, recordingId)).moments;
 }
 
 export interface ScoreResult { moments: Record<string, MomentView>; scored: number; cached: number }
@@ -65,7 +78,8 @@ export async function scoreTake(llm: LlmClient, userId: string, recordingId: str
   const loaded = await loadTake(userId, recordingId);
   const pool = loaded.filter((l) => l.status !== 'discarded').slice(0, MOMENT_MAX_CANDIDATES);
   const stale = pool.filter((l) => l.clip.moment?.key !== l.key);
-  if (!stale.length) return { moments: viewsOf(loaded), scored: 0, cached: pool.length };
+  const weights = (await modelOf(loaded)).weights;
+  if (!stale.length) return { moments: viewsOf(loaded, weights), scored: 0, cached: pool.length };
 
   // Short ids for the model; it answers with these and nothing else.
   const byAlias = new Map(stale.map((l, i) => [`m${i + 1}`, l]));
@@ -79,5 +93,5 @@ export async function scoreTake(llm: LlmClient, userId: string, recordingId: str
     return [{ updateOne: { filter: { _id: new mongoose.Types.ObjectId(l.clip.id), userId }, update: { $set: { moment } } } }];
   });
   if (ops.length) await Clip.bulkWrite(ops);
-  return { moments: viewsOf(loaded), scored: ops.length, cached: pool.length - stale.length };
+  return { moments: viewsOf(loaded, weights), scored: ops.length, cached: pool.length - stale.length };
 }

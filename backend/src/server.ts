@@ -96,6 +96,7 @@ import workspaceRoutes from './routes/workspaceRoutes';
 import webinarRoutes from './routes/webinarRoutes';
 import approvalRoutes from './routes/approvalRoutes';
 import { podcastFeedRouter, podcastRouter } from './routes/podcastRoutes';
+import { embedRouter, referralRouter } from './routes/growthRoutes';
 import quoteRoutes from './routes/quoteRoutes';
 import meetingRoutes from './routes/meetingRoutes';
 import socialRoutes from './routes/socialRoutes';
@@ -304,6 +305,9 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/webinars', webinarRoutes);
   app.use('/api/approvals', approvalRoutes);
   app.use('/api/podcasts', podcastRouter);
+  // Referrals, the Made with Cue badge and the embeddable player (routes/growthRoutes.ts).
+  app.use('/api/referrals', referralRouter);
+  app.use('/api/embed', embedRouter);
   // Public: podcast feeds and episode files (no sign-in; podcast apps keep these addresses).
   app.use('/api/pod', podcastFeedRouter);
   app.use('/api/meetings', meetingRoutes);

@@ -43,7 +43,7 @@ const facts = (c: ClipRow): ClipFacts => ({
   durationSec: Math.max(0, (c.adjustedEndSec ?? c.endSec) - (c.adjustedStartSec ?? c.startSec)),
 });
 
-/** The Publisher ranks by the AI moment score when current, else Clip.score (momentScore/rankScore.ts; same 0-100 scale). */
+/** The Publisher ranks by the calibrated clip score (learned weights, the AI read as one signal when current), else Clip.score (momentScore/rankScore.ts). */
 export const withMomentScores = (clips: ClipRow[], recordingId: Id): Promise<ClipRow[]> => rankScores(clips, recordingId);
 
 async function alreadyDone(accountId: Id, clipIds: Id[]): Promise<{ done: Set<string>; drafted: number }> {

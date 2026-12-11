@@ -13,6 +13,7 @@ import { purgeOldRegistrants } from './webinarRetention';
 import { expireStaleCheckouts } from './payments/ticketSales';
 import { sweepMeetingRetention } from './meetingPolicyAdmin';
 import { sweepBillingGrace } from './billing/webhookStore';
+import { grantDueRewards } from './growth/conversion';
 import { logger } from '../utils/logger';
 import { runTick } from './monitoring/jobs';
 
@@ -86,7 +87,7 @@ export async function clearOldGuestPhotos(now = Date.now()): Promise<number> {
 
 export function startRetentionSweeps(): void {
   const tick = () => void runTick('retention', async () => {
-    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), expireStaleCheckouts(), sweepBillingGrace(), sweepMeetingRetention()]);
+    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), expireStaleCheckouts(), sweepBillingGrace(), sweepMeetingRetention(), grantDueRewards()]);
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   });

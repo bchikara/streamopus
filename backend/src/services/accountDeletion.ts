@@ -73,6 +73,7 @@ import { deleteSchedulesOf } from './social/postingSchedule';
 import { forgetPublisherOf } from './publisher/privacy';
 import { deleteProviderAvatarsOf, forgetAvatarsOf } from './aiAvatar/cleanup';
 import { forgetDeveloperOf } from './developer/privacy';
+import { forgetGrowthOf } from './growth/privacy';
 import { deleteExportsOf } from './contentExport/store';
 
 /**
@@ -175,6 +176,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetVoicesOf(uid),
     // API keys and webhook endpoints they made (they acted for them), with the delivery logs.
     forgetDeveloperOf(uid),
+    // Referral code, referrals either way, badge choice and embeds.
+    forgetGrowthOf(uid),
   ]);
 }
 

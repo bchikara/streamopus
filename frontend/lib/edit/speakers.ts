@@ -121,6 +121,17 @@ export function speakerLabels(words: ReadonlyArray<{ speaker?: string }>): strin
   return [...seen];
 }
 
+/** Label -> name shown, for every label the words carry whose shown name differs (renames and merges, chains followed). */
+export function speakerNameMap(words: ReadonlyArray<{ speaker?: string }>, list: ReadonlyArray<SpeakerEntry> | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!list?.length) return out;
+  for (const label of speakerLabels(words)) {
+    const shown = speakerName(list, label);
+    if (shown !== label) out.set(label, shown);
+  }
+  return out;
+}
+
 /** Words ready to show: `speaker` as chosen, the stored label kept in `speakerId`. */
 export function showSpeakers<W extends { speaker?: string; speakerId?: string }>(words: ReadonlyArray<W>, list: ReadonlyArray<SpeakerEntry> | undefined): W[] {
   const cache = new Map<string, string>();

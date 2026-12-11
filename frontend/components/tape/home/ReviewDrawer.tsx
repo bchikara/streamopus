@@ -11,7 +11,7 @@ import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
 import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { arrange, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
-import { MomentBar, MomentChip, MomentReason, useMoments } from '../clips/MomentScoring';
+import { MomentBar, MomentChip, MomentWhy, useMoments } from '../clips/MomentScoring';
 
 /**
  * (Closes instantly on purpose: an exit animation here left an invisible
@@ -25,9 +25,13 @@ import { MomentBar, MomentChip, MomentReason, useMoments } from '../clips/Moment
  * The open moment plays in place and can be fixed before it is made (start,
  * end, crop): see clips/ClipReview. Keep saves any change first, then renders.
  *
- * Each moment carries a label chip, score and reason (clips/MomentScoring):
- * the AI read when scored, else the transcript's label with Cue's own score.
- * The list filters by label and sorts by score or time.
+ * Each moment carries a label chip, score and one muted "Picked for ..."
+ * line with a "Why?" disclosure (clips/MomentScoring MomentWhy) holding the
+ * full reasons, what the scores are based on and the AI note. Keep and Skip
+ * for the open moment sit in the sheet's footer, always in view (Riverside's
+ * Magic Clips keep the decision under the player; Opus Clip keeps the
+ * explanation one click away): the explanations can never push them below
+ * the fold. The list filters by label and sorts by score or time.
  */
 
 interface Moment {
@@ -103,7 +107,8 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
     if (round === 0) setTimeout(() => panel.current?.focus(), 30);
   }, [takeId, round, panel]);
 
-  openId.current = shown?.[i]?._id ?? null;
+  const current = shown?.[i];
+  openId.current = current?._id ?? null;
   const pending = (list ?? []).filter((m) => m.status === 'suggested');
   useEffect(() => { if (list) onDone(pending.length); }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -188,7 +193,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
               {!list && !failed && <div role="status" aria-busy="true" aria-label="Loading moments" className="space-y-3">{[0, 1, 2].map((k) => <Bone key={k} className="h-[136px] rounded-[16px]" />)}</div>}
               {list && list.length > 0 && (
                 <MomentBar
-                  ids={list.map((m) => m._id)} moments={scoring.moments} filter={filter} onFilter={pick} sort={sort} onSort={order}
+                  compact ids={list.map((m) => m._id)} moments={scoring.moments} filter={filter} onFilter={pick} sort={sort} onSort={order}
                   ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }}
                 />
               )}
@@ -217,8 +222,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                       </span>
                     </div>
                     <p className="mt-2 text-[16px] font-medium leading-snug">&ldquo;{m.title}&rdquo;</p>
-                    {mv?.source !== 'ai' && <p className="mt-1 text-[14px] text-[#4A4E55]" data-testid="moment-why">{why(m)}</p>}
-                    <MomentReason view={mv} />
+                    <MomentWhy view={mv} reasons={m.reasons} basis={scoring.basis} ai={scoring.ai} fallback={why(m)} />
                     {open && (
                       <div className="mt-3 rounded-[14px] bg-white p-3">
                         <ClipReview
@@ -235,16 +239,17 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                       </div>
                     ) : m.status === 'error' ? (
                       <p role="alert" className="mt-3 text-[14px] text-[#C42A14]">This clip could not be made. Press K to try again.</p>
-                    ) : (
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <button type="button" onClick={() => skip(m)} className={`flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] bg-white py-2 text-[14px] font-medium hover:border-black ${FOCUS}`}><X size={15} /> Skip</button>
-                        <button type="button" onClick={() => { void keep(m); }} className={`flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] py-2 text-[14px] font-semibold ${FOCUS}`}><Check size={15} /> Keep</button>
-                      </div>
-                    )}
+                    ) : null}
                   </motion.article>
                 );
               })}
             </div>
+            {current && current.status === 'suggested' && (
+              <footer className="grid grid-cols-2 gap-2 border-t border-[#E3E5E8] bg-white p-4" data-testid="review-actions" aria-label="Decide on the open moment">
+                <button type="button" onClick={() => skip(current)} className={`flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-[#C9CDD2] bg-white py-2.5 text-[14px] font-medium hover:border-black ${FOCUS}`}><X size={15} /> Skip</button>
+                <button type="button" onClick={() => { void keep(current); }} className={`flex items-center justify-center gap-1.5 rounded-full border-2 border-black bg-[#C7F000] py-2.5 text-[14px] font-semibold ${FOCUS}`}><Check size={15} /> Keep</button>
+              </footer>
+            )}
             {undo && (
               <div className="m-4 flex items-center justify-between rounded-[14px] bg-black px-4 py-3 text-[14px] text-white motion-safe:animate-[fadeIn_160ms_ease-out]" role="status">
                 Moment skipped

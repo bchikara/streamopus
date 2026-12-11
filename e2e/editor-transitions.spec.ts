@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { endCardSec, signIn } from './support/helpers';
 import { api, editorUp, findVideoTake, removeEditsNamed, saved, seek, storedDoc } from './support/editor';
 
 /**
@@ -177,8 +177,8 @@ test('transitions: add on a cut, apply to all, change, undo, play across, reload
     const probe = execFileSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_frames,width,height:format=duration', '-of', 'json', video], { encoding: 'utf8' });
     const info = JSON.parse(probe) as { streams: Array<{ nb_read_frames: string; width: number; height: number }>; format: { duration: string } };
     process.stdout.write(`[export] ${(ms / 1000).toFixed(1)} s for 12 s with 3 transitions; ${info.streams[0].nb_read_frames} frames, ${info.format.duration} s, ${info.streams[0].width}x${info.streams[0].height}\n`);
-    expect(Number(info.streams[0].nb_read_frames)).toBe(TOTAL);
-    expect(Math.abs(Number(info.format.duration) - TOTAL / 30)).toBeLessThan(0.05);
+    expect(Number(info.streams[0].nb_read_frames)).toBe(TOTAL + endCardSec() * 30);
+    expect(Math.abs(Number(info.format.duration) - TOTAL / 30 - endCardSec())).toBeLessThan(0.05);
 
     // Preview against export inside each transition (the canvas when paused there), with a 4-frames-off control.
     await page.keyboard.press('Escape');

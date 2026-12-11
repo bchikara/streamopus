@@ -9,6 +9,7 @@ import { AuthShell, authInput, authInputError, authLabel, authPrimaryBtn, authLi
 import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { noteRefVisit, takePrefill } from '@/lib/growth/api';
 
 
 export default function SignupPage() {
@@ -27,7 +28,16 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   // The page they were heading to: kept with the verification link (server utils/returnPath), and for Google/GitHub.
   const [returnTo, setReturnTo] = useState('/dashboard');
-  useEffect(() => { setReturnTo(safeRedirect(new URLSearchParams(window.location.search).get('redirect'))); }, []);
+  const [from, setFrom] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    setReturnTo(safeRedirect(q.get('redirect')));
+    // Growth loops: a referral, badge or guest end screen link (first touch, set by the API) and the guest's own pre-fill.
+    noteRefVisit(q.get('ref'), q.get('via'));
+    if (q.get('from') === 'guest-end') setFrom('guest-end');
+    const kept = takePrefill();
+    if (kept) setFormData((f) => ({ ...f, fullName: kept.name || f.fullName, email: kept.email || f.email }));
+  }, []);
   const keepReturn = returnTo !== '/dashboard' ? `redirect=${encodeURIComponent(returnTo)}` : '';
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -90,6 +100,7 @@ export default function SignupPage() {
         email: formData.email,
         password: formData.password,
         ...(keepReturn ? { redirect: returnTo } : {}),
+        ...(from ? { from } : {}),
       });
 
       if (result.success) {

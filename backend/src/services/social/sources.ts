@@ -152,7 +152,7 @@ async function repurposeDraft(src: PublishSource): Promise<{ linkedin?: string; 
 export async function draftFor(src: PublishSource): Promise<ComposeDraft> {
   const draft = await MetadataDraft.findOne({ recordingId: src.recordingId }).select('platforms').lean<{ platforms?: { youtube?: { title: string; description: string; tags: string[] }; tiktok?: { caption: string } } }>();
   const yt = draft?.platforms?.youtube;
-  const chapterText = youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })));
+  const chapterText = youtubeChapters(src.chapters.map((c) => ({ startSec: c.start, title: c.title })), src.durationSec);
   const short = isShort(src);
   const [rp, lx] = await Promise.all([repurposeDraft(src), lxDraft(src)]);
   // Platforms with no AI label field carry the line in their words (aiDisclosure.ts); it starts there so the person sees it.

@@ -5,6 +5,7 @@ import { egressClient, syncStageToRoom } from './livekitServer';
 import { ensureRecording, setTakePart, PROGRAM_PART } from './takeParts';
 import { addProgramRecordingJob } from '../queues/programRecordingQueue';
 import { comingSoon } from '../utils/comingSoon';
+import { programLayout } from '../utils/musicFilter';
 
 /**
  * The finished show: an optional extra track on a take that looks exactly like
@@ -28,7 +29,7 @@ export function programKey(sessionId: string, recordingId: string): string {
   return `program/${sessionId}/${recordingId.replace(/[^\w.-]/g, '_')}.mp4`;
 }
 
-async function startEgress(sessionId: string, key: string): Promise<string> {
+async function startEgress(sessionId: string, key: string, musicOut: boolean): Promise<string> {
   const { EncodedFileOutput, EncodedFileType, S3Upload, EncodingOptionsPreset } = await import('livekit-server-sdk');
   const file = new EncodedFileOutput({
     fileType: EncodedFileType.MP4,
@@ -47,7 +48,9 @@ async function startEgress(sessionId: string, key: string): Promise<string> {
   });
   const client = await egressClient();
   const info = await client.startRoomCompositeEgress(sessionId, file, {
-    layout: 'stage',
+    // 'stage-nomusic': the /egress page leaves Cue's music out of the saved show (Keep music out,
+    // utils/musicFilter.ts). The live stream is its own egress and keeps the music.
+    layout: programLayout(musicOut),
     ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
     encodingOptions: EncodingOptionsPreset.H264_1080P_30,
   });
@@ -76,7 +79,7 @@ async function markAssembling(t: { sessionId: string; recordingId: string; start
 /** Called when a take starts. Never throws: the per-person recording goes ahead whatever happens here. */
 export async function startProgramRecording(sessionId: string, recordingId: string): Promise<ProgramStartResult> {
   try {
-    const session = await Session.findById(sessionId).select('recordProgram audioOnly programRecording projectId userId name');
+    const session = await Session.findById(sessionId).select('recordProgram audioOnly programRecording projectId userId name recordingMusic');
     // The finished show is a video of the stage; an audio-only take keeps no picture, so it is not made.
     if (!session?.recordProgram || session.audioOnly) return { state: 'off' };
     if (!env.R2_ENDPOINT || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) {
@@ -87,7 +90,8 @@ export async function startProgramRecording(sessionId: string, recordingId: stri
 
     const key = programKey(sessionId, recordingId);
     await syncStageToRoom(sessionId);
-    const egressId = await startEgress(sessionId, key);
+    const music = session.recordingMusic;
+    const egressId = await startEgress(sessionId, key, Boolean(music?.out && music.takeId === recordingId));
     const startedAt = new Date();
     await Session.updateOne({ _id: sessionId }, { $set: { programRecording: { egressId, recordingId, key, startedAt } } });
     // Registered now, not at stop: the host's own tracks often finish assembling before the show file

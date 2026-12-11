@@ -85,6 +85,17 @@ export async function autoTranscriptSettled(recordingId: string, timeoutMs = 300
   }
 }
 
+/**
+ * Seconds of the "Made with Cue" end card a video export of the test host gets
+ * (backend services/export/endCard.ts): 2 on Free, or on a paid plan that keeps
+ * the badge; 0 when a paid host turned it off. Specs that measure an exported
+ * video's length or frames add it.
+ */
+export function endCardSec(): number {
+  const shown = mongo(`const u=db.users.findOne({email:"${E2E.email}"}); const g=u&&db.growthprofiles.findOne({userId:u._id}); print(!u||(u.plan||"free")==="free"||!(g&&g.badgeOff)?"1":"0")`);
+  return shown === '1' ? 2 : 0;
+}
+
 /** Empty stage, nobody on the crew, no take running, no live scene. */
 export function resetSession(): void {
   mongo(`db.sessions.updateOne({_id:ObjectId("${E2E.sessionId}")},{$set:{crew:[],stage:[],stageAsk:[],recordingActive:false},$unset:{activeRecordingId:1,seats:1,live:1,sceneOverlay:1,guestCan:1,mayUnmute:1,show:1,recordingCountdown:1,recordingPausedAt:1,recordingPauses:1}})`);
@@ -195,8 +206,15 @@ export async function savedTracks(since: number, timeoutMs = 150_000): Promise<{
   return { status, tracks: JSON.parse(json) as SavedTrack[] };
 }
 
-/** Host brings a backstage guest on stage: the one named, or the first. */
+/**
+ * Host brings a backstage guest on stage: the one named, or the first. A guest
+ * of the same name from the previous test stays listed through its reconnect
+ * grace (about 20 s after it left), so with a name this waits until only the
+ * guest who just joined is listed, never bringing on the one who left.
+ */
 export async function bringOn(host: Page, name?: string): Promise<void> {
-  const scope = name ? host.getByRole('listitem', { name: `${name}, backstage` }) : host;
-  await scope.getByRole('button', { name: /Bring on/i }).first().click({ timeout: 60_000 });
+  if (!name) { await host.getByRole('button', { name: /Bring on/i }).first().click({ timeout: 60_000 }); return; }
+  const card = host.getByRole('listitem', { name: `${name}, backstage` });
+  await expect(card).toHaveCount(1, { timeout: 60_000 });
+  await card.getByRole('button', { name: /Bring on/i }).click({ timeout: 60_000 });
 }

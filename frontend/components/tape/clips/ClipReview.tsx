@@ -1,6 +1,7 @@
 'use client';
 
 import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { MusicNotice } from '../music/MusicNotice';
 import { LoadError } from '@/lib/net/loadError';
 import { isReachable } from '@/lib/net/reachability';
 import { LoadFailed } from '../states/LoadFailed';
@@ -204,6 +205,7 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
         ? <ClipPlayer ref={player} trackId={source.trackId} range={r.range} bias={r.bias} aspect={aspect} size={source} locked={Boolean(locked)} shapes={shapes} onShape={setPicked} safe={safeZoneFor(targets, shown)} onBias={r.setBias} onTime={setNow} onCanCrop={onCanCrop} followKeys={keys} frameKeys={frameKeys} captions={captionView} extras={extrasNow} />
         : <p className="rounded-[14px] bg-[#1B1D21] p-6 text-center text-[14px] text-white/80">This take has no video to play yet.</p>}
       <LengthNote lengthSec={lengthOf(r.range)} targets={targets} locked={Boolean(locked)} onTrim={r.trimToFit} />
+      <MusicNotice recordingId={r.data.clip.recordingId} range={r.range} />
       <ClipWords words={words} range={r.range} limits={r.limits} now={now} locked={Boolean(locked)} onRange={r.setRange} onSeek={(sec) => player.current?.playFrom(sec)} />
       {folded && (
         <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded((u) => !u)} className={`rounded px-1 text-[14px] font-medium underline underline-offset-4 ${FOCUS}`}>

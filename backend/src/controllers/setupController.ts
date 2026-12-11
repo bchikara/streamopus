@@ -21,6 +21,7 @@ import { can } from '../utils/workspaceRoles';
 import { defaultKitIn, kitInHome } from '../services/brandKits';
 import { deleteDocVersions, versionAfterChange } from '../services/docVersions';
 import { setupRef, setupSnapshot } from '../services/docSnapshots';
+import { musicKeptOut } from '../utils/musicFilter';
 
 /**
  * Setups: saved go-live kits (destinations + quality). Keys are encrypted at
@@ -40,6 +41,8 @@ export function listed(s: ISetup, accounts: Map<string, AccountBrief> = new Map(
     scenes: Array.isArray(s.scenes) && s.scenes.length ? s.scenes : defaultScenes(),
     scenesRev: s.scenesRev ?? 0,
     brandId: s.brandId ? String(s.brandId) : null,
+    // "Keep music out of recordings and clips": the switch as it stands, and whether the creator set it (utils/musicFilter.ts).
+    musicOut: musicKeptOut(s), musicOutSet: typeof s.musicOut === 'boolean',
     destinations: s.destinations.map((d) => destinationView(d, accounts, canEdit)),
   };
 }
@@ -108,6 +111,7 @@ export const createSetup = async (req: Request, res: Response): Promise<void> =>
     const setup = await Setup.create({
       ...scope.fields, name, destinations, isDefault: first, ...(kit ? { brandId: kit._id } : {}),
       quality: req.body?.quality === '720p' ? '720p' : '1080p',
+      ...(typeof req.body?.musicOut === 'boolean' ? { musicOut: req.body.musicOut } : {}),
       ...(scenes ? { scenes } : {}),
     });
     logSetup(req, 'setup.created', setup);
@@ -127,6 +131,7 @@ export const duplicateSetup = async (req: Request, res: Response): Promise<void>
       userId: req.user?.userId, ...(src.workspaceId ? { workspaceId: src.workspaceId } : {}), name: `${src.name} copy`.slice(0, 60), isDefault: false, quality: src.quality,
       destinations: src.destinations.map((d) => ({ platform: d.platform, label: d.label, rtmpUrl: d.rtmpUrl, keyCipher: d.keyCipher, keyLast4: d.keyLast4, format: d.format, accountId: d.accountId, live: d.live })),
       scenes: src.scenes,
+      ...(typeof src.musicOut === 'boolean' ? { musicOut: src.musicOut } : {}),
     });
     logSetup(req, 'setup.created', copy, `copy of ${src.name}`);
     res.status(201).json({ success: true, setup: await listedWithAccounts(copy) });
@@ -143,6 +148,9 @@ export const updateSetup = async (req: Request, res: Response): Promise<void> =>
     const before = setupSnapshot(setup);
     if (typeof req.body?.name === 'string' && req.body.name.trim()) setup.name = req.body.name.trim();
     if (req.body?.quality === '720p' || req.body?.quality === '1080p') setup.quality = req.body.quality;
+    // true/false: the creator's choice; null: back to the default from the destinations.
+    if (typeof req.body?.musicOut === 'boolean') setup.musicOut = req.body.musicOut;
+    else if (req.body?.musicOut === null) setup.set('musicOut', undefined);
     if (req.body?.brandId !== undefined) {
       const bid = req.body.brandId;
       if (bid === null) setup.set('brandId', undefined);

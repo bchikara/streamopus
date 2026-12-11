@@ -16,6 +16,7 @@ import { CertificatesSection } from './CertificatesSection';
 import { AttendeeAnalytics } from './AttendeeAnalytics';
 import { PageDesigner } from './PageDesigner';
 import { CrmSection } from './CrmSection';
+import { EmbedSection } from '../embed/EmbedSection';
 import { loadSettings, saveSettings, type Choices, type WebinarSettings } from './api';
 
 /**
@@ -111,6 +112,7 @@ export function RegistrationHost({ sessionId }: { sessionId: string }) {
               <h2 className="text-[18px] font-semibold">CRM sync</h2>
               <CrmSection sessionId={sessionId} fields={w.fields} />
             </section>
+            <EmbedSection sessionId={sessionId} title={name} />
             <section aria-label="Registrants" className="space-y-3">
               <h2 className="text-[18px] font-semibold">Registrants</h2>
               <RegistrantsTable sessionId={sessionId} title={name} retentionDays={w.retentionDays} exported={Boolean(w.exportedAt)} onExported={() => update({ ...w, exportedAt: new Date().toISOString() })} />

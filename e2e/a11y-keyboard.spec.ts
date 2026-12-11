@@ -1,6 +1,6 @@
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { SIGNED_OUT, signIn } from './support/helpers';
 import { api, editorUp, findVideoTake, removeEditsNamed } from './support/editor';
 
 /**
@@ -150,6 +150,86 @@ test.describe('keyboard: home, library, settings', () => {
     await trapsFocus(page, sheet);
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
+  });
+});
+
+/**
+ * The public pages, signed out (prod-landing-retheme): the landing and pricing
+ * pass the same keyboard walk, keep one h1 and named images, never scroll
+ * sideways on a 390 px phone, hold the hero video still under reduced motion,
+ * read prices only from the API, and carry a referral code to sign-up.
+ */
+async function pageBasics(page: Page): Promise<void> {
+  await expect(page.locator('main')).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  const unnamed = await page.evaluate(() => [...document.querySelectorAll('img, svg[role="img"], [role="img"]')]
+    .filter((el) => !(el.getAttribute('alt') !== null || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') || el.closest('[aria-hidden="true"]')))
+    .map((el) => el.outerHTML.slice(0, 80)));
+  expect(unnamed, 'every image has a name or is hidden').toEqual([]);
+  const links = await page.evaluate(() => [...document.querySelectorAll('a[href], button')]
+    .filter((el) => !(el.textContent?.trim() || el.getAttribute('aria-label') || el.getAttribute('title')))
+    .map((el) => el.outerHTML.slice(0, 80)));
+  expect(links, 'every link and button has a name').toEqual([]);
+}
+
+/** A 390 px phone (iPhone 12 to 15 width), touch, Chrome. */
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+
+async function noSidewaysScroll(page: Page): Promise<void> {
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(over, 'page is wider than the phone').toBeLessThanOrEqual(0);
+}
+
+test.describe('public pages: landing and pricing', () => {
+  test.use({ storageState: SIGNED_OUT });
+
+  test('landing: skip link, rings, names, promises and growth sections', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: /Record one conversation/ })).toBeVisible({ timeout: 120_000 });
+    await pageBasics(page);
+    await skipLinkFirst(page);
+    await tabThrough(page, 30);
+    await expect(page.getByRole('heading', { level: 2, name: 'Four promises, written down.' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Then help the right people find it.' })).toBeVisible();
+    // Prices live on /pricing only, read from the API.
+    expect(await page.locator('main').innerText()).not.toMatch(/\$\d/);
+  });
+
+  test('landing on a 390 px phone with reduced motion', async ({ browser }) => {
+    const ctx = await browser.newContext({ ...PHONE, storageState: SIGNED_OUT, reducedMotion: 'reduce', ignoreHTTPSErrors: true });
+    const page = await ctx.newPage();
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 120_000 });
+    await noSidewaysScroll(page);
+    await expect.poll(() => page.locator('video').first().evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await page.goto('/pricing');
+    await expect(page.getByTestId('pricing-plans')).toBeVisible({ timeout: 120_000 });
+    await noSidewaysScroll(page);
+    await ctx.close();
+  });
+
+  test('pricing: plans from the API, FAQ by keyboard', async ({ page }) => {
+    const served = page.waitForResponse((r) => r.url().endsWith('/api/billing/plans') && r.ok());
+    await page.goto('/pricing');
+    const body = (await (await served).json()) as { plans: Array<{ id: string; price: number }> };
+    const cards = page.getByTestId('pricing-plans');
+    await expect(cards).toBeVisible({ timeout: 120_000 });
+    for (const p of body.plans) await expect(cards.locator(`[data-plan="${p.id}"]`).getByTestId('plan-price')).toHaveText(`$${p.price}`);
+    await pageBasics(page);
+    await skipLinkFirst(page);
+    await tabThrough(page, 25);
+    const faq = page.locator('#faq summary').nth(1);
+    await faq.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#faq details').nth(1)).toHaveAttribute('open', '');
+  });
+
+  test('a referral code on the landing reaches sign-up; anything else is dropped', async ({ page }) => {
+    await page.goto('/?ref=abcd1234&via=badge');
+    const start = page.getByRole('link', { name: 'Start recording free' }).first();
+    await expect(start).toHaveAttribute('href', '/signup?ref=abcd1234&via=badge', { timeout: 120_000 });
+    await page.goto('/?ref=<script>');
+    await expect(page.getByRole('link', { name: 'Start recording free' }).first()).toHaveAttribute('href', '/signup');
   });
 });
 

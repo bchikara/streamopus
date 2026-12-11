@@ -35,7 +35,7 @@ Tracker item `prod-product-analytics`. Built 2026-11-30. The goal is to know at 
 
 | Event | Sent from | Where | Properties |
 |---|---|---|---|
-| `signed_up` | server | `authController` signup, `oauthController createSocialAccount` | `method`: email, google or github |
+| `signed_up` | server | `authController` signup, `oauthController createSocialAccount` | `method`: email, google or github; `via`: direct, referral (a referral link), badge ("Made with Cue") or guest_end (the guest end screen), first touch within 30 days (gap-growth-loops) |
 | `studio_created` | server | `projectController.createProject` | none |
 | `recording_started` | server | `socket/handlers/recordingHandlers` start-recording (host credited, once per take) | `audio_only`, `rehearsal` (yes/no) |
 | `recording_finished` | server | `queues/takeAssemblyQueue announce` once the take is ready (show owner, once per take) | `minutes` |

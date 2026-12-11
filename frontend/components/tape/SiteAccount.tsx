@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useUserProfile } from '@/contexts/UserProfileContext';
+import { useSignupHref } from './useSignupHref';
 
 /**
  * The public pages' account corner (landing, pricing, help, status...). Pattern
@@ -25,6 +26,7 @@ function useWho(): Who {
 /** Top-right of SiteNav. */
 export function SiteNavAccount() {
   const who = useWho();
+  const signup = useSignupHref();
   if (who === 'loading') return <div aria-hidden className="h-[46px] w-[140px] sm:h-[52px]" />;
   if (who === 'in') {
     return (
@@ -36,7 +38,7 @@ export function SiteNavAccount() {
   return (
     <div className="flex items-center gap-7 text-[15px] sm:text-[16px]">
       <Link href="/signin" className={`hidden rounded text-[#4A4E55] transition-colors hover:text-black sm:block ${FOCUS}`}>Sign in</Link>
-      <Link href="/signup" className={`px-5 py-2.5 sm:px-6 sm:py-3 ${PILL}`}>Start free</Link>
+      <Link href={signup} className={`px-5 py-2.5 sm:px-6 sm:py-3 ${PILL}`}>Start free</Link>
     </div>
   );
 }
@@ -44,9 +46,10 @@ export function SiteNavAccount() {
 /** The footer's one call to action. */
 export function SiteFooterAction() {
   const who = useWho();
+  const signup = useSignupHref();
   if (who === 'loading') return <div aria-hidden className="mt-8 h-[52px]" />;
   return (
-    <Link href={who === 'in' ? '/dashboard' : '/signup'} className={`mt-8 inline-block px-6 py-3 text-[16px] ${PILL}`}>
+    <Link href={who === 'in' ? '/dashboard' : signup} className={`mt-8 inline-block px-6 py-3 text-[16px] ${PILL}`}>
       {who === 'in' ? 'Open Cue' : 'Start free'}
     </Link>
   );

@@ -1,8 +1,9 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
 /**
- * Publishing copy for one take, written by AI from its transcript and then
- * edited by the owner: title options and the chosen one, a description,
+ * Publishing copy for one take, written by AI (or, without AI, from the
+ * transcript's own words: `source: 'starter'`) and then edited by the owner.
+ * A draft only, never posted from here: title options and the chosen one, a description,
  * tags, and a version per platform. One document per recording. Once the
  * owner edits it, writing it again needs an explicit request.
  */
@@ -11,6 +12,9 @@ export interface IPlatformCopy {
   youtube: { title: string; description: string; tags: string[] };
   tiktok: { caption: string };
   linkedin: { post: string };
+  instagram: { caption: string };
+  x: { post: string };
+  facebook: { title: string; description: string };
 }
 
 export interface IMetadataDraft extends Document {
@@ -27,6 +31,8 @@ export interface IMetadataDraft extends Document {
   /** The model saw the whole transcript, or summaries of its parts (long takes). */
   transcriptMode: 'full' | 'summarised';
   llmModel: string;
+  /** 'ai' written by the model; 'starter' from the transcript's own words without AI. */
+  source: 'ai' | 'starter';
   edited: boolean;
   generatedAt: Date;
   createdAt: Date;
@@ -41,6 +47,9 @@ const PlatformSchema = new Schema<IPlatformCopy>({
   },
   tiktok: { caption: { type: String, default: '' } },
   linkedin: { post: { type: String, default: '' } },
+  instagram: { caption: { type: String, default: '' } },
+  x: { post: { type: String, default: '' } },
+  facebook: { title: { type: String, default: '' }, description: { type: String, default: '' } },
 }, { _id: false });
 
 const MetadataDraftSchema = new Schema<IMetadataDraft>({
@@ -55,6 +64,7 @@ const MetadataDraftSchema = new Schema<IMetadataDraft>({
   chaptersIncluded: { type: Boolean, default: false },
   transcriptMode: { type: String, enum: ['full', 'summarised'], default: 'full' },
   llmModel: { type: String, default: '' },
+  source: { type: String, enum: ['ai', 'starter'], default: 'ai' },
   edited: { type: Boolean, default: false },
   generatedAt: { type: Date, default: Date.now },
 }, { timestamps: true });

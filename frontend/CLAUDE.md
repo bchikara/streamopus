@@ -15,7 +15,7 @@ Loads when working under `frontend/`. See root `../CLAUDE.md` for product contex
 ## Map
 - **Live studio:** `contexts/ResilientStudioContext.tsx` (session orchestration), `lib/streaming/LiveKitManager.ts` (single WebRTC runtime), `app/studio/[sessionId]/` (room + `lobby/`).
 - **Recording:** `lib/recording/` — `RecordingOrchestrator` + `TakeRun` + `LocalRecorder`; each segment streams to R2 multipart WHILE recording (`lib/upload/streamingSegment.ts`, journal in `takeJournal.ts`, offline state `lib/upload/uploadLink.ts`).
-- **Video FX:** `lib/video/ChromaKeyProcessor.ts` (WebGL green-screen as LiveKit TrackProcessor) + `@livekit/track-processors` + MediaPipe/TF segmentation (`public/mediapipe/`).
+- **Video FX:** `lib/video/ChromaKeyProcessor.ts` (WebGL green-screen as LiveKit TrackProcessor) + `@livekit/track-processors` + MediaPipe segmentation; models and WASM self-hosted in `public/mediapipe/` (pinned by `MANIFEST.json`, paths `lib/video/modelAssets.ts`, check `model-assets.check.mjs`; never load them from Google or a CDN).
 - **Dashboard:** `app/dashboard/` — projects (Studios list + `[id]` detail + `new`), schedule, publish (Publish place: Posts with the Publisher worker `components/tape/publish/PublisherPanel.tsx`, Comments, Results; `components/tape/publish/PublishPage.tsx`), grow and analytics (redirect to Publish, `lib/nav/oldRoutes.ts`), hosting.
 - **Data:** REST via `lib/api.ts`/`apiFetch`. No GraphQL (removed 2026-11-15).
 - **AI workers:** Publisher is real (`components/tape/publish/PublisherPanel.tsx`); Clipper output is reviewed per session in the Library; the Engager is Publish > Comments (`components/tape/engage/`, YouTube, Instagram and Facebook).

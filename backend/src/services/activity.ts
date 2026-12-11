@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { Activity, type ActivityTargetKind, type IActivity } from '../models/Activity';
 import { Project } from '../models/Project';
-import { Workspace } from '../models/Workspace';
+import { personalOfFilter, Workspace } from '../models/Workspace';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 import {
@@ -41,7 +41,7 @@ export async function workspaceIdOfDoc(doc: OwnedDoc | null | undefined): Promis
   const home = docHome(doc);
   if (home.kind === 'workspace') return validId(home.id) ? oid(home.id) : null;
   if (home.kind !== 'personal' || !validId(home.ownerId)) return null;
-  const ws = await Workspace.findOne({ personalOf: oid(home.ownerId) }).select('_id').lean<{ _id: Id }>();
+  const ws = await Workspace.findOne(personalOfFilter(oid(home.ownerId))).select('_id').lean<{ _id: Id }>();
   return ws?._id ?? (await personalWorkspace(home.ownerId))._id;
 }
 

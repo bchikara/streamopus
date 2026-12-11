@@ -5,6 +5,7 @@ import {
   motion, useMotionValue, useReducedMotion, useScroll, useTransform, type MotionValue,
 } from 'framer-motion';
 import { Tape, type TapeRegion } from './Tape';
+import { InViewVideo } from './InViewVideo';
 import { CLIPS, EPISODE_DURATION, timecode, type Clip } from './episode';
 
 /**
@@ -148,12 +149,12 @@ function Cut({ clip, index, progress, still }: CutProps) {
     <div>
       <figure className="rounded-[22px] border-2 border-black bg-white p-1.5">
         <div className="relative overflow-hidden rounded-[15px] bg-[#EEF0F2]" style={{ aspectRatio: '9 / 16' }}>
-          <motion.div style={{ opacity: waiting }} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-3 text-center text-[12px] leading-snug text-[#6B6F76] sm:text-[13px]">
-            <span className="grid h-9 w-9 place-items-center rounded-full border-2 border-dashed border-[#9AA0A8] text-[#6B6F76]">{index + 1}</span>
+          <motion.div style={{ opacity: waiting }} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-3 text-center text-[12px] leading-snug text-[#4A4E55] sm:text-[13px]">
+            <span className="grid h-9 w-9 place-items-center rounded-full border-2 border-dashed border-[#9AA0A8] text-[#4A4E55]">{index + 1}</span>
             Waiting for a moment
           </motion.div>
           <motion.div style={{ opacity: shown, y }} className="absolute inset-0 bg-[#EEF0F2]">
-            <video className="h-full w-full object-cover" poster={clip.poster} src={clip.video} muted loop playsInline autoPlay={!still} preload="none" />
+            <InViewVideo className="h-full w-full object-cover" poster={clip.poster} src={clip.video} paused={still} />
             <figcaption className="absolute inset-x-2 bottom-[16%] text-center text-[clamp(11px,1.5vw,17px)] font-extrabold leading-tight text-white [paint-order:stroke] [-webkit-text-stroke:3px_#000]">
               {clip.caption}
             </figcaption>

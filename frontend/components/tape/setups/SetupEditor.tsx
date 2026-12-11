@@ -10,6 +10,7 @@ import { streamGuideId } from '@/lib/help/connectGuideTypes';
 import { FIXED_URL, KEY_HELP, SUGGESTED_URL, canSignIn, limitText, limitWarning, newDestination, outputOf, PLATFORMS, PLATFORM_NAME, type DestinationDraft, type Platform, type SetupDraft } from './api';
 import { ConnectMode, SignedInFields, type Publishing } from './SignedInDestination';
 import { usePublishing } from '@/lib/social/usePublishing';
+import { MusicOutRow } from './MusicOutRow';
 
 /**
  * Edit one setup: its name, quality and destinations. A destination needs a
@@ -125,6 +126,8 @@ export function SetupEditor({ initial, saving, error, onSave, onDelete, onMakeDe
         </ul>
         <button type="button" onClick={add} className={`mt-3 flex items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[#9AA0A8] px-4 py-2 text-[15px] font-medium hover:border-black ${FOCUS}`}><Plus size={16} aria-hidden /> Add a destination</button>
       </section>
+
+      <MusicOutRow draft={draft} onChange={(musicOut) => setDraft((s) => ({ ...s, musicOut }))} />
 
       {error && <p role="alert" className="rounded-[12px] bg-[#FFF1EE] px-4 py-3 text-[15px] text-[#C42A14]">{error}</p>}
       <div className="flex flex-wrap items-center gap-3 border-t border-[#E3E5E8] pt-6">

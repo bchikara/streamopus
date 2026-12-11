@@ -24,18 +24,21 @@ import { useRendererHealth } from '@/lib/stage/useRendererHealth';
  * https://docs.livekit.io/transport/media/ingress-egress/egress/custom-template/
  */
 
+/** Mirrors backend utils/musicFilter.ts PROGRAM_LAYOUT_NO_MUSIC. */
+const NO_MUSIC_LAYOUT = 'stage-nomusic';
+
 /**
  * Everything this page plays, as program mix channels (lib/audio/programMix.ts): each person at
- * their level, the host's scene sound at the scene mixer's volume, the soundboard at its level;
- * the master on all of them.
+ * their level, the host's scene sound at the scene mixer's volume, the soundboard at its level
+ * (left out with `music` off, the "Keep music out" finished show); the master on all of them.
  */
-function programChannels(view: Pick<StageRoomView, 'voices' | 'board' | 'mix'>, heard: Array<{ key: string; stream: MediaStream; volume: number }>): ProgramChannel[] {
+function programChannels(view: Pick<StageRoomView, 'voices' | 'board' | 'mix'>, heard: Array<{ key: string; stream: MediaStream; volume: number }>, music: boolean): ProgramChannel[] {
   const mix = view.mix ?? DEFAULT_MIX;
   const master = levelOf(mix.master);
   return [
     ...(view.voices ?? []).map((v) => ({ key: `voice:${v.who}:${v.stream.id}`, stream: v.stream, level: personLevel(mix, v.who) })),
     ...heard.map((a) => ({ key: `scene:${a.key}`, stream: a.stream, level: a.volume * master })),
-    ...(view.board ?? []).map((s, i) => ({ key: `board:${s.getAudioTracks()[0]?.id ?? i}`, stream: s, level: busLevel(mix, 'board') })),
+    ...(music ? (view.board ?? []) : []).map((s, i) => ({ key: `board:${s.getAudioTracks()[0]?.id ?? i}`, stream: s, level: busLevel(mix, 'board') })),
   ];
 }
 
@@ -70,6 +73,9 @@ function Template() {
   // LiveKit passes the egress `layout`: 'portrait' is the 9:16 stream (1080x1920), 'square' the 1:1 one (1080x1080).
   const asked = params.get('layout') ?? params.get('format');
   const format = asked === 'portrait' || asked === 'square' ? asked : 'landscape';
+  // 'stage-nomusic': the saved finished show of a take with "Keep music out" on (backend utils/musicFilter.ts).
+  // Cue's music (clips played into the show, soundboards) is left out; the live stream's own egress keeps it.
+  const music = asked !== NO_MUSIC_LAYOUT;
   const started = useRef(false);
   const heard = sceneSound(view.scene, view.sources.audio, view.hostOffAir);
   // The voices a ducked clip goes under: everyone on air plus the host's microphone sources (not screen or computer sound).
@@ -96,11 +102,11 @@ function Template() {
   }
 
   return (
-    <main className="fixed inset-0 grid place-items-center" style={{ background: DEFAULT_LOOK.background }}>
+    <main className="fixed inset-0 grid place-items-center" data-music={music ? 'on' : 'off'} style={{ background: DEFAULT_LOOK.background }}>
       <style>{'nextjs-portal{display:none!important} html,body{background:' + DEFAULT_LOOK.background + ';margin:0;overflow:hidden}'}</style>
       <div className="relative w-full">
         {/* A clip played into the show is heard here, from the file on the server's clock (components/stage/SyncedMedia.tsx). */}
-        <MediaAudible.Provider value>
+        <MediaAudible.Provider value={music}>
           <ProgramMusicLevel.Provider value={busLevel(view.mix ?? DEFAULT_MIX, 'music')}>
           <ProgramDuck.Provider value={duck}>
             <BoardContext.Provider value={board}>
@@ -113,7 +119,7 @@ function Template() {
         {format === 'landscape' && <AnnotationLayer state={view.annot} output />}
       </div>
       {/* Voices, scene sound and the soundboard through the program mix (components/stage/ProgramAudio.tsx). */}
-      <ProgramAudio channels={programChannels(view, heard)} />
+      <ProgramAudio channels={programChannels(view, heard, music)} />
     </main>
   );
 }

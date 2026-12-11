@@ -1,5 +1,6 @@
 import type { ITranscriptWord } from '../../models/Transcript';
-import { candidateIn, scanContext, scanWindows, wordsInWindow, type AvInput, type ClipCandidate, type ScanContext } from '../clipDetectionService';
+import { candidateIn, scanContext, scanWindows, sentenceCandidates, wordsInWindow, type AvInput, type ClipCandidate, type ScanContext } from '../clipDetectionService';
+import { sentenceSpans } from '../clipWindows';
 import { isEmptyPlan, matchWindow, sentencesOf, type PromptPlan, type Sentence } from '../../utils/clipPrompt';
 
 /**
@@ -117,7 +118,9 @@ export function directedCandidates(
   if (!words.length || duration < opts.minSec) return [];
   const ctx = scanContext(words, duration, marks, av, { minSec: opts.minSec, maxSec: opts.maxSec });
   const lengths = lengthsFor(opts.minSec, opts.maxSec);
-  const windows = scanWindows(words, duration, ctx, lengths, strideFor(opts.minSec, duration, lengths.length), 3);
+  // No prompt: the automatic detector's whole-sentence windows at the person's lengths, while they fit the scan budget.
+  const wholeSentences = isEmptyPlan(plan) && sentenceSpans(words, opts.minSec, opts.maxSec).length <= MAX_WINDOWS;
+  const windows = wholeSentences ? sentenceCandidates(words, ctx) : scanWindows(words, duration, ctx, lengths, strideFor(opts.minSec, duration, lengths.length), 3);
   const sentences = sentencesOf(words);
   const out: DirectedCandidate[] = [];
   for (const w of windows) {

@@ -25,7 +25,7 @@ export function PlaybackAudio({ sessionId, role }: { sessionId: string; role: 'h
   useEffect(() => { if (connectionState === 'connected') setJoined(true); }, [connectionState]);
   useClipPublisher({ sessionId, getRoom, media, offset, enabled: joined && role === 'host' });
   useClipReceiver({ getRoom, enabled: joined && role !== 'host' });
-  useClipReceiver({ getRoom, enabled: joined && role === 'host', only: BOARD_TRACK_NAME });
+  useClipReceiver({ getRoom, enabled: joined && role === 'host', only: BOARD_TRACK_NAME, toMusic: true });
   if (!canControlPlayback(role) || !media?.item) return null;
   return <NowPlaying sessionId={sessionId} />;
 }

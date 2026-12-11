@@ -39,16 +39,21 @@ function sendLlmError(res: Response, e: LlmError): void {
   res.status(502).json({ success: false, code: e.code, message: 'Could not write the titles and description this time. Try again.' });
 }
 
-/** POST /api/recordings/:id/metadata/generate {replace?}: write a new draft from the transcript. */
+/**
+ * POST /api/recordings/:id/metadata/generate {replace?, mode?: 'ai'|'starter'}: write a new draft
+ * from the transcript. 'ai' (the default) needs the key (503 without); 'starter' writes from the
+ * transcript's own words with no AI, always available.
+ */
 export const generateRecordingMetadata = async (req: Request, res: Response): Promise<void> => {
   try {
     const llm = getLlm();
-    if (!llm.available) { sendLlmError(res, new LlmError('unavailable', LLM_UNAVAILABLE_MESSAGE)); return; }
+    const body = (req.body ?? {}) as { replace?: unknown; mode?: unknown };
+    const mode = body.mode === 'starter' ? 'starter' : 'ai';
+    if (mode === 'ai' && !llm.available) { sendLlmError(res, new LlmError('unavailable', LLM_UNAVAILABLE_MESSAGE)); return; }
     const recording = await ownedRecording(req);
     if (!recording) { notFound(res); return; }
-    const replace = (req.body as { replace?: unknown } | undefined)?.replace === true;
-    const made = await generateMetadata(llm, String(recording._id), String(req.user?.userId), { replaceEdited: replace });
-    if (made.ok) { res.json({ success: true, available: true, metadata: made.metadata }); return; }
+    const made = await generateMetadata(mode === 'ai' ? llm : null, String(recording._id), String(req.user?.userId), { replaceEdited: body.replace === true, mode });
+    if (made.ok) { res.json({ success: true, available: llm.available, metadata: made.metadata }); return; }
     const [status, message] = REFUSALS[made.reason];
     res.status(status).json({ success: false, code: made.reason, message });
   } catch (error) {

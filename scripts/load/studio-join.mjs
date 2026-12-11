@@ -12,12 +12,12 @@
 // with the LiveKit CLI (`lk load-test`, see docs/LOAD_AND_COST.md).
 // One host account owns every room (sign-up allows 10 accounts an hour per
 // address); the other people join by the guest link like real guests.
-import { io } from 'socket.io-client';
 import { Api, field, str, userIdOfToken } from './lib/http.mjs';
 import { checkAddress } from './lib/guard.mjs';
 import { allPassed, print, printErr, verdictsFor, writeReport } from './lib/report.mjs';
 import { intEnv, now, outDir, pool, requireTarget, runId, sleep, strEnv, timed } from './lib/runner.mjs';
 import { summarizeAll } from './lib/stats.mjs';
+import { livekitSignal, once, socketJoin } from './lib/studio.mjs';
 import { deleteUsers, makeSession, makeUsers } from './lib/users.mjs';
 
 /** @typedef {import('./lib/stats.mjs').Sample} Sample */
@@ -35,7 +35,6 @@ const settings = {
   stageFlips: intEnv('LOAD_STAGE_FLIPS', 5),
   livekitSignal: strEnv('LOAD_LIVEKIT_SIGNAL', '1') === '1',
 };
-const TIMEOUT_MS = 15_000;
 
 /** Starting assumptions: the whole join under 3 s at p95, a stage change reaches everyone within 500 ms. */
 const TARGETS = [
@@ -44,54 +43,6 @@ const TARGETS = [
   { label: 'join.socket', p95Ms: 1000 },
   { label: 'stage.fanout', p95Ms: 500, maxErrorRate: 0.01 },
 ];
-
-/**
- * Resolves with the first `event` on the socket, or rejects after the timeout.
- * @param {Socket} socket
- * @param {string} event
- * @param {string} [failEvent]
- * @returns {Promise<unknown>}
- */
-function once(socket, event, failEvent) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timeout waiting for ${event}`)), TIMEOUT_MS);
-    socket.once(event, (/** @type {unknown} */ data) => { clearTimeout(timer); resolve(data); });
-    if (failEvent) socket.once(failEvent, () => { clearTimeout(timer); reject(new Error(failEvent)); });
-  });
-}
-
-/**
- * Opens the studio socket and joins the room; resolves at the server's answer.
- * @param {Person} p
- * @param {string} sessionId
- */
-async function socketJoin(p, sessionId) {
-  const socket = io(target.origin, { auth: { token: p.token }, transports: ['websocket'], reconnection: false, timeout: TIMEOUT_MS, rejectUnauthorized: strEnv('LOAD_INSECURE_TLS') !== '1' });
-  p.socket = socket;
-  await once(socket, 'connect', 'connect_error');
-  const answered = once(socket, 'existing-participants', 'join-error');
-  socket.emit('join-studio', { studioId: sessionId, userName: p.name, isMicOn: false, isCameraOn: false });
-  await answered;
-  return { status: 'joined', ok: true, value: true };
-}
-
-/**
- * LiveKit signalling only: opens /rtc with the token and waits for the first answer (the join response).
- * @param {Person} p
- * @param {string} wsUrl
- */
-async function livekitSignal(p, wsUrl) {
-  const url = `${wsUrl.replace(/\/+$/, '')}/rtc?access_token=${encodeURIComponent(p.token)}&auto_subscribe=1&sdk=js&version=2.19.0&protocol=15&adaptive_stream=0`;
-  const ws = new globalThis.WebSocket(url); // built into Node 22+
-  ws.binaryType = 'arraybuffer';
-  p.lk = ws;
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout waiting for LiveKit join')), TIMEOUT_MS);
-    ws.addEventListener('message', () => { clearTimeout(timer); resolve(true); }, { once: true });
-    ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('livekit ws error')); }, { once: true });
-  });
-  return { status: 'joined', ok: true, value: true };
-}
 
 /**
  * One person's full join: token, socket, LiveKit signalling.
@@ -108,13 +59,13 @@ async function joinOne(api, p, sessionId) {
   out.push(tok.sample);
   const lkToken = str(field(tok.answer?.body, 'token'));
   const wsUrl = str(field(tok.answer?.body, 'wsUrl'));
-  const sock = await timed('join.socket', () => socketJoin(p, sessionId));
+  const sock = await timed('join.socket', () => socketJoin(target, p, sessionId));
   out.push(sock.sample);
   let ok = tok.sample.ok && sock.sample.ok;
   if (settings.livekitSignal && lkToken) {
     const guard = checkAddress(wsUrl, process.env, { name: 'LiveKit URL', protocols: ['ws:', 'wss:'] });
     if (!guard.ok) throw new Error(guard.reason);
-    const sig = await timed('join.livekit-signal', () => livekitSignal({ ...p, token: lkToken }, wsUrl));
+    const sig = await timed('join.livekit-signal', () => livekitSignal(p, lkToken, wsUrl));
     out.push(sig.sample);
     ok = ok && sig.sample.ok;
   }

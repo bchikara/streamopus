@@ -6,6 +6,8 @@ import { Transcript, type ITranscriptWord } from '../models/Transcript';
 import { CHAPTER_GENERATOR_VERSION, type ChapterMark } from './chapterDetectionService';
 import { checkChapterEdits, generateChapters } from './chapterGenerator';
 import { keyPhraseTitler, type ChapterTitler } from './chapterTitler';
+import { aiChapterTitler } from './chapterTitlerAi';
+import { getLlm } from './llm';
 import { logger } from '../utils/logger';
 import { namedWords, type SpeakerEntry } from '../utils/speakerNames';
 
@@ -15,8 +17,11 @@ import { namedWords, type SpeakerEntry } from '../utils/speakerNames';
  * and title logic is pure and lives in chapterGenerator.ts.
  */
 
-/** Swap this for a language-model titler when there is one; nothing else changes. */
-const titler: ChapterTitler = keyPhraseTitler;
+/** The model names chapters when AI writing is set up (falling back per title); else the transcript's key phrases. */
+function titlerFor(ownerId: string, language?: string): ChapterTitler {
+  const llm = getLlm();
+  return llm.available ? aiChapterTitler(llm, ownerId, language) : keyPhraseTitler;
+}
 
 export interface ChapterView { id: string; start: number; title: string; source: string; edited: boolean }
 export interface ChaptersView {
@@ -63,13 +68,14 @@ export async function generateChaptersForRecording(recordingId: string, opts: { 
   if (!recording) return { ok: false, reason: 'no-recording' };
   const existing = await ChapterSet.findOne({ recordingId });
   if (existing?.edited && !opts.replaceEdited) return { ok: false, reason: 'edited', chapters: view(existing) };
-  const transcript = await Transcript.findOne({ recordingId }).select('words duration speakers').lean<{ words: ITranscriptWord[]; duration: number; speakers?: SpeakerEntry[] }>();
+  const transcript = await Transcript.findOne({ recordingId }).select('words duration speakers language').lean<{ words: ITranscriptWord[]; duration: number; speakers?: SpeakerEntry[]; language?: string }>();
   if (!transcript) return { ok: false, reason: 'no-transcript' };
   const project = await Project.findById(recording.projectId).select('userId').lean<{ userId: unknown }>();
   if (!project?.userId) return { ok: false, reason: 'no-recording' };
 
   // Merged speakers are one voice to the chapter finder (a "new voice" never starts a chapter between them).
   const words = namedWords(transcript.words ?? [], transcript.speakers);
+  const titler = titlerFor(String(project.userId), transcript.language);
   const made = await generateChapters(words, takeLength(recording, transcript.duration, words), await marksFor(recording), titler);
   const set = await ChapterSet.findOneAndUpdate(
     { recordingId },

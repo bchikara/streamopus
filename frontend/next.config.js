@@ -1,14 +1,15 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS config file
-const CopyPlugin = require('copy-webpack-plugin');
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- CommonJS config file
 const path = require('path');
 
-// MediaPipe's selfie segmentation files, wherever npm put the package (the workspace root in this
-// repo and in the Docker build, frontend/node_modules in a frontend-only install). The copies in
-// public/mediapipe are committed, so a missing package only skips the refresh.
-function mediapipeDir() {
-  try { return path.dirname(require.resolve('@mediapipe/selfie_segmentation/package.json')); } catch { return null; }
-}
+// The camera-effect models and MediaPipe's WASM are vendored in public/mediapipe and pinned by
+// public/mediapipe/MANIFEST.json (lib/video/modelAssets.ts). Nothing at build time writes there:
+// the old CopyPlugin copied @mediapipe/selfie_segmentation over the committed files on every build.
+const MEDIAPIPE_HEADERS = [
+  // Only Cue's own pages load these; a file opened on its own runs nothing.
+  { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
+  { key: 'Content-Security-Policy', value: "default-src 'none'; sandbox" },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -21,6 +22,8 @@ const nextConfig = {
   // trimmed referrer, camera/mic/screen only for Cue itself, HTTPS pinned in
   // production. Scripts are not restricted here: Next.js, LiveKit and Google
   // sign-in need inline and remote scripts; that is a later, tested step.
+  // Camera effects need no outside host when that step comes: models and WASM are
+  // same-origin ('self'), and WASM compiling needs only 'wasm-unsafe-eval'.
   async headers() {
     const headers = [
       { key: 'X-Frame-Options', value: 'DENY' },
@@ -30,7 +33,21 @@ const nextConfig = {
       { key: 'Permissions-Policy', value: 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()' },
     ];
     if (process.env.NODE_ENV === 'production') headers.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' });
-    return [{ source: '/:path*', headers }];
+    // The embeddable player (/embed/<id>) is the one page other sites may frame: middleware.ts sets its
+    // frame-ancestors from the host's allowed sites; every other header stays, nothing else changes.
+    // Framed on someone else's page it never needs a camera or mic.
+    const embed = [
+      ...headers.filter((h) => !['X-Frame-Options', 'Content-Security-Policy', 'Permissions-Policy'].includes(h.key)),
+      { key: 'Permissions-Policy', value: 'camera=(), microphone=(), display-capture=(), geolocation=(), payment=(), usb=()' },
+    ];
+    return [
+      { source: '/:path((?!embed/).*)', headers },
+      { source: '/embed/:path*', headers: embed },
+      // Matching rules apply in order and a later one wins per header, so the specific rule comes last.
+      { source: '/mediapipe/:file*', headers: [...MEDIAPIPE_HEADERS, { key: 'Cache-Control', value: 'public, max-age=86400' }] },
+      // The runtime folder is versioned (tasks-vision-<version>), so it never changes under a URL.
+      { source: '/mediapipe/tasks-vision-:version/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+    ];
   },
   images: {
     domains: ['localhost'],
@@ -40,26 +57,6 @@ const nextConfig = {
     serverActions: {
       bodySizeLimit: '10mb',
     },
-  },
-  webpack: (config, { isServer }) => {
-    // Only copy files on client-side builds
-    const mediapipe = mediapipeDir();
-    if (!isServer && mediapipe) {
-      config.plugins.push(
-        new CopyPlugin({
-          patterns: [
-            {
-              from: mediapipe,
-              to: '../public/mediapipe/selfie_segmentation',
-              globOptions: {
-                ignore: ['**/package.json'],
-              },
-            },
-          ],
-        })
-      );
-    }
-    return config;
   },
 }
 

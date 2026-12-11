@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Locator, Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { endCardSec, signIn } from './support/helpers';
 import { api, editorUp, removeEditsNamed, saved, selectRange, findVideoTake, findAudioTake } from './support/editor';
 
 /**
@@ -128,7 +128,7 @@ test('export: cut, video 720p with real progress, reload mid-render, download, e
     expect(file.name).toBe(done.files![0].name);
     const p = probe(file.path);
     process.stdout.write(`\n[video] edited ${length.toFixed(3)} s, file ${p.duration.toFixed(3)} s, ${p.width}x${p.height}, ${done.files![0].sizeBytes} bytes\n`);
-    expect(Math.abs(p.duration - length)).toBeLessThan(0.12);
+    expect(Math.abs(p.duration - length - endCardSec())).toBeLessThan(0.12);
     expect([p.width, p.height]).toEqual([1280, 720]);
     expect(p.audio).toBe(true);
 

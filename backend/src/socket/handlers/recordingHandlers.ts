@@ -6,6 +6,7 @@ import { broadcastStage, endTalksOf, presentUserIds, readStageState } from '../.
 import { attachTake, recordHostConsent } from '../../services/recordingConsent';
 import { blockingTake, waitingMessage } from '../../utils/recordingConsent';
 import { startProgramRecording, stopProgramRecording } from '../../services/programRecording';
+import { musicFactsForSession } from '../../services/musicFilter';
 import { rememberAudioOnlyTake } from '../../services/recordingMode';
 import { startBackupCopies, stopBackupCopies } from '../../services/backupCopy';
 import { endTakeOnSession, resetTakeControl, takeControlPayload } from '../../services/takeControl';
@@ -105,6 +106,8 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       resetTakeControl(session);
       session.activeRecordingId = recordingId;
       session.recordingQuality = recommendedQuality;
+      // Keep music out (utils/musicFilter.ts): fixed for this take, read by the program recording and copied to the Recording.
+      session.recordingMusic = { takeId: recordingId, ...(await musicFactsForSession(session)) };
       await session.save();
       // The mode comes from the session, never from the caller: every client records what the server says.
       const audioOnly = Boolean(session.audioOnly);

@@ -5,6 +5,7 @@ import http from 'http';
 import { connectDatabase } from './config/database';
 import { logger } from './utils/logger';
 import { initializeEmitter } from './services/socketService';
+import { answerForwardsAsBystander } from './socket/handlers/streamChatHandlers';
 import { livenessReport, readinessReport } from './services/healthChecks';
 import { logAiProviders } from './services/aiProviders';
 import './queues';
@@ -48,7 +49,7 @@ function healthServer(): http.Server {
 
 async function main(): Promise<void> {
   await connectDatabase();
-  initializeEmitter();
+  answerForwardsAsBystander(initializeEmitter());
   logAiProviders();
   if (env.TIMED_LOOPS) await startBackgroundWork();
   const health = healthServer();

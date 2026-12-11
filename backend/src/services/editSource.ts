@@ -138,7 +138,8 @@ export async function buildEditSource(recording: OwnedRecording): Promise<EditSo
   const tracks = await playableTracks(recording._id);
   if (recording.still) return stillSource({ ...recording, still: recording.still }, tracks);
   const program = tracks.find((t) => t.sourceType === 'program');
-  const personal = tracks.filter((t) => t.sourceType !== 'program' && t.participantId);
+  // Music played through Cue is its own track (utils/musicFilter.ts), never a person's voice.
+  const personal = tracks.filter((t) => t.sourceType !== 'program' && t.sourceType !== 'music' && t.participantId);
   const ids = Array.from(new Set(personal.map((t) => String(t.participantId))));
   const [names, transcript, show] = await Promise.all([
     namesFor(ids, recording),

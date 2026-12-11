@@ -4,6 +4,16 @@ Plain record of what got done, so any session (any model) continues without re-d
 
 ---
 
+## Session — 2026-12-10 (growth loops and the embeddable player)
+
+**Asked** to build tracker items gap-growth-loops (P1) and stream-embed-player-chat (P2). Research first (design-inspiration): StreamYard/Riverside guest end screens (one line, after the upload, sign-up already filled), Loom's "Made with Loom" (small, links back, removable on paid), Dropbox/Riverside referrals (link, three counts, reward stated plainly), YouTube/StreamYard On-Air/Restream embeds (code with options, chat beside, registration links out).
+
+**Built:** guest end screen sign-up with name and invited address (`?i=` in the guest's own invite link), credited to the host; referrals (profile code, signed first-touch cookie, refusals for self/mailbox/company domain/same card/refund, reward off until the owner sets it); "Made with Cue" on public pages, embed, export end card and podcast notes; embeddable player with per-embed CSP frame-ancestors, registration-gated or public with the audience chat, postMessage events. Checks growth-rules, end-card-render, growth-db, frontend embed; e2e `growth-loops.spec.ts`, `embed-player.spec.ts`; export specs add `endCardSec()`.
+
+**Pick up here:** STATE.md START HERE (2026-12-10), OWNER_ACTIONS 3.23 and 3.24.
+
+---
+
 ## Session — 2026-11-12 evening (studio passes 2-4, performance; paused for the weekend)
 
 Owner reviewed the studio from screenshots several times; each round was rebuilt and pushed piece by piece: docked panels, Scenes tab and Program/People stage, Go live dialog, one Settings dialog, chat quick messages, soundboard, invite seat, dock camera/mic menus, mirror controls (self view, per person, person and grid layers), joining screen, reaction picker, dropdown style. Real bugs found on the way: capture was always 720p (4K and 1080p were only bitrates); the studio ignored the green room's chosen devices; the setup schema dropped Mirror on save; hidden setup sources kept their device open and metered; the green room leaked camera/mic streams and re-rendered at 60 fps (measured with Playwright: 6 tracks → 2; studio and a 4-minute recording stayed flat).

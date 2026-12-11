@@ -4,11 +4,12 @@ import { takeMoments } from './takeMoments';
 import { logger } from '../../utils/logger';
 
 /**
- * The one score a clip is ranked and judged by: the AI moment score
- * (viral-llm-scoring) when the take was scored and the read still matches the
- * clip's words and cut (takeMoments, the same rule as the review), else the
- * detector's Clip.score. Both are 0-100 on the same scale, so thresholds keep
- * their meaning whichever it is; nothing is rescaled. Used by the Publisher
+ * The one score a clip is ranked and judged by: the clip score the review
+ * shows (takeMoments): the detector's signals under the workspace's learned
+ * weights, calibrated 0-100 (utils/clipScoreModel, tracker clip-score-learns),
+ * with the AI moment read as one more signal when the take was scored and the
+ * read still matches the clip's words and cut (`scoreBy: 'ai'`). Clips without
+ * signals keep their stored Clip.score. Used by the Publisher
  * (which clips to draft) and by post results (the prediction a post is judged
  * against, SocialPost.clipScore and ClipOutcome.predictedScore).
  */
@@ -26,7 +27,8 @@ export async function rankScores<T extends { _id: Id; userId: Id; score: number 
   const views = Object.assign({}, ...(await Promise.all(users.map(read)))) as Awaited<ReturnType<typeof takeMoments>>;
   return clips.map((c) => {
     const v = views[String(c._id)];
-    return v?.source === 'ai' ? { ...c, score: v.score, scoreBy: 'ai' as const } : { ...c, scoreBy: 'detector' as const };
+    if (!v) return { ...c, scoreBy: 'detector' as const };
+    return { ...c, score: v.score, scoreBy: v.source === 'ai' ? 'ai' as const : 'detector' as const };
   });
 }
 

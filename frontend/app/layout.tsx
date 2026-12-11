@@ -4,6 +4,7 @@ import './globals.css'
 import { RootProvider } from '@/components'
 import { SkipLink } from '@/components/SkipLink'
 import { ViewAsBanner } from '@/components/tape/admin/ViewAsBanner'
+import { siteUrl } from '@/lib/seo/site'
 
 // Cue type system (research-driven): Fraunces = warm editorial display serif
 // (headlines only), Figtree = humanist sans body (General Sans stand-in, since
@@ -12,6 +13,7 @@ const fontDisplay = Fraunces({
   subsets: ['latin'],
   variable: '--font-display',
   axes: ['opsz', 'SOFT', 'WONK'],
+  preload: false,
   // variable weight required when axes are specified
   display: 'swap',
 })
@@ -28,12 +30,14 @@ const fontBody = Figtree({
 const fontLegacy = Inter({
   subsets: ['latin'],
   variable: '--font-inter',
+  preload: false,
   display: 'swap',
 })
 
 const fontCockpitMono = IBM_Plex_Mono({
   subsets: ['latin'],
   variable: '--font-cockpit-mono',
+  preload: false,
   weight: ['400', '500'],
   display: 'swap',
 })
@@ -41,22 +45,15 @@ const fontCockpitMono = IBM_Plex_Mono({
 // viewportFit cover lets fixed bars sit above the iPhone home indicator (env(safe-area-inset-bottom)).
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
 
+// Defaults for every page; the public pages (landing, pricing) set their own
+// title and description. metadataBase makes share-card and canonical links absolute.
 export const metadata: Metadata = {
-  title: 'Cue — The all-in-one creator studio',
-  description: 'Record in studio quality, go live and multistream, edit, and grow your community — without juggling five tools. One platform, from first take to live audience.',
-  keywords: ['creator studio', 'recording', 'live streaming', 'multistream', 'auto-clips', 'transcription', 'podcast', 'Cue'],
-  authors: [{ name: 'Cue' }],
-  openGraph: {
-    title: 'Cue — The all-in-one creator studio',
-    description: 'Record studio-quality, go live and multistream, auto-clip, and grow — from one platform.',
-    type: 'website',
-    siteName: 'Cue',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Cue — The all-in-one creator studio',
-    description: 'Record studio-quality, go live and multistream, auto-clip, and grow — from one platform.',
-  },
+  metadataBase: siteUrl(),
+  title: 'Cue: record, clip and publish from one place',
+  description: 'Record guests in full quality, go live, and get clips, captions and posts back from every recording. Free to start.',
+  applicationName: 'Cue',
+  openGraph: { type: 'website', siteName: 'Cue', locale: 'en_US' },
+  twitter: { card: 'summary_large_image' },
 }
 
 export default function RootLayout({

@@ -17,6 +17,7 @@ import { notifyTakeReady } from '../services/notifyEvents';
 import { applyUploadNotice } from '../services/uploadNotice';
 import { logger } from '../utils/logger';
 import { trackForShow } from '../services/analytics/track';
+import { musicStreamIsSilent } from '../services/musicFilter';
 
 import type { TakeAssemblyJob } from '../types/jobs';
 import { monitorQueue } from '../services/monitoring/jobs';
@@ -39,7 +40,7 @@ export type { TakeAssemblyJob } from '../types/jobs';
  * a half-saved stream behind (services/takeParts.ts).
  */
 
-type TakeStream = 'camera' | 'screen' | 'audio' | 'wav' | 'phone';
+type TakeStream = 'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music';
 
 export const takeAssemblyQueue = new Queue<TakeAssemblyJob>('take-assembly', {
   redis: redisOptions(),
@@ -71,7 +72,9 @@ export async function loadSegments(
 }
 
 /** What a track's sound is. A camera or screen stream kept without its picture (audio-only take) is the mic or the screen's sound. */
-function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'screen' | 'mic' | 'system-audio' {
+function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'screen' | 'mic' | 'system-audio' | 'music' {
+  // Sound played through Cue (soundboard, clips into the show): its own track, never a voice (utils/musicFilter.ts).
+  if (streamType === 'music') return 'music';
   if (streamType === 'audio' || streamType === 'wav') return 'mic';
   // A phone camera is one more camera of its owner: an angle in the editor (services/editSource.ts).
   if (streamType === 'phone') return isVideo ? 'camera' : 'mic';
@@ -148,6 +151,12 @@ async function assembleStream(
     const backup = !data.part && primaryStream(data.streams) === streamType ? await withBackup(String(recording._id), data.userId, own) : null;
     if (backup?.rendered) backupPath = backup.file.outputPath;
     const stitched = { ...own, ...(backup?.file ?? {}) };
+    if (streamType === 'music' && await musicStreamIsSilent(stitched.outputPath)) {
+      // The host played no music this take: nothing to keep.
+      await markStreamDone(String(recording._id), data.userId, streamType, 0);
+      logger.info('Take music stream skipped: silent', { recordingId: String(recording._id) });
+      return 0;
+    }
     await saveStreamTracks(data, recording, streamType, stitched);
     await markStreamDone(String(recording._id), part, streamType, stitched.durationSec, stitched.covered);
 

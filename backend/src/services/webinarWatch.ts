@@ -22,6 +22,8 @@ import { holdOf } from './trust/holds';
 import { NOT_TAKEN_DOWN } from '../models/takedown';
 import { pageOf, type PageTheme } from '../utils/webinarPageRules';
 import type { PageBrand } from './webinarService';
+import { embedViewerAllowed } from './embed/embedStore';
+import { badgeFor, type Badge } from './growth/profile';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -50,6 +52,8 @@ export async function openByToken(token: unknown, opts: { held?: boolean } = {})
   const [w, session] = await Promise.all([Webinar.findById(r.webinarId), Session.findById(r.sessionId)]);
   if (!w || !session) return null;
   if (!opts.held && await holdOf({ ownerId: w.userId, takedown: w.takedown })) return null;
+  // An embed viewer's link works only while the embed stays public (services/embed/embedStore.ts).
+  if (r.source === 'embed' && !(await embedViewerAllowed(r.sessionId, w))) return null;
   return { w, session, r };
 }
 
@@ -100,6 +104,8 @@ export interface WatchView {
   waiting: { opensAt: number; open: boolean; chat: boolean; music: Omit<WaitingMusic, 'soundId'> };
   /** The host turned on the viewer watermark (utils/recordingPolicy.ts): the registrant's own email, drawn over the player and replay. */
   watermark: string | null;
+  /** "Made with Cue" on the page (services/growth/profile.ts badgeFor). */
+  badge: Badge;
 }
 
 /** The waiting room part of the watch page; the uploaded sound plays from GET /watch/:token/music. */
@@ -134,6 +140,7 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
     ...waitingOf(w, session, state, live, now),
     watermark: recordingPolicyOf(w.recordingPolicy).watermark ? r.email : null,
     certificate: (await Certificate.findOne({ webinarId: w._id, registrantId: r._id, revokedAt: { $exists: false } }).select('code').lean<{ code: string }>())?.code ?? null,
+    badge: await badgeFor(w.userId),
   };
 }
 

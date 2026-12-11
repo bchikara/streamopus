@@ -23,6 +23,7 @@ import './meetingReminderQueue';
 import './multitrackSyncQueue';
 import './packSweepQueue';
 import './podcastQueue';
+import './musicMuteQueue';
 import './programRecordingQueue';
 import './publisherQueue';
 import './quoteVideoQueue';

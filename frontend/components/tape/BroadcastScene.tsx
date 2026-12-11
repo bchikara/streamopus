@@ -42,7 +42,7 @@ export function BroadcastScene() {
 
 function Scene() {
   return (
-    <div className="relative w-full [container-type:inline-size]" style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label="One Cue studio streaming live to YouTube, TikTok, Twitch, LinkedIn and Facebook at the same time">
+    <div className="relative w-full [container-type:inline-size]" style={{ aspectRatio: `${W} / ${H}` }} role="img" aria-label="One Cue studio streaming live to YouTube, TikTok, Twitch, LinkedIn and Facebook at the same time (an illustration; viewer numbers are examples)">
       <Lines />
       <StudioCard />
       <div className="absolute grid place-items-center rounded-full border-2 border-black" style={{ ...at(HUB.x - 36, HUB.y - 36, 72), aspectRatio: '1', background: LIME }}>
@@ -88,7 +88,7 @@ function StudioCard() {
         <span className="flex items-center gap-[0.5em] font-semibold">
           <span className="h-[0.6em] w-[0.6em] rounded-full bg-[#FF3B1F]" /> Your studio
         </span>
-        <span className="flex items-center gap-[0.5em] rounded-full bg-[#FF3B1F] px-[0.8em] py-[0.2em] font-semibold text-white">LIVE 12:41</span>
+        <span className="flex items-center gap-[0.5em] rounded-full bg-[#FF3B1F] px-[0.8em] py-[0.2em] font-semibold text-black">LIVE 12:41</span>
       </div>
       <InViewVideo className="block aspect-video w-full object-cover" poster={GAME.poster}>
         <source src={GAME.webm} type="video/webm" />
@@ -125,11 +125,11 @@ function DestinationCard({ brand, name, viewers, x, cy, vertical }: (typeof DEST
 /** Phones: the same story as a stack, studio on top and destinations as a list. */
 function StackedScene() {
   return (
-    <div className="md:hidden" role="img" aria-label="One Cue studio streaming live to YouTube, TikTok, Twitch, LinkedIn and Facebook at the same time">
+    <div className="md:hidden" role="img" aria-label="One Cue studio streaming live to YouTube, TikTok, Twitch, LinkedIn and Facebook at the same time (an illustration; viewer numbers are examples)">
       <div className="overflow-hidden rounded-2xl border-2 border-black bg-white text-[14px] shadow-[0_4px_0_0_#000]">
         <div className="flex items-center justify-between px-3 py-2.5">
           <span className="flex items-center gap-2 font-semibold"><span className="h-2 w-2 rounded-full bg-[#FF3B1F]" /> Your studio</span>
-          <span className="rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[13px] font-semibold text-white">LIVE 12:41</span>
+          <span className="rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[13px] font-semibold text-black">LIVE 12:41</span>
         </div>
         <Image src={GAME.poster} alt="" width={1280} height={720} className="block aspect-video w-full object-cover" />
       </div>

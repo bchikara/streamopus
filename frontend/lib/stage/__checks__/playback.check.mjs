@@ -89,6 +89,16 @@ const recorded = Object.values(picked).flatMap((s) => s.getTracks());
 t('own recording takes camera and mic only', picked.camera === cam && Object.keys(picked).join() === 'camera' && !recorded.includes(clipTrack));
 const audioOnly = pickTakeStreams({ isCameraOn: false, isMicOn: true, localStream: null, localMicStream: mic }, { audioOnly: true, withScreen: false });
 t('audio-only take is the mic alone', audioOnly.audio === mic && !audioOnly.audio.getTracks().includes(clipTrack));
+// Keep music out (rec-music-filter): the host's music bus is its own 'music' stream, never inside the voice.
+const bus = stream([clipTrack]);
+const withBus = pickTakeStreams({ isCameraOn: true, isMicOn: true, localStream: cam, localMicStream: mic, localScreenStream: null, music: bus }, { audioOnly: false, withScreen: true });
+t('the host records music as its own stream next to the camera', withBus.music === bus && withBus.camera === cam && !withBus.camera.getTracks().includes(clipTrack));
+const busAudioOnly = pickTakeStreams({ isCameraOn: false, isMicOn: true, localStream: null, localMicStream: mic, music: bus }, { audioOnly: true, withScreen: false });
+t('audio-only take keeps music apart too', busAudioOnly.music === bus && busAudioOnly.audio === mic);
+const musicAlone = pickTakeStreams({ isCameraOn: false, isMicOn: false, localStream: null, localMicStream: null, music: bus }, { audioOnly: false, withScreen: true });
+t('music is never recorded alone (no camera or mic: no take)', Object.keys(musicAlone).length === 0);
+const deadBus = stream([{ kind: 'audio', enabled: true, readyState: 'ended' }]);
+t('an ended music bus is left out', !('music' in pickTakeStreams({ isCameraOn: true, isMicOn: true, localStream: cam, localMicStream: mic, music: deadBus }, { audioOnly: false, withScreen: true })));
 
 if (fail) { console.log(`\n${fail} check(s) failed`); process.exit(1); }
 console.log('\nall playback checks passed');

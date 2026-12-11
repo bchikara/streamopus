@@ -17,13 +17,21 @@ import { NotSetUp } from '../states/NotSetUp';
  * Clip's per-platform caption with its own copy button; YouTube Studio's
  * counters against each limit (0/100, 0/5000) and tags judged by their total
  * length. When the server has no AI key the card says so in one calm grey
- * line, with no disabled button pretending something broke.
+ * line, with no disabled button pretending something broke, and offers a
+ * starter draft from the transcript's own words instead (Descript's
+ * "write it yourself, here's a start"): marked as not AI, same limits.
+ * Six platforms (Opus Clip and Repurpose write per network): YouTube,
+ * TikTok, Instagram, Facebook, LinkedIn, X. A draft for review only; this
+ * card never posts.
  */
 
 const PLATFORMS: Array<{ id: Platform; label: string }> = [
   { id: 'youtube', label: 'YouTube' },
   { id: 'tiktok', label: 'TikTok' },
+  { id: 'instagram', label: 'Instagram' },
+  { id: 'facebook', label: 'Facebook' },
   { id: 'linkedin', label: 'LinkedIn' },
+  { id: 'x', label: 'X' },
 ];
 const SMALL = `inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium text-black hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
 
@@ -86,6 +94,16 @@ function PlatformCopy({ m, platform, save }: { m: Metadata; platform: Platform; 
   const p = m.platforms;
   if (platform === 'tiktok') return <Field label="TikTok caption" value={p.tiktok.caption} limit={LIMITS.tiktokCaption} rows={5} onSave={(caption) => save({ platforms: { tiktok: { caption } } })} />;
   if (platform === 'linkedin') return <Field label="LinkedIn post" value={p.linkedin.post} limit={LIMITS.linkedinPost} rows={9} onSave={(post) => save({ platforms: { linkedin: { post } } })} />;
+  if (platform === 'instagram') return <Field label="Instagram caption" value={p.instagram?.caption ?? ''} limit={LIMITS.instagramCaption} rows={6} onSave={(caption) => save({ platforms: { instagram: { caption } } })} />;
+  if (platform === 'x') return <Field label="X post" value={p.x?.post ?? ''} limit={LIMITS.xPost} rows={3} onSave={(post) => save({ platforms: { x: { post } } })} />;
+  if (platform === 'facebook') {
+    return (
+      <>
+        <Field label="Facebook title" value={p.facebook?.title ?? ''} limit={LIMITS.facebookTitle} onSave={(title) => save({ platforms: { facebook: { title } } })} />
+        <Field label="Facebook description" value={p.facebook?.description ?? ''} limit={LIMITS.facebookDescription} rows={6} onSave={(description) => save({ platforms: { facebook: { description } } })} />
+      </>
+    );
+  }
   const tags = p.youtube.tags.join(', ');
   return (
     <>
@@ -129,12 +147,17 @@ export function TakeMetadata({ takeId, transcriptStatus }: { takeId: string; tra
         )}
       </div>
       {!s.available && (
-        <NotSetUp testId="metadata-unavailable" className="mt-2 text-[14px] text-[#4A4E55]" what="AI writing" fallback={m ? 'The last draft is below.' : 'Write the title and description yourself.'} />
+        <NotSetUp testId="metadata-unavailable" className="mt-2 text-[14px] text-[#4A4E55]" what="AI writing" fallback={m ? 'The last draft is below.' : 'Cue can still start a draft from the transcript.'} />
+      )}
+      {!s.available && transcriptReady && !s.askReplace && (
+        <button type="button" disabled={s.busy} onClick={() => void generate(false, 'starter')} data-testid="metadata-starter" className={`mt-3 ${m ? SMALL : BTN_PRIMARY_SM}`}>
+          {s.busy && <Loader2 size={14} className="animate-spin" aria-hidden />} {m ? 'Start again from the transcript' : 'Start a draft from the transcript'}
+        </button>
       )}
       {s.available && !m && !transcriptReady && <p className="mt-2 text-[14px] text-[#4A4E55]">Once the transcript is ready, Cue can write titles, a description and tags from it.</p>}
       {s.available && !m && transcriptReady && (
         <div className="mt-2">
-          <p className="text-[14px] text-[#4A4E55]">Title options, a description, tags, and a version for YouTube, TikTok and LinkedIn, written from what was said.</p>
+          <p className="text-[14px] text-[#4A4E55]">Title options, a description, tags, and a version for YouTube, TikTok, Instagram, Facebook, LinkedIn and X, written from what was said.</p>
           <button type="button" disabled={s.busy} onClick={() => void generate(false)} className={`mt-3 ${BTN_PRIMARY_SM}`}>
             {s.busy && <Loader2 size={14} className="animate-spin" aria-hidden />} {s.busy ? 'Writing…' : 'Write titles & description'}
           </button>
@@ -143,11 +166,15 @@ export function TakeMetadata({ takeId, transcriptStatus }: { takeId: string; tra
       {s.askReplace && (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[#4A4E55]" role="group" aria-label="Write again">
           This replaces your changes with a new draft.
-          <button type="button" onClick={() => void generate(true)} className={SMALL}>Replace</button>
+          <button type="button" onClick={() => void generate(true, s.available ? 'ai' : 'starter')} className={SMALL}>Replace</button>
           <button type="button" onClick={cancelReplace} className={SMALL}>Keep mine</button>
         </p>
       )}
-      {m && !m.edited && <p className="mt-1 text-[13px] text-[#6B6F76]">A draft from the transcript. Read it before you post.</p>}
+      {m && !m.edited && (
+        <p className="mt-1 text-[13px] text-[#6B6F76]" data-testid="metadata-source" data-source={m.source ?? 'ai'}>
+          {m.source === 'starter' ? 'A starter from the transcript\u2019s own words, not AI. Edit it before you post.' : 'A draft from the transcript. Read it before you post.'}
+        </p>
+      )}
       {m && <Draft m={m} save={(e) => void save(e)} />}
       {s.error && <p role="alert" className="mt-2 text-[13px] text-[#C42A14]">{s.error}</p>}
       <span role="status" className="sr-only">{s.saved ? 'Saved' : s.busy ? 'Writing' : ''}</span>
