@@ -21,6 +21,7 @@ import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
 import { PayoutsSection } from './PayoutsSection';
+import { MoneySection } from './MoneySection';
 import { ReferralsSection } from './ReferralsSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { ConnectedTools } from './ConnectedTools';
@@ -100,6 +101,7 @@ function Section({ id }: { id: SectionId }) {
     case 'alerts': return <AlertSourcesSection />;
     case 'plan': return <PlanSection />;
     case 'payouts': return <PayoutsSection />;
+    case 'money': return <MoneySection />;
     case 'referrals': return <ReferralsSection />;
     case 'security': return (
       <div className="space-y-8">

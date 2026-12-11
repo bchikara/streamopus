@@ -53,6 +53,8 @@ export interface IWebinar extends Document, ITakedown {
   audience: { enabled: boolean; capacity: number; chat: boolean; streamKey?: string };
   /** Paid tickets and paid replays (utils/payments/ticketRules.ts), sold on the host's Stripe account. */
   tickets: TicketSettings;
+  /** Members-only (utils/payments/memberRules.ts): only the host's members (of these tiers; none = any) open it, through their member page. */
+  members?: { only: boolean; tierIds: mongoose.Types.ObjectId[] };
   /** The starting-soon scene, its music and pre-show chat (utils/waitingRoomRules.ts). */
   waitingRoom?: WaitingRoomSettings;
   /** Who may record and where copies are kept, and the viewer watermark (utils/recordingPolicy.ts). */
@@ -119,6 +121,10 @@ const WebinarSchema = new Schema<IWebinar>({
     chat: { type: Boolean, default: AUDIENCE_DEFAULTS.chat },
     // Set once by services/audience/feed.ts streamKeyOf (no default: a default on read would differ each time).
     streamKey: { type: String },
+  },
+  members: {
+    only: { type: Boolean, default: false },
+    tierIds: { type: [Schema.Types.ObjectId], default: [] },
   },
   tickets: {
     enabled: { type: Boolean, default: TICKET_DEFAULTS.enabled },

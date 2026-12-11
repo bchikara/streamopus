@@ -9,6 +9,7 @@ import { MadeWithCue } from '../growth/MadeWithCue';
 import { BTN_PRIMARY, FOCUS_DARK } from '../ui';
 import { timeRange } from '../webinar/api';
 import { EmbedWatch, type EmbedOpts } from './EmbedWatch';
+import { SupportRow } from '../money/SupportRow';
 
 /**
  * The embeddable player (stream-embed-player-chat; YouTube's embed, StreamYard
@@ -98,7 +99,12 @@ export function EmbedPlayer({ embedId, opts }: { embedId: string; opts: EmbedOpt
   return (
     <div className={`${tapeFontVars} flex min-h-dvh flex-col gap-2 bg-white p-2 font-tape text-black antialiased`}>
       <main className="min-h-0 flex-1">{body}</main>
-      {e?.badge.show && <div className="flex justify-end"><MadeWithCue badge={e.badge} className="!py-0.5" /></div>}
+      {(e?.badge.show || (e?.money && viewer)) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {e?.money && viewer ? <SupportRow link={e.money} host={e.host} source={{ watch: viewer.token, kind: 'embed' }} compact /> : <span />}
+          {e?.badge.show && <MadeWithCue badge={e.badge} className="!py-0.5" />}
+        </div>
+      )}
     </div>
   );
 }

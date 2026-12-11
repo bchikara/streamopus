@@ -15,6 +15,7 @@ import { StartingSoon } from './waiting/StartingSoon';
 import { Watermark } from './Watermark';
 import { useReplayCaptions } from './useReplayCaptions';
 import { useCountdown, usePassed } from './waiting/useCountdown';
+import { SupportRow } from '../money/SupportRow';
 
 /**
  * A registrant's own watch page (YouTube premieres and StreamYard On-Air:
@@ -192,6 +193,7 @@ export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubsc
   return (
     <EventShell brand={w.brand} theme={w.theme} host={w.host} title={w.title} start={w.start} end={w.end} report={{ kind: 'webinar', token }} badge={w.badge}>
       <Body w={w} token={token} onRefresh={retry} />
+      {(w.state === 'live' || w.state === 'replay' || w.state === 'upcoming') && <SupportRow link={w.money} host={w.host} source={{ watch: token }} />}
       {w.certificate && <CertificateCard code={w.certificate} />}
       {w.description && <p className="mt-6 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{w.description}</p>}
       <Subscription token={token} initial={w.unsubscribed} ask={askUnsubscribe || w.unsubscribed} />

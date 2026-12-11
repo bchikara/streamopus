@@ -16,11 +16,12 @@ export const watchingRoomOf = (sessionId: string): string => `audience:${session
 export const personRoomOf = (registrantId: string): string => `audience-reg:${registrantId}`;
 const crewRoomOf = (sessionId: string): string => `studio:${sessionId}:control`;
 
-export interface ChatLine { id: string; name: string; text: string; at: number }
+/** `badge`: a member's tier name, shown beside the name (services/money/memberAccess.ts memberBadge). */
+export interface ChatLine { id: string; name: string; text: string; at: number; badge?: string }
 export interface CrewChatLine extends ChatLine { registrantId: string; hidden: boolean }
 
 export function pushChat(io: Server, sessionId: string, line: CrewChatLine): void {
-  const open: ChatLine = { id: line.id, name: line.name, text: line.text, at: line.at };
+  const open: ChatLine = { id: line.id, name: line.name, text: line.text, at: line.at, ...(line.badge ? { badge: line.badge } : {}) };
   io.to(roomOf(sessionId)).emit('audience:chat', open);
   io.to(crewRoomOf(sessionId)).emit('audience:crew-chat', { sessionId, line });
 }

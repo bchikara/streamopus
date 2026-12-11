@@ -8,6 +8,7 @@ import { AudienceSettingsRow, audienceDraftOf, audiencePatchOf, type AudienceDra
 import { RecordingPolicyRow, policyDraftOf, policyPatchOf, type PolicyDraft } from './RecordingPolicyRow';
 import { WaitingRoomRow, waitingDraftOf, waitingPatchOf, type WaitingDraft } from './WaitingRoomRow';
 import { TicketsRow, ticketsDraftOf, ticketsPatchOf, type TicketsDraft } from './TicketsRow';
+import { MembersOnlyRow, membersDraftOf, membersPatchOf, useLiveTiers, type MembersDraft } from './MembersOnlyRow';
 import { saveSettings, type Choices, type WebinarSettings } from './api';
 
 /**
@@ -18,7 +19,7 @@ import { saveSettings, type Choices, type WebinarSettings } from './api';
  * PageDesigner (with its live preview); CRM sync in CrmSection.
  */
 
-interface Draft extends AudienceDraft, TicketsDraft, WaitingDraft, PolicyDraft {
+interface Draft extends AudienceDraft, TicketsDraft, WaitingDraft, PolicyDraft, MembersDraft {
   capacity: string; reminderOffsets: number[]; liveEmail: boolean; watchUrl: string;
   replayEnabled: boolean; exportId: string; expiresDays: string; retentionDays: string;
 }
@@ -27,15 +28,16 @@ const draftOf = (w: WebinarSettings): Draft => ({
   capacity: w.capacity ? String(w.capacity) : '', reminderOffsets: w.reminderOffsets, liveEmail: w.liveEmail, watchUrl: w.watchUrl,
   replayEnabled: w.replay.enabled, exportId: w.replay.exportId ?? '', expiresDays: w.replay.expiresDays ? String(w.replay.expiresDays) : '',
   retentionDays: String(w.retentionDays), ...audienceDraftOf(w.audience), ...ticketsDraftOf(w.tickets), ...waitingDraftOf(w.waitingRoom), ...policyDraftOf(w.recordingPolicy),
+  ...membersDraftOf(w.members),
 });
 
 const num = (v: string): number | null => (v.trim() && Number(v) >= 1 ? Math.floor(Number(v)) : null);
 
-function patchOf(d: Draft): Record<string, unknown> {
+function patchOf(d: Draft, liveTiers: string[] | null): Record<string, unknown> {
   return {
     capacity: num(d.capacity), reminderOffsets: d.reminderOffsets, liveEmail: d.liveEmail, watchUrl: d.watchUrl.trim(),
     replay: { enabled: d.replayEnabled, exportId: d.exportId || null, expiresDays: num(d.expiresDays) },
-    retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d), ...ticketsPatchOf(d), ...waitingPatchOf(d), ...policyPatchOf(d),
+    retentionDays: num(d.retentionDays) ?? 30, ...audiencePatchOf(d), ...ticketsPatchOf(d), ...waitingPatchOf(d), ...policyPatchOf(d), ...membersPatchOf(d, liveTiers),
   };
 }
 
@@ -74,10 +76,11 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
   const [d, setD] = useState<Draft>(() => draftOf(settings));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const tiers = useLiveTiers();
   const set = (p: Partial<Draft>) => { setD((prev) => ({ ...prev, ...p })); setNote(null); };
   const save = async () => {
     setBusy(true);
-    const r = await saveSettings(sessionId, patchOf(d)).catch(() => 'Could not reach Cue. Try again.');
+    const r = await saveSettings(sessionId, patchOf(d, tiers ? tiers.map((t) => t.id) : null)).catch(() => 'Could not reach Cue. Try again.');
     if (typeof r === 'string') setNote(r); else { onSaved(r); setD(draftOf(r)); setNote('Saved'); }
     setBusy(false);
   };
@@ -85,6 +88,7 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
     <div className="space-y-4">
       <div className={LIST_CARD}>
         <TicketsRow d={d} set={set} />
+        <MembersOnlyRow d={d} set={set} tiers={tiers} />
         <Row title="Capacity" hint="Registration shows Full once this many people signed up. Empty means no limit.">
           <input type="number" min={1} aria-label="Capacity" value={d.capacity} onChange={(e) => set({ capacity: e.target.value })} className={`${INPUT} max-w-[180px]`} placeholder="No limit" />
         </Row>

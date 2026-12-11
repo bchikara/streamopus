@@ -24,6 +24,8 @@ export type EmbedState = 'upcoming' | 'live' | 'ended' | 'replay' | 'expired' | 
 export interface EmbedView {
   title: string; host: string; start: number; end: number; state: EmbedState; accent: string; plays: boolean;
   registerUrl: string | null; audience: { on: boolean; chat: boolean } | null; badge: Badge;
+  /** The host's tips page when open (the embed's Tip button). */
+  money?: { publicId: string; tips: boolean; members: boolean } | null;
 }
 
 const url = (path: string) => `${API_BASE_URL}${path}`;

@@ -10,6 +10,7 @@ import { BTN_SECONDARY } from '../ui';
 import { BRAND_BUTTON, CalendarButtons, EventShell, Notice } from './EventShell';
 import { Agenda, Speakers } from './PageDetails';
 import { RegisterForm } from './RegisterForm';
+import { MembersGate } from '../money/MembersGate';
 import { TicketReturn } from './TicketReturn';
 import { EMPTY_PAGE, loadPublicPage, type PublicPage, type RegisterAnswer } from './api';
 
@@ -84,7 +85,8 @@ export function RegisterBody({ page, publicId, preview = false, paidId = null, u
       {page.description && <p className="mb-8 whitespace-pre-line text-[16px] leading-relaxed text-[#2B2E33]">{page.description}</p>}
       <Speakers speakers={design.speakers} />
       <Agenda agenda={design.agenda} />
-      {paidId ? <TicketReturn publicId={publicId} checkoutId={paidId} page={page} />
+      {page.members && !paidId ? <MembersGate gate={page.members} publicId={publicId} host={page.host} />
+        : paidId ? <TicketReturn publicId={publicId} checkoutId={paidId} page={page} />
         : answer ? <Registered answer={answer} page={page} />
         : page.ticket && !page.ticket.onSale && page.state === 'open' ? <Notice title="Tickets are not on sale right now" body="Check back soon, or contact the host." />
         : page.state === 'open'

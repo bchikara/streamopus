@@ -74,7 +74,9 @@ export interface IRegistrant extends Document {
    * registrant list or certificates; their watch link works only while the
    * embed stays public.
    */
-  source?: 'embed';
+  source?: 'embed' | 'member';
+  /** A member's registration for a members-only show (services/money/memberPortal.ts): the watch link opens only while that membership does. */
+  memberId?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -93,7 +95,8 @@ const RegistrantSchema = new Schema<IRegistrant>({
   tokenHash: { type: String, required: true, unique: true },
   tokenHashAlt: { type: String, unique: true, sparse: true },
   unsubscribedAt: { type: Date },
-  source: { type: String, enum: ['embed'] },
+  source: { type: String, enum: ['embed', 'member'] },
+  memberId: { type: Schema.Types.ObjectId, ref: 'Membership' },
   lastWatchedAt: { type: Date },
   watch: {
     liveSec: { type: Number, default: 0 },
@@ -136,6 +139,7 @@ const RegistrantSchema = new Schema<IRegistrant>({
 
 RegistrantSchema.index({ webinarId: 1, email: 1 }, { unique: true });
 RegistrantSchema.index({ webinarId: 1, createdAt: 1 });
+RegistrantSchema.index({ webinarId: 1, memberId: 1 }, { unique: true, partialFilterExpression: { memberId: { $exists: true } } });
 RegistrantSchema.index({ 'payment.checkoutSessionId': 1 }, { unique: true, sparse: true });
 RegistrantSchema.index({ 'payment.paymentIntentId': 1 }, { sparse: true });
 RegistrantSchema.index({ 'payment.priorCheckoutIds': 1 }, { sparse: true });
