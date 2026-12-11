@@ -42,7 +42,7 @@ function ChatTab({ chat, chatOn, muted, closed, send }: { chat: ChatLine[]; chat
     <div className="flex h-full min-h-0 flex-col gap-2">
       <ol ref={list} aria-label="Chat" aria-live="polite" className="min-h-[200px] flex-1 space-y-1.5 overflow-y-auto rounded-[12px] bg-white p-3 lg:min-h-0">
         {chat.length === 0 && <li className="text-[14px] text-[#4A4E55]">No messages yet. Say hello.</li>}
-        {chat.map((l) => <li key={l.id} className="break-words text-[14px] leading-snug"><span className="font-semibold">{l.name}</span> {l.text}</li>)}
+        {chat.map((l) => <li key={l.id} className="break-words text-[14px] leading-snug"><span className="font-semibold">{l.name}</span>{l.badge && <span data-member-badge className="ml-1 rounded-full bg-[#C7F000] px-1.5 py-px align-middle text-[11px] font-semibold text-black ring-1 ring-black" title={`Member: ${l.badge}`}>{l.badge}</span>} {l.text}</li>)}
       </ol>
       {closed
         ? <p className="px-1 text-[13px] text-[#4A4E55]">{closed}</p>

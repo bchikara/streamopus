@@ -49,7 +49,8 @@ async function showsFor(m: IMembership): Promise<MemberShow[]> {
 
 export async function memberView(key: unknown): Promise<MemberView | null> {
   const m = await membershipByKey(key);
-  if (!m || m.status === 'pending' || await holdOf({ ownerId: m.userId })) return null;
+  // A join whose checkout never opened is nobody's page; a pending one is "confirming your payment" (back from Stripe before the webhook).
+  if (!m || m.checkoutSessionId.startsWith('pending:') || await holdOf({ ownerId: m.userId })) return null;
   const tier = await MemberTier.findById(m.tierId).select('name').lean<{ name: string }>();
   const money = await CreatorMoney.findOne({ userId: m.userId }).select('publicId').lean<{ publicId: string }>();
   const access = memberHasAccess(m, new Date());

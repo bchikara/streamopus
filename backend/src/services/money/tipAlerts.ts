@@ -11,8 +11,8 @@ import { logger } from '../../utils/logger';
 /**
  * A paid tip into the studio (YouTube Super Chat, Streamlabs tip alerts): one
  * alert on the existing alert line of every show of the creator that is on
- * now (going live started the alert runner, or the studio the tip came from
- * is open), so the Show panel's Alerts card lists it and the on-air Alerts
+ * now (going live started the alert runner, or the studio of the show the
+ * tip came from is open: someone is in its room, or the show started), so the Show panel's Alerts card lists it and the on-air Alerts
  * layer draws it on stream. Claimed once per tip (`alertedAt`), so a repeated
  * webhook or a refund-and-dispute never shows it twice. The creator's
  * Settings list hears `money:tip` on their own socket room.
@@ -20,9 +20,11 @@ import { logger } from '../../utils/logger';
 
 async function liveSessionsFor(creatorId: mongoose.Types.ObjectId, sourceSession?: mongoose.Types.ObjectId | null): Promise<string[]> {
   const ids = new Set(alertSourceRunner().liveSessionsOf(String(creatorId)));
-  if (sourceSession) {
-    const open = await Session.exists({ _id: sourceSession, userId: creatorId, status: 'active' });
-    if (open) ids.add(String(sourceSession));
+  if (sourceSession && await Session.exists({ _id: sourceSession, userId: creatorId })) {
+    // The studio is open: someone is in its socket room (any instance, through the Redis adapter), or the show started.
+    const io = getIOSafe();
+    const inRoom = io ? (await io.in(`studio:${String(sourceSession)}`).fetchSockets()).length > 0 : false;
+    if (inRoom || await Session.exists({ _id: sourceSession, status: 'active' })) ids.add(String(sourceSession));
   }
   return [...ids];
 }

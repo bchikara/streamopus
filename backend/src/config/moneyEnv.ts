@@ -9,7 +9,7 @@ import { bool, num } from './envReaders';
  * list lives in docs/OWNER_ACTIONS.md ("Creator money").
  *
  * - TIP_FEE_PERCENT: Cue's share of each tip, 0-50, default 5. OWNER DECISION
- *   (OWNER_ACTIONS 3.24): the number is a placeholder until the owner sets it.
+ *   (OWNER_ACTIONS 3.25): the number is a placeholder until the owner sets it.
  * - MEMBER_FEE_PERCENT: Cue's share of each membership payment, 0-50,
  *   default 5. OWNER DECISION (same item).
  * - PAYMENTS_STUB: TEST ONLY. Selling is "set up" with stub keys and every
@@ -20,7 +20,7 @@ import { bool, num } from './envReaders';
  * Tax: the creator is the seller of record on their own Stripe account
  * (direct charges), so Cue turns on no automatic tax for tips or memberships.
  * Whether to offer Stripe Tax on creators' accounts is an OWNER DECISION
- * (OWNER_ACTIONS 3.24, OPEN_QUESTIONS 15).
+ * (OWNER_ACTIONS 3.25, OPEN_QUESTIONS 15).
  */
 
 export interface MoneyEnv {
