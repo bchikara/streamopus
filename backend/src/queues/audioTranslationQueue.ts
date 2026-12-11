@@ -6,6 +6,7 @@ import { TranslationService } from '../services/translationService';
 import { generateAIVoice } from '../services/aiVoiceService';
 import { addTranscriptionJob, transcriptionQueue } from './transcriptionQueue';
 import { WaveformService } from '../services/waveformService';
+import { sourceOfUrl } from '../services/transcriptionAudio';
 import { logger } from '../utils/logger';
 import { languageName } from '../utils/languages/catalog';
 
@@ -45,11 +46,10 @@ workOn(audioTranslationQueue).process(watch(async (job) => {
       const audioTrack = recording.tracks.find((t) => t.type === 'audio' && !t.hidden);
       if (!audioTrack?.url) throw new Error('No audio track found for transcription');
 
-      const audioFilePath = path.join(process.cwd(), audioTrack.url);
       recording.transcriptStatus = 'processing';
       await recording.save();
 
-      const transcriptionJob = await addTranscriptionJob(recordingId, audioFilePath);
+      const transcriptionJob = await addTranscriptionJob(recordingId, sourceOfUrl(audioTrack.url));
 
       await new Promise<void>((resolve, reject) => {
         const timeout = setTimeout(() => {

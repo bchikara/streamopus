@@ -298,6 +298,8 @@ interface Env {
 
   /** TRANSCRIBE_PROVIDER=local: the transcription service (needs the same temp folder as this process, docs/DEPLOY.md). */
   TRANSCRIPTION_API_URL: string;
+  /** Time limit of one transcription request, ms; 0 = each provider's own (10 min, AssemblyAI's polling an hour). */
+  TRANSCRIBE_TIMEOUT_MS: number;
   /** Shared with the transcription service for its progress calls (/api/transcription/progress). */
   TRANSCRIPTION_WEBHOOK_SECRET: string;
   /** TRANSLATE_PROVIDER=local-dev only (refused in production). */
@@ -549,6 +551,7 @@ export const env: Env = {
   GITHUB_CLIENT_SECRET: optional('GITHUB_CLIENT_SECRET', ''),
 
   TRANSCRIPTION_API_URL: optional('TRANSCRIPTION_API_URL', 'http://localhost:5002'),
+  TRANSCRIBE_TIMEOUT_MS: num('TRANSCRIBE_TIMEOUT_MS', 0),
   TRANSCRIPTION_WEBHOOK_SECRET: IS_PROD ? required('TRANSCRIPTION_WEBHOOK_SECRET') : optional('TRANSCRIPTION_WEBHOOK_SECRET', ''),
   TRANSLATION_SERVICE_URL: optional('TRANSLATION_SERVICE_URL', 'http://localhost:5003'),
   TRANSLATION_HEALTH_URL: optional('TRANSLATION_HEALTH_URL', 'http://localhost:5003/health'),

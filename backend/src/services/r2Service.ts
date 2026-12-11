@@ -24,6 +24,7 @@ import { staleUploadQuery } from './multipartResume/resumable';
 import { logger } from '../utils/logger';
 import { bump } from './monitoring/signals';
 import { assertWritable } from '../startup/readOnlyGuard';
+import { isInUse, pathsInUse, sweepJobFolders } from './tempOwners';
 
 export type { DirectUploadParams, InitiateUploadParams } from '../types/services';
 
@@ -385,6 +386,20 @@ export async function downloadFromR2(r2Key: string): Promise<string> {
   return localPath;
 }
 
+/** Downloads an object to `dest`, written whole or not at all (a half-written copy is never left at `dest`). */
+export async function downloadFromR2To(r2Key: string, dest: string): Promise<string> {
+  const partial = `${dest}.${uuidv4()}.part`;
+  try {
+    const response = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: r2Key }));
+    if (!response.Body) throw new Error('Empty response from R2');
+    await pipeline(response.Body as Readable, createWriteStream(partial));
+    await fs.rename(partial, dest);
+    return dest;
+  } finally {
+    await fs.rm(partial, { force: true });
+  }
+}
+
 export async function uploadFileToR2(localPath: string, fileType: 'video' | 'audio' | 'image'): Promise<{ key: string; url: string }> {
   const fileBuffer = await fs.readFile(localPath);
   const ext = path.extname(localPath);
@@ -399,8 +414,15 @@ export async function deleteTempFile(localPath: string): Promise<void> {
   try { await fs.unlink(localPath); } catch { /* non-critical */ }
 }
 
+/**
+ * Removes temp downloads older than an hour, and job folders nobody needs (services/tempOwners.ts).
+ * Never a file or folder a waiting, delayed or running job still needs: when that cannot be read, nothing goes.
+ */
 async function cleanupOldTempFiles() {
   try {
+    const inUse = await pathsInUse();
+    if (!inUse) return;
+    sweepJobFolders(inUse);
     await ensureTempDir();
     const files = await fs.readdir(TEMP_DIR);
     const now = Date.now();
@@ -408,12 +430,13 @@ async function cleanupOldTempFiles() {
     for (const file of files) {
       const filePath = path.join(TEMP_DIR, file);
       const stats = await fs.stat(filePath);
-      if (stats.isFile() && now - stats.mtimeMs > oneHour) await fs.unlink(filePath);
+      if (stats.isFile() && now - stats.mtimeMs > oneHour && !isInUse(filePath, inUse)) await fs.unlink(filePath);
     }
   } catch { /* non-critical */ }
 }
 
-cleanupOldTempFiles();
+// The first pass waits a minute, so every queue has registered the files its jobs still need (tempOwners.ts).
+setTimeout(() => void cleanupOldTempFiles(), 60 * 1000).unref();
 setInterval(cleanupOldTempFiles, 60 * 60 * 1000);
 setInterval(() => {
   cleanupStaleUploads().catch((error) => logger.error('Stale upload cleanup failed', { error: (error as Error).message }));
