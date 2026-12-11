@@ -98,7 +98,7 @@ function endedShow(): string {
   return mongo(`const s = ObjectId(); const r = ObjectId();
     db.sessions.insertOne({_id: s, shareToken: s.toString(), userId: ObjectId("${owner}"), name: "Members replay", date: new Date(Date.now() - 2*86400000), startTime: "10:00", endTime: "11:00", timezone: "UTC", status: "ended", endedAt: new Date(Date.now() - 2*86400000 + 39600000), createdAt: new Date(), updatedAt: new Date()});
     db.recordings.insertOne({_id: r, sessionId: s, userId: ObjectId("${owner}"), title: "Members replay", status: "completed", createdAt: new Date(), updatedAt: new Date()});
-    db.tracks.insertOne({recordingId: r, sessionId: s, sourceType: "program", s3Key: "uploads/e2e/members-replay.mp4", name: "replay.mp4", createdAt: new Date(), updatedAt: new Date()});
+    db.tracks.insertOne({recordingId: r, sessionId: s, sourceType: "program", s3Key: "uploads/e2e/members-replay-" + s.toString() + ".mp4", name: "replay.mp4", createdAt: new Date(), updatedAt: new Date()});
     print(s.toString())`);
 }
 
@@ -155,5 +155,5 @@ test('join a tier, open a members-only replay, cancel in one click, access ends 
   await fan.goto(memberUrl);
   await expect(fan.locator('[data-member-line]')).toContainText('has ended');
   await fctx.close();
-  mongo(`db.sessions.deleteOne({_id:ObjectId("${sid}")}); db.webinars.deleteOne({sessionId:ObjectId("${sid}")})`);
+  mongo(`db.tracks.deleteMany({sessionId:ObjectId("${sid}")}); db.recordings.deleteMany({sessionId:ObjectId("${sid}")}); db.sessions.deleteOne({_id:ObjectId("${sid}")}); db.webinars.deleteOne({sessionId:ObjectId("${sid}")})`);
 });
