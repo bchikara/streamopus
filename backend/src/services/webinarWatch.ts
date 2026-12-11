@@ -24,6 +24,8 @@ import { pageOf, type PageTheme } from '../utils/webinarPageRules';
 import type { PageBrand } from './webinarService';
 import { embedViewerAllowed } from './embed/embedStore';
 import { badgeFor, type Badge } from './growth/profile';
+import { memberOpens } from './money/memberAccess';
+import { tipLinkFor } from './money/creatorMoney';
 
 /**
  * The personal watch page: before the show a countdown, while live the stream
@@ -54,6 +56,8 @@ export async function openByToken(token: unknown, opts: { held?: boolean } = {})
   if (!opts.held && await holdOf({ ownerId: w.userId, takedown: w.takedown })) return null;
   // An embed viewer's link works only while the embed stays public (services/embed/embedStore.ts).
   if (r.source === 'embed' && !(await embedViewerAllowed(r.sessionId, w))) return null;
+  // Members-only: only a member's own registration, while their membership of this host grants access (services/money/memberAccess.ts).
+  if (!(await memberOpens(w, r))) return null;
   return { w, session, r };
 }
 
@@ -106,6 +110,8 @@ export interface WatchView {
   watermark: string | null;
   /** "Made with Cue" on the page (services/growth/profile.ts badgeFor). */
   badge: Badge;
+  /** The host's tips/membership page when open (services/money/creatorMoney.ts tipLinkFor): the Tip button. */
+  money: { publicId: string; tips: boolean; members: boolean } | null;
 }
 
 /** The waiting room part of the watch page; the uploaded sound plays from GET /watch/:token/music. */
@@ -141,6 +147,7 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
     watermark: recordingPolicyOf(w.recordingPolicy).watermark ? r.email : null,
     certificate: (await Certificate.findOne({ webinarId: w._id, registrantId: r._id, revokedAt: { $exists: false } }).select('code').lean<{ code: string }>())?.code ?? null,
     badge: await badgeFor(w.userId),
+    money: await tipLinkFor(w.userId),
   };
 }
 

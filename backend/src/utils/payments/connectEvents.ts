@@ -1,4 +1,5 @@
 import type { TicketSignal } from './ticketRules';
+import { MONEY_EVENTS, parseMoneyEvent, type MoneyEvent } from './moneyEvents';
 
 /**
  * Stripe Connect webhook events (from creators' connected accounts) narrowed
@@ -23,6 +24,7 @@ export const CONNECT_EVENTS = [
   'charge.dispute.created',
   'charge.dispute.closed',
   'account.updated',
+  ...MONEY_EVENTS,
 ] as const;
 
 /** How to find the registration an event is about. */
@@ -31,6 +33,8 @@ export interface TicketKeys { checkoutSessionId?: string; registrantId?: string;
 export type ConnectEvent =
   | { id: string; type: string; created: number; account?: string; kind: 'ticket'; signal: TicketSignal; keys: TicketKeys }
   | { id: string; type: string; created: number; account?: string; kind: 'account' }
+  /** Tips and memberships (utils/payments/moneyEvents.ts). */
+  | { id: string; type: string; created: number; account?: string; kind: 'money'; money: MoneyEvent }
   | { id: string; type: string; created: number; account?: string; kind: 'other' };
 
 function checkoutSignal(type: string, o: Obj): TicketSignal | null {
@@ -65,6 +69,8 @@ export function parseConnectEvent(body: unknown): ConnectEvent | null {
   const base = { id, type, created, account: str(e.account) };
   const o = obj(obj(e.data).object);
   if (type === 'account.updated') return { ...base, kind: 'account' };
+  const money = parseMoneyEvent(type, o);
+  if (money) return { ...base, kind: 'money', money };
   const isCue = str(obj(o.metadata).kind);
   const checkout = checkoutSignal(type, o);
   if (checkout) {

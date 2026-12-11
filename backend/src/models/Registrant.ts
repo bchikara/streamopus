@@ -74,7 +74,9 @@ export interface IRegistrant extends Document {
    * registrant list or certificates; their watch link works only while the
    * embed stays public.
    */
-  source?: 'embed';
+  source?: 'embed' | 'member';
+  /** A member's registration for a members-only show (services/money/memberPortal.ts): the watch link opens only while that membership does. */
+  memberId?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -93,7 +95,8 @@ const RegistrantSchema = new Schema<IRegistrant>({
   tokenHash: { type: String, required: true, unique: true },
   tokenHashAlt: { type: String, unique: true, sparse: true },
   unsubscribedAt: { type: Date },
-  source: { type: String, enum: ['embed'] },
+  source: { type: String, enum: ['embed', 'member'] },
+  memberId: { type: Schema.Types.ObjectId, ref: 'Membership' },
   lastWatchedAt: { type: Date },
   watch: {
     liveSec: { type: Number, default: 0 },

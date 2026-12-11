@@ -1,5 +1,6 @@
 import { logger } from '../../utils/logger';
 import { renewalReminderPass } from '../billing/renewalReminders';
+import { memberReminderPass } from '../money/memberReminders';
 import { activationPass, digestPass, usagePass, winbackPass } from './passes';
 import type { PassResult } from './send';
 
@@ -12,6 +13,7 @@ import type { PassResult } from './send';
 
 const PASSES: Array<[string, (now: Date) => Promise<PassResult>]> = [
   ['renewal', renewalReminderPass],
+  ['member-renewal', memberReminderPass],
   ['activation', activationPass],
   ['usage', usagePass],
   ['digest', digestPass],

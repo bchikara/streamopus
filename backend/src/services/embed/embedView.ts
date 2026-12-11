@@ -9,6 +9,7 @@ import { endedAtOf, isStreaming, openByToken, replayFile } from '../webinarWatch
 import { onAirIfEndedEarly } from '../sessionIdle';
 import { audienceFeedConfigured, audienceSettingsOf } from '../audience/feed';
 import { badgeFor, type Badge } from '../growth/profile';
+import { tipLinkFor } from '../money/creatorMoney';
 import { playsNow, type OpenEmbed } from './embedStore';
 
 /**
@@ -30,6 +31,8 @@ export interface EmbedView {
   /** Public embeds: the audience player and chat are on (else the live show plays on the platform the host named). */
   audience: { on: boolean; chat: boolean } | null;
   badge: Badge;
+  /** The host's tips page when open (the embed's Tip button). */
+  money: { publicId: string; tips: boolean; members: boolean } | null;
 }
 
 export async function embedView(o: OpenEmbed, now = Date.now()): Promise<EmbedView> {
@@ -48,6 +51,7 @@ export async function embedView(o: OpenEmbed, now = Date.now()): Promise<EmbedVi
     registerUrl: plays ? null : registerLinkOf(w),
     audience: plays ? { on: audienceFeedConfigured() && settings.enabled, chat: settings.chat } : null,
     badge: await badgeFor(w.userId),
+    money: plays ? await tipLinkFor(w.userId) : null,
   };
 }
 

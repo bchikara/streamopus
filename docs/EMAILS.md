@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (75 kinds)
+## Inventory (80 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -90,6 +90,16 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `webinar_live` | the stream starts | `services/webinarReminders.ts`, `startEgress` | optional |
 | `webinar_replay` | replay is ready | `services/webinarReminders.ts` | optional |
 | `webinar_certificate` | certificate issued with auto-send, or host resends (PDF attached) | `services/certificateService.ts`, `controllers/certificateHostController.ts` | optional |
+
+### Creators' members (all required, Auto-Submitted; to fans who joined a creator's membership, no Cue account needed)
+
+| Kind | Sent when | From the code | To |
+|---|---|---|---|
+| `member_welcome` | the first payment of a membership went through: tier, price, next payment date, and the member page link (their own key; one-click cancel, members-only shows) | `services/money/moneyWebhook.ts` (Connect webhook), once per membership | the member |
+| `member_renewal_reminder` | 3 days before each monthly renewal: amount, date, "Manage or cancel" link; never when set to end | `services/money/memberReminders.ts` (hourly lifecycle tick; once per period end) | the member |
+| `member_cancel_scheduled` | the member cancelled (member page one-click, or Stripe's portal): access until the period end, "you will not be charged again", keep it with one click | `services/money/memberPortal.ts` (at once) or the webhook, whichever is first | the member |
+| `member_ended` | the subscription ended (period end after a cancel, failed payments, or the creator left): no more charges, access closed | `services/money/moneyWebhook.ts` | the member |
+| `member_link` | "Email me my member link" on a members-only page or the creator page; sent only when that address has a live membership of that creator, at most once per 10 minutes; the page says the same either way | `services/money/memberPortal.ts emailMemberLink` | the member |
 
 ### Support
 

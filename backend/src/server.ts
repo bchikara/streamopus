@@ -113,6 +113,9 @@ import contentExportRoutes from './routes/contentExportRoutes';
 import trashDevRouter from './routes/trashDevRoutes';
 import editAssistDevRouter from './routes/editAssistDevRoutes';
 import billingStubRouter from './routes/billingStubRoutes';
+import paymentsStubRouter from './routes/paymentsStubRoutes';
+import moneyRoutes from './routes/moneyRoutes';
+import { moneyEnv } from './config/moneyEnv';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
 // Every queue, registered for /health/ready; processors run unless PROCESS_ROLE=api (config/processRole.ts).
@@ -278,6 +281,9 @@ async function startServer(): Promise<http.Server | https.Server> {
   if (env.BILLING_STUB && env.NODE_ENV !== 'production') app.use('/api/billing/stub', billingStubRouter);
   app.use('/api/billing', billingRoutes);
   app.use('/api/payouts', payoutRoutes);
+  // Tips and memberships (routes/moneyRoutes.ts); the fake Connect's pages only with PAYMENTS_STUB (never in production).
+  app.use('/api/money', moneyRoutes);
+  if (moneyEnv.PAYMENTS_STUB && env.NODE_ENV !== 'production') app.use('/api/payments/stub', paymentsStubRouter);
   app.use('/api/uploads/multipart', multipartRoutes);
   app.use('/api/phone-uploads', phoneUploadRoutes);
   app.use('/api/phone-cameras', phoneCameraRoutes);

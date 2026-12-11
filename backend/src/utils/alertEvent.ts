@@ -10,7 +10,7 @@ import { maskProfanity } from './alertGuard';
 
 export const ALERT_KINDS = ['follow', 'subscribe', 'tip', 'raid', 'command'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
-export const ALERT_SOURCES = ['test', 'twitch', 'youtube', 'streamlabs', 'streamelements', 'kofi'] as const;
+export const ALERT_SOURCES = ['test', 'twitch', 'youtube', 'streamlabs', 'streamelements', 'kofi', 'cue'] as const;
 export type AlertSource = (typeof ALERT_SOURCES)[number];
 
 export interface AlertEvent {

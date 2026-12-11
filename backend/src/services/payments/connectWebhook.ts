@@ -3,6 +3,7 @@ import type { ConnectEvent } from '../../utils/payments/connectEvents';
 import { accountChanged } from './payoutAccounts';
 import type { IRegistrant } from '../../models/Registrant';
 import { applyTicketSignal, findTicket, refundStray } from './ticketSales';
+import { applyMoneyEvent, applyTipCharge } from '../money/moneyWebhook';
 
 /**
  * One verified Connect event (from a creator's account). Idempotent by event
@@ -19,11 +20,12 @@ async function apply(e: ConnectEvent): Promise<Applied> {
     const known = e.account ? await accountChanged(e.account) : false;
     return { outcome: known ? 'applied' : 'ignored', summary: known ? 'payout account re-read' : 'unknown account' };
   }
+  if (e.kind === 'money') return applyMoneyEvent(e);
   if (e.kind !== 'ticket') return { outcome: 'ignored', summary: 'event type not handled' };
   // Platform events never touch tickets: every ticket is a direct charge on a connected account.
   if (!e.account) return { outcome: 'ignored', summary: 'not from a connected account' };
   const match = await findTicket(e.keys);
-  if (!match) return { outcome: 'ignored', summary: 'no matching ticket' };
+  if (!match) return (await applyTipCharge(e)) ?? { outcome: 'ignored', summary: 'no matching ticket' };
   const { r, stray } = match;
   if (stray) return strayCheckout(e, r);
   const before = r.payment?.status ?? 'none';

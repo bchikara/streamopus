@@ -104,7 +104,7 @@ check(full?.kind === 'ticket' && full.signal.kind === 'refunded' && full.signal.
 const disp = parseConnectEvent(ev('charge.dispute.closed', { status: 'won', payment_intent: 'pi_3' }, 'acct_A'));
 check(disp?.kind === 'ticket' && disp.signal.kind === 'dispute-closed' && disp.signal.won, 'dispute won read');
 check(parseConnectEvent(ev('account.updated', {}, 'acct_A'))?.kind === 'account', 'account.updated read');
-check(parseConnectEvent(ev('invoice.paid', {}))?.kind === 'other', 'unhandled type is other');
+check(parseConnectEvent(ev('payout.paid', {}))?.kind === 'other', 'unhandled type is other');
 check(parseConnectEvent({ id: 'x', type: 't' }) === null, 'not an event');
 
 process.stdout.write(`${failed ? 'FAILED' : 'ALL PASS'}: ${passed} passed, ${failed} failed\n`);

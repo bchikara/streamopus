@@ -11,6 +11,9 @@ export interface PaymentsSource {
   webhookSecret: string;
   feePercent: number;
   apiVersion: string;
+  /** Cue's share of a tip and of a membership payment (config/moneyEnv.ts; OWNER DECISION). Default 5. */
+  tipFeePercent?: number;
+  memberFeePercent?: number;
 }
 
 export interface PaymentsConfig extends PaymentsSource { configured: boolean }
@@ -22,17 +25,24 @@ export function paymentsConfigFrom(src: PaymentsSource): PaymentsConfig {
   return { ...src, configured: Boolean(src.secretKey && src.webhookSecret) };
 }
 
+/** PAYMENTS_STUB (tests only, never production): stub keys answered by services/payments/stub/fakeConnect.ts. */
+export const STUB_CONNECT_KEY = 'sk_test_cue_connect_stub';
+export const STUB_CONNECT_WEBHOOK = 'whsec_cue_connect_stub';
+
 let cached: PaymentsConfig | null = null;
 
 /** The server's settings (from config/env.ts), loaded lazily so pure checks never read the environment. */
 export async function paymentsConfig(): Promise<PaymentsConfig> {
   if (cached) return cached;
-  const { env } = await import('./env');
+  const [{ env }, { moneyEnv }] = await Promise.all([import('./env'), import('./moneyEnv')]);
+  const stub = moneyEnv.PAYMENTS_STUB;
   cached = paymentsConfigFrom({
-    secretKey: env.STRIPE_SECRET_KEY,
-    webhookSecret: env.STRIPE_CONNECT_WEBHOOK_SECRET,
+    secretKey: stub ? STUB_CONNECT_KEY : env.STRIPE_SECRET_KEY,
+    webhookSecret: stub ? STUB_CONNECT_WEBHOOK : env.STRIPE_CONNECT_WEBHOOK_SECRET,
     feePercent: env.TICKET_FEE_PERCENT,
     apiVersion: env.STRIPE_API_VERSION,
+    tipFeePercent: moneyEnv.TIP_FEE_PERCENT,
+    memberFeePercent: moneyEnv.MEMBER_FEE_PERCENT,
   });
   return cached;
 }

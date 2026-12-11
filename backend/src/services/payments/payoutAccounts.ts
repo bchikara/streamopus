@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { env } from '../../config/env';
-import { paymentsConfig, SELLING_NOT_SET_UP } from '../../config/payments';
+import { paymentsConfig, SELLING_NOT_SET_UP, STUB_CONNECT_KEY } from '../../config/payments';
 import PayoutAccount, { type IPayoutAccount } from '../../models/PayoutAccount';
 import User from '../../models/User';
 import type { FetchLike } from '../billing/stripeApi';
@@ -25,6 +25,11 @@ export class NotSetUpError extends Error {
 export async function connectClient(): Promise<ConnectClient> {
   const cfg = await paymentsConfig();
   if (!cfg.configured) throw new NotSetUpError();
+  // The stub key (PAYMENTS_STUB, never in production) is answered in process, never sent to Stripe.
+  if (cfg.secretKey === STUB_CONNECT_KEY) {
+    const { fakeConnectFetch } = await import('./stub/fakeConnect');
+    return { secretKey: cfg.secretKey, fetch: fakeConnectFetch, apiVersion: cfg.apiVersion };
+  }
   return { secretKey: cfg.secretKey, fetch: fetchImpl, apiVersion: cfg.apiVersion };
 }
 
