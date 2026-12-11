@@ -108,6 +108,8 @@ export async function verifyChallenge(req: Request, res: Response): Promise<Veri
   const claimed = await TwoStepChallenge.findOneAndDelete({ _id: ch._id });
   clearChallengeCookie(res);
   if (!claimed) return refuse(401, 'expired', TWO_STEP_MESSAGES.expired);
+  // "Require SSO" may have been turned on while the code was awaited (security review 2026-12-11).
+  if (ch.method !== 'sso' && !(await checkNonSsoSignIn(user, ch.method)).ok) return refuse(403, 'sso-required', SSO_REQUIRED_MESSAGE);
   if (body.rememberDevice === true) await rememberDevice(req, res, user);
   const { accessToken, family } = await startSignInFamily(res, user, { remember: ch.remember });
   await recordSignIn(req, res, String(user._id), ch.method, family, true);

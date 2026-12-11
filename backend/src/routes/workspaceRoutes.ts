@@ -43,10 +43,10 @@ router.put('/:id/sso', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo
 router.delete('/:id/sso', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, deleteSso);
 router.post('/:id/sso/test', protect, fullAccountOnly, ssoAdminLimiter, postSsoTest);
 router.post('/:id/sso/enabled', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, postSsoEnabled);
-router.post('/:id/sso/domains', protect, fullAccountOnly, ssoAdminLimiter, postSsoDomain);
-router.post('/:id/sso/domains/:domainId/verify', protect, fullAccountOnly, ssoVerifyLimiter, postSsoVerify);
+router.post('/:id/sso/domains', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, postSsoDomain);
+router.post('/:id/sso/domains/:domainId/verify', protect, fullAccountOnly, ssoVerifyLimiter, ...requireSudo, postSsoVerify);
 router.patch('/:id/sso/domains/:domainId', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, patchSsoDomain);
-router.delete('/:id/sso/domains/:domainId', protect, fullAccountOnly, ssoAdminLimiter, deleteSsoDomain);
+router.delete('/:id/sso/domains/:domainId', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, deleteSsoDomain);
 router.post('/:id/invites', protect, fullAccountOnly, workspaceInviteLimiter, createInvite);
 router.delete('/:id/invites/:inviteId', protect, deleteInvite);
 router.patch('/:id/members/:userId', protect, patchMember);

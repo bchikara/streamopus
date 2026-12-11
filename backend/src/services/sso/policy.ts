@@ -3,7 +3,7 @@ import { SsoConnection, SsoDomain } from '../../models/Sso';
 import { Workspace } from '../../models/Workspace';
 import User from '../../models/User';
 import RefreshToken from '../../models/RefreshToken';
-import { SignInEvent } from '../../models/TwoFactor';
+import { SignInEvent, TwoStepChallenge } from '../../models/TwoFactor';
 import { emailDomain, nonSsoAllowed, type NonSsoMethod } from '../../utils/ssoRules';
 import { auditInWorkspace } from '../audit/auditLog';
 
@@ -62,5 +62,8 @@ export async function endNonSsoSignIns(domain: string, ownerId: string): Promise
   const ids = users.map((u) => u._id);
   const ssoFamilies = await SignInEvent.distinct('family', { userId: { $in: ids }, method: 'sso' });
   const r = await RefreshToken.deleteMany({ userId: { $in: ids }, family: { $nin: ssoFamilies } });
-  return r.deletedCount ?? 0;
+  // A password, email-link or social sign-in still waiting for its two-step code must not finish either
+  // (security review 2026-12-11); services/twoStep/gate.ts verifyChallenge also asks again.
+  const waiting = await TwoStepChallenge.deleteMany({ userId: { $in: ids }, method: { $ne: 'sso' } });
+  return (r.deletedCount ?? 0) + (waiting.deletedCount ?? 0);
 }

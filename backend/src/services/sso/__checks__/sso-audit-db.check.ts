@@ -28,6 +28,7 @@ import type { Server } from 'node:http';
 import mongoose from 'mongoose';
 import { check, finish, freePort, request, throwawayRedis, type Answer } from '../../publicApi/__checks__/harness';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
+import { base32Decode, totpAt } from '../../../utils/totp';
 
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
@@ -56,6 +57,8 @@ class Browser {
   async call(method: string, p: string, opts: { token?: string; body?: unknown; country?: string } = {}): Promise<Answer> {
     const headers: Record<string, string> = { Connection: 'close', 'user-agent': UA, ...(opts.country ? { 'cf-ipcountry': opts.country } : {}) };
     if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+    // Node's client sends a DELETE body without a length unless told, which the server reads as a bad request.
+    if (opts.body !== undefined) headers['Content-Length'] = String(Buffer.byteLength(JSON.stringify(opts.body)));
     if (this.jar.size) headers.Cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     return this.take(await request(port, method, p, { headers, body: opts.body }));
   }
@@ -226,15 +229,74 @@ async function mfa(w: World): Promise<void> {
   await TwoFactor.deleteMany({ userId: u?._id });
 }
 
+/** Domain changes need a fresh password (security review 2026-12-11): a stale sign-in is asked to confirm. */
+async function domainSudo(w: World): Promise<void> {
+  const User = (await import('../../../models/User')).default;
+  const { generateAccessToken } = await import('../../../utils/jwt');
+  const owner = await User.findById(w.owner);
+  if (!owner) { check(false, 'sudo: owner missing'); return; }
+  const stale = generateAccessToken(owner, new Date(Date.now() - 60 * 60_000));
+  const base = `/api/workspaces/${w.ws}/sso/domains`;
+  const b = new Browser();
+  const add = await b.call('POST', base, { token: stale, body: { domain: 'acme2.io' } });
+  check(add.status === 403 && add.body.code === 'reauth', 'sudo: adding a domain asks to confirm it is you', add.body);
+  const ok = await b.call('POST', base, { token: stale, body: { domain: 'acme2.io', password: PASSWORD } });
+  const dom = ((ok.body.sso as { domains?: Array<{ id: string; domain: string }> } | undefined)?.domains ?? []).find((d) => d.domain === 'acme2.io');
+  check(ok.status === 200 && Boolean(dom), 'sudo: with the password it is added', ok.body);
+  const ver = await new Browser().call('POST', `${base}/${dom?.id}/verify`, { token: stale });
+  check(ver.status === 403 && ver.body.code === 'reauth', 'sudo: verifying a domain asks to confirm', ver.body);
+  const del = await new Browser().call('DELETE', `${base}/${dom?.id}`, { token: stale });
+  check(del.status === 403 && del.body.code === 'reauth', 'sudo: removing a domain asks to confirm', del.body);
+  const gone = await new Browser().call('DELETE', `${base}/${dom?.id}`, { token: stale, body: { password: PASSWORD } });
+  check(gone.status === 200, 'sudo: with the password it is removed', gone.body);
+}
+
+/** A two-step user on the domain: sets two-step up through the routes and returns the secret. */
+async function twoStepUser(): Promise<string> {
+  const User = (await import('../../../models/User')).default;
+  await User.create({ email: 'pend@acme.io', name: 'Pen Ding', password: PASSWORD, provider: 'local', emailVerified: true });
+  const b = new Browser();
+  const t = tokenOf(await signIn(b, 'pend@acme.io'));
+  const setup = await b.call('POST', '/api/auth/two-step/setup', { token: t, body: {} });
+  const secret = String(setup.body.secret ?? '');
+  const on = await b.call('POST', '/api/auth/two-step/enable', { token: t, body: { code: totpAt(base32Decode(secret) as Buffer, Date.now()) } });
+  check(on.status === 200, 'pending: two-step on for a domain member', on.body);
+  return secret;
+}
+
+const stepCode = (secret: string, steps: number): string => totpAt(base32Decode(secret) as Buffer, Date.now() + steps * 30_000);
+
+/** A sign-in waiting for its code when Require SSO starts cannot finish (security review 2026-12-11). */
+async function pendingChallenges(w: World, secret: string, domainId: string): Promise<Browser> {
+  const { SsoDomain } = await import('../../../models/Sso');
+  const waiting = new Browser();
+  const first = await signIn(waiting, 'pend@acme.io');
+  check(first.body.twoStep === true, 'pending: password sign-in waits for the code', first.body);
+  await SsoDomain.updateOne({ _id: domainId }, { $set: { requireSso: true } });
+  const late = await waiting.call('POST', '/api/auth/two-step/verify', { body: { code: stepCode(secret, 1) } });
+  check(late.status === 403 && late.body.code === 'sso-required' && !tokenOf(late), 'pending: the code is refused once SSO is required', late.body);
+  await SsoDomain.updateOne({ _id: domainId }, { $set: { requireSso: false } });
+  const next = new Browser();
+  check((await signIn(next, 'pend@acme.io')).body.twoStep === true, 'pending: another waiting sign-in');
+  void w;
+  return next;
+}
+
 async function requireSso(w: World): Promise<void> {
   const b = new Browser();
+  const secret = await twoStepUser();
   const before = new Browser();
   const edToken = tokenOf(await signIn(before, 'ed@acme.io'));
   check(Boolean(edToken), 'require: a password sign-in before the rule');
   const view = await b.call('GET', `/api/workspaces/${w.ws}/sso`, { token: w.ownerToken });
   const dom = ((view.body.sso as { domains: Array<{ id: string }> }).domains)[0];
+  const waiting = await pendingChallenges(w, secret, dom.id);
   const on = await b.call('PATCH', `/api/workspaces/${w.ws}/sso/domains/${dom.id}`, { token: w.ownerToken, body: { requireSso: true } });
   check(on.status === 200, 'require: turned on', on.body);
+  const { TwoStepChallenge } = await import('../../../models/TwoFactor');
+  check((await TwoStepChallenge.countDocuments({ method: { $ne: 'sso' } })) === 0, 'require: waiting two-step sign-ins are ended');
+  const after = await waiting.call('POST', '/api/auth/two-step/verify', { body: { code: stepCode(secret, 2) } });
+  check(after.status === 401 && !tokenOf(after), 'require: the waiting sign-in cannot finish', after.body);
   check((await before.call('POST', '/api/auth/refresh')).status === 401, 'require: the domain\'s password sign-ins are ended');
   const refused = await signIn(new Browser(), 'ed@acme.io');
   check(refused.status === 403 && refused.body.code === 'sso-required', 'require: password sign-in refused for the domain', refused.body);
@@ -277,6 +339,7 @@ async function main(): Promise<void> {
     await signInFlow(w);
     await takeover(w);
     await mfa(w);
+    await domainSudo(w);
     await requireSso(w);
   } catch (e) {
     check(false, 'crashed', (e as Error).stack);
