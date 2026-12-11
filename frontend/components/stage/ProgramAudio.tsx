@@ -37,7 +37,7 @@ function useMixGraph(): { hold: AudioHold | null; sum: GainNode | null; running:
     if (!h) return;
     const s = h.ctx.createGain();
     const an = h.ctx.createAnalyser();
-    an.fftSize = 2048;
+    an.fftSize = 8192; // 170 ms: longer than the 100 ms between reads, so no peak falls between them
     s.connect(an);
     s.connect(h.ctx.destination);
     const onState = () => setRunning(h.ctx.state === 'running');
@@ -105,7 +105,7 @@ export function ProgramAudio({ channels }: { channels: ProgramChannel[] }) {
   return (
     <>
       {channels.map((c) => <Element key={c.key} stream={c.stream} level={c.level} viaMix={viaMix} />)}
-      <div ref={meter} hidden data-testid="program-level" data-program-db="-60" data-via-mix={viaMix ? 'true' : 'false'} />
+      <div ref={meter} hidden data-testid="program-level" data-program-db="-60" data-via-mix={viaMix ? 'true' : 'false'} data-levels={channels.map((c) => `${c.key.split(':').slice(0, 2).join(':')}=${c.level.toFixed(2)}`).join(' ')} />
     </>
   );
 }

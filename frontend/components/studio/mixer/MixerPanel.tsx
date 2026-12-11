@@ -5,10 +5,10 @@ import type { Socket } from 'socket.io-client';
 import { Mic, MicOff, Music, Volume2, VolumeX, Waves } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { LIST_CARD } from '@/components/tape/ui';
-import { useParticipant, useParticipants } from '@/contexts/studioStores';
+import { useParticipant, useParticipants, useStudioActions } from '@/contexts/studioStores';
 import { watchLevel } from '@/lib/audio/levelMeter';
 import { BUS_MAX, fromPercent, levelOf, PERSON_MAX, personOf, toDb, toPercent, type ChannelMix, type MixSet } from '@/lib/audio/programMix';
-import { useMixer, useProgramMeter } from './useMixer';
+import { useMicTracks, useMixer, useProgramMeter } from './useMixer';
 
 /**
  * The live Mixer for the host and producers (tracker live-audio-mixer). Patterns borrowed:
@@ -83,15 +83,18 @@ const Strip = memo(function Strip({ id, name, value, max, track, onSet, Icon, Of
   );
 });
 
-function PersonStrip({ userId, value, onSet }: { userId: string; value: ChannelMix; onSet: (c: MixSet) => void }) {
+/** This browser's own person: not in the participants store, so their name comes from here. */
+export interface MixerMe { id: string; name: string }
+
+function PersonStrip({ userId, value, onSet, me, track }: { userId: string; value: ChannelMix; onSet: (c: MixSet) => void; me?: MixerMe; track: MediaStreamTrack | null }) {
   const p = useParticipant(userId);
-  const track = p?.stream?.getAudioTracks()[0] ?? null;
+  const mine = me?.id === userId;
   const set = (c: { gain?: number; muted?: boolean }) => onSet({ target: 'person', person: userId, ...c });
-  return <Strip id={userId} name={p?.userName || 'Guest'} value={value} max={PERSON_MAX} track={track} onSet={set} Icon={Mic} OffIcon={MicOff} />;
+  return <Strip id={userId} name={mine ? `${me.name} (you)` : p?.userName || 'Guest'} value={value} max={PERSON_MAX} track={track} onSet={set} Icon={Mic} OffIcon={MicOff} />;
 }
 
 /** The program level and the clipping line, measured from this browser's copy of the program voices. */
-function MasterMeter({ voices, master, onSet, value }: { voices: Array<{ id: string; stream: MediaStream; level: number }>; master: number; value: ChannelMix; onSet: (c: { gain?: number; muted?: boolean }) => void }) {
+function MasterMeter({ voices, master, onSet, value }: { voices: Array<{ id: string; track: MediaStreamTrack; level: number }>; master: number; value: ChannelMix; onSet: (c: { gain?: number; muted?: boolean }) => void }) {
   const { meter, clipping } = useProgramMeter(voices, master);
   return (
     <section aria-label="Program" className="space-y-2">
@@ -114,14 +117,16 @@ function MasterMeter({ voices, master, onSet, value }: { voices: Array<{ id: str
   );
 }
 
-export function MixerPanel({ isOpen, onClose, socket, sessionId }: { isOpen: boolean; onClose: () => void; socket: Socket | null; sessionId: string }) {
+export function MixerPanel({ isOpen, onClose, socket, sessionId, me }: { isOpen: boolean; onClose: () => void; socket: Socket | null; sessionId: string; me?: MixerMe }) {
   const { mix, change, error, stage } = useMixer(socket, sessionId);
   const everyone = useParticipants();
-  const onStage = useMemo(() => stage.filter((id) => everyone.has(id)), [stage, everyone]);
+  const { getRoom } = useStudioActions();
+  const onStage = useMemo(() => stage.filter((id) => everyone.has(id) || id === me?.id), [stage, everyone, me?.id]);
+  const mics = useMicTracks(getRoom, onStage);
   const voices = useMemo(() => onStage.flatMap((id) => {
-    const s = everyone.get(id)?.stream;
-    return s ? [{ id, stream: s, level: levelOf(personOf(mix, id)) }] : [];
-  }), [onStage, everyone, mix]);
+    const track = mics.get(id);
+    return track ? [{ id, track, level: levelOf(personOf(mix, id)) }] : [];
+  }), [onStage, mics, mix]);
   const bus = (target: 'board' | 'music') => (c: { gain?: number; muted?: boolean }) => change({ target, ...c });
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" docked title="Mixer">
@@ -132,7 +137,7 @@ export function MixerPanel({ isOpen, onClose, socket, sessionId }: { isOpen: boo
           <h3 className="px-1 text-[13px] font-semibold">People on stage</h3>
           {onStage.length === 0
             ? <p className="px-1 text-[13px] text-[#4A4E55]">Nobody is on stage yet.</p>
-            : <ul className={LIST_CARD}>{onStage.map((id) => <PersonStrip key={id} userId={id} value={personOf(mix, id)} onSet={change} />)}</ul>}
+            : <ul className={LIST_CARD}>{onStage.map((id) => <PersonStrip key={id} userId={id} value={personOf(mix, id)} onSet={change} me={me} track={mics.get(id) ?? null} />)}</ul>}
         </section>
         <section aria-label="Sounds" className="space-y-2">
           <h3 className="px-1 text-[13px] font-semibold">Sounds</h3>

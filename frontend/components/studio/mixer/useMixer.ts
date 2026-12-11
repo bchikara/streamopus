@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import { useStageState } from '@/lib/studio/stageStore';
 import { applyLocal, DEFAULT_MIX, readMix, type MixSet, type ProgramMix } from '@/lib/audio/programMix';
+import { Track, type Room } from 'livekit-client';
 import { holdAudioContext } from '@/lib/audio/sharedAudioContext';
 import { CLIP_DB, clipStep, peakOf, toDb } from '@/lib/audio/programMix';
 
@@ -56,15 +57,49 @@ export function useMixer(socket: Socket | null, sessionId: string) {
   return { mix: local?.mix ?? server, change, error, stage: state?.stage ?? [] };
 }
 
+const TRACK_LOOK_MS = 500;
+
+/** Each person's microphone as this browser has it, from the LiveKit room (identity = user id, as the stream renderer reads it). */
+function micsOf(room: Room | null, ids: readonly string[]): Map<string, MediaStreamTrack> {
+  const out = new Map<string, MediaStreamTrack>();
+  if (!room) return out;
+  for (const id of ids) {
+    const pub = id === room.localParticipant.identity ? room.localParticipant.getTrackPublication(Track.Source.Microphone) : room.remoteParticipants.get(id)?.getTrackPublication(Track.Source.Microphone);
+    const t = pub?.track?.mediaStreamTrack;
+    if (t && t.readyState === 'live') out.set(id, t);
+  }
+  return out;
+}
+
+/**
+ * The microphone track of each person on stage, looked up twice a second: a remote person's track
+ * arrives (and is replaced on a device change) without anything in React changing.
+ */
+export function useMicTracks(getRoom: () => Room | null, ids: readonly string[]): Map<string, MediaStreamTrack> {
+  const [mics, setMics] = useState<Map<string, MediaStreamTrack>>(() => micsOf(getRoom(), ids));
+  const key = ids.join(',');
+  useEffect(() => {
+    const look = () => setMics((cur) => {
+      const next = micsOf(getRoom(), key ? key.split(',') : []);
+      const same = next.size === cur.size && [...next].every(([id, t]) => cur.get(id) === t);
+      return same ? cur : next;
+    });
+    look();
+    const id = window.setInterval(look, TRACK_LOOK_MS);
+    return () => window.clearInterval(id);
+  }, [getRoom, key]);
+  return mics;
+}
+
 /**
  * What the program sounds like, measured here: each voice through its program level into one sum
  * (not played), the same sum the stream renderer makes (components/stage/ProgramAudio.tsx). Its
  * loudest peak drives the master meter and the clipping line. `voices` are this browser's copies.
  */
-export function useProgramMeter(voices: Array<{ id: string; stream: MediaStream; level: number }>, master: number) {
+export function useProgramMeter(voices: Array<{ id: string; track: MediaStreamTrack; level: number }>, master: number) {
   const meter = useRef<HTMLDivElement | null>(null);
   const [clipping, setClipping] = useState(false);
-  const graph = useRef<{ sum: GainNode; nodes: Map<string, { src: MediaStreamAudioSourceNode; gain: GainNode; stream: MediaStream }> } | null>(null);
+  const graph = useRef<{ sum: GainNode; nodes: Map<string, { src: MediaStreamAudioSourceNode; gain: GainNode }> } | null>(null);
   const hold = useRef<ReturnType<typeof holdAudioContext>>(null);
 
   useEffect(() => {
@@ -73,7 +108,7 @@ export function useProgramMeter(voices: Array<{ id: string; stream: MediaStream;
     hold.current = h;
     const sum = h.ctx.createGain();
     const an = h.ctx.createAnalyser();
-    an.fftSize = 2048;
+    an.fftSize = 8192; // 170 ms: longer than the 100 ms between reads, so no peak falls between them
     sum.connect(an);
     graph.current = { sum, nodes: new Map() };
     const buf = new Float32Array(an.fftSize);
@@ -98,19 +133,21 @@ export function useProgramMeter(voices: Array<{ id: string; stream: MediaStream;
     const h = hold.current;
     if (!g || !h) return;
     g.sum.gain.value = master;
-    const want = new Map(voices.filter((v) => v.stream.getAudioTracks().length).map((v) => [v.id, v]));
-    g.nodes.forEach((n, id) => { if (want.get(id)?.stream !== n.stream) { n.src.disconnect(); n.gain.disconnect(); g.nodes.delete(id); } });
-    want.forEach((v, id) => {
-      let n = g.nodes.get(id);
+    // One source per track in a stream of its own (as lib/audio/levelMeter.ts does).
+    const want = new Map<string, { track: MediaStreamTrack; level: number }>(voices.map((v) => [`${v.id}:${v.track.id}`, v]));
+    g.nodes.forEach((n, key) => { if (!want.has(key)) { n.src.disconnect(); n.gain.disconnect(); g.nodes.delete(key); } });
+    want.forEach((v, key) => {
+      let n = g.nodes.get(key);
       if (!n) {
-        const src = h.ctx.createMediaStreamSource(v.stream);
+        const src = h.ctx.createMediaStreamSource(new MediaStream([v.track]));
         const gain = h.ctx.createGain();
         src.connect(gain); gain.connect(g.sum);
-        n = { src, gain, stream: v.stream };
-        g.nodes.set(id, n);
+        n = { src, gain };
+        g.nodes.set(key, n);
       }
       n.gain.gain.value = v.level;
     });
+    void h.ctx.resume().catch(() => undefined);
   }, [voices, master]);
 
   return { meter, clipping };
