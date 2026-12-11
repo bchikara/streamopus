@@ -4,6 +4,7 @@
 //   run: cd backend && npx tsx src/services/__checks__/scale-fixes-db.check.ts
 import net from 'net';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
+import type { Options } from 'express-rate-limit';
 
 let failed = 0;
 const t = (name: string, ok: boolean, extra?: unknown): void => {
@@ -31,20 +32,22 @@ async function startRedis(port: number): Promise<ChildProcess> {
 async function rateLimits(port: number): Promise<ChildProcess> {
   const { rateLimitStoreReady, redisWindowHit, RedisRateLimitStore } = await import('../../middleware/rateLimitStore');
   // Redis not running yet: the first requests after a start are still counted (in this process).
-  const early = [];
+  const early: number[] = [];
   for (let i = 0; i < 3; i++) early.push((await redisWindowHit('rl:check:early', 60_000)).count);
   t('before Redis answers, hits count in memory (1, 2, 3)', early.join() === '1,2,3', early);
   const store = new RedisRateLimitStore('check');
-  store.init({ windowMs: 60_000 } as Parameters<RedisRateLimitStore['init']>[0]);
+  store.init({ windowMs: 60_000 } as Options);
   const a = await store.increment('k');
   const b = await store.increment('k');
   t('the limiter store counts with Redis down', a.totalHits === 1 && b.totalHits === 2, [a.totalHits, b.totalHits]);
   t('waiting for Redis gives up when it is not there', !(await rateLimitStoreReady(300)));
   const redis = await startRedis(port);
   t('the store is ready once Redis runs', await rateLimitStoreReady(10_000));
-  const shared = [];
+  const shared: number[] = [];
   for (let i = 0; i < 2; i++) shared.push((await redisWindowHit('rl:check:shared', 60_000)).count);
   t('with Redis up, hits count in Redis', shared.join() === '1,2', shared);
+  const carried = (await redisWindowHit('rl:check:early', 60_000)).count;
+  t('hits counted before Redis answered still count after (3 in memory + 1 in Redis)', carried === 4, carried);
   return redis;
 }
 

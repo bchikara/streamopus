@@ -232,9 +232,8 @@ export const watchLimiter = rateLimit({
 });
 
 /**
- * Watch heartbeats (one per 30 s while playing): per connection and link, so
- * many viewers behind one office connection do not share a limit. Below, a
- * flood ceiling per connection (about 2,000 viewers); guessing: watchMissLimiter.
+ * Watch heartbeats (one per 30 s while playing): per connection and link, so an office's viewers do not
+ * share a limit. Below, a flood ceiling per connection (about 2,000 viewers); guessing: watchMissLimiter.
  */
 export const beatLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,

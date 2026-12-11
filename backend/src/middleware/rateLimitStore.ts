@@ -69,7 +69,16 @@ return { n, redis.call('PTTL', KEYS[1]) }
 export async function redisWindowHit(key: string, windowMs: number): Promise<{ count: number; ttlMs: number }> {
   if (!usable()) return localHit(key, windowMs);
   const [count, ttl] = (await redis().eval(HIT, 1, key, String(windowMs))) as [number, number];
-  return { count, ttlMs: ttl > 0 ? ttl : windowMs };
+  // Hits counted here before Redis answered still count until their window ends.
+  return { count: count + localCount(key), ttlMs: ttl > 0 ? ttl : windowMs };
+}
+
+function localCount(key: string, now = Date.now()): number {
+  const w = local.get(key);
+  if (!w) return 0;
+  if (w.resetAt > now) return w.count;
+  local.delete(key);
+  return 0;
 }
 
 export class RedisRateLimitStore implements Store {
