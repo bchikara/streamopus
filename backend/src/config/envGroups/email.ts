@@ -52,9 +52,9 @@ export const emailEnv: EmailEnv = {
   // Empty: EMAIL_USER, then a local placeholder (services/emailService.ts senderAddress).
   EMAIL_FROM: optional('EMAIL_FROM', ''),
   EMAIL_MODE: emailMode(NODE_ENV),
-  // backend/.outbox, wherever the server is started from.
-  // backend/.outbox; __dirname is missing when a check bundles this file as an ES module, which runs from backend/.
-  EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || (typeof __dirname === 'string' ? path.join(__dirname, '..', '..', '.outbox') : '.outbox')),
+  // backend/.outbox, wherever the server is started from (this file is src|dist/config/envGroups/).
+  // __dirname is missing when a check bundles this file as an ES module, which runs from backend/.
+  EMAIL_OUTBOX_DIR: path.resolve(optional('EMAIL_OUTBOX_DIR', '') || (typeof __dirname === 'string' ? path.join(__dirname, '..', '..', '..', '.outbox') : '.outbox')),
   EMAIL_SMTP_HOST: optional('EMAIL_SMTP_HOST', ''),
   EMAIL_SMTP_PORT: num('EMAIL_SMTP_PORT', 587),
   EMAIL_MESSAGE_ID_DOMAIN: optional('EMAIL_MESSAGE_ID_DOMAIN', ''),
