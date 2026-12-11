@@ -13,6 +13,9 @@ import { cleanFingerprint, cleanPartSize } from '../services/multipartResume/res
 import { listOpenUploads } from '../services/multipartResume/openUploads';
 import { policyForSession } from '../services/recordingPolicy';
 import { mayRecordLocally, NO_LOCAL_MESSAGE } from '../utils/recordingPolicy';
+import mongoose from 'mongoose';
+import Session from '../models/Session';
+import { refusedStream } from '../utils/recordSelection';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -71,6 +74,14 @@ export async function refuseLocalCopy(sessionId: string, userId: string): Promis
   if (access && !mayRecordLocally(access.role, await policyForSession(sessionId))) throw new HttpError(403, NO_LOCAL_MESSAGE);
 }
 
+/** A take segment of a source the host left out of that take (403). Exported for its check. */
+export async function refuseLeftOut(sessionId: string, userId: string, takeId: unknown, stream: unknown): Promise<void> {
+  if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
+  const s = await Session.findById(sessionId).select('recordingSkip').lean<{ recordingSkip?: { takeId?: string; skip?: unknown } }>();
+  const why = refusedStream(s?.recordingSkip, takeId, userId, stream);
+  if (why) throw new HttpError(403, why);
+}
+
 function handle(fn: (req: Request) => Promise<unknown>) {
   return async (req: Request, res: Response): Promise<void> => {
     try {
@@ -114,6 +125,8 @@ export const initiate = handle(async (req) => {
   if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
   // The webinar's recording policy may keep guests' local copies off (utils/recordingPolicy.ts): their segments are refused.
   if (isTakeSegment && input.sessionId) await refuseLocalCopy(input.sessionId, me(req));
+  // A source the host left out of this take (utils/recordSelection.ts) is refused, whatever the browser sends.
+  if (isTakeSegment && input.sessionId) await refuseLeftOut(input.sessionId, me(req), input.recordingClientId, input.streamType);
   // One file of several imported together: only into an empty slot of a take in this person's show.
   if (input.multitrack !== undefined) {
     const slot = parseSlot(input.multitrack);

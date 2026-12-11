@@ -17,6 +17,7 @@ import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
 import { takeStartAt } from '../../utils/takePauses';
+import { rowsOf, skipOf } from '../../utils/recordSelection';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -108,6 +109,8 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       session.recordingQuality = recommendedQuality;
       // Keep music out (utils/musicFilter.ts): fixed for this take, read by the program recording and copied to the Recording.
       session.recordingMusic = { takeId: recordingId, ...(await musicFactsForSession(session)) };
+      // What the host left out of people's own tracks (utils/recordSelection.ts), fixed for this take; uploads are checked against it.
+      session.recordingSkip = { takeId: recordingId, skip: rowsOf(skipOf(session.recordSkip)) };
       await session.save();
       // The mode comes from the session, never from the caller: every client records what the server says.
       const audioOnly = Boolean(session.audioOnly);

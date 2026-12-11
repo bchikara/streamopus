@@ -9,6 +9,7 @@ import { resolveUserId } from '@/lib/auth/user';
 import { stageStore } from '@/lib/studio/stageStore';
 import { recordingModeStore } from '@/lib/studio/recordingModeStore';
 import { pickTakeStreams } from '@/lib/recording/takeStreams';
+import { skippedOf } from '@/lib/recording/recordSelection';
 import { musicStream } from '@/lib/audio/musicBus';
 
 import type { RecordingQualitySettings } from '@/types/recording';
@@ -108,7 +109,8 @@ export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOption
     const streams = pickTakeStreams(
       // The host (a rejoin, or a take a producer started) also records Cue's music on its own track.
       { isCameraOn, isMicOn, localStream, localMicStream, localScreenStream, music: role === 'host' ? musicStream() : null },
-      { audioOnly: recordingModeStore.get().audioOnly, withScreen: true },
+      // What the host left out of this person's tracks (lib/recording/recordSelection.ts), fixed for the take.
+      { audioOnly: recordingModeStore.get().audioOnly, withScreen: true, skip: skippedOf(stageStore.get().state?.recordSkip, participantId) },
     );
 
     if (Object.keys(streams).length === 0) {

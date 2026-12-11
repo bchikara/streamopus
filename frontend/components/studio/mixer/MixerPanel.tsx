@@ -6,6 +6,7 @@ import { Mic, MicOff, Music, Volume2, VolumeX, Waves } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { LIST_CARD } from '@/components/tape/ui';
 import { useParticipant, useParticipants, useStudioActions } from '@/contexts/studioStores';
+import { MixMinusRow } from './MixMinusRow';
 import { watchLevel } from '@/lib/audio/levelMeter';
 import { BUS_MAX, fromPercent, levelOf, PERSON_MAX, personOf, toDb, toPercent, type ChannelMix, type MixSet } from '@/lib/audio/programMix';
 import { useMicTracks, useMixer, useProgramMeter } from './useMixer';
@@ -146,6 +147,7 @@ export function MixerPanel({ isOpen, onClose, socket, sessionId, me }: { isOpen:
             <Strip id="music" name="Music and clips" value={mix.music} max={BUS_MAX} onSet={bus('music')} Icon={Music} OffIcon={VolumeX} />
           </ul>
         </section>
+        <MixMinusRow socket={socket} sessionId={sessionId} />
         {error && <p role="alert" className="px-1 text-[13px] font-medium text-[#C42A14]">{error}</p>}
       </div>
     </Sheet>

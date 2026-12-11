@@ -10,6 +10,9 @@ import { logger } from '@/lib/logger';
 import { recordingModeStore, useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { programRecordingStore, useProgramRecordingOn } from '@/lib/studio/programRecordingStore';
 import { countdownSetting, DEFAULT_COUNTDOWN_SEC, useCountdownSeconds } from '@/lib/studio/countdownSetting';
+import { useUserProfile } from '@/contexts/UserProfileContext';
+import { resolveUserId, resolveUserName } from '@/lib/auth/user';
+import { WhatIsRecorded } from '@/components/studio/RecordSelection';
 
 /**
  * Recording options beside the Record button: "Also save the finished show"
@@ -111,6 +114,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
   const countdown = useCountdownSeconds();
   const boxRef = useRef<HTMLDivElement>(null);
   const panel = useFocusScope<HTMLDivElement>(open, () => setOpen(false), { trap: false });
+  const { user } = useUserProfile();
 
   useEffect(() => {
     if (!socket) return;
@@ -145,7 +149,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
         <ChevronDown className="w-4 h-4" />
       </button>
       {open && (
-        <div ref={panel} role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 w-80 rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000] max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:max-h-[60dvh] max-sm:w-auto max-sm:overflow-y-auto">
+        <div ref={panel} role="dialog" aria-label="Recording options" className="absolute bottom-full left-0 z-50 mb-3 max-h-[75vh] w-80 overflow-y-auto rounded-[16px] border-2 border-black bg-white p-4 text-black shadow-[0_4px_0_0_#000] max-sm:fixed max-sm:inset-x-3 max-sm:bottom-[calc(max(env(safe-area-inset-bottom),12px)+76px)] max-sm:mb-0 max-sm:max-h-[60dvh] max-sm:w-auto max-sm:overflow-y-auto">
           <p className="mb-1 text-[14px] font-semibold">Every take saves</p>
           <p className="mb-4 text-[13px] text-[#4A4E55]">
             {audio.on ? 'Each person\u2019s mic as their own audio file. No cameras or screens.' : 'Each person\u2019s camera and mic as their own track.'}
@@ -175,6 +179,7 @@ export function RecordOptions({ sessionId, isRecording, socket, onShowToast }: R
           </div>
           {audio.on && <p className="mt-3 text-[13px] text-[#4A4E55]">Want uncompressed WAV files too? Pick Lossless under Settings, Audio.</p>}
           {isRecording && <p className="mt-3 text-[13px] text-[#4A4E55]">Audio only is locked during a take. Other changes apply from your next take.</p>}
+          <WhatIsRecorded socket={socket} sessionId={sessionId} isRecording={isRecording} meId={resolveUserId(user) ?? null} meName={resolveUserName(user, 'You')} />
         </div>
       )}
     </div>

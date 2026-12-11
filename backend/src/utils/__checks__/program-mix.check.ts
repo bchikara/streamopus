@@ -48,7 +48,9 @@ const state = {
   guestCan: { screen: true, chat: true, unmute: true }, mayUnmute: [], show: { goal: { on: false, label: '', current: 0, target: 0 }, ticker: { on: false, text: '' }, lowerThird: null, titles: {} },
   serverNow: 0, next: null, needConsent: [], rehearsal: false, hands: [], spotlight: null, presenters: [], mix,
 } as unknown as StageState;
-check(guestStageView(state, GUEST).mix === undefined, 'a guest never receives the mix');
+check(guestStageView(state, GUEST).mix === undefined, 'a guest never receives the mix (without mix-minus)');
+const minus = guestStageView({ ...state, mixMinus: true }, GUEST).mix;
+check(!!minus && !(BACK in minus.people) && minus.people[GUEST]?.gain === 0.25, 'with mix-minus a guest gets the on-stage levels only (as the room metadata has)');
 const mirror = roomMirror(state, null, null) as { mix?: { people: Record<string, unknown> } };
 check(Boolean(mirror.mix?.people[GUEST]) && !mirror.mix?.people[BACK], 'room metadata carries the on-stage mix for the renderer');
 

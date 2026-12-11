@@ -151,6 +151,12 @@ export interface ISession extends Document {
   slides?: Record<string, number>;
   /** The program mix: each person's, the soundboard's, music's and the master level in the stream (utils/programMix.ts, socket mix:set). */
   mix?: unknown;
+  /** What the host left out of each person's own tracks (utils/recordSelection.ts, socket record:select); only people with something left out. */
+  recordSkip?: Array<{ userId: unknown; sources: string[] }>;
+  /** The selection as it was when the running take started; take segment uploads are checked against it. */
+  recordingSkip?: { takeId?: string; skip?: Array<{ userId: unknown; sources: string[] }> };
+  /** Mix-minus: guests hear the program mix (the Mixer's levels) without themselves (socket mix:minus). */
+  mixMinus?: boolean;
   /**
    * A producer's scene edits for this session only (utils/sceneOverlay.ts): a
    * patch laid over the setup `setupId` while it is the session's setup.
@@ -380,6 +386,9 @@ const SessionSchema = new Schema<ISession>(
     },
     slides: { type: Schema.Types.Mixed },
     mix: { type: Schema.Types.Mixed },
+    recordSkip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, sources: [String] }], default: undefined },
+    recordingSkip: { takeId: { type: String }, skip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId }, sources: [String] }], default: undefined } },
+    mixMinus: { type: Boolean },
     sceneOverlay: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },
     slug: { type: String, trim: true, lowercase: true },

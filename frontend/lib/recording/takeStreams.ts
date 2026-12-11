@@ -1,4 +1,5 @@
 import type { StreamType } from '@/types/recording';
+import type { RecordSource } from './recordSelection';
 
 /**
  * What one person records for a take, from what they have switched on.
@@ -13,6 +14,10 @@ import type { StreamType } from '@/types/recording';
  *
  * The host also records Cue's music (soundboard, clips played into the show) as its own
  * 'music' stream, so the saved voices never carry it (backend utils/musicFilter.ts).
+ *
+ * What the host left out (rec-selective-mixminus, lib/recording/recordSelection.ts) is never recorded:
+ * no camera means the mic alone; no mic means the camera's picture without its sound; no screen, no screen.
+ * The server refuses those uploads too.
  */
 
 export interface LocalMedia {
@@ -36,20 +41,23 @@ function micOnly(media: LocalMedia): MediaStream | null {
   return track ? new MediaStream([track]) : null;
 }
 
-export function pickTakeStreams(media: LocalMedia, opts: { audioOnly: boolean; withScreen: boolean }): TakeStreams {
+export function pickTakeStreams(media: LocalMedia, opts: { audioOnly: boolean; withScreen: boolean; skip?: readonly RecordSource[] }): TakeStreams {
+  const skip = new Set(opts.skip ?? []);
   const streams: TakeStreams = {};
   if (opts.audioOnly) {
-    const mic = micOnly(media);
+    const mic = skip.has('mic') ? null : micOnly(media);
     if (mic) streams.audio = mic;
     return withMusic(streams, media);
   }
-  if (media.isCameraOn && media.localStream && media.localStream.getVideoTracks().some((t) => t.enabled)) {
-    // localStream from LiveKit already includes the mic, so this is camera plus sound.
-    streams.camera = media.localStream;
-  } else if (media.isMicOn && media.localMicStream && media.localMicStream.getAudioTracks().some((t) => t.enabled)) {
-    streams.audio = media.localMicStream;
+  const cameraOn = media.isCameraOn && media.localStream && media.localStream.getVideoTracks().some((t) => t.enabled);
+  if (cameraOn && media.localStream && !skip.has('camera')) {
+    // localStream from LiveKit already includes the mic, so this is camera plus sound (the picture alone when the mic is left out).
+    streams.camera = skip.has('mic') ? new MediaStream(media.localStream.getVideoTracks()) : media.localStream;
+  } else if (!skip.has('mic')) {
+    const mic = media.isMicOn && media.localMicStream && media.localMicStream.getAudioTracks().some((t) => t.enabled) ? media.localMicStream : cameraOn ? micOnly(media) : null;
+    if (mic) streams.audio = mic;
   }
-  if (opts.withScreen && media.localScreenStream) streams.screen = media.localScreenStream;
+  if (opts.withScreen && media.localScreenStream && !skip.has('screen')) streams.screen = media.localScreenStream;
   return withMusic(streams, media);
 }
 

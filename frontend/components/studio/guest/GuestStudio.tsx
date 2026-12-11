@@ -28,6 +28,7 @@ import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import { StudioShortcuts } from '@/components/studio/StudioShortcuts';
 import { BTN_PRIMARY, CARD, DIALOG } from '@/components/tape/ui';
 import { GuestTopBar } from './GuestTopBar';
+import { RecordedAboutYou } from '@/components/studio/RecordSelection';
 import { RecordCountdown } from '@/components/studio/RecordCountdown';
 import { GuestDock, GuestPanelTabs, type GuestPanel } from './GuestDock';
 import { useChatUnread, useReactions, useSpeakers } from './useGuestRoom';
@@ -130,11 +131,12 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
     <BoardDocProvider store={r.board.store}>
     <WhiteboardSync store={r.board.store} socket={s.socket} sessionId={sessionId} />
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
-      <RoomAudio />
+      <RoomAudio meId={r.myId || null} />
       <PlaybackAudio sessionId={sessionId} role="guest" />
       {/* Same 3-2-1 as the host's, at the same moment; guests cannot cancel it. */}
       <RecordCountdown />
       <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} readDurationMs={s.readRecordingMs} place={r.backstage.place} />
+      <RecordedAboutYou meId={r.myId || null} />
       <RehearsalBar rehearsal={attendee.rehearsal} role="guest" />
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] sm:pl-[max(env(safe-area-inset-left),20px)] sm:pr-[max(env(safe-area-inset-right),20px)]">
         <GuestStage session={s} room={r} sessionId={sessionId} />
@@ -162,11 +164,11 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
 }
 
 /** Everyone's voice and shared-screen sound, which the tiles do not play themselves. */
-function RoomAudio() {
+function RoomAudio({ meId }: { meId: string | null }) {
   return (
     <>
       <MediaAudioReceiver />
-      <ParticipantAudioControls />
+      <ParticipantAudioControls meId={meId} />
     </>
   );
 }

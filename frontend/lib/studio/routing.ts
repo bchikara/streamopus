@@ -53,6 +53,10 @@ export interface StageState {
   presenters?: string[];
   /** The program mix (lib/audio/programMix.ts), host and producers only; read with readMix. */
   mix?: unknown;
+  /** What is left out of each person's own tracks (lib/recording/recordSelection.ts); a guest gets only their own entry. */
+  recordSkip?: unknown;
+  /** Mix-minus: guests hear the program mix without themselves (lib/audio/mixMinus.ts). */
+  mixMinus?: boolean;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
