@@ -94,5 +94,12 @@ const media = { isCameraOn: true, isMicOn: true, localStream: cam, localMicStrea
 t('screen share is its own track', Object.keys(pickTakeStreams(media, { audioOnly: false, withScreen: true })).sort(), ['camera', 'screen']);
 t('no share, no screen track', Object.keys(pickTakeStreams({ ...media, localScreenStream: null }, { audioOnly: false, withScreen: true })), ['camera']);
 t('audio only never records the screen', Object.keys(pickTakeStreams(media, { audioOnly: true, withScreen: true })), ['audio']);
+// live-multi-screenshare: a second and third screen shared at once are each their own stream; an ended one is left out.
+const screen2 = new FakeStream([new FakeTrack('video')]);
+const ended = new FakeStream([Object.assign(new FakeTrack('video'), { readyState: 'ended' })]);
+const screen3 = new FakeStream([new FakeTrack('video'), new FakeTrack('audio')]);
+t('extra screens are screen2 and screen3', Object.keys(pickTakeStreams({ ...media, localExtraScreens: [screen2, screen3] }, { audioOnly: false, withScreen: true })).sort(), ['camera', 'screen', 'screen2', 'screen3']);
+t('an ended extra screen is not recorded', Object.keys(pickTakeStreams({ ...media, localExtraScreens: [ended, screen3] }, { audioOnly: false, withScreen: true })).sort(), ['camera', 'screen', 'screen2']);
+t('audio only records no extra screen', Object.keys(pickTakeStreams({ ...media, localExtraScreens: [screen2] }, { audioOnly: true, withScreen: true })), ['audio']);
 
 process.exit(fail ? 1 : 0);

@@ -221,6 +221,7 @@ export function SetupsPage() {
               <h1 className="font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Setups</h1>
               <p className="mt-2 max-w-[60ch] text-[16px] text-[#4A4E55]">Everything a show needs, saved once: its scenes, look and where it streams. Pick one when you go live.</p>
             </div>
+            <Link href="/dashboard/templates" className={BTN_SECONDARY}><LayoutTemplate size={16} aria-hidden /> Templates</Link>
             <button type="button" onClick={() => setCreating(true)} className={BTN_PRIMARY}><Plus size={17} aria-hidden /> New setup</button>
           </div>
         )}

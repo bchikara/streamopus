@@ -4,6 +4,7 @@ import { bool, colour, media, num, oneOf, str } from './sceneFields';
 import { alertLayerProps } from './alertLayer';
 import { ART_IDS, ART_VARIANTS, STINGER_ARTS, WIDGET_STYLES } from './packArt';
 import { themeLayerProps } from './themeLayer';
+import { parseEmbed } from './embedSource';
 import { layerPackTag, scenePackTag, type LayerPackTag, type ScenePackTag } from './packTags';
 
 /**
@@ -76,7 +77,8 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       nameTags: bool(p.nameTags, true), layout: oneOf(p.layout, ['auto', 'spotlight', 'row', 'speaker'] as const, 'auto'),
       fit: oneOf(p.fit, ['fill', 'fit'] as const, 'fill'), edge: bool(p.edge, false), avoid: bool(p.avoid, true), mirror: bool(p.mirror, false),
     };
-    case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
+    // `pick`: which screen shared at once it shows, 0 = the first (live-multi-screenshare); only kept when set.
+    case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), ...(p.pick !== undefined && Number(p.pick) > 0 ? { pick: Math.round(num(p.pick, 0, 5, 0)) } : {}) };
     case 'image': return { src: media(p.src), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
     // `sound`: a Sound file source (MP3, WAV, M4A), heard and never drawn; same element and mixer path as a video's sound.
     case 'video': return { src: media(p.src), loop: bool(p.loop, true), muted: bool(p.muted, true), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover'), sound: bool(p.sound, false) };
@@ -102,6 +104,11 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
     }
     case 'web': {
       const url = str(p.url, 500);
+      // A video or slides embed (utils/embedSource.ts): only an allowed host's link is kept; the frame address is rebuilt from its id when drawn.
+      if (p.embed !== undefined && p.embed !== '') {
+        const e = parseEmbed(url);
+        return { url: e ? url : '', widget: '', embed: e?.provider ?? 'link', sound: bool(p.sound, false) };
+      }
       return { url: /^https:\/\/\S+$/.test(url) ? url : '', widget: str(p.widget, 40) };
     }
     case 'alerts': return alertLayerProps(p);

@@ -5,6 +5,8 @@ import { personalOfFilter, Workspace, WorkspaceInvite } from '../models/Workspac
 import { Edit, Export, Project } from '../models/Project';
 import Setup from '../models/Setup';
 import Brand from '../models/Brand';
+import Template from '../models/Template';
+import { EditTemplate } from '../models/EditTemplate';
 import { ShowPack } from '../models/ShowPack';
 import { deletePacksOfWorkspaces } from './packs/managePacks';
 import { QuoteCard } from '../models/QuoteCard';
@@ -59,6 +61,9 @@ async function keepTeamWork(uid: Id): Promise<void> {
       Project.updateMany(mine, { $set: { userId: t.ownerId } }),
       Setup.updateMany(mine, { $set: { userId: t.ownerId } }),
       Brand.updateMany(mine, { $set: { userId: t.ownerId } }),
+      // Templates shared with the team stay in its library (collab-templates).
+      Template.updateMany(mine, { $set: { userId: t.ownerId } }),
+      EditTemplate.updateMany(mine, { $set: { userId: t.ownerId } }),
       ShowPack.updateMany(mine, { $set: { userId: t.ownerId } }),
       Edit.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
       Export.updateMany({ projectId: { $in: shows }, userId: uid }, { $set: { userId: t.ownerId } }),
@@ -81,6 +86,8 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     purgeSsoOf(gone),
     MeetingPolicyAudit.deleteMany({ workspaceId: { $in: gone } }),
     PostingSchedule.deleteMany({ workspaceId: { $in: gone } }),
+    Template.deleteMany({ workspaceId: { $in: gone } }),
+    EditTemplate.deleteMany({ workspaceId: { $in: gone } }),
     deletePublisherOfWorkspaces(gone),
     // Post results of a removed workspace go with it.
     deleteMetricsOf({ workspaceIds: gone }),

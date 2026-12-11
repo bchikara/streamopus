@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { auditInCurrent, auditInWorkspace } from '../services/audit/auditLog';
+import { bestTimesFor } from '../services/social/bestTimes';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { alertSourceRunner } from '../services/alerts/sources/wiring';
@@ -217,6 +218,13 @@ export const getPostingSchedule = async (req: Request, res: Response): Promise<v
   try {
     res.json({ success: true, schedule: await getSchedule(userIdOf(req)) });
   } catch (error) { fail(res, error, 'load posting times'); }
+};
+
+/** GET /api/social/best-times?tz=: best posting times per platform from the workspace's own results, else typical ones (services/social/bestTimes.ts). */
+export const getBestTimes = async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json({ success: true, ...(await bestTimesFor(userIdOf(req), req.query.tz)) });
+  } catch (error) { fail(res, error, 'load the best times'); }
 };
 
 /** PUT /api/social/schedule {timeZone, slots: [{day, minute}]}. */

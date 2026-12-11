@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Layer } from '@/lib/stage/scene';
 import type { Brand } from '@/lib/stage/brand';
-import { BUDGET, PACK_ORIGIN, bridgeState, newEvents, packFileUrl, packHostUrl, readFeed, readHostMessage } from '@/lib/packs/bridge';
-import { logger } from '@/lib/logger';
+import { PACK_ORIGIN, bridgeState, newEvents, packFileUrl, packHostUrl, readFeed } from '@/lib/packs/bridge';
+import { useFrameWatch } from './useFrameWatch';
 
 /**
  * One screen of an imported show pack (a `theme` layer, docs/THEME_PACKS.md
@@ -20,8 +20,6 @@ import { logger } from '@/lib/logger';
  * Discord swaps a stalled animated avatar for its still frame, quietly and in
  * place.
  */
-
-type FrameState = 'loading' | 'ready' | 'fallback';
 
 function Fallback({ layer }: { layer: Layer }) {
   const p = layer.props;
@@ -42,7 +40,6 @@ export function PackFrame({ layer, brand }: { layer: Layer; brand?: Brand }) {
   const key = String(p.key ?? '');
   const slot = String(p.slot ?? '');
   const ref = useRef<HTMLIFrameElement>(null);
-  const [state, setState] = useState<FrameState>('loading');
   const sent = useRef(new Set<string>());
   const feed = readFeed(p.feed);
   const stateMsg = JSON.stringify(bridgeState(feed, brand, String(p.palette ?? '')));
@@ -54,34 +51,11 @@ export function PackFrame({ layer, brand }: { layer: Layer; brand?: Brand }) {
     post({ t: 'state', state: JSON.parse(latest.current.stateMsg) as unknown });
     for (const ev of newEvents(latest.current.feed, sent.current)) { sent.current.add(ev.id); post({ t: 'event', ...ev }); }
   };
-
-  useEffect(() => {
-    setState('loading');
-    sent.current = new Set();
-    let lastBeat = Date.now();
-    let strikes = 0;
-    let ready = false;
-    const started = Date.now();
-    const give = (why: string) => { logger.warn('pack frame replaced by its still', { why }); setState('fallback'); };
-    const onMessage = (e: MessageEvent) => {
-      const m = readHostMessage(e.data, e.origin, Boolean(ref.current) && e.source === ref.current?.contentWindow);
-      if (!m) return;
-      if (m.t === 'beat') { lastBeat = Date.now(); strikes = m.lag > BUDGET.lagMs ? strikes + 1 : Math.max(0, strikes - 1); }
-      else if (m.t === 'perf') strikes = m.busy > BUDGET.busyMsPerSec ? strikes + 1 : strikes;
-      else if (m.t === 'ready') { ready = true; setState('ready'); flush(); }
-      else if (m.t === 'fail') give(m.why);
-      else if (m.t === 'error') logger.warn('pack error', { message: m.message });
-      if (strikes >= BUDGET.strikes) give('too-slow');
-    };
-    window.addEventListener('message', onMessage);
-    const watch = window.setInterval(() => {
-      if (!ready && Date.now() - started > BUDGET.readyMs) give('no-ready');
-      else if (Date.now() - lastBeat > BUDGET.beatGapMs) give('no-beat');
-    }, 1000);
-    return () => { window.removeEventListener('message', onMessage); window.clearInterval(watch); };
-    // flush reads the latest values through refs; the frame restarts only for a new pack or slot.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, slot]);
+  // A new pack or slot starts over: nothing sent yet. flush reads the latest values through refs.
+  const restart = `${key}/${slot}`;
+  const shown = useRef(restart);
+  if (shown.current !== restart) { shown.current = restart; sent.current = new Set(); }
+  const state = useFrameWatch(ref, restart, flush);
 
   // New show state or events: sent as they change, once the pack is ready.
   // eslint-disable-next-line react-hooks/exhaustive-deps

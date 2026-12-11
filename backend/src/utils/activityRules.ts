@@ -18,8 +18,8 @@ export const ACTIVITY_ACTIONS = [
   'review_link.created', 'review_link.revoked', 'comment.resolved', 'comment.reopened',
   'member.invited', 'member.joined', 'member.removed', 'member.left', 'member.role_changed', 'member.owner_changed',
   'workspace.settings',
-  'setup.created', 'setup.changed', 'setup.deleted',
-  'live.started', 'live.ended',
+  'setup.created', 'setup.changed', 'setup.deleted', 'template.shared', 'template.removed',
+  'live.started', 'live.ended', 'live.chat_deleted',
   'approval.requested', 'approval.approved', 'approval.changes_requested', 'approval.withdrawn', 'approval.reopened',
   'api_key.created', 'api_key.revoked', 'api_key.rolled',
   'webhook.created', 'webhook.deleted', 'webhook.secret_rolled', 'webhook.disabled',
@@ -43,7 +43,7 @@ export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 const TYPE_BY_PREFIX: Record<string, ActivityType> = {
   show: 'show', take: 'take', edit: 'edit', export: 'export', review_link: 'review', comment: 'review',
-  member: 'member', workspace: 'member', setup: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer', pack: 'pack',
+  member: 'member', workspace: 'member', setup: 'setup', template: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer', pack: 'pack',
   account: 'security', two_step: 'security', sso: 'security', audit: 'security', connection: 'connection', billing: 'billing',
   brand_kit: 'brand', content_export: 'export', publishing: 'publishing', autopilot: 'publishing',
 };

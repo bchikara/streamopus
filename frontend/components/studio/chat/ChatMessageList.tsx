@@ -6,7 +6,11 @@ import { ChatBubble } from './ChatBubble';
 import { getDateLabel, groupMessages, groupMessagesByDay } from './chatGrouping';
 
 /** The day-grouped, person-grouped messages and the typing line (ChatSidebar's scroll area). */
-export function ChatMessageList({ messages, currentUserId, showDateBadges }: { messages: ChatMessage[]; currentUserId: string; showDateBadges: boolean }) {
+export function ChatMessageList({ messages, currentUserId, showDateBadges, canModerate = false, onDelete }: {
+  messages: ChatMessage[]; currentUserId: string; showDateBadges: boolean;
+  /** Host and producers: delete anyone's message for everyone. Everyone may delete their own. */
+  canModerate?: boolean; onDelete?: (id: string) => void;
+}) {
   const dayGroups = groupMessagesByDay(messages);
   return (
     <AnimatePresence mode="popLayout">
@@ -38,7 +42,7 @@ export function ChatMessageList({ messages, currentUserId, showDateBadges }: { m
                 )}
                 <div className={`flex flex-col gap-1 w-full ${group.userId === currentUserId ? 'items-end justify-end' : 'items-start justify-start'}`}>
                   {group.messages.map((msg, i) => (
-                    <ChatBubble key={msg.id} msg={msg} fromMe={msg.userId === currentUserId} index={i} count={group.messages.length} />
+                    <ChatBubble key={msg.id} msg={msg} fromMe={msg.userId === currentUserId} index={i} count={group.messages.length} onDelete={onDelete && (canModerate || msg.userId === currentUserId) ? () => onDelete(msg.id) : undefined} />
                   ))}
                 </div>
               </motion.div>

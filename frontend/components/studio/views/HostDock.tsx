@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { StudioControlBar } from '@/components/studio/StudioControlBar';
 import { useDockShare } from './dockShare';
+import { useStudioActions, useStudioState } from '@/contexts/studioStores';
 import type { StudioRole } from './hostViewParts';
 import { useRecordLock } from '@/hooks/useRecordLock';
 import type { useHostControls, useHostCore, useHostLayout } from './useHostView';
@@ -29,6 +30,12 @@ export function HostDock({ sessionId, role, core, controls, layout, beingRecorde
   const { showToast } = s;
   const notify = useCallback((type: 'info' | 'warning', m: string) => showToast(type, m, 5000), [showToast]);
   // Share fills the scene's Screen when the setup has one (dockShare.ts), so the dock and the Scenes tab are one path.
+  // A second or third screen at once (hooks/useExtraScreens.ts); closing the picker is a choice, a real failure is one calm line.
+  const studio = useStudioState();
+  const { shareAnotherScreen } = useStudioActions();
+  const shareAnother = useCallback(() => {
+    shareAnotherScreen().catch((err: Error) => { if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') showToast('error', 'Could not share another screen', 4000); });
+  }, [shareAnotherScreen, showToast]);
   const dockShare = useDockShare({
     isHost: role === 'host', scene: core.backstage.liveScene ?? null, sources: core.sceneSources, notify,
     plain: { on: s.contextIsScreenSharing, start: () => void guestRules.startScreenShare(), stop: share.stopScreenShare },
@@ -82,6 +89,7 @@ export function HostDock({ sessionId, role, core, controls, layout, beingRecorde
       setShowShareMenu={share.setShowShareMenu}
       onStartScreenShare={dockShare.start}
       onStopScreenShare={dockShare.stop}
+      onShareAnother={studio.canShareAnotherScreen ? shareAnother : undefined}
       onShowToast={s.showToast}
       connectionQuality={s.connectionQuality}
       connectionState={s.connectionState}

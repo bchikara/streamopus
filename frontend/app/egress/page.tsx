@@ -110,7 +110,7 @@ function Template() {
           <ProgramMusicLevel.Provider value={busLevel(view.mix ?? DEFAULT_MIX, 'music')}>
           <ProgramDuck.Provider value={duck}>
             <BoardContext.Provider value={board}>
-              <SceneRenderer tiles={view.tiles} screen={view.screen} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
+              <SceneRenderer tiles={view.tiles} screen={view.screen} screens={view.screens} scene={scene} asset={assetUrl} sources={view.sources.video} format={format} brand={view.brand ?? undefined} output />
             </BoardContext.Provider>
           </ProgramDuck.Provider>
           </ProgramMusicLevel.Provider>

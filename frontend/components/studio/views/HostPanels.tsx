@@ -184,6 +184,7 @@ export const HostPanels = memo(function HostPanels(p: HostPanelsProps) {
         socket={socket} canSend={p.guestRules.canChat}
         cueOffer={canRun ? cueOffer : undefined}
         audience={canRun ? audiencePane : undefined}
+        canModerate={canRun}
       />
       <SidebarIconRail canRun={canRun} active={panel} onToggle={togglePanel} showScenes={p.scenesTab} />
     </>

@@ -58,6 +58,8 @@ function Tile({ tile, rect, look, seats }: { tile: StageTile; rect: Rect; look: 
 interface RendererProps {
   tiles: StageTile[];
   screen?: StageScreen | null;
+  /** Every screen shared on stage, in order (components/stage/programTiles.ts programScreens), for screen sources set to a second or third share. */
+  screens?: StageScreen[];
   look?: SceneLook;
   /** A setup's scene (layers). Without one, the automatic layout is used. */
   scene?: Scene | null;
@@ -97,7 +99,7 @@ const ASPECT_CLASS: Record<CanvasFormat, string> = { landscape: 'aspect-video', 
 const identity = (s: string) => s;
 
 /** Memoized: the studio passes memoized tiles and sources (ProgramStage, StreamPreviewPanel), so a re-render above with the same picture skips the scene. */
-export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, look = DEFAULT_LOOK, scene, mode = 'live', asset = identity, sources, scenes, seats, format = 'landscape', placed = false, brand, transparent = false, output = false }: RendererProps) {
+export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, screens, look = DEFAULT_LOOK, scene, mode = 'live', asset = identity, sources, scenes, seats, format = 'landscape', placed = false, brand, transparent = false, output = false }: RendererProps) {
   const other = format === 'landscape' ? null : format;
   const shown = scene ?? (other ? FALLBACK[other] : null);
   if (shown) {
@@ -106,7 +108,7 @@ export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, look =
         {brand && <link rel="stylesheet" href={fontsHref(brand, fontsOf(scene))} />}
         {brand?.fontFiles?.length ? <style>{fontFacesCss(brand, asset)}</style> : null}
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset} brand={brand} output={output}
-          render={(s, b) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} mode={mode} accent={look.accent} brand={brand ? b : undefined} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} output={output} fillEmptyScreen={!transparent} />} />
+          render={(s, b) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} screens={screens?.map((x) => x.stream)} mode={mode} accent={look.accent} brand={brand ? b : undefined} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} output={output} fillEmptyScreen={!transparent} />} />
       </div>
     );
   }

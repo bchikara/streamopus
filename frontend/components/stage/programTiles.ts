@@ -29,6 +29,12 @@ export function programTiles({ onStage, stageOrder, me, hostId, looks = {} }: Pr
   });
 }
 
+/** Every screen shared on stage, in order: each person's ordinary share, then their second and third (live-multi-screenshare). */
+export function programScreens(onStage: Map<string, StudioParticipant>): StageScreen[] {
+  return Array.from(onStage.values()).flatMap((p) => [p.screenStream, ...(p.extraScreens ?? [])].flatMap((stream, i) => (
+    stream ? [{ key: `${p.userId}-screen${i ? `-${i + 1}` : ''}`, name: i ? `${p.userName} (screen ${i + 1})` : p.userName, stream }] : [])));
+}
+
 export function programScreen(onStage: Map<string, StudioParticipant>): StageScreen | null {
   const sharer = Array.from(onStage.values()).find((p) => p.isScreenSharing && p.screenStream);
   return sharer?.screenStream ? { key: `${sharer.userId}-screen`, name: sharer.userName, stream: sharer.screenStream } : null;

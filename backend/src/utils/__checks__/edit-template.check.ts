@@ -8,7 +8,7 @@
 import { docHashOf } from '../docHash';
 import { defaultEditDoc, sanitizeEditDoc } from '../editSchema';
 import { isEmptyLook, sanitizeTemplateLook } from '../editTemplateSchema';
-import { cleanTemplateName, listFilter, ownedFilter } from '../../services/editTemplates';
+import { cleanTemplateName, listFilter, ownedFilter, ownedTemplateFilter } from '../../services/editTemplates';
 
 let failed = 0;
 let passed = 0;
@@ -66,7 +66,10 @@ const me = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const show = 'cccccccccccccccccccccccc';
 const f = listFilter(me, show) as { userId: { toString(): string }; $or: Array<Record<string, unknown>> };
 check(String(f.userId) === me && f.$or.length === 2 && f.$or[0].projectId === null && String(f.$or[1].projectId) === show, 'in a show: mine for every show and mine for this show');
-check(String((listFilter(me, null) as { userId: unknown }).userId) === me && Object.keys(listFilter(me, null) ?? {}).join() === 'userId', 'no show named: all of mine, nobody else\'s');
+check(String((listFilter(me, null) as { userId: unknown }).userId) === me && Object.keys(listFilter(me, null) ?? {}).join() === 'userId,workspaceId' && (listFilter(me, null) as { workspaceId: unknown }).workspaceId === null, 'no show named: all of my private ones, nobody else\'s');
+check((listFilter(me, show) as { workspaceId: unknown }).workspaceId === null, 'in a show: private ones only (shared copies come through the workspace)');
+const ot = ownedTemplateFilter('dddddddddddddddddddddddd', me) as { workspaceId: unknown };
+check(ot.workspaceId === null && ownedTemplateFilter({ $ne: null }, me) === null, 'changing a template matches private rows only, never a shared copy');
 check(listFilter('bad', show) === null && listFilter(me, '{"$ne":null}') === null, 'a malformed user or show lists nothing');
 const o = ownedFilter('dddddddddddddddddddddddd', me) as { _id: unknown; userId: unknown };
 check(String(o._id) === 'dddddddddddddddddddddddd' && String(o.userId) === me, 'one template: by id AND owner');

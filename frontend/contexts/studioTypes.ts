@@ -22,6 +22,8 @@ export interface StudioParticipant {
   role: 'host' | 'producer' | 'guest';
   stream: MediaStream | null;
   screenStream: MediaStream | null;
+  /** Their second and third screens shared at once (lib/streaming/extraScreens.ts). */
+  extraScreens?: MediaStream[];
   mediaStream?: MediaStream | null;
   isCameraOn: boolean;
   isMicOn: boolean;
@@ -53,6 +55,10 @@ export interface StudioState {
   localRecordStream: MediaStream | null;
   localMicStream: MediaStream | null;
   localScreenStream: MediaStream | null;
+  /** This person's second and third screens shared at once (hooks/useExtraScreens.ts), each recorded as its own stream. */
+  localExtraScreens: MediaStream[];
+  /** Sharing, and fewer than three screens so far. */
+  canShareAnotherScreen: boolean;
   screenStream: MediaStream | null;
   audioStream: MediaStream | null;
 
@@ -107,6 +113,8 @@ export interface StudioActions {
   toggleRaiseHand: () => void;
   sendReaction: (emoji: string) => void;
   startScreenShare: () => Promise<void>;
+  /** One more screen while already sharing (live-multi-screenshare). */
+  shareAnotherScreen: () => Promise<void>;
   stopScreenShare: () => void;
 
   updateParticipantVolume: (sourceId: string, volume: number) => void;

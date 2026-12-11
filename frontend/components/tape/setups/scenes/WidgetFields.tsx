@@ -131,7 +131,7 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
     default: return (
       <>
         <label className={LABEL}>HTML, CSS and JavaScript<textarea rows={10} spellCheck={false} value={String(p.html)} onChange={(e) => preview({ props: { html: e.target.value } })} onBlur={() => commit({})} className={`${FIELD} mt-0.5 font-mono text-[12px]`} /></label>
-        <p className="text-[12px] text-[#6B6F76]">Runs in a sandbox: it can draw and animate, but can’t reach Cue or your account.</p>
+        <p className="text-[12px] text-[#6B6F76]">Runs in a sandbox on its own site: it can draw and animate, but can’t reach Cue, your account or the internet. Put images and fonts in as data: links; outside files and scripts don’t load. A widget that freezes is taken off the stream.</p>
       </>
     );
   }

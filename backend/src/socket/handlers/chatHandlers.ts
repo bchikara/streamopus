@@ -8,6 +8,8 @@ import { roleIn, socketUserId } from './access';
 import { guestCanIn } from '../../services/guestPermissions';
 import { chatTimestamp, safeHttpUrl } from '../../utils/chatPayload';
 import { allowOrSlowDown } from '../../services/socketRateLimit';
+import { recordActivity } from '../../services/activity';
+import Session from '../../models/Session';
 
 const MAX_MESSAGE = 4000;
 
@@ -145,31 +147,49 @@ export function registerChatHandlers(io: Server, socket: Socket): void {
     }
   });
 
-  socket.on('chat-delete-message', async (data: { sessionId: string; messageId: string; userId: string }) => {
+  socket.on('chat-delete-message', async (data: { sessionId: string; messageId: string }) => {
     try {
-      const role = await roleIn(socket, data.sessionId);
-      if (!role || !mongoose.Types.ObjectId.isValid(data.messageId)) return;
-
-      const message = await ChatMessage.findOne({ _id: data.messageId, sessionId: data.sessionId });
-      if (!message) { socket.emit('chat-error', { error: 'Message not found' }); return; }
-
-      // Your own message, or anything when you run the show.
-      if (String(message.userId) !== socketUserId(socket) && role !== 'host' && role !== 'producer') {
-        socket.emit('chat-error', { error: 'Unauthorized to delete this message' });
-        return;
-      }
-
-      message.isDeleted = true;
-      message.deletedAt = new Date();
-      await message.save();
-
-      io.to(`studio:${data.sessionId}`).emit('chat-message-deleted', {
-        messageId: data.messageId,
-        sessionId: data.sessionId,
-      });
+      await deleteMessage(io, socket, data);
     } catch (error) {
       logger.error('Error deleting chat message', { error: (error as Error).message });
       socket.emit('chat-error', { error: 'Failed to delete message' });
     }
   });
+}
+
+/**
+ * Delete for everyone: your own message, or anyone's when you run the show
+ * (host or producer). A crew member removing someone else's message is
+ * moderation, so it goes in the show's activity log (who, whose, which
+ * session; never the text). Deleting again only repeats the broadcast.
+ */
+async function deleteMessage(io: Server, socket: Socket, data: { sessionId: string; messageId: string }): Promise<void> {
+  const role = await roleIn(socket, data?.sessionId);
+  if (!role || typeof data.messageId !== 'string' || !mongoose.Types.ObjectId.isValid(data.messageId)) return;
+  const message = await ChatMessage.findOne({ _id: data.messageId, sessionId: data.sessionId });
+  if (!message) { socket.emit('chat-error', { error: 'Message not found' }); return; }
+  const me = socketUserId(socket);
+  const own = String(message.userId) === me;
+  if (!own && role !== 'host' && role !== 'producer') {
+    socket.emit('chat-error', { error: 'Unauthorized to delete this message' });
+    return;
+  }
+  const claimed = await ChatMessage.updateOne({ _id: message._id, isDeleted: false }, { $set: { isDeleted: true, deletedAt: new Date() } });
+  if (claimed.modifiedCount === 1 && !own) void logChatModeration(me, data.sessionId, message.userName);
+  io.to(`studio:${data.sessionId}`).emit('chat-message-deleted', { messageId: data.messageId, sessionId: data.sessionId });
+}
+
+async function logChatModeration(actorId: string | undefined, sessionId: string, author: string): Promise<void> {
+  try {
+    const session = await Session.findById(sessionId).select('name userId projectId').lean<{ _id: unknown; name?: string; userId?: unknown; projectId?: unknown }>();
+    if (!session) return;
+    const where = session.projectId ? { projectId: session.projectId } : { doc: { userId: session.userId } };
+    await recordActivity({
+      actorId: actorId ?? null, action: 'live.chat_deleted', where,
+      target: { kind: 'session', id: session._id, name: session.name ?? 'Session' },
+      detail: `A message from ${String(author || 'someone').slice(0, 80)}`,
+    });
+  } catch (error) {
+    logger.warn('Chat deletion not logged', { error: (error as Error).message });
+  }
 }
