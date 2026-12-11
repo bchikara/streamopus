@@ -20,6 +20,8 @@ import { trackForShow } from '../services/analytics/track';
 import { musicStreamIsSilent } from '../services/musicFilter';
 
 import type { TakeAssemblyJob } from '../types/jobs';
+import Session from '../models/Session';
+import { micLeftOut, type TakeStamp } from '../utils/recordSelection';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step, tag } from '../services/monitoring/context';
 import { hashed } from '../services/monitoring/tags';
@@ -80,6 +82,16 @@ function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'scre
   if (streamType === 'phone') return isVideo ? 'camera' : 'mic';
   if (isVideo) return streamType;
   return streamType === 'screen' ? 'system-audio' : 'mic';
+}
+
+/**
+ * The host left this person's microphone out of this take (utils/recordSelection.ts): their camera's (or phone's)
+ * sound is never kept, whatever the browser sent (security review 2026-12-11).
+ */
+async function micDropped(data: TakeAssemblyJob, streamType: TakeStream): Promise<boolean> {
+  if ((streamType !== 'camera' && streamType !== 'phone') || !data.sessionId || !mongoose.Types.ObjectId.isValid(data.sessionId)) return false;
+  const s = await Session.findById(data.sessionId).select('recordingTakes').lean<{ recordingTakes?: TakeStamp[] }>();
+  return micLeftOut(s?.recordingTakes, data.recordingClientId, data.userId);
 }
 
 /** Uploads one assembled stream and saves its tracks on the take. */
@@ -145,7 +157,7 @@ async function assembleStream(
   let backupPath: string | null = null;
   try {
     for (const seg of ordered) localPaths.push(await R2FileManager.downloadFromR2(seg.key));
-    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly });
+    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly, dropAudio: await micDropped(data, streamType) });
     outputPath = own.outputPath;
     // The person's picture-and-voice stream: holes in it are filled from the server's backup copy, when there is one.
     const backup = !data.part && primaryStream(data.streams) === streamType ? await withBackup(String(recording._id), data.userId, own) : null;

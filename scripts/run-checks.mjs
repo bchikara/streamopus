@@ -339,6 +339,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-codecs.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/pro-codec-plan-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/record-selection.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/take-stitch-mic-out.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-workdirs.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-codecs-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-rules.check.ts']],

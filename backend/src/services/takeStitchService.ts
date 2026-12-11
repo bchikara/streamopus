@@ -212,7 +212,7 @@ async function inOneStreamOrder(probes: SegmentProbe[], workDir: string, ext: st
   });
 }
 
-async function stitchByCopy(probes: SegmentProbe[], workDir: string, soundOnly = false): Promise<{ outputPath: string; mimeType: string }> {
+async function stitchByCopy(probes: SegmentProbe[], workDir: string, soundOnly = false, pictureOnly = false): Promise<{ outputPath: string; mimeType: string }> {
   const { ext, mimeType } = copyContainer(probes[0]);
   const listPath = path.join(workDir, 'segments.txt');
   const paths = await inOneStreamOrder(probes, workDir, ext);
@@ -221,7 +221,7 @@ async function stitchByCopy(probes: SegmentProbe[], workDir: string, soundOnly =
   const outputPath = path.join(workDir, `take.${ext}`);
   await execFileAsync(
     'ffmpeg',
-    ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-map', soundOnly ? '0:a' : '0', '-c', 'copy', outputPath]),
+    ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-map', soundOnly ? '0:a' : pictureOnly ? '0:v' : '0', '-c', 'copy', outputPath]),
     { maxBuffer: FFMPEG_MAX_BUFFER },
   );
   return { outputPath, mimeType };
@@ -383,17 +383,19 @@ export class NoSoundToKeepError extends Error {
  * Joins `segmentPaths` (already in take order, already local) into one file in
  * a fresh temp dir. `startsMs` (each segment's start from the take's start)
  * lets lost stretches be filled so the track keeps the take's length.
- * `dropVideo` keeps only the sound (audio-only takes). The
+ * `dropVideo` keeps only the sound (audio-only takes); `dropAudio` keeps only the picture (the host left this
+ * person's microphone out, utils/recordSelection.ts, so a camera segment's sound is never kept). The
  * caller owns cleanup of the returned path's directory; on failure the temp
  * dir is removed here.
  */
-export async function stitchTakeSegments(segmentPaths: string[], startsMs?: number[], opts: { dropVideo?: boolean } = {}): Promise<StitchedTake> {
+export async function stitchTakeSegments(segmentPaths: string[], startsMs?: number[], opts: { dropVideo?: boolean; dropAudio?: boolean } = {}): Promise<StitchedTake> {
   if (segmentPaths.length === 0) throw new Error('A take needs at least one segment');
 
   const probed = await mapLimit(segmentPaths, PROBE_CONCURRENCY, probeSegment);
   // Audio-only take: the picture is left behind here, so it never reaches storage.
   const soundOnly = Boolean(opts.dropVideo) && probed.some((p) => p.video);
-  const probes = soundOnly ? probed.map((p) => ({ ...p, video: undefined })) : probed;
+  const pictureOnly = Boolean(opts.dropAudio) && !soundOnly && probed.some((p) => p.video);
+  const probes = soundOnly ? probed.map((p) => ({ ...p, video: undefined })) : pictureOnly ? probed.map((p) => ({ ...p, audio: undefined })) : probed;
   if (soundOnly && !probes.some((p) => p.audio)) throw new NoSoundToKeepError();
   const gaps = gapsBetween(probes, startsMs);
   const gapSec = gaps.reduce((sum, g) => sum + g, 0);
@@ -403,7 +405,7 @@ export async function stitchTakeSegments(segmentPaths: string[], startsMs?: numb
 
   try {
     const { outputPath, mimeType } = mode === 'copy'
-      ? await stitchByCopy(probes, workDir, soundOnly)
+      ? await stitchByCopy(probes, workDir, soundOnly, pictureOnly)
       : await stitchByReencode(probes, gaps, workDir);
 
     const durationSec = await measureDurationSec(outputPath);

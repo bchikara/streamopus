@@ -1,6 +1,6 @@
 // Pure check of what is recorded of each person (../recordSelection.ts, rec-selective-mixminus).
 //   run (from backend/):  npx tsx src/utils/__checks__/record-selection.check.ts
-import { applySelect, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
+import { applySelect, micLeftOut, segmentRefusal, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
 
 let pass = 0;
 let fail = 0;
@@ -48,6 +48,18 @@ check(refusedStream(null, 'rec-1', A, 'screen') === null && refusedStream(stampe
 const noBackup = noBackupFor({ takeId: 'rec-1', skip: [{ userId: A, sources: ['screen'] }, { userId: B, sources: ['camera'] }] }, 'rec-1');
 check(!noBackup.has(A) && noBackup.has(B), 'no backup copy for someone whose camera or mic is left out; a left-out screen keeps it', [...noBackup]);
 check(noBackupFor({ takeId: 'rec-1', skip: [{ userId: B, sources: ['mic'] }] }, 'rec-9').size === 0, 'another take is not held to it');
+
+// Take ids are checked against the session's takes (security review 2026-12-11).
+const history = [{ takeId: 'rec-1', skip: [{ userId: A, sources: ['camera', 'mic'] }] }, { takeId: 'rec-2', skip: [] }];
+const seg = (over: Partial<Parameters<typeof segmentRefusal>[0]>) => segmentRefusal({ history, current: [], isHost: false, takeId: 'rec-1', userId: A, stream: 'camera', ...over });
+check(typeof seg({}) === 'string', 'a left-out camera of a known take is refused');
+check(typeof seg({ takeId: 'rec-made-up' }) === 'string', 'a mismatched (made-up) take id is refused for a guest');
+check(typeof seg({ takeId: 'rec-made-up', history: [], current: [{ userId: A, sources: ['camera'] }] }) === 'string', 'no takes yet but left out now: a made-up take id is refused');
+check(seg({ takeId: 'rec-made-up', history: [], current: [] }) === null, 'a session with no takes and nothing left out is as before');
+check(seg({ takeId: 'rec-2' }) === null, 'a later take with nothing left out is accepted');
+check(seg({ takeId: 'rec-1', stream: 'screen' }) === null, 'their screen in that take is accepted');
+check(seg({ takeId: 'rec-early', isHost: true, stream: 'screen' }) === null, 'the host starting a moment before the stamp is accepted');
+check(micLeftOut(history, 'rec-1', A) && !micLeftOut(history, 'rec-2', A) && !micLeftOut(history, 'rec-1', B) && !micLeftOut(history, 'rec-x', A), 'mic left out is per take and person');
 
 check(recordedLine([]) === 'Your camera, screen and microphone are recorded.', 'nothing left out');
 check(recordedLine(['screen']) === 'Recorded: your camera and microphone. Not recorded: your screen.', recordedLine(['screen']));

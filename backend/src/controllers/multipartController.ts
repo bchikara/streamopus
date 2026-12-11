@@ -15,7 +15,7 @@ import { policyForSession } from '../services/recordingPolicy';
 import { mayRecordLocally, NO_LOCAL_MESSAGE } from '../utils/recordingPolicy';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
-import { refusedStream } from '../utils/recordSelection';
+import { segmentRefusal, type TakeStamp } from '../utils/recordSelection';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -74,11 +74,15 @@ export async function refuseLocalCopy(sessionId: string, userId: string): Promis
   if (access && !mayRecordLocally(access.role, await policyForSession(sessionId))) throw new HttpError(403, NO_LOCAL_MESSAGE);
 }
 
-/** A take segment of a source the host left out of that take (403). Exported for its check. */
+/**
+ * A take segment of a take this session never started, or of a source the host left out of that take (403;
+ * utils/recordSelection.ts segmentRefusal); a phone camera counts as its owner's camera. Exported for its check.
+ */
 export async function refuseLeftOut(sessionId: string, userId: string, takeId: unknown, stream: unknown): Promise<void> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
-  const s = await Session.findById(sessionId).select('recordingSkip').lean<{ recordingSkip?: { takeId?: string; skip?: unknown } }>();
-  const why = refusedStream(s?.recordingSkip, takeId, userId, stream);
+  const s = await Session.findById(sessionId).select('userId recordingTakes recordSkip').lean<{ userId?: unknown; recordingTakes?: TakeStamp[]; recordSkip?: unknown }>();
+  if (!s) return;
+  const why = segmentRefusal({ history: s.recordingTakes, current: s.recordSkip, isHost: String(s.userId) === userId, takeId, userId, stream });
   if (why) throw new HttpError(403, why);
 }
 
@@ -126,7 +130,8 @@ export const initiate = handle(async (req) => {
   // The webinar's recording policy may keep guests' local copies off (utils/recordingPolicy.ts): their segments are refused.
   if (isTakeSegment && input.sessionId) await refuseLocalCopy(input.sessionId, me(req));
   // A source the host left out of this take (utils/recordSelection.ts) is refused, whatever the browser sends.
-  if (isTakeSegment && input.sessionId) await refuseLeftOut(input.sessionId, me(req), input.recordingClientId, input.streamType);
+  // A phone camera is its owner's camera (its take is already one the server gave it).
+  if (isTakeSegment && input.sessionId) await refuseLeftOut(input.sessionId, req.phoneCamera ? String(req.phoneCamera.userId) : me(req), input.recordingClientId, input.streamType);
   // One file of several imported together: only into an empty slot of a take in this person's show.
   if (input.multitrack !== undefined) {
     const slot = parseSlot(input.multitrack);

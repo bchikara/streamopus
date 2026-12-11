@@ -78,6 +78,39 @@ export function refusedStream(stamped: { takeId?: string; skip?: unknown } | nul
   return (skipOf(stamped.skip)[userId] ?? []).includes(source) ? `The host chose not to record your ${source === 'mic' ? 'microphone' : source} in this take.` : null;
 }
 
+/** How many takes a session remembers with their selection (late uploads of older takes are still placed). */
+export const MAX_TAKE_STAMPS = 100;
+
+export interface TakeStamp { takeId?: string; skip?: unknown }
+
+/** The remembered stamp of a take, or null. */
+export function stampOf(history: readonly TakeStamp[] | null | undefined, takeId: unknown): TakeStamp | null {
+  if (typeof takeId !== 'string' || !takeId) return null;
+  return (history ?? []).find((t) => t.takeId === takeId) ?? null;
+}
+
+/**
+ * Why a take segment upload is refused, or null (security review 2026-12-11). The take must be one this session
+ * started (its id is in the history) for anyone but the host, once the session has a history or the person has
+ * something left out: a made-up take id can never carry a left-out source past the check. The host starts
+ * recording a moment before the server stamps the take, and decides what is left out, so their own uploads only
+ * meet the source rule.
+ */
+export function segmentRefusal(p: { history: readonly TakeStamp[] | null | undefined; current: unknown; isHost: boolean; takeId: unknown; userId: string; stream: unknown }): string | null {
+  const stamp = stampOf(p.history, p.takeId);
+  if (!stamp) {
+    if (p.isHost) return null;
+    const leftOutNow = (skipOf(p.current)[p.userId] ?? []).length > 0;
+    return (p.history ?? []).length > 0 || leftOutNow ? 'That take is not running in this session.' : null;
+  }
+  return refusedStream(stamp, p.takeId, p.userId, p.stream);
+}
+
+/** True when the host left this person's microphone out of this take: the sound of their camera is not kept. */
+export function micLeftOut(history: readonly TakeStamp[] | null | undefined, takeId: string, userId: string): boolean {
+  return (skipOf(stampOf(history, takeId)?.skip)[userId] ?? []).includes('mic');
+}
+
 /**
  * People the server's backup copy must not record in this take: its egress takes camera and microphone
  * together, so leaving out either of a person's leaves out their backup copy too.
