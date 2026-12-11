@@ -32,7 +32,7 @@ import { CODE_PREFIX, faultTable, notFound, readReq, rememberScope, resetAll, se
  */
 
 export type { StubFault } from './fakeState';
-export { STUB_YOUTUBE, STUB_TIKTOK } from './fakeYoutubeTiktok';
+export { STUB_YOUTUBE, STUB_TIKTOK, stubCaptions, type StubCaption } from './fakeYoutubeTiktok';
 export { STUB_META } from './fakeMeta';
 export { STUB_LINKEDIN, STUB_X } from './fakeLx';
 

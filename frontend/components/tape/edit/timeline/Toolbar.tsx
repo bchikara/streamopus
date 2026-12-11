@@ -16,7 +16,10 @@ import { SpeedTools } from '../speed/SpeedMenu';
 import { ImageTools } from '../images/ImageTools';
 import { SplitAtShots } from './ShotTicks';
 
-/** The timeline's tools: split, delete, what is selected, and zoom. */
+/** The timeline's tools: split, delete, what is selected, and zoom. Every key shown is the person's own (editor.keys.hint). */
+
+/** "Split at the playhead (⌘K)", or the words alone when the action has no key. */
+export const withKey = (words: string, key: string): string => (key ? `${words} (${key})` : words);
 
 const TOOL = `inline-flex h-8 items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 text-[13px] font-medium hover:bg-[#F6F7F8] disabled:border-[#C9CDD2] disabled:text-[#9AA0A8] disabled:hover:bg-white ${FOCUS}`;
 const ICON = `grid h-8 w-8 place-items-center rounded-[10px] text-[#2B2E33] hover:bg-[#F1F2F4] disabled:opacity-30 ${FOCUS}`;
@@ -48,11 +51,11 @@ export function Toolbar({ editor, view, shots = [] }: { editor: Editor; view: Ti
   const pos = hi > lo ? Math.round(((Math.log(view.pps) - lo) / (hi - lo)) * 100) : 0;
   return (
     <div role="toolbar" aria-label="Timeline tools" className="flex h-11 shrink-0 items-center gap-2 border-b border-[#E3E5E8] bg-white px-3">
-      <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title="Split at the playhead (S)" className={TOOL}><Scissors size={14} aria-hidden /> Split <kbd className={`${KBD} !px-1 !py-0 !text-[11px]`}>S</kbd></button>
-      <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'angle') deleteAngle(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? 'Delete the selection (Delete)' : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
+      <button type="button" onClick={() => { if (selection?.kind !== 'sound' || !splitSoundAtPlayhead(editor, selection.id)) ops.split(); }} title={withKey('Split at the playhead', editor.keys.hint('edit.split'))} data-testid="edit-split" className={TOOL}><Scissors size={14} aria-hidden /> Split {editor.keys.hint('edit.split') && <kbd data-testid="edit-split-key" className={`${KBD} !px-1 !py-0 !text-[11px]`}>{editor.keys.hint('edit.split')}</kbd>}</button>
+      <button type="button" onClick={() => { if (selection?.kind === 'overlay') deleteOverlay(editor, selection.id); else if (selection?.kind === 'layout') deleteSection(editor, selection.id); else if (selection?.kind === 'angle') deleteAngle(editor, selection.id); else if (selection?.kind === 'sound') deleteSound(editor, selection.id); else ops.remove(); }} disabled={!selection} title={selection ? withKey('Delete the selection', editor.keys.hint('edit.delete')) : 'Select a clip or drag across the timeline first'} className={TOOL}><Trash2 size={14} aria-hidden /> Delete</button>
       {(selection?.kind === 'clip' || selection?.kind === 'many' || selection?.kind === 'range') && (
         <button type="button" data-testid="edit-lift" onClick={() => (selection.kind === 'range' ? liftStretch(editor, selection.from, selection.to) : liftGroup(editor))}
-          title={`Delete leaving a gap; nothing after it moves (${editor.keys.hint('edit.lift')})`} className={TOOL}><SquareDashed size={14} aria-hidden /> Lift</button>
+          title={withKey('Delete leaving a gap; nothing after it moves', editor.keys.hint('edit.lift'))} className={TOOL}><SquareDashed size={14} aria-hidden /> Lift</button>
       )}
       {selection?.kind === 'clip' && <button type="button" data-testid="edit-clip-sound-open" onClick={() => editor.show(SOUND_PANEL)} title="Volume, fades and detach for this clip's sound" className={TOOL}><Volume2 size={14} aria-hidden /> Sound</button>}
       <SplitAtShots editor={editor} ticks={shots} className={TOOL} />
@@ -62,11 +65,11 @@ export function Toolbar({ editor, view, shots = [] }: { editor: Editor; view: Ti
       <VoiceoverButton editor={editor} />
       <p role="status" data-testid="edit-selection" className="min-w-0 truncate text-[13px] tabular-nums text-[#4A4E55]">{describe(editor)}</p>
       <div className="ml-auto flex items-center gap-1">
-        <button type="button" onClick={() => view.zoomBy(1 / 1.5)} aria-label="Zoom out" title="Zoom out (-)" className={ICON}><ZoomOut size={16} aria-hidden /></button>
+        <button type="button" onClick={() => view.zoomBy(1 / 1.5)} aria-label="Zoom out" title={withKey('Zoom out', editor.keys.hint('view.zoomOut'))} className={ICON}><ZoomOut size={16} aria-hidden /></button>
         <input type="range" min={0} max={100} step={1} value={pos} aria-label="Timeline zoom" aria-valuetext={`${Math.round(view.pps)} pixels a second`}
           onChange={(e) => view.zoomTo(Math.exp(lo + (Number(e.target.value) / 100) * (hi - lo)))} className={`h-1 w-28 accent-black ${FOCUS}`} />
-        <button type="button" onClick={() => view.zoomBy(1.5)} aria-label="Zoom in" title="Zoom in (+)" className={ICON}><ZoomIn size={16} aria-hidden /></button>
-        <button type="button" onClick={view.fit} aria-pressed={view.fitted} title="Show the whole edit (Shift+Z)" className={`${TOOL} aria-pressed:bg-black aria-pressed:text-white`}>Fit</button>
+        <button type="button" onClick={() => view.zoomBy(1.5)} aria-label="Zoom in" title={withKey('Zoom in', editor.keys.hint('view.zoomIn'))} className={ICON}><ZoomIn size={16} aria-hidden /></button>
+        <button type="button" onClick={view.fit} aria-pressed={view.fitted} title={withKey('Show the whole edit', editor.keys.hint('view.fit'))} className={`${TOOL} aria-pressed:bg-black aria-pressed:text-white`}>Fit</button>
       </div>
     </div>
   );

@@ -136,7 +136,7 @@ export function OverlayInspector({ editor, overlay, kit }: { editor: Editor; ove
           <input aria-label="Name" value={layer.name} onChange={(e) => preview({ name: e.target.value })} onBlur={() => commit({})} className="min-w-0 flex-1 rounded-[6px] px-1 py-1 text-[14px] font-semibold outline-none hover:bg-[#F1F2F4] focus:bg-white focus:outline-2 focus:outline-black" />
           <button type="button" onClick={() => orderOverlay(editor, overlay.id, 'forward')} disabled={at === store.doc.overlays.length - 1} aria-label="Bring forward" title="Bring forward (])" className={ICON}><ArrowUp size={14} aria-hidden /></button>
           <button type="button" onClick={() => orderOverlay(editor, overlay.id, 'backward')} disabled={at === 0} aria-label="Send backward" title="Send backward ([)" className={ICON}><ArrowDown size={14} aria-hidden /></button>
-          <button type="button" onClick={() => duplicateOverlay(editor, overlay.id)} aria-label="Duplicate" title="Duplicate (⌘D)" className={ICON}><Copy size={14} aria-hidden /></button>
+          <button type="button" onClick={() => duplicateOverlay(editor, overlay.id)} aria-label="Duplicate" title={editor.keys.hint('edit.duplicate') ? `Duplicate (${editor.keys.hint('edit.duplicate')})` : 'Duplicate'} className={ICON}><Copy size={14} aria-hidden /></button>
           <button type="button" onClick={() => deleteOverlay(editor, overlay.id)} aria-label={`Delete ${layer.name}`} title="Delete (Delete)" className={ICON}><Trash2 size={14} aria-hidden /></button>
         </div>
         <Section title="When it shows"><Timing editor={editor} overlay={overlay} /></Section>

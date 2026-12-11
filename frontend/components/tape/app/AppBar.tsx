@@ -12,6 +12,7 @@ import { Avatar } from '@/components/cue/Avatar';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Wordmark } from '../SiteChrome';
 import { NotificationBell } from './NotificationBell';
+import { WhatsNew } from './WhatsNew';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { FOCUS, FOCUS_INSET } from '../ui';
@@ -55,6 +56,7 @@ export function AppBar({ current, onSearch }: { current?: Place; onSearch?: () =
             {/* One click to a person on every screen (prod-human-support; Intercom's always-there launcher, no bot in front). */}
             <button type="button" data-testid="appbar-talk-to-person" onClick={openSupportChat} aria-label="Talk to a person" title="Talk to a person"
               className={`grid h-9 w-9 place-items-center rounded-full text-[#4A4E55] hover:bg-[#F6F7F8] hover:text-black ${FOCUS}`}><LifeBuoy size={18} aria-hidden /></button>
+            <WhatsNew />
             <NotificationBell />
             <AccountMenu />
             <SupportChat page="other" trigger="none" />

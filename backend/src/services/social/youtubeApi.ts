@@ -10,8 +10,8 @@ import { asRecord, asString, jsonOf, SocialError, type Http, type PlatformProfil
 export const YT_API = 'https://www.googleapis.com/youtube/v3';
 export const YT_UPLOAD = 'https://www.googleapis.com/upload/youtube/v3';
 
-/** Units each call costs on Google's quota calculator (videos.insert is configured: YOUTUBE_UPLOAD_UNITS). */
-export const YT_UNITS = { channels: 1, videosList: 1, thumbnail: 50 } as const;
+/** Units each call costs on Google's quota calculator (videos.insert is configured: YOUTUBE_UPLOAD_UNITS); captions.insert is 400 per track. */
+export const YT_UNITS = { channels: 1, videosList: 1, thumbnail: 50, captions: 400 } as const;
 
 const QUOTA_REASONS = new Set(['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded', 'userRateLimitExceeded']);
 
@@ -109,6 +109,30 @@ export async function setThumbnail(http: Http, token: string, videoId: string, i
   const f = youtubeFailure(r.status, r.body);
   if (f.kind === 'quota' || f.kind === 'transient' || f.kind === 'auth') throw f;
   return { ok: false, note: r.status === 403 ? 'The thumbnail was not set: the channel needs to be verified on YouTube to use custom thumbnails.' : `The thumbnail was not set. ${f.message}` };
+}
+
+/** YouTube's caption language tag for a Cue code: Chinese names its script; everything else is the same BCP-47 code. */
+export const youtubeCaptionLanguage = (code: string): string => (code === 'zh' ? 'zh-Hans' : code === 'zh-TW' ? 'zh-Hant' : code);
+
+/**
+ * Adds one caption track to a video (captions.insert, multipart: the snippet as JSON, then the SRT;
+ * 400 units). YouTube reads SubRip as it is, so the file is the caption export's own (RTL lines
+ * already wrapped, utils/subtitleFile.ts). Returns the caption id.
+ */
+export async function insertCaption(http: Http, token: string, x: { videoId: string; language: string; name: string; srt: string }): Promise<string> {
+  const boundary = `cue-caption-${Math.random().toString(36).slice(2, 12)}`;
+  const snippet = { snippet: { videoId: x.videoId, language: youtubeCaptionLanguage(x.language), name: x.name, isDraft: false } };
+  const body = [
+    `--${boundary}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify(snippet),
+    `--${boundary}`, 'Content-Type: application/octet-stream', '', x.srt, `--${boundary}--`, '',
+  ].join('\r\n');
+  const r = await call(http, `${YT_UPLOAD}/captions?part=snippet&uploadType=multipart`, {
+    method: 'POST', headers: { ...bearer(token), 'content-type': `multipart/related; boundary=${boundary}` }, body,
+  });
+  // 404 here is the video, not an upload session: a refusal, never "start the upload again".
+  if (r.status === 404) throw new SocialError('fatal', 'YouTube did not find the video to add captions to.', 404, googleReason(r.body).reason);
+  if (r.status !== 200) throw youtubeFailure(r.status, r.body);
+  return asString(asRecord(r.body).id);
 }
 
 export const youtubeLink = (videoId: string, short: boolean): string => (short ? `https://youtube.com/shorts/${videoId}` : `https://youtu.be/${videoId}`);

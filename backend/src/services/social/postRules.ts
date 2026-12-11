@@ -38,6 +38,8 @@ export interface YoutubeFields {
   thumbnail: boolean;
   /** Add the export's chapters to the description as timestamps. */
   chapters: boolean;
+  /** Caption tracks to add after the upload (Cue language codes: the transcript's own and translations; youtubeCaptions.ts). */
+  captions?: string[];
   /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
   aiGenerated?: boolean;
 }
@@ -94,8 +96,23 @@ export function checkYoutube(input: unknown, audited: boolean): Checked<YoutubeF
   const asked = (YT_PRIVACY as readonly string[]).includes(str(x.privacy)) ? (str(x.privacy) as YtPrivacy) : 'private';
   const privacy: YtPrivacy = audited ? asked : 'private';
   if (!audited && asked !== 'private') notes.push('Uploaded as private: YouTube has not approved Cue yet.');
+  const captions = cleanCaptionLanguages(x.captions);
+  if (captions === null) errors.push(`Pick at most ${MAX_CAPTIONS} caption languages.`);
   if (errors.length) return { ok: false, errors };
-  return { ok: true, notes, value: { title, description, tags, categoryId, privacy, madeForKids: x.madeForKids === true, thumbnail: x.thumbnail !== false, chapters: x.chapters !== false } };
+  return {
+    ok: true, notes,
+    value: { title, description, tags, categoryId, privacy, madeForKids: x.madeForKids === true, thumbnail: x.thumbnail !== false, chapters: x.chapters !== false, ...(captions?.length ? { captions } : {}) },
+  };
+}
+
+const MAX_CAPTIONS = 6;
+const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/;
+
+/** Caption languages asked for: language codes only, each once; null when there are too many. Unknown shapes are dropped. */
+export function cleanCaptionLanguages(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return [];
+  const out = [...new Set(raw.filter((v): v is string => typeof v === 'string' && LANGUAGE_CODE.test(v)))];
+  return out.length > MAX_CAPTIONS ? null : out;
 }
 
 export function checkTiktok(input: unknown, audited: boolean, allowedPrivacy?: string[]): Checked<TiktokFields> {

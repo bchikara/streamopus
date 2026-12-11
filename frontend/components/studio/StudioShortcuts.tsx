@@ -1,8 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import Link from 'next/link';
 import type { Socket } from 'socket.io-client';
 import { Modal } from '@/components/cue/Modal';
+import { comboOf } from '@/lib/edit/keymap';
+import { useKeyset, type Keymap } from '@/lib/keys/useKeyset';
+import { STUDIO_ACTIONS, STUDIO_FIXED } from '@/lib/studio/studioKeymap';
 
 /**
  * Studio keyboard shortcuts and marking moments.
@@ -17,10 +21,20 @@ import { Modal } from '@/components/cue/Modal';
  * beside Stop, flags the current moment of the take for the host and
  * producers. The server stamps the time (backend socket/handlers/markerHandlers).
  * Marks show in the Library and guide clips and chapters later.
+ *
+ * The keys are the person's own (Settings > Keyboard shortcuts, kept on their
+ * account: lib/studio/studioKeymap.ts, lib/keys/useKeyset.ts); every tooltip
+ * and the list here show their binding.
  */
 
 /** Fired on window by the dock's More menu to open the list. */
 export const SHORTCUTS_EVENT = 'cue:shortcuts';
+
+/** The person's studio keys (bindings, lookup, `hint` for tooltips). */
+export const useStudioKeys = (): Keymap => useKeyset('studio', STUDIO_ACTIONS);
+
+/** "Mute your mic (M)", or the words alone when the action has no key. */
+export const withKey = (words: string, key: string): string => (key ? `${words} (${key})` : words);
 
 interface Mark { id: string; atMs: number; by?: string }
 
@@ -35,6 +49,7 @@ export function useMarks({ socket, sessionId, isRecording, canRun, userId, notif
   const [count, setCount] = useState(0);
   const mine = useRef<Mark[]>([]);
   const notifyRef = useRef(notify); notifyRef.current = notify;
+  const undoKey = useRef(''); undoKey.current = useStudioKeys().hint('studio.unmark');
 
   useEffect(() => { if (!isRecording) { setCount(0); mine.current = []; } }, [isRecording]);
 
@@ -43,7 +58,7 @@ export function useMarks({ socket, sessionId, isRecording, canRun, userId, notif
     const added = (m: Mark & { sessionId: string; count: number }) => {
       if (m.sessionId !== sessionId) return;
       setCount(m.count);
-      if (m.by === userId) { mine.current.push(m); notifyRef.current('success', `Marked ${clock(m.atMs)}. Shift+K takes it back.`); }
+      if (m.by === userId) { mine.current.push(m); notifyRef.current('success', `Marked ${clock(m.atMs)}.${undoKey.current ? ` ${undoKey.current} takes it back.` : ''}`); }
     };
     const removed = (m: { sessionId: string; id: string; count: number }) => {
       if (m.sessionId !== sessionId) return;
@@ -77,21 +92,31 @@ interface Props {
   pushToTalkOnly?: boolean;
 }
 
-export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, extraRows = [], pushToTalkOnly = false }: Props) {
-  const [open, setOpen] = useState(false);
-  const live = useRef({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, pushToTalkOnly });
-  live.current = { isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, pushToTalkOnly };
+type Live = Omit<Props, 'extraRows'> & { lookup: Map<string, string> };
 
+/** What each studio action does for this person (absent: not theirs, e.g. no camera for a producer). */
+function actionRunner(c: Omit<Props, 'extraRows'>, open: () => void): Record<string, (() => void) | undefined> {
+  return {
+    'studio.mic': c.pushToTalkOnly ? undefined : c.toggleMic,
+    'studio.camera': c.pushToTalkOnly ? undefined : c.toggleCamera,
+    'studio.hand': c.toggleRaiseHand,
+    'studio.mark': c.mark,
+    'studio.unmark': c.mark ? c.undoMark : undefined,
+    'studio.help': open,
+  };
+}
+
+/** The press handler: scene keys first, Space held to talk, then the person's bindings. */
+function useStudioKeyHandler(live: RefObject<Live>, open: () => void): void {
   useEffect(() => {
     // Space held while muted: the mic is on until the key comes up.
     let talking = false;
     const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+      if (typing(e)) return;
       const c = live.current;
-      const key = e.key.toLowerCase();
-      if (c.sceneKeys.includes(key)) return;
-      if (e.key === '?') { e.preventDefault(); setOpen(true); return; }
-      if (e.code === 'Space') {
+      const bare = !e.metaKey && !e.ctrlKey && !e.altKey;
+      if (bare && c.sceneKeys.includes(e.key.toLowerCase())) return;
+      if (bare && e.code === 'Space') {
         // On a focused button Space presses that button, as everywhere else.
         if ((e.target as HTMLElement | null)?.closest?.('button, a, [role="button"], [role="tab"], [role="menuitem"]')) return;
         e.preventDefault();
@@ -99,10 +124,10 @@ export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseH
         return;
       }
       if (e.repeat) return;
-      if (key === 'm' && !c.pushToTalkOnly) { e.preventDefault(); c.toggleMic(); }
-      else if (key === 'v' && !c.pushToTalkOnly) { e.preventDefault(); c.toggleCamera(); }
-      else if (key === 'h' && c.toggleRaiseHand) { e.preventDefault(); c.toggleRaiseHand(); }
-      else if (key === 'k' && c.mark) { e.preventDefault(); if (e.shiftKey) c.undoMark?.(); else c.mark(); }
+      const combo = comboOf(e);
+      const action = combo ? c.lookup.get(combo) : undefined;
+      const run = action ? actionRunner(c, open)[action] : undefined;
+      if (run) { e.preventDefault(); run(); }
     };
     const up = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || !talking) return;
@@ -110,33 +135,37 @@ export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseH
       if (live.current.isMicOn) live.current.toggleMic();
     };
     const blur = () => { if (talking) { talking = false; if (live.current.isMicOn) live.current.toggleMic(); } };
-    const show = () => setOpen(true);
-    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur); window.addEventListener(SHORTCUTS_EVENT, show);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); window.removeEventListener(SHORTCUTS_EVENT, show); };
-  }, []);
+    window.addEventListener('keydown', down); window.addEventListener('keyup', up); window.addEventListener('blur', blur); window.addEventListener(SHORTCUTS_EVENT, open);
+    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur); window.removeEventListener(SHORTCUTS_EVENT, open); };
+  }, [live, open]);
+}
 
+export function StudioShortcuts({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, extraRows = [], pushToTalkOnly = false }: Props) {
+  const [open, setOpen] = useState(false);
+  const keys = useStudioKeys();
+  const live = useRef<Live>({ isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, pushToTalkOnly, lookup: keys.lookup });
+  live.current = { isMicOn, toggleMic, toggleCamera, toggleRaiseHand, mark, undoMark, sceneKeys, pushToTalkOnly, lookup: keys.lookup };
+  const [show] = useState(() => () => setOpen(true));
+  useStudioKeyHandler(live, show);
+  const runner = actionRunner(live.current, show);
+  const fixed = STUDIO_FIXED.map(([k, v]): [string, string] => [k, pushToTalkOnly ? 'Talk to the people you picked (push-to-talk)' : v]);
   const rows: Array<[string, string]> = [
-    ...(pushToTalkOnly ? [['Space (hold)', 'Talk to the people you picked (push-to-talk)']] as Array<[string, string]> : [
-      ['M', 'Mute or unmute your mic'],
-      ['V', 'Turn your camera on or off'],
-      ['Space (hold)', 'Talk while muted'],
-    ] as Array<[string, string]>),
-    ...(toggleRaiseHand ? [['H', 'Raise or lower your hand'] as [string, string]] : []),
-    ...(mark ? [['K', 'Mark this moment of the recording'], ['Shift + K', 'Take back your last mark']] as Array<[string, string]> : []),
+    ...STUDIO_ACTIONS.filter((a) => runner[a.id]).map((a): [string, string] => [keys.hint(a.id) || 'Not set', a.label]),
+    ...fixed,
     ...extraRows,
-    ['?', 'Show this list'],
   ];
   return (
     <Modal open={open} onClose={() => setOpen(false)} title="Keyboard shortcuts" description="They work whenever you are not typing." maxWidth="max-w-md">
-      <dl className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
+      <dl data-testid="studio-shortcuts" className="divide-y divide-[#E3E5E8] rounded-[16px] border-[1.5px] border-black bg-white">
         {rows.map(([key, what]) => (
-          <div key={key} className="flex items-center justify-between gap-4 px-4 py-2.5">
+          <div key={what} className="flex items-center justify-between gap-4 px-4 py-2.5">
             <dd className="text-[14px] text-black">{what}</dd>
             <dt><kbd className="whitespace-nowrap rounded-[8px] border-[1.5px] border-black bg-[#F6F7F8] px-2 py-0.5 font-sans text-[12px] font-semibold text-black">{key}</kbd></dt>
           </div>
         ))}
       </dl>
       {sceneKeys.length > 0 && <p className="mt-3 text-[13px] text-[#4A4E55]">Keys you gave to scenes ({sceneKeys.map((k) => k.toUpperCase()).join(', ')}) switch scenes instead.</p>}
+      <p className="mt-3 text-[13px] text-[#4A4E55]"><Link href="/dashboard/settings?s=shortcuts" target="_blank" className="font-semibold underline">Change keys in Settings</Link> (opens in a new tab, so you stay in the studio).</p>
     </Modal>
   );
 }

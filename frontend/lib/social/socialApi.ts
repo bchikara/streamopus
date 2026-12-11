@@ -12,7 +12,7 @@ export const PLATFORM_NAME: Record<SocialPlatform, string> = { youtube: 'YouTube
 /** What a connection is for: each adds its own permissions on the platform. */
 export type ConnectPurpose = 'publish' | 'live' | 'engage' | 'analytics' | 'alerts' | 'moderate';
 
-export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string }
+export interface Quota { used: number; limit: number; remaining: number; uploadsLeft: number; resetsAt: string; uploadUnits?: number; captionUnits?: number }
 export interface PlatformStatus { setUp: boolean; audited: boolean; message: string; reviewNote: string; liveMessage?: string; quota?: Quota | null; postsPerDay?: number; reelsPerDay?: number; orgPosting?: boolean }
 export type Platforms = Record<SocialPlatform, PlatformStatus>;
 /** Meta's caption and video limits (backend metaRules.ts META_LIMITS). */
@@ -63,7 +63,9 @@ export interface Schedule { timeZone: string | null; slots: Slot[]; canEdit: boo
 export interface SourceItem { kind: 'export' | 'clip'; id: string; name: string; showName: string; aspect?: string; durationSec?: number; at: string }
 
 export interface SourceRef { kind: 'export' | 'clip'; id: string; aspect?: string }
-export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean; aiGenerated?: boolean }
+export interface ComposeSource { kind: 'export' | 'clip'; id: string; name: string; aspect: string; durationSec?: number; sizeBytes: number; hasThumbnail: boolean; chapters: number; short: boolean; aiGenerated?: boolean; captionChoices?: CaptionChoice[] }
+/** A caption language a long video export can take to YouTube: the transcript's own, or a translation. */
+export interface CaptionChoice { language: string; name: string; original: boolean }
 export interface ComposeDraft {
   youtube: { title: string; description: string; tags: string[] }; tiktok: { caption: string };
   instagram: { caption: string }; facebook: { title: string; description: string; format: 'reel' | 'video' }; chapterText: string;
@@ -75,7 +77,7 @@ export interface CreatorInfo {
   commentDisabled: boolean; duetDisabled: boolean; stitchDisabled: boolean; maxDurationSec: number;
 }
 
-export interface YoutubeInput { title: string; description: string; tags: string[]; categoryId: string; privacy: 'private' | 'unlisted' | 'public'; madeForKids: boolean | null; thumbnail: boolean; chapters: boolean; aiGenerated?: boolean }
+export interface YoutubeInput { title: string; description: string; tags: string[]; categoryId: string; privacy: 'private' | 'unlisted' | 'public'; madeForKids: boolean | null; thumbnail: boolean; chapters: boolean; captions?: string[]; aiGenerated?: boolean }
 export interface TiktokInput { caption: string; mode: 'direct' | 'inbox'; privacy: string; disableComment: boolean; disableDuet: boolean; disableStitch: boolean; aiGenerated?: boolean }
 export interface InstagramInput { caption: string; placement: 'reels_and_feed' | 'reels_only'; coverAtSec: number | null; aiGenerated?: boolean }
 export interface FacebookInput { format: 'reel' | 'video'; title: string; description: string; aiGenerated?: boolean }
@@ -154,8 +156,8 @@ export async function getCreatorInfo(accountId: string): Promise<Result<CreatorI
 
 export async function getCompose(src: SourceRef): Promise<Result<{ source: ComposeSource; draft: ComposeDraft }>> {
   const q = new URLSearchParams({ kind: src.kind, id: src.id, ...(src.aspect ? { aspect: src.aspect } : {}) });
-  const r = (await api.get(`/api/social/compose?${q.toString()}`)) as Reply<{ source: ComposeSource; draft: ComposeDraft }>;
-  return result(r, (x) => (x.source && x.draft ? { source: x.source, draft: x.draft } : undefined), 'Could not open the composer.');
+  const r = (await api.get(`/api/social/compose?${q.toString()}`)) as Reply<{ source: ComposeSource; draft: ComposeDraft; captions?: CaptionChoice[] }>;
+  return result(r, (x) => (x.source && x.draft ? { source: { ...x.source, captionChoices: x.captions ?? [] }, draft: x.draft } : undefined), 'Could not open the composer.');
 }
 
 const whenBody = (w: When) => (w.mode === 'at' ? { when: 'at', scheduledAt: w.at } : { when: w.mode });

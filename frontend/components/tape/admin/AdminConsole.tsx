@@ -14,17 +14,18 @@ import { PersonDetail } from './PersonDetail';
 import { ReportsPane } from './ReportsPane';
 import { DmcaPane } from './DmcaPane';
 import { AuditPane } from './AuditPane';
+import { WhatsNewPane } from './WhatsNewPane';
 
 /**
  * The internal admin console (/admin). Stripe's dashboard and Retool's admin
  * panels: one search box that takes an email, a name, a workspace or an id,
  * the account on the right; the trust queue (reports, copyright notices) and
- * the audit log in tabs. Plain and dense, in the shared tape styles. Staff
+ * the audit log in tabs, and the What's new entries people see in the app bar. Plain and dense, in the shared tape styles. Staff
  * only: the server checks every request (the page only hides itself).
  */
 
-type Tab = 'people' | 'reports' | 'dmca' | 'audit';
-const TABS: Array<{ id: Tab; label: string }> = [{ id: 'people', label: 'People' }, { id: 'reports', label: 'Reports' }, { id: 'dmca', label: 'Copyright' }, { id: 'audit', label: 'Audit log' }];
+type Tab = 'people' | 'reports' | 'dmca' | 'whats-new' | 'audit';
+const TABS: Array<{ id: Tab; label: string }> = [{ id: 'people', label: 'People' }, { id: 'reports', label: 'Reports' }, { id: 'dmca', label: 'Copyright' }, { id: 'whats-new', label: "What's new" }, { id: 'audit', label: 'Audit log' }];
 
 function People({ selected, onOpen }: { selected: string | null; onOpen: (id: string) => void }) {
   const [q, setQ] = useState('');
@@ -84,7 +85,8 @@ export function AdminConsole() {
           : tab === 'people' ? <People selected={person} onOpen={openPerson} />
             : tab === 'reports' ? <ReportsPane initial={params.get('report')} onPerson={openPerson} />
               : tab === 'dmca' ? <DmcaPane onPerson={openPerson} />
-                : <AuditPane />}
+                : tab === 'whats-new' ? <WhatsNewPane />
+                  : <AuditPane />}
       </div>
     </main>
   );
