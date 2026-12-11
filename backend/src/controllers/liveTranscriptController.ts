@@ -4,7 +4,7 @@ import { findSessionRole, type SessionRole } from '../services/sessionAccess';
 import { addLiveChunk, emitLiveState, readLines } from '../services/liveTranscript/live';
 import { highlightLine, highlightsOf, unhighlightLine } from '../services/liveTranscript/highlight';
 import { TranscriberBusy, TranscriberDown } from '../services/meetingTranscribe';
-import { liveVerdict } from '../utils/liveTranscriptRules';
+import { liveVerdict, maySendAudio } from '../utils/liveTranscriptRules';
 import { LIVE_TRANSCRIPT_READ_LINES } from '../config/liveInsightLimits';
 import { logger } from '../utils/logger';
 
@@ -62,7 +62,7 @@ export const putLiveTranscript = async (req: Request, res: Response): Promise<vo
   }
 };
 
-const VERDICT_STATUS = { off: 409, 'not-recording': 409, paused: 409, meeting: 409, 'bad-timing': 400 } as const;
+const VERDICT_STATUS = { off: 409, 'not-recording': 409, paused: 409, meeting: 409, 'bad-timing': 400, 'not-on-stage': 403 } as const;
 
 /** One window of the caller's own mic (raw audio body). 202 once heard and added. */
 export const postLiveChunk = async (req: Request, res: Response): Promise<void> => {
@@ -71,6 +71,8 @@ export const postLiveChunk = async (req: Request, res: Response): Promise<void> 
     if (!Buffer.isBuffer(audio) || audio.length < 200) { res.status(400).json({ success: false, message: 'No audio' }); return; }
     const a = await access(req, res);
     if (!a) return;
+    // Only the host and people on stage are transcribed; refused before any audio is read.
+    if (!maySendAudio(a.session, String(caller(req)))) { res.status(403).json({ success: false, code: 'not-on-stage', message: 'Only people on stage are transcribed' }); return; }
     const q = req.query as Record<string, string | undefined>;
     const verdict = await addLiveChunk({
       session: a.session, userId: String(caller(req)), audio, mime: String(req.headers['content-type'] ?? 'audio/webm'),

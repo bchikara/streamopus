@@ -48,6 +48,8 @@ interface PurgeTarget {
   _id: unknown;
   thumbnail?: string;
   tempRecordingId?: string;
+  /** The take's session; read from the row when the caller did not select it. */
+  sessionId?: unknown;
 }
 
 export interface PurgeResult { files: number; failed: number }
@@ -117,6 +119,11 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
   // Quote cards of its lines, with their PNG and video (the PNG can carry a speaker's photo).
   await purgeQuoteCards({ recordingId });
 
+  // Rows kept by take id are matched in this take's session only: take ids are made by the host's browser,
+  // so another session may use the same one (security review 2026-12-11).
+  const sessionId = target.sessionId ?? (await Recording.findById(recordingId).select('sessionId').lean<{ sessionId?: mongoose.Types.ObjectId }>())?.sessionId;
+  const byTake = target.tempRecordingId && sessionId ? { sessionId, takeId: target.tempRecordingId } : null;
+
   await Promise.all([
     Track.deleteMany({ recordingId }),
     Clip.deleteMany({ recordingId }),
@@ -138,10 +145,9 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
     ProcessingJob.deleteMany({ recordingId }),
-    ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),
-    ...(target.tempRecordingId ? [LiveTranscriptLine.deleteMany({ takeId: target.tempRecordingId })] : []),
+    ...(byTake ? [Marker.deleteMany(byTake), LiveTranscriptLine.deleteMany(byTake)] : []),
     // Viewer stream chat saved with this take (services/streamChat/persist.ts).
-    ...(target.tempRecordingId ? [StreamChatMessage.deleteMany({ takeId: target.tempRecordingId })] : []),
+    ...(byTake ? [StreamChatMessage.deleteMany(byTake)] : []),
     MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),
     // Review comments and links on this take and its edits.
     purgeReviewOf({ recordingId }),
@@ -163,7 +169,7 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
   const project = await Project.findOne({ _id: projectId, userId });
   if (!project) return false;
 
-  const recordings = await Recording.find({ projectId }).select('_id thumbnail tempRecordingId transcriptId');
+  const recordings = await Recording.find({ projectId }).select('_id thumbnail tempRecordingId transcriptId sessionId');
   for (const r of recordings) {
     await purgeRecordingData(r);
     if (r.transcriptId) await Transcript.deleteOne({ _id: r.transcriptId });

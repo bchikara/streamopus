@@ -237,6 +237,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/show-state.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/alert-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/live-transcript.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/liveTranscript/__checks__/live-transcript-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/alerts/__checks__/alert-queue.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/alerts/__checks__/alert-sources.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/alerts/__checks__/alert-adapters.check.ts']],

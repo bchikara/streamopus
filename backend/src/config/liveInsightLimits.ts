@@ -21,6 +21,8 @@ export const CHAT_PEAK_WINDOW_MS = 10_000;
 export const CHAT_PEAK_RATIO = 3;
 /** ...and at least this many messages (a take with almost no chat has no peaks). */
 export const CHAT_PEAK_MIN_MESSAGES = 5;
+/** Chat reacts after the moment (stream delay, typing): a clip counts a peak starting up to this long after its end. */
+export const CHAT_PEAK_LAG_MS = 15_000;
 /** At most this many peaks are kept per take (the strongest). */
 export const CHAT_PEAK_MAX = 40;
 

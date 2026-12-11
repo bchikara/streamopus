@@ -6,11 +6,11 @@ import { LiveTranscriptLine } from '../../models/LiveTranscriptLine';
 import { LIVE_TRANSCRIPT_MAX_LINES, LIVE_TRANSCRIPT_QUIET_MS } from '../../config/liveInsightLimits';
 import { EMPTY_STITCH, flushStitch, lineOf, stitchChunk, type MeetWord, type StitchState } from '../../utils/meetingStitch';
 import { speakerName } from '../../utils/meetingRules';
-import { liveVerdict, takeWindow, type LiveVerdict } from '../../utils/liveTranscriptRules';
+import { liveKey, liveKeyParts, liveVerdict, maySendAudio, takeWindow, type LiveVerdict } from '../../utils/liveTranscriptRules';
 import { normalizePauses } from '../../utils/takePauses';
 import { closedPauses } from '../takeControl';
 import { transcribeChunk } from '../meetingTranscribe';
-import { getIOSafe } from '../socketService';
+import { socketRef } from '../socketRef';
 import { logger } from '../../utils/logger';
 
 /**
@@ -28,14 +28,15 @@ import { logger } from '../../utils/logger';
 const stitches = new Map<string, StitchState>();
 const timers = new Map<string, NodeJS.Timeout>();
 const busy = new Set<string>();
-const key = (takeId: string, userId: string) => `${takeId}:${userId}`;
+// Session first: take ids are made by the host's browser, so two sessions may name the same take (security review 2026-12-11).
+const key = (sessionId: string, takeId: string, userId: string) => liveKey(sessionId, takeId, userId);
 const crewRoom = (sessionId: string) => `studio:${sessionId}:control`;
 
 export interface LiveLineView { id: string; userId: string; name: string; startMs: number; endMs: number; text: string }
 
 export function emitLiveState(sessionId: string, on: boolean): void {
   // Everyone in the room needs to know whether to send their mic; only the crew sees anything.
-  getIOSafe()?.to(`studio:${sessionId}`).emit('live-transcript:state', { sessionId, on });
+  socketRef()?.to(`studio:${sessionId}`).emit('live-transcript:state', { sessionId, on });
 }
 
 interface Speaker { session: Pick<ISession, '_id' | 'userId' | 'crew'>; takeId: string; userId: string; name: string }
@@ -52,11 +53,11 @@ async function saveLine(sp: Speaker, words: MeetWord[]): Promise<void> {
       speakerId: sp.userId, name: sp.name.slice(0, 80), startMs: view.startMs, endMs: view.endMs, text: view.text.slice(0, 2000),
     });
   }
-  getIOSafe()?.to(crewRoom(sessionId)).emit('live-transcript:lines', { sessionId, takeId: sp.takeId, lines: [view] });
+  socketRef()?.to(crewRoom(sessionId)).emit('live-transcript:lines', { sessionId, takeId: sp.takeId, lines: [view] });
 }
 
 function scheduleQuietFlush(sp: Speaker): void {
-  const k = key(sp.takeId, sp.userId);
+  const k = key(String(sp.session._id), sp.takeId, sp.userId);
   clearTimeout(timers.get(k));
   if (!stitches.get(k)?.pending.length) return;
   timers.set(k, setTimeout(() => {
@@ -76,24 +77,27 @@ export interface LiveChunk { session: ISession; userId: string; audio: Buffer; m
 const pausesOf = (s: ISession, now: number) => normalizePauses(closedPauses(s), s.recordingPausedAt?.getTime() ?? null, now);
 
 /** Transcribes one window of the caller's own mic onto the running take. */
-export async function addLiveChunk(c: LiveChunk): Promise<LiveVerdict | 'bad-timing'> {
+export async function addLiveChunk(c: LiveChunk): Promise<LiveVerdict | 'bad-timing' | 'not-on-stage'> {
   const verdict = liveVerdict(c.session);
   if (verdict !== 'ok') return verdict;
+  if (!maySendAudio(c.session, c.userId)) return 'not-on-stage';
   const takeId = String(c.session.activeRecordingId);
   const start = (c.session.recordingStartTime as Date).getTime();
   const now = Date.now();
   const win = takeWindow(c.query, now, start, pausesOf(c.session, now));
   if (!win) return 'bad-timing';
-  const k = key(takeId, c.userId);
+  const k = key(String(c.session._id), takeId, c.userId);
   busy.add(k);
   try {
     const heard = await transcribeChunk(c.audio, c.mime);
     // The take stopped, paused or the transcript was turned off while the provider listened: drop it.
-    const fresh = await Session.findById(c.session._id).select('kind liveTranscript recordingActive recordingStartTime activeRecordingId recordingPausedAt userId crew');
+    const fresh = await Session.findById(c.session._id).select('kind liveTranscript recordingActive recordingStartTime activeRecordingId recordingPausedAt userId crew stage stageAsk removed');
     if (!fresh) return 'not-recording';
     const after = liveVerdict(fresh);
     if (after !== 'ok') return after;
     if (String(fresh.activeRecordingId) !== takeId) return 'not-recording';
+    // Taken off stage or removed while the provider listened: nothing of theirs is kept.
+    if (!maySendAudio(fresh, c.userId)) return 'not-on-stage';
     const host = await User.findById(fresh.userId).select('name').lean<{ name?: string }>();
     const sp: Speaker = { session: fresh, takeId, userId: c.userId, name: speakerName(fresh, host?.name ?? '', c.userId) };
     const { commit, state } = stitchChunk(stitches.get(k) ?? EMPTY_STITCH, { startMs: win.startMs, durationMs: win.durationMs, words: heard.words }, c.final);
@@ -111,8 +115,9 @@ export async function endLiveTake(sessionId: string, takeId: string): Promise<vo
   try {
     const session = await Session.findById(sessionId).select('userId crew');
     for (const [k, state] of stitches) {
-      if (!k.startsWith(`${takeId}:`)) continue;
-      const userId = k.slice(takeId.length + 1);
+      const parts = liveKeyParts(k);
+      if (!parts || parts.sessionId !== sessionId || parts.takeId !== takeId) continue;
+      const { userId } = parts;
       clearTimeout(timers.get(k));
       timers.delete(k);
       stitches.delete(k);

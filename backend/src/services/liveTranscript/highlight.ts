@@ -3,7 +3,7 @@ import Marker from '../../models/Marker';
 import { LiveTranscriptLine } from '../../models/LiveTranscriptLine';
 import { LIVE_HIGHLIGHTS_PER_TAKE } from '../../config/liveInsightLimits';
 import { highlightAtMs, highlightLabel } from '../../utils/liveTranscriptRules';
-import { getIOSafe } from '../socketService';
+import { socketRef } from '../socketRef';
 
 /**
  * Highlighting a live transcript line (Otter's highlight, Riverside's "Mark
@@ -23,7 +23,7 @@ export async function highlightLine(sessionId: string, lineId: string, userId: s
   if (!line) return { ok: false, code: 'no-line' };
   const existing = await Marker.findOne({ sessionId, lineId }).select('_id atMs').lean<{ _id: mongoose.Types.ObjectId; atMs: number }>();
   if (existing) return { ok: true, markerId: String(existing._id), atMs: existing.atMs, takeId: line.takeId };
-  if ((await Marker.countDocuments({ takeId: line.takeId })) >= LIVE_HIGHLIGHTS_PER_TAKE) return { ok: false, code: 'full' };
+  if ((await Marker.countDocuments({ sessionId, takeId: line.takeId })) >= LIVE_HIGHLIGHTS_PER_TAKE) return { ok: false, code: 'full' };
   const atMs = highlightAtMs(line);
   let marker;
   try {
@@ -34,8 +34,8 @@ export async function highlightLine(sessionId: string, lineId: string, userId: s
     if (!theirs) throw e;
     return { ok: true, markerId: String(theirs._id), atMs: theirs.atMs, takeId: line.takeId };
   }
-  const count = await Marker.countDocuments({ takeId: line.takeId });
-  const io = getIOSafe();
+  const count = await Marker.countDocuments({ sessionId, takeId: line.takeId });
+  const io = socketRef();
   io?.to(crewRoom(sessionId)).emit('marker-added', { sessionId, id: String(marker._id), atMs, by: userId, count });
   io?.to(crewRoom(sessionId)).emit('live-transcript:highlight', { sessionId, lineId, markerId: String(marker._id), on: true });
   return { ok: true, markerId: String(marker._id), atMs, takeId: line.takeId };
@@ -44,8 +44,8 @@ export async function highlightLine(sessionId: string, lineId: string, userId: s
 export async function unhighlightLine(sessionId: string, lineId: string): Promise<boolean> {
   const removed = await Marker.findOneAndDelete({ sessionId, lineId });
   if (!removed) return false;
-  const count = await Marker.countDocuments({ takeId: removed.takeId });
-  const io = getIOSafe();
+  const count = await Marker.countDocuments({ sessionId, takeId: removed.takeId });
+  const io = socketRef();
   io?.to(crewRoom(sessionId)).emit('marker-removed', { sessionId, id: String(removed._id), count });
   io?.to(crewRoom(sessionId)).emit('live-transcript:highlight', { sessionId, lineId, markerId: String(removed._id), on: false });
   return true;

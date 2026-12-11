@@ -47,6 +47,31 @@ export function takeWindow(
   return { startMs: Math.round(activeTakeMs(takeStart, Math.max(takeStart, abs.startMs), pauses)), durationMs: abs.durationMs };
 }
 
+/**
+ * Who may send audio to the take: the host, or someone on stage (not only
+ * asking to come on) who was not removed. Everyone else (backstage, the
+ * crew off stage, a removed person) is refused before anything is heard.
+ */
+export function maySendAudio(s: { userId?: unknown; stage?: ReadonlyArray<unknown>; stageAsk?: ReadonlyArray<unknown>; removed?: ReadonlyArray<unknown> }, userId: string): boolean {
+  const has = (list: ReadonlyArray<unknown> | undefined) => (list ?? []).some((x) => String(x) === userId);
+  if (has(s.removed)) return false;
+  if (String(s.userId) === userId) return true;
+  return has(s.stage) && !has(s.stageAsk);
+}
+
+/** One speaker's stitch in one take of one session. JSON keeps any character a client-made take id holds apart. */
+export const liveKey = (sessionId: string, takeId: string, userId: string): string => JSON.stringify([sessionId, takeId, userId]);
+
+export function liveKeyParts(k: string): { sessionId: string; takeId: string; userId: string } | null {
+  try {
+    const v = JSON.parse(k) as unknown;
+    if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'string')) return null;
+    return { sessionId: v[0] as string, takeId: v[1] as string, userId: v[2] as string };
+  } catch {
+    return null;
+  }
+}
+
 /** A highlight's mark sits at the line's end: a mark points at what was just said (services/clipMarkHints.ts). */
 export function highlightAtMs(line: { startMs: number; endMs: number }): number {
   return Math.max(0, Math.round(Math.max(line.startMs, line.endMs)));

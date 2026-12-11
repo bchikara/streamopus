@@ -8,7 +8,7 @@
 // nonsense timings are refused; a highlight sits at the line's end with a label cut on a
 // word edge to the Marker's 120 characters.
 
-import { highlightAtMs, highlightLabel, liveVerdict, takeWindow } from '../liveTranscriptRules';
+import { highlightAtMs, highlightLabel, liveKey, liveKeyParts, liveVerdict, maySendAudio, takeWindow } from '../liveTranscriptRules';
 
 let failed = 0;
 let passed = 0;
@@ -49,6 +49,20 @@ t('highlight never before 0', highlightAtMs({ startMs: -5, endMs: -1 }) === 0);
 t('short label kept', highlightLabel('  The launch is   Thursday. ') === 'The launch is Thursday.');
 const long = highlightLabel(`${'word '.repeat(40)}end`);
 t('long label cut on a word edge within 120', long.length <= 120 && long.endsWith('…') && !long.includes('wor…'), `${long.length}`);
+
+// Who may send audio (security review 2026-12-11).
+const room = { userId: 'host', stage: ['g1', 'g2'], stageAsk: ['g2'], removed: ['g3'] };
+t('the host may send', maySendAudio(room, 'host'));
+t('a guest on stage may send', maySendAudio(room, 'g1'));
+t('asking to come on is not on stage', !maySendAudio(room, 'g2'));
+t('removed is refused', !maySendAudio({ ...room, stage: ['g3'] }, 'g3'));
+t('backstage is refused', !maySendAudio(room, 'g9'));
+// Stitch keys: the session is part of the key, and a take id with any character never crosses sessions.
+t('same take, two sessions: two keys', liveKey('s1', 'take', 'u') !== liveKey('s2', 'take', 'u'));
+t('separator in a take id cannot forge another key', liveKey('s1', 'a:b', 'u') !== liveKey('s1', 'a', 'b:u'));
+const parts = liveKeyParts(liveKey('s1', 'a"],["x', 'u'));
+t('key parts read back exactly', parts?.sessionId === 's1' && parts.takeId === 'a"],["x' && parts.userId === 'u', JSON.stringify(parts));
+t('garbage key reads as null', liveKeyParts('not json') === null && liveKeyParts('["a","b"]') === null);
 
 process.stdout.write(`\n${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);

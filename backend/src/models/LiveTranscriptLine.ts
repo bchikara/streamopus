@@ -44,7 +44,8 @@ const LiveTranscriptLineSchema = new Schema<ILiveTranscriptLine>({
 
 LiveTranscriptLineSchema.index({ sessionId: 1, takeId: 1, startMs: 1 });
 LiveTranscriptLineSchema.index({ sessionId: 1, lineId: 1 }, { unique: true });
-LiveTranscriptLineSchema.index({ takeId: 1 });
+// Account deletion and export find what a person said in other hosts' sessions.
+LiveTranscriptLineSchema.index({ speakerId: 1 });
 LiveTranscriptLineSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
 
 export const LiveTranscriptLine = mongoose.model<ILiveTranscriptLine>('LiveTranscriptLine', LiveTranscriptLineSchema);
