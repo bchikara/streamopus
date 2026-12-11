@@ -5,6 +5,7 @@ import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 import { IMPORT_SLOTS, type ImportSlot } from '../../utils/packManifest';
 import { baseHeaders, hostCsp, hostHtml, packCsp, RUNTIME_CSP, shellHtml } from '../../utils/packHeaders';
+import { CUSTOM_WIDGET_CSP, customHostCsp, customHostHtml, customWidgetHtml } from '../../utils/customWidgetPage';
 import { resolveKey, readBlob } from './packStore';
 import { blobKey } from './importPack';
 
@@ -17,7 +18,9 @@ import { blobKey } from './importPack';
  *   and GSAP (backend/pack-runtime), the same for every pack;
  * - `/h/<key>/<slot>`: the host page (the app frames this);
  * - `/p/<key>/_cue/<slot>`: the pack's scene page;
- * - `/p/<key>/<file>`: the pack's own files. HTML is served as text/plain.
+ * - `/p/<key>/<file>`: the pack's own files. HTML is served as text/plain;
+ * - `/ch` and `/cw`: the custom HTML widget's host and page (utils/customWidgetPage.ts),
+ *   the same for everyone: the creator's code arrives over the bridge, never in a URL.
  * Unknown, pending, turned-off, removed or blocked keys answer 410.
  */
 
@@ -78,6 +81,12 @@ export function createPackOrigin(origin: string = env.PACK_CONTENT_ORIGIN): expr
     const f = runtime.get(req.path);
     if (!f) { res.status(404).end(); return; }
     res.set('Content-Security-Policy', RUNTIME_CSP).set('Cache-Control', 'public, max-age=300').type(f.type).send(f.body);
+  });
+  app.get('/ch', (_req, res) => {
+    res.set('Content-Security-Policy', customHostCsp(origin, frameAncestors())).set('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(customHostHtml());
+  });
+  app.get('/cw', (_req, res) => {
+    res.set('Content-Security-Policy', CUSTOM_WIDGET_CSP).set('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(customWidgetHtml());
   });
   app.get('/h/:key/:slot', async (req, res) => {
     const key = String(req.params.key), slot = String(req.params.slot);

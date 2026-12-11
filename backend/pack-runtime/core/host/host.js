@@ -9,8 +9,11 @@
   var frame = document.getElementById('pack');
   var app = window.parent;
   var target = (location.ancestorOrigins && location.ancestorOrigins.length) ? location.ancestorOrigins[location.ancestorOrigins.length - 1] : '*';
-  var DOWN = { state: 1, event: 1, exit: 1 };
+  // `html`: a custom widget's own code, once (the creator's HTML is longer than a show state).
+  var DOWN = { state: 1, event: 1, exit: 1, html: 1 };
   var MAX_DOWN = 32768;
+  var MAX_HTML = 65536;
+  var fill = frame.getAttribute('data-fill') === '1';
   var sentThisSecond = 0;
   var loads = 0;
   var dead = false;
@@ -22,7 +25,8 @@
     try { frame.remove(); } catch { /* already gone */ }
     send({ t: 'fail', why: why });
   }
-  function fit() { frame.style.transform = 'scale(' + (innerWidth / 1920) + ',' + (innerHeight / 1080) + ')'; }
+  // A pack is drawn at 1080p and scaled to the box; a custom widget fills its box as it is.
+  function fit() { if (!fill) frame.style.transform = 'scale(' + (innerWidth / 1920) + ',' + (innerHeight / 1080) + ')'; }
   addEventListener('resize', fit);
   fit();
 
@@ -40,7 +44,8 @@
   }
   function fromApp(d) {
     if (!d || typeof d !== 'object' || d.cue !== 1 || !DOWN[d.t]) return false;
-    try { return JSON.stringify(d).length <= MAX_DOWN; } catch { return false; }
+    if (d.t === 'html' && (!fill || typeof d.html !== 'string')) return false;
+    try { return JSON.stringify(d).length <= (d.t === 'html' ? MAX_HTML : MAX_DOWN); } catch { return false; }
   }
 
   addEventListener('message', function (e) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { CustomFrame } from './CustomFrame';
 import { useEffect, useState } from 'react';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 import type { Layer } from '@/lib/stage/scene';
@@ -129,7 +130,8 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
     case 'whiteboard': return <BoardWidget />;
     case 'social': return <SocialView p={p} brand={brand} edit={edit} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />;
     // No margins or scrollbars: on a stream a scrollbar is just a grey bar (OBS hides them too).
-    case 'custom': return <iframe title={layer.name} srcDoc={`<style>html,body{margin:0;overflow:hidden;background:transparent}</style>${String(p.html)}`} scrolling="no" sandbox="allow-scripts" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: edit ? 'none' : undefined, colorScheme: 'normal' }} />;
+    // On the pack origin, never as srcdoc on the app's own (components/stage/CustomFrame.tsx).
+    case 'custom': return <CustomFrame html={String(p.html ?? '')} title={layer.name} edit={edit} />;
     default: return <Countdown p={p} edit={edit} at={now} />;
   }
 }
