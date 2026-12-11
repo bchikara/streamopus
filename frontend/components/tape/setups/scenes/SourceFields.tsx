@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { Layer, Scene } from '@/lib/stage/scene';
+import { EMBED_LABEL, parseEmbed } from '@/lib/stage/embed';
 import { WidgetFields } from './WidgetFields';
 import { AlertFields } from './AlertFields';
 import { IMAGE_ACCEPT, MediaFields, SlideshowFields } from './MediaFields';
@@ -203,12 +204,20 @@ function TextFields({ layer, preview, commit }: { layer: Layer; preview: Edit; c
 
 function WebFields({ layer, set }: { layer: Layer; set: (p: Layer['props']) => void }) {
   const [v, setV] = useState(String(layer.props.url));
-  const bad = v !== '' && !/^https:\/\/\S+$/.test(v);
+  const embed = Boolean(layer.props.embed);
+  const found = embed ? parseEmbed(v) : null;
+  const bad = v !== '' && (embed ? !found : !/^https:\/\/\S+$/.test(v));
   return (
     <>
-      <label className={LABEL}>Address<input value={v} onChange={(e) => setV(e.target.value)} onBlur={() => !bad && set({ url: v })} onKeyDown={(e) => e.key === 'Enter' && !bad && set({ url: v })} placeholder="https://" className={`${FIELD} mt-0.5`} /></label>
-      {bad && <p className="text-[12px] text-[#C42A14]">Use an address that starts with https://</p>}
-      {layer.props.widget ? (
+      <label className={LABEL}>{embed ? 'Link' : 'Address'}<input value={v} onChange={(e) => setV(e.target.value)} onBlur={() => !bad && set({ url: v })} onKeyDown={(e) => e.key === 'Enter' && !bad && set({ url: v })} placeholder={embed ? 'https://www.youtube.com/watch?v=...' : 'https://'} className={`${FIELD} mt-0.5`} /></label>
+      {bad && <p className="text-[12px] text-[#C42A14]">{embed ? 'Paste a YouTube, Vimeo, Twitch clip or Google Slides link' : 'Use an address that starts with https://'}</p>}
+      {embed ? (
+        <>
+          {found && <p className="text-[12px] text-[#4A4E55]">{EMBED_LABEL[found.provider]}, ready to play</p>}
+          <label className={CHECK}><input type="checkbox" checked={Boolean(layer.props.sound)} onChange={(e) => set({ sound: e.target.checked })} /> Play its sound in the stream</label>
+          <p className="text-[12px] text-[#6B6F76]">Only YouTube, Vimeo, Twitch clips and Google Slides, played in a sandbox. Slides must be shared with anyone who has the link.</p>
+        </>
+      ) : layer.props.widget ? (
         <p className="text-[12px] leading-snug text-[#4A4E55]">Paste this widget’s link. <b>Streamlabs:</b> dashboard, open the widget, copy its Widget URL. <b>StreamElements:</b> My overlays, open the overlay, Copy URL. Keep the link private: it is tied to your account.</p>
       ) : <p className="text-[12px] text-[#6B6F76]">Alert boxes and widgets from StreamElements or Streamlabs work here. The page runs in a sandbox.</p>}
     </>

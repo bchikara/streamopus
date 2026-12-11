@@ -4,6 +4,7 @@ import { bool, colour, media, num, oneOf, str } from './sceneFields';
 import { alertLayerProps } from './alertLayer';
 import { ART_IDS, ART_VARIANTS, STINGER_ARTS, WIDGET_STYLES } from './packArt';
 import { themeLayerProps } from './themeLayer';
+import { parseEmbed } from './embedSource';
 import { layerPackTag, scenePackTag, type LayerPackTag, type ScenePackTag } from './packTags';
 
 /**
@@ -102,6 +103,11 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
     }
     case 'web': {
       const url = str(p.url, 500);
+      // A video or slides embed (utils/embedSource.ts): only an allowed host's link is kept; the frame address is rebuilt from its id when drawn.
+      if (p.embed !== undefined && p.embed !== '') {
+        const e = parseEmbed(url);
+        return { url: e ? url : '', widget: '', embed: e?.provider ?? 'link', sound: bool(p.sound, false) };
+      }
       return { url: /^https:\/\/\S+$/.test(url) ? url : '', widget: str(p.widget, 40) };
     }
     case 'alerts': return alertLayerProps(p);

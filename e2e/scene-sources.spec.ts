@@ -29,7 +29,7 @@ const empty = (id: string, name = 'Main') => ({ id, name, layers: [] as unknown[
 const CATALOGUE: Array<[label: string, type: string, extra?: Record<string, string | boolean>]> = [
   ['Video capture', 'camera'], ['Screen or window', 'display'], ['Game or desktop audio', 'desktop'], ['Audio input', 'audio'], ['Browser source', 'web'],
   ['Person', 'person'], ['Everyone on stage', 'grid'], ['Shared screen', 'screen'],
-  ['Media file', 'video', { sound: false }], ['Sound file', 'video', { sound: true }], ['Image', 'image'], ['Image slideshow', 'slideshow'], ['Text', 'text'], ['Shape', 'color'], ['Scene', 'scene'],
+  ['Media file', 'video', { sound: false }], ['Sound file', 'video', { sound: true }], ['Image', 'image'], ['Image slideshow', 'slideshow'], ['Video or slides link', 'web', { embed: 'link' }], ['Text', 'text'], ['Shape', 'color'], ['Scene', 'scene'],
   ['Countdown', 'widget', { kind: 'countdown' }], ['Clock', 'widget', { kind: 'clock' }], ['Lower third', 'widget', { kind: 'lowerThird' }], ['Ticker', 'widget', { kind: 'ticker' }], ['Goal bar', 'widget', { kind: 'goal' }], ['Custom widget', 'widget', { kind: 'custom' }],
   ['Alert box', 'web', { widget: 'alertbox' }], ['Chat box', 'web', { widget: 'chatbox' }], ['Event list', 'web', { widget: 'eventlist' }], ['Viewer count', 'web', { widget: 'viewercount' }],
   ['Tip, sub or follower goal', 'web', { widget: 'goals' }], ['Tip ticker', 'web', { widget: 'tipticker' }], ['Credits', 'web', { widget: 'credits' }], ['Spin wheel', 'web', { widget: 'spinwheel' }],

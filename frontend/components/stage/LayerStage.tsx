@@ -2,6 +2,7 @@
 
 import { AlertView } from './AlertView';
 import { PackFrame } from './PackFrame';
+import { WebFrame } from './WebFrame';
 import { useEffect, useRef } from 'react';
 import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
@@ -248,9 +249,7 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
         ? <SlideshowView srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} click={p.advance === 'click'} index={Number(p.index) || 0} transition={readTransition(p.transition)} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />
         : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images or videos" /> : null;
     }
-    case 'web': return p.url
-      ? <iframe src={String(p.url)} title={layer.name} scrolling="no" sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
-      : ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: paste ${p.widget ? 'its widget link' : 'an https address'}`} /> : null;
+    case 'web': return <WebFrame layer={layer} edit={ctx.mode === 'edit'} placeholder={(label) => <Placeholder label={label} />} />;
     case 'scene': {
       const child = ctx.depth < 3 ? ctx.scenes.find((s) => s.id === String(p.sceneId)) : undefined;
       if (!child) return ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: choose a scene to show`} /> : null;

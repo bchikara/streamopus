@@ -1,6 +1,6 @@
 import {
   AlarmClock, AtSign, Bell, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
-  Layers, Mic, Monitor, MonitorUp, Music, Palette, PenLine, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
+  Layers, Mic, Monitor, MonitorPlay, MonitorUp, Music, Palette, PenLine, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { MAX_SLIDES, type Layer, type LayerType } from '@/lib/stage/scene';
 import { DESIGNS } from './designs';
@@ -40,6 +40,7 @@ const media: SourceKind[] = [
   { id: 'image', type: 'image', tab: 'media', label: 'Image', hint: 'Logo, frame or overlay', Icon: ImageIcon, description: 'A logo, overlay or frame. PNG, JPG, GIF, WebP or SVG.', supports: ['Transparent PNG and GIF'] },
   { id: 'slideshow', type: 'slideshow', tab: 'media', label: 'Image slideshow', hint: 'Rotating images and clips', Icon: Images, description: 'Images and short silent clips that change every few seconds with a crossfade, slide or wipe, or a slide deck you click through live. Import a PDF to get one slide per page.', supports: [`Up to ${MAX_SLIDES} images or clips`, 'Crossfade, slide or wipe', 'Import slides from a PDF', 'On a timer or click through live'] },
   { id: 'text', type: 'text', tab: 'media', label: 'Text', hint: 'Titles and labels', Icon: Type, description: 'Titles, labels and messages in your own words.', supports: ['Font size, weight, colour', 'Background'] },
+  { id: 'embed', type: 'web', tab: 'media', label: 'Video or slides link', hint: 'YouTube, Vimeo, Twitch clip, Slides', Icon: MonitorPlay, props: { url: '', widget: '', embed: 'link', sound: false }, description: 'A YouTube or Vimeo video, a Twitch clip or a Google Slides deck from its link, playing in the scene. Only these sites, in a sandbox.', supports: ['YouTube, Vimeo, Twitch clips, Google Slides', 'Muted unless you turn its sound on', 'Plays in the stream too'] },
   { id: 'color', type: 'color', tab: 'media', label: 'Shape', hint: 'Box, circle, bar, frame', Icon: Shapes, description: 'A filled shape with an optional outline: a box, circle, pill, hexagon or diamond, a bar or a frame around a camera.', supports: ['Fill and outline colours', 'Six shapes', 'Lines and bars'] },
 ];
 const nesting: SourceKind[] = [
@@ -105,11 +106,12 @@ export const SOURCE_BY_ID: Record<string, SourceKind> = Object.fromEntries(ALL.m
  */
 const LIVE_ONLY: readonly LayerType[] = ['camera', 'display', 'desktop', 'audio', 'person', 'grid', 'screen', 'alerts'];
 // Sound files and designs are left out too: the editor has its own sounds, and adds one layer at a time.
-export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-') && !k.id.startsWith('d-') && k.id !== 'sound' && k.id !== 'w-whiteboard';
+export const worksAfterRecording = (k: Pick<SourceKind, 'id' | 'type'>): boolean => !LIVE_ONLY.includes(k.type) && !k.id.startsWith('l-') && !k.id.startsWith('d-') && k.id !== 'sound' && k.id !== 'embed' && k.id !== 'w-whiteboard';
 
 /** Label and icon for a layer already in a scene (widgets by their kind). */
 export function kindOf(l: Pick<Layer, 'type' | 'props'>): SourceKind {
   if (l.type === 'widget') return SOURCE_BY_ID[`w-${String(l.props.kind)}`] ?? cueWidgets[0];
+  if (l.type === 'web' && l.props.embed) return SOURCE_BY_ID.embed;
   if (l.type === 'web' && l.props.widget) return SOURCE_BY_ID[`l-${String(l.props.widget)}`] ?? capture[4];
   if (l.type === 'video' && l.props.sound) return SOURCE_BY_ID.sound;
   return SOURCE_BY_ID[l.type] ?? capture[4];

@@ -142,6 +142,7 @@ const CHECKS = [
   ['frontend', 'node', ['lib/stage/__checks__/templates.check.mjs']],
   ['frontend', 'node', ['lib/packs/__checks__/packs.check.mjs']],
   ['frontend', 'node', ['lib/packs/__checks__/bridge.check.mjs']],
+  ['frontend', 'node', ['lib/stage/__checks__/embed-source.check.mjs']],
   ['frontend', 'node', ['lib/packs/__checks__/look.check.mjs']],
   ['frontend', 'node', ['lib/packs/__checks__/presets.check.mjs']],
   ['frontend', 'node', ['lib/packs/__checks__/builder.check.mjs']],
