@@ -36,8 +36,10 @@ async function linkIdentity(p: SsoProfile, userId: Id): Promise<void> {
 }
 
 export async function accountForSso(p: SsoProfile): Promise<IUser> {
-  const linked = await SsoIdentity.findOne({ issuer: p.issuer, sub: p.sub }).select('userId').lean<{ userId: Id }>();
-  const byIdentity = linked ? await User.findById(linked.userId) : null;
+  // A link counts only for the workspace that made it: Google's issuer is shared, so another workspace's
+  // Google connection must prove its own verified domain before it reaches the same account.
+  const linked = await SsoIdentity.findOne({ issuer: p.issuer, sub: p.sub }).select('userId workspaceId').lean<{ userId: Id; workspaceId: Id }>();
+  const byIdentity = linked && String(linked.workspaceId) === String(p.workspaceId) ? await User.findById(linked.userId) : null;
   const domain = emailDomain(p.email);
   const domainVerifiedHere = Boolean(domain && await SsoDomain.exists({ workspaceId: p.workspaceId, domain, verifiedAt: { $type: 'date' } }));
   const byEmail = byIdentity ? null : await findAccountByEmail(p.email, '+password +emailVerificationToken +emailVerificationExpires');
