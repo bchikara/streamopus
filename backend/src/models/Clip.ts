@@ -43,6 +43,14 @@ export interface IClipSignals {
   avBoost?: number;
   /** Those points per kind of moment, before the cap (utils/clipAvScore). */
   av?: Partial<Record<AvKind, number>>;
+  /** How strongly the first 3 seconds open (0-1): a hook phrase, a question, a number, a direct "you". Absent on older rows. */
+  hookOpen?: number;
+  /** Concrete specifics said in the window: numbers, names, strong words. Absent on older rows. */
+  keywordCount?: number;
+  /** Times the speaker changes inside the window. Absent when the words carry no speakers. */
+  speakerTurns?: number;
+  /** People speaking in the window. Absent when the words carry no speakers. */
+  speakers?: number;
 }
 
 /** One made file of a clip, in one shape, and what it was cut with. */
@@ -219,6 +227,10 @@ const ClipSignalsSchema = new Schema<IClipSignals>({
   durationSec: { type: Number, required: true },
   markBoost: { type: Number },
   avBoost: { type: Number },
+  hookOpen: { type: Number },
+  keywordCount: { type: Number },
+  speakerTurns: { type: Number },
+  speakers: { type: Number },
   av: { type: new Schema(Object.fromEntries(AV_KINDS.map((k) => [k, { type: Number }])), { _id: false }) },
 }, { _id: false });
 

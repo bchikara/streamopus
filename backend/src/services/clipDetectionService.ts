@@ -3,6 +3,10 @@ import type { IClipSignals } from '../models/Clip';
 import { coversMark, markHit, windowAroundMark } from './clipMarkHints';
 import type { AvEvent } from '../utils/avEvents';
 import { avHit, DEFAULT_AV_WEIGHTS, reasonsFor, type AvWeights } from '../utils/clipAvScore';
+import { scoreClip, type ScoreWeights } from '../utils/clipScoreModel';
+import {
+  HOOK_MIN, HOOK_PHRASES, keywordCount, openingHook, openingText, sameMoment, sentenceSpans, speakerSignals,
+} from './clipWindows';
 
 /**
  * Transcript-based clip candidate detection.
@@ -26,46 +30,39 @@ import { avHit, DEFAULT_AV_WEIGHTS, reasonsFor, type AvWeights } from '../utils/
  * With no such moments the scores are exactly what they were before, so
  * DETECTOR_VERSION stays for the same reason as with marks.
  *
+ * Since heuristic-v2 automatic suggestions are runs of whole sentences that
+ * hook in their first 3 seconds (clipWindows.ts), one per moment, scored by
+ * the calibrated clip score (utils/clipScoreModel). The fixed-length scan
+ * (scanWindows) stays for directed clipping with a prompt.
+ *
  * Pure functions over word timestamps and precomputed moments — no I/O, no
  * DB, no ffmpeg — so the scoring can be exercised directly.
  */
 
-/** Bump when scoring changes so existing rows stay attributable + re-scorable. */
-export const DETECTOR_VERSION = 'heuristic-v1';
+/**
+ * Bump when the windows change so existing rows stay attributable + re-scorable.
+ * v2 (2026-12-10): whole-sentence windows, a hook in the first 3 s, stricter
+ * de-duplication and the calibrated clip score (utils/clipScoreModel). Rows of
+ * older versions a re-run supersedes are cleared by the queue when untouched.
+ */
+export const DETECTOR_VERSION = 'heuristic-v2';
+export const OLDER_DETECTOR_VERSIONS = ['heuristic-v1'];
 
 /** Short-form platforms cap around 60s; below ~12s there is no story. */
 const MIN_CLIP_SEC = 12;
 const MAX_CLIP_SEC = 60;
 /** The length short-form does best at; the score tapers away from it. */
 const IDEAL_CLIP_SEC = 30;
-/** Candidate windows are generated at these target lengths. */
-const TARGET_LENGTHS_SEC = [20, 30, 45, 60];
 /** Slide the window by this much when scanning. */
 const STRIDE_SEC = 5;
-/** Overlapping candidates above this fraction are treated as duplicates. */
+/** Overlapping candidates above this fraction are treated as duplicates (marks and directed runs). */
 const MAX_OVERLAP = 0.5;
+/** Below this many hooked suggestions, unhooked ones may fill the list (an explanatory talk can have few). */
+const MIN_HOOKED = 3;
 /** A window cut around a mark may hold fewer words than a scanned one (the host vouched for it). */
 const MIN_WORDS = 10;
 const MIN_WORDS_MARKED = 5;
 
-/**
- * Phrases that tend to precede a self-contained point. Matched as substrings on
- * lowercased text, so they catch mid-sentence use too.
- *
- * KNOWN LIMITATION, measured against real transcripts in this DB: these are
- * tuned for opinion/creator speech and score 0 on technical walkthroughs and
- * interview practice. Pace, confidence and length still rank those sensibly, but
- * the hook component contributes nothing — so ranking is weaker exactly where
- * the content is more expository. Widening this list (or adding a semantic
- * signal) is the highest-value next tuning step, not more weight tinkering.
- */
-const HOOK_PHRASES = [
-  'the thing is', 'here is why', "here's why", 'the problem with', 'nobody talks about',
-  'what most people', 'the mistake', 'i used to think', 'turns out', 'the secret',
-  'let me explain', 'the reason', 'what changed', 'the truth is', 'i was wrong',
-  'the biggest', 'never do', 'always do', 'you should', 'stop doing',
-  'my advice', 'the trick', 'what i learned', 'in my experience',
-];
 
 export interface ClipCandidate {
   startSec: number;
@@ -80,6 +77,8 @@ export interface ClipCandidate {
   markSec?: number;
   /** Why it was picked, strongest first ("laughter", "loud moment", "strong opening line"). */
   reasons: string[];
+  /** The score's own reasons: the signals that lifted it most (utils/clipScoreModel). */
+  why: string[];
 }
 
 /** Sound and picture moments of the take, and what each kind is worth. */
@@ -93,6 +92,8 @@ export interface ScanContext {
   baselineWpm: number;
   marks: number[];
   av?: AvInput;
+  /** The workspace's learned weights (services/clipScore); the defaults when absent. */
+  weights?: ScoreWeights;
   /** The lengths a clip may be (default 12-60 s) and the one the length score favours (default 30 s). */
   minSec?: number;
   maxSec?: number;
@@ -225,15 +226,20 @@ function candidateFor(
   const windowWpm = (snapped.words.length / durationSec) * 60;
   const hit = markHit(snapped.startSec, snapped.endSec, marks);
   const av = ctx.av?.events.length ? avHit(snapped.startSec, snapped.endSec, ctx.av.events, ctx.av.weights ?? DEFAULT_AV_WEIGHTS) : null;
+  const people = speakerSignals(snapped.words);
   const signals: IClipSignals = {
     paceRatio: baselineWpm > 0 ? windowWpm / baselineWpm : 1,
     hookCount: countHooks(text.toLowerCase()),
     questionCount: (text.match(/\?/g) ?? []).length,
     meanConfidence: meanConfidence(snapped.words),
     durationSec: Number(durationSec.toFixed(3)),
+    hookOpen: openingHook(openingText(snapped.words, 0, snapped.words.length)),
+    keywordCount: keywordCount(snapped.words),
+    ...(people ?? {}),
     ...(hit.boost ? { markBoost: hit.boost } : {}),
     ...(av?.boost ? { avBoost: av.boost, av: av.parts } : {}),
   };
+  const scored = scoreClip({ ...signals, markBoost: hit.marked ? hit.boost : 0 }, ctx.weights, undefined, ctx.idealSec);
   return {
     // NOT rounded: these must stay exactly on the word boundaries snapped
     // above. Word timestamps carry millisecond precision, so rounding to 2dp
@@ -243,11 +249,12 @@ function candidateFor(
     endSec: snapped.endSec,
     transcript: text,
     title: deriveTitle(text),
-    score: Math.min(100, scoreWindow(signals, baselineWpm, windowWpm, ctx.idealSec) + hit.boost + (av?.boost ?? 0)),
+    score: scored.score,
     signals,
     hostMarked: hit.marked,
     ...(hit.markSec !== undefined ? { markSec: hit.markSec } : {}),
     reasons: reasonsFor(signals, hit.marked),
+    why: scored.why,
   };
 }
 
@@ -343,14 +350,40 @@ export function candidateForSpan(words: ITranscriptWord[], duration: number, sta
   return candidateIn(words, scanContext(words, duration, marks), startSec, endSec);
 }
 
+/** Same moment as one already kept: overlapping, or saying mostly the same words. */
+export function suppressSame(candidates: ClipCandidate[], limit: number): ClipCandidate[] {
+  const sorted = [...candidates].sort((a, b) => b.score - a.score || a.startSec - b.startSec);
+  const kept: ClipCandidate[] = [];
+  for (const c of sorted) {
+    if (kept.some((k) => sameMoment(c, k))) continue;
+    kept.push(c);
+    if (kept.length >= limit) break;
+  }
+  return kept;
+}
+
+/** Every run of whole sentences 12-60 s long, scored. */
+export function sentenceCandidates(words: ITranscriptWord[], ctx: ScanContext): ClipCandidate[] {
+  const out: ClipCandidate[] = [];
+  for (const span of sentenceSpans(words, ctx.minSec ?? MIN_CLIP_SEC, ctx.maxSec ?? MAX_CLIP_SEC)) {
+    const c = candidateFor(words, span.startSec - 0.001, span.endSec + 0.001, ctx);
+    if (c) out.push(c);
+  }
+  return out;
+}
+
 /**
- * Detect clip candidates in a transcript.
+ * Detect clip candidates in a transcript: runs of whole sentences whose first
+ * 3 seconds hook (clipWindows.ts), best calibrated score first, one per
+ * moment. When a take has fewer than MIN_HOOKED hooked moments, unhooked ones
+ * fill the rest of the list, so an explanatory talk still gets suggestions.
  *
  * @param words     word-level timestamps (must be ascending by start)
  * @param duration  full recording length in seconds
  * @param limit     max candidates to return, best first
  * @param marks     moments the host marked while recording, seconds from the start
  * @param av        sound and picture moments of the take (services/avSignals), when known
+ * @param weights   the workspace's learned score weights (services/clipScore), else the defaults
  */
 export function detectClips(
   words: ITranscriptWord[],
@@ -358,10 +391,15 @@ export function detectClips(
   limit = 10,
   marks: number[] = [],
   av?: AvInput,
+  weights?: ScoreWeights,
 ): ClipCandidate[] {
   if (words.length === 0 || duration < MIN_CLIP_SEC) return [];
 
-  const ctx = scanContext(words, duration, marks, av);
-  const kept = suppress(scanWindows(words, duration, ctx, TARGET_LENGTHS_SEC), limit);
+  const ctx = { ...scanContext(words, duration, marks, av), ...(weights ? { weights } : {}) };
+  const all = sentenceCandidates(words, ctx);
+  const hooked = suppressSame(all.filter((c) => (c.signals.hookOpen ?? 0) >= HOOK_MIN), limit);
+  const kept = hooked.length >= Math.min(MIN_HOOKED, limit)
+    ? hooked
+    : suppressSame([...hooked, ...all.filter((c) => (c.signals.hookOpen ?? 0) < HOOK_MIN && !hooked.some((h) => sameMoment(h, c)))], limit);
   return ctx.marks.length ? addMarked(kept, words, ctx, limit) : kept;
 }

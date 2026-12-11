@@ -10,7 +10,7 @@ import { Bone } from '../states/Skeleton';
 import { ClipDownload, useRenderWatch } from '../clips/ClipFile';
 import { ClipReview, type ClipReviewHandle } from '../clips/ClipReview';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
-import { arrange, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
+import { arrange, whyChips, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
 import { MomentBar, MomentChip, MomentReason, useMoments } from '../clips/MomentScoring';
 
 /**
@@ -189,7 +189,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
               {list && list.length > 0 && (
                 <MomentBar
                   ids={list.map((m) => m._id)} moments={scoring.moments} filter={filter} onFilter={pick} sort={sort} onSort={order}
-                  ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }}
+                  ai={scoring.ai} busy={scoring.busy} note={scoring.note} onScore={() => { void scoring.scoreWithAi(); }} basis={scoring.basis}
                 />
               )}
               {list && list.length > 0 && shown?.length === 0 && <p className="rounded-[16px] bg-[#F6F7F8] p-4 text-[15px] text-[#4A4E55]">No moments with this label. Choose All to see the rest.</p>}
@@ -217,7 +217,7 @@ export function ReviewDrawer({ takeId, title, onClose, onDone }: { takeId: strin
                       </span>
                     </div>
                     <p className="mt-2 text-[16px] font-medium leading-snug">&ldquo;{m.title}&rdquo;</p>
-                    {mv?.source !== 'ai' && <p className="mt-1 text-[14px] text-[#4A4E55]" data-testid="moment-why">{why(m)}</p>}
+                    {mv?.source !== 'ai' && <p className="mt-1 text-[14px] text-[#4A4E55]" data-testid="moment-why">{mv?.why.length ? `Picked for ${listed(whyChips(mv, m.reasons))}.` : why(m)}</p>}
                     <MomentReason view={mv} />
                     {open && (
                       <div className="mt-3 rounded-[14px] bg-white p-3">

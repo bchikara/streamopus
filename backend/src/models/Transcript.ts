@@ -44,6 +44,8 @@ export interface ITranscript extends Document {
   duration: number;            // Total audio duration
   translations: ITranslation[]; // Array of translations to different languages
   speakers: ISpeakerEntry[];   // Names and merges the owner chose (utils/speakerNames.ts); words keep their labels
+  /** Where the words' speaker labels came from: each person's own track (exact), the provider's model (mixed audio), or none. */
+  speakerSource?: 'tracks' | 'model' | 'none';
   generatedAt: Date;           // When transcript was created
   createdAt: Date;
   updatedAt: Date;
@@ -122,6 +124,7 @@ const TranscriptSchema = new Schema<ITranscript>(
       type: [SpeakerEntrySchema],
       default: [],
     },
+    speakerSource: { type: String, enum: ['tracks', 'model', 'none'] },
     generatedAt: {
       type: Date,
       default: Date.now,

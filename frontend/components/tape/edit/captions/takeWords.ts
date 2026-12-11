@@ -172,11 +172,13 @@ export function takeSpeakers(recordingId: string): SpeakerEntry[] {
 /**
  * Names a speaker, merges one into another (`{ id, name }` / `{ id, sameAs }`),
  * or puts a whole list back (`{ speakers }`, undo and redo) on the take's
- * transcript; every screen reading these words shows it at once. The list
- * as saved, else the reason in plain words.
+ * transcript; every screen reading these words shows it at once. A name
+ * also reaches the session's other takes labelled from people's own tracks
+ * (server services/speakerNamesEverywhere.ts); those open here are read
+ * again. The list as saved, else the reason in plain words.
  */
 export async function saveSpeakers(recordingId: string, body: SpeakerBody): Promise<SpeakerEntry[] | string> {
-  const r = (await api.patch(`/api/recordings/${recordingId}/transcript/speakers`, body)) as { success?: boolean; message?: string; speakers?: SpeakerEntry[] };
+  const r = (await api.patch(`/api/recordings/${recordingId}/transcript/speakers`, body)) as { success?: boolean; message?: string; speakers?: SpeakerEntry[]; alsoIn?: number };
   if (!r.success || !Array.isArray(r.speakers)) return plain(r.message, 'Could not save the speaker. Check the connection and try again.');
   const e = entry(recordingId);
   if (e.load.state === 'ready') {
@@ -184,6 +186,8 @@ export async function saveSpeakers(recordingId: string, body: SpeakerBody): Prom
     publish(recordingId, { ...e.load, words, speakers: r.speakers });
     window.dispatchEvent(new CustomEvent<WordsEventDetail>(WORDS_EVENT, { detail: { recordingId, words } }));
   }
+  // The server named the same person in the session's other track-labelled takes: reread any open here.
+  if ((r.alsoIn ?? 0) > 0) for (const [id, other] of entries) if (id !== recordingId && other.load.state === 'ready') fetchWords(id);
   return r.speakers;
 }
 

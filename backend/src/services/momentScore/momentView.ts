@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { labelMoment, type LabelWord, type MomentLabel } from '../../utils/momentLabels';
 import { MOMENT_PROMPT_VERSION, type MomentCandidate } from './momentAi';
+import { DEFAULT_WEIGHTS, scoreClip, type ScoreSignals, type ScoreWeights } from '../../utils/clipScoreModel';
 
 /**
  * Pure parts of moment scoring: which words a candidate holds, the cache key
@@ -18,12 +19,22 @@ export interface MomentClip {
   transcript: string;
   reasons?: string[];
   av?: Partial<Record<string, number>>;
+  /** The detector's signals (Clip.signals): the clip score is worked out from them. Absent on hand-made clips. */
+  signals?: ScoreSignals;
   moment?: { label: string; score: number; reason: string; hook: string; key: string };
 }
 
 export interface MomentView {
   label: MomentLabel | null;
+  /**
+   * The clip score, 0-100, calibrated (utils/clipScoreModel): the detector's
+   * signals weighted by the workspace's learned weights, with the AI read as
+   * one more signal when it is current. Hand-made clips keep their stored
+   * score, or the AI read's when there is a current one.
+   */
   score: number;
+  /** The signals that lifted the score most, as chip text ("strong opening", "back-and-forth"). */
+  why: string[];
   reason: string;
   /** AI only: a suggested hook title. */
   hook?: string;
@@ -44,13 +55,15 @@ export function momentKey(startSec: number, endSec: number, words: ReadonlyArray
   return createHash('sha256').update(`${MOMENT_PROMPT_VERSION}|${startSec.toFixed(3)}|${endSec.toFixed(3)}|${body}`).digest('hex').slice(0, 24);
 }
 
-export function viewOf(clip: MomentClip, words: ReadonlyArray<LabelWord>, key: string): MomentView {
-  const ai = clip.moment;
-  if (ai && ai.key === key) {
-    return { label: ai.label as MomentLabel, score: ai.score, reason: ai.reason, hook: ai.hook || undefined, source: 'ai' };
+export function viewOf(clip: MomentClip, words: ReadonlyArray<LabelWord>, key: string, weights: ScoreWeights = DEFAULT_WEIGHTS): MomentView {
+  const ai = clip.moment && clip.moment.key === key ? clip.moment : undefined;
+  // Without the detector's signals (a hand-made or directed clip) the AI read, when current, is the only judgement of it.
+  const scored = clip.signals ? scoreClip(clip.signals, weights, ai?.score) : { score: ai?.score ?? clip.score, why: clip.reasons?.slice(0, 3) ?? [] };
+  if (ai) {
+    return { label: ai.label as MomentLabel, score: scored.score, why: scored.why, reason: ai.reason, hook: ai.hook || undefined, source: 'ai' };
   }
   const h = labelMoment({ words, text: clip.transcript, av: clip.av });
-  return { label: h?.label ?? null, score: clip.score, reason: h?.reason ?? '', source: 'transcript' };
+  return { label: h?.label ?? null, score: scored.score, why: scored.why, reason: h?.reason ?? '', source: 'transcript' };
 }
 
 /** What the model is given for one candidate: words, length and what the detector noticed. Never its times. */

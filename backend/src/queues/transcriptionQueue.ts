@@ -51,6 +51,12 @@ function emitToUser(io: ReturnType<typeof getIO> | null, userId: string | undefi
   }
 }
 
+/** Track-labelled when merged from people's own tracks, the provider's labels when the words carry any, else none. */
+function speakerSourceOf(t: TranscriptResult): 'tracks' | 'model' | 'none' {
+  if (t.speakerSource) return t.speakerSource;
+  return t.words.some((w) => w.speaker) ? 'model' : 'none';
+}
+
 workOn(transcriptionQueue).process(watch(async (job) => {
   const { recordingId, audioPath, language, userId, parts }: TranscriptionJob = job.data;
 
@@ -86,6 +92,7 @@ workOn(transcriptionQueue).process(watch(async (job) => {
       transcriptDoc.words = transcript.words;
       transcriptDoc.fullText = transcript.fullText;
       transcriptDoc.duration = transcript.duration;
+      transcriptDoc.speakerSource = speakerSourceOf(transcript);
       transcriptDoc.generatedAt = new Date();
       await transcriptDoc.save();
     } else {
@@ -96,6 +103,7 @@ workOn(transcriptionQueue).process(watch(async (job) => {
         words: transcript.words,
         fullText: transcript.fullText,
         duration: transcript.duration,
+        speakerSource: speakerSourceOf(transcript),
         translations: [],
         generatedAt: new Date(),
       });
