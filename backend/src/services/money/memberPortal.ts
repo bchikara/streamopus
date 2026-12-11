@@ -1,9 +1,9 @@
 import mongoose from 'mongoose';
 import Membership, { type IMembership } from '../../models/Membership';
 import MemberTier from '../../models/MemberTier';
-import Webinar from '../../models/Webinar';
+import Webinar, { type IWebinar } from '../../models/Webinar';
 import Session from '../../models/Session';
-import Registrant from '../../models/Registrant';
+import Registrant, { type IRegistrant } from '../../models/Registrant';
 import CreatorMoney from '../../models/CreatorMoney';
 import { memberHasAccess, tierOpens } from '../../utils/payments/memberRules';
 import { priceText } from '../../utils/payments/ticketRules';
@@ -99,23 +99,32 @@ export async function memberWatch(key: unknown, publicId: unknown): Promise<Port
   const w = typeof publicId === 'string' ? await findWebinarByPublicId(publicId.slice(0, 64)) : null;
   if (!w || String(w.userId) !== String(m.userId) || !membersOnlyOf(w).only || !tierOpens(membersOnlyOf(w), String(m.tierId))) return { ok: false, status: 404, message: 'This show is not open to your tier.' };
   if (await holdOf({ ownerId: w.userId, takedown: w.takedown })) return { ok: false, status: 410, message: 'This show is no longer available.' };
-  const existing = await Registrant.findOne({ webinarId: w._id, email: m.email });
-  if (existing) {
-    if (String(existing.memberId ?? '') !== String(m._id)) await Registrant.updateOne({ _id: existing._id }, { $set: { memberId: m._id } });
-    return { ok: true, value: watchLinkOf(existing) };
-  }
+  // Security review 2026-12-11: a member's registration is found by its membership, never by email (an email
+  // proves nothing: anyone can join with anyone's address), and no other registrant is ever changed or handed out.
+  const mine = await Registrant.findOne({ webinarId: w._id, memberId: m._id });
+  if (mine) return { ok: true, value: watchLinkOf(mine) };
+  const made = await createMemberRegistrant(w, m, m.email) ?? await createMemberRegistrant(w, m, placeholderOf(m));
+  if (made) return { ok: true, value: watchLinkOf(made) };
+  const raced = await Registrant.findOne({ webinarId: w._id, memberId: m._id });
+  return raced ? { ok: true, value: watchLinkOf(raced) } : { ok: false, status: 409, message: 'Try again.' };
+}
+
+/** When the member's address is already registered for the show (by someone else's row), theirs gets a placeholder address (never emailed). */
+const placeholderOf = (m: IMembership): string => `member-${String(m._id)}@members.cue.invalid`;
+
+/** A member's own registrant; null when that address is taken in this webinar (the unique webinar + email index). */
+async function createMemberRegistrant(w: IWebinar, m: IMembership, email: string): Promise<IRegistrant | null> {
   const nonce = newNonce();
   try {
     const r = await Registrant.create({
-      webinarId: w._id, sessionId: w.sessionId, userId: w.userId, email: m.email, name: m.name || m.email.split('@')[0], answers: [],
+      webinarId: w._id, sessionId: w.sessionId, userId: w.userId, email, name: m.name || m.email.split('@')[0], answers: [],
       consentAt: new Date(), consentText: CONSENT_TEXT, nonce, tokenHash: hashWatchToken(watchToken(watchSecret(), nonce)), source: 'member', memberId: m._id,
     });
     await Webinar.updateOne({ _id: w._id }, { $inc: { registered: 1 } });
-    return { ok: true, value: watchLinkOf(r) };
+    return r;
   } catch (e) {
     if ((e as { code?: number }).code !== 11000) throw e;
-    const again = await Registrant.findOne({ webinarId: w._id, email: m.email });
-    return again ? { ok: true, value: watchLinkOf(again) } : { ok: false, status: 409, message: 'Try again.' };
+    return null;
   }
 }
 

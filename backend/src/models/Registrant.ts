@@ -139,6 +139,7 @@ const RegistrantSchema = new Schema<IRegistrant>({
 
 RegistrantSchema.index({ webinarId: 1, email: 1 }, { unique: true });
 RegistrantSchema.index({ webinarId: 1, createdAt: 1 });
+RegistrantSchema.index({ webinarId: 1, memberId: 1 }, { unique: true, partialFilterExpression: { memberId: { $exists: true } } });
 RegistrantSchema.index({ 'payment.checkoutSessionId': 1 }, { unique: true, sparse: true });
 RegistrantSchema.index({ 'payment.paymentIntentId': 1 }, { sparse: true });
 RegistrantSchema.index({ 'payment.priorCheckoutIds': 1 }, { sparse: true });

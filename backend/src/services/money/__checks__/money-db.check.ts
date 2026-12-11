@@ -67,7 +67,9 @@ async function main(): Promise<void> {
     await tips(ctx);
     await memberships(ctx);
     await reminders(ctx);
+    await sameEmail(ctx);
     await deletion(ctx);
+    await backstop(ctx);
   } finally {
     await closeCheckDb();
     fs.rmSync(OUTBOX, { recursive: true, force: true });
@@ -267,6 +269,72 @@ async function deletion(c: Ctx): Promise<void> {
   await wait(800);
   check(live >= 1 && (await Membership.countDocuments({ userId: c.a })) === 0 && !(await CreatorMoney.exists({ userId: c.a })), 'creator deletion ends and removes memberships', live);
   check(mails('remind@fan.test', 'member_ended') === 1, 'members are told it ended');
+}
+
+/** Security review 2026-12-11: joining with someone else's address never gets their registration or watch link. */
+async function sameEmail(c: Ctx): Promise<void> {
+  const Registrant = (await import('../../../models/Registrant')).default;
+  const Webinar = (await import('../../../models/Webinar')).default;
+  const Session = (await import('../../../models/Session')).default;
+  const { moneyOf } = await import('../creatorMoney');
+  const { tiersOf } = await import('../memberships');
+  const { memberWatch } = await import('../memberPortal');
+  const { newNonce, watchToken, hashWatchToken } = await import('../../../utils/watchToken');
+  const { watchSecret } = await import('../../../config/secrets');
+  const pid = (await moneyOf(c.a)).publicId;
+  const tierId = (await tiersOf(c.a))[0].id;
+  const sid = new mongoose.Types.ObjectId();
+  await Session.collection.insertOne({ _id: sid, shareToken: String(sid), userId: new mongoose.Types.ObjectId(c.a), name: 'Second show', date: new Date(Date.now() + 86_400_000), startTime: '10:00', endTime: '11:00', timezone: 'UTC', status: 'scheduled' });
+  const w = await Webinar.create({ userId: c.a, sessionId: sid, members: { only: true, tierIds: [] } });
+  // The victim's own row from before (registered when the show was open), and their own membership's row.
+  const nonce = newNonce();
+  const old = await Registrant.create({ webinarId: w._id, sessionId: sid, userId: c.a, email: 'victim@fan.test', name: 'Victim', consentAt: new Date(), consentText: 'x', nonce, tokenHash: hashWatchToken(watchToken(watchSecret(), nonce)) });
+  const victimKey = await joinAndPay(pid, tierId, 'victim@fan.test');
+  const attackerKey = await joinAndPay(pid, tierId, 'victim@fan.test');
+  const v = await memberWatch(victimKey, w.publicId);
+  const a = await memberWatch(attackerKey, w.publicId);
+  const tokenOfOld = watchToken(watchSecret(), nonce);
+  check(v.ok && a.ok && v.value !== a.value && !v.value.endsWith(tokenOfOld) && !a.value.endsWith(tokenOfOld), 'each membership gets its own watch link, never an existing row by email', [v, a]);
+  check(!(await Registrant.findById(old._id))?.memberId, "the earlier registrant's row is never changed");
+  const again = await memberWatch(attackerKey, w.publicId);
+  check(again.ok && a.ok && again.value === a.value, 'the same membership gets its own link again');
+}
+
+/** Security review 2026-12-11: money with no row behind it is undone (open checkouts at deletion, and the webhook backstop). */
+async function backstop(c: Ctx): Promise<void> {
+  const Membership = (await import('../../../models/Membership')).default;
+  const Tip = (await import('../../../models/Tip')).default;
+  const { updateSettings, moneyOf } = await import('../creatorMoney');
+  const { createTier, startJoin } = await import('../memberships');
+  const { startTip } = await import('../tips');
+  const { forgetMoneyOf } = await import('../privacy');
+  const { completeConnectCheckout, stubCheckoutStatus, stubRefunds, stubSubscriptionStatus } = await import('../../payments/stub/fakeConnect');
+  await updateSettings(c.b, { tips: { enabled: true }, members: { enabled: true } });
+  const pid = (await moneyOf(c.b)).publicId;
+  const tiers = await createTier(c.b, { name: 'B tier', price: 400, currency: 'usd', perks: '' });
+  if (typeof tiers === 'string') { check(false, 'B tier', tiers); return; }
+  // Open checkouts are closed when the creator leaves.
+  const j = await startJoin(pid, { tierId: tiers.id, email: 'late@fan.test' });
+  const t = await startTip(pid, { amount: 500 });
+  // A third checkout already completed with its row lost: deletion undoes it too.
+  const j2 = await startJoin(pid, { tierId: tiers.id, email: 'done@fan.test' });
+  if (!j.ok || !t.ok || !j2.ok) { check(false, 'B checkouts', [j, t, j2]); return; }
+  completeConnectCheckout(csOf(j2.url));
+  await Membership.deleteOne({ email: 'done@fan.test' });
+  await wait(700);
+  check(stubSubscriptionStatus('done@fan.test') === 'canceled', 'webhook backstop: a completed join with no membership row is ended at once');
+  const t2 = await startTip(pid, { amount: 600 });
+  const before = stubRefunds.length;
+  if (t2.ok) {
+    await Tip.deleteOne({ checkoutSessionId: csOf(t2.url) });
+    completeConnectCheckout(csOf(t2.url));
+    await wait(700);
+  }
+  check(t2.ok && stubRefunds.length === before + 1, 'webhook backstop: a paid tip with no row is refunded');
+  await forgetMoneyOf(c.b);
+  check(stubCheckoutStatus(csOf(j.url)) === 'expired' && stubCheckoutStatus(csOf(t.url)) === 'expired', 'open join and tip checkouts are expired at Stripe before the rows go');
+  check(completeConnectCheckout(csOf(j.url)) === null, 'an expired join can no longer be paid');
+  await wait(600);
 }
 
 main().catch((e: unknown) => {

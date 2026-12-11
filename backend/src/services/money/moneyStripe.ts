@@ -60,7 +60,7 @@ export function memberCheckoutParams(i: MemberCheckoutInput): FormParams {
   };
 }
 
-async function created(r: Obj): Promise<{ id: string; url: string }> {
+function created(r: Obj): { id: string; url: string } {
   const id = str(r.id);
   const url = str(r.url);
   if (!id || !url) throw new StripeError(502, 'Stripe gave no checkout address');
@@ -140,4 +140,38 @@ export async function createMemberPortal(c: ConnectClient, account: string, cust
   const url = str(r.url);
   if (!url) throw new StripeError(502, 'Stripe gave no portal address');
   return url;
+}
+
+/** A checkout's status and what it made (subscription or payment intent), read back from the creator's account. */
+export async function readCheckout(c: ConnectClient, account: string, sessionId: string): Promise<{ status?: string; subscriptionId?: string; paymentIntentId?: string }> {
+  const r = await stripeRequest(on(c, account), 'GET', `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`);
+  return { status: str(r.status), subscriptionId: str(r.subscription) ?? str(obj(r.subscription).id), paymentIntentId: str(r.payment_intent) ?? str(obj(r.payment_intent).id) };
+}
+
+/** Refunds a payment no tip row stands behind (Cue's fee returned too). */
+export async function refundStrayPayment(c: ConnectClient, account: string, paymentIntentId: string): Promise<void> {
+  try {
+    await stripeRequest(on(c, account), 'POST', '/v1/refunds', { payment_intent: paymentIntentId, refund_application_fee: true, reason: 'requested_by_customer' }, `cue-stray-refund-${paymentIntentId}`);
+  } catch (e) {
+    if (e instanceof StripeError && e.code === 'charge_already_refunded') return;
+    throw e;
+  }
+}
+
+/**
+ * Closes a checkout nobody may pay any more (the creator is leaving). If it
+ * already completed, whatever it made is undone: a subscription ends at once,
+ * a tip is refunded. Nobody is ever charged for a row Cue no longer has.
+ */
+export async function closeCheckout(c: ConnectClient, account: string, sessionId: string): Promise<'expired' | 'undone' | 'gone'> {
+  try {
+    await stripeRequest(on(c, account), 'POST', `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`, {}, `cue-expire-${sessionId}`);
+    return 'expired';
+  } catch (e) {
+    if (!(e instanceof StripeError) || e.status >= 500) throw e;
+  }
+  const cs = await readCheckout(c, account, sessionId);
+  if (cs.subscriptionId) { await endSubscriptionNow(c, account, cs.subscriptionId); return 'undone'; }
+  if (cs.paymentIntentId) { await refundStrayPayment(c, account, cs.paymentIntentId); return 'undone'; }
+  return 'gone';
 }

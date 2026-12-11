@@ -5,7 +5,7 @@ import type { MoneyEvent } from '../../utils/payments/moneyEvents';
 import type { TipSignal } from '../../utils/payments/tipRules';
 import { connectClient } from '../payments/payoutAccounts';
 import { applySub } from './memberState';
-import { retrieveSubscription, subSnapOf } from './moneyStripe';
+import { endSubscriptionNow, refundStrayPayment, retrieveSubscription, subSnapOf } from './moneyStripe';
 import { applyTipSignal, findTip } from './tips';
 
 /**
@@ -44,9 +44,21 @@ async function refreshFromStripe(m: IMembership, subscriptionId: string, seenAt:
   return snap ? applySub(m, snap, seenAt) : 'ignored';
 }
 
+/**
+ * Backstop (security review 2026-12-11): money Cue made a checkout for but
+ * holds no row for (the creator deleted their account while a checkout was
+ * open) is undone at once: the subscription ends, the tip is refunded.
+ * Only for our own checkouts (metadata kind cue-member / cue-tip) on the
+ * connected account the event came from.
+ */
+async function orphanSubscription(account: string, subscriptionId: string): Promise<MoneyApplied> {
+  await endSubscriptionNow(await connectClient(), account, subscriptionId);
+  return { outcome: 'applied', summary: 'subscription with no membership ended' };
+}
+
 async function memberCheckout(e: Extract<MoneyEvent, { target: 'member-checkout' }>, account: string, created: number): Promise<MoneyApplied> {
   const m = await findMembership(e);
-  if (!m) return { outcome: 'ignored', summary: 'no matching membership' };
+  if (!m) return e.done && e.subscriptionId ? orphanSubscription(account, e.subscriptionId) : { outcome: 'ignored', summary: 'no matching membership' };
   const userId = String(m.userId);
   if (m.accountId !== account) return { outcome: 'wrong-account', summary: 'membership checkout from another account', userId };
   if (!e.done) {
@@ -62,7 +74,8 @@ async function subscription(o: Record<string, unknown>, account: string, created
   const snap = subSnapOf(o);
   if (!snap) return { outcome: 'ignored', summary: 'not a subscription' };
   const m = await findMembership({ subscriptionId: snap.id, membershipId: snap.membershipId });
-  if (!m) return { outcome: 'ignored', summary: 'no matching membership' };
+  const ours = (o.metadata as Record<string, unknown> | undefined)?.kind === 'cue-member';
+  if (!m) return ours && snap.status !== 'canceled' ? orphanSubscription(account, snap.id) : { outcome: 'ignored', summary: 'no matching membership' };
   if (m.accountId !== account) return { outcome: 'wrong-account', summary: 'subscription from another account', userId: String(m.userId) };
   const outcome = await applySub(m, snap, created);
   return { outcome, summary: `membership ${m.status} -> ${snap.status ?? '?'}`, userId: String(m.userId) };
@@ -73,7 +86,12 @@ export async function applyMoneyEvent(e: Extract<ConnectEvent, { kind: 'money' }
   const money = e.money;
   if (money.target === 'tip') {
     const t = await findTip(money);
-    if (!t) return { outcome: 'ignored', summary: 'no matching tip' };
+    if (!t) {
+      const paid = (money.signal.kind === 'checkout-completed' && money.signal.paid) || money.signal.kind === 'async-succeeded';
+      if (!paid || !money.paymentIntentId) return { outcome: 'ignored', summary: 'no matching tip' };
+      await refundStrayPayment(await connectClient(), e.account, money.paymentIntentId);
+      return { outcome: 'applied', summary: 'tip with no row refunded' };
+    }
     const outcome = await applyTipSignal(t, money.signal, { account: e.account, paymentIntentId: money.paymentIntentId });
     return { outcome, summary: `tip ${t.status} ${outcome === 'applied' ? '->' : 'kept,'} ${money.signal.kind}`, userId: String(t.userId) };
   }

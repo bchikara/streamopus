@@ -101,6 +101,11 @@ export function completeConnectCheckout(id: string): string | null {
   return back.startsWith(appBase()) ? back : appBase();
 }
 
+/** What the fake holds, for checks: a member's latest subscription status, and the payment intents refunded. */
+export const stubSubscriptionStatus = (email: string): string | null => String([...subs.values()].reverse().find((x) => x.email === email.toLowerCase())?.status ?? '') || null;
+export const stubRefunds: string[] = [];
+export const stubCheckoutStatus = (id: string): string | null => checkouts.get(id)?.status ?? null;
+
 /** The period of a member's subscription ends now: a cancelled one is deleted, a running one renews. */
 export function endPeriod(email: string): boolean {
   const s = [...subs.values()].reverse().find((x) => x.email === email.toLowerCase() && x.status !== 'canceled');
@@ -188,6 +193,7 @@ function route(method: string, path: string, f: URLSearchParams, json: Obj, acco
     const c = [...checkouts.values()].find((x) => x.paymentIntent === pi && x.account === account);
     if (!c) return missing('payment intent');
     const amount = Number(c.form.get('line_items[0][price_data][unit_amount]'));
+    stubRefunds.push(pi);
     emitConnect('charge.refunded', { id: `ch_stub_${hex()}`, object: 'charge', payment_intent: pi, amount, amount_refunded: amount, refunded: true }, account);
     return ok({ id: `re_stub_${hex()}`, object: 'refund', status: 'succeeded' });
   }
