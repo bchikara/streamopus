@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
-import { ensureRecording, setTakePart, takeStatusFor } from '../services/takeParts';
+import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
 import { isRehearsalTake } from '../services/attendeeState';
 import { rehearsalTakeName } from '../utils/rehearsal';
@@ -29,7 +29,7 @@ import { logger } from '../utils/logger';
  * cannot attach a take to someone else's studio.
  */
 
-const STREAMS = ['camera', 'screen', 'audio', 'wav'] as const;
+const STREAMS = ['camera', 'screen', 'audio', 'wav', 'phone'] as const;
 type TakeStream = typeof STREAMS[number];
 const MAX_SEGMENTS = 2000;
 
@@ -66,6 +66,12 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       return;
     }
     const streams = parseStreams(req.body);
+    // A phone camera declares only its own stream; nobody else may declare it (middleware/phoneCameraAuth.ts).
+    const phone = Boolean(req.phoneCamera);
+    if (streams && (phone ? Object.keys(streams).some((k) => k !== 'phone') : 'phone' in streams)) {
+      res.status(403).json({ success: false, message: 'That stream is not yours to declare' });
+      return;
+    }
     if (!streams) {
       res.status(400).json({ success: false, message: 'streams must map camera/screen/audio to a segment count of at least 1' });
       return;
@@ -76,7 +82,7 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       return;
     }
 
-    const anchor = await MultipartUpload.findOne({ recordingClientId: clientId, userId, segmentIndex: { $exists: true } })
+    const anchor = await MultipartUpload.findOne({ recordingClientId: clientId, userId, segmentIndex: { $exists: true }, ...(phone ? { phoneCameraId: req.phoneCamera!.id } : {}) })
       .select('projectId sessionId');
     if (!anchor) {
       res.status(404).json({ success: false, message: 'No uploaded segments for this take' });
@@ -109,11 +115,12 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       startedAt,
       audioOnly: await isAudioOnlyTake(sessionId, clientId),
       ...(pauses.length ? { pauses } : {}),
+      ...(phone ? { part: 'phone' as const } : {}),
     };
     // Registered before the job runs, so the Recording stays "processing" until
     // every participant who declared a take has been assembled.
     const recording = await ensureRecording(data);
-    await setTakePart(String(recording._id), data.userId, 'assembling');
+    await setTakePart(String(recording._id), takePartKey(data.userId, data.part), 'assembling');
     const job = await addTakeAssemblyJob(data);
 
     res.status(202).json({ success: true, jobId: String(job.id), status: 'assembling' });
@@ -137,7 +144,7 @@ export const getTakeStatus = async (req: Request, res: Response): Promise<void> 
       res.status(400).json({ success: false, message: 'Invalid take id' });
       return;
     }
-    const status = await takeStatusFor(clientId, String(req.user!.userId));
+    const status = await takeStatusFor(clientId, takePartKey(String(req.user!.userId), req.phoneCamera ? 'phone' : undefined));
     if (!status) {
       res.status(404).json({ success: false, message: 'No take of yours with this id' });
       return;

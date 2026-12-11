@@ -77,15 +77,17 @@ export interface TakeAssemblyJob {
   projectId: string;
   sessionId?: string;
   name: string;
-  streams: Partial<Record<'camera' | 'screen' | 'audio' | 'wav', number>>;
+  streams: Partial<Record<'camera' | 'screen' | 'audio' | 'wav' | 'phone', number>>;
   /** Segments the browser could never upload: assembled around, the hole filled and recorded (services/takeGaps.ts). */
-  lost?: Partial<Record<'camera' | 'screen' | 'audio' | 'wav', Array<{ index: number; startMs: number; durationMs: number }>>>;
+  lost?: Partial<Record<'camera' | 'screen' | 'audio' | 'wav' | 'phone', Array<{ index: number; startMs: number; durationMs: number }>>>;
   /** Client clock, ms since epoch. Informational: used for recordingStartedAt only. */
   startedAt?: number;
   /** The take was started in audio-only mode: no picture is kept, whatever the client uploaded. */
   audioOnly?: boolean;
   /** Where the take was paused, on its finished timeline (utils/takePauses.ts); stored on the Recording. */
   pauses?: Array<{ atSec: number; durationSec: number }>;
+  /** `phone`: the person's phone camera (services/phoneCamera.ts), assembled as its own part `phone-<userId>` so the person's own part is never touched. */
+  part?: 'phone';
 }
 
 export interface ClipRenderJob {

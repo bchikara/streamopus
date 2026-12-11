@@ -25,6 +25,8 @@ import { ATTENDEE_FIELDS, attendeeViewOf, type AttendeeView } from './attendeeSt
 import { boardAirOf } from './whiteboardStore';
 import { emitPresenterStage } from './presenterFeed';
 import { sessionScenes } from './sceneOverlayStore';
+import { phonesOnStage } from './phoneCamera';
+import { withPhones } from '../utils/phoneCameraToken';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -137,14 +139,17 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const consented = await consentedAmong(sessionId, [...asked, ...stage].filter((id) => id !== hostId));
   const needConsent = needingConsent({ hostId, stage, asked, guests, consented });
   const next = await liveNextScene(sessionId, live && active ? { setupId: String(live._id), sceneId: active.id, scenes } : null);
+  // Phone cameras the crew put on stage sit right after their owner (services/phoneCamera.ts); people-only rules above use `stage`.
+  const producers = (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId));
+  const phones = s.status === 'ended' ? [] : await phonesOnStage(sessionId);
   return {
     sessionId,
     hostId,
     ...(s.status === 'ended' ? { ended: true } : {}),
-    stage,
-    order: seatOrder(stage, (s.seats?.order ?? []).map(String)),
+    stage: withPhones(stage, phones, producers),
+    order: withPhones(seatOrder(stage, (s.seats?.order ?? []).map(String)), phones, producers),
     looks,
-    producers: (s.crew ?? []).filter((c) => c.role === 'producer').map((c) => String(c.userId)),
+    producers,
     talks: await talksOf(sessionId),
     talkback: await talkbacksOf(sessionId),
     guestCan: guestCanOf(s),

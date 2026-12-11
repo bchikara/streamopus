@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { protectOrPhone } from '../middleware/phoneUploadAuth';
+import { protectOrDevice as protectOrPhone } from '../middleware/phoneCameraAuth';
 import { abort, completePart, finalize, initiate, listOpen, partUrl, status } from '../controllers/multipartController';
 
-/** Signed in, or a phone holding a "From your phone" link (limited to its show and its own uploads by the controller). */
+/** Signed in, a phone holding a "From your phone" link, or a phone camera (each limited by the controller to its show or take and its own uploads). */
 const router = Router();
 
 router.get('/', protectOrPhone, listOpen);

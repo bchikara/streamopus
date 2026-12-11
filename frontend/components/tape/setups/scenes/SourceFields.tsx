@@ -223,7 +223,7 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
       <>
         <label className={LABEL}>Shows
           <select value={String(p.bind)} onChange={(e) => set({ bind: e.target.value })} className={`${FIELD} mt-0.5`}>
-            <option value="host">The host</option><option value="speaker">Whoever is speaking</option>
+            <option value="host">The host</option><option value="host-phone">The host’s phone camera</option><option value="speaker">Whoever is speaking</option>
             {Array.from({ length: 8 }, (_, i) => <option key={i} value={`guest-${i + 1}`}>Guest {i + 1}</option>)}
           </select>
         </label>

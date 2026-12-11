@@ -18,6 +18,7 @@ import { connectWebhook } from './controllers/paymentsController';
 import payoutRoutes from './routes/payoutRoutes';
 import multipartRoutes from './routes/multipartRoutes';
 import phoneUploadRoutes from './routes/phoneUploadRoutes';
+import phoneCameraRoutes from './routes/phoneCameraRoutes';
 import urlImportRoutes from './routes/urlImportRoutes';
 import uploadsFiles from './routes/uploadsFiles';
 import { secretWarnings } from './config/secrets';
@@ -272,6 +273,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/payouts', payoutRoutes);
   app.use('/api/uploads/multipart', multipartRoutes);
   app.use('/api/phone-uploads', phoneUploadRoutes);
+  app.use('/api/phone-cameras', phoneCameraRoutes);
   app.use('/api/imports', urlImportRoutes);
   app.use('/api/setups', setupRoutes);
   app.use('/api/overlay', overlayRoutes);

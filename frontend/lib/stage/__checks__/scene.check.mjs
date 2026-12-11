@@ -22,6 +22,19 @@ const m3 = placePeople({ id: 's', name: 's', layers: [{ ...g1, props: { bind: 'g
 t('missing guest leaves the layer empty', m3.get('g1').length === 0);
 const hidden = placePeople({ id: 's', name: 's', layers: [{ ...cam, visible: false }, grid] }, people);
 t('hidden person layer does not take anyone', hidden.get('grid').length === 4);
+// Phone cameras on stage (lib/phoneCamera): placed only by name or the grid, never as a guest, host or speaker.
+const HP = { key: 'phone:h', name: 'Host' }, AP = { key: 'phone:a', name: 'Ann' };
+const withPhones = [H, HP, A, AP, B];
+const hp = { ...newLayer('person'), id: 'hp', props: { bind: 'host-phone' } };
+const g2 = { ...newLayer('person'), id: 'g2', props: { bind: 'guest-2' } };
+const ap = { ...newLayer('person'), id: 'ap', props: { bind: 'user:phone:a' } };
+const m4 = placePeople({ id: 's', name: 's', layers: [cam, hp, g1, g2, grid] }, withPhones);
+t('host-phone shows the host phone', m4.get('hp')[0].key === 'phone:h');
+t('guest-N skips phone cameras', m4.get('g1')[0].key === 'a' && m4.get('g2')[0].key === 'b');
+t('an unplaced phone sits in the grid', m4.get('grid').map((p) => p.key).join() === 'phone:a', m4.get('grid').map((p) => p.key).join());
+t('a phone is bound by user:phone:<id>', placePeople({ id: 's', name: 's', layers: [ap] }, withPhones).get('ap')[0].key === 'phone:a');
+t('host-phone with no phone is empty', placePeople({ id: 's', name: 's', layers: [hp] }, people).get('hp').length === 0);
+t('speaker is never a phone', placePeople({ id: 's', name: 's', layers: [sp] }, [HP, H]).get('sp')[0].key === 'h');
 const c = cropBox({ t: 0, r: 25, b: 0, l: 25 });
 t('crop 25% each side doubles width and shifts left by half', c.width === '200%' && c.left === '-50%', JSON.stringify(c));
 t('no crop is identity', JSON.stringify(cropBox({ t: 0, r: 0, b: 0, l: 0 })) === JSON.stringify({ left: '0%', top: '0%', width: '100%', height: '100%' }));

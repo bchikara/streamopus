@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { SceneRenderer } from '@/components/stage/SceneRenderer';
 import { programScreen, programTiles, type ProgramInput } from '@/components/stage/programTiles';
 import { useMyTilePhoto } from '@/components/studio/TilePhoto';
+import { usePhoneCameras } from '@/lib/phoneCamera/usePhoneCameras';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Scene } from '@/lib/stage/scene';
 import type { Brand } from '@/lib/stage/brand';
@@ -29,7 +30,8 @@ export interface ProgramFeed extends ProgramInput {
 function Picture({ feed }: { feed: ProgramFeed }) {
   const myPhoto = useMyTilePhoto();
   const { onStage, stageOrder, me, hostId, looks } = feed;
-  const tiles = useMemo(() => programTiles({ onStage, stageOrder, looks, hostId, me: { ...me, photo: me.photo ?? myPhoto } }), [onStage, stageOrder, looks, hostId, me, myPhoto]);
+  const phones = usePhoneCameras();
+  const tiles = useMemo(() => programTiles({ onStage, stageOrder, looks, hostId, me: { ...me, photo: me.photo ?? myPhoto } }, phones), [onStage, stageOrder, looks, hostId, me, myPhoto, phones]);
   const screen = useMemo(() => programScreen(onStage), [onStage]);
   return <SceneRenderer tiles={tiles} scene={feed.scene} asset={assetUrl} sources={feed.sources} screen={screen} brand={feed.brand} />;
 }

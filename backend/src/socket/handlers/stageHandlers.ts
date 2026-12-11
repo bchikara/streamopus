@@ -15,6 +15,8 @@ import { hasDeck, maySlide } from '../../utils/presenter';
 import { presentationStopped, slideChanged } from '../../services/annotationStore';
 import { sendAnnotation } from './presenterHandlers';
 import { keepUploadReport } from '../../services/recap/uploadReports';
+import { setCameraOnStage } from '../../services/phoneCamera';
+import { ownerOfPhone } from '../../utils/phoneCameraToken';
 
 /**
  * Backstage: bring guests on stage, send them back, talk privately, and relay
@@ -81,6 +83,17 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     }
   });
 
+  // A connected phone camera on or off stage (services/phoneCamera.ts): the crew's call, like a person.
+  socket.on('stage:phone', async ({ sessionId, userId, on }: { sessionId: string; userId: unknown; on: unknown }) => {
+    try {
+      if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can put a phone camera on stage.');
+      if (typeof userId !== 'string' || !(await setCameraOnStage(sessionId, userId, on === true))) return deny(socket, 'That phone camera is not connected.');
+      await broadcastStage(io, sessionId);
+    } catch (error) {
+      logger.error('stage:phone failed', { sessionId, error: (error as Error).message });
+    }
+  });
+
   socket.on('stage:all-on', async ({ sessionId }: { sessionId: string }) => {
     try {
       if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can move people.');
@@ -130,7 +143,8 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
       const i = order.indexOf(String(a)), j = order.indexOf(String(b));
       if (i < 0 || j < 0 || i === j) return deny(socket, 'Both people need to be on stage to swap seats.');
       [order[i], order[j]] = [order[j], order[i]];
-      await Session.updateOne({ _id: sessionId }, { $set: { 'seats.order': order } });
+      // Phone cameras always sit right after their owner (readStageState), so only people are saved.
+      await Session.updateOne({ _id: sessionId }, { $set: { 'seats.order': order.filter((id) => !ownerOfPhone(id)) } });
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('stage:swap failed', { sessionId, error: (error as Error).message });
@@ -142,7 +156,7 @@ export function registerStageHandlers(io: Server, socket: Socket): void {
     try {
       if (!(await runner(socket, sessionId))) return deny(socket, 'Only the host or a producer can change how people are framed.');
       const state = await readStageState(sessionId);
-      if (!state?.stage.includes(String(userId))) return deny(socket, 'That person is not on stage.');
+      if (!state?.stage.includes(String(userId)) || ownerOfPhone(userId)) return deny(socket, 'That person is not on stage.');
       const pct = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 50);
       const look = { userId, fit: fit === 'fit' ? 'fit' : 'fill', fx: pct(fx), fy: pct(fy), flip: flip === true };
       // One atomic write (pipeline update), so two quick changes can never leave two entries for one person.
