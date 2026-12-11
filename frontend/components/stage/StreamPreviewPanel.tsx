@@ -9,7 +9,7 @@ import type { StudioParticipant } from '@/contexts/ResilientStudioContext';
 import { SceneRenderer, type StageTile } from './SceneRenderer';
 import type { Scene } from '@/lib/stage/scene';
 import { assetUrl } from '@/lib/stage/assets';
-import { programScreen, programTiles } from './programTiles';
+import { programScreen, programScreens, programTiles } from './programTiles';
 import { useMyTilePhoto } from '@/components/studio/TilePhoto';
 import { usePhoneCameras } from '@/lib/phoneCamera/usePhoneCameras';
 import { isPhoneKey } from '@/lib/phoneCamera/identity';
@@ -60,6 +60,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
   // A phone camera keeps its seat right after its owner (backend readStageState): it is never picked to swap.
   const seats = onSwap ? { selected: selected?.key ?? null, onSelect: (k: string) => { if (!isPhoneKey(k)) setPicked((cur) => (cur === k ? null : k)); }, onSwap, accent: '#C7F000' } : undefined;
   const screen = programScreen(onStage);
+  const screens = programScreens(onStage);
   const hint = 'text-[12px] leading-relaxed text-[#4A4E55]';
   return (
     <Sheet open={isOpen} onClose={onClose} side="right" docked title="Scenes">
@@ -82,7 +83,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
           ) : null}
           {(!programOnStage || format !== 'landscape' || showSeats || selected) && (
             <div className={`overflow-hidden rounded-[14px] border-[1.5px] border-black bg-[#111] ${narrow}`}>
-              <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} seats={seats} format={format} brand={brand} />
+              <SceneRenderer tiles={tiles} scene={scene} asset={assetUrl} sources={sources} screen={screen} screens={screens} seats={seats} format={format} brand={brand} />
             </div>
           )}
           {seats && tiles.length > 1 && !selected && (!programOnStage || showSeats) && <p className={hint}>Drag a person onto someone else to swap seats. Click a person to frame them.</p>}
@@ -98,7 +99,7 @@ export function StreamPreviewPanel({ isOpen, onClose, onStage, stageOrder, me, h
               <button type="button" onClick={onTransition} className="rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">Transition</button>
             </p>
             <div className={`overflow-hidden rounded-[14px] border-[1.5px] border-dashed border-black bg-[#111] ${narrow ? 'mx-auto w-1/2' : ''}`}>
-              <SceneRenderer tiles={tiles} scene={next} mode="edit" asset={assetUrl} sources={sources} screen={screen} format={format} brand={brand} />
+              <SceneRenderer tiles={tiles} scene={next} mode="edit" asset={assetUrl} sources={sources} screen={screen} screens={screens} format={format} brand={brand} />
             </div>
           </div>
         )}

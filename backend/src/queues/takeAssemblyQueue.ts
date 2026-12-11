@@ -40,7 +40,7 @@ export type { TakeAssemblyJob } from '../types/jobs';
  * a half-saved stream behind (services/takeParts.ts).
  */
 
-type TakeStream = 'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music';
+type TakeStream = 'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music';
 
 export const takeAssemblyQueue = new Queue<TakeAssemblyJob>('take-assembly', {
   redis: redisOptions(),
@@ -78,8 +78,18 @@ function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'scre
   if (streamType === 'audio' || streamType === 'wav') return 'mic';
   // A phone camera is one more camera of its owner: an angle in the editor (services/editSource.ts).
   if (streamType === 'phone') return isVideo ? 'camera' : 'mic';
-  if (isVideo) return streamType;
-  return streamType === 'screen' ? 'system-audio' : 'mic';
+  // A second or third screen shared at once (live-multi-screenshare) is one more screen track of its person.
+  const screen = streamType === 'screen' || streamType === 'screen2' || streamType === 'screen3';
+  if (isVideo) return screen ? 'screen' : 'camera';
+  return screen ? 'system-audio' : 'mic';
+}
+
+/** The words after the person's name on a track: "Sam (screen 2)". */
+function streamLabel(streamType: TakeStream): string {
+  if (streamType === 'wav') return 'lossless audio';
+  if (streamType === 'phone') return 'phone camera';
+  if (streamType === 'screen2' || streamType === 'screen3') return `screen ${streamType.slice(-1)}`;
+  return streamType;
 }
 
 /** Uploads one assembled stream and saves its tracks on the take. */
@@ -91,7 +101,7 @@ async function saveStreamTracks(
   const { key } = await R2FileManager.uploadToR2(file.outputPath, isVideo ? 'video' : 'audio');
   const source = {
     participantId: data.userId,
-    name: `${data.name} (${streamType === 'wav' ? 'lossless audio' : streamType === 'phone' ? 'phone camera' : streamType})`,
+    name: `${data.name} (${streamLabel(streamType)})`,
     size: file.size,
     mimeType: file.mimeType,
     sourceId: `take-${data.userId}-${streamType}`,

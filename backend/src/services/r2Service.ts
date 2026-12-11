@@ -169,7 +169,7 @@ export async function deleteObject(key: string): Promise<boolean> {
 
 // ─── Multipart upload ─────────────────────────────────────────────────────────
 
-const TAKE_STREAM_TYPES = new Set(['camera', 'screen', 'audio', 'wav', 'phone', 'music']);
+const TAKE_STREAM_TYPES = new Set(['camera', 'screen', 'screen2', 'screen3', 'audio', 'wav', 'phone', 'music']);
 
 /**
  * Validates the take-segment fields as a unit. A segment needs all three plus a

@@ -77,9 +77,9 @@ export interface TakeAssemblyJob {
   projectId: string;
   sessionId?: string;
   name: string;
-  streams: Partial<Record<'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music', number>>;
+  streams: Partial<Record<'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music', number>>;
   /** Segments the browser could never upload: assembled around, the hole filled and recorded (services/takeGaps.ts). */
-  lost?: Partial<Record<'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music', Array<{ index: number; startMs: number; durationMs: number }>>>;
+  lost?: Partial<Record<'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music', Array<{ index: number; startMs: number; durationMs: number }>>>;
   /** Client clock, ms since epoch. Informational: used for recordingStartedAt only. */
   startedAt?: number;
   /** The take was started in audio-only mode: no picture is kept, whatever the client uploaded. */

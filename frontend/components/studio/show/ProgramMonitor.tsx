@@ -3,7 +3,7 @@
 import { memo, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { SceneRenderer } from '@/components/stage/SceneRenderer';
-import { programScreen, programTiles, type ProgramInput } from '@/components/stage/programTiles';
+import { programScreen, programScreens, programTiles, type ProgramInput } from '@/components/stage/programTiles';
 import { useMyTilePhoto } from '@/components/studio/TilePhoto';
 import { usePhoneCameras } from '@/lib/phoneCamera/usePhoneCameras';
 import { assetUrl } from '@/lib/stage/assets';
@@ -33,7 +33,8 @@ function Picture({ feed }: { feed: ProgramFeed }) {
   const phones = usePhoneCameras();
   const tiles = useMemo(() => programTiles({ onStage, stageOrder, looks, hostId, me: { ...me, photo: me.photo ?? myPhoto } }, phones), [onStage, stageOrder, looks, hostId, me, myPhoto, phones]);
   const screen = useMemo(() => programScreen(onStage), [onStage]);
-  return <SceneRenderer tiles={tiles} scene={feed.scene} asset={assetUrl} sources={feed.sources} screen={screen} brand={feed.brand} />;
+  const screens = useMemo(() => programScreens(onStage), [onStage]);
+  return <SceneRenderer tiles={tiles} scene={feed.scene} asset={assetUrl} sources={feed.sources} screen={screen} screens={screens} brand={feed.brand} />;
 }
 
 export const ProgramMonitor = memo(function ProgramMonitor({ feed }: { feed: ProgramFeed }) {

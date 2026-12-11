@@ -77,7 +77,8 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
       nameTags: bool(p.nameTags, true), layout: oneOf(p.layout, ['auto', 'spotlight', 'row', 'speaker'] as const, 'auto'),
       fit: oneOf(p.fit, ['fill', 'fit'] as const, 'fill'), edge: bool(p.edge, false), avoid: bool(p.avoid, true), mirror: bool(p.mirror, false),
     };
-    case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
+    // `pick`: which screen shared at once it shows, 0 = the first (live-multi-screenshare); only kept when set.
+    case 'screen': return { fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain'), ...(p.pick !== undefined && Number(p.pick) > 0 ? { pick: Math.round(num(p.pick, 0, 5, 0)) } : {}) };
     case 'image': return { src: media(p.src), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'contain') };
     // `sound`: a Sound file source (MP3, WAV, M4A), heard and never drawn; same element and mixer path as a video's sound.
     case 'video': return { src: media(p.src), loop: bool(p.loop, true), muted: bool(p.muted, true), fit: oneOf(p.fit, ['contain', 'cover'] as const, 'cover'), sound: bool(p.sound, false) };

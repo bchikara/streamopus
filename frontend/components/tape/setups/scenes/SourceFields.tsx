@@ -241,7 +241,17 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
       </>
     );
     case 'grid': return <GridFields p={p} set={set} />;
-    case 'screen': return <><Fit value={p.fit} set={(v) => set({ fit: v })} /><p className="text-[12px] text-[#6B6F76]">Shows a screen shared by anyone on stage.</p></>;
+    case 'screen': return (
+      <>
+        <label className={LABEL}>Shows
+          <select value={String(Number(p.pick) || 0)} onChange={(e) => set({ pick: Number(e.target.value) })} className={`${FIELD} mt-0.5`}>
+            {['The first shared screen', 'The second shared screen', 'The third shared screen', 'The fourth shared screen'].map((label, i) => <option key={label} value={i}>{label}</option>)}
+          </select>
+        </label>
+        <Fit value={p.fit} set={(v) => set({ fit: v })} />
+        <p className="text-[12px] text-[#6B6F76]">Shows a screen shared by anyone on stage. With several screens shared at once, each is its own source: put two Shared screen sources side by side and pick the first and the second.</p>
+      </>
+    );
     case 'camera': return (
       <>
         <DevicePick kind="videoinput" label="Camera or capture card" value={String(p.deviceId)} onPick={(id, name) => set({ deviceId: id, device: name })} />
