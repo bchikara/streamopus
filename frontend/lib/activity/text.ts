@@ -22,11 +22,21 @@ const VERB: Record<string, string> = {
   'webhook.created': 'added the webhook endpoint', 'webhook.deleted': 'removed the webhook endpoint',
   'webhook.secret_rolled': 'rolled the signing secret of', 'webhook.disabled': 'turned off the webhook endpoint',
   'pack.imported': 'imported the show pack', 'pack.version_added': 'added a new version of the show pack', 'pack.disabled': 'turned off the show pack',
+  'account.signed_in': 'signed in', 'account.sign_in_refused': 'was refused sign-in',
+  'two_step.enabled': 'turned on two-step sign-in', 'two_step.disabled': 'changed two-step sign-in', 'two_step.recovery_codes': 'used or renewed recovery codes', 'two_step.reset': 'had two-step sign-in reset',
+  'sso.configured': 'changed the single sign-on connection', 'sso.tested': 'tested single sign-on', 'sso.enabled': 'turned on single sign-on', 'sso.disabled': 'turned off single sign-on',
+  'sso.domain_added': 'added the domain', 'sso.domain_verified': 'verified the domain', 'sso.domain_removed': 'removed the domain', 'sso.required': 'required single sign-on for', 'sso.not_required': 'stopped requiring single sign-on for',
+  'audit.exported': 'downloaded the audit log',
+  'connection.added': 'connected', 'connection.removed': 'disconnected',
+  'billing.checkout': 'started a plan change', 'billing.cancelled': 'cancelled the plan', 'billing.reactivated': 'kept the plan', 'billing.portal': 'opened billing',
+  'brand_kit.created': 'made the brand kit', 'brand_kit.changed': 'changed the brand kit', 'brand_kit.deleted': 'deleted the brand kit',
+  'content_export.requested': 'asked for a download of all content',
+  'publishing.settings': 'changed publishing settings for', 'autopilot.on': 'turned on autopilot for', 'autopilot.off': 'turned off autopilot for',
   'pack.enabled': 'turned on the show pack', 'pack.deleted': 'removed the show pack', 'pack.setup_updated': 'updated a setup to the latest version of', 'pack.exported': 'exported the show pack', 'pack.built': 'made the show pack',
 };
 
 /** Actions whose target is the person themselves: no name after the verb. */
-const NO_TARGET = new Set(['member.joined', 'member.left', 'workspace.settings', 'review_link.revoked']);
+const NO_TARGET = new Set(['member.joined', 'member.left', 'workspace.settings', 'review_link.revoked', 'account.signed_in', 'account.sign_in_refused', 'two_step.enabled', 'two_step.disabled', 'two_step.recovery_codes', 'two_step.reset', 'sso.configured', 'sso.tested', 'sso.enabled', 'sso.disabled', 'audit.exported', 'billing.checkout', 'billing.cancelled', 'billing.reactivated', 'billing.portal', 'content_export.requested']);
 
 export interface EntryLike { action: string; actor: { name: string }; target: { name: string }; detail?: string; count: number }
 

@@ -101,7 +101,7 @@ export default function SignInPage() {
         // On its way to the code page (contexts/auth toCodePage): nothing to show here.
       } else {
         // On the page, not only a toast: a failed sign-in must stay readable until they try again.
-        setErrors((prev) => ({ ...prev, form: result.message || 'Sign in failed. Please try again.', unverified: result.unverified ? '1' : '' }));
+        setErrors((prev) => ({ ...prev, form: result.message || 'Sign in failed. Please try again.', unverified: result.unverified ? '1' : '', sso: result.code === 'sso-required' ? '1' : '' }));
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'An error occurred. Please try again.';
@@ -192,6 +192,7 @@ export default function SignInPage() {
           <p role="alert" className="mb-3 rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">
             {errors.form}
             {errors.unverified && <> <Link href={`/verify-email?email=${encodeURIComponent(formData.email)}${keepReturn ? `&${keepReturn}` : ''}`} className={`font-medium ${authLink}`}>Send a new link</Link></>}
+            {errors.sso && <> <Link href={`/sso?email=${encodeURIComponent(formData.email)}${keepReturn ? `&${keepReturn}` : ''}`} className={`font-medium ${authLink}`} data-testid="signin-use-sso">Sign in with SSO</Link></>}
           </p>
         )}
         <motion.button
@@ -211,6 +212,11 @@ export default function SignInPage() {
           )}
         </motion.button>
       </form>
+
+      {/* Work accounts: Slack's and Notion's "Sign in with SSO" under the form. */}
+      <p className="mt-4 text-center text-sm">
+        <Link href={keepReturn ? `/sso?${keepReturn}` : '/sso'} className={authLink} data-testid="signin-sso">Sign in with SSO</Link>
+      </p>
 
       {/* Sign Up Link */}
       <p className="mt-6 text-center text-sm text-[#4A4E55]">

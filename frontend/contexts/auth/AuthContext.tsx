@@ -58,7 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         const errorMsg = response.message || 'Login failed';
         dispatch(setError(errorMsg));
-        return { success: false, message: errorMsg, unverified: response.emailVerified === false };
+        return { success: false, message: errorMsg, unverified: response.emailVerified === false, code: (response as { code?: string }).code };
       }
     } catch (error) {
       const errorMsg = (error as Error).message || 'Login failed';
@@ -116,6 +116,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const googleLogin = useCallback((credential: string) => socialLogin('/api/oauth/google', { credential }, 'Google'), [socialLogin]);
   const githubLogin = useCallback((code: string, state: string) => socialLogin('/api/oauth/github', { code, state }, 'GitHub'), [socialLogin]);
+  // Workspace single sign-on: the provider's return page posts its code and state (backend services/sso/signIn.ts).
+  const ssoLogin = useCallback((code: string, state: string) => socialLogin('/api/auth/sso/callback', { code, state }, 'Single sign-on'), [socialLogin]);
 
   // Forgot Password
   const forgotPassword = useCallback(async (email: string): Promise<AuthResponse> => {
@@ -206,6 +208,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     logout,
     googleLogin,
     githubLogin,
+    ssoLogin,
     forgotPassword,
     resetPassword,
     refreshUser,
