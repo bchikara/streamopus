@@ -1,11 +1,11 @@
 import { Track } from '../models/Track';
 import { Project, Recording } from '../models/Project';
-import Brand from '../models/Brand';
 import { voices } from './transcriptStart';
 import { captionWordsFor } from './clipCaptionFile';
 import { DEFAULT_AUDIOGRAM, MAX_VOICES, imageFile, mainSpeaker, sanitizeAudiogram, type AudiogramStyle } from '../utils/audiogram';
 import { KEY_PREFIX } from './setupAssets';
-import { canInProject, workspaceScope } from './workspaceAccess';
+import { canInProject } from './workspaceAccess';
+import { workspaceKit } from './brandKits';
 
 /**
  * What an audiogram is made from and starts with: the take's sound (the
@@ -36,7 +36,7 @@ export async function audiogramDefaults(userId: string, recordingId: string, ran
   const visible = recording ? await canInProject(userId, recording.projectId, 'view') : false;
   const [project, brand, words] = await Promise.all([
     visible && recording ? Project.findById(recording.projectId).select('name thumbnail').lean<{ name?: string; thumbnail?: string }>() : null,
-    Brand.findOne((await workspaceScope(userId)).filter).sort({ updatedAt: -1 }).select('colors').lean<{ colors?: { background?: string; accent?: string } }>(),
+    workspaceKit(userId),
     captionWordsFor(recordingId),
   ]);
   const cover = project?.thumbnail && imageFile(project.thumbnail) ? project.thumbnail : null;

@@ -7,6 +7,7 @@ import { logger } from '../utils/logger';
 import { assetOwnerOf } from '../services/assets/owner';
 import { registerAsset } from '../services/assets/registry';
 import { nameFromFile } from '../services/assets/rules';
+import { fontFile } from '../services/brandFonts';
 
 /**
  * Images, videos, sounds and PDF slides used as scene layers (logos,
@@ -75,6 +76,7 @@ const SERVED = /^([0-9a-f-]{36}\.(png|jpg|gif|webp|svg|mp4|webm)|s-[0-9a-f-]{36}
 
 export const serveSetupAsset = async (req: Request, res: Response): Promise<void> => {
   const file = req.params.file;
+  if (file.startsWith('f-')) { await serveFont(file, res); return; }
   if (!SERVED.test(file)) { res.status(404).end(); return; }
   try {
     res.redirect(302, await getPresignedDownloadUrl(`${KEY_PREFIX}${file}`, 3600));
@@ -83,3 +85,21 @@ export const serveSetupAsset = async (req: Request, res: Response): Promise<void
     res.status(404).end();
   }
 };
+
+/**
+ * A brand kit font (services/brandFonts.ts), sent by the API itself: browsers
+ * load a cross-origin font only with CORS. Public by unguessable name like
+ * scene media (the stream renderer and webinar visitors have no account);
+ * `nosniff` and the font type keep it from being read as anything else.
+ */
+async function serveFont(file: string, res: Response): Promise<void> {
+  try {
+    const font = await fontFile(file);
+    if (!font) { res.status(404).end(); return; }
+    res.set({ 'Content-Type': font.type, 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'public, max-age=86400, immutable', 'X-Content-Type-Options': 'nosniff' });
+    res.send(font.body);
+  } catch (error) {
+    logger.error('Brand font serve failed', error as Error);
+    res.status(404).end();
+  }
+}

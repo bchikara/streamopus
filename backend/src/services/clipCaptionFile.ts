@@ -4,7 +4,7 @@ import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { Transcript, type ISpeakerEntry } from '../models/Transcript';
 import { resolveLabels } from './clipFollowPlan';
-import { buildAss, captionPreset, clipCaptionCues, type CaptionWordIn } from '../utils/clipCaptions';
+import { brandedPreset, buildAss, captionPreset, clipCaptionCues, type CaptionWordIn } from '../utils/clipCaptions';
 import { ASPECTS, safeZoneFor, type AspectId, type Target } from '../utils/platformFormats';
 import type { EffectiveClip } from './clipAdjustService';
 
@@ -23,17 +23,17 @@ export async function captionWordsFor(recordingId: string): Promise<CaptionWordI
   return resolveLabels(words, transcript?.speakers ?? []);
 }
 
-/** The ASS text for one shape of this cut, or null when captions are off or no word falls inside it. */
-export function captionAss(words: ReadonlyArray<CaptionWordIn>, cut: EffectiveClip, aspect: AspectId, targets: readonly Target[]): string | null {
+/** The ASS text for one shape of this cut, or null when captions are off or no word falls inside it. `accent`: the brand kit's (utils/clipCaptions brandedPreset). */
+export function captionAss(words: ReadonlyArray<CaptionWordIn>, cut: EffectiveClip, aspect: AspectId, targets: readonly Target[], accent?: string | null): string | null {
   const preset = captionPreset(cut.captions);
   if (!preset) return null;
   const { cues, layout } = clipCaptionCues(words, cut, aspect, ASPECTS[aspect], safeZoneFor(targets, aspect));
-  return cues.length ? buildAss(cues, preset, layout) : null;
+  return cues.length ? buildAss(cues, brandedPreset(preset, accent), layout) : null;
 }
 
 /** Writes the shape's captions to a temp .ass file; null when there is nothing to burn. */
-export function writeCaptionFile(words: ReadonlyArray<CaptionWordIn>, cut: EffectiveClip, aspect: AspectId, targets: readonly Target[]): string | null {
-  const ass = captionAss(words, cut, aspect, targets);
+export function writeCaptionFile(words: ReadonlyArray<CaptionWordIn>, cut: EffectiveClip, aspect: AspectId, targets: readonly Target[], accent?: string | null): string | null {
+  const ass = captionAss(words, cut, aspect, targets, accent);
   if (!ass) return null;
   const dir = path.join(os.tmpdir(), 'cue-clips');
   fs.mkdirSync(dir, { recursive: true });

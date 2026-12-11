@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { EditVersion } from '../models/EditVersion';
 import { ownedRecording } from '../services/editSource';
 import { sanitizeForTake } from '../services/editSources';
-import { keepVersion, MAX_NAMED } from '../services/editVersions';
+import { keepVersion, namedLimit } from '../services/editVersions';
 import { keepOwnSounds } from '../services/soundLibrary';
 import { docHashOf } from '../utils/docHash';
 import { type EditDoc } from '../utils/editSchema';
@@ -20,7 +20,7 @@ import type { WorkspaceAction } from '../utils/workspaceRoles';
  */
 
 interface EditLean { _id: mongoose.Types.ObjectId; userId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; timeline: unknown; name: string }
-interface VersionLean { _id: mongoose.Types.ObjectId; name: string; auto: boolean; doc: unknown; docHash: string; duration: number; createdAt: Date }
+interface VersionLean { _id: mongoose.Types.ObjectId; name: string; auto: boolean; doc: unknown; docHash: string; duration: number; createdAt: Date; summary?: string[] }
 
 const MAX_NAME = 120;
 const userIdOf = (req: Request) => String(req.user?.userId);
@@ -33,7 +33,7 @@ const ownedEdit = (id: unknown, userId: string, action: WorkspaceAction): Promis
 const ownedVersion = (edit: EditLean, vid: unknown) => (oid(vid) ? EditVersion.findOne({ _id: vid, editId: edit._id }).lean<VersionLean>() : Promise.resolve(null));
 const docOf = (v: unknown): EditDoc => ({ ...(v as EditDoc), people: (v as EditDoc).people ?? {} });
 const summary = (v: VersionLean, currentHash: string) => ({
-  id: String(v._id), name: v.name, auto: v.auto, duration: v.duration, docHash: v.docHash, createdAt: v.createdAt.toISOString(), current: v.docHash === currentHash,
+  id: String(v._id), name: v.name, auto: v.auto, duration: v.duration, docHash: v.docHash, createdAt: v.createdAt.toISOString(), current: v.docHash === currentHash, summary: v.summary ?? [],
 });
 
 /** A document cleaned against the take as it is now, with only the caller's own sounds. */
@@ -84,8 +84,9 @@ export const createVersion = async (req: Request, res: Response): Promise<void> 
     const auto = body.auto === true;
     const name = cleanName(body.name);
     if (!auto && !name) { res.status(400).json({ success: false, message: 'Give the version a name.' }); return; }
-    if (!auto && (await EditVersion.countDocuments({ editId: edit._id, auto: false })) >= MAX_NAMED) {
-      res.status(409).json({ success: false, message: `An edit can keep up to ${MAX_NAMED} named versions. Delete one first.` });
+    const limit = auto ? 0 : await namedLimit(edit);
+    if (!auto && (await EditVersion.countDocuments({ editId: edit._id, auto: false })) >= limit) {
+      res.status(409).json({ success: false, code: 'named-limit', message: `Your plan keeps up to ${limit} named versions of an edit. Delete one first.` });
       return;
     }
     const doc = await cleaned(edit, auto ? body.doc : edit.timeline, userId);
@@ -135,6 +136,8 @@ export const restoreVersion = async (req: Request, res: Response): Promise<void>
     if (!doc || !now) { res.status(409).json({ success: false, message: 'This version no longer fits the take.' }); return; }
     const label = v.name ? `Before restoring “${v.name}”` : 'Before restoring an earlier version';
     const kept = await keepVersion(edit, userId, now, label.slice(0, MAX_NAME), true);
-    res.json({ success: true, doc, keptId: kept.id, name: v.name });
+    // Restoring adds the chosen state as a new version on top; nothing after it is lost (collab-versions).
+    const restored = await keepVersion(edit, userId, doc, (v.name ? `Restored “${v.name}”` : 'Restored an earlier version').slice(0, MAX_NAME), true);
+    res.json({ success: true, doc, keptId: kept.id, restoredId: restored.id, name: v.name });
   } catch (error) { fail(res, 'restoreVersion', error); }
 };

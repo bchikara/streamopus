@@ -6,9 +6,9 @@ import mongoose from 'mongoose';
 import Session from '../models/Session';
 import Setup from '../models/Setup';
 import { withNested, type Scene } from '../utils/sceneSchema';
-import Brand from '../models/Brand';
 import { StreamRun } from '../models/Usage';
-import { DEFAULT_BRAND, sanitizeBrand, type BrandKit } from '../utils/brandSchema';
+import { DEFAULT_BRAND, type BrandKit } from '../utils/brandSchema';
+import { kitForSetup, stageKit } from './brandKits';
 import { normalizeShow, type ShowState } from '../utils/showState';
 import { normalizeBanners, type SavedBanner } from '../utils/showBanners';
 import { talkbacksOf, type Talkback } from './talkback';
@@ -123,8 +123,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
   const { pending, held } = onAir;
   activeScenes.set(sessionId, active ?? null);
-  const brandDoc = live?.brandId ? await Brand.findById(live.brandId).lean() : null;
-  const brand = brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND;
+  // The setup's own kit, else its workspace's default kit (services/brandKits.ts), never another workspace's.
+  const brand = (live ? stageKit(await kitForSetup(live)) : null) ?? DEFAULT_BRAND;
   activeBrands.set(sessionId, brand);
   // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer;
   // the on-air scene and when it went on air travel with it too, so in animations start together everywhere.
@@ -214,7 +214,7 @@ export function seatOrder(stage: string[], saved: string[]): string[] {
 /** The setup a session shows: the one chosen for it, else the host's default. */
 export async function liveSetup(hostId: string, setupId?: string) {
   const query = setupId && mongoose.Types.ObjectId.isValid(setupId) ? { _id: setupId, userId: hostId } : { userId: hostId, isDefault: true };
-  const setup = await Setup.findOne(query).select('name scenes brandId banners');
+  const setup = await Setup.findOne(query).select('name scenes brandId banners userId workspaceId');
   if (!setup || !Array.isArray(setup.scenes) || setup.scenes.length === 0) return null;
   return setup;
 }

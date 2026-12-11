@@ -42,7 +42,7 @@ export function mergeScenes(setups: SetupView[]): Scene[] {
 export async function loadOverlayKit(userId: string): Promise<OverlayKit> {
   const [setupRows, brandRows] = await Promise.all([
     Setup.find({ userId }).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 }).lean(),
-    Brand.find({ userId }).sort({ createdAt: 1 }).lean(),
+    Brand.find({ userId }).sort({ isDefault: -1, createdAt: 1 }).lean(),
   ]);
   const setups: SetupView[] = setupRows.map((s) => ({
     id: String(s._id), name: s.name, isDefault: s.isDefault,

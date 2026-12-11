@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { SocialPost, type ISocialPost, type SocialPostStatus } from '../../models/SocialPost';
+import { DocVersion } from '../../models/DocVersion';
 import { dropPostJob, enqueuePost } from '../../queues/socialPublishQueue';
 import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
 import { workspaceIdOfDoc } from '../activity';
@@ -212,6 +213,7 @@ export async function removePost(userId: string, id: string): Promise<'cancelled
   }
   await SocialPost.deleteOne({ _id: post._id });
   await deleteMetricsOf({ postIds: [post._id] });
+  await DocVersion.deleteMany({ kind: 'post', docId: post._id });
   return 'removed';
 }
 
@@ -256,6 +258,8 @@ export async function retryPost(userId: string, id: string): Promise<PostView> {
 
 /** Account deletion: their posts go with their results (the videos stay on the platforms). */
 export async function deletePostsOf(userId: Id): Promise<void> {
+  const ids = await SocialPost.find({ userId }).distinct('_id');
   await SocialPost.deleteMany({ userId });
   await deleteMetricsOf({ userId });
+  if (ids.length) await DocVersion.deleteMany({ kind: 'post', docId: { $in: ids } });
 }

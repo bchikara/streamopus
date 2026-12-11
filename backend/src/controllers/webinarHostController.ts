@@ -7,7 +7,11 @@ import AudienceMessage from '../models/AudienceMessage';
 import { audiencePatch, audienceOf } from '../utils/audienceRules';
 import Brand from '../models/Brand';
 import { Export } from '../models/Project';
-import { brandOf, registerLinkOf, stateOf } from '../services/webinarService';
+import { brandOf, registerLinkOf, stateOf, webinarHome } from '../services/webinarService';
+import { kitInHome } from '../services/brandKits';
+import { versionAfterChange, type DocRef } from '../services/docVersions';
+import { pageSnapshot } from '../services/docSnapshots';
+import { homeFilter } from '../services/workspaceAccess';
 import { CrmSync } from '../models/CrmSync';
 import { pageOf, readSlug, sanitizePage, type PageDesign } from '../utils/webinarPageRules';
 import { registrantsCsv } from '../services/webinarIcs';
@@ -58,10 +62,10 @@ async function settingsOf(w: IWebinar, session: ISession) {
   };
 }
 
-/** The host's brands and finished exports of this session's takes, to pick from. */
+/** The brand kits of the webinar's workspace (default first) and finished exports of this session's takes, to pick from. */
 async function choices(session: ISession) {
-  const brands = await Brand.find({ userId: session.userId }).select('name colors fonts logo').sort({ updatedAt: -1 })
-    .lean<Array<{ _id: unknown; name: string; colors?: Record<string, string>; fonts?: { heading?: string; body?: string }; logo?: string }>>();
+  const brands = await Brand.find(await homeFilter(await webinarHome(session))).select('name colors fonts logo isDefault').sort({ isDefault: -1, updatedAt: -1 })
+    .lean<Array<{ _id: unknown; name: string; colors?: Record<string, string>; fonts?: { heading?: string; body?: string }; logo?: string; isDefault?: boolean }>>();
   const exports = await Export.find({ userId: session.userId, status: { $in: ['ready', 'completed'] }, kind: { $nin: ['still', 'gif', 'timeline', 'tracks'] } })
     .sort({ createdAt: -1 }).limit(30).select('name createdAt').lean<Array<{ _id: unknown; name: string; createdAt?: Date }>>();
   // Each kit's look, so the page editor previews a pick before it is saved.
@@ -69,7 +73,7 @@ async function choices(session: ISession) {
     accent: b.colors?.accent ?? '#C7F000', background: b.colors?.background ?? '#FFFFFF', text: b.colors?.text ?? '#000000',
     fonts: { heading: b.fonts?.heading ?? 'Inter', body: b.fonts?.body ?? 'Inter' }, logo: typeof b.logo === 'string' && b.logo.startsWith('/api/setups/assets/') ? b.logo : '',
   });
-  return { brands: brands.map((b) => ({ id: String(b._id), name: b.name, ...look(b) })), exports: exports.map((e) => ({ id: String(e._id), name: e.name, at: e.createdAt ?? null })) };
+  return { brands: brands.map((b) => ({ id: String(b._id), name: b.name, isDefault: Boolean(b.isDefault), ...look(b) })), exports: exports.map((e) => ({ id: String(e._id), name: e.name, at: e.createdAt ?? null })) };
 }
 
 /** GET /api/webinars/session/:sessionId */
@@ -115,7 +119,7 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
   }
   if ('brandId' in body) {
     const id = typeof body.brandId === 'string' && mongoose.Types.ObjectId.isValid(body.brandId) ? body.brandId : null;
-    if (id && !(await Brand.exists({ _id: id, userId: session.userId }))) return 'That brand kit is not yours.';
+    if (id && !(await kitInHome(await webinarHome(session), id))) return 'That brand kit is not in this workspace.';
     set.brandId = id;
   }
   const design = await designPatch(body, session);
@@ -169,13 +173,31 @@ async function ticketsPatch(input: unknown, session: ISession): Promise<TicketSe
   return t;
 }
 
+const DESIGN_KEYS = ['slug', 'page', 'brandId'];
+
+/**
+ * Writes a registration page's address, design and brand kit through the
+ * same checks as a save (version history's restore,
+ * controllers/docVersionAdapters.ts). Answers the refusal in plain words.
+ */
+export async function applyPageDesign(session: ISession, body: { slug: string; page: unknown; brandId: string | null }): Promise<true | string> {
+  const set = await patchOf(body as unknown as Record<string, unknown>, session);
+  if (typeof set === 'string') return set;
+  await Webinar.updateOne({ sessionId: session._id }, { $set: set });
+  return true;
+}
+
 /** PUT /api/webinars/session/:sessionId — creates the registration page on first save. */
 export const putWebinar = async (req: Request, res: Response): Promise<void> => {
   try {
     const session = await ownSession(req);
     if (!session) { notFound(res); return; }
-    const set = await patchOf((req.body ?? {}) as Record<string, unknown>, session);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const set = await patchOf(body, session);
     if (typeof set === 'string') { res.status(400).json({ success: false, message: set }); return; }
+    // The page's version history (services/docVersions.ts): how it was before, when this save touches its design.
+    const designed = DESIGN_KEYS.some((k) => k in body);
+    const before = designed ? await Webinar.findOne({ sessionId: session._id }).select('slug brandId page').lean<IWebinar | null>() : null;
     const w = await Webinar.findOneAndUpdate(
       { sessionId: session._id },
       { $set: set, $setOnInsert: { userId: session.userId } },
@@ -184,6 +206,7 @@ export const putWebinar = async (req: Request, res: Response): Promise<void> => 
     if (!session.audienceRegistration) await Session.updateOne({ _id: session._id }, { $set: { audienceRegistration: true } });
     // An open studio follows a new policy at once: a producer's Record turns off (or on) before it is pressed.
     if (set.recordingPolicy) getIOSafe()?.to(`studio:${String(session._id)}`).emit('recording-policy', { sessionId: String(session._id), hostOnly: recordingPolicyOf(w.recordingPolicy).hostOnly });
+    if (designed && before) void pageRefOf(session, w).then((ref) => versionAfterChange(ref, pageSnapshot(before), pageSnapshot(w), String(req.user?.userId)));
     res.json({ success: true, webinar: await settingsOf(w, session) });
   } catch (e) { fail(res, 'Webinar settings save failed')(e); }
 };
@@ -262,3 +285,10 @@ export const getAnalyticsCsv = async (req: Request, res: Response): Promise<void
     res.send(`﻿${csv}`);
   } catch (e) { fail(res, 'Webinar analytics export failed')(e); }
 };
+
+/** The page's place in version history: the webinar, in its show's workspace. */
+async function pageRefOf(session: ISession, w: IWebinar): Promise<DocRef> {
+  const home = await webinarHome(session);
+  const ws = home.workspaceId && mongoose.Types.ObjectId.isValid(String(home.workspaceId)) ? new mongoose.Types.ObjectId(String(home.workspaceId)) : null;
+  return { kind: 'webinar-page', docId: w._id as mongoose.Types.ObjectId, workspaceId: ws, ownerId: String(session.userId) };
+}

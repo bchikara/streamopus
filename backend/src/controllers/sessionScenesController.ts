@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import type { ISetup } from '../models/Setup';
 import { findSessionRole } from '../services/sessionAccess';
 import { applyScenes } from '../services/setupScenes';
+import { versionAfterChange } from '../services/docVersions';
+import { setupRef, setupSnapshot } from '../services/docSnapshots';
 import { refreshOverlay } from '../services/overlayLink';
 import { canOnDoc } from '../services/workspaceAccess';
 import { getIOSafe } from '../services/socketService';
@@ -77,14 +79,16 @@ type Body = { scenes?: unknown; scenesRev?: unknown; force?: unknown };
 type Answer = { status: number; body: Record<string, unknown> };
 
 /** Someone who may edit the setup: written to the setup (every session showing it follows); this session's patch is folded in and dropped. */
-async function writeFull({ setup, session }: Ok, body: Body): Promise<Answer> {
+async function writeFull({ setup, session }: Ok, body: Body, by: string): Promise<Answer> {
   const expected = sessionScenesRev(session, String(setup._id), setup.scenesRev ?? 0);
   if (typeof body.scenesRev === 'number' && body.scenesRev !== expected && body.force !== true) {
     return { status: 409, body: { success: false, message: CONFLICT, setup: scenesView(setup, session, true) } };
   }
+  const before = setupSnapshot(setup);
   const wrote = await applyScenes(setup, { scenes: body.scenes });
   if (!wrote.ok) return { status: wrote.status, body: { success: false, message: wrote.message } };
   await setup.save();
+  void versionAfterChange(setupRef(setup), before, setupSnapshot(setup), by);
   await clearOverlay(String(session._id));
   session.sceneOverlay = undefined;
   await refreshLiveSessions(String(setup._id), String(setup.userId), setup.isDefault);
@@ -123,7 +127,7 @@ export const putSessionScenes = async (req: Request, res: Response): Promise<voi
     const status = String(found.session.status);
     if (status !== 'waiting' && status !== 'active') { res.status(403).json({ success: false, message: 'This session is not running, so its scenes cannot be changed from here. Edit the setup in Setups.' }); return; }
     const body = (req.body ?? {}) as Body;
-    const out = found.full ? await writeFull(found, body) : await writeLimited(found, body, req.user?.userId ? String(req.user.userId) : undefined);
+    const out = found.full ? await writeFull(found, body, String(req.user?.userId)) : await writeLimited(found, body, req.user?.userId ? String(req.user.userId) : undefined);
     res.status(out.status).json(out.body);
   } catch (error) {
     logger.error('PUT /api/sessions/:id/scenes failed', { error: (error as Error).message });

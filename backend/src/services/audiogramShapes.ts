@@ -3,6 +3,7 @@ import { R2FileManager } from './r2Service';
 import { audiogramSound, imageKey } from './audiogramSource';
 import { renderAudiogram, AUDIOGRAM_RENDERER_VERSION } from './audiogramRenderService';
 import { captionWordsFor, writeCaptionFile } from './clipCaptionFile';
+import { clipBrandKit } from './clipExtrasPrep';
 import { renderMatches, rendersOf, targetsOf } from './clipFormatService';
 import type { EffectiveClip } from './clipAdjustService';
 import { AUDIOGRAM_ASPECTS, DEFAULT_AUDIOGRAM, audiogramLook } from '../utils/audiogram';
@@ -50,11 +51,12 @@ export async function renderAudiogramShapes(clip: IClip, cut: EffectiveClip, mad
   });
   const inputs = todo.length ? await pullInputs(clip, made) : { voices: [], image: null };
   const words = todo.length && cut.captions !== 'off' ? await captionWordsFor(String(clip.recordingId)) : [];
+  const accent = words.length ? (await clipBrandKit(String(clip.userId))).accent : null;
   const renders: IClipRender[] = [];
   for (const [i, aspect] of shapes.entries()) {
     const old = existing.find((r) => r.aspect === aspect);
     if (!todo.includes(aspect) && old) { renders.push(old); continue; }
-    const captionsPath = writeCaptionFile(words, cut, aspect, targetsOf(clip));
+    const captionsPath = writeCaptionFile(words, cut, aspect, targetsOf(clip), accent);
     if (captionsPath) made.paths.push(captionsPath);
     const rendered = await renderAudiogram({
       voicePaths: inputs.voices, imagePath: inputs.image, startSec: cut.startSec, endSec: cut.endSec, aspect, style, captionsPath,

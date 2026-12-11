@@ -17,6 +17,7 @@ import {
 import { logger } from '../utils/logger';
 import { sanitizeExtras } from '../utils/clipExtras';
 import { extrasReview, ownsSound } from '../services/clipExtrasReview';
+import { clipBrandKit } from '../services/clipExtrasPrep';
 
 /**
  * Review and adjust a clip before it is rendered (REST, owner only).
@@ -147,6 +148,8 @@ export const getClipReview = async (req: Request, res: Response): Promise<void> 
       follow: await followReview(clip, track),
       // Hook suggestions, the brand kit for the cards, sounds for the music, and what auto-zoom reads.
       extras: clip.kind === 'audiogram' ? null : await extrasReview(clip, from, to),
+      // The workspace brand kit's accent: the preview's spoken word takes it, like the burned file (utils/clipCaptions brandedPreset).
+      captionAccent: (await clipBrandKit(String(clip.userId))).accent,
       // An audiogram plays the take's sound (the program file, else the first voice) under its drawn preview.
       audio: clip.kind === 'audiogram' ? await audiogramReview(recordingId, from, to) : null,
       // The main shape; `clip.formats` lists every shape it is made in.
