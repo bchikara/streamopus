@@ -24,6 +24,8 @@ export const TASKS_VISION_WASM = `${BASE}/tasks-vision-${TASKS_VISION_VERSION}`;
 export const SELFIE_SEGMENTER = `${BASE}/selfie_segmenter.tflite`;
 /** The landscape variant (256x144 input), the low-power step. */
 export const SELFIE_SEGMENTER_LANDSCAPE = `${BASE}/selfie_segmenter_landscape.tflite`;
+/** BlazeFace short range, float16 version 1 (Apache-2.0): the face detector behind live auto-framing (faceTracker.ts). */
+export const FACE_DETECTOR = `${BASE}/blaze_face_short_range.tflite`;
 
 /** The model for a power level: the landscape one once frames keep missing their budget (cameraEffects nextPowerLevel). */
 export function segmenterModelFor(level: PowerLevel): string {

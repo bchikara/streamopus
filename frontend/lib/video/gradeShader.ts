@@ -27,6 +27,7 @@ uniform bool u_hasLut;
 uniform float u_lutSize;
 uniform float u_smooth;
 uniform vec2 u_texel;
+uniform vec4 u_crop;
 
 float skin(vec3 c) {
   float cb = 0.5 - 0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
@@ -36,6 +37,8 @@ float skin(vec3 c) {
   return inCb * inCr;
 }
 
+vec2 uv0() { return u_crop.xy + v_uv * u_crop.zw; }
+
 vec3 smoothed(vec3 c) {
   float y0 = dot(c, vec3(0.299, 0.587, 0.114));
   vec3 sum = c;
@@ -44,7 +47,7 @@ vec3 smoothed(vec3 c) {
     float a = float(i) * 0.5235988;
     for (int r = 1; r <= 2; r++) {
       vec2 off = vec2(cos(a), sin(a)) * u_texel * float(r) * 2.5;
-      vec3 s = texture(u_cam, v_uv + off).rgb;
+      vec3 s = texture(u_cam, uv0() + off).rgb;
       float d = dot(s, vec3(0.299, 0.587, 0.114)) - y0;
       float w = exp(-d * d * 180.0);
       sum += s * w;
@@ -55,7 +58,7 @@ vec3 smoothed(vec3 c) {
 }
 
 void main() {
-  vec3 c = texture(u_cam, v_uv).rgb;
+  vec3 c = texture(u_cam, uv0()).rgb;
   if (u_smooth > 0.0) c = mix(c, smoothed(c), u_smooth * skin(c));
   if (u_hasLut) {
     vec3 p = (c * (u_lutSize - 1.0) + 0.5) / u_lutSize;
@@ -64,7 +67,7 @@ void main() {
   outColor = vec4(c, 1.0);
 }`;
 
-interface Uniforms { cam: WebGLUniformLocation | null; lut: WebGLUniformLocation | null; hasLut: WebGLUniformLocation | null; lutSize: WebGLUniformLocation | null; smooth: WebGLUniformLocation | null; texel: WebGLUniformLocation | null }
+interface Uniforms { cam: WebGLUniformLocation | null; lut: WebGLUniformLocation | null; hasLut: WebGLUniformLocation | null; lutSize: WebGLUniformLocation | null; smooth: WebGLUniformLocation | null; texel: WebGLUniformLocation | null; crop: WebGLUniformLocation | null }
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
   const sh = gl.createShader(type);
@@ -114,7 +117,7 @@ export class GradeRenderer {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const at = (n: string) => gl.getUniformLocation(prog, n);
-    this.u = { cam: at('u_cam'), lut: at('u_lut'), hasLut: at('u_hasLut'), lutSize: at('u_lutSize'), smooth: at('u_smooth'), texel: at('u_texel') };
+    this.u = { cam: at('u_cam'), lut: at('u_lut'), hasLut: at('u_hasLut'), lutSize: at('u_lutSize'), smooth: at('u_smooth'), texel: at('u_texel'), crop: at('u_crop') };
     gl.uniform1i(this.u.cam, 0);
     gl.uniform1i(this.u.lut, 1);
     gl.activeTexture(gl.TEXTURE0);
@@ -135,8 +138,8 @@ export class GradeRenderer {
     this.lutSize = lut.size;
   }
 
-  /** Draws one frame of `video` with touch up `smooth` (0 = off). False when the frame was not ready. */
-  draw(video: HTMLVideoElement, smooth: number): boolean {
+  /** Draws one frame of `video` with touch up `smooth` (0 = off), showing the `crop` window. False when the frame was not ready. */
+  draw(video: HTMLVideoElement, smooth: number, crop: { x: number; y: number; w: number; h: number }): boolean {
     const gl = this.gl;
     const w = video.videoWidth;
     const h = video.videoHeight;
@@ -150,6 +153,7 @@ export class GradeRenderer {
     gl.uniform1f(this.u.lutSize, this.lutSize);
     gl.uniform1f(this.u.smooth, smooth);
     gl.uniform2f(this.u.texel, 1 / w, 1 / h);
+    gl.uniform4f(this.u.crop, crop.x, crop.y, crop.w, crop.h);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return true;
   }

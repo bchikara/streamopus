@@ -8,6 +8,7 @@ import { useCallback } from 'react';
 import { BLUR_RADIUS, blurStrengthOf, browserEffectSupport, type EffectSupport } from '@/lib/video/cameraEffects';
 import { RecordOriginalToggle } from '@/components/studio/RecordOriginalToggle';
 import { CameraLookSection } from '@/components/studio/effects/CameraLookSection';
+import { AutoFrameRow } from '@/components/studio/effects/AutoFrameToggle';
 import { useCameraLook } from '@/hooks/useCameraLook';
 import { Modal } from '@/components/cue/Modal';
 import type { VideoEffect, ChromaSettings } from '@/types/media';
@@ -405,6 +406,8 @@ export default function VisualEffectsModal({
                   </div>
                 </section>
                 )}
+
+                {support.grade && <AutoFrameRow />}
 
                 {support.grade && <CameraLookSection look={look} onChange={setLook} />}
 

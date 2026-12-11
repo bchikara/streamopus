@@ -5,7 +5,8 @@
   },
   "models": {
     "selfie_segmenter": "float16/1",
-    "selfie_segmenter_landscape": "float16/1"
+    "selfie_segmenter_landscape": "float16/1",
+    "blaze_face_short_range": "float16/1"
   },
   "files": [
     {
@@ -20,6 +21,13 @@
       "sha256": "490e9ea734313e0de10fa0cd9e3c6133e36ea4db2b7a49bde9ef019f72796b8e",
       "bytes": 250177,
       "source": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "blaze_face_short_range.tflite",
+      "sha256": "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f",
+      "bytes": 229746,
+      "source": "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
       "license": "Apache-2.0"
     },
     {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Palette, Plus, RotateCcw } from 'lucide-react';
 import { BUILTIN_LOOKS, MAX_CUBE_BYTES } from '@/lib/edit/looks';
 import { listLooks, uploadLook, type ImportedLook } from '@/lib/edit/looksApi';
-import { lookNeutral, NEUTRAL_LOOK, type CameraLook } from '@/lib/video/cameraLook';
+import { colourNeutral, NEUTRAL_LOOK, type CameraLook } from '@/lib/video/cameraLook';
 import { BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
 
 /**
@@ -62,8 +62,8 @@ export function CameraLookSection({ look, onChange }: Props) {
           <Palette className="h-4 w-4" aria-hidden="true" />
           <h3 id="camera-look-title" className="text-[15px] font-semibold">Colour and look</h3>
         </div>
-        {!lookNeutral(look) && (
-          <button type="button" onClick={() => onChange({ ...NEUTRAL_LOOK })} className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[13px] text-[#4A4E55] hover:text-black ${FOCUS}`}>
+        {!(colourNeutral(look) && look.smooth === 0) && (
+          <button type="button" onClick={() => onChange({ ...NEUTRAL_LOOK, frame: look.frame })} className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[13px] text-[#4A4E55] hover:text-black ${FOCUS}`}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> Reset
           </button>
         )}
