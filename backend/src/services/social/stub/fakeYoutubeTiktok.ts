@@ -1,6 +1,7 @@
 import { asNumber, asRecord, asString } from '../types';
 import { guard, revokeEndpoint, startGuard, TIKTOK_OPEN_ID, tokenEndpoint } from './fakeTokens';
 import { nextNumber, notFound, onReset, reply, type Req } from './fakeState';
+import { markThumbnail, youtubeLive } from './fakeYoutubeLive';
 
 /**
  * Fake YouTube (Google OAuth + Data API v3 + resumable upload) and TikTok
@@ -79,6 +80,8 @@ export function youtubeApi(req: Req): Response {
   const p = req.path;
   if (req.method === 'GET' && p === '/youtube/v3/channels') return reply(200, { kind: 'youtube#channelListResponse', items: [channel()] });
   if (req.method === 'GET' && p === '/youtube/v3/videos') return videosList(req);
+  const live = youtubeLive(req);
+  if (live) return live;
   if (req.method === 'DELETE' && p === '/youtube/v3/videos') {
     const id = req.url.searchParams.get('id') ?? '';
     return ytVideos.delete(id) ? reply(204) : reply(404, { error: { code: 404, message: 'Video not found.', errors: [{ reason: 'videoNotFound' }] } });
@@ -89,6 +92,7 @@ export function youtubeApi(req: Req): Response {
     if (req.method === 'POST' && !sid) return startResumable(req);
   }
   if (req.method === 'POST' && p === '/upload/youtube/v3/thumbnails/set') {
+    markThumbnail(req.url.searchParams.get('videoId') ?? '');
     return reply(200, { kind: 'youtube#thumbnailSetResponse', items: [{ default: { url: 'https://i.ytimg.com/vi/stub/default.jpg' } }] });
   }
   return notFound(req);

@@ -98,7 +98,7 @@ export const PURPOSE_SCOPES: Record<SocialPlatform, Partial<Record<ConnectPurpos
   facebook: { publish: META_SCOPES.facebook, engage: META_ENGAGE_SCOPES.facebook, analytics: META_ANALYTICS_SCOPES.facebook },
   linkedin: { publish: LINKEDIN_SCOPES, analytics: LINKEDIN_ANALYTICS_SCOPES },
   x: { publish: X_SCOPES, analytics: ['tweet.read'] },
-  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast'], alerts: TWITCH_ALERT_SCOPES, moderate: TWITCH_MOD_SCOPES },
+  twitch: { live: ['channel:read:stream_key', 'channel:manage:broadcast', 'channel:manage:schedule'], alerts: TWITCH_ALERT_SCOPES, moderate: TWITCH_MOD_SCOPES },
 };
 
 export const supports = (platform: SocialPlatform, purpose: ConnectPurpose): boolean => Boolean(PURPOSE_SCOPES[platform][purpose]);
@@ -131,7 +131,8 @@ export function grants(platform: SocialPlatform, scopes: readonly string[], purp
   if (isLx(platform)) return lxMissingScope(platform, [...scopes]) === null;
   const has = new Set(scopes);
   if (platform === 'youtube' && (purpose === 'live' || purpose === 'engage' || purpose === 'moderate') && has.has(`${YT}youtube`)) return true;
-  return need.filter((x) => !x.endsWith('youtube.readonly')).every((x) => has.has(x));
+  // The Twitch schedule scope is optional: channels connected before it can still go live (scheduledStreams.ts says to reconnect).
+  return need.filter((x) => !x.endsWith('youtube.readonly') && x !== 'channel:manage:schedule').every((x) => has.has(x));
 }
 
 /** Each platform's default scopes (publishing for YouTube and TikTok, going live for Twitch). */

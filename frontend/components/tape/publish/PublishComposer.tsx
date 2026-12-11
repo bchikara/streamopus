@@ -126,7 +126,17 @@ function useComposeData({ kind, id, aspect }: SourceRef, open: boolean) {
   return { data, error };
 }
 
-export function PublishComposer({ source, open, onClose }: { source: SourceRef; open: boolean; onClose: () => void }) {
+/** Cross-post (social-crosspost-drip): one post's words start every platform's caption, each still edited on its own. */
+function seeded(d: ComposeDraft, seed?: string): ComposeDraft {
+  const t = seed?.trim();
+  if (!t) return d;
+  return {
+    ...d, youtube: { ...d.youtube, description: t }, tiktok: { caption: t }, instagram: { caption: t },
+    facebook: { ...d.facebook, description: t }, linkedin: { commentary: t }, x: { text: t.length > 280 ? `${t.slice(0, 277)}…` : t },
+  };
+}
+
+export function PublishComposer({ source, open, onClose, seed }: { source: SourceRef; open: boolean; onClose: () => void; seed?: string }) {
   const pub = usePublishing();
   const { data, error } = useComposeData(source, open);
   // Twitch, and a YouTube channel connected only for going live, cannot take uploads.
@@ -149,7 +159,7 @@ export function PublishComposer({ source, open, onClose }: { source: SourceRef; 
     const a = usable.find((x) => x.id === id);
     if (!a || !data) return;
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-    const d = data.draft;
+    const d = seeded(data.draft, seed);
     if (a.platform === 'youtube') start('yt', id, youtubeStart(d.youtube.title, d.youtube.description, d.youtube.tags, data.source.hasThumbnail, data.source.chapters));
     if (a.platform === 'tiktok') start('tt', id, tiktokStart(d.tiktok.caption, pub.platforms?.tiktok.audited ?? false));
     if (a.platform === 'instagram') start('ig', id, instagramStart(d));

@@ -61,6 +61,8 @@ export interface PostView {
   failureKind?: string;
   /** A short failure: when Cue tries again by itself. */
   nextTryAt?: string;
+  /** Part of a drip (drip.ts). */
+  dripId?: string;
 }
 
 const EDITABLE: SocialPostStatus[] = ['scheduled', 'waiting', 'failed'];
@@ -75,6 +77,7 @@ export function postView(p: ISocialPost, userId: string): PostView {
     url: p.url, privacy: sum.privacy, publishedAt: p.publishedAt?.toISOString(), createdAt: p.createdAt.toISOString(), mine: String(p.userId) === userId,
     ...(EDITABLE.includes(p.status) ? { fields: sum.fields } : {}),
     ...(p.hold ? { hold: p.hold } : {}), ...(p.removedAt ? { removedAt: p.removedAt.toISOString() } : {}), ...(p.failure ? { failureKind: p.failure.kind } : {}), ...(p.nextTryAt && !p.hold ? { nextTryAt: p.nextTryAt.toISOString() } : {}),
+    ...(p.dripId ? { dripId: String(p.dripId) } : {}),
     ...(p.aiDisclosure ? { aiDisclosure: { how: p.aiDisclosure.how, required: p.aiDisclosure.required, ...(p.aiDisclosure.field ? { field: p.aiDisclosure.field } : {}) } } : {}),
   };
 }

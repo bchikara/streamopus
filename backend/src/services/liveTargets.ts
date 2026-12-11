@@ -29,7 +29,8 @@ import { readJson, studioStore, updateJson } from './studioStore';
  */
 
 export type TargetRef = { setupId: string; destinationId: string } | { handle: string };
-export interface Resolved { ref: string; url: string }
+/** `platform` and `preset` (setup destinations) pick the encoder settings (utils/streamPresets.ts). */
+export interface Resolved { ref: string; url: string; platform?: string; preset?: string }
 
 const HANDLE_TTL_S = 12 * 3600;
 const EGRESS_TTL_S = 24 * 3600;
@@ -102,11 +103,11 @@ async function setupFor(cache: SetupCache, userId: string, setupId: string): Pro
   return cache.get(setupId) ?? null;
 }
 
-async function resolveOne(ref: TargetRef, userId: string, sessionId: string, cache: SetupCache): Promise<string> {
+async function resolveOne(ref: TargetRef, userId: string, sessionId: string, cache: SetupCache): Promise<Omit<Resolved, 'ref'>> {
   if ('handle' in ref) {
     const row = await readJson<HandleRow | null>(handleKey(ref.handle), null);
     if (!row || row.sessionId !== sessionId || row.userId !== userId) throw new RefError('That destination has expired. Open Go live and add it again.');
-    return open(row.sealed);
+    return { url: open(row.sealed), platform: row.platform };
   }
   const setup = await setupFor(cache, userId, ref.setupId);
   const dest = setup ? findDest(setup, ref.destinationId) : undefined;
@@ -114,7 +115,7 @@ async function resolveOne(ref: TargetRef, userId: string, sessionId: string, cac
   if (dest.accountId) throw new RefError('A signed-in destination is set up on the platform when you go live. Go live again to add it.');
   const full = streamTargets([{ url: dest.rtmpUrl, streamKey: open(dest.keyCipher) }]);
   if (!full) throw new RefError('Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).');
-  return full[0];
+  return { url: full[0], platform: dest.platform, ...(dest.preset ? { preset: dest.preset } : {}) };
 }
 
 class RefError extends Error {}
@@ -127,7 +128,7 @@ export async function resolveTargets(userId: string, sessionId: string, refs: Ta
   const cache: SetupCache = new Map();
   const out: Resolved[] = [];
   try {
-    for (const ref of refs) out.push({ ref: refKey(ref), url: await resolveOne(ref, userId, sessionId, cache) });
+    for (const ref of refs) out.push({ ref: refKey(ref), ...(await resolveOne(ref, userId, sessionId, cache)) });
   } catch (error) {
     if (error instanceof RefError) return error.message;
     throw error;

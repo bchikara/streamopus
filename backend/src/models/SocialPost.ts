@@ -57,6 +57,8 @@ export interface ISocialPost extends Document {
   aiDisclosure?: PostDisclosure | null;
   /** Made by the Publisher worker from a draft (services/publisher/); `held` while Pause all stops it. */
   publisher?: { draftId: mongoose.Types.ObjectId; auto: boolean; held?: boolean };
+  /** One post of a drip (models/DripCampaign.ts, social-crosspost-drip). */
+  dripId?: mongoose.Types.ObjectId;
   status: SocialPostStatus;
   /** 0..1 of the file sent. */
   progress: number;
@@ -123,6 +125,7 @@ const SocialPostSchema = new Schema<ISocialPost>(
     scheduledAt: { type: Date, default: null },
     queued: { type: Boolean, default: false },
     requestKey: { type: String },
+    dripId: { type: Schema.Types.ObjectId, ref: 'DripCampaign', index: { sparse: true } },
     aiDisclosure: { type: new Schema({ how: { type: String, enum: ['field', 'caption', 'in-app'], required: true }, field: String, required: { type: Boolean, default: false } }, { _id: false }), default: undefined },
     publisher: { type: new Schema({ draftId: { type: Schema.Types.ObjectId, required: true }, auto: { type: Boolean, default: false }, held: { type: Boolean } }, { _id: false }) },
     status: { type: String, enum: ['scheduled', 'waiting', 'uploading', 'processing', 'published', 'inbox', 'failed', 'cancelled'], default: 'scheduled' },

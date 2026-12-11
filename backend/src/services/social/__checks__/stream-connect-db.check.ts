@@ -4,7 +4,7 @@
  * Twitch channel, a YouTube channel connected for uploads only and a pasted
  * key. Asserts the setup saves signed-in destinations without a key and
  * refuses someone else's account; the host's prepare creates the YouTube
- * stream + broadcast (stream id kept, broadcast remembered, 4 quota units),
+ * stream + broadcast (stream id kept, broadcast remembered, 151 quota units on a first go-live),
  * reads the Twitch key and sets its title and category, and says plainly
  * that the upload-only channel needs reconnecting; a second go-live reuses
  * the stream; a stranger is refused; a producer's server-side go-live (the
@@ -126,7 +126,7 @@ async function main(): Promise<void> {
     assert.equal((await Setup.findById(setup._id))?.destinations[0].live?.ytStreamId, 'S1');
     const rows = await LiveBroadcast.find({ sessionId });
     assert.deepEqual(rows.map((x) => [x.broadcastId, x.status, x.title]), [['B1', 'open', 'Ep 1']]);
-    assert.equal(quota.days.get(pacificDay(NOW)), 4);
+    assert.equal(quota.days.get(pacificDay(NOW)), 151);
   });
 
   await check('a second go-live reuses the stream; a stranger and bad input are refused', async () => {

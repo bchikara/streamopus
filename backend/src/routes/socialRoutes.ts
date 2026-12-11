@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { env } from '../config/env';
-import { stubAuthorize, stubFault } from '../controllers/socialStubController';
+import { stubAuthorize, stubBroadcasts, stubFault } from '../controllers/socialStubController';
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { heavyWorkLimiter } from '../middleware/rateLimit';
+import { dripLimiter } from '../middleware/streamLimits';
+import { deleteDrip, getDrips, patchDrip, postDrip, postDripPlan } from '../controllers/dripController';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
   getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
@@ -28,6 +30,7 @@ router.get('/platforms', getPlatforms);
 router.get('/accounts', getAccounts);
 router.get('/health', getHealth);
 if (env.SOCIAL_STUB) router.all('/stub/fault', stubFault);
+if (env.SOCIAL_STUB) router.get('/stub/broadcasts', stubBroadcasts);
 router.post('/accounts/:platform/connect', fullAccountOnly, heavyWorkLimiter, connectAccount);
 router.delete('/accounts/:id', deleteAccount);
 router.get('/accounts/:id/creator-info', getCreatorInfo);
@@ -44,6 +47,12 @@ router.get('/posts/:id', getPost);
 router.patch('/posts/:id', patchPost);
 router.delete('/posts/:id', deletePost);
 router.post('/posts/:id/retry', heavyWorkLimiter, postRetry);
+// Drips: a set of clips spread over the posting times, planned first, then scheduled, moved or cancelled as one (social-crosspost-drip).
+router.get('/drips', getDrips);
+router.post('/drips/plan', dripLimiter, postDripPlan);
+router.post('/drips', fullAccountOnly, dripLimiter, postDrip);
+router.patch('/drips/:id', dripLimiter, patchDrip);
+router.delete('/drips/:id', dripLimiter, deleteDrip);
 // The Publisher worker (controllers/publisherController.ts): settings, Pause all, approval list, decision log.
 router.get('/publisher', getPublisher);
 router.put('/publisher', putPublisher);

@@ -7,7 +7,7 @@ import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Repeat, Trash2, UserPlus, Users } from 'lucide-react';
+import { CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Radio, Repeat, Trash2, UserPlus, Users } from 'lucide-react';
 import { cancelWholeSeries, downloadSeriesIcs, listSeries, type SeriesView } from '@/lib/series/seriesApi';
 import { logger } from '@/lib/logger';
 import { useSession, type Session } from '@/contexts/SessionContext';
@@ -87,6 +87,7 @@ function Menu({ s, series, onEdit, onCancel, onCancelSeries }: { s: Session; ser
           <button role="menuitem" type="button" onClick={() => { if (series) void downloadSeriesIcs(series.id, s.name).catch((e: unknown) => logger.warn('Series calendar file failed', e)); else downloadIcs(s); setOpen(false); }} className={item}><CalendarPlus size={15} /> {series ? 'Download series invite (.ics)' : 'Download invite (.ics)'}</button>
           <button role="menuitem" type="button" onClick={() => { setOpen(false); onEdit(); }} className={item}><Pencil size={15} /> {series ? 'Edit this date' : 'Edit booking'}</button>
           <Link role="menuitem" href={`/dashboard/schedule/${s.id}/registration`} onClick={() => setOpen(false)} className={item}><Users size={15} /> Audience registration</Link>
+          <Link role="menuitem" href={`/dashboard/schedule/${s.id}/stream`} onClick={() => setOpen(false)} className={item}><Radio size={15} /> Stream listings</Link>
           <div role="separator" className="my-1 border-t border-[#E3E5E8]" />
           {confirm && series && (
             <>

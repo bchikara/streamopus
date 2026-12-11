@@ -4,6 +4,8 @@ import { open } from '../utils/secretBox';
 import { prepareSetupDestinations } from './social/liveSession';
 import type { LiveDeps } from './social/liveConnect';
 import { refKey } from './liveTargets';
+import { encodingForGroup, planLimitsFor, type Member } from './streamEncoding';
+import type { SharedEncoding } from '../utils/streamPresets';
 
 /**
  * The host's saved setups, read for a session's Go-live panel (owner decision
@@ -29,7 +31,11 @@ export interface HostSetupSummary {
  * `quality` is the setup's 720p/1080p choice; it sets the landscape canvas size (utils/egressEncoding.ts).
  * `refs` names each destination (services/liveTargets.ts refKey), in order, so the egress remembers them.
  */
-export interface CanvasGroup { format: Canvas; destinations: Array<{ url: string; streamKey: string }>; refs: string[]; quality?: '720p' | '1080p' }
+export interface CanvasGroup {
+  format: Canvas; destinations: Array<{ url: string; streamKey: string }>; refs: string[]; quality?: '720p' | '1080p';
+  /** The shared encoder settings from the destinations' presets (utils/streamPresets.ts); absent: the canvas default. */
+  encoding?: SharedEncoding;
+}
 
 export async function listHostSetups(hostId: string): Promise<HostSetupSummary[]> {
   const setups = await Setup.find({ userId: hostId }).sort({ isDefault: -1, lastUsedAt: -1, createdAt: -1 });
@@ -58,6 +64,7 @@ export async function hostSetupGroups(hostId: string, setupId: string, live: GoL
   await setup.save();
   const prepared = await prepareSetupDestinations(setup, live.sessionId, live.userId, live.title, deps);
   const groups = new Map<Canvas, CanvasGroup>();
+  const members = new Map<Canvas, Member[]>();
   const problems: string[] = [];
   for (const d of setup.destinations) {
     let target: { url: string; streamKey: string };
@@ -74,6 +81,9 @@ export async function hostSetupGroups(hostId: string, setupId: string, live: GoL
     g.destinations.push(target);
     g.refs.push(refKey({ setupId: String(setup._id), destinationId }));
     groups.set(format, g);
+    members.set(format, [...(members.get(format) ?? []), { platform: d.platform, preset: d.preset }]);
   }
+  const plan = await planLimitsFor(hostId);
+  for (const g of groups.values()) g.encoding = encodingForGroup(g.format, members.get(g.format) ?? [], setup.quality, plan);
   return { groups: Array.from(groups.values()), problems };
 }

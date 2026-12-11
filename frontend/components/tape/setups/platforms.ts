@@ -8,12 +8,12 @@
  * marked OWNER-CONFIRM below were not verified against a live account.
  */
 
-export const PLATFORMS = ['youtube', 'twitch', 'facebook', 'linkedin', 'kick', 'tiktok', 'instagram', 'rumble', 'trovo', 'dlive', 'custom'] as const;
+export const PLATFORMS = ['youtube', 'twitch', 'facebook', 'linkedin', 'kick', 'tiktok', 'instagram', 'rumble', 'trovo', 'dlive', 'x', 'custom'] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export const PLATFORM_NAME: Record<Platform, string> = {
   youtube: 'YouTube', twitch: 'Twitch', facebook: 'Facebook', linkedin: 'LinkedIn', kick: 'Kick', tiktok: 'TikTok', instagram: 'Instagram',
-  rumble: 'Rumble', trovo: 'Trovo', dlive: 'DLive', custom: 'Custom RTMP',
+  rumble: 'Rumble', trovo: 'Trovo', dlive: 'DLive', x: 'X', custom: 'Custom RTMP',
 };
 
 /** Where each platform shows your stream key, so nobody has to search for it. */
@@ -31,6 +31,8 @@ export const KEY_HELP: Record<Platform, string> = {
   trovo: 'Trovo Creator Studio → Stream settings → Stream key. The server URL is filled in; check it matches.',
   // OWNER-CONFIRM: menu path from DLive's help pages.
   dlive: 'DLive → Go Live (dashboard) → Stream key. The server URL is filled in; check it matches.',
+  // OWNER-CONFIRM: X Media Studio > Producer > Sources gives an RTMP URL and key per source.
+  x: 'X Media Studio → Producer → Sources → Create source. Copy both the RTMP URL and stream key.',
   custom: 'Paste the RTMP URL and stream key your service gives you.',
 };
 
@@ -75,6 +77,8 @@ export const PLATFORM_LIMITS: Partial<Record<Platform, PlatformLimit>> = {
   trovo: { maxKbps: 6000, maxLines: 1080 },
   // OWNER-CONFIRM: DLive recommends up to 1080p at 6 Mbps.
   dlive: { maxKbps: 6000, maxLines: 1080 },
+  // OWNER-CONFIRM: X Media Studio Producer takes up to 1080p at 9 Mbps.
+  x: { maxKbps: 9000, maxLines: 1080 },
 };
 
 export type Canvas = 'landscape' | 'portrait' | 'square';

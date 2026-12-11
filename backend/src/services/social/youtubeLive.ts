@@ -9,11 +9,15 @@ import { googleReason, YT_API } from './youtubeApi';
  * picture arrives and ends when it stops. Ending the show also transitions
  * the broadcast to complete, in case the stream is still arriving.
  *
- * Quota (Google's calculator): every liveBroadcasts and liveStreams method
- * costs 1 unit, so a go-live is 3-4 units and the end 2 (LIVE_UNITS).
+ * Quota (Google's quota calculator, OWNER-CONFIRM against the project's
+ * console): list calls cost 1 unit, insert/bind/transition/delete 50 each.
+ * A go-live is a stream list (1), a broadcast insert (50) and a bind (50),
+ * plus 50 the first time the reusable stream is made; the end is a list and
+ * a transition or delete (51). (Before 2026-12-10 this counted 1 unit a
+ * call, which under-counted the shared day.)
  */
 
-export const LIVE_UNITS = { prepare: 4, end: 2 } as const;
+export const LIVE_UNITS = { prepare: 101, newStream: 50, end: 51 } as const;
 export const YT_TITLE_MAX = 100;
 export const YT_DESCRIPTION_MAX = 5000;
 /** YouTube's own page on turning live streaming on (first time can take up to 24 hours). */

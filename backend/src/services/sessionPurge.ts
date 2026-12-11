@@ -14,6 +14,7 @@ import { deleteInteract } from './interactStore';
 import { deleteBoards } from './whiteboardStore';
 import { deleteWebinarsOf } from './webinarService';
 import { forgetEmbedOfSessions } from './growth/privacy';
+import { ScheduledStream } from '../models/ScheduledStream';
 
 /**
  * Everything a session (booking) owns besides its own document: studio chat,
@@ -36,6 +37,7 @@ export async function purgeSessionData(sessionIds: Array<string | mongoose.Types
   await Promise.all([
     ChatMessage.deleteMany({ sessionId: { $in: oids } }),
     StreamChatMessage.deleteMany({ sessionId: { $in: oids } }),
+    ScheduledStream.deleteMany({ sessionId: { $in: oids } }),
     Participant.deleteMany({ sessionId: { $in: oids } }),
     UserSessionScript.deleteMany({ sessionId: { $in: oids } }),
     Marker.deleteMany({ sessionId: { $in: oids } }),
