@@ -40,7 +40,7 @@ const LINK_SEC = 3600;
 const LIST_LIMIT = 50;
 
 type Kind = (typeof KINDS)[number];
-interface EditLean { _id: mongoose.Types.ObjectId; userId?: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; name: string; timeline: unknown; rev?: number }
+interface EditLean { _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; name: string; timeline: unknown; rev?: number }
 
 const notFound = (res: Response) => { res.status(404).json({ success: false, message: 'Not found' }); };
 const userIdOf = (req: Request) => String(req.user?.userId);
@@ -104,7 +104,8 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     const options = optionsFor(req.body ?? {}, want, clean.doc.clips, sources);
     if (typeof options === 'string') { res.status(400).json({ success: false, message: options }); return; }
     if (options.codec && !(await availableCodecs()).includes(options.codec)) { res.status(409).json({ success: false, message: 'This server cannot make that kind of file right now. Choose H.264 (MP4).' }); return; }
-    const planWhy = await refuseProCodec(String(edit.userId ?? userId), options.codec);
+    // The plan that pays for the show (its workspace owner's), never the caller's or the edit author's.
+    const planWhy = await refuseProCodec(edit.projectId, options.codec);
     if (planWhy) { res.status(403).json({ success: false, code: 'plan', message: planWhy }); return; }
     // The file type follows the codec: MP4 for H.264 and HEVC, MOV for ProRes and DNxHR, WebM for VP9.
     if (want.kind === 'video' || (want.kind === 'tracks' && options.codec)) want.format = containerOf(options.codec);
@@ -160,7 +161,7 @@ export const getExportSharpness = async (req: Request, res: Response): Promise<v
     const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
-    const gate = await proCodecGate(String(edit.userId ?? userId));
+    const gate = await proCodecGate(edit.projectId);
     res.json({ success: true, fourK: await sharpness(sources, clean.doc), codecs: await availableCodecs(), locked: gate.locked, ...(gate.why ? { lockedWhy: gate.why } : {}) });
   } catch (error) {
     logger.error('getExportSharpness failed', error as Error);
