@@ -6,11 +6,11 @@ import { failureOf, getData } from '@/lib/net/loadError';
  * activity log with undo, and voice clones with their consent.
  */
 
-export type ActivityKind = 'clips' | 'posts' | 'replies';
+export type ActivityKind = 'clips' | 'posts' | 'replies' | 'edits';
 export type UndoAction = 'reject' | 'unschedule' | 'delete' | 'dismiss';
 
 export interface AiEntry {
-  id: string; kind: ActivityKind; worker: 'Clipper' | 'Publisher' | 'Engager'; at: string;
+  id: string; kind: ActivityKind; worker: 'Clipper' | 'Publisher' | 'Engager' | 'Editor'; at: string;
   title: string; detail?: string; state: string; approvedBy?: string;
   link?: { href: string; label: string; external: boolean };
   undo?: { action: UndoAction; target: string; label: string };

@@ -9,6 +9,8 @@ import { syncAngles } from '../controllers/angleSyncController';
 import { listAllEdits } from '../controllers/editLibraryController';
 import { getSource, imageUpload, uploadImage } from '../controllers/editSourceController';
 import { createBinFolder, deleteBinFolder, getBin, listBinShows, moveBinItem, removeBinItem, renameBinFolder, renameBinItem } from '../controllers/mediaBinController';
+import { postAssist, postAssistApplied } from '../controllers/editAssistController';
+import { editAssistLimiter } from '../middleware/aiTrustLimits';
 import { createVersion, deleteVersion, getVersion, listVersions, renameVersion, restoreVersion } from '../controllers/editVersionController';
 
 const router = express.Router();
@@ -24,6 +26,8 @@ router.get('/:id/shots', getEditShots);
 router.get('/:id/retakes', getEditRetakes);
 router.post('/:id/retakes/refine', refineEditRetakes);
 router.post('/:id/angle-sync', syncAngles);
+router.post('/:id/assist', editAssistLimiter, postAssist);
+router.post('/:id/assist/:runId/applied', postAssistApplied);
 router.get('/:id/bin', getBin);
 router.get('/:id/bin/shows', listBinShows);
 router.post('/:id/bin/folders', createBinFolder);

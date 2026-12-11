@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Bot, Loader2, MessageSquareReply, Scissors, Send } from 'lucide-react';
+import { ArrowUpRight, Bot, Loader2, MessageSquareReply, Scissors, Send, Sparkles } from 'lucide-react';
 import { loadAiActivity, readableState, undoAiAction, type ActivityKind, type AiEntry, type AiPage } from '@/lib/aiTrust/api';
 import { asLoadError, type LoadError } from '@/lib/net/loadError';
 import { LoadFailed } from '../states/LoadFailed';
@@ -20,8 +20,8 @@ const BTN = BTN_SECONDARY;
  * the platform), never a modal. Viewers read it without undo buttons.
  */
 
-const KINDS: Array<[ActivityKind | '', string]> = [['', 'Everything'], ['clips', 'Clips'], ['posts', 'Posts'], ['replies', 'Replies']];
-const ICON = { Clipper: Scissors, Publisher: Send, Engager: MessageSquareReply } as const;
+const KINDS: Array<[ActivityKind | '', string]> = [['', 'Everything'], ['clips', 'Clips'], ['posts', 'Posts'], ['replies', 'Replies'], ['edits', 'Edits']];
+const ICON = { Clipper: Scissors, Publisher: Send, Engager: MessageSquareReply, Editor: Sparkles } as const;
 
 function UndoButton({ entry, onDone }: { entry: AiEntry; onDone: (message: string) => void }) {
   const [sure, setSure] = useState(false);
@@ -108,7 +108,7 @@ export function AiActivitySection() {
       <p role="status" aria-live="polite" className="min-h-[1.25rem] text-[14px] font-medium" data-testid="ai-undo-note">{note}</p>
       {error && !entries.length ? <LoadFailed error={error} what="the AI activity" onRetry={() => void reload()} />
         : loading && !entries.length ? <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading the AI activity" lines={4} /></div>
-          : entries.length === 0 ? <p className="rounded-[20px] bg-[#F6F7F8] px-5 py-6 text-[15px] text-[#4A4E55]">Nothing yet. When the Clipper proposes clips, the Publisher drafts a post or the Engager drafts a reply, it shows here with who approved it.</p>
+          : entries.length === 0 ? <p className="rounded-[20px] bg-[#F6F7F8] px-5 py-6 text-[15px] text-[#4A4E55]">Nothing yet. When the Clipper proposes clips, the Publisher drafts a post the Engager drafts a reply, or you apply a suggestion from Ask the editor, it shows here with who approved it.</p>
             : <ul className={LIST_CARD} aria-label="AI activity">{entries.map((e) => <EntryRow key={e.id} entry={e} onDone={onDone} />)}</ul>}
       {next && <button type="button" disabled={loading} onClick={() => void more(next)} className={BTN_SECONDARY}>Show older</button>}
       <p className="text-[13px] text-[#6B6F76]">The AI workers ask first: nothing is posted or sent without approval unless you turn on autopilot for an account. Post drafts are kept 400 days after a decision, reply drafts 30 days.</p>

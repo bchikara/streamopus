@@ -49,6 +49,8 @@ export interface UsageRow {
   createdAt: Date;
   /** False when the answer was unusable (refused, cut off, not the asked shape): kept for cost, never counted against the plan. */
   counted: boolean;
+  /** Set when a usable answer counts only once the person applies it (JsonCall.countLater): the key that counts it. */
+  pending?: string;
 }
 
 /** Where metered calls go (Mongo in the app, an array in checks). */
@@ -71,6 +73,13 @@ export interface JsonCall<T> {
   effort?: 'low' | 'medium' | 'high';
   /** Further checks after the schema passes; return a message to reject the output. */
   check?: (value: T) => string | null;
+  /**
+   * A usable answer is held under this key until the person applies what it
+   * proposed (services/editAssist): `countPending` then counts it for good.
+   * While held it still counts towards the monthly cap (llm/index.ts
+   * aiWritingSpentUsd); one not applied within PENDING_HOLD_MS is refunded.
+   */
+  countLater?: string;
 }
 
 export interface JsonResult<T> {

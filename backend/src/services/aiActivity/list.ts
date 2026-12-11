@@ -7,12 +7,13 @@ import { EngageComment, type IEngageComment } from '../../models/EngageComment';
 import User from '../../models/User';
 import { currentWorkspace, isPersonal } from '../workspaceAccess';
 import { can, scopeFilter } from '../../utils/workspaceRoles';
-import { entryOfClips, entryOfDraft, entryOfReply, type ActivityEntry, type ClipGroup, type Names } from './entries';
+import { EditAssistRun } from '../../models/EditAssistRun';
+import { entryOfClips, entryOfDraft, entryOfEditRun, entryOfReply, type ActivityEntry, type ClipGroup, type EditRunRow, type Names } from './entries';
 
 /**
  * Settings > AI activity (ux-ai-trust): every action an AI worker took in
  * the current workspace, newest first, read from the rows each worker
- * already keeps (nothing new is logged): clips the Clipper proposed (grouped
+ * already keeps: clips the Clipper proposed (grouped
  * per take), posts the Publisher drafted with what was sent and who approved
  * it, replies the Engager drafted or sent. Any member reads it; the undo
  * offered on each line is only shown to people who may do it (editors and
@@ -22,9 +23,9 @@ import { entryOfClips, entryOfDraft, entryOfReply, type ActivityEntry, type Clip
  */
 
 type Id = mongoose.Types.ObjectId;
-export type ActivityKind = 'clips' | 'posts' | 'replies';
+export type ActivityKind = 'clips' | 'posts' | 'replies' | 'edits';
 const PAGE = 50;
-const isKind = (v: unknown): v is ActivityKind => v === 'clips' || v === 'posts' || v === 'replies';
+const isKind = (v: unknown): v is ActivityKind => v === 'clips' || v === 'posts' || v === 'replies' || v === 'edits';
 
 export interface ActivityPage { entries: ActivityEntry[]; canUndo: boolean; next: string | null }
 
@@ -49,6 +50,14 @@ async function clipGroups(showIds: Id[], before: Date): Promise<ClipGroup[]> {
   });
 }
 
+/** "Ask the editor" requests something was applied from, in the workspace's shows. */
+async function editRuns(showIds: Id[], before: Date): Promise<EditRunRow[]> {
+  if (!showIds.length) return [];
+  const rows = await EditAssistRun.find({ projectId: { $in: showIds }, appliedAt: { $lt: before } }).sort({ appliedAt: -1 }).limit(PAGE)
+    .select('editId editName prompt source proposals applied appliedAt userId').lean<Array<{ _id: Id; editId: Id; editName?: string; prompt: string; source: 'rules' | 'ai'; proposals: unknown[]; applied: Array<{ title: string }>; appliedAt: Date; userId: Id }>>();
+  return rows.map((r) => ({ id: String(r._id), editId: String(r.editId), editName: r.editName ?? '', prompt: r.prompt, source: r.source, proposals: r.proposals.length, applied: r.applied, at: r.appliedAt, by: String(r.userId) }));
+}
+
 async function drafts(wsId: Id, before: Date): Promise<{ rows: IPublisherDraft[]; posts: Map<string, ISocialPost> }> {
   const rows = await PublisherDraft.find({ workspaceId: wsId, createdAt: { $lt: before } }).sort({ createdAt: -1 }).limit(PAGE);
   const ids = rows.map((d) => d.postId).filter(Boolean);
@@ -70,22 +79,24 @@ export async function listAiActivity(userId: string, q: { kind?: unknown; before
   const before = typeof q.before === 'string' && !Number.isNaN(Date.parse(q.before)) ? new Date(q.before) : new Date(Date.now() + 60_000);
   const kind = isKind(q.kind) ? q.kind : null;
   const canUndo = can(role, 'edit');
-  const showIds = kind && kind !== 'clips' ? [] : await Project.find(scopeFilter({ _id: wsId, ownerId: ws.ownerId, personal: isPersonal(ws) })).distinct('_id') as Id[];
-  const [clipRows, draftRows, replyRows] = await Promise.all([
+  const showIds = kind && kind !== 'clips' && kind !== 'edits' ? [] : await Project.find(scopeFilter({ _id: wsId, ownerId: ws.ownerId, personal: isPersonal(ws) })).distinct('_id') as Id[];
+  const [clipRows, draftRows, replyRows, runRows] = await Promise.all([
     !kind || kind === 'clips' ? clipGroups(showIds, before) : Promise.resolve([]),
     !kind || kind === 'posts' ? drafts(wsId, before) : Promise.resolve({ rows: [], posts: new Map<string, ISocialPost>() }),
     // Comments are shown to editors and up only (engage/inbox.ts inboxScope), so a viewer's log has no replies.
     (!kind || kind === 'replies') && canUndo ? replies(wsId, before) : Promise.resolve([]),
+    !kind || kind === 'edits' ? editRuns(showIds, before) : Promise.resolve([]),
   ]);
   const names = await namesOf([
     ...draftRows.rows.map((d) => d.decidedBy), ...[...draftRows.posts.values()].map((p) => p.removedBy),
-    ...replyRows.map((r) => r.reply?.userId),
+    ...replyRows.map((r) => r.reply?.userId), ...runRows.map((r) => (r.by ? new mongoose.Types.ObjectId(r.by) : undefined)),
   ]);
   const entries = [
     ...clipRows.map(entryOfClips),
     ...draftRows.rows.map((d) => entryOfDraft(d, d.postId ? draftRows.posts.get(String(d.postId)) : undefined, names, canUndo)),
     ...replyRows.map((r) => entryOfReply(r, names, canUndo)),
+    ...runRows.map((r) => entryOfEditRun(r, names)),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, PAGE);
-  const full = clipRows.length >= PAGE || draftRows.rows.length >= PAGE || replyRows.length >= PAGE;
+  const full = clipRows.length >= PAGE || draftRows.rows.length >= PAGE || replyRows.length >= PAGE || runRows.length >= PAGE;
   return { entries, canUndo, next: full && entries.length ? entries[entries.length - 1].at : null };
 }

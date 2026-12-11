@@ -45,3 +45,18 @@ export const aiUndoLimiter = expressRateLimit({
   keyGenerator: (req) => `aiundo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of undos at once. Try again in a few minutes.' },
 });
+
+/**
+ * "Ask the editor" requests per person (services/editAssist): an AI answer
+ * counts against the plan only when applied, so this bounds the unapplied ones.
+ */
+export const editAssistLimiter = expressRateLimit({
+  windowMs: ONE_HOUR_MS,
+  limit: 40,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  store: new RedisRateLimitStore('aitrust-assist'),
+  passOnStoreError: true,
+  keyGenerator: (req) => `assist:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'That is a lot of requests in an hour. Try again later.' },
+});
