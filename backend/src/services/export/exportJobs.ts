@@ -29,7 +29,7 @@ import { loadOverlayKit } from './overlayKit';
 import { overlaySounds, prepareVideos, type VideoInput } from './overlayMedia';
 import { overlayTracks, type OverlayTrack } from './planOverlays';
 import { fourKGate } from './fourK';
-import { containerOf, encoderFor, mimeOf, subtitleCodecOf, type Codec, type Quality } from './codecs';
+import { containerOf, encoderFor, isProCodec, mimeOf, subtitleCodecOf, type Codec, type Quality } from './codecs';
 import { bookendAudio, bookendsFor, bookendVideo, fetchBookends } from './bookends';
 import { shiftChapters, shiftCues, soundOnlyNote, type BookendPlan, type ResolvedBookends } from '../../utils/bookendRules';
 import { closeOverlayJob, dropChunkOverlay, overlayForChunk, prepareOverlayJob, readSkips } from './renderOverlays';
@@ -331,7 +331,11 @@ export async function audioJob(e: JobEnv): Promise<JobResult> {
 
 interface PersonWork { person: SourcePerson; source: string; label: string; steps: number }
 
-/** One person's files: their camera with their sound (MP4), or their sound alone (WAV), and their shared screen (MP4). No mix, no loudness change, no layout. */
+/**
+ * One person's files: their camera with their sound (MP4), or their sound alone (WAV), and their shared screen (MP4).
+ * No mix, no loudness change, no layout. In ProRes or DNxHR (rec-pro-codecs) the pictures are MOV with PCM sound,
+ * made from a WAV of the person's sound, so the sound is never AAC on the way.
+ */
 async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: Map<string, PreparedInput>, report: Report): Promise<LocalFile[]> {
   const { person: p, label } = w;
   const files: LocalFile[] = [];
@@ -339,6 +343,8 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
   const fps = e.fps ?? FPS;
   const spf = samplesPerFrame(fps);
   const soundId = soundTrackOf(p);
+  const codec: Codec = e.codec ?? 'h264';
+  const pro = isProCodec(codec);
   let step = 0;
   const next = (weight: number): Report => { const r = span(report, step / w.steps, (step + weight) / w.steps); step += weight; return r; };
   let soundPath: string | null = null;
@@ -347,7 +353,7 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
     const [sliced] = await sliceVoices([voice], cuts, totalFrames * spf, inputs, e, () => undefined, audioJoins(framedTransitions(e.doc, e.sources, cuts, fps), fps));
     // Their part of any detached clip sound, where it was moved to: the track follows the edit's timing.
     const detached = await detachedVoices([voice], totalFrames * spf, inputs, e);
-    const format: AudioFormat = p.video ? 'm4a' : 'wav';
+    const format: AudioFormat = p.video && !pro ? 'm4a' : 'wav';
     soundPath = path.join(e.workDir, `track_${w.source}_${p.id}.${AUDIO_EXT[format]}`);
     await mixAudio({ voices: [sliced, ...detached], sounds: [], totalSamples: totalFrames * spf, loudness: 'raw', format, outPath: soundPath }, e, next(1));
     for (const d of [sliced, ...detached]) fs.rmSync(d.path, { force: true });
@@ -357,12 +363,14 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
     if (!media) continue;
     const plan = planSolo(e.doc, media.trackId, inputs.get(media.trackId)?.probe.video ?? {}, p.id, e.sources, w.source, fps);
     const name = `t_${w.source}_${p.id}_${kind}`;
-    const parts = await renderChunks({ name, chunks: planChunks(plan.segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY, inputFor: (id) => (inputs.get(id) as PreparedInput).input }, e, next(4));
-    const out = path.join(e.workDir, `${name}.mp4`);
+    const encoder = e.codec || e.quality ? { encoder: encoderFor(codec, e.quality) } : {};
+    const parts = await renderChunks({ name, chunks: planChunks(plan.segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY, inputFor: (id) => (inputs.get(id) as PreparedInput).input, ...encoder }, e, next(4));
+    const ext = containerOf(codec);
+    const out = path.join(e.workDir, `${name}.${ext}`);
     const withSound = kind === 'camera' ? soundPath : null;
-    await joinVideo(parts, withSound, out, e, undefined, fps);
+    await joinVideo(parts, withSound, out, e, undefined, fps, codec);
     await assertVideo(out, plan.totalFrames, plan.canvas, Boolean(withSound), fps);
-    files.push({ path: out, name: `${label}${kind === 'screen' ? ' screen' : ''}.mp4`, contentType: 'video/mp4', personId: p.id });
+    files.push({ path: out, name: `${label}${kind === 'screen' ? ' screen' : ''}.${ext}`, contentType: mimeOf(codec), personId: p.id });
   }
   return files;
 }

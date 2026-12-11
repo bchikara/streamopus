@@ -3,7 +3,9 @@
 //
 //   run (from backend/):  npx tsx src/services/export/__checks__/export-codecs.check.ts
 
-import { audioCodecArgs, codecsIn, containerArgs, containerOf, encoderFor, mimeOf, pixFmtOf, subtitleCodecOf, videoCodecArgs } from '../codecs';
+import { audioCodecArgs, codecsIn, containerArgs, containerOf, encoderFor, isProCodec, mimeOf, pixFmtOf, PROBE_NAME, subtitleCodecOf, videoCodecArgs } from '../codecs';
+import { proCodecGateFor } from '../proCodecLimits';
+import { PLANS } from '../../../config/plans';
 import { exportOptions, optionsKey } from '../exportOptions';
 import { ENCODER, chunkArgs } from '../planChunks';
 
@@ -33,6 +35,23 @@ check(typeof opts({ codec: 'vp9' }, 'still') === 'string', 'WebM for a still is 
 check(typeof opts({ codec: 'hevc' }, 'audio') === 'string', 'HEVC for audio is refused');
 check(typeof opts({ quality: 'small' }, 'tracks') === 'string', 'a quality for separate tracks is refused');
 check(JSON.stringify(exportOptions({ codec: 'h264' }, 'gif', 10, 30)) === '{"fps":15,"gifWidth":480}', 'H.264 named on a GIF is harmless');
+
+// DNxHR and the editing codecs on separate tracks (rec-pro-codecs).
+check(JSON.stringify(opts({ codec: 'dnxhr', quality: 'high' })) === '{"codec":"dnxhr","quality":"high"}', 'DNxHR HQX stored');
+check(JSON.stringify(opts({ codec: 'prores' }, 'tracks')) === '{"codec":"prores"}', 'ProRes separate tracks stored');
+check(JSON.stringify(opts({ codec: 'dnxhr', quality: 'small' }, 'tracks')) === '{"codec":"dnxhr","quality":"small"}', 'DNxHR SQ separate tracks stored');
+check(typeof opts({ codec: 'hevc' }, 'tracks') === 'string' && typeof opts({ codec: 'vp9' }, 'tracks') === 'string', 'HEVC and WebM separate tracks refused');
+check(typeof opts({ codec: 'dnxhr' }, 'audio') === 'string' && typeof opts({ codec: 'dnxhr' }, 'gif') === 'string', 'DNxHR for audio or a GIF refused');
+check(isProCodec('prores') && isProCodec('dnxhr') && !isProCodec('h264') && !isProCodec(undefined), 'the editing codecs');
+const dnx = (q: 'standard' | 'high' | 'small') => { const a = videoCodecArgs(encoderFor('dnxhr', q), 30); return `${a[a.indexOf('-profile:v') + 1]} ${a[a.indexOf('-pix_fmt') + 1]}`; };
+check(dnx('small') === 'dnxhr_sq yuv422p' && dnx('standard') === 'dnxhr_hq yuv422p' && dnx('high') === 'dnxhr_hqx yuv422p10le', 'DNxHR quality is SQ / HQ / HQX (10-bit)');
+check(containerOf('dnxhr') === 'mov' && mimeOf('dnxhr') === 'video/quicktime' && audioCodecArgs('dnxhr').includes('pcm_s16le') && PROBE_NAME.dnxhr === 'dnxhd', 'DNxHR: MOV with PCM sound');
+check(codecsIn(' V....D dnxhd  VC3/DNxHD\n').includes('dnxhr'), 'DNxHR needs the dnxhd encoder');
+const free = proCodecGateFor(PLANS.free, true);
+const creator = proCodecGateFor(PLANS.creator, true);
+check(!free.allowed && free.locked.join() === 'prores,dnxhr' && /Pro plan/.test(free.why ?? '') && !creator.allowed, 'Free and Creator: the editing codecs are locked, with the plan that has them', free);
+check(proCodecGateFor(PLANS.pro, true).allowed && proCodecGateFor(PLANS.business, true).allowed, 'Pro and Business have them');
+check(proCodecGateFor(PLANS.free, false).allowed, 'not enforced: nothing locked');
 
 // Captions with every codec (a track inside the file, files next to it).
 const cues = [{ start: 0, end: 1, text: 'Hi' }];

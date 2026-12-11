@@ -6,7 +6,7 @@ import type { EditSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { withFormat } from '@/lib/edit/overlays';
 import { AUDIO_FORMATS, canvasPixels, canvasText, clock, LOUDNESS, offers4k, peopleLines, RESOLUTIONS, skippedText, videoOffer, willSkip, type AudioFormat, type ExportKind, type Loudness, type Resolution, type TimelineFormat } from '@/lib/edit/exports';
-import { CODECS, codecsOffered, gifEstimate, gifProblem, gifSize, presetOf, PRESETS, rangeText, rateOf, sourceFps, stamp, videoEstimate, type Codec, type EditedRange, type GifRate, type GifWidth, type Preset, type Quality, type RateChoice } from '@/lib/edit/exportOptions';
+import { CODECS, codecsOffered, gifEstimate, gifProblem, gifSize, isProCodec, presetOf, PRESETS, rangeText, rateOf, sizeWarning, sourceFps, stamp, TRACK_CODECS, videoEstimate, type Codec, type EditedRange, type GifRate, type GifWidth, type Preset, type Quality, type RateChoice } from '@/lib/edit/exportOptions';
 import { BTN_PRIMARY, CARD_PICK } from '../../ui';
 import type { EditStore } from '../useEditDoc';
 import { Choice } from './Choice';
@@ -44,6 +44,8 @@ const GO: Record<ExportKind, string> = { video: 'Export video', audio: 'Export a
 /** Who is in it: in a timeline everyone gets their own tracks, as in separate tracks. */
 const peopleKind = (kind: ExportKind): ExportKind => (PICTURE_KINDS.includes(kind) ? 'video' : kind === 'timeline' ? 'tracks' : kind);
 const NO_WHERE: ExportWhere = { at: 0, range: null, chapters: 0 };
+/** Separate tracks are each person's own camera: sized as 1080p for the estimate. */
+const TRACK_PIXELS = 1920 * 1080;
 
 function Summary({ source, store, kind, resolution, lines }: { source: EditSource; store: EditStore; kind: ExportKind; resolution: Resolution; lines: Array<[string, string]> }) {
   const people = peopleLines(source, store.doc, peopleKind(kind));
@@ -141,18 +143,20 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
   const gifBlock = kind === 'gif' ? gifProblem(range, total) : '';
   const skipped = skippedText(willSkip(store.doc, kind), false, kind);
   const unsaved = store.save !== 'saved';
-  // A codec the server turned out not to make falls back to H.264.
-  const codec: Codec = codecsOffered(sharp.codecs ?? null).some((x) => x.id === c.codec) ? c.codec : 'h264';
+  // A codec the server turned out not to make falls back to H.264; separate tracks take only H.264, ProRes or DNxHR.
+  const offeredCodec = codecsOffered(sharp.codecs ?? null).some((x) => x.id === c.codec) && (kind !== 'tracks' || TRACK_CODECS.includes(c.codec));
+  const codec: Codec = offeredCodec ? c.codec : 'h264';
+  const lockedCodec = (sharp.locked ?? []).includes(codec) && (kind === 'video' || kind === 'tracks');
   const preset = presetOf({ kind, format: store.doc.format, resolution: c.resolution, rate: c.rate, audioFormat: c.audioFormat, loudness, codec });
   const chapterKind = kind === 'video' || kind === 'timeline' || (kind === 'audio' && c.audioFormat !== 'wav');
   const withChapters = c.chapters && where.chapters > 0 && chapterKind;
   const length = range ? range.to - range.from : total;
 
   const go = async () => {
-    if (busy || gifBlock) return;
+    if (busy || gifBlock || lockedCodec) return;
     setBusy(true); setProblem('');
     const wrong = await exports.start({
-      kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate, codec, quality: c.quality } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
+      kind, resolution: c.resolution, audioFormat: c.audioFormat, ...(kind === 'video' ? { rate: c.rate, codec, quality: c.quality } : {}), ...(kind === 'tracks' ? { codec, quality: c.quality } : {}), ...(range && kind !== 'still' && kind !== 'tracks' ? { range } : {}),
       ...(kind === 'still' ? { at: where.at } : {}), ...(kind === 'gif' ? { gifRate: c.gifRate, gifWidth: c.gifWidth } : {}), ...(withChapters ? { chapters: true } : {}), ...(preset ? { preset } : {}),
       ...(kind === 'timeline' ? { timelineFormat: c.timelineFormat, withMedia: c.withMedia } : {}),
       subtitles: captions.choice(kind), ...(kind === 'audio' || kind === 'video' ? { bookends } : {}),
@@ -178,7 +182,10 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
         </div>
       )}
       {kind === 'video' && <RatePicker value={c.rate} onPick={c.setRate} source={fps} />}
-      {kind === 'video' && <CodecPicker codec={codec} quality={c.quality} onCodec={c.setCodec} onQuality={c.setQuality} offered={sharp.codecs ?? null} estimate={videoEstimate(length, canvasPixels(store.doc.format, c.resolution), rateOf(c.rate, fps), codec, c.quality)} />}
+      {kind === 'video' && <CodecPicker codec={codec} quality={c.quality} onCodec={c.setCodec} onQuality={c.setQuality} offered={sharp.codecs ?? null} locked={sharp.locked} lockedWhy={sharp.lockedWhy}
+        estimate={videoEstimate(length, canvasPixels(store.doc.format, c.resolution), rateOf(c.rate, fps), codec, c.quality)} warning={sizeWarning(length, canvasPixels(store.doc.format, c.resolution), rateOf(c.rate, fps), codec, c.quality)} />}
+      {kind === 'tracks' && <CodecPicker codec={codec} quality={c.quality} onCodec={c.setCodec} onQuality={c.setQuality} offered={sharp.codecs ?? null} only={TRACK_CODECS} locked={sharp.locked} lockedWhy={sharp.lockedWhy}
+        estimate={`${videoEstimate(total, TRACK_PIXELS, fps ?? 30, codec, c.quality)} for each camera`} warning={isProCodec(codec) ? sizeWarning(total, TRACK_PIXELS, fps ?? 30, codec, c.quality)?.replace(/^(Very large|Large) file: about/, '$1 files: about') ?? null : null} />}
       {kind === 'still' && <StillNote at={where.at} />}
       {(kind === 'video' || kind === 'audio' || kind === 'gif') && <PartPicker range={where.range} part={c.part} onPart={c.setPart} total={total} forGif={kind === 'gif'} />}
       {kind === 'gif' && <GifSettings rate={c.gifRate} width={c.gifWidth} onRate={c.setGifRate} onWidth={c.setGifWidth} size={gifSize(store.doc.format, c.gifWidth)} estimate={gifEstimate(Math.min(length, 15), c.gifWidth, c.gifRate, store.doc.format)} />}
@@ -209,7 +216,7 @@ export function ExportForm({ source, store, exports, where = NO_WHERE }: { sourc
       {gifBlock && <p data-testid="export-gif-problem" className="flex gap-2 rounded-[14px] border-[1.5px] border-black bg-white px-3.5 py-2.5 text-[13px] leading-snug"><Info size={15} className="mt-0.5 shrink-0" aria-hidden /><span>{gifBlock}</span></p>}
       {problem && <p role="alert" data-testid="export-problem" className="text-[13px] font-medium leading-snug text-[#C42A14]">{problem}</p>}
       <div className="flex items-center gap-3">
-        <button type="button" data-testid="export-start" onClick={() => void go()} aria-disabled={busy || Boolean(gifBlock)} className={`${BTN_PRIMARY} aria-disabled:opacity-60`}>
+        <button type="button" data-testid="export-start" onClick={() => void go()} aria-disabled={busy || Boolean(gifBlock) || lockedCodec} className={`${BTN_PRIMARY} aria-disabled:opacity-60`}>
           {busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {busy ? (unsaved ? 'Saving your changes…' : 'Starting…') : GO[kind]}
         </button>
         <p className={`${HINT} min-w-0 flex-1`}>You can close this and keep editing while it renders.</p>

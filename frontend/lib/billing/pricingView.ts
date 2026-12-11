@@ -8,6 +8,7 @@
 export interface PlanFacts {
   id: string; name: string; price: number; aiHours: number; streamHours: number; storageGb: number;
   producers?: number; members?: number; maxQuality?: string; maxFps?: number; avatarMinutes?: number; backupCopy?: boolean;
+  /** ProRes and DNxHR exports (rec-pro-codecs). */ proCodecs?: boolean;
 }
 
 export interface CardView { id: string; name: string; pitch: string; price: string; note: string; features: string[]; limits: string[]; featured: boolean; paid: boolean; cta: string; href: string }
@@ -33,6 +34,7 @@ export function featuresOf(p: PlanFacts): { features: string[]; limits: string[]
   if (p.members !== undefined) features.push(plural(p.members, 'teammate', 'teammates'));
   if (p.avatarMinutes) features.push(`${p.avatarMinutes} minutes of AI avatar video a month`);
   if (p.backupCopy) features.push('A server backup copy of every guest');
+  if (p.proCodecs) features.push('ProRes and DNxHR exports for editing apps');
   const limits = p.backupCopy === false ? ['No server backup copy of guests'] : [];
   return { features, limits };
 }

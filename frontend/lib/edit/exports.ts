@@ -204,7 +204,7 @@ const resolutionLabel = (r: string | undefined) => RESOLUTIONS.find((x) => x.id 
 
 /** "Video · 720p · MP4", "Video · 1080p · 25 fps · MP4 · 0:12 to 0:40", "Audio · MP3", "Separate tracks", "Still frame · 1080p · PNG · at 0:12.4", "GIF · 480 px · 15 fps". */
 export function settingsText(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> & Partial<Pick<ExportView, 'fps' | 'range' | 'at' | 'gifWidth' | 'codec' | 'quality'>>): string {
-  if (e.kind === 'tracks') return KIND_WORDS.tracks;
+  if (e.kind === 'tracks') return [KIND_WORDS.tracks, e.codec ? CODECS.find((c) => c.id === e.codec)?.label ?? '' : '', e.codec && e.quality ? QUALITIES.find((q) => q.id === e.quality)?.label ?? '' : ''].filter(Boolean).join(' · ');
   if (e.kind === 'timeline') return [KIND_WORDS.timeline, e.format === 'xml' ? 'Premiere XML' : 'FCPXML'].join(' · ');
   const picture = e.kind === 'video' || e.kind === 'still' ? resolutionLabel(e.resolution) : e.kind === 'gif' && e.gifWidth ? `${e.gifWidth} px` : '';
   const rate = (e.kind === 'video' || e.kind === 'gif') && e.fps ? `${e.fps} fps` : '';
@@ -255,7 +255,7 @@ export function choiceOf(e: Pick<ExportView, 'kind' | 'format' | 'resolution'> &
     kind: e.kind, resolution, audioFormat, ...(rate ? { rate } : {}), ...(e.range ? { range: e.range } : {}), ...(typeof e.at === 'number' ? { at: e.at } : {}),
     ...(e.kind === 'gif' ? { gifRate: (e.fps ?? 15) as GifRate, gifWidth: (e.gifWidth ?? 480) as GifWidth } : {}), ...(e.chapters?.length ? { chapters: true } : {}), ...(e.preset ? { preset: e.preset } : {}),
     ...(e.kind === 'timeline' ? { timelineFormat: e.format === 'xml' ? 'xml' as const : 'fcpxml' as const, ...(e.withMedia ? { withMedia: true } : {}) } : {}),
-    ...(e.kind === 'video' && e.codec ? { codec: e.codec } : {}), ...(e.kind === 'video' && e.quality ? { quality: e.quality } : {}),
+    ...((e.kind === 'video' || e.kind === 'tracks') && e.codec ? { codec: e.codec } : {}), ...((e.kind === 'video' || e.kind === 'tracks') && e.quality ? { quality: e.quality } : {}),
   };
 }
 
@@ -273,7 +273,8 @@ export function bodyOf(c: ExportChoice): Body {
   if (c.kind === 'still') return { kind: 'still', resolution: c.resolution, at: c.at ?? 0 };
   if (c.kind === 'gif') return { kind: 'gif', fps: c.gifRate ?? 15, gifWidth: c.gifWidth ?? 480, ...range };
   if (c.kind === 'timeline') return { kind: 'timeline', timelineFormat: c.timelineFormat ?? 'fcpxml', ...(c.withMedia ? { withMedia: true as const } : {}), ...(c.chapters ? { chapters: true as const } : {}) };
-  return { kind: 'tracks' };
+  // Separate tracks: as recorded (H.264), or in an editing codec with its quality (rec-pro-codecs).
+  return { kind: 'tracks', ...(c.codec === 'prores' || c.codec === 'dnxhr' ? coded : {}) };
 }
 
 /** Why an export did not start, in words for the person. `status` 0 is no answer at all. */

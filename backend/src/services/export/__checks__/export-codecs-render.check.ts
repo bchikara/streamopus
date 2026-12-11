@@ -1,6 +1,6 @@
 // Real ffmpeg check for export codecs (../codecs.ts): a short generated clip rendered through the export's own
 // chunk planner and renderers in every codec and quality, each forced into several chunks so the join without
-// encoding again is proven per container (H.264 and HEVC in MP4, ProRes in MOV, VP9 in WebM), with the mixed
+// encoding again is proven per container (H.264 and HEVC in MP4, ProRes and DNxHR in MOV, VP9 in WebM), with the mixed
 // sound, chapters and a captions track added; ffprobe then reads codec, tag, container, pixel format, frames and
 // sound codec. No Mongo, no R2, no browser. A codec the local ffmpeg cannot make is skipped and said so.
 //
@@ -53,7 +53,9 @@ async function mix(): Promise<string> {
 }
 
 const CONTAINER_NAME: Record<string, string> = { mp4: 'mp4', mov: 'mov', webm: 'webm' };
-const SOUND: Record<Codec, string> = { h264: 'aac', hevc: 'aac', prores: 'pcm_s16le', vp9: 'opus' };
+const SOUND: Record<Codec, string> = { h264: 'aac', hevc: 'aac', prores: 'pcm_s16le', vp9: 'opus', dnxhr: 'pcm_s16le' };
+/** DNxHR: ffprobe's profile and pixel format per quality (HQ and SQ 8-bit 4:2:2, HQX 10-bit). */
+const DNXHR: Record<Quality, { profile: string; pix: string }> = { small: { profile: 'DNXHR SQ', pix: 'yuv422p' }, standard: { profile: 'DNXHR HQ', pix: 'yuv422p' }, high: { profile: 'DNXHR HQX', pix: 'yuv422p10le' } };
 const PRORES_PROFILE: Record<Quality, string> = { small: 'LT', standard: 'Standard', high: 'HQ' };
 
 async function renderOne(codec: Codec, quality: Quality, audio: string): Promise<number> {
@@ -79,6 +81,7 @@ async function renderOne(codec: Codec, quality: Quality, audio: string): Promise
   check(sub?.codec_name === subtitleCodecOf(codec) && p.chapters.length === 2, `${name}: captions track and chapters`, { sub, chapters: p.chapters.length });
   if (codec === 'hevc') check(v?.codec_tag_string === 'hvc1', `${name}: tagged hvc1`, v);
   if (codec === 'prores') check(v?.pix_fmt === 'yuv422p10le' && v.profile === PRORES_PROFILE[quality], `${name}: 10-bit 4:2:2, ProRes ${PRORES_PROFILE[quality]}`, v);
+  if (codec === 'dnxhr') check(v?.pix_fmt === DNXHR[quality].pix && v.profile === DNXHR[quality].profile && v.codec_tag_string === 'AVdh', `${name}: ${DNXHR[quality].profile}, ${DNXHR[quality].pix}, MOV tag AVdh`, v);
   const after = await assertVideo(out, plan.totalFrames, plan.canvas, true, 30);
   check(after.frames === 60, `${name}: every frame still there after chapters and captions`);
   for (const part of parts) fs.rmSync(part.path, { force: true });
@@ -88,11 +91,15 @@ async function renderOne(codec: Codec, quality: Quality, audio: string): Promise
 async function main() {
   const audio = await mix();
   const can = await availableCodecs();
-  for (const codec of ['h264', 'hevc', 'prores', 'vp9'] as const) {
+  for (const codec of ['h264', 'hevc', 'prores', 'vp9', 'dnxhr'] as const) {
     if (!can.includes(codec)) { process.stdout.write(`  skip ${codec}: this ffmpeg cannot make it\n`); continue; }
     const sizes: Partial<Record<Quality, number>> = {};
     for (const q of QUALITIES) sizes[q] = await renderOne(codec, q, audio);
-    check((sizes.small ?? 0) < (sizes.standard ?? 0) && (sizes.standard ?? 0) < (sizes.high ?? 0), `${codec}: smaller file < standard < high in size`, sizes);
+    // DNxHR HQ and HQX share a bit rate (HQX spends it on 10 bits), so only SQ is required to be smaller there.
+    const ordered = codec === 'dnxhr'
+      ? (sizes.small ?? 0) < (sizes.standard ?? 0) && (sizes.standard ?? 0) <= (sizes.high ?? 0) * 1.05
+      : (sizes.small ?? 0) < (sizes.standard ?? 0) && (sizes.standard ?? 0) < (sizes.high ?? 0);
+    check(ordered, `${codec}: smaller file < standard <= high in size`, sizes);
   }
 }
 

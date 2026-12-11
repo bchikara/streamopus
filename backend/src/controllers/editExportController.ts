@@ -11,6 +11,7 @@ import { fourKGate } from '../services/export/fourK';
 import { fillPictureSizes } from '../services/export/trackSizes';
 import { exportOptions, optionsKey, sourceRate, type ExportOptions } from '../services/export/exportOptions';
 import { availableCodecs, containerOf } from '../services/export/codecs';
+import { proCodecGate, refuseProCodec } from '../services/export/proCodecLimits';
 import { ChapterSet } from '../models/Chapter';
 import { getPresignedDownloadUrl } from '../services/r2Service';
 import { chaptersFileName, contentDisposition, podcastChapters, PODCAST_CHAPTERS_TYPE } from '../services/export/podcastChapters';
@@ -39,7 +40,7 @@ const LINK_SEC = 3600;
 const LIST_LIMIT = 50;
 
 type Kind = (typeof KINDS)[number];
-interface EditLean { _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; name: string; timeline: unknown; rev?: number }
+interface EditLean { _id: mongoose.Types.ObjectId; userId?: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; name: string; timeline: unknown; rev?: number }
 
 const notFound = (res: Response) => { res.status(404).json({ success: false, message: 'Not found' }); };
 const userIdOf = (req: Request) => String(req.user?.userId);
@@ -103,8 +104,10 @@ export const createExport = async (req: Request, res: Response): Promise<void> =
     const options = optionsFor(req.body ?? {}, want, clean.doc.clips, sources);
     if (typeof options === 'string') { res.status(400).json({ success: false, message: options }); return; }
     if (options.codec && !(await availableCodecs()).includes(options.codec)) { res.status(409).json({ success: false, message: 'This server cannot make that kind of file right now. Choose H.264 (MP4).' }); return; }
-    // The file type follows the codec: MP4 for H.264 and HEVC, MOV for ProRes, WebM for VP9.
-    if (want.kind === 'video') want.format = containerOf(options.codec);
+    const planWhy = await refuseProCodec(String(edit.userId ?? userId), options.codec);
+    if (planWhy) { res.status(403).json({ success: false, code: 'plan', message: planWhy }); return; }
+    // The file type follows the codec: MP4 for H.264 and HEVC, MOV for ProRes and DNxHR, WebM for VP9.
+    if (want.kind === 'video' || (want.kind === 'tracks' && options.codec)) want.format = containerOf(options.codec);
     const extra = optionsKey(options);
     const activeKey = [edit._id, want.kind, want.resolution ?? '', want.format, ...(extra.replace(/:/g, '') ? [extra] : [])].join(':');
     const running = await Export.findOne({ activeKey }).select('-doc').lean<ExportRow>();
@@ -145,7 +148,8 @@ async function sharpness(sources: PlanSource[], doc: EditDoc) {
 
 /**
  * GET /api/edits/:id/exports/sharpness: whether the saved edit can be exported in 4K, with the reason when not
- * (`{ fourK: { ok, why? }, codecs }`, codecs: what this server's ffmpeg can make, services/export/codecs.ts). Reads and keeps picture sizes not known yet, so the export sheet asks it once when opened.
+ * (`{ fourK: { ok, why? }, codecs, locked, lockedWhy? }`, codecs: what this server's ffmpeg can make, services/export/codecs.ts;
+ * locked: codecs the edit owner's plan does not include, services/export/proCodecLimits.ts). Reads and keeps picture sizes not known yet, so the export sheet asks it once when opened.
  */
 export const getExportSharpness = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -156,7 +160,8 @@ export const getExportSharpness = async (req: Request, res: Response): Promise<v
     const clean = await sanitizeForTake(edit.timeline, recording);
     if (!clean.ok) { res.status(409).json({ success: false, message: clean.message }); return; }
     const sources = planSources(await buildEditSource(recording), await addedSources(clean.doc, recording));
-    res.json({ success: true, fourK: await sharpness(sources, clean.doc), codecs: await availableCodecs() });
+    const gate = await proCodecGate(String(edit.userId ?? userId));
+    res.json({ success: true, fourK: await sharpness(sources, clean.doc), codecs: await availableCodecs(), locked: gate.locked, ...(gate.why ? { lockedWhy: gate.why } : {}) });
   } catch (error) {
     logger.error('getExportSharpness failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not check the picture sizes' });

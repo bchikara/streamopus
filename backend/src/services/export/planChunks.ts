@@ -305,7 +305,7 @@ export function chunkArgs(chunk: Chunk, canvas: Canvas, inputFor: (trackId: stri
   const outs: string[] = [];
   let inputs = 0;
   const fps = chunk.fps ?? FPS;
-  const pix = pixFmtOf(encoder.codec);
+  const pix = pixFmtOf(encoder.codec, encoder.quality);
   let at = chunk.startFrame;
   chunk.pieces.forEach((piece, p) => {
     const g = pieceGraph(piece, p, inputs, canvas, inputFor, fps, at);
