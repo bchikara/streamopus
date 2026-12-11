@@ -3,6 +3,7 @@
 import { Link as LinkIcon } from 'lucide-react';
 import type { ChatMessage } from '@/types/chat';
 import { bubbleRadius, detectUrls, URL_SPLIT } from './chatGrouping';
+import { DeleteMessage } from './DeleteMessage';
 
 function LinkPreview({ preview }: { preview: NonNullable<ChatMessage['linkPreview']> }) {
   return (
@@ -48,8 +49,8 @@ function MessageText({ text }: { text: string }) {
   );
 }
 
-/** One message: the sender's initial on the last of a group, the bubble, a link preview, the time. */
-export function ChatBubble({ msg, fromMe, index, count }: { msg: ChatMessage; fromMe: boolean; index: number; count: number }) {
+/** One message: the sender's initial on the last of a group, the bubble, a link preview, the time; delete when allowed (own, or crew). */
+export function ChatBubble({ msg, fromMe, index, count, onDelete }: { msg: ChatMessage; fromMe: boolean; index: number; count: number; onDelete?: () => void }) {
   const isLastInGroup = index === count - 1;
   return (
     <div className={`flex items-end gap-2 ${fromMe ? 'flex-row-reverse justify-end' : 'flex-row justify-start'}`}>
@@ -78,6 +79,7 @@ export function ChatBubble({ msg, fromMe, index, count }: { msg: ChatMessage; fr
             {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}
           </span>
         </div>
+        {onDelete && <DeleteMessage onDelete={onDelete} label={fromMe ? 'Delete your message' : `Delete message from ${msg.userName}`} />}
       </div>
     </div>
   );
