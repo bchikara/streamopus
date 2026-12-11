@@ -1,11 +1,18 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
-import { memberJoinLimiter, memberLinkLimiter, memberPageLimiter, moneyPublicLimiter, moneyWriteLimiter, tipStartLimiter } from '../middleware/moneyLimits';
+import {
+  memberJoinLimiter, memberLinkLimiter, memberPageLimiter, moneyPublicLimiter, moneyWriteLimiter, productUploadLimiter, purchaseLinkLimiter,
+  purchasePageLimiter, purchaseStartLimiter, tipStartLimiter,
+} from '../middleware/moneyLimits';
 import {
   getCreatorPage, getMember, getMembers, getSettings, getTiers, getTips, patchSettings, patchTier, postJoin, postMemberCancel,
   postMemberKeep, postMemberLink, postMemberPortal, postMemberWatch, postTier, postTip, postTipRefund,
 } from '../controllers/moneyController';
+import {
+  getProducts, getProductSources, getPublicProduct, getPurchase, getPurchases, getRevenue, getRevenueCsv, patchProduct, postBuy, postDownload,
+  postFileProduct, postPurchaseLinks, postPurchaseRefund, postVideoProduct, postWatch, productUpload, removeProduct,
+} from '../controllers/productController';
 
 /** Tips and memberships (/api/money; mon-tips, mon-memberships). Connect events arrive on /api/payments/webhook. */
 const router = express.Router();
@@ -19,6 +26,24 @@ router.get('/tiers', ...own, getTiers);
 router.post('/tiers', ...own, postTier);
 router.patch('/tiers/:id', ...own, patchTier);
 router.get('/members', ...own, getMembers);
+
+// Products, pay-per-view and revenue (mon-digital-products-ppv, ana-revenue-reports).
+router.get('/products', ...own, getProducts);
+router.get('/products/sources', ...own, getProductSources);
+router.post('/products', protect, fullAccountOnly, productUploadLimiter, productUpload, postFileProduct);
+router.post('/products/video', ...own, postVideoProduct);
+router.patch('/products/:id', ...own, patchProduct);
+router.delete('/products/:id', ...own, removeProduct);
+router.get('/purchases', ...own, getPurchases);
+router.post('/purchases/:id/refund', ...own, postPurchaseRefund);
+router.get('/revenue', ...own, getRevenue);
+router.get('/revenue.csv', ...own, getRevenueCsv);
+router.get('/public/products/:publicId', moneyPublicLimiter, getPublicProduct);
+router.post('/public/products/:publicId/buy', purchaseStartLimiter, postBuy);
+router.post('/public/products/:publicId/links', purchaseLinkLimiter, postPurchaseLinks);
+router.get('/purchase/:key', purchasePageLimiter, getPurchase);
+router.post('/purchase/:key/download', purchasePageLimiter, postDownload);
+router.post('/purchase/:key/watch', purchasePageLimiter, postWatch);
 
 router.post('/public/link', memberLinkLimiter, postMemberLink);
 router.get('/public/:publicId', moneyPublicLimiter, getCreatorPage);

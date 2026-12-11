@@ -91,7 +91,7 @@ export async function startJoin(publicId: unknown, body: Record<string, unknown>
   const expiresAt = Date.now() + CHECKOUT_MS;
   await Membership.create({
     _id, userId: m.userId, tierId: tier._id, email, name: cleanLine(body.name, 60), accountId: account,
-    checkoutSessionId: `pending:${String(_id)}`, status: 'pending', amount: tier.price, currency: tier.currency,
+    checkoutSessionId: `pending:${String(_id)}`, status: 'pending', amount: tier.price, currency: tier.currency, feePercent: cfg.memberFeePercent ?? 5,
     keyHash: hashMemberKey(key), keySealed: seal(key, 'platform-tokens'), expiresAt: new Date(expiresAt),
   });
   try {

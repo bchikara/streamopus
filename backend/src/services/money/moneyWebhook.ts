@@ -7,6 +7,8 @@ import { connectClient } from '../payments/payoutAccounts';
 import { applySub } from './memberState';
 import { endSubscriptionNow, refundStrayPayment, retrieveSubscription, subSnapOf } from './moneyStripe';
 import { applyTipSignal, findTip } from './tips';
+import { applyPurchaseSignal, findPurchase } from './purchases';
+import { memberPaymentRefunded, recordMemberPayment } from './memberPayments';
 
 /**
  * Connect events for tips and memberships (called from
@@ -81,9 +83,32 @@ async function subscription(o: Record<string, unknown>, account: string, created
   return { outcome, summary: `membership ${m.status} -> ${snap.status ?? '?'}`, userId: String(m.userId) };
 }
 
+/** A product purchase; a paid checkout with no row (the creator left while it was open) is refunded at once. */
+async function purchase(money: Extract<MoneyEvent, { target: 'purchase' }>, account: string): Promise<MoneyApplied> {
+  const pu = await findPurchase(money);
+  if (!pu) {
+    const paid = (money.signal.kind === 'checkout-completed' && money.signal.paid) || money.signal.kind === 'async-succeeded';
+    if (!paid || !money.paymentIntentId) return { outcome: 'ignored', summary: 'no matching purchase' };
+    await refundStrayPayment(await connectClient(), account, money.paymentIntentId);
+    return { outcome: 'applied', summary: 'purchase with no row refunded' };
+  }
+  const outcome = await applyPurchaseSignal(pu, money.signal, { account, paymentIntentId: money.paymentIntentId });
+  return { outcome, summary: `purchase ${pu.status} ${outcome === 'applied' ? '->' : 'kept,'} ${money.signal.kind}`, userId: String(pu.userId) };
+}
+
+async function invoice(money: Extract<MoneyEvent, { target: 'invoice' }>, account: string, created: number): Promise<MoneyApplied> {
+  if (!money.subscriptionId) return { outcome: 'ignored', summary: 'invoice without a subscription' };
+  const m = await findMembership({ subscriptionId: money.subscriptionId });
+  if (!m) return { outcome: 'ignored', summary: 'invoice for no membership' };
+  if (m.accountId !== account) return { outcome: 'wrong-account', summary: 'invoice from another account', userId: String(m.userId) };
+  if (money.paid) await recordMemberPayment(m, money.paid);
+  return { outcome: await refreshFromStripe(m, money.subscriptionId, created), summary: 'membership re-read after an invoice', userId: String(m.userId) };
+}
+
 export async function applyMoneyEvent(e: Extract<ConnectEvent, { kind: 'money' }>): Promise<MoneyApplied> {
   if (!e.account) return { outcome: 'ignored', summary: 'not from a connected account' };
   const money = e.money;
+  if (money.target === 'purchase') return purchase(money, e.account);
   if (money.target === 'tip') {
     const t = await findTip(money);
     if (!t) {
@@ -97,17 +122,26 @@ export async function applyMoneyEvent(e: Extract<ConnectEvent, { kind: 'money' }
   }
   if (money.target === 'member-checkout') return memberCheckout(money, e.account, e.created);
   if (money.target === 'subscription') return subscription(money.object, e.account, e.created);
-  if (!money.subscriptionId) return { outcome: 'ignored', summary: 'invoice without a subscription' };
-  const m = await findMembership({ subscriptionId: money.subscriptionId });
-  if (!m) return { outcome: 'ignored', summary: 'invoice for no membership' };
-  if (m.accountId !== e.account) return { outcome: 'wrong-account', summary: 'invoice from another account', userId: String(m.userId) };
-  return { outcome: await refreshFromStripe(m, money.subscriptionId, e.created), summary: 'membership re-read after an invoice', userId: String(m.userId) };
+  return invoice(money, e.account, e.created);
 }
 
-/** A refund or dispute on a charge that is no ticket: a tip's, found by its payment intent. */
+/**
+ * A refund or dispute on a charge that is no ticket: a tip's or a purchase's,
+ * found by its payment intent; a full refund of a membership payment marks
+ * that payment refunded in the revenue report (access follows the subscription).
+ */
 export async function applyTipCharge(e: Extract<ConnectEvent, { kind: 'ticket' }>): Promise<MoneyApplied | null> {
   const signal = e.signal;
   if (!['refunded', 'dispute-opened', 'dispute-closed'].includes(signal.kind) || !e.keys.paymentIntentId) return null;
+  const pu = await findPurchase({ paymentIntentId: e.keys.paymentIntentId });
+  if (pu) {
+    const outcome = await applyPurchaseSignal(pu, signal as TipSignal, { account: e.account, paymentIntentId: e.keys.paymentIntentId });
+    return { outcome, summary: `purchase ${pu.status} ${outcome === 'applied' ? '->' : 'kept,'} ${signal.kind}`, userId: String(pu.userId) };
+  }
+  if (signal.kind === 'refunded' && signal.full) {
+    const mp = await memberPaymentRefunded(e.keys.paymentIntentId, e.account);
+    if (mp) return mp;
+  }
   const t = await findTip({ paymentIntentId: e.keys.paymentIntentId });
   if (!t) return null;
   const outcome = await applyTipSignal(t, signal as TipSignal, { account: e.account, paymentIntentId: e.keys.paymentIntentId });

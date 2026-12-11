@@ -21,6 +21,8 @@ export interface IMembership extends Document {
   status: MemberStatus;
   amount: number;
   currency: string;
+  /** Cue's share of each payment when the member joined (application_fee_percent); revenue reports read it. */
+  feePercent?: number;
   currentPeriodEnd?: Date | null;
   cancelAtPeriodEnd: boolean;
   keyHash: string;
@@ -51,6 +53,7 @@ const MembershipSchema = new Schema<IMembership>({
   status: { type: String, enum: ['pending', 'active', 'past_due', 'canceled', 'expired'], required: true },
   amount: { type: Number, required: true },
   currency: { type: String, required: true },
+  feePercent: { type: Number },
   currentPeriodEnd: { type: Date, default: null },
   cancelAtPeriodEnd: { type: Boolean, default: false },
   keyHash: { type: String, required: true, unique: true },

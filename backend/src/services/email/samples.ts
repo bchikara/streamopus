@@ -17,6 +17,7 @@ import { meetingFollowUpMail, meetingReminderMail } from './templates/meeting';
 import { contentExportReadyMail } from './templates/contentExport';
 import { newSignInMail, twoStepChangedMail } from './templates/security';
 import { memberMail, type MemberMailKind } from './templates/members';
+import { purchaseLinksMail, purchaseMail } from './templates/purchases';
 import { accountRestoredMail, accountSuspendedMail, accountWarningMail, contentRestoredMail, contentTakenDownMail, dmcaCounterMail } from './templates/trust';
 
 /**
@@ -119,6 +120,9 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   member_cancel_scheduled: memberSample('cancel_scheduled'),
   member_ended: memberSample('ended'),
   member_link: memberSample('link'),
+  purchase_access: (s) => purchaseMail({ kind: 'access', creator: s.who, title: s.title, price: '$12.00', what: 'file', link: link('/buy/sample') }),
+  purchase_links: (s) => purchaseLinksMail({ creator: s.who, items: [{ title: s.title, link: link('/buy/sample') }] }),
+  purchase_refunded: (s) => purchaseMail({ kind: 'refunded', creator: s.who, title: s.title, price: '$12.00', what: 'video', link: link('/buy/sample') }),
   webinar_confirm: webinar('confirm'),
   webinar_ticket_resume: webinar('resume'),
   webinar_reminder: webinar('reminder'),

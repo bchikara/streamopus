@@ -57,6 +57,9 @@ const MEMBERS = {
   member_cancel_scheduled: member('Membership cancelled: access until the period end, no more charges, keep it'),
   member_ended: member('Membership ended: no more charges'),
   member_link: member('"Email me my member link" (asked for on a members-only page)'),
+  purchase_access: member('Bought a creator\'s product or pay-per-view: the buyer\'s own link'),
+  purchase_links: member('"Email me my links" (asked for on a product page)'),
+  purchase_refunded: member('A purchase was refunded: access ended'),
 } as const satisfies Record<string, EmailKindInfo>;
 
 const BASE = {
