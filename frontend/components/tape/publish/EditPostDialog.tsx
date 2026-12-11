@@ -90,7 +90,7 @@ export function EditPostDialog({ post, open, onClose, onSaved }: { post: Post; o
           platform={PLATFORM_NAME[post.platform]} onAsk={(on) => setFields({ ...fields, aiGenerated: on })} />
         {needsAccount && !account && <p className="text-[14px] text-[#4A4E55]">The account was disconnected, so the post cannot be changed. Cancel it and post again.</p>}
         <TargetChecks errors={checks.errors} notes={checks.notes} />
-        {failed ? <p className="text-[14px] text-[#4A4E55]">Save the changes, then press Try again to send it.</p> : <WhenPicker value={when} onChange={setWhen} schedule={schedule} label="New time" />}
+        {failed ? <p className="text-[14px] text-[#4A4E55]">Save the changes, then press Try again to send it.</p> : <WhenPicker value={when} onChange={setWhen} schedule={schedule} label="New time" platforms={[post.platform]} />}
         {/* Earlier words and times of this post (collab-versions); a restore closes the dialog so the list shows the result. */}
         <details data-testid="post-history" className="rounded-[16px] border-[1.5px] border-[#E3E5E8] p-3">
           <summary className="cursor-pointer text-[14px] font-medium">Earlier versions of this post</summary>

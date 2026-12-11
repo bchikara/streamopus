@@ -118,6 +118,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/doc-versions.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/doc-versions-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/workspace-templates-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/best-time.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/social/__checks__/best-times-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/auth-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/auth-enumeration.check.ts']],
   ['backend', 'npx', ['tsx', 'src/middleware/__checks__/auth-codes.check.ts']],

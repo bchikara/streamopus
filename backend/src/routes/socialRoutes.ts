@@ -8,7 +8,7 @@ import { dripLimiter } from '../middleware/streamLimits';
 import { deleteDrip, getDrips, patchDrip, postDrip, postDripPlan } from '../controllers/dripController';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
-  getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
+  getBestTimes, getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
 import {
@@ -41,6 +41,7 @@ router.post('/live/end', postLiveEnd);
 router.get('/compose', getCompose);
 router.get('/sources', getSources);
 router.get('/schedule', getPostingSchedule);
+router.get('/best-times', getBestTimes);
 router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 router.post('/posts', fullAccountOnly, heavyWorkLimiter, postPosts);
