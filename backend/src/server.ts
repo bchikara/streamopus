@@ -88,6 +88,7 @@ import exportRoutes from './routes/exportRoutes';
 import onboardingRoutes from './routes/onboardingRoutes';
 import analyticsRoutes from './routes/analyticsRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import { prefsRouter, whatsNewRouter } from './routes/prefsRoutes';
 import commentRoutes from './routes/commentRoutes';
 import shareRoutes from './routes/shareRoutes';
 import reviewRoutes from './routes/reviewRoutes';
@@ -292,6 +293,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/tracks', trackRoutes);
   app.use('/api/exports', exportRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/prefs', prefsRouter);
+  app.use('/api/whats-new', whatsNewRouter);
   app.use('/api/onboarding', onboardingRoutes);
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/comments', commentRoutes);

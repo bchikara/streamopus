@@ -14,6 +14,7 @@ import { getSchedule, saveSchedule, ScheduleError } from '../services/social/pos
 import { listSources } from '../services/social/sourceList';
 import { platforms as platformRegistry } from '../services/social/platformRegistry';
 import { draftFor, isShort, resolveSource } from '../services/social/sources';
+import { captionChoices } from '../services/social/youtubeCaptions';
 import { youtubeQuota } from '../services/social/quotaStore';
 import { YT_CATEGORIES } from '../services/social/postRules';
 import { META_LIMITS } from '../services/social/metaRules';
@@ -167,6 +168,7 @@ export const getCompose = async (req: Request, res: Response): Promise<void> => 
       success: true,
       source: { kind: s.kind, id: s.id, name: s.name, aspect: s.aspect, durationSec: s.durationSec, sizeBytes: s.size, hasThumbnail: Boolean(s.thumbnailKey), chapters: s.chapters.length, short: isShort(s), aiGenerated: s.aiGenerated },
       draft,
+      captions: await captionChoices(s),
     });
   } catch (error) { fail(res, error, 'open the composer'); }
 };

@@ -57,7 +57,7 @@ export const GROUPS: readonly GroupDef[] = [
   { id: 'device', label: 'This device', sections: [
     { id: 'audio', label: 'Audio', intro: 'Your microphone and speaker on this computer.', rows: ['Microphone', 'Speaker', 'Microphone level', 'Noise suppression', 'Echo cancellation', 'Automatic volume', 'Sound profile', 'Studio sound'] },
     { id: 'video', label: 'Video', intro: 'Your camera on this computer.', rows: ['Camera', 'Camera quality', 'Frame rate', 'Mirror my video', 'Background & effects'] },
-    { id: 'shortcuts', label: 'Keyboard shortcuts', intro: 'Every key Cue understands.', rows: ['Home', 'Studio', 'Scene editor', 'Teleprompter'] },
+    { id: 'shortcuts', label: 'Keyboard shortcuts', intro: 'Every key Cue understands. Change the editor\'s and the studio\'s keys here; they are saved to your account.', rows: ['Editor', 'Studio', 'Rebind', 'Split', 'Mute', 'Home', 'Scene editor', 'Teleprompter'] },
     { id: 'accessibility', label: 'Accessibility', intro: 'Make Cue easier to use.', rows: ['Reduce motion'] },
   ] },
   { id: 'privacy-ai', label: 'Privacy & AI', sections: [

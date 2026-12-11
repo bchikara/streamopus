@@ -29,8 +29,9 @@ export function nextReset(now: number): Date {
   return new Date(t);
 }
 
-/** Units one upload costs: the insert, plus the thumbnail when one is set, plus a few status checks. */
-export const uploadCost = (insertUnits: number, withThumbnail: boolean): number => insertUnits + (withThumbnail ? YT_UNITS.thumbnail : 0) + 10;
+/** Units one upload costs: the insert, plus the thumbnail when one is set, plus each caption track (400), plus a few status checks. */
+export const uploadCost = (insertUnits: number, withThumbnail: boolean, captionTracks = 0): number =>
+  insertUnits + (withThumbnail ? YT_UNITS.thumbnail : 0) + captionTracks * YT_UNITS.captions + 10;
 
 export interface QuotaView {
   day: string;
@@ -40,13 +41,16 @@ export interface QuotaView {
   /** Uploads with a thumbnail that still fit today. */
   uploadsLeft: number;
   resetsAt: string;
+  /** What one upload with a thumbnail costs, and each caption track on top (the composer's warning). */
+  uploadUnits: number;
+  captionUnits: number;
 }
 
 export async function quotaView(store: QuotaStore, limit: number, insertUnits: number, now = Date.now()): Promise<QuotaView> {
   const day = pacificDay(now);
   const used = Math.min(limit, await store.used(day));
   const remaining = Math.max(0, limit - used);
-  return { day, used, limit, remaining, uploadsLeft: Math.floor(remaining / uploadCost(insertUnits, true)), resetsAt: nextReset(now).toISOString() };
+  return { day, used, limit, remaining, uploadsLeft: Math.floor(remaining / uploadCost(insertUnits, true)), resetsAt: nextReset(now).toISOString(), uploadUnits: uploadCost(insertUnits, true), captionUnits: YT_UNITS.captions };
 }
 
 /** Whether an upload may start now, or when to try again. */

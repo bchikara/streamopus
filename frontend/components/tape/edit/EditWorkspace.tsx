@@ -149,7 +149,7 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
 
   return (
     <main aria-label="Editor" className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
-      <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} />
+      <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} keyHint={keys.hint} />
       {store.save === 'conflict' && <ConflictBar onKeep={store.keepMine} />}
       {editor && (
         <>
