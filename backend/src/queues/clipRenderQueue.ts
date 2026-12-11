@@ -14,7 +14,7 @@ import { probeMedia } from '../services/media/probe';
 import { clipKeys, type CropKey } from '../utils/clipFollow';
 import { FOLLOW_ASPECTS, type AspectId } from '../utils/platformFormats';
 import { findClipSourceTrack } from '../services/clipSource';
-import { prepareExtras, shapeExtras, type ExtrasPrep } from '../services/clipExtrasPrep';
+import { clipBrandKit, prepareExtras, shapeExtras, type ExtrasPrep } from '../services/clipExtrasPrep';
 import { renderAudiogramShapes } from '../services/audiogramShapes';
 import { R2FileManager, deleteObject } from '../services/r2Service';
 import { getIOSafe } from '../services/socketService';
@@ -149,6 +149,8 @@ interface ShapeContext {
   extras: ExtrasPrep | null;
   /** Each person's camera file once downloaded (track id -> local path), for split screens. */
   cams: Map<string, string>;
+  /** The workspace brand kit's accent for the spoken word (utils/clipCaptions brandedPreset); null: Cue's lime. */
+  accent: string | null;
 }
 
 /** One shape as a two-speaker split screen when it can be (clipSplitRender.ts); null: make it the usual way. */
@@ -163,7 +165,7 @@ async function splitShape(aspect: AspectId, ctx: ShapeContext, ass: string[], ma
 /** One shape cut from the downloaded source: split screen when it applies, else crop / follow / auto-frame. */
 async function cutShape(clip: IClip, aspect: AspectId, ctx: ShapeContext, made: { paths: string[]; keys: string[] }, onProgress: (f: number) => void): Promise<{ rendered: RenderedClip; keys: CropKey[]; frameKeys: FrameKey[]; split: boolean }> {
   const { cut } = ctx;
-  const captionsPath = cut.captions === 'off' ? null : writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip));
+  const captionsPath = cut.captions === 'off' ? null : writeCaptionFile(ctx.words, cut, aspect, targetsOf(clip), ctx.accent);
   if (captionsPath) made.paths.push(captionsPath);
   const extras = ctx.extras ? shapeExtras(ctx.extras, cut, aspect, ctx.words, made) : null;
   if (!extras?.logo) {
@@ -218,13 +220,14 @@ async function videoRenders(
   made.paths.push(localSource);
   started();
   const needWords = cut.captions !== 'off' || Boolean(cut.extras.zoom);
-  const [plan, size, words, extras] = await Promise.all([
+  const [plan, size, words, extras, accent] = await Promise.all([
     followPlanFor(track), sourceSize(localSource, track),
     needWords ? captionWordsFor(String(clip.recordingId)) : Promise.resolve([]),
     prepareExtras(clip, cut, localSource, made),
+    cut.captions !== 'off' ? clipBrandKit(String(clip.userId)).then((k) => k.accent) : Promise.resolve(null),
   ]);
   const faces = await facesFor(clip, track, cut, localSource, size);
-  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress, faces, cams: new Map() }, made), plan };
+  return { renders: await renderAllShapes(clip, { sourcePath: localSource, cut, plan, size, words, extras, onProgress, faces, cams: new Map(), accent }, made), plan };
 }
 
 /** The source picture's size as shown, for the crop's width; the track's stored size when probing fails. */

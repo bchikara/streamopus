@@ -50,6 +50,16 @@ export const CAPTION_CHOICES: readonly ClipCaptionChoice[] = ['off', ...CLIP_CAP
 export const isCaptionChoice = (v: unknown): v is ClipCaptionChoice => typeof v === 'string' && (CAPTION_CHOICES as readonly string[]).includes(v);
 export const captionPreset = (id: string | null | undefined): ClipCaptionPreset | null => CLIP_CAPTION_PRESETS.find((p) => p.id === id) ?? null;
 
+/**
+ * The preset in the workspace's brand kit: the spoken word takes the kit's
+ * accent where the preset uses Cue's lime (Clean keeps its plain white).
+ * Without a kit, or with a colour that is not '#rrggbb', the preset as is.
+ */
+export function brandedPreset(preset: ClipCaptionPreset, accent?: string | null): ClipCaptionPreset {
+  if (!accent || !/^#[0-9a-f]{6}$/i.test(accent) || preset.active !== CAPTION_LIME) return preset;
+  return { ...preset, active: accent.toUpperCase() };
+}
+
 /** The font the file asks libass for; the preview names the same family first. */
 export const CAPTION_FONT = 'Inter';
 export const MAX_LINE_WORDS = 5;

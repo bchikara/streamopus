@@ -1,10 +1,10 @@
 import Setup, { type ISetup } from '../models/Setup';
 import Session from '../models/Session';
-import Brand from '../models/Brand';
 import { logger } from '../utils/logger';
 import { open, seal } from '../utils/secretBox';
 import { withNested } from '../utils/sceneSchema';
-import { DEFAULT_BRAND, sanitizeBrand } from '../utils/brandSchema';
+import { DEFAULT_BRAND } from '../utils/brandSchema';
+import { kitForSetup, stageKit } from './brandKits';
 import { graphicsOnly } from '../utils/overlayLayers';
 import { hashOverlayToken, isOverlayTokenShape, newOverlayToken, overlayRoom } from '../utils/overlayToken';
 import { emitOverlayState, overlayFromStage, type OverlayState } from './overlayFeed';
@@ -57,15 +57,14 @@ export function overlayLinkOf(setup: ISetup): { token: string; createdAt: Date |
 /** The setup an overlay secret belongs to; null for anything else (bad shape, revoked, never made). */
 export async function setupByOverlayToken(token: unknown): Promise<ISetup | null> {
   if (!isOverlayTokenShape(token)) return null;
-  return Setup.findOne({ overlayHash: hashOverlayToken(token) }).select('userId isDefault scenes brandId overlayHash');
+  return Setup.findOne({ overlayHash: hashOverlayToken(token) }).select('userId workspaceId isDefault scenes brandId overlayHash');
 }
 
 /** No session shows the setup: its first scene's graphics, with no show running. */
 async function idleOverlay(setup: ISetup): Promise<OverlayState> {
   const scenes = Array.isArray(setup.scenes) ? setup.scenes : [];
   const first = scenes[0] ? graphicsOnly(withNested(scenes[0], scenes)) : null;
-  const brandDoc = setup.brandId ? await Brand.findById(setup.brandId).lean() : null;
-  return { scene: first, brand: brandDoc ? sanitizeBrand(brandDoc) : DEFAULT_BRAND, show: null, serverNow: Date.now(), live: false };
+  return { scene: first, brand: stageKit(await kitForSetup(setup)) ?? DEFAULT_BRAND, show: null, serverNow: Date.now(), live: false };
 }
 
 /** What an overlay page draws right now: the live session using this setup, else the setup at rest. */
@@ -86,7 +85,7 @@ export async function currentOverlay(setup: ISetup): Promise<OverlayState> {
 /** The setup's scenes or brand changed while no session shows it: its overlay pages redraw. */
 export async function refreshOverlay(setupId: string): Promise<void> {
   try {
-    const setup = await Setup.findById(setupId).select('userId isDefault scenes brandId overlayHash');
+    const setup = await Setup.findById(setupId).select('userId workspaceId isDefault scenes brandId overlayHash');
     const io = getIOSafe();
     if (!setup?.overlayHash || !io) return;
     emitOverlayState(io, setup.overlayHash, await currentOverlay(setup));

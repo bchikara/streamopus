@@ -20,6 +20,9 @@ export type PageTheme = 'light' | 'brand';
 export interface BrandLook {
   name: string; accent: string; logo: string; background: string; text: string;
   fonts: { heading: string; body: string };
+  /** The kit's logo for dark backgrounds ('' = `logo`) and its uploaded fonts (backend services/webinarService.ts brandOf). */
+  logoDark?: string;
+  fontFiles?: Array<{ family: string; url: string }>;
 }
 
 export interface PageColors {
@@ -99,4 +102,7 @@ export function fontsHref(fonts: { heading: string; body: string }): string | nu
 }
 
 /** CSS font-family values with a safe fallback. */
-export const fontStack = (f: string): string => (fontOk(f) ? `'${f}', system-ui, sans-serif` : 'system-ui, sans-serif');
+export const fontStack = (f: string, own: readonly string[] = []): string => (fontOk(f) || own.includes(f) ? `'${f.replace(/['"\\]/g, '')}', system-ui, sans-serif` : 'system-ui, sans-serif');
+
+/** The logo that reads on this background: the dark-background variant on a dark page, else the main one. */
+export const logoFor = (look: Pick<BrandLook, 'logo' | 'logoDark'>, bg: string): string => (look.logoDark && isHex(bg) && luminance(bg) < 0.4 ? look.logoDark : look.logo);

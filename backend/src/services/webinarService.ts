@@ -1,14 +1,18 @@
 import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
 import Setup from '../models/Setup';
-import Brand from '../models/Brand';
+import { Project } from '../models/Project';
+import { DocVersion } from '../models/DocVersion';
+import { kitForHome, kitInHome } from './brandKits';
+import { roleForDoc } from './workspaceAccess';
+import { can } from '../utils/workspaceRoles';
 import User from '../models/User';
 import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant, { IRegistrant } from '../models/Registrant';
 import Certificate from '../models/Certificate';
 import AudienceMessage from '../models/AudienceMessage';
 import { CrmSync } from '../models/CrmSync';
-import { FONTS } from '../utils/brandSchema';
+import { FONTS, sanitizeFontFiles, type BrandFontFile } from '../utils/brandSchema';
 import { isSlugShaped, pageOf } from '../utils/webinarPageRules';
 import { env } from '../config/env';
 import { watchSecret } from '../config/secrets';
@@ -61,24 +65,50 @@ export function whenText(start: number, tz: string): string {
  * Google Fonts. Contrast is checked where the page is drawn (frontend
  * lib/webinar/brandTheme.ts); colours here are only ever #rrggbb.
  */
-export interface PageBrand { name: string; accent: string; logo: string; background: string; text: string; fonts: { heading: string; body: string } }
+export interface PageBrand {
+  name: string; accent: string; logo: string; background: string; text: string; fonts: { heading: string; body: string };
+  /** The kit's logo for dark backgrounds ('' = use `logo`), and its uploaded fonts (drawn with @font-face). */
+  logoDark: string; fontFiles: BrandFontFile[];
+}
 
-type BrandRow = { name: string; colors?: Record<string, string>; fonts?: { heading?: string; body?: string }; logo?: string };
 const hex6 = (v: unknown, d: string): string => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
-const fontOf = (v: unknown): string => ((FONTS as readonly string[]).includes(String(v)) ? String(v) : 'Inter');
+const fontOf = (v: unknown, own: BrandFontFile[]): string => ((FONTS as readonly string[]).includes(String(v)) || own.some((f) => f.family === v) ? String(v) : 'Inter');
+const LOGO = /^(\/api\/setups\/assets\/[\w.-]+|https:\/\/\S+)$/;
 
-/** The webinar's brand kit, else the one on the session's live setup, else the host's newest one, else Cue's. */
+/**
+ * Where the host may pick brand kits for a webinar: its show's workspace
+ * while they still have a role there (any member uses kits), else their own
+ * personal workspace, so someone who left a team never lists or sets that
+ * team's kits (security review 2026-12-10).
+ */
+export async function webinarKitHome(session: Pick<ISession, 'userId' | 'projectId'>, userId: string): Promise<{ userId: unknown; workspaceId?: unknown }> {
+  const home = await webinarHome(session);
+  return can(await roleForDoc(userId, home), 'view') ? home : { userId: new mongoose.Types.ObjectId(userId) };
+}
+
+/** Where a webinar's documents live: its show's workspace, else the host's personal one. */
+export async function webinarHome(session: Pick<ISession, 'userId' | 'projectId'>): Promise<{ userId: unknown; workspaceId?: unknown }> {
+  const show = session.projectId ? await Project.findById(session.projectId).select('userId workspaceId').lean<{ userId: unknown; workspaceId?: unknown }>() : null;
+  return show ?? { userId: session.userId };
+}
+
+/**
+ * The webinar's brand kit, else the one on the session's live setup, else
+ * its workspace's default kit (services/brandKits.ts), else Cue's. A kit
+ * from another workspace is never used, even if its id was stored.
+ */
 export async function brandOf(w: IWebinar, session: ISession): Promise<PageBrand> {
-  let id = w.brandId ?? null;
-  if (!id && session.live?.setupId) id = (await Setup.findOne({ _id: session.live.setupId, userId: w.userId }).select('brandId').lean<{ brandId?: mongoose.Types.ObjectId }>())?.brandId ?? null;
-  const brand = id
-    ? await Brand.findOne({ _id: id, userId: w.userId }).lean<BrandRow>()
-    : await Brand.findOne({ userId: w.userId }).sort({ updatedAt: -1 }).lean<BrandRow>();
-  const logo = typeof brand?.logo === 'string' && /^(\/api\/setups\/assets\/[\w.-]+|https:\/\/\S+)$/.test(brand.logo) ? brand.logo : '';
+  const home = await webinarKitHome(session, String(session.userId));
+  const setupBrand = !w.brandId && session.live?.setupId ? (await Setup.findById(session.live.setupId).select('brandId').lean<{ brandId?: mongoose.Types.ObjectId }>())?.brandId : null;
+  const brand = (await kitInHome(home, w.brandId)) ?? (await kitInHome(home, setupBrand)) ?? (await kitForHome(home));
+  const own = sanitizeFontFiles(brand?.fontFiles);
+  const logo = typeof brand?.logo === 'string' && LOGO.test(brand.logo) ? brand.logo : '';
+  const logoDark = typeof brand?.logoDark === 'string' && LOGO.test(brand.logoDark) ? brand.logoDark : '';
   return {
-    name: brand?.name ?? 'Cue', accent: hex6(brand?.colors?.accent, '#C7F000'), logo,
+    name: brand?.name ?? 'Cue', accent: hex6(brand?.colors?.accent, '#C7F000'), logo, logoDark,
     background: hex6(brand?.colors?.background, '#FFFFFF'), text: hex6(brand?.colors?.text, '#000000'),
-    fonts: brand ? { heading: fontOf(brand.fonts?.heading), body: fontOf(brand.fonts?.body) } : { heading: 'Inter', body: 'Inter' },
+    fonts: brand ? { heading: fontOf(brand.fonts?.heading, own), body: fontOf(brand.fonts?.body, own) } : { heading: 'Inter', body: 'Inter' },
+    fontFiles: own,
   };
 }
 
@@ -205,5 +235,8 @@ export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegis
 
 /** Removes a session's webinar and registrants (the session or account is being deleted). */
 export async function deleteWebinarsOf(filter: { sessionId?: unknown; userId?: unknown }): Promise<void> {
+  // Their registration pages' version history goes with them (services/docVersions.ts).
+  const ids = await Webinar.find(filter).distinct('_id');
+  if (ids.length) await DocVersion.deleteMany({ kind: 'webinar-page', docId: { $in: ids } });
   await Promise.all([Registrant.deleteMany(filter), Webinar.deleteMany(filter), Certificate.deleteMany(filter), AudienceMessage.deleteMany(filter), CrmSync.deleteMany(filter)]);
 }

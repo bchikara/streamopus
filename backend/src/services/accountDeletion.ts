@@ -53,6 +53,7 @@ import { forgetActivityOf } from './activity';
 import { purgeSessionData } from './sessionPurge';
 import { purgeQuoteCards } from './quoteCardPurge';
 import { deleteWebinarsOf } from './webinarService';
+import { DocVersion } from '../models/DocVersion';
 import { deleteNotesOfUser, slideSrcsIn } from './slideNotes';
 import { SupportThread } from '../models/SupportThread';
 import RefreshToken from '../models/RefreshToken';
@@ -150,7 +151,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     Meeting.updateMany({ $or: [{ memoryOn: String(uid) }, { memoryOff: String(uid) }] }, { $pull: { memoryOn: String(uid), memoryOff: String(uid) } }),
     // Due-date reminders other hosts set for them: no reminder goes to a deleted account.
     Meeting.updateMany({ 'reminders.ownerUserId': String(uid) }, { $pull: { reminders: { ownerUserId: String(uid) } } }),
-    Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine),
+    Setup.deleteMany(mine), Brand.deleteMany(mine), Template.deleteMany(mine), EditTemplate.deleteMany(mine), DocVersion.deleteMany({ authorId: uid }),
     CaptionStyle.deleteMany(mine), ClipPreset.deleteMany(mine), Background.deleteMany(mine), Clip.deleteMany(mine),
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),

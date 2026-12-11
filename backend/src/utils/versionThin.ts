@@ -8,7 +8,8 @@
  * Kept: every automatic version from the last hour; the newest of each hour
  * for the last day; the newest of each day for the last 30 days; the newest
  * of each week before that; and never more than MAX_AUTO in all (the oldest
- * go first).
+ * go first). With `keepDays` (the plan's versionDays, config/plans.ts) an
+ * automatic version older than that goes too.
  */
 
 export interface VersionStamp { id: string; auto: boolean; at: number }
@@ -28,8 +29,10 @@ function bucket(at: number, now: number): string | null {
 }
 
 /** Ids of the automatic versions to delete. */
-export function versionsToThin(versions: VersionStamp[], now: number): string[] {
-  const autos = versions.filter((v) => v.auto).sort((a, b) => b.at - a.at);
+export function versionsToThin(versions: VersionStamp[], now: number, keepDays?: number): string[] {
+  const oldest = keepDays && keepDays > 0 ? now - keepDays * DAY : -Infinity;
+  const tooOld = versions.filter((v) => v.auto && v.at < oldest).map((v) => v.id);
+  const autos = versions.filter((v) => v.auto && v.at >= oldest).sort((a, b) => b.at - a.at);
   const seen = new Set<string>();
   const keep: VersionStamp[] = [];
   const drop: string[] = [];
@@ -39,5 +42,5 @@ export function versionsToThin(versions: VersionStamp[], now: number): string[] 
     if (b !== null) seen.add(b);
     keep.push(v);
   }
-  return [...drop, ...keep.slice(MAX_AUTO).map((v) => v.id)];
+  return [...tooOld, ...drop, ...keep.slice(MAX_AUTO).map((v) => v.id)];
 }

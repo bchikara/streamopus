@@ -4,7 +4,8 @@ import type { EditDoc } from './doc';
 /** Versions of an edit over REST (/api/edits/:id/versions). Shapes mirror backend controllers/editVersionController.ts. */
 
 /** `current`: holds the same document as the edit has now. `duration`: edited length, seconds. */
-export interface VersionSummary { id: string; name: string; auto: boolean; duration: number; docHash: string; createdAt: string; current: boolean }
+/** `summary`: what changed from the version before it (backend utils/editVersionDiff.ts); absent on versions kept before summaries. */
+export interface VersionSummary { id: string; name: string; auto: boolean; duration: number; docHash: string; createdAt: string; current: boolean; summary?: string[] }
 
 type Reply<T> = { success?: boolean; status?: number; message?: string } & Partial<T>;
 

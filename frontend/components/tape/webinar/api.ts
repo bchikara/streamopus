@@ -77,7 +77,7 @@ export interface WebinarSettings {
   recordingPolicy?: RecordingPolicy;
   slug?: string | null; page?: PageDesign; brand?: PageBrand;
 }
-export interface Choices { brands: Array<{ id: string; name: string } & Partial<Omit<BrandLook, 'name'>>>; exports: Array<{ id: string; name: string; at: string | null }> }
+export interface Choices { brands: Array<{ id: string; name: string; isDefault?: boolean } & Partial<Omit<BrandLook, 'name'>>>; exports: Array<{ id: string; name: string; at: string | null }> }
 export interface RegistrantRow {
   id: string; name: string; email: string; answers: Array<{ fieldId: string; label: string; value: string }>;
   registeredAt: string; unsubscribed: boolean; watched: boolean;

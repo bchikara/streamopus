@@ -19,6 +19,8 @@ export interface IEditVersion extends Document {
   docHash: string;
   /** Edited length, seconds. */
   duration: number;
+  /** What changed from the version before it (utils/editVersionDiff.ts). */
+  summary?: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -33,6 +35,7 @@ const EditVersionSchema = new Schema<IEditVersion>(
     doc: { type: Schema.Types.Mixed, required: true },
     docHash: { type: String, required: true },
     duration: { type: Number, default: 0 },
+    summary: { type: [String], default: undefined },
   },
   { timestamps: true, minimize: false },
 );

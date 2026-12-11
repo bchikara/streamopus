@@ -70,6 +70,7 @@ import libraryRoutes from './routes/libraryRoutes';
 import setupRoutes from './routes/setupRoutes';
 import overlayRoutes from './routes/overlayRoutes';
 import brandRoutes from './routes/brandRoutes';
+import docVersionRoutes from './routes/docVersionRoutes';
 import templateRoutes from './routes/templateRoutes';
 import voiceRoutes from './routes/voiceRoutes';
 import voiceCloneRoutes, { voiceConsentRouter } from './routes/voiceCloneRoutes';
@@ -278,6 +279,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/setups', setupRoutes);
   app.use('/api/overlay', overlayRoutes);
   app.use('/api/brands', brandRoutes);
+  app.use('/api/versions', docVersionRoutes);
   app.use('/api/packs', packRoutes);
   app.use('/api/templates', templateRoutes);
   app.use('/api/edits', editRoutes);
