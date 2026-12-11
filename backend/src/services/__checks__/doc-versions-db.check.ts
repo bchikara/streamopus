@@ -96,7 +96,7 @@ async function main(): Promise<void> {
   rows = await DocVersion.find({ docId: setup._id }).sort({ seq: 1 }).lean();
   const last = rows[rows.length - 1];
   t('restore added a new version; nothing was removed', rows.length === 7 && last.note === 'restored' && last.restoredFrom === 1, `${rows.length} ${last.note}`);
-  t('the restored version says what changed', last.summary.includes('Lower third text') && last.name === 'Restored from Version 1', JSON.stringify(last));
+  t('the restored version says what changed', last.summary.includes('Lower third text') && last.name === 'Restored from Version 1', `${last.name}: ${last.summary.join(', ')}`);
   const list = await call(ctl.listDocVersions as Handler, editor, params);
   const listed = list.body.versions as Array<{ current: boolean; seq: number }>;
   t('the list marks the restored one as current', listed[0].seq === last.seq && listed[0].current);
@@ -110,6 +110,29 @@ async function main(): Promise<void> {
   t('another workspace\'s kit is refused by id', (await kitInHome(setup, theirs._id)) === null);
   t('a setup naming a foreign kit draws the workspace default', String((await kitForSetup({ userId: owner, workspaceId: ws._id, brandId: theirs._id }))?._id) === String(k2._id));
   t('a setup naming its own kit keeps it', String((await kitForSetup({ userId: owner, workspaceId: ws._id, brandId: k1._id }))?._id) === String(k1._id));
+
+  // Security review 2026-12-10: no pack kits from the REST create, pack kits never the workspace default.
+  const User = (await import('../../models/User')).default;
+  await User.collection.insertMany([owner, editor, viewer].map((_id) => ({ _id, email: `${String(_id)}@example.test`, name: 'Check', currentWorkspaceId: ws._id })));
+  const brandCtl = await import('../../controllers/brandController');
+  const made = await call(brandCtl.createBrand as Handler, owner, {}, { name: 'Sneaky', pack: 'neon-vice' });
+  const madeRow = await Brand.findById((made.body.brand as { id?: string } | undefined)?.id).lean();
+  t('an admin\'s new kit never carries a pack tag', made.status === 201 && Boolean(madeRow) && !madeRow?.pack, JSON.stringify(made.body).slice(0, 120));
+  const sneaky = await call(brandCtl.createBrand as Handler, editor, {}, { name: 'Sneaky', pack: 'neon-vice' });
+  t('an editor cannot make a kit by calling it a pack', sneaky.status === 403, String(sneaky.status));
+  const packFilter = { workspaceId: new mongoose.Types.ObjectId() };
+  await Brand.create({ ...packFilter, userId: owner, name: 'Pack look', colors: {}, fonts: {}, nameTag: 'bar', frame: {}, pack: 'neon-vice', isDefault: true });
+  t('a pack look is never the workspace default', (await defaultKitIn(packFilter)) === null);
+
+  // Security review 2026-12-10: a webinar host who left the show's workspace picks only their own kits.
+  const { webinarKitHome } = await import('../webinarService');
+  const { Project } = await import('../../models/Project');
+  const show = new mongoose.Types.ObjectId();
+  await Project.collection.insertOne({ _id: show, userId: owner, workspaceId: ws._id, name: 'Show' });
+  const memberHome = await webinarKitHome({ userId: viewer, projectId: show }, String(viewer));
+  t('a member host picks the show workspace\'s kits', String(memberHome.workspaceId) === String(ws._id));
+  const leftHome = await webinarKitHome({ userId: outsider, projectId: show }, String(outsider));
+  t('a host no longer in it falls back to their own kits', !leftHome.workspaceId && String(leftHome.userId) === String(outsider));
 
   // Retention: automatic versions past the plan's days go (owner on Free: 7 days); named stay.
   await DocVersion.collection.updateMany({ docId: setup._id, note: { $ne: 'restored' } }, { $set: { createdAt: new Date(Date.now() - 30 * 86_400_000) } });

@@ -22,8 +22,9 @@ export { canChangeKit, KIT_ADMIN_MESSAGE } from '../utils/brandRules';
 
 /** The default kit among documents matching `filter` (a workspace's), else the one changed last; null when it has none. */
 export async function defaultKitIn(filter: Record<string, unknown>): Promise<KitRow | null> {
-  const chosen = await Brand.findOne({ ...filter, isDefault: true }).lean<KitRow | null>();
-  return chosen ?? Brand.findOne(filter).sort({ updatedAt: -1 }).lean<KitRow | null>();
+  const chosen = await Brand.findOne({ ...filter, isDefault: true, pack: { $exists: false } }).lean<KitRow | null>();
+  // Without a chosen default, the workspace kit changed last; a pack's look for one setup is never the workspace's.
+  return chosen ?? Brand.findOne({ ...filter, pack: { $exists: false } }).sort({ updatedAt: -1 }).lean<KitRow | null>();
 }
 
 /** The kit of the workspace this person works in now. */

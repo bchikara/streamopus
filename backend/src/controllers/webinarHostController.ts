@@ -7,7 +7,7 @@ import AudienceMessage from '../models/AudienceMessage';
 import { audiencePatch, audienceOf } from '../utils/audienceRules';
 import Brand from '../models/Brand';
 import { Export } from '../models/Project';
-import { brandOf, registerLinkOf, stateOf, webinarHome } from '../services/webinarService';
+import { brandOf, registerLinkOf, stateOf, webinarHome, webinarKitHome } from '../services/webinarService';
 import { kitInHome } from '../services/brandKits';
 import { versionAfterChange, type DocRef } from '../services/docVersions';
 import { pageSnapshot } from '../services/docSnapshots';
@@ -64,7 +64,7 @@ async function settingsOf(w: IWebinar, session: ISession) {
 
 /** The brand kits of the webinar's workspace (default first) and finished exports of this session's takes, to pick from. */
 async function choices(session: ISession) {
-  const brands = await Brand.find(await homeFilter(await webinarHome(session))).select('name colors fonts logo isDefault').sort({ isDefault: -1, updatedAt: -1 })
+  const brands = await Brand.find(await homeFilter(await webinarKitHome(session, String(session.userId)))).select('name colors fonts logo isDefault').sort({ isDefault: -1, updatedAt: -1 })
     .lean<Array<{ _id: unknown; name: string; colors?: Record<string, string>; fonts?: { heading?: string; body?: string }; logo?: string; isDefault?: boolean }>>();
   const exports = await Export.find({ userId: session.userId, status: { $in: ['ready', 'completed'] }, kind: { $nin: ['still', 'gif', 'timeline', 'tracks'] } })
     .sort({ createdAt: -1 }).limit(30).select('name createdAt').lean<Array<{ _id: unknown; name: string; createdAt?: Date }>>();
@@ -119,7 +119,7 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
   }
   if ('brandId' in body) {
     const id = typeof body.brandId === 'string' && mongoose.Types.ObjectId.isValid(body.brandId) ? body.brandId : null;
-    if (id && !(await kitInHome(await webinarHome(session), id))) return 'That brand kit is not in this workspace.';
+    if (id && !(await kitInHome(await webinarKitHome(session, String(session.userId)), id))) return 'That brand kit is not in this workspace.';
     set.brandId = id;
   }
   const design = await designPatch(body, session);

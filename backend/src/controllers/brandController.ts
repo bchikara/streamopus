@@ -47,10 +47,13 @@ export const listBrands = async (req: Request, res: Response): Promise<void> => 
 export const createBrand = async (req: Request, res: Response): Promise<void> => {
   try {
     const scope = await workspaceScope(String(req.user?.userId));
-    // New kits never bring font files: those are added by upload only.
-    const kit = sanitizeBrand({ ...(req.body as object), fontFiles: [] });
-    if (!canChangeKit(scope.role, kit)) { refused(res); return; }
-    const first = !kit.pack && !(await Brand.exists({ ...scope.filter, pack: { $exists: false } }));
+    // New kits never bring font files (added by upload only) and are never pack kits: only the show pack
+    // code (services/packs/usePack.ts, services/packLook.ts) makes those, so a pack tag cannot be used to
+    // get past the owner/admin rule (security review 2026-12-10).
+    const { pack: _pack, ...asked } = (req.body ?? {}) as Record<string, unknown>;
+    const kit = sanitizeBrand({ ...asked, fontFiles: [] });
+    if (!canChangeKit(scope.role, null)) { refused(res); return; }
+    const first = !(await Brand.exists({ ...scope.filter, pack: { $exists: false } }));
     const brand = await Brand.create({ ...kit, ...scope.fields, isDefault: first });
     res.status(201).json({ success: true, brand: shape(brand, scope.role) });
   } catch (error) {

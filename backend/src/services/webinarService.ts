@@ -4,6 +4,8 @@ import Setup from '../models/Setup';
 import { Project } from '../models/Project';
 import { DocVersion } from '../models/DocVersion';
 import { kitForHome, kitInHome } from './brandKits';
+import { roleForDoc } from './workspaceAccess';
+import { can } from '../utils/workspaceRoles';
 import User from '../models/User';
 import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant, { IRegistrant } from '../models/Registrant';
@@ -73,6 +75,17 @@ const hex6 = (v: unknown, d: string): string => (typeof v === 'string' && /^#[0-
 const fontOf = (v: unknown, own: BrandFontFile[]): string => ((FONTS as readonly string[]).includes(String(v)) || own.some((f) => f.family === v) ? String(v) : 'Inter');
 const LOGO = /^(\/api\/setups\/assets\/[\w.-]+|https:\/\/\S+)$/;
 
+/**
+ * Where the host may pick brand kits for a webinar: its show's workspace
+ * while they still have a role there (any member uses kits), else their own
+ * personal workspace, so someone who left a team never lists or sets that
+ * team's kits (security review 2026-12-10).
+ */
+export async function webinarKitHome(session: Pick<ISession, 'userId' | 'projectId'>, userId: string): Promise<{ userId: unknown; workspaceId?: unknown }> {
+  const home = await webinarHome(session);
+  return can(await roleForDoc(userId, home), 'view') ? home : { userId: new mongoose.Types.ObjectId(userId) };
+}
+
 /** Where a webinar's documents live: its show's workspace, else the host's personal one. */
 export async function webinarHome(session: Pick<ISession, 'userId' | 'projectId'>): Promise<{ userId: unknown; workspaceId?: unknown }> {
   const show = session.projectId ? await Project.findById(session.projectId).select('userId workspaceId').lean<{ userId: unknown; workspaceId?: unknown }>() : null;
@@ -85,7 +98,7 @@ export async function webinarHome(session: Pick<ISession, 'userId' | 'projectId'
  * from another workspace is never used, even if its id was stored.
  */
 export async function brandOf(w: IWebinar, session: ISession): Promise<PageBrand> {
-  const home = await webinarHome(session);
+  const home = await webinarKitHome(session, String(session.userId));
   const setupBrand = !w.brandId && session.live?.setupId ? (await Setup.findById(session.live.setupId).select('brandId').lean<{ brandId?: mongoose.Types.ObjectId }>())?.brandId : null;
   const brand = (await kitInHome(home, w.brandId)) ?? (await kitInHome(home, setupBrand)) ?? (await kitForHome(home));
   const own = sanitizeFontFiles(brand?.fontFiles);
