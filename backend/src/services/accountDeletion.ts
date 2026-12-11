@@ -56,6 +56,7 @@ import { deleteWebinarsOf } from './webinarService';
 import { deleteNotesOfUser, slideSrcsIn } from './slideNotes';
 import { SupportThread } from '../models/SupportThread';
 import RefreshToken from '../models/RefreshToken';
+import { SignInEvent, TrustedDevice, TwoFactor, TwoStepChallenge } from '../models/TwoFactor';
 import { UrlImport } from '../models/UrlImport';
 import { PhoneUpload } from '../models/PhoneUpload';
 import { revokeAllOf } from './social/accounts';
@@ -155,7 +156,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     ChapterSet.deleteMany(mine), MetadataDraft.deleteMany(mine), RepurposeDraft.deleteMany(mine), Edit.deleteMany(mine), MediaFolder.deleteMany(mine),
     Asset.deleteMany(mine), AssetFolder.deleteMany(mine), deleteVersions(mine), deleteSoundFiles(uid),
     LookFile.deleteMany(mine), MultipartUpload.deleteMany(mine), deleteNotifications(uid), LlmUsage.deleteMany(mine), LifecycleSend.deleteMany(mine),
-    Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), PayoutAccount.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine),
+    Usage.deleteMany(mine), StreamRun.deleteMany(mine), ViewerStats.deleteMany(mine), BillingEvent.deleteMany(mine), PayoutAccount.deleteMany(mine), deletePostsOf(uid), SupportThread.deleteMany(mine), RefreshToken.deleteMany(mine), TwoFactor.deleteMany(mine), TrustedDevice.deleteMany(mine), TwoStepChallenge.deleteMany(mine), SignInEvent.deleteMany(mine),
     UrlImport.deleteMany(mine), PhoneUpload.deleteMany(mine), LiveBroadcast.deleteMany(mine), deleteNotesOfUser(uid, slideSrcs),
     // Consent records: theirs as host go; ones they gave in others' sessions stay for that host, anonymised.
     forgetConsentsOf(uid),

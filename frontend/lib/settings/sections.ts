@@ -37,7 +37,7 @@ export interface GroupDef { id: string; label: string; sections: readonly Sectio
 export const GROUPS: readonly GroupDef[] = [
   { id: 'workspace', label: 'Workspace', sections: [
     { id: 'account', label: 'Account', intro: 'Who you are in Cue.', rows: ['Name', 'Photo', 'Email and password', 'Sign-in methods'] },
-    { id: 'security', label: 'Sign-in & security', intro: 'How you sign in.', rows: ['Password', 'Sign out', 'Sign out on every device'] },
+    { id: 'security', label: 'Sign-in & security', intro: 'How you sign in, two-step sign-in, and where you are signed in.', rows: ['Password', 'Sign out', 'Two-step sign-in', 'Authenticator app', 'Recovery codes', 'Remembered devices', 'Recent sign-ins', 'Sign out everywhere'] },
     { id: 'making', label: 'What you make', intro: 'Your answers to the start questions. They set what home leads with and your recording defaults.', rows: ['What are you making?', 'Solo or with guests?'] },
     { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.', rows: ['Also email me when', 'Email'] },
     { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.', rows: ['Invite people', 'Team rules', 'People outside this workspace'] },

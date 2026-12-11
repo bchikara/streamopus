@@ -8,6 +8,19 @@ import { authReducer, initialAuthState } from './reducer';
 import { setUser, setLoading, setError, clearError as clearErrorAction, logoutAction } from './actions';
 import { forgetPageCookie, rememberToken } from '@/lib/auth/rememberToken';
 import { noteCookieSession, startSessionKeeper } from '@/lib/auth/session';
+import { twoStepPath } from '@/lib/auth/twoStepApi';
+
+/**
+ * Two-step sign-in: the server answered "a code is needed" (backend
+ * services/twoStep/gate.ts). Nothing is signed in yet; the code page finishes
+ * it and goes on to the page the person was heading to.
+ */
+function toCodePage(response: unknown): boolean {
+  if (!(response && typeof response === 'object' && (response as { twoStep?: unknown }).twoStep === true)) return false;
+  const back = new URLSearchParams(window.location.search).get('redirect');
+  window.location.assign(twoStepPath(back));
+  return true;
+}
 
 // Create Context
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -32,6 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       dispatch(setLoading(true));
       const response = await authApi.signin({ email, password, rememberMe });
+      if (toCodePage(response)) { dispatch(setLoading(false)); return { success: false, twoStep: true }; }
 
       if (response.success && response.data) {
         const { accessToken, user } = response.data;
@@ -82,6 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       dispatch(setLoading(true));
       const response = await api.post<AuthTokenPayload>(path, body);
+      if (toCodePage(response)) { dispatch(setLoading(false)); return { success: false, twoStep: true }; }
       if (response.success && response.data) {
         const { accessToken, user: oauthUser } = response.data;
         if (accessToken) rememberToken(accessToken);

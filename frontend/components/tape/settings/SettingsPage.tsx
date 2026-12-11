@@ -12,7 +12,9 @@ import { SOCIAL_PLATFORMS, type SocialPlatform } from '@/lib/social/socialApi';
 import { SHORTCUTS } from '../home/CommandK';
 import { EDITOR_SHORTCUTS } from '../setups/scenes/SceneEditor';
 import { useReduceMotion } from '@/lib/prefs/motion';
-import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, SignOutEverywhere, TermsLinkField } from './AccountSections';
+import { AccountRows, DeleteAccount, DownloadData, Password, SignOut, TermsLinkField } from './AccountSections';
+import { TwoStepSection } from './security/TwoStepSection';
+import { RecentSignIns } from './security/RecentSignIns';
 import { DownloadContent } from './DownloadContent';
 import { AudioSection, VideoSection } from './DeviceSections';
 import { Group, Kbd, Row, Toggle } from './parts';
@@ -99,11 +101,14 @@ function Section({ id }: { id: SectionId }) {
     case 'payouts': return <PayoutsSection />;
     case 'referrals': return <ReferralsSection />;
     case 'security': return (
-      <Group>
-        <Row title="Password" hint="We email you a link to set a new one."><Password /></Row>
-        <Row title="Sign out" hint="Signs you out on this browser."><SignOut /></Row>
-        <Row title="Sign out on every device" hint="Ends every sign-in, this one too. Use it after signing in on a shared computer, or if someone may know your password."><SignOutEverywhere /></Row>
-      </Group>
+      <div className="space-y-8">
+        <Group>
+          <Row title="Password" hint="We email you a link to set a new one."><Password /></Row>
+          <Row title="Sign out" hint="Signs you out on this browser."><SignOut /></Row>
+        </Group>
+        <TwoStepSection />
+        <RecentSignIns />
+      </div>
     );
     case 'making': return <StartSection />;
     case 'ai': return <div className="space-y-6"><NoTrainingNote compact /><AiServicesSection /></div>;

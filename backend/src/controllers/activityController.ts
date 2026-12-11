@@ -5,7 +5,7 @@ import { can } from '../utils/workspaceRoles';
 import { parseActivityQuery } from '../utils/activityRules';
 import { actorsOf, listActivity, workspaceIdOfDoc } from '../services/activity';
 import { memberContext, WorkspaceError } from '../services/workspaceMembers';
-import { loadWorkspace, projectAccess, roleIn } from '../services/workspaceAccess';
+import { loadWorkspace, projectAccess, workspaceRole } from '../services/workspaceAccess';
 
 /**
  * The activity log over REST. A workspace's log is for its members (anyone in
@@ -40,7 +40,7 @@ export const getShowActivity = async (req: Request, res: Response): Promise<void
     if (!access.ok) { res.status(access.status).json({ success: false, message: access.message }); return; }
     const wsId = await workspaceIdOfDoc(access.project);
     const ws = wsId ? await loadWorkspace(wsId) : null;
-    const manages = can(ws ? roleIn(ws, me(req)) : access.role, 'members');
+    const manages = can(ws ? await workspaceRole(ws, me(req)) : access.role, 'members');
     const q = parseActivityQuery(req.query as Record<string, unknown>);
     const page = await listActivity({ projectId: access.project._id as mongoose.Types.ObjectId }, q, { userId: me(req), managesPeople: manages });
     res.json({ success: true, ...page });

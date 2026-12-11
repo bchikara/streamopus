@@ -61,7 +61,7 @@ export function oldEditorTarget(id: string, edits: ReadonlyArray<EditRef> | null
 }
 
 /** Publish's tabs (components/tape/publish/PublishPage.tsx); Posts is the default. */
-export const PUBLISH_TABS = ['posts', 'comments', 'results'] as const;
+export const PUBLISH_TABS = ['posts', 'comments', 'results', 'performance'] as const;
 export type PublishTab = (typeof PUBLISH_TABS)[number];
 export const publishTabOf = (raw: string | null | undefined): PublishTab => {
   const t = (raw ?? '').trim().toLowerCase();

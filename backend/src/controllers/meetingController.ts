@@ -42,14 +42,14 @@ export async function meetingSession(req: Request, res: Response) {
 async function livePolicy(m: IMeeting, session: ISession, userId: string) {
   const ctx = await policyFor(m);
   const host = String(session.userId);
-  const verdict = speakerVerdict(ctx, host, userId);
+  const verdict = await speakerVerdict(ctx, host, userId);
   const assistantOn = clampAssistant(ctx.policy, settingsOf(m)).enabled;
   const accountGuest = await isGuestAccount(userId);
   const p = ctx.policy;
   return {
-    transcribe: p.transcribe === 'everyone' || (p.transcribe === 'admins' && hostIsAdmin(ctx, host)),
+    transcribe: p.transcribe === 'everyone' || (p.transcribe === 'admins' && (await hostIsAdmin(ctx, host))),
     guestsSkipped: p.guests === 'skip',
-    you: { transcribed: verdict === 'ok', reason: verdict === 'ok' ? null : POLICY_MESSAGES[verdict], outside: !insideWorkspace(ctx, host, userId), guest: accountGuest },
+    you: { transcribed: verdict === 'ok', reason: verdict === 'ok' ? null : POLICY_MESSAGES[verdict], outside: !(await insideWorkspace(ctx, host, userId)), guest: accountGuest },
     assistant: p.assistant, assistantOn, memory: p.memory, aiWriting: p.aiWriting, retentionDays: p.retentionDays,
     notice: noticeLines(p, { transcribed: verdict === 'ok', assistantOn, guest: accountGuest }),
   };
@@ -123,7 +123,7 @@ export const postChunk = async (req: Request, res: Response): Promise<void> => {
     if (!access) return;
     const meeting = await liveMeetingOf(access.session);
     // The workspace's meeting rules first, before any audio is read (utils/meetingPolicy.ts).
-    const allowed = speakerVerdict(await policyFor(meeting), String(access.session.userId), String(caller(req)));
+    const allowed = await speakerVerdict(await policyFor(meeting), String(access.session.userId), String(caller(req)));
     if (allowed !== 'ok') { res.status(403).json({ success: false, code: allowed, message: POLICY_MESSAGES[allowed] }); return; }
     const q = req.query as Record<string, string | undefined>;
     const win = chunkWindow({ start: Number(q.start), dur: Number(q.dur), sent: Number(q.sent) }, Date.now(), meeting.startedAt.getTime());

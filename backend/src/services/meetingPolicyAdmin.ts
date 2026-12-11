@@ -13,7 +13,7 @@ import {
 import { can, type WorkspaceRole } from '../utils/workspaceRoles';
 import { forgetPolicyCache, workspaceIdOfSession } from './meetingPolicy';
 import { recordActivity } from './activity';
-import { isPersonal, roleIn, type WorkspaceLean } from './workspaceAccess';
+import { isPersonal, workspaceRole, type WorkspaceLean } from './workspaceAccess';
 import { WorkspaceError } from './workspaceMembers';
 
 /**
@@ -102,7 +102,7 @@ type WsRow = Pick<WorkspaceLean, '_id' | 'ownerId' | 'members' | 'personalOf' | 
 async function contextOf(workspaceId: string, userId: string): Promise<{ ws: WsRow; role: WorkspaceRole }> {
   const wid = asId(workspaceId);
   const ws = wid ? await Workspace.findById(wid).select('name ownerId members personalOf settings updatedAt').lean<WsRow>() : null;
-  const role = ws ? roleIn(ws, userId) : null;
+  const role = ws ? await workspaceRole(ws, userId) : null;
   if (!ws || !role) throw new WorkspaceError(404, 'Workspace not found');
   return { ws, role };
 }

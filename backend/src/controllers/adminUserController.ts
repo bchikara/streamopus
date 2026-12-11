@@ -12,6 +12,8 @@ import { bumpTokenVersion } from '../services/tokenVersion';
 import { endAllSignIns } from '../services/signInSession';
 import { sendFreshVerification } from './authController';
 import { isStripeError } from '../services/billing/billingAccount';
+import { removeFactor } from '../services/twoStep/factor';
+import { sendTwoStepChanged } from '../services/twoStep/notify';
 
 /**
  * The admin console's account side (/api/admin/users, staff only, routes/adminRoutes.ts):
@@ -113,6 +115,27 @@ export const postSignOutEverywhere = async (req: Request, res: Response): Promis
     await endAllSignIns(id);
     res.json({ success: true });
   } catch (e) { fail(res, 'Sign out everywhere failed', e); }
+};
+
+/**
+ * POST /api/admin/users/:id/reset-two-step {note}: a person locked out of
+ * two-step (lost phone and recovery codes) after support checked who they
+ * are. The factor, remembered devices and waiting sign-ins go, every device
+ * is signed out, the person is emailed. Audited first, note required.
+ */
+export const postResetTwoStep = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const id = await target(req, res);
+    if (!id) return;
+    const note = noteOf(req.body);
+    if (!note) { res.status(400).json({ success: false, message: 'Say how the person was verified (a note is required).' }); return; }
+    await staffAudit({ actorId: staffOf(req), action: 'account.reset-two-step', userId: id, detail: note });
+    const had = await removeFactor(id);
+    await bumpTokenVersion(id);
+    await endAllSignIns(id);
+    if (had) void sendTwoStepChanged(id, 'reset-by-staff');
+    res.json({ success: true, hadTwoStep: had });
+  } catch (e) { fail(res, 'Two-step reset failed', e); }
 };
 
 /** POST /api/admin/users/:id/plan {mode: 'comp'|'end-comp'|'subscription', plan, interval, days, note} */

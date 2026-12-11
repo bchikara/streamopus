@@ -13,7 +13,7 @@ import {
   getPublisher, getPublisherDrafts, getPublisherLog, patchPublisherDraft, postApproveDraft, postPublisherPause, postPublisherRun, postRejectDraft,
   putPublisher, putPublisherAccount,
 } from '../controllers/publisherController';
-import { getInsights, getPostInsights, getRecordingInsights, getScoringInsights } from '../controllers/socialInsightsController';
+import { getInsights, getPerformance, getPerformanceCsv, getPostInsights, getRecordingInsights, getScoringInsights } from '../controllers/socialInsightsController';
 
 /** Connected accounts: publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X, going live by signing in (YouTube, Twitch) (controllers/socialController.ts, socialLiveController.ts, services/social/). */
 const router = Router();
@@ -57,6 +57,8 @@ router.post('/publisher/drafts/:id/reject', postRejectDraft);
 router.get('/publisher/log', getPublisherLog);
 // Results of published posts (controllers/socialInsightsController.ts).
 router.get('/insights', getInsights);
+router.get('/performance', getPerformance);
+router.get('/performance.csv', getPerformanceCsv);
 router.get('/insights/scoring', getScoringInsights);
 router.get('/insights/posts/:id', getPostInsights);
 router.get('/insights/recordings/:id', getRecordingInsights);

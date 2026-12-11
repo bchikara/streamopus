@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import User from '../models/User';
+import { TrustedDevice } from '../models/TwoFactor';
 
 /**
  * Sign-in tokens carry the account's token version. Resetting the password
@@ -36,6 +37,8 @@ export async function tokenStillValid(userId: string, tv: number | undefined, op
 export async function bumpTokenVersion(userId: string): Promise<void> {
   await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
   cache.delete(userId);
+  // Remembered two-step devices end with every sign-in (they also carry the version, services/twoStep/gate.ts).
+  if (mongoose.Types.ObjectId.isValid(userId)) await TrustedDevice.deleteMany({ userId: new mongoose.Types.ObjectId(userId) });
 }
 
 export function forgetTokenVersion(userId: string): void {

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { ApiKey } from '../models/ApiKey';
-import { loadWorkspace, roleIn } from '../services/workspaceAccess';
+import { loadWorkspace, workspaceRole } from '../services/workspaceAccess';
 import { countryOf, effectiveRole, hashKey, keyFromHeader, keyState, scopeVerdict, shouldTouch, type ApiScope, type KeyRole } from '../utils/apiKeyRules';
 import type { WorkspaceRole } from '../utils/workspaceRoles';
 import { redisWindowHit } from './rateLimitStore';
@@ -92,7 +92,8 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
     const state = keyState(row, Date.now());
     if (state !== 'active') { sendError(req, res, 401, `${state}_api_key`, `That API key was ${state}. Make a new one in Settings > Developer.`); return; }
     const ws = await loadWorkspace(row.workspaceId);
-    const makerRole = ws ? roleIn(ws, String(row.createdBy)) : null;
+    // The maker's role under the team rules: a maker shut out by "Require two-step" cannot act through a key either.
+    const makerRole = ws ? await workspaceRole(ws, String(row.createdBy)) : null;
     const role = effectiveRole(row.role, makerRole);
     if (!ws || !makerRole || !role) { sendError(req, res, 401, 'inactive_api_key', 'The person who made this key is no longer in its workspace.'); return; }
     // A suspended maker's keys stop with the account (services/trust/suspension.ts); unsuspending brings them back.

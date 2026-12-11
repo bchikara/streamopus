@@ -22,8 +22,12 @@ export interface MemberPage {
   invites: Invite[];
   seats: Seats;
   /** Team rules (owners and admins change them): exports download only once approved. */
-  settings?: { requireApproval: boolean };
+  settings?: TeamRuleSet;
+  /** Owners and admins: members who have not turned on two-step sign-in. */
+  withoutTwoStep?: string[];
 }
+/** Team rules (backend services/teamRules.ts). */
+export interface TeamRuleSet { requireApproval: boolean; requireTwoStep?: boolean; askAfterSocial?: boolean }
 export interface InvitePreview { workspace: string; inviter: string; email: string; role: WorkspaceRole; state: 'pending' | 'accepted' | 'revoked' | 'expired' }
 
 export const ROLE_LABEL: Record<WorkspaceRole, string> = { owner: 'Owner', admin: 'Admin', editor: 'Editor', viewer: 'Viewer' };
@@ -65,7 +69,7 @@ export const revokeInvite = (id: string, inviteId: string) => send<unknown>('del
 export const changeRole = (id: string, userId: string, role: WorkspaceRole) => send<unknown>('patch', `${at(id)}/members/${encodeURIComponent(userId)}`, { role });
 export const removeMember = (id: string, userId: string) => send<unknown>('delete', `${at(id)}/members/${encodeURIComponent(userId)}`);
 export const leaveWorkspace = (id: string) => send<unknown>('post', `${at(id)}/leave`);
-export const setTeamRules = (id: string, rules: { requireApproval: boolean }) => send<{ settings: { requireApproval: boolean } }>('patch', `${at(id)}/settings`, rules);
+export const setTeamRules = (id: string, rules: Partial<TeamRuleSet>) => send<{ settings: TeamRuleSet }>('patch', `${at(id)}/settings`, rules);
 /** Meeting rules (backend services/meetingPolicyAdmin.ts): any member reads, owners and admins change; `purging` when a shorter retention started deleting. */
 export const loadMeetingPolicy = (id: string): Promise<PolicyPage> =>
   getData(`${at(id)}/meeting-policy`, (b) => (b.policy && b.defaults ? (b as unknown as PolicyPage) : undefined));

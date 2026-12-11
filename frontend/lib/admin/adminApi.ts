@@ -18,7 +18,7 @@ export interface ReportRow {
 export interface AuditRow { id: string; actorId: string | null; actor: 'staff' | 'system'; action: string; userId: string | null; ref: { kind: string; id: string } | null; detail: string; at: string }
 export interface Usage { usedSeconds: number; limitSeconds: number }
 export interface UserDetail {
-  account: { id: string; name: string; email: string; provider: string; emailVerified: boolean; createdAt: string; suspension: { at: string; reason: string } | null };
+  account: { id: string; name: string; email: string; provider: string; emailVerified: boolean; createdAt: string; suspension: { at: string; reason: string } | null; twoStep?: { since: string } | null };
   plan: { stored: string; effective: string; comp: { plan: string; until: string | null; note: string } | null; subscription: { status: string; plan: string | null; hasCustomer: boolean } | null; billingReady: boolean };
   usage: { period: string; ai: Usage; stream: Usage; storage: { usedBytes: number; limitBytes: number }; enforced: boolean };
   workspaces: Array<{ id: string; name: string; role: string; members: number; personal: boolean }>;
@@ -54,7 +54,7 @@ export const loadCases = (view: string) => getData(`/api/admin/dmca?view=${view}
 export const loadCase = (id: string) => getData(`/api/admin/dmca/${encodeURIComponent(id)}`, (b) => ({ case: b.case as DmcaCaseView, strikes: Number(b.strikes ?? 0) }));
 export const loadAudit = (userId?: string) => getData(`/api/admin/audit${userId ? `?userId=${encodeURIComponent(userId)}` : ''}`, (b) => ({ rows: b.rows as AuditRow[], people: b.people as Record<string, { name: string; email: string }> }));
 
-export const personAction = (id: string, what: 'suspend' | 'unsuspend' | 'resend-verification' | 'sign-out-everywhere' | 'plan' | 'refund' | 'view-as', body: Record<string, unknown> = {}) =>
+export const personAction = (id: string, what: 'suspend' | 'unsuspend' | 'resend-verification' | 'sign-out-everywhere' | 'reset-two-step' | 'plan' | 'refund' | 'view-as', body: Record<string, unknown> = {}) =>
   act(`/api/admin/users/${encodeURIComponent(id)}/${what}`, body, (b) => b);
 export const reportAction = (id: string, action: string, note: string) =>
   act(action === 'restore' ? `/api/admin/reports/${id}/restore` : `/api/admin/reports/${id}/action`, { action, note }, (b) => b.report as ReportRow);

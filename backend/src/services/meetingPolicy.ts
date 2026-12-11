@@ -10,7 +10,7 @@ import {
 import { LlmError } from './llm';
 import type { LlmClient } from './llm';
 import type { AskMoment } from './meetingNotesAi';
-import { personalWorkspace, roleIn, type WorkspaceLean } from './workspaceAccess';
+import { personalWorkspace, workspaceRole, type WorkspaceLean } from './workspaceAccess';
 
 /**
  * The workspace meeting policy as the routes apply it (tracker
@@ -89,20 +89,20 @@ export async function policyFor(m: { workspaceId?: unknown; sessionId: unknown }
 const isAdminRole = (r: string | null): boolean => r === 'owner' || r === 'admin';
 
 /** The host of a meeting in this workspace is an owner or admin there. */
-export function hostIsAdmin(ctx: PolicyContext, hostId: string): boolean {
+export async function hostIsAdmin(ctx: PolicyContext, hostId: string): Promise<boolean> {
   if (!ctx.ws) return true;
-  return isAdminRole(roleIn(ctx.ws, hostId));
+  return isAdminRole(await workspaceRole(ctx.ws, hostId));
 }
 
 /** Someone counts as inside the meeting's workspace: its host or any member. Everyone else is an outside guest. */
-export function insideWorkspace(ctx: PolicyContext, hostId: string, userId: string): boolean {
+export async function insideWorkspace(ctx: PolicyContext, hostId: string, userId: string): Promise<boolean> {
   if (userId === hostId || !ctx.ws) return true;
-  return roleIn(ctx.ws, userId) !== null;
+  return (await workspaceRole(ctx.ws, userId)) !== null;
 }
 
 /** Whether this speaker's words may be transcribed in this meeting under its policy. */
-export function speakerVerdict(ctx: PolicyContext, hostId: string, speakerId: string): TranscribeVerdict {
-  return transcribeVerdict(ctx.policy, { hostIsAdmin: hostIsAdmin(ctx, hostId), speakerIsMember: insideWorkspace(ctx, hostId, speakerId) });
+export async function speakerVerdict(ctx: PolicyContext, hostId: string, speakerId: string): Promise<TranscribeVerdict> {
+  return transcribeVerdict(ctx.policy, { hostIsAdmin: await hostIsAdmin(ctx, hostId), speakerIsMember: await insideWorkspace(ctx, hostId, speakerId) });
 }
 
 /** A language model client that is never there: what AI writing off means, so every caller falls back to its rules. */

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { SocialPost, type ISocialPost, type SocialPostStatus } from '../../models/SocialPost';
 import { dropPostJob, enqueuePost } from '../../queues/socialPublishQueue';
-import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
+import { currentWorkspace, loadWorkspace, workspaceRole } from '../workspaceAccess';
 import { workspaceIdOfDoc } from '../activity';
 import { Project } from '../../models/Project';
 import { rankScoreOf } from '../momentScore/rankScore';
@@ -189,7 +189,7 @@ export async function listPosts(userId: string, q: { from?: unknown; to?: unknow
 export async function postFor(userId: string, id: unknown, change: boolean): Promise<ISocialPost> {
   const post = typeof id === 'string' && mongoose.Types.ObjectId.isValid(id) ? await SocialPost.findById(id) : null;
   const ws = post ? await loadWorkspace(post.workspaceId) : null;
-  const role = ws ? roleIn(ws, userId) : null;
+  const role = ws ? await workspaceRole(ws, userId) : null;
   if (!post || !role) throw new PostError(404, 'That post was not found.');
   if (change && !can(role, 'edit')) throw new PostError(403, 'Viewers cannot change posts. Ask an admin for Editor access.');
   return post;

@@ -3,7 +3,7 @@ import { Request, Response } from 'express';
 import { OAuth2Client } from 'google-auth-library';
 import axios from 'axios';
 import User, { IUser } from '../models/User';
-import { startSignIn } from '../services/signInSession';
+import { finishSignIn, TWO_STEP_ANSWER } from '../services/twoStep/gate';
 import { findAccountByEmail } from '../services/accountLookup';
 import { addIdentity, findAccountByIdentity, migrateIdentities } from '../services/linkedIdentities';
 import { sendSignInMethodAddedEmail } from '../services/authEmails';
@@ -97,7 +97,10 @@ async function finishSocial(req: Request, res: Response, p: SocialProfile, label
     const how = signupVia(await attributeSignup(req, res, user), (req.body as { from?: unknown } | undefined)?.from);
     track(user._id, 'signed_up', { method: p.provider, via: how });
   }
-  const accessToken = await startSignIn(res, user);
+  // Google/GitHub ran their own sign-in: a code is asked only with "Always ask" or a workspace rule (utils/twoStepRules.ts).
+  const gate = await finishSignIn(req, res, user, p.provider);
+  if (gate.kind === 'two-step') { res.status(200).json(TWO_STEP_ANSWER); return; }
+  const accessToken = gate.accessToken;
   res.status(200).json({
     success: true, message: `${label} authentication successful!`,
     data: {

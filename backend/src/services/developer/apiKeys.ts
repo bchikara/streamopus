@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { ApiKey, type IApiKey } from '../../models/ApiKey';
 import User from '../../models/User';
-import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
+import { currentWorkspace, loadWorkspace, workspaceRole } from '../workspaceAccess';
 import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { keyRoleCeiling, keyState, makeKey, readCreate, type KeyState } from '../../utils/apiKeyRules';
 import { logger } from '../../utils/logger';
@@ -83,7 +83,7 @@ export async function createKey(userId: string, body: unknown, now = Date.now())
 export async function revokeKey(userId: string, keyId: string, now = Date.now()): Promise<void> {
   const k = mongoose.Types.ObjectId.isValid(keyId) ? await ApiKey.findById(keyId).lean<KeyLean>() : null;
   const ws = k ? await loadWorkspace(k.workspaceId) : null;
-  const role = ws ? roleIn(ws, userId) : null;
+  const role = ws ? await workspaceRole(ws, userId) : null;
   const allowed = Boolean(k && role && (String(k.createdBy) === userId || can(role, 'members')));
   if (!k || !allowed) throw new DeveloperError(404, 'That key was not found.');
   if (k.revokedAt) return;
@@ -106,7 +106,7 @@ function logKey(userId: string, action: 'api_key.created' | 'api_key.revoked' | 
 export async function rollKey(userId: string, keyId: string, now = Date.now()): Promise<{ key: KeyView; secret: string; replaced: string }> {
   const k = mongoose.Types.ObjectId.isValid(keyId) ? await ApiKey.findById(keyId).lean<KeyLean>() : null;
   const ws = k ? await loadWorkspace(k.workspaceId) : null;
-  const role = ws ? roleIn(ws, userId) : null;
+  const role = ws ? await workspaceRole(ws, userId) : null;
   if (!k || !role || (String(k.createdBy) !== userId && !can(role, 'members'))) throw new DeveloperError(404, 'That key was not found.');
   if (String(k.createdBy) !== userId) throw new DeveloperError(403, 'Only the person who made a key can roll it. Revoke it instead.');
   if (keyState(k, now) !== 'active') throw new DeveloperError(409, 'Only an active key can be rolled. Make a new key instead.');

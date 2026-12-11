@@ -56,6 +56,8 @@ export function PersonActions({ u, isStaff, onChanged }: { u: UserDetail; isStaf
         : <NoteAction label="Suspend" danger onRun={(note) => run('suspend', { reason: 'other', note })} />}
       {!u.account.emailVerified && <NoteAction label="Resend verification" needNote={false} onRun={() => run('resend-verification')} />}
       <NoteAction label="Sign out everywhere" needNote={false} onRun={(note) => run('sign-out-everywhere', { note })} />
+      {/* Locked out of two-step (lost phone and codes): only after support checked who they are; the note says how. Audited, emailed. */}
+      {u.account.twoStep && <NoteAction label="Reset two-step sign-in" danger onRun={(note) => run('reset-two-step', { note })} />}
       <PlanAction u={u} run={run} />
       <NoteAction label="Refund last charge" danger
         extra={<input aria-label="Amount in cents" value={refund} onChange={(e) => setRefund(e.target.value)} inputMode="numeric" placeholder="Amount in cents (empty = full)" className={INPUT} />}

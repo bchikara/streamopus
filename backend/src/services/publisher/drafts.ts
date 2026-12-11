@@ -5,7 +5,7 @@ import { SocialAccount } from '../../models/SocialAccount';
 import { addClipRenderJob } from '../../queues/clipRenderQueue';
 import { effectiveClip } from '../clipAdjustService';
 import { aspectsFor } from '../clipFormatService';
-import { currentWorkspace, loadWorkspace, roleIn } from '../workspaceAccess';
+import { currentWorkspace, loadWorkspace, workspaceRole } from '../workspaceAccess';
 import { can } from '../../utils/workspaceRoles';
 import { createPosts, PostError } from '../social/posts';
 import { socialConfig } from '../social/config';
@@ -63,7 +63,7 @@ export async function listDrafts(userId: string, status: unknown): Promise<Draft
 export async function draftFor(userId: string, id: unknown, change: boolean): Promise<IPublisherDraft> {
   const d = typeof id === 'string' && mongoose.Types.ObjectId.isValid(id) ? await PublisherDraft.findById(id) : null;
   const ws = d ? await loadWorkspace(d.workspaceId) : null;
-  const role = ws ? roleIn(ws, userId) : null;
+  const role = ws ? await workspaceRole(ws, userId) : null;
   if (!d || !role) throw new PublisherError(404, 'That draft was not found.');
   if (change && !can(role, 'edit')) throw new PublisherError(403, 'Viewers cannot approve or change drafts. Ask an admin for Editor access.');
   return d;

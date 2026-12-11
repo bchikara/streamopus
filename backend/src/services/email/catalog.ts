@@ -67,6 +67,8 @@ const BASE = {
   email_change_requested: account('Email change requested (to the old address)'),
   email_change_taken: account('Email change to an address that has an account'),
   email_changed: { ...account('Your email was changed (to the old address)'), replyTo: 'support' },
+  new_sign_in: { ...account('Sign-in from a new device or country'), replyTo: 'support' },
+  two_step_changed: { ...account('Two-step sign-in turned on or off, a recovery code used, new codes, or reset by staff'), replyTo: 'support' },
   session_invite: { group: 'sessions', label: 'Invite to a session (guest or producer)', required: true, unsubscribe: 'none', automated: true },
   session_update: { group: 'sessions', label: 'A booked session moved', required: true, unsubscribe: 'none', automated: true },
   session_reminder: { group: 'sessions', label: 'Session reminder (a day and an hour before)', required: false, unsubscribe: 'invitee', automated: true },

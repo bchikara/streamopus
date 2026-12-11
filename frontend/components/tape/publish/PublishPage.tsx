@@ -10,6 +10,7 @@ import { PUBLISH_TABS, publishTabOf, type PublishTab } from '@/lib/nav/oldRoutes
 import { PostsView } from './PostsView';
 import { CommentsView } from '../engage/CommentsView';
 import { ResultsView } from './ResultsView';
+import { PerformanceView } from './PerformanceView';
 
 /**
  * Publish: where finished work goes out and what comes back, its own place
@@ -27,11 +28,12 @@ import { ResultsView } from './ResultsView';
  * /dashboard/analytics redirect here (lib/nav/oldRoutes.ts).
  */
 
-const LABEL: Record<PublishTab, string> = { posts: 'Posts', comments: 'Comments', results: 'Results' };
+const LABEL: Record<PublishTab, string> = { posts: 'Posts', comments: 'Comments', results: 'Results', performance: 'Performance' };
 const INTRO: Record<PublishTab, string> = {
   posts: 'Posts going to your connected platforms, when they go, and what went out.',
   comments: 'Comments on what you published, with replies drafted for you to send.',
   results: 'How your posts did on your connected platforms.',
+  performance: 'Every post and clip across platforms: what each did, and what worked.',
 };
 
 export function PublishPage() {
@@ -62,7 +64,7 @@ export function PublishPage() {
             ))}
           </div>
         </div>
-        {tab === 'comments' ? <CommentsView /> : tab === 'results' ? <ResultsView /> : <PostsView />}
+        {tab === 'comments' ? <CommentsView /> : tab === 'results' ? <ResultsView /> : tab === 'performance' ? <PerformanceView /> : <PostsView />}
       </main>
     </div>
   );

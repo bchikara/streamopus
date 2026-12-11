@@ -7,6 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useToast } from '@/contexts/ToastContext';
 import { authApi } from '@/lib/api';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
+import { twoStepPath } from '@/lib/auth/twoStepApi';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { Check, X } from 'lucide-react';
 import { AuthShell, authLink, authPrimaryBtn } from '@/components/tape/AuthShell';
@@ -30,6 +31,12 @@ export default function VerifyTokenPage() {
         if (response?.success) {
           const isAlreadyVerified = response.message?.toLowerCase().includes('already verified');
 
+          if ((response as { twoStep?: unknown }).twoStep === true) {
+            // Two-step is on: the email link is a way in, so the code page finishes it (backend services/twoStep/gate.ts).
+            const kept = (response as { redirect?: unknown }).redirect;
+            router.push(twoStepPath(typeof kept === 'string' ? safeRedirect(kept, '') : null));
+            return;
+          }
           if (isAlreadyVerified) {
             setStatus('already-verified');
             setMessage('Your email is already verified!');

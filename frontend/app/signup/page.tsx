@@ -134,7 +134,7 @@ export default function SignupPage() {
         setTimeout(() => {
           router.push(returnTo);
         }, 1000);
-      } else {
+      } else if (!result.twoStep) {
         showToast('error', result.message || 'Google sign up failed');
       }
     } catch {

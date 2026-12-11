@@ -1,5 +1,6 @@
 import expressRateLimit, { ipKeyGenerator, type Options } from 'express-rate-limit';
 import type { Request } from 'express';
+import { createHash } from 'crypto';
 import { RedisRateLimitStore } from './rateLimitStore';
 
 /** Every limiter counts in Redis (shared across instances, kept across restarts) and fails open. */
@@ -30,24 +31,21 @@ function emailOrIpKey(req: Request): string {
 export const signinIpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 50,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, error: 'Too many sign-in attempts. Try again later.' },
 });
 
 export const emailIpLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 20,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, error: 'Too many requests. Try again later.' },
 });
 
 export const signinLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: emailOrIpKey,
   message: { success: false, error: 'Too many sign-in attempts. Try again later.' },
 });
@@ -56,30 +54,26 @@ export const signinLimiter = rateLimit({
 export const refreshLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, error: 'Too many requests. Try again later.' },
 });
 export const signupLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, error: 'Too many signup attempts from this IP. Try again later.' },
 });
 export const passwordResetLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: emailOrIpKey,
   message: { success: false, error: 'Too many password reset attempts. Try again later.' },
 });
 export const emailVerificationLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: emailOrIpKey,
   message: { success: false, error: 'Too many verification emails requested. Try again later.' },
 });
@@ -88,8 +82,7 @@ export const emailVerificationLimiter = rateLimit({
 export const contactLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, error: 'Too many messages from this connection. Try again in an hour.' },
 });
 
@@ -102,16 +95,14 @@ export const contactLimiter = rateLimit({
 export const sessionEntryLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 30,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
   message: { success: false, error: 'Too many attempts to join this session from this connection. Try again later.' },
 });
 export const sessionEntryIpLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, error: 'Too many attempts to join from this connection. Try again later.' },
 });
 
@@ -122,8 +113,7 @@ export const sessionEntryIpLimiter = rateLimit({
 export const heavyWorkLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'That is a lot in one hour. Try again a little later.' },
 });
@@ -136,8 +126,7 @@ export const heavyWorkLimiter = rateLimit({
 export const engageLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'That is a lot of replies in one hour. Try again a little later.' },
 });
@@ -149,8 +138,7 @@ export const engageLimiter = rateLimit({
 export const sceneAssetLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'That is a lot of uploads in one hour. Try again a little later.' },
 });
@@ -159,8 +147,7 @@ export const sceneAssetLimiter = rateLimit({
 export const inviteLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 40,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, message: 'Too many invites sent in the last hour. Try again later.' },
 });
 
@@ -171,8 +158,7 @@ export const inviteLimiter = rateLimit({
 export const editorLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 1500,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many requests from the editor. Try again in a few minutes.' },
 });
@@ -181,8 +167,7 @@ export const editorLimiter = rateLimit({
 export const supportThreadLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'That is a lot of new conversations in an hour. Add to the one you have, or try again later.' },
 });
@@ -191,8 +176,7 @@ export const supportThreadLimiter = rateLimit({
 export const supportMessageLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many messages in the last hour. Try again a little later.' },
 });
@@ -205,16 +189,14 @@ export const supportMessageLimiter = rateLimit({
 export const registerLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 20,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.publicId ?? '').slice(0, 64)}`,
   message: { success: false, message: 'Too many sign-ups from this connection. Try again later.' },
 });
 export const registerEmailLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 5,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `${emailOrIpKey(req)}:${String(req.params.publicId ?? '').slice(0, 64)}`,
   message: { success: false, message: 'Too many sign-ups for this address. Check your inbox for the confirmation.' },
 });
@@ -223,8 +205,7 @@ export const registerEmailLimiter = rateLimit({
 export const watchLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
 
@@ -236,16 +217,14 @@ export const watchLimiter = rateLimit({
 export const beatLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 90,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
 export const beatIpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 3000,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
@@ -261,8 +240,7 @@ export const certificateLimiter = rateLimit({
 export const supportTeamLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 100,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
 
@@ -274,8 +252,7 @@ export const supportTeamLimiter = rateLimit({
 export const overlayLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many overlay requests. Try again in a few minutes.' },
 });
@@ -286,8 +263,7 @@ const perLink = (req: Request) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${Stri
 export const reviewReadLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: perLink,
   message: { success: false, message: 'Too many requests for this review. Try again in a few minutes.' },
 });
@@ -296,8 +272,7 @@ export const reviewReadLimiter = rateLimit({
 export const reviewWriteLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: perLink,
   message: { success: false, message: 'That is a lot of comments in an hour. Try again a little later.' },
 });
@@ -306,8 +281,7 @@ export const reviewWriteLimiter = rateLimit({
 export const linkDecisionLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: perLink,
   message: { success: false, message: 'Too many decisions on this review from here. Try again later.' },
 });
@@ -316,8 +290,7 @@ export const linkDecisionLimiter = rateLimit({
 export const reviewIpLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 1200,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, message: 'Too many requests from this connection. Try again later.' },
 });
 
@@ -325,8 +298,7 @@ export const reviewIpLimiter = rateLimit({
 export const commentLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many comment changes. Try again in a few minutes.' },
 });
@@ -335,8 +307,7 @@ export const commentLimiter = rateLimit({
 export const workspaceInviteLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 50,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `wsinv:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many invites in an hour. Try again later.' },
 });
@@ -348,8 +319,7 @@ export const workspaceInviteLimiter = rateLimit({
 export const meetingChunkLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 250,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many transcript chunks. Try again in a few minutes.' },
 });
@@ -358,8 +328,7 @@ export const meetingChunkLimiter = rateLimit({
 export const meetingSearchLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 300,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'Too many searches. Try again in a few minutes.' },
 });
@@ -368,8 +337,7 @@ export const meetingSearchLimiter = rateLimit({
 export const meetingFollowUpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `mtgfu:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'You sent a lot of follow-ups just now. Try again in a few minutes.' },
 });
@@ -381,8 +349,7 @@ export const meetingFollowUpLimiter = rateLimit({
 export const meetingAssistantLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 40,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `mtgask:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'You asked the assistant a lot just now. Try again in a few minutes.' },
 });
@@ -391,8 +358,7 @@ export const meetingAssistantLimiter = rateLimit({
 export const phoneLinkIpLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, message: 'Too many requests from this connection. Try again in a few minutes.' },
 });
 
@@ -400,8 +366,7 @@ export const phoneLinkIpLimiter = rateLimit({
 export const urlImportLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 20,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `urlimp:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'That is a lot of imports in one hour. Try again a little later.' },
 });
@@ -414,8 +379,7 @@ export const urlImportLimiter = rateLimit({
 export const publicFileLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 600,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `pubfile:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many requests from this connection. Try again in a few minutes.' },
 });
@@ -428,8 +392,7 @@ export const publicFileLimiter = rateLimit({
 export const egressHealthLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 6000,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `egh:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many readings. Try again in a few minutes.' },
 });
@@ -438,8 +401,7 @@ export const egressHealthLimiter = rateLimit({
 export const signupMailboxLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: emailOrIpKey,
   message: { success: false, error: 'Too many sign-up attempts for this address. Try again later.' },
 });
@@ -448,8 +410,7 @@ export const signupMailboxLimiter = rateLimit({
 export const accountSecurityLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `acct:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, error: 'Too many attempts. Try again later.' },
 });
@@ -458,8 +419,7 @@ export const accountSecurityLimiter = rateLimit({
 export const sudoPasswordLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 10,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   skip: (req) => typeof (req.body as { password?: unknown } | undefined)?.password !== 'string',
   keyGenerator: (req) => `sudo:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many password tries. Try again in an hour.' },
@@ -469,8 +429,7 @@ export const sudoPasswordLimiter = rateLimit({
 export const emailLinkLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `emaillink:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many requests. Try again in a few minutes.' },
 });
@@ -479,8 +438,7 @@ export const emailLinkLimiter = rateLimit({
 export const viewerPingLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? 'unknown')}:${String(req.params.token ?? '').slice(0, 64)}`,
   message: { success: false, message: 'Too many requests. Try again later.' },
 });
@@ -489,8 +447,7 @@ export const viewerPingLimiter = rateLimit({
 export const analyticsLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `analytics:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many requests.' },
 });
@@ -502,8 +459,7 @@ export const analyticsLimiter = rateLimit({
 export const agentActionLimiter = rateLimit({
   windowMs: FIFTEEN_MINUTES_MS,
   limit: 60,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `agent:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, code: 'slow-down', message: 'That is a lot of actions at once. Try again in a few minutes.' },
 });
@@ -515,8 +471,7 @@ export const agentActionLimiter = rateLimit({
 export const alertHookLimiter = rateLimit({
   windowMs: 60_000,
   limit: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => `hook:${String(req.params.hookId ?? '')}`,
   message: { success: false, message: 'Too many deliveries.' },
 });
@@ -525,8 +480,7 @@ export const alertHookLimiter = rateLimit({
 export const developerLimiter = rateLimit({
   windowMs: ONE_HOUR_MS,
   limit: 120,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
+  standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: (req) => req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { success: false, message: 'That is a lot of changes in one hour. Try again a little later.' },
 });
@@ -597,3 +551,38 @@ export const billingChangeLimiter = rateLimit({
 });
 
 export const growthPublicLimiter = rateLimit({ windowMs: ONE_HOUR_MS, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false, keyGenerator: (req) => `growth:${ipKeyGenerator(req.ip ?? 'unknown')}`, message: { success: false, code: 'slow-down', message: 'That is a lot of requests in an hour. Try again later.' } }); // Public growth routes per address (referral visits, embed viewers; routes/growthRoutes.ts). Appended last.
+
+/**
+ * Two-step codes at sign-in (routes/authRoutes.ts POST /two-step/verify):
+ * per waiting sign-in (its cookie), 5 in 15 minutes, matching the 5 tries a
+ * waiting sign-in allows; per connection 30. A per-account lockout in the
+ * database (utils/twoStepRules.ts MAX_FAILURES) stops guesses spread over
+ * many connections. Appended after growthPublicLimiter; never reorder.
+ */
+const challengeKey = (req: Request): string => {
+  const c: unknown = req.cookies?.cue_2fa;
+  return typeof c === 'string' && c ? `2fa:${createHash('sha256').update(c).digest('hex').slice(0, 32)}` : `2fa-ip:${ipKeyGenerator(req.ip ?? 'unknown')}`;
+};
+export const twoStepCodeLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false, keyGenerator: challengeKey,
+  message: { success: false, code: 'slow-down', message: 'Too many codes tried. Wait 15 minutes, then sign in again.' },
+});
+export const twoStepIpLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `2faip:${ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'Too many codes tried from this connection. Try again later.' },
+});
+
+/** Two-step changes in Settings (turn on, off, new recovery codes), per person: each checks a code; 10 in 15 minutes. Appended after twoStepIpLimiter. */
+export const twoStepSettingsLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `2faset:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'Too many tries. Wait 15 minutes, then try again.' },
+});
+
+/** "Ask after Google or GitHub sign-in" changes (PATCH /api/auth/two-step), per person: turning it off checks a code; 10 in 15 minutes. Appended after twoStepSettingsLimiter; never reorder. */
+export const twoStepPrefLimiter = rateLimit({
+  windowMs: FIFTEEN_MINUTES_MS, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  keyGenerator: (req) => `2fapref:${req.user?.userId ?? ipKeyGenerator(req.ip ?? 'unknown')}`,
+  message: { success: false, code: 'slow-down', message: 'Too many changes. Wait 15 minutes, then try again.' },
+});

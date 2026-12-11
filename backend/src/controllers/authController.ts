@@ -5,7 +5,7 @@ import { logger } from '../utils/logger';
 import { track } from '../services/analytics/track';
 import { attributeSignup, signupVia } from '../services/growth/attribution';
 import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
-import { startSignIn } from '../services/signInSession';
+import { finishSignIn, TWO_STEP_ANSWER } from '../services/twoStep/gate';
 import { sendAccountExistsEmail, sendVerificationEmail } from '../services/authEmails';
 import { findAccountByEmail, burnPasswordCompare } from '../services/accountLookup';
 import { safeReturnPath } from '../utils/returnPath';
@@ -110,10 +110,12 @@ export const verifyEmail = async (req: Request, res: Response) => {
     }
 
     if (claimed.suspension?.at) return res.status(403).json({ success: false, code: 'suspended', message: SUSPENDED_SIGNIN });
-    const accessToken = await startSignIn(res, claimed);
     // Where they were heading when they signed up (checked again by the page, lib/auth/safeRedirect).
     const redirect = safeReturnPath(user.emailVerificationRedirect);
-    res.status(200).json({ success: true, message: 'Email verified successfully!', data: { accessToken, user: publicUser(claimed), redirect } });
+    // The email link is a way in like a password: with two-step on it asks for the code (services/twoStep/gate.ts).
+    const gate = await finishSignIn(req, res, claimed, 'email-link', { redirect });
+    if (gate.kind === 'two-step') return res.status(200).json({ ...TWO_STEP_ANSWER, message: 'Email verified. Enter the code from your authenticator app to finish signing in.' });
+    res.status(200).json({ success: true, message: 'Email verified successfully!', data: { accessToken: gate.accessToken, user: publicUser(claimed), redirect } });
   } catch (error) {
     logger.error('Email verification error', error as Error);
     res.status(500).json({ success: false, message: 'Email verification failed' });
@@ -154,8 +156,9 @@ export const signin = async (req: Request, res: Response) => {
     // Only after the password is right, like the line above (services/trust/suspension.ts).
     if (user.suspension?.at) return res.status(403).json({ success: false, code: 'suspended', message: SUSPENDED_SIGNIN });
 
-    const accessToken = await startSignIn(res, user, { remember: rememberMe !== false });
-    res.status(200).json({ success: true, message: 'Sign in successful!', data: { accessToken, user: publicUser(user) } });
+    const gate = await finishSignIn(req, res, user, 'password', { remember: rememberMe !== false, redirect: (req.body as { redirect?: unknown }).redirect });
+    if (gate.kind === 'two-step') return res.status(200).json(TWO_STEP_ANSWER);
+    res.status(200).json({ success: true, message: 'Sign in successful!', data: { accessToken: gate.accessToken, user: publicUser(user) } });
   } catch (error) {
     logger.error('Signin error', error as Error);
     res.status(500).json({ success: false, message: 'Sign in failed. Please try again.' });

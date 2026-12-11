@@ -8,13 +8,14 @@ import {
   acceptVerdict, canChangeMember, canLeave, canTransfer, inviteExpiry, inviteState, isAssignableRole, isEmail, normEmail,
   seatsUsed, seatVerdict, type SeatState, type WorkspaceRole,
 } from '../utils/workspaceRoles';
-import { isPersonal, loadWorkspace, personalWorkspace, roleIn, type WorkspaceLean } from './workspaceAccess';
+import { isPersonal, loadWorkspace, personalWorkspace, roleIn, workspaceRole, type WorkspaceLean } from './workspaceAccess';
 import { planFor } from './usage';
 import { sendEmail } from './emailService';
 import { workspaceInviteEmail } from './workspaceEmail';
 import { recordActivity } from './activity';
 import { disconnectMemberAccounts } from './social/accounts';
 import { dropMemberDeveloper } from './developer/privacy';
+import { TeamRuleError, setTeamRules, type TeamRules } from './teamRules';
 
 /**
  * People in a workspace: invites by email (7-day link, withdrawable, taken
@@ -38,11 +39,25 @@ async function logMember(ws: WorkspaceLean, actorId: string, action: 'member.inv
   await recordActivity({ actorId, action, target: { kind: 'member', id: target.id, name }, where: { workspaceId: ws._id }, ...(detail ? { detail } : {}) });
 }
 
-/** The workspace and the caller's role in it; 404 when they are not in it. */
-export async function memberContext(workspaceId: string, userId: string): Promise<{ ws: WorkspaceLean; role: WorkspaceRole }> {
+/**
+ * What a member shut out by "Require two-step for all members" may still do
+ * in that workspace: leave it, and pick it in the switcher (which then shows
+ * their own workspace until they turn two-step on). Nothing else.
+ */
+export type UnenrolledAllowed = 'leave' | 'switch';
+
+/**
+ * The workspace and the caller's role in it; 404 when they are not in it, 403
+ * `two-step-required` when its rule shuts them out (services/workspaceAccess.ts
+ * workspaceRole), except for the allow-listed action named in `allow`.
+ */
+export async function memberContext(workspaceId: string, userId: string, allow?: UnenrolledAllowed): Promise<{ ws: WorkspaceLean; role: WorkspaceRole }> {
   const ws = await loadWorkspace(workspaceId);
-  const role = ws ? roleIn(ws, userId) : null;
-  if (!ws || !role) return fail(404, 'Workspace not found');
+  const member = ws ? roleIn(ws, userId) : null;
+  if (!ws || !member) return fail(404, 'Workspace not found');
+  if (allow) return { ws, role: member };
+  const role = await workspaceRole(ws, userId);
+  if (!role) return fail(403, 'This workspace requires two-step sign-in. Turn it on in Settings > Sign-in & security.', 'two-step-required');
   return { ws, role };
 }
 
@@ -68,20 +83,20 @@ export async function renameWorkspace(workspaceId: string, userId: string, rawNa
   return name;
 }
 
-/** Team rules (owners and admins): "Require approval before downloading the final". */
-export async function setWorkspaceSettings(workspaceId: string, userId: string, body: unknown): Promise<{ requireApproval: boolean }> {
+/** Team rules (owners and admins): services/teamRules.ts. */
+export async function setWorkspaceSettings(workspaceId: string, userId: string, body: unknown): Promise<TeamRules> {
   const { ws, role } = await memberContext(workspaceId, userId);
-  if (role !== 'owner' && role !== 'admin') fail(403, 'Only the owner and admins can change team rules.');
-  const want = (body as { requireApproval?: unknown } | null)?.requireApproval;
-  if (typeof want !== 'boolean') fail(400, 'Say whether approval is required.');
-  await Workspace.updateOne({ _id: ws._id }, { $set: { 'settings.requireApproval': want } });
-  void recordActivity({ actorId: userId, action: 'workspace.settings', target: { kind: 'workspace', id: ws._id, name: ws.name }, where: { workspaceId: ws._id }, detail: want ? 'Approval required before downloading' : 'Approval no longer required' });
-  return { requireApproval: want };
+  try {
+    return await setTeamRules(ws, role, userId, body);
+  } catch (error) {
+    if (error instanceof TeamRuleError) fail(error.status, error.message, error.code);
+    throw error;
+  }
 }
 
 /** Show this workspace from now on (header switcher). */
 export async function switchWorkspace(workspaceId: string, userId: string): Promise<void> {
-  const { ws } = await memberContext(workspaceId, userId);
+  const { ws } = await memberContext(workspaceId, userId, 'switch');
   await User.updateOne({ _id: oid(userId) }, { $set: { currentWorkspaceId: ws._id } });
 }
 
@@ -225,7 +240,7 @@ export async function removeMember(workspaceId: string, actorId: string, targetI
 }
 
 export async function leaveWorkspace(workspaceId: string, userId: string): Promise<void> {
-  const { ws, role } = await memberContext(workspaceId, userId);
+  const { ws, role } = await memberContext(workspaceId, userId, 'leave');
   const verdict = canLeave(role, isPersonal(ws));
   if (!verdict.ok) fail(verdict.status, verdict.message);
   await dropMember(ws, userId);

@@ -49,6 +49,7 @@ function Head({ u }: { u: UserDetail }) {
         <span className={CHIP}>plan {u.plan.effective}{u.plan.comp ? ` (comp ${u.plan.comp.plan})` : ''}</span>
         {u.strikes > 0 && <span className={CHIP}>{u.strikes} DMCA strike{u.strikes === 1 ? '' : 's'}</span>}
         {a.suspension && <span className="rounded-full bg-[#FF3B1F] px-2.5 py-0.5 text-[12px] font-semibold text-white">Suspended {day(a.suspension.at)} ({a.suspension.reason})</span>}
+        {a.twoStep && <span className="rounded-full bg-white px-2.5 py-0.5 text-[12px] font-medium text-[#4A4E55] ring-1 ring-[#E3E5E8]">Two-step on since {day(a.twoStep.since)}</span>}
       </div>
     </header>
   );
