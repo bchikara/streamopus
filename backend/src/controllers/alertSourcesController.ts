@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { auditInCurrent } from '../services/audit/auditLog';
 import { isAlertSourcePlatform, type AlertSourcePlatform } from '../models/AlertSourceConnection';
 import { logger } from '../utils/logger';
 import { isSocialError } from '../services/social/types';
@@ -62,6 +63,7 @@ export const putToken = async (req: Request, res: Response): Promise<void> => {
   if (!platform) return;
   try {
     await saveToken(userIdOf(req), platform, (req.body as { token?: unknown } | undefined)?.token);
+    auditInCurrent(userIdOf(req), 'connection.added', { kind: 'connection', id: platform, name: `${platform} alerts` });
     refresh(userIdOf(req));
     await sendList(req, res);
   } catch (error) { fail(res, error, 'save the token'); }
@@ -95,6 +97,7 @@ export const deleteSource = async (req: Request, res: Response): Promise<void> =
   if (!platform) return;
   try {
     if (!(await disconnectSource(userIdOf(req), platform))) { res.status(404).json({ success: false, message: 'That source is not connected.' }); return; }
+    auditInCurrent(userIdOf(req), 'connection.removed', { kind: 'connection', id: platform, name: `${platform} alerts` });
     refresh(userIdOf(req));
     await sendList(req, res);
   } catch (error) { fail(res, error, 'disconnect the source'); }

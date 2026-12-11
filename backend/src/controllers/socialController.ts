@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { auditInCurrent, auditInWorkspace } from '../services/audit/auditLog';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { alertSourceRunner } from '../services/alerts/sources/wiring';
@@ -114,6 +115,7 @@ export const oauthCallback = async (req: Request, res: Response): Promise<void> 
   res.clearCookie(BIND_COOKIE, { path: BIND_PATH });
   try {
     const r = await finishConnect(platform, q, bind);
+    if (r.ok && r.userId && r.workspaceId) auditInWorkspace(r.userId, r.workspaceId, 'connection.added', { kind: 'connection', id: platform, name: `${platform}: ${r.name}` }, (r.purposes ?? []).join(', ') || undefined);
     if (r.back === 'publish') {
       // Publish shows only fixed lines for fixed codes; the platform's free text never travels in the address.
       res.redirect(302, `${socialConfig().frontendUrl}/dashboard/publish?s=reconnected&platform=${platform}&result=${r.ok ? 'ok' : r.code ?? 'failed'}`);
@@ -144,6 +146,7 @@ export const getHealth = async (req: Request, res: Response): Promise<void> => {
 export const deleteAccount = async (req: Request, res: Response): Promise<void> => {
   try {
     if (!(await disconnectAccount(userIdOf(req), req.params.id))) { res.status(404).json({ success: false, message: 'That account is not connected.' }); return; }
+    auditInCurrent(userIdOf(req), 'connection.removed', { kind: 'connection', id: req.params.id, name: 'a publishing account' });
     res.json({ success: true });
   } catch (error) { fail(res, error, 'disconnect the account'); }
 };

@@ -8,7 +8,7 @@ import { ACTIVITY_ACTIONS, ACTIVITY_TTL_SECONDS, type ActivityAction } from '../
  * their last change (TTL on `lastAt`; docs/legal/DATA_RETENTION.md).
  */
 
-export const ACTIVITY_TARGET_KINDS = ['show', 'take', 'edit', 'export', 'review_link', 'comment', 'member', 'workspace', 'setup', 'session', 'api_key', 'webhook', 'pack'] as const;
+export const ACTIVITY_TARGET_KINDS = ['show', 'take', 'edit', 'export', 'review_link', 'comment', 'member', 'workspace', 'setup', 'session', 'api_key', 'webhook', 'pack', 'account', 'sso', 'domain', 'audit', 'connection', 'billing', 'brand_kit', 'export_job', 'publishing'] as const;
 export type ActivityTargetKind = (typeof ACTIVITY_TARGET_KINDS)[number];
 
 export interface IActivity extends Document {
@@ -26,6 +26,12 @@ export interface IActivity extends Document {
   count: number;
   at: Date;
   lastAt: Date;
+  /**
+   * Where the request came from (audit log, adv-audit-logs): the country the
+   * edge reports and a device label ("Chrome on macOS"). Never an address.
+   * Filled by services/activity.ts from middleware/requestOrigin.ts.
+   */
+  from?: { country?: string | null; device?: string };
 }
 
 const ActivitySchema = new Schema<IActivity>({
@@ -33,7 +39,7 @@ const ActivitySchema = new Schema<IActivity>({
   projectId: { type: Schema.Types.ObjectId, ref: 'Project' },
   actorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   actorName: { type: String, maxlength: 80 },
-  action: { type: String, enum: ACTIVITY_ACTIONS, required: true },
+  action: { type: String, enum: ACTIVITY_ACTIONS, required: true, immutable: true },
   target: {
     kind: { type: String, enum: ACTIVITY_TARGET_KINDS, required: true },
     id: { type: String, required: true, maxlength: 64 },
@@ -41,11 +47,15 @@ const ActivitySchema = new Schema<IActivity>({
   },
   detail: { type: String, maxlength: 200 },
   count: { type: Number, default: 1 },
-  at: { type: Date, default: Date.now },
+  // Append-only (adv-audit-logs): who, what, when and from where never change once written.
+  // Only a fold (DEBOUNCED saves) moves `lastAt`/`count`, and account deletion anonymises the actor.
+  at: { type: Date, default: Date.now, immutable: true },
+  from: { type: new Schema({ country: { type: String, maxlength: 2, default: null }, device: { type: String, maxlength: 80 } }, { _id: false }), default: undefined, immutable: true },
   lastAt: { type: Date, default: Date.now },
 }, { versionKey: false });
 
 ActivitySchema.index({ workspaceId: 1, _id: -1 });
+ActivitySchema.index({ workspaceId: 1, at: -1 });
 ActivitySchema.index({ projectId: 1, _id: -1 });
 ActivitySchema.index({ workspaceId: 1, actorId: 1, action: 1, 'target.id': 1, lastAt: -1 });
 ActivitySchema.index({ actorId: 1 });

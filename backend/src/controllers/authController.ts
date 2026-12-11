@@ -5,7 +5,7 @@ import { logger } from '../utils/logger';
 import { track } from '../services/analytics/track';
 import { attributeSignup, signupVia } from '../services/growth/attribution';
 import { newOneTimeToken, hashOneTimeToken } from '../utils/oneTimeToken';
-import { finishSignIn, TWO_STEP_ANSWER } from '../services/twoStep/gate';
+import { finishSignIn, SSO_REQUIRED_ANSWER, TWO_STEP_ANSWER } from '../services/twoStep/gate';
 import { sendAccountExistsEmail, sendVerificationEmail } from '../services/authEmails';
 import { findAccountByEmail, burnPasswordCompare } from '../services/accountLookup';
 import { safeReturnPath } from '../utils/returnPath';
@@ -114,6 +114,7 @@ export const verifyEmail = async (req: Request, res: Response) => {
     const redirect = safeReturnPath(user.emailVerificationRedirect);
     // The email link is a way in like a password: with two-step on it asks for the code (services/twoStep/gate.ts).
     const gate = await finishSignIn(req, res, claimed, 'email-link', { redirect });
+    if (gate.kind === 'sso-required') return res.status(403).json({ ...SSO_REQUIRED_ANSWER, message: `Email verified. ${SSO_REQUIRED_ANSWER.message}` });
     if (gate.kind === 'two-step') return res.status(200).json({ ...TWO_STEP_ANSWER, message: 'Email verified. Enter the code from your authenticator app to finish signing in.' });
     res.status(200).json({ success: true, message: 'Email verified successfully!', data: { accessToken: gate.accessToken, user: publicUser(claimed), redirect } });
   } catch (error) {
@@ -158,6 +159,7 @@ export const signin = async (req: Request, res: Response) => {
 
     const gate = await finishSignIn(req, res, user, 'password', { remember: rememberMe !== false, redirect: (req.body as { redirect?: unknown }).redirect });
     if (gate.kind === 'two-step') return res.status(200).json(TWO_STEP_ANSWER);
+    if (gate.kind === 'sso-required') return res.status(403).json(SSO_REQUIRED_ANSWER);
     res.status(200).json({ success: true, message: 'Sign in successful!', data: { accessToken: gate.accessToken, user: publicUser(user) } });
   } catch (error) {
     logger.error('Signin error', error as Error);

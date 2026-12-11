@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { auditOnDoc } from '../services/audit/auditLog';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import Brand, { type IBrand } from '../models/Brand';
@@ -55,6 +56,7 @@ export const createBrand = async (req: Request, res: Response): Promise<void> =>
     if (!canChangeKit(scope.role, null)) { refused(res); return; }
     const first = !(await Brand.exists({ ...scope.filter, pack: { $exists: false } }));
     const brand = await Brand.create({ ...kit, ...scope.fields, isDefault: first });
+    auditOnDoc(String(req.user?.userId), brand, 'brand_kit.created', { kind: 'brand_kit', id: brand._id, name: brand.name });
     res.status(201).json({ success: true, brand: shape(brand, scope.role) });
   } catch (error) {
     logger.error('createBrand failed', { error: (error as Error).message });
@@ -75,6 +77,7 @@ export const updateBrand = async (req: Request, res: Response): Promise<void> =>
     brand.set(sanitizeBrand({ ...plain(brand), ...body, pack: brand.pack, fontFiles }));
     if (!brand.pack) brand.set('pack', undefined);
     await brand.save();
+    auditOnDoc(String(req.user?.userId), brand, 'brand_kit.changed', { kind: 'brand_kit', id: brand._id, name: brand.name });
     const setups = await Setup.find({ brandId: brand._id }).select('_id userId isDefault');
     await Promise.all(setups.map((s) => refreshLiveSessions(String(s._id), String(s.userId), s.isDefault)));
     res.json({ success: true, brand: shape(brand, role) });
@@ -89,6 +92,7 @@ export const deleteBrand = async (req: Request, res: Response): Promise<void> =>
   if (!f || actionFor(req) !== 'edit') { notFound(res); return; }
   if (!canChangeKit(f.role, f.brand)) { refused(res); return; }
   await f.brand.deleteOne();
+  auditOnDoc(String(req.user?.userId), f.brand, 'brand_kit.deleted', { kind: 'brand_kit', id: f.brand._id, name: f.brand.name });
   // Setups that used it fall back to the workspace's default kit.
   await Setup.updateMany({ brandId: f.brand._id }, { $unset: { brandId: 1 } });
   res.json({ success: true });
@@ -100,6 +104,7 @@ export const makeDefaultBrand = async (req: Request, res: Response): Promise<voi
   if (!f) { notFound(res); return; }
   if (f.brand.pack || !canChangeKit(f.role, null)) { refused(res); return; }
   await setDefaultKit(f.brand);
+  auditOnDoc(String(req.user?.userId), f.brand, 'brand_kit.changed', { kind: 'brand_kit', id: f.brand._id, name: f.brand.name }, 'Made the default kit');
   res.json({ success: true });
 };
 

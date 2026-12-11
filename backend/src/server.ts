@@ -25,6 +25,8 @@ import uploadsFiles from './routes/uploadsFiles';
 import { secretWarnings } from './config/secrets';
 import { migrateWatchTokens } from './services/watchTokenMigration';
 import { settleDuplicateLiveMeetings } from './services/meetingLiveDedupe';
+import { requestOrigin } from './middleware/requestOrigin';
+import { fakeDnsRouter, fakeOidcRouter } from './services/sso/fake/fakeIdp';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -187,6 +189,8 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 // No Mongo operators from the outside ({"$ne": null} in place of a token).
 app.use(noOperators);
+// Country and device of each request, for the audit log's "from where" (middleware/requestOrigin.ts).
+app.use(requestOrigin);
 // After cookies are read: a cookie-signed change from another site is refused.
 app.use(rejectCrossSite);
 // A staff "view as" sign-in may only read (middleware/viewAsGuard.ts), on every route below.
@@ -234,6 +238,11 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/contact', contactRoutes);
   app.use('/api/email', emailRoutes);
   // Preview of every email with sample data (docs/EMAILS.md); never in production.
+  // TEST ONLY: fake OpenID provider and fake DNS for single sign-on (SSO_FAKE_IDP / SSO_FAKE_DNS; null in production).
+  const fakeOidc = fakeOidcRouter();
+  if (fakeOidc) app.use('/api/dev/fake-oidc', fakeOidc);
+  const fakeDns = fakeDnsRouter();
+  if (fakeDns) app.use('/api/dev/fake-dns', fakeDns);
   if (env.NODE_ENV !== 'production') app.use('/api/dev', emailPreviewRouter);
   // Fake platform chat for browser tests (POST /api/dev/stream-chat/:sessionId/inject); never in production.
   if (env.NODE_ENV !== 'production') app.use('/api/dev/stream-chat', streamChatDevRouter);

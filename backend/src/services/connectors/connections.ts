@@ -91,7 +91,7 @@ async function saveConnection(userId: Id, tool: ConnectorTool, g: Grant, p: Tool
 }
 
 export interface CallbackQuery { code?: string; state?: string; error?: string }
-export type CallbackResult = { ok: true; back: string; name: string } | { ok: false; back: string; message: string };
+export type CallbackResult = { ok: true; back: string; name: string; userId?: string } | { ok: false; back: string; message: string };
 
 /** The tool sent the person back: check state and the browser, swap the code, save the connection. */
 export async function finishConnect(tool: ConnectorTool, q: CallbackQuery, bindCookie: string | undefined, http: Http = fetchHttp, cfg: ConnectorConfig = connectorConfig()): Promise<CallbackResult> {
@@ -111,7 +111,7 @@ export async function finishConnect(tool: ConnectorTool, q: CallbackQuery, bindC
     const profile = await PROVIDERS[tool].profile(http, grant);
     await saveConnection(st.userId, tool, grant, profile);
     void logAgent({ userId: st.userId, tool, event: 'connected', detail: profile.accountName });
-    return { ok: true, back, name: profile.accountName };
+    return { ok: true, back, name: profile.accountName, userId: String(st.userId) };
   } catch (error) {
     logger.warn('Tool connect failed', { tool, error: (error as Error).message });
     return { ok: false, back, message: error instanceof ConnectorError || error instanceof ToolUnavailableError ? error.message : `${name} was not connected. Try again.` };

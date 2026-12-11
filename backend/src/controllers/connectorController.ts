@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { auditInCurrent } from '../services/audit/auditLog';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { isConnectorTool, type ConnectorTool } from '../services/connectors/catalogue';
@@ -76,6 +77,7 @@ export const getCallback = async (req: Request, res: Response): Promise<void> =>
   try {
     const r = await finishConnect(tool, q, bind);
     const where = `${front}${r.back}${join(r.back)}tool=${tool}`;
+    if (r.ok && r.userId) auditInCurrent(r.userId, 'connection.added', { kind: 'connection', id: tool, name: `${tool}: ${r.name}` });
     res.redirect(302, r.ok ? `${where}&connected=1&name=${encodeURIComponent(r.name)}` : `${where}&error=${encodeURIComponent(r.message)}`);
   } catch (error) {
     logger.error('Tool OAuth return failed', error as Error);
@@ -113,6 +115,7 @@ export const deleteTool = async (req: Request, res: Response): Promise<void> => 
   if (!tool) return;
   try {
     if (!(await disconnect(userIdOf(req), tool))) { res.status(404).json({ success: false, message: 'That tool is not connected.' }); return; }
+    auditInCurrent(userIdOf(req), 'connection.removed', { kind: 'connection', id: tool, name: tool });
     res.json({ success: true });
   } catch (error) { fail(res, error, 'disconnect the tool'); }
 };
