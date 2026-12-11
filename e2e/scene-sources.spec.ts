@@ -264,7 +264,8 @@ test('Settings: every kind’s own fields change and are saved', async ({ page }
     await expect(page.getByRole('main').locator('[data-layer="txt"]')).toContainText('Hello stream');
     await expect(page.getByRole('main').locator('[data-layer="lt"]')).toContainText('Grace Hopper');
     await expect(page.getByRole('main').locator('[data-layer="cu"] iframe')).toHaveCount(1);
-    await expect(page.getByRole('main').frameLocator('[data-layer="cu"] iframe').locator('#x')).toHaveText('custom ok');
+    // The custom widget runs on the pack origin: Cue's host page frames the widget page (overlay-custom-html).
+    await expect(page.getByRole('main').frameLocator('[data-layer="cu"] iframe').first().frameLocator('#pack').locator('#x')).toHaveText('custom ok', { timeout: 30_000 });
     await page.screenshot({ path: test.info().outputPath('settings.png') });
   } finally { dropSetups(since); }
 });
