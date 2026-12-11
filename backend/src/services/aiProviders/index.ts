@@ -1,4 +1,5 @@
 import { env } from '../../config/env';
+import { viewingAs } from '../../startup/readOnlyGuard';
 import { logger } from '../../utils/logger';
 import { buildRegistry, requireProvider, type AiRegistry } from './registry';
 import { isRecord, str } from './shared';
@@ -44,6 +45,8 @@ const cache = new Map<string, { at: number; ok: boolean; body: unknown }>();
 async function probe(url: string): Promise<{ ok: boolean; body: unknown }> {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < KEEP_MS) return hit;
+  // Inside a staff "view as" read no request goes out, and nothing is cached that real users would then see.
+  if (viewingAs()) return hit ?? { ok: false, body: null };
   let ok = false;
   let body: unknown = null;
   try {

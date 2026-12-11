@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { viewingAs } from '../startup/readOnlyGuard';
 import { ChapterSet, type IChapterSet, type ChapterSetStatus } from '../models/Chapter';
 import Marker from '../models/Marker';
 import { Project, Recording } from '../models/Project';
@@ -103,6 +104,8 @@ export async function generateChaptersForRecording(recordingId: string, opts: { 
 export async function getChapters(recordingId: string): Promise<ChaptersView> {
   const set = await ChapterSet.findOne({ recordingId });
   if (set) return view(set);
+  // Staff "view as" reads make no draft; the person's own first look does.
+  if (viewingAs()) return view(null);
   const made = await generateChaptersForRecording(recordingId);
   return made.chapters ?? view(null);
 }

@@ -1,4 +1,5 @@
 import { Podcast, PodcastEpisode } from '../../models/Podcast';
+import { viewingAs } from '../../startup/readOnlyGuard';
 import { getSmallObject } from '../r2Service';
 import { streamService } from '../streamService';
 import { COVER_MAX_BYTES, coverColor } from './cover';
@@ -28,7 +29,7 @@ async function coverColorOf(p: PodcastRow): Promise<string | undefined> {
   const bytes = await getSmallObject(p.coverKey, COVER_MAX_BYTES);
   if (!bytes) return undefined;
   const color = coverColor(bytes);
-  await Podcast.updateOne({ _id: p._id }, { $set: { coverColor: color } }, { timestamps: false });
+  if (!viewingAs()) await Podcast.updateOne({ _id: p._id }, { $set: { coverColor: color } }, { timestamps: false });
   return color;
 }
 

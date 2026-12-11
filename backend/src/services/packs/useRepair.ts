@@ -7,6 +7,7 @@ import { importedRestyleManifest } from '../../utils/packImported';
 import { tagUseScenes, untaggedThemeKeys, type UseVersion } from '../../utils/packUseRepair';
 import { setupWorkspaceId } from '../setupDestinations';
 import { logger } from '../../utils/logger';
+import { viewingAs } from '../../startup/readOnlyGuard';
 
 /**
  * Lazy repair of setups made with "Use" from an imported pack before the
@@ -55,6 +56,8 @@ export async function repairUseScenes(setup: ISetup): Promise<boolean> {
 
 /** The setups that may need it, repaired; never throws (a list must still load). */
 export async function repairListed(setups: ISetup[]): Promise<void> {
+  // Staff "view as" reads change nothing; the person's own next list repairs them.
+  if (viewingAs()) return;
   for (const s of setups) {
     const scenes = Array.isArray(s.scenes) ? (s.scenes as unknown as Scene[]) : [];
     if (!scenes.some((x) => !x.pack && x.layers?.some((l) => l.type === 'theme'))) continue;

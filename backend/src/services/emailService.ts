@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { assertWritable } from '../startup/readOnlyGuard';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { isReservedTestAddress, writeOutbox } from './emailOutbox';
@@ -47,6 +48,7 @@ export const sendDeps = (): PrepareDeps => ({
  * cannot mail anyone.
  */
 export const sendEmail = async (input: SendInput): Promise<{ success: true; messageId: string }> => {
+  assertWritable('email send');
   const prepared = await prepareMail(input, sendDeps());
   if (prepared.blocked) {
     logger.info('Email not sent: address suppressed', { kind: input.kind, reason: prepared.reason });

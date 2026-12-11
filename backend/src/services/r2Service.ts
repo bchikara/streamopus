@@ -23,6 +23,7 @@ import type { DirectUploadParams, InitiateUploadParams } from '../types/services
 import { staleUploadQuery } from './multipartResume/resumable';
 import { logger } from '../utils/logger';
 import { bump } from './monitoring/signals';
+import { assertWritable } from '../startup/readOnlyGuard';
 
 export type { DirectUploadParams, InitiateUploadParams } from '../types/services';
 
@@ -223,6 +224,7 @@ export async function initiateMultipartUpload(params: InitiateUploadParams) {
 }
 
 export async function getPresignedPartUrl(uploadId: string, partNumber: number): Promise<{ success: boolean; url: string; partNumber: number; expiresIn: number }> {
+  assertWritable('storage upload link');
   const upload = await MultipartUpload.findOne({ uploadId });
   if (!upload) throw new Error('Upload not found');
 

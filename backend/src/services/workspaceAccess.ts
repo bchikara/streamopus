@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { viewingAs } from '../startup/readOnlyGuard';
 import { personalOfFilter, Workspace, type IWorkspace } from '../models/Workspace';
 import { Edit, Export, Project, type IProject } from '../models/Project';
 import User from '../models/User';
@@ -40,8 +41,11 @@ export async function personalWorkspace(userId: string): Promise<WorkspaceLean> 
   const user = await User.findById(uid).select('name').lean<{ name?: string }>();
   const first = (user?.name ?? '').trim().split(/\s+/)[0];
   const name = first ? `${first.slice(0, 40)}'s workspace` : 'My workspace';
+  const fields = { name, ownerId: uid, personalOf: uid, members: [{ userId: uid, role: 'owner' as const, joinedAt: new Date() }] };
+  // Staff viewing as the person see the workspace it would be, unsaved; the person's own first use makes it.
+  if (viewingAs()) return new Workspace(fields).toObject() as unknown as WorkspaceLean;
   try {
-    const made = await Workspace.create({ name, ownerId: uid, personalOf: uid, members: [{ userId: uid, role: 'owner', joinedAt: new Date() }] });
+    const made = await Workspace.create(fields);
     return made.toObject() as unknown as WorkspaceLean;
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;

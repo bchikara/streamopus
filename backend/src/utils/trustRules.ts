@@ -13,6 +13,8 @@
  * counsel (docs/OWNER_ACTIONS.md).
  */
 
+import { viewAsMayRequest } from './viewAsRoutes';
+
 export const REPORT_REASONS = ['copyright', 'harassment', 'illegal', 'spam', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export const isReportReason = (v: unknown): v is ReportReason => typeof v === 'string' && (REPORT_REASONS as readonly string[]).includes(v);
@@ -172,14 +174,9 @@ export function checkStaffNote(action: string, note: unknown): Checked<string> {
 
 /** "View as user": at most this long, read only. */
 export const VIEW_AS_MINUTES = 15;
-const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-/** The only writes a view-as session may send: ending it, and the refresh that hands the staff member's own sign-in back. */
-const VIEW_AS_EXITS = new Set(['/api/auth/view-as/end', '/api/auth/refresh']);
-
-/** Whether a request made with a view-as sign-in may go through. Everything that is not a read is refused. */
+/** Whether a request made with a view-as sign-in may go through: allowlisted reads and the two ways out (utils/viewAsRoutes.ts). */
 export function viewAsAllows(method: string, path: string): boolean {
-  if (SAFE_METHODS.has(method.toUpperCase())) return true;
-  return method.toUpperCase() === 'POST' && VIEW_AS_EXITS.has(path.split('?')[0].replace(/\/+$/, ''));
+  return viewAsMayRequest(method, path);
 }
 
 /** A Cue link a report or notice points at, recognised by its path. */

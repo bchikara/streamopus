@@ -1,3 +1,4 @@
+import { assertWritable } from '../../startup/readOnlyGuard';
 import type { BillingInterval, PaidPlanId } from '../../config/billing';
 
 /**
@@ -43,6 +44,7 @@ export type FetchLike = (url: string, init: { method: string; headers: Record<st
 export interface StripeClient { secretKey: string; fetch: FetchLike; timeoutMs?: number; account?: string }
 
 export async function stripeRequest(client: StripeClient, method: 'GET' | 'POST' | 'DELETE', path: string, params: FormParams = {}, idempotencyKey?: string): Promise<Record<string, unknown>> {
+  assertWritable('Stripe call');
   const body = formEncode(params);
   const query = method === 'POST' || !body ? '' : `?${body}`;
   const headers: Record<string, string> = { Authorization: `Bearer ${client.secretKey}` };

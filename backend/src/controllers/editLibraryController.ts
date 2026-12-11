@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { viewingAs } from '../startup/readOnlyGuard';
 import mongoose from 'mongoose';
 import { Edit, Export, Project, Recording } from '../models/Project';
 import {
@@ -37,6 +38,7 @@ const MAX_NAME_MATCHES = 500;
  * A save that lands in between wins: the write only applies to the rev that was read.
  */
 async function backfillDocHashes(userId: Id): Promise<void> {
+  if (viewingAs()) return; // staff "view as" reads write nothing
   const old = await Edit.find({ userId, docHash: { $exists: false } }).select('timeline rev').limit(BACKFILL_BATCH).lean<Array<{ _id: Id; timeline: unknown; rev?: number }>>();
   if (old.length === 0) return;
   await Edit.bulkWrite(old.map((e) => {

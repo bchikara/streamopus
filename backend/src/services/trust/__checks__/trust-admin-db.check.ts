@@ -10,6 +10,9 @@
  *     scheduled posts held; unsuspend reverses it and releases the posts;
  *   - view as: reads work, every write 403, admin routes 403, Mongoose writes
  *     inside a view-as request throw; start and end are audit-logged;
+ *   - view as (security review 2026-12-10, ./viewAsCases.ts): only allowlisted
+ *     reads answer, each shared side-effect helper refuses inside a view, real
+ *     side-effecting GETs change nothing, the database is unchanged after;
  *   - DMCA: notice, takedown with a strike, owner-only case view (others 404),
  *     counter-notice, no restore before the wait, restore after; three strikes
  *     suspend; no mass assignment on plan changes; the report limiter;
@@ -30,6 +33,7 @@ import type { Server } from 'node:http';
 import mongoose from 'mongoose';
 import { check, finish, freePort, request, throwawayRedis, type Answer } from '../../publicApi/__checks__/harness';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
+import { mountViewAsRoutes, seedViewAsData, viewAsHelpers, viewAsReads } from './viewAsCases';
 
 const STAFF = new mongoose.Types.ObjectId();
 const OUTBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-trust-outbox-'));
@@ -185,7 +189,7 @@ async function suspension(p: People): Promise<void> {
   check((await SocialPost.findById(post.insertedId).lean())?.hold === undefined, 'unsuspend: hold lifted');
 }
 
-async function viewAs(p: People): Promise<void> {
+async function viewAs(p: People, w: Webinarish): Promise<void> {
   const started = await call('POST', `/api/admin/users/${p.owner}/view-as`, { token: p.staffToken, body: { note: 'Ticket 12' } });
   const setCookie = ([] as string[]).concat(started.headers['set-cookie'] ?? []).find((c) => c.startsWith('accessToken='));
   check(started.status === 200 && Boolean(setCookie), 'view as: started, cookie set', started.status);
@@ -199,10 +203,9 @@ async function viewAs(p: People): Promise<void> {
     check(r.status === 403 && r.body.code === 'view-as-read-only', `view as: ${m} ${u} refused`, r.status);
   }
   check((await call('GET', '/api/admin/me', { cookie })).status === 403, 'view as: no admin routes');
-  const { readOnly } = await import('../../../startup/readOnlyGuard');
-  const User = (await import('../../../models/User')).default;
-  const threw = await readOnly.run({ viewAs: String(STAFF) }, async () => User.updateOne({ _id: p.owner }, { $set: { name: 'Changed' } }).then(() => false, () => true));
-  check(threw && (await User.findById(p.owner).lean())?.name === 'Owner Olu', 'view as: Mongoose writes refused inside the view');
+  check((await call('GET', '/api/admin/users', { cookie })).status === 403, 'view as: admin reads refused by the allowlist');
+  await viewAsReads(call, cookie, await seedViewAsData(p.owner, w.sessionId));
+  await viewAsHelpers(p.owner, () => fs.readdirSync(OUTBOX).length);
   const ended = await call('POST', '/api/auth/view-as/end', { cookie });
   check(ended.status === 200 && ended.body.ended === true, 'view as: ended');
   const { StaffAudit } = await import('../../../models/StaffAudit');
@@ -365,6 +368,7 @@ async function app(): Promise<Server> {
   a.use('/api/projects', (await import('../../../routes/projectRoutes')).default);
   a.use('/api/pod', (await import('../../../routes/podcastRoutes')).podcastFeedRouter);
   a.use('/api/v1', (await import('../../../routes/v1Routes')).default);
+  await mountViewAsRoutes(a);
   port = await freePort();
   return new Promise((r) => { const s = a.listen(port, '127.0.0.1', () => r(s)); });
 }
@@ -372,6 +376,7 @@ async function app(): Promise<Server> {
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
   await import('../../../startup/readOnlyGuard');
+  await import('../../../startup/readOnlyPatches');
   process.env.MONGODB_URI = await openCheckDb('trust-admin');
   const server = await app();
   const social = await import('../../../queues/socialPublishQueue');
@@ -382,7 +387,7 @@ async function main(): Promise<void> {
     await reportFlow(p, w);
     await reviewFlow(p);
     await suspension(p);
-    await viewAs(p);
+    await viewAs(p, w);
     await dmcaFlow(p, w);
     await siblingRoutes(p);
     await multiOwner(p);

@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import Session, { ISession } from '../models/Session';
 import { logger } from '../utils/logger';
+import { viewingAs } from '../startup/readOnlyGuard';
 
 /**
  * Readable studio addresses (owner, 2026-11-12): /studio/recording-nov-12
@@ -23,7 +24,8 @@ const suffix = () => randomBytes(3).toString('hex').slice(0, 4);
 
 /** Gives the session its address if it has none yet. Safe under races (unique index). Never throws. */
 export async function ensureSlug(session: ISession): Promise<string | undefined> {
-  if (session.slug) return session.slug;
+  // A staff "view as" read shows the session as it is; the address is given on the person's own next read.
+  if (session.slug || viewingAs()) return session.slug;
   const base = slugify(session.name);
   for (let attempt = 0; attempt < 6; attempt++) {
     const candidate = attempt === 0 && !OBJECT_ID.test(base) ? base : `${base}-${suffix()}`;

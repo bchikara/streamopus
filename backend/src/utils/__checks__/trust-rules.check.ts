@@ -61,7 +61,11 @@ function timing(): void {
 }
 
 function viewAs(): void {
-  check(viewAsAllows('GET', '/api/projects') && viewAsAllows('head', '/x'), 'view as: reads allowed');
+  check(viewAsAllows('GET', '/api/projects') && viewAsAllows('head', '/api/library/abc') && viewAsAllows('GET', '/api/user/profile?x=1'), 'view as: allowlisted reads allowed');
+  check(viewAsAllows('OPTIONS', '/anything'), 'view as: CORS preflight allowed');
+  for (const u of ['/x', '/api/user/export', '/api/social/oauth/youtube/callback', '/api/email/unsubscribe/t', '/api/admin/me', '/api/shares', '/api/content-exports/a/parts/1', '/api/exports/a/download', '/api/webinars/session/a/registrants.csv', '/api/connectors/linear/targets', '/api/livekit/egress/list', '/api/sessions/presence', '/api/sessions/PRESENCE', '/api/status', '/api/ai-providers', '/api/library/../admin/me', '/api/library/a%2F..%2Fx', '/api/library//x']) {
+    check(!viewAsAllows('GET', u), `view as: GET ${u} not on the allowlist`);
+  }
   for (const m of ['POST', 'PUT', 'PATCH', 'DELETE']) check(!viewAsAllows(m, '/api/projects'), `view as: ${m} refused`);
   check(viewAsAllows('POST', '/api/auth/view-as/end') && viewAsAllows('POST', '/api/auth/refresh?x=1'), 'view as: the two ways out');
   check(!viewAsAllows('DELETE', '/api/auth/view-as/end') && !viewAsAllows('POST', '/api/auth/view-as/end/../../users'), 'view as: nothing else, however written');

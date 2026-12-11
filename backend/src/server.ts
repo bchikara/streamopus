@@ -3,6 +3,7 @@ import { monitoringOn, Sentry } from './services/monitoring';
 import { env } from './config/env';
 // Before any model is compiled: view-as requests may not write (startup/readOnlyGuard.ts).
 import './startup/readOnlyGuard';
+import './startup/readOnlyPatches';
 
 import { livenessReport, readinessReport } from './services/healthChecks';
 import type { ReadyReport } from './services/health/aggregate';
