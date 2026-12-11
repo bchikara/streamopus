@@ -20,6 +20,7 @@ import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
 import { EmptyState } from '../states/EmptyState';
 import { useOnboarding } from '@/lib/onboarding/useOnboarding';
 import { defaultsFor } from '@/lib/onboarding/defaults';
+import { VersionHistory } from '../versions/VersionHistory';
 import { BrandPanel } from './BrandPanel';
 import { LookPanel } from './LookPanel';
 import { OverlayLinkPanel } from './OverlayLinkPanel';
@@ -41,7 +42,7 @@ import { StaleNote } from '../states/DataView';
  */
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-type Mode = 'scenes' | 'look' | 'destinations' | 'brand' | 'overlay';
+type Mode = 'scenes' | 'look' | 'destinations' | 'brand' | 'overlay' | 'history';
 
 /** Loading, failure, Try again and refresh-on-reconnect from lib/net/useApiData (components/tape/states). */
 function useSetups() {
@@ -98,14 +99,14 @@ function Detail({ setup, mode, go, onSaved, onChanged, brands, onBrands, onTempl
         <span className="text-[13px] text-[#6B6F76]">{setup.destinations.length ? `Streams to ${setup.destinations.length} destination${setup.destinations.length === 1 ? '' : 's'}` : 'Add destinations below, or when you go live'}</span>
       </div>
       <div role="tablist" aria-label="Setup" onKeyDown={(e) => rovingKeyDown(e, '[role="tab"]', { activate: true })} className="mt-6 flex gap-1 border-b border-[#E3E5E8]">
-        {(['scenes', 'look', 'brand', 'destinations', 'overlay'] as const).map((m) => (
+        {(['scenes', 'look', 'brand', 'destinations', 'overlay', 'history'] as const).map((m) => (
           <button key={m} type="button" role="tab" id={`setup-tab-${m}`} aria-controls="setup-panel" aria-selected={mode === m} tabIndex={mode === m ? 0 : -1} onClick={() => go(m)} className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${mode === m ? 'border-black' : 'border-transparent text-[#6B6F76] hover:text-black'} ${FOCUS}`}>
-            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : m === 'look' ? 'Look' : m === 'brand' ? 'Brand' : m === 'overlay' ? 'Overlay link' : `Destinations (${setup.destinations.length})`}
+            {m === 'scenes' ? `Scenes (${setup.scenes.length})` : m === 'look' ? 'Look' : m === 'brand' ? 'Brand' : m === 'overlay' ? 'Overlay link' : m === 'history' ? 'History' : `Destinations (${setup.destinations.length})`}
           </button>
         ))}
       </div>
       <div id="setup-panel" role="tabpanel" aria-labelledby={`setup-tab-${mode}`} className="mt-6">
-        {mode === 'overlay' ? <OverlayLinkPanel setupId={setup.id} /> : mode === 'look' ? <LookPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'brand' ? <BrandPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} brand={brandOf(setup, brands)} /> : (
+        {mode === 'history' ? <div className="max-w-[720px]"><VersionHistory kind="setup" id={setup.id} refreshKey={`${setup.scenesRev}:${setup.name}:${setup.brandId}:${setup.quality}`} onRestored={onChanged} /></div> : mode === 'overlay' ? <OverlayLinkPanel setupId={setup.id} /> : mode === 'look' ? <LookPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'brand' ? <BrandPanel setup={setup} brands={brands} onBrands={onBrands} onSetup={onSaved} /> : mode === 'scenes' ? <ScenesOverview setup={setup} onSaved={onSaved} brand={brandOf(setup, brands)} /> : (
           <div className="max-w-[820px]">
             {confirmDel && (
               <div role="alertdialog" aria-label={`Delete ${setup.name}?`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setConfirmDel(false); } }} className="mb-5 flex flex-wrap items-center gap-3 rounded-[16px] border-2 border-black p-4">
@@ -133,7 +134,7 @@ export function SetupsPage() {
   const [createError, setCreateError] = useState<string | null>(null);
   const selectedId = params.get('setup');
   const asked = params.get('mode');
-  const mode: Mode = asked === 'destinations' || asked === 'brand' || asked === 'overlay' || asked === 'look' ? asked : 'scenes';
+  const mode: Mode = asked === 'destinations' || asked === 'brand' || asked === 'overlay' || asked === 'look' || asked === 'history' ? asked : 'scenes';
   const [brands, setBrands] = useState<Brand[]>([]);
   const [templates, setTemplates] = useState<UserTemplate[]>([]);
   useEffect(() => { void listBrands().then(setBrands); void listTemplates().then(setTemplates); }, []);

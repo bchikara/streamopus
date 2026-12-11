@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { API_BASE_URL } from '@/lib/api-config';
 import type { Scene } from '@/lib/stage/scene';
 import { DEFAULT_BRAND, type Brand } from '@/lib/stage/brand';
 import { cloneScenes, type SceneTemplate } from './scenes/templates';
@@ -113,12 +114,30 @@ export async function saveBrand(b: Brand): Promise<{ brand?: Brand; error?: stri
   return r.brand ? { brand: r.brand } : { error: r.message ?? 'Could not save the brand.' };
 }
 export const deleteBrand = (id: string) => api.delete(`/api/brands/${id}`);
+/** Owners and admins: the kit every new setup, clip, audiogram and webinar page starts from. */
+export async function makeDefaultBrand(id: string): Promise<boolean> {
+  return Boolean(((await api.post(`/api/brands/${id}/default`, {})) as BrandBody).success);
+}
+/** Adds an uploaded font (WOFF2, WOFF, TTF or OTF, checked by the server by its content). */
+export async function uploadBrandFont(id: string, file: File, family: string): Promise<{ brand?: Brand; error?: string }> {
+  const form = new FormData();
+  form.append('file', file);
+  if (family.trim()) form.append('family', family.trim());
+  try {
+    const token = localStorage.getItem('token');
+    const r = await fetch(`${API_BASE_URL}/api/brands/${id}/fonts`, { method: 'POST', credentials: 'include', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+    const body = (await r.json().catch(() => ({}))) as BrandBody;
+    return body.brand ? { brand: body.brand } : { error: body.message ?? 'Could not add that font.' };
+  } catch {
+    return { error: 'Could not reach Cue. Try again.' };
+  }
+}
 export async function setSetupBrand(setupId: string, brandId: string | null): Promise<Setup | null> {
   const r = (await api.put(`/api/setups/${setupId}`, { brandId })) as Body;
   return r.setup ?? null;
 }
-/** The brand a setup draws with: its own kit, else Cue's default look. */
-export const brandOf = (setup: Pick<Setup, 'brandId'>, brands: Brand[]): Brand => brands.find((b) => b.id === setup.brandId) ?? DEFAULT_BRAND;
+/** The brand a setup draws with: its own kit, else the workspace's default kit (as the server does, services/brandKits.ts), else Cue's look. */
+export const brandOf = (setup: Pick<Setup, 'brandId'>, brands: Brand[]): Brand => brands.find((b) => b.id === setup.brandId) ?? brands.find((b) => b.isDefault) ?? DEFAULT_BRAND;
 
 // The user's own templates: scene presets and whole setups (S1b).
 export interface UserTemplate { id: string; kind: 'scene' | 'setup'; name: string; scenes: Scene[]; brandId: string | null; createdAt: string }

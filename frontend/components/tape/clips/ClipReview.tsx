@@ -18,7 +18,7 @@ import { useAutoFrame } from './useAutoFrame';
 import { Switch } from '../settings/parts';
 import { LengthNote, PlatformPicker } from './ClipFormats';
 import { CaptionsRow, type ClipCaptionView } from './ClipCaptions';
-import { captionPreset, clipCaptionCues } from '@/lib/clips/clipCaptions';
+import { brandedPreset, captionPreset, clipCaptionCues } from '@/lib/clips/clipCaptions';
 import { AudiogramReview } from './AudiogramReview';
 import { ClipExtrasPanel } from './ClipExtras';
 import { extrasView } from '@/lib/clips/extrasView';
@@ -166,8 +166,8 @@ export const ClipReview = forwardRef<ClipReviewHandle, Props>(function ClipRevie
     const shapes = aspectsOf(targets);
     const aspect = shownNow && shapes.includes(shownNow) ? shownNow : shapes[0] ?? '9:16';
     const { cues, layout } = clipCaptionCues(words, r.range, aspect, ASPECTS[aspect], safeZoneFor(targets, aspect));
-    return { preset, cues, layout };
-  }, [r.captions, r.range, words, targetsNow, shownNow]);
+    return { preset: brandedPreset(preset, r.data?.captionAccent), cues, layout };
+  }, [r.captions, r.range, words, targetsNow, shownNow, r.data?.captionAccent]);
   const extrasInfo = r.data?.extras ?? null;
   const extrasNow = useMemo(() => extrasView(r.extras, extrasInfo, words, r.range), [r.extras, extrasInfo, words, r.range]);
 

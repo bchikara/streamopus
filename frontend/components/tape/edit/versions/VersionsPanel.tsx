@@ -107,7 +107,7 @@ function Opened({ editor, v, onChanged, onCompare }: { editor: Editor; v: Versio
           <button type="button" onClick={() => setMode('delete')} className={SMALL}>Delete</button>
         </div>
       )}
-      {!v.current && mode === '' && <p className="text-[12px] text-[#6B6F76]">Restoring keeps what you have now as a version first.</p>}
+      {!v.current && mode === '' && <p className="text-[12px] text-[#6B6F76]">Restoring keeps what you have now as a version first, then adds this one as a new version.</p>}
     </div>
   );
 }
@@ -137,6 +137,7 @@ export function VersionsPanel({ editor }: { editor: Editor }) {
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-[13px] ${v.auto ? 'text-[#2B2E33]' : 'font-semibold'}`}>{title(v)}</span>
                     <span className="block text-[12px] tabular-nums text-[#6B6F76]">{when(v.createdAt)} · {spoken(v.duration)} long</span>
+                    {v.summary && v.summary.length > 0 && <span data-testid="edit-version-summary" className="block text-[12px] text-[#2B2E33]">{v.summary.join(', ')}</span>}
                   </span>
                   {v.current && <span className={CHIP}>Now</span>}
                 </button>

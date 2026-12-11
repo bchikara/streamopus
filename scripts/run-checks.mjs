@@ -129,6 +129,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/urlImport/__checks__/cloud-import.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/media/__checks__/import-tags.check.ts']],
   ['frontend', 'node', ['lib/stage/__checks__/brand.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/brand-kit.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/layout.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/people.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/no-share.check.mjs']],

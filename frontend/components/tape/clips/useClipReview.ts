@@ -48,6 +48,8 @@ interface ReviewData {
   audio: { trackId: string | null; levels?: number[] | null; levelsFrom?: number; levelsPerSec?: number } | null;
   /** Brand kit, sounds, loudness and marks for the extras panel; null for an audiogram. */
   extras: ExtrasInfo | null;
+  /** The workspace brand kit's accent for the captions' spoken word (lib/clips/clipCaptions brandedPreset). */
+  captionAccent?: string | null;
 }
 type Reply = { success?: boolean; message?: string; clip?: ReviewClip; kept?: 'all' | 'start' | 'best' };
 type Patch = { startSec?: number; endSec?: number; cropBias?: number; follow?: boolean; autoFrame?: boolean; captions?: ClipCaptionChoice; extras?: ClipExtras };

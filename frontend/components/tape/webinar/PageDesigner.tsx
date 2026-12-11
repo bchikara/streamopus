@@ -8,7 +8,8 @@ import { FieldsEditor } from './FieldsEditor';
 import { AgendaEditor, SpeakersEditor } from './SpeakersEditor';
 import { PagePreview } from './PagePreview';
 import { coverEmbed, slugify, uploadPicture } from './pageApi';
-import { EMPTY_PAGE, saveSettings, type Choices, type PageBrand, type PageDesign, type WebinarField, type WebinarSettings } from './api';
+import { VersionHistory } from '../versions/VersionHistory';
+import { EMPTY_PAGE, loadSettings, saveSettings, type Choices, type PageBrand, type PageDesign, type WebinarField, type WebinarSettings } from './api';
 
 /**
  * The registration page editor (tracker web-branded-pages-crm): the page's
@@ -95,7 +96,7 @@ function LookRow({ d, set, choices, look }: { d: Draft; set: (p: Partial<Draft>)
     <Row title="Look" hint="The page, thank-you, watch and replay pages use this brand kit's logo, colours and fonts.">
       <select aria-label="Brand kit" value={d.brandId} onChange={(e) => set({ brandId: e.target.value })} className={`${INPUT} max-w-[320px]`}>
         <option value="">Automatic (the setup&apos;s or your newest)</option>
-        {choices.brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        {choices.brands.map((b) => <option key={b.id} value={b.id}>{b.name}{b.isDefault ? ' (workspace default)' : ''}</option>)}
       </select>
       <div role="radiogroup" aria-label="Page colours" className={`${SEGMENTED} w-fit`}>
         <button type="button" role="radio" aria-checked={d.page.theme === 'light'} onClick={() => set({ page: { ...d.page, theme: 'light' } })} className={SEGMENT}>Light page</button>
@@ -139,6 +140,11 @@ export function PageDesigner({ sessionId, settings, choices, onSaved }: { sessio
     if (typeof r === 'string') setNote(r); else { onSaved(r); setD(draftOf(r)); setVersion((v) => v + 1); setNote('Saved'); }
     setBusy(false);
   };
+  // A restored version is the page now: the editor and the preview reload it from the server.
+  const restored = async () => {
+    const r = await loadSettings(sessionId).catch(() => null);
+    if (r?.webinar) { onSaved(r.webinar); setD(draftOf(r.webinar)); setVersion((v) => v + 1); setNote('Restored'); }
+  };
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="space-y-4">
@@ -160,6 +166,10 @@ export function PageDesigner({ sessionId, settings, choices, onSaved }: { sessio
           <button type="button" disabled={busy} onClick={() => void save()} className={BTN_PRIMARY}>{busy && <Loader2 size={16} className="animate-spin" />} Save page</button>
           {note && <p role="status" className="text-[15px] text-[#4A4E55]">{note}</p>}
         </div>
+        <details data-testid="page-history" className="rounded-[16px] border-[1.5px] border-[#E3E5E8] p-3">
+          <summary className="cursor-pointer text-[14px] font-medium">Earlier versions of this page</summary>
+          <div className="mt-3"><VersionHistory kind="webinar-page" id={sessionId} refreshKey={version} onRestored={() => void restored()} /></div>
+        </details>
       </div>
       <div className="xl:sticky xl:top-6 xl:self-start">
         <PagePreview publicId={settings.publicId} version={version} draft={{ fields: d.fields, page: d.page, brand: look }} />

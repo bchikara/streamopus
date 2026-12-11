@@ -5,7 +5,8 @@ import { CalendarPlus } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { Wordmark } from '../SiteChrome';
 import { BTN_SECONDARY } from '../ui';
-import { CUE_LOOK, fontsHref, fontStack, pageColors, type PageTheme } from '@/lib/webinar/brandTheme';
+import { CUE_LOOK, fontsHref, fontStack, logoFor, pageColors, type PageTheme } from '@/lib/webinar/brandTheme';
+import { fontFacesCss } from '@/lib/stage/brand';
 import { apiUrl, logoUrl, timeRange, type PageBrand, type PageDesign } from './api';
 import { ReportLink } from '../trust/ReportLink';
 import type { ReportTarget } from '@/lib/trust/trustApi';
@@ -31,9 +32,10 @@ interface ShellProps {
 export function brandVars(brand: PageBrand | undefined, theme: PageTheme | undefined): CSSProperties {
   const look = brand ?? CUE_LOOK;
   const c = pageColors(look, theme ?? 'light');
+  const own = (look.fontFiles ?? []).map((f) => f.family);
   return {
     '--ev-bg': c.bg, '--ev-text': c.text, '--ev-muted': c.muted, '--ev-accent': c.accent, '--ev-on-accent': c.onAccent,
-    '--ev-heading': fontStack(look.fonts?.heading ?? 'Inter'), '--ev-body': fontStack(look.fonts?.body ?? 'Inter'),
+    '--ev-heading': fontStack(look.fonts?.heading ?? 'Inter', own), '--ev-body': fontStack(look.fonts?.body ?? 'Inter', own),
   } as CSSProperties;
 }
 
@@ -57,15 +59,18 @@ function Cover({ cover, title }: { cover: PageDesign['cover']; title?: string })
 
 export function EventShell({ brand, theme, host, title, start, end, cover, report, children }: ShellProps) {
   const href = brand ? fontsHref(brand.fonts ?? CUE_LOOK.fonts) : null;
+  const faces = brand ? fontFacesCss(brand, apiUrl) : '';
+  const logo = brand ? logoFor(brand, pageColors(brand, theme ?? 'light').bg) : '';
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`} style={brandVars(brand, theme)}>
       {href && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link rel="stylesheet" href={href} precedence="default" /></>}
+      {faces && <style>{faces}</style>}
       <div className="bg-[var(--ev-bg)] text-[var(--ev-text)]" style={{ fontFamily: brand ? 'var(--ev-body)' : undefined }}>
         <div aria-hidden className="h-2 w-full bg-[var(--ev-accent)]" />
         <header className="mx-auto max-w-[680px] px-4 pb-8 pt-8 sm:px-6 sm:pt-12">
-          {brand?.logo
+          {brand && logo
             // eslint-disable-next-line @next/next/no-img-element -- the host's own logo from the API, any size
-            ? <img src={logoUrl(brand.logo)} alt={brand.name} className="mb-5 h-10 w-auto max-w-[200px] object-contain" />
+            ? <img src={logoUrl(logo)} alt={brand.name} className="mb-5 h-10 w-auto max-w-[200px] object-contain" />
             : null}
           {host && <p className="text-[15px] text-[var(--ev-muted)]">{host} presents</p>}
           {title && <h1 className="mt-1 break-words text-[36px] font-medium leading-[1.05] sm:text-[48px]" style={{ fontFamily: brand ? 'var(--ev-heading)' : undefined }}><span className={brand ? '' : 'font-tape-display'}>{title}</span></h1>}
