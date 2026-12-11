@@ -113,9 +113,11 @@ test('the host lowers a guest in the program: the stream drops, the guest\'s own
   expect(Math.abs(ownAfter.db - ownBefore.db)).toBeLessThan(3);
 
   // Guests have no Mixer.
-  await guest.getByRole('tab', { name: 'More panels' }).first().click();
-  await expect(guest.getByRole('menu', { name: 'More panels' })).toBeVisible();
+  // Guests have no Mixer anywhere on their rail (it is run-only), and nothing of the mix in their page.
+  await expect(guest.getByRole('tab', { name: 'People' })).toBeVisible();
+  await expect(guest.getByRole('tab', { name: /Mixer/ })).toHaveCount(0);
   await expect(guest.getByRole('menuitem', { name: 'Mixer', exact: true })).toHaveCount(0);
+  await expect(guest.getByTestId('mixer-panel')).toHaveCount(0);
 
   await rctx.close();
   await gctx.close();
