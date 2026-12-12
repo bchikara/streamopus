@@ -531,6 +531,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
+  ['backend', 'npx', ['tsx', 'src/services/trash/__checks__/purge-files-r2.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-store.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/contentExport/__checks__/content-export-r2.check.ts'], 'r2'],
 ];

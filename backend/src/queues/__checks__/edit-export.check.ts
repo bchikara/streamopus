@@ -21,11 +21,18 @@
  * rectangles, the saved copy of the edit), audio exports, separate tracks,
  * the same export asked twice, the per-person limit, a missing file, cancel
  * mid-render, an export whose worker died, and deletion of the stored files.
+ *
+ * A video export of a Free account (the e2e host) ends with the 2 s "Made with
+ * Cue" card (services/export/endCard.ts, badgeFor): its frames are counted on
+ * top of the edit's. Deleting an edit moves it to the Trash with its exports
+ * (files kept, so it can be restored); "Delete forever" removes the rows and
+ * every stored file, the exports' and the edit's covers included.
  */
 import dotenv from 'dotenv';
 dotenv.config();
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 import { execFileSync, spawnSync } from 'child_process';
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -230,7 +237,10 @@ async function videoExport(w: World, editId: string, rev: number): Promise<strin
   ok('leaves nothing out: the overlay is under a cut and the take has no transcript to caption', !done.view.skipped?.length, done.view.skipped);
   const cuts = cutsOf(CLIPS);
   const frames = cuts.reduce((sum, c) => sum + c.frames, 0);
-  ok('it is the edit as it was when asked for (not the later save)', Math.abs((done.view.durationSec ?? 0) - frames / FPS) < 0.05, done.view.durationSec);
+  const { badgeFor } = await import('../../services/growth/profile');
+  const { endCardFrames } = await import('../../services/export/endCard');
+  const card = (await badgeFor(w.host)).show ? endCardFrames(FPS) : 0;
+  ok(`it is the edit as it was when asked for (not the later save)${card ? ', plus the Made with Cue card' : ''}`, Math.abs((done.view.durationSec ?? 0) - (frames + card) / FPS) < 0.05, { durationSec: done.view.durationSec, frames, card });
   ok('a stranger cannot see, download, cancel or delete it', (await Promise.all([
     http('GET', `/api/exports/${view.id}`, w.stranger), http('GET', `/api/exports/${view.id}/download`, w.stranger),
     http('POST', `/api/exports/${view.id}/cancel`, w.stranger), http('DELETE', `/api/exports/${view.id}`, w.stranger),
@@ -242,7 +252,7 @@ async function videoExport(w: World, editId: string, rev: number): Promise<strin
   const headers = await saveTo(file.url, out);
   ok('download: one link, named after the edit', file.name === 'Export check.mp4' && headers.get('content-disposition') === 'attachment; filename="Export check.mp4"' && fs.statSync(out).size === file.sizeBytes, { name: file.name, cd: headers.get('content-disposition') });
   ok('download with redirect=1 answers 302 to storage', (await http('GET', `/api/exports/${view.id}/download?redirect=1`, w.token)).status === 302);
-  checkVideoFile(w, out, cuts, frames, done.view);
+  checkVideoFile(w, out, cuts, frames + card, done.view);
   return view.id;
 }
 
@@ -404,10 +414,36 @@ async function failures(w: World, editId: string): Promise<void> {
   const rest = await Export.find({ editId }).lean<Array<{ files?: Array<{ key: string }> }>>();
   const keys = rest.flatMap((r) => (r.files ?? []).map((f) => f.key));
   ok('the edit still lists its other exports, newest first', ((await http('GET', `/api/edits/${editId}/exports`, w.token)).json.exports as ExportView[]).length === rest.length && keys.length >= 6, { rows: rest.length, keys: keys.length });
-  ok('deleting the edit deletes its exports', (await http('DELETE', `/api/edits/${editId}`, w.token)).status === 200 && (await Export.countDocuments({ editId })) === 0);
-  const left = (await Promise.all(keys.map((k) => storedSize(k)))).filter((s) => s !== null).length;
-  ok('and every stored file of them', left === 0, { left });
+  await deleteForever(w, editId, brokenEdit, keys);
+}
+
+/** Deleting an edit puts it in the Trash with its exports; Delete forever removes every row and stored file, covers included. */
+async function deleteForever(w: World, editId: string, brokenEdit: string, keys: string[]): Promise<void> {
+  const { Export, Edit } = await import('../../models/Project');
+  const { storedSize, uploadFile } = await import('../../services/export/storage');
+  const stored = async (list: string[]) => (await Promise.all(list.map((k) => storedSize(k)))).filter((s) => s !== null).length;
+  // Covers made in the thumbnail designer for the edit and for one export: their own stored files.
+  const jpg = path.join(w.work, 'cover.jpg');
+  ff(['-f', 'lavfi', '-i', 'color=c=red:s=64x36', '-frames:v', '1', jpg]);
+  const editCover = `thumbnails/custom/${crypto.randomUUID()}.jpg`;
+  const exportCover = `thumbnails/custom/${crypto.randomUUID()}.jpg`;
+  await uploadFile(editCover, jpg, 'image/jpeg');
+  await uploadFile(exportCover, jpg, 'image/jpeg');
+  await Edit.updateOne({ _id: editId }, { $set: { thumbnail: editCover } });
+  await Export.updateOne({ editId, status: 'ready' }, { $set: { thumbnail: exportCover } });
+  const all = [...keys, editCover, exportCover];
+
+  const rows = await Export.countDocuments({ editId });
+  const del = await http('DELETE', `/api/edits/${editId}`, w.token);
+  ok('deleting the edit moves it to the Trash (200, trashed)', del.status === 200 && del.json.trashed === true, del.json);
+  ok('in the Trash its exports and files are kept, so it can be restored', (await Export.countDocuments({ editId })) === rows && (await stored(all)) === all.length, { files: await stored(all), of: all.length });
+  const gone = await http('DELETE', `/api/trash/edit/${editId}`, w.token);
+  ok('delete forever: 200, the edit and its exports are gone', gone.status === 200 && !(await Edit.exists({ _id: editId })) && (await Export.countDocuments({ editId })) === 0, gone.json);
+  const left = await stored(keys);
+  ok('and every stored file of the exports', left === 0, { left });
+  ok('and the covers of the edit and of its export', (await storedSize(editCover)) === null && (await storedSize(exportCover)) === null);
   await http('DELETE', `/api/edits/${brokenEdit}`, w.token);
+  await http('DELETE', `/api/trash/edit/${brokenEdit}`, w.token);
 }
 
 async function main() {

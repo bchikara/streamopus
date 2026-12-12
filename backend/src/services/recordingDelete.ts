@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { Edit, Export, type IProject, type IRecording } from '../models/Project';
+import { type IProject, type IRecording } from '../models/Project';
 import { Track } from '../models/Track';
 import { Transcript } from '../models/Transcript';
 import { logger } from '../utils/logger';
@@ -25,9 +25,9 @@ export async function removeRecording(recording: IRecording, project: IProject):
   for (const track of recording.tracks) if (track.id) await WaveformCache.invalidate(track.id);
   for (const track of await Track.find({ recordingId: id }).select('_id').lean<Array<{ _id: unknown }>>()) await WaveformCache.invalidate(String(track._id));
 
-  await Edit.deleteMany({ recordingId: id });
+  // Edits and exports are removed by purgeRecordingData below, which deletes their stored files and covers first.
+  // Deleting the Export rows here (as before) left every export file of the take in storage: the purge found no rows.
   await deleteVersions({ recordingId: id });
-  await Export.deleteMany({ recordingId: id });
   if (recording.transcriptId) {
     await Transcript.findByIdAndDelete(recording.transcriptId).catch((e: Error) => logger.warn('Failed to delete transcript', { error: e.message }));
   }
