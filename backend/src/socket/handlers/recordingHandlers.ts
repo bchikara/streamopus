@@ -169,6 +169,8 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       });
       await stopProgramRecording(sessionId);
       await stopBackupCopies(sessionId);
+      // Timer sources counting the take stop with it (utils/showClock.ts).
+      await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('Error stopping recording', { sessionId, error: (error as Error).message });
     }

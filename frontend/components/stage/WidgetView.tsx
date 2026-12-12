@@ -9,6 +9,7 @@ import { ChatAirView } from './ChatAirWidget';
 import { SocialView } from './SocialView';
 import { BoardWidget } from './BoardView';
 import { PackArt, styledGraphic, styledTicker } from './packArt/PackArt';
+import { clockFace, clockOfProps, elapsedMs, showNow, type TimerFrom } from '@/lib/stage/showClock';
 
 /**
  * Widgets Cue draws itself, inside the scene renderer, so they appear in the
@@ -26,36 +27,50 @@ function useNow(active: boolean) {
   return now;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
-function remaining(ms: number) {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
-}
-
 const box = (bg: string): React.CSSProperties => ({ background: bg, borderRadius: '0.6cqw', padding: '0.6cqw 1.2cqw' });
 
-function Countdown({ p, edit, at }: { p: Layer['props']; edit: boolean; at?: number }) {
+/** The time a timed widget reads: the editor's own time when given, else the show clock (lib/stage/showClock.ts). */
+function useShowTime(p: Layer['props'], at?: number): { now: number; given: boolean } {
   const wall = useNow(at === undefined);
-  const now = at ?? wall;
+  return at === undefined ? { now: showNow(p, wall), given: false } : { now: at, given: true };
+}
+
+function Countdown({ p, edit, at }: { p: Layer['props']; edit: boolean; at?: number }) {
+  const { now } = useShowTime(p, at);
   const until = Number(p.until);
   // The Show panel's paused countdown (lib/stage/show.ts): a fixed time left.
   const paused = typeof p.paused === 'number' && p.paused >= 0 ? p.paused : null;
   const done = paused === null && until > 0 && until <= now;
-  const text = paused !== null ? remaining(paused) : until === 0 ? (edit ? 'Set a time' : '') : done ? String(p.text || 'Starting now') : remaining(until - now);
+  const text = paused !== null ? clockFace(paused) : until === 0 ? (edit ? 'Set a time' : '') : done ? String(p.text || 'Starting now') : clockFace(until - now);
   // No time set on air: nothing at all, not an empty backing box over the scene.
   if (!text && !p.title) return null;
+  return <TimeFace p={p} text={text} />;
+}
+
+/** Title over big tabular numbers: the countdown's face, shared by the timer so both read alike. */
+function TimeFace({ p, text }: { p: Layer['props']; text: string }) {
   return (
     <div className="flex h-full w-full flex-col items-center justify-center text-center" style={{ color: String(p.color), ...box(String(p.background)) }}>
       {p.title && <span style={{ fontSize: `${Number(p.size) * 0.4}cqw`, fontWeight: 600, opacity: 0.85 }}>{String(p.title)}</span>}
-      <span style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: String(p.accent), lineHeight: 1.1 }}>{text}</span>
+      <span data-time-face style={{ fontSize: `${Number(p.size)}cqw`, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: String(p.accent), lineHeight: 1.1 }}>{text}</span>
     </div>
   );
 }
 
+/**
+ * Count-up timer (OBS stopwatch / vMix timer pattern): since the show went
+ * live or since the take started, 00:00 until then, held while the take is
+ * paused. In the video editor it runs on the edit's own clock.
+ */
+function Timer({ p, at }: { p: Layer['props']; at?: number }) {
+  const { now, given } = useShowTime(p, at);
+  const from: TimerFrom = p.from === 'take' ? 'take' : 'live';
+  const ms = given ? now : elapsedMs(clockOfProps(p), from, now);
+  return <TimeFace p={p} text={clockFace(ms ?? 0, true)} />;
+}
+
 function ClockView({ p, at }: { p: Layer['props']; at?: number }) {
-  const wall = useNow(at === undefined);
-  const now = at ?? wall;
+  const { now } = useShowTime(p, at);
   let text: string;
   try { text = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: Boolean(p.hour12), timeZone: String(p.tz) }).format(now); } catch { text = new Date(now).toLocaleTimeString(); }
   return <div className="grid h-full w-full place-items-center" style={{ color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: 700, fontVariantNumeric: 'tabular-nums', ...box(String(p.background)) }}>{text}</div>;
@@ -118,6 +133,7 @@ export function WidgetView({ layer, edit, now, title }: { layer: Layer; edit: bo
     case 'art': return <PackArt layer={layer} brand={brand} edit={edit} />;
     case 'title': return title ? <TitleView layer={layer} {...title} /> : null;
     case 'clock': return <ClockView p={p} at={now} />;
+    case 'timer': return <Timer p={p} at={now} />;
     case 'lowerThird': return styledGraphic('lowerThird', layer, brand) ?? <LowerThird p={p} />;
     case 'ticker': return styledTicker(layer, brand) ?? <Ticker p={p} id={layer.id} />;
     case 'goal': return <GoalBar p={p} />;

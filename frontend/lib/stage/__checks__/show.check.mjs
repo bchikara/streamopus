@@ -30,7 +30,8 @@ t('offset is server minus local', offset === -7000);
 const running = { ...base, countdown: { phase: 'running', durationMs: 120000, endsAt: T + 120000, remainingMs: 120000 } };
 const out = applyShow(scene, running, { now: T + 7000, offset, moment: null });
 const ow = out.layers.find((l) => l.id === 'cd');
-t('scene countdown follows the show on the local clock', ow.props.until === T + 127000 && ow.props.paused === -1, String(ow.props.until));
+// The end stays in server time and the widget reads the show clock (lib/stage/showClock.ts): local + clockOffset.
+t('scene countdown follows the show on the show clock', ow.props.until === T + 120000 && ow.props.clockOffset === -7000 && ow.props.paused === -1, String(ow.props.until));
 t('no extra countdown when the scene has one', !out.layers.some((l) => l.id === 'show-countdown'));
 t('time left is the same on both clocks', countdownLeft(running.countdown, (T + 37000) + offset) === 90000);
 const paused = { ...base, countdown: { phase: 'paused', durationMs: 120000, endsAt: null, remainingMs: 65000 } };

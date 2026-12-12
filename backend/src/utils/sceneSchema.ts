@@ -50,7 +50,9 @@ export type Placement = Partial<Pick<Layer, 'x' | 'y' | 'w' | 'h' | 'rotation' |
 export interface Scene { id: string; name: string; layers: Layer[]; transition?: Transition; hotkey?: string; nested?: Scene[]; vertical?: Record<string, Placement>; square?: Record<string, Placement>; pack?: ScenePackTag }
 
 /** Widgets Cue draws itself (docs/setups/07); platform widgets come in as web layers. */
-export const WIDGET_KINDS = ['countdown', 'clock', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social', 'whiteboard', 'art'] as const;
+/** What a timer widget counts from (utils/showClock.ts). */
+export const TIMER_FROM = ['live', 'take'] as const;
+export const WIDGET_KINDS = ['countdown', 'clock', 'timer', 'lowerThird', 'ticker', 'goal', 'custom', 'title', 'social', 'whiteboard', 'art'] as const;
 /** Animated in and out (frontend lib/stage/motion.ts) and the media carousel's transitions (lib/stage/carousel.ts). */
 export const MOTION_STYLES = ['none', 'fade', 'slideLeft', 'slideBottom', 'wipe', 'pop', 'type'] as const;
 export const CAROUSEL_TRANSITIONS = ['cut', 'fade', 'slide', 'wipe'] as const;
@@ -117,6 +119,8 @@ function props(type: LayerType, p: Record<string, unknown>): Layer['props'] {
         look: oneOf(p.look, TITLE_LOOKS, 'lower'), style: oneOf(p.style, TITLE_STYLES, 'brand'), font: fontProp(p.font),
         logo: bool(p.logo, false), person: /^[\w-]{1,40}$/.test(String(p.person)) ? String(p.person) : '',
       } : {}),
+      // The timer source (utils/showClock.ts): counts up since the show went live or since the take started.
+      ...(p.kind === 'timer' ? { from: oneOf(p.from, TIMER_FROM, 'live') } : {}),
       // The social handles widget: one at a time or all in a row, which platforms (empty = every one the brand has).
       ...(p.kind === 'social' ? {
         layout: oneOf(p.layout, ['cycle', 'row'] as const, 'cycle'), seconds: num(p.seconds, 2, 60, 5),

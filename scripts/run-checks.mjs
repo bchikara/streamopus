@@ -148,6 +148,8 @@ const CHECKS = [
   ['frontend', 'node', ['lib/packs/__checks__/switch.check.mjs']],
   ['frontend', 'node', ['lib/stage/__checks__/vertical.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/show.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/show-clock.check.mjs']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/show-clock.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/motion.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/handles.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/carousel.check.mjs']],

@@ -4,6 +4,7 @@ import { chatLayers } from './chatAir';
 import { applyBoard } from './boardAir';
 import { OUT_GRACE_MS, SHOW_MOTION, motionProps, readMotion, type Motion } from './motion';
 import { applyMedia, readMedia, type MediaPlayback } from './playback';
+import { TIMED_KINDS, clockProps, readShowClock } from './showClock';
 
 /**
  * The live show on top of the on-air scene (StreamYard banners, vMix/OBS
@@ -41,6 +42,8 @@ export interface ShowState {
   media?: MediaPlayback | null;
   /** Each person's banner title by user id (crew copy only; backend utils/showState.ts). */
   titles?: Record<string, string>;
+  /** When the show went live and the running take's clock (lib/stage/showClock.ts), server time; added by the server's stage state. */
+  clock?: unknown;
 }
 
 /** A fired moment as this client holds it: `at` (arrived) and `until` are on the local clock (it came as a data message). */
@@ -101,23 +104,31 @@ function showLayer(id: string, kind: string, at: Pick<Layer, 'x' | 'y' | 'w' | '
   return { id, type: 'widget', name: kind, ...at, rotation: 0, crop: { t: 0, r: 0, b: 0, l: 0 }, opacity: 1, radius: 0, visible: true, locked: true, props: { ...SHOW_LOOK, kind, ...props } };
 }
 
-/** Live values for the scene's own countdown, goal and ticker widgets. */
-function liveProps(show: ShowState, offset: number): Partial<Record<string, Layer['props']>> {
+/**
+ * Live values for the scene's own countdown, goal and ticker widgets. A running
+ * countdown's end stays in server time: the widget reads the show clock
+ * (lib/stage/showClock.ts), like the clock and the timer.
+ */
+function liveProps(show: ShowState): Partial<Record<string, Layer['props']>> {
   const cd = show.countdown;
   return {
-    countdown: cd.phase === 'running' && cd.endsAt !== null ? { until: cd.endsAt - offset, paused: -1 } : cd.phase === 'paused' ? { until: 1, paused: cd.remainingMs } : undefined,
+    countdown: cd.phase === 'running' && cd.endsAt !== null ? { until: cd.endsAt, paused: -1 } : cd.phase === 'paused' ? { until: 1, paused: cd.remainingMs } : undefined,
     goal: show.goal.on ? { title: show.goal.label, current: show.goal.current, target: show.goal.target } : undefined,
     ticker: show.ticker.on ? { text: show.ticker.text } : undefined,
   };
 }
 
-function overrideScene(scene: Scene, live: Partial<Record<string, Layer['props']>>, clean: boolean): Scene {
+const isTimed = (l: Layer) => l.type === 'widget' && (TIMED_KINDS as readonly string[]).includes(String(l.props.kind));
+
+/** `timed`: the show clock's props (lib/stage/showClock.ts clockProps) for every countdown, clock and timer. */
+function overrideScene(scene: Scene, live: Partial<Record<string, Layer['props']>>, clean: boolean, timed: Layer['props']): Scene {
   const layers = scene.layers.map((l) => {
     const over = l.type === 'widget' ? live[String(l.props.kind)] : undefined;
-    const next = over ? { ...l, props: { ...l.props, ...over } } : l;
+    const clockOver = isTimed(l) ? timed : undefined;
+    const next = over || clockOver ? { ...l, props: { ...l.props, ...clockOver, ...over } } : l;
     return clean && next.visible && isOverlay(next) ? { ...next, visible: false } : next;
   });
-  return { ...scene, layers, ...(scene.nested ? { nested: scene.nested.map((n) => overrideScene(n, live, clean)) } : {}) };
+  return { ...scene, layers, ...(scene.nested ? { nested: scene.nested.map((n) => overrideScene(n, live, clean, timed)) } : {}) };
 }
 
 const hasKind = (scene: Scene, kind: string) => scene.layers.some((l) => l.type === 'widget' && l.visible && l.props.kind === kind);
@@ -139,10 +150,11 @@ function lowerThirdMotion(scene: Scene): Motion {
 
 /** Countdown, goal and ticker drawn by the show (the scene has none of its own), while on or while leaving. */
 function liveExtras(scene: Scene, show: ShowState, live: Partial<Record<string, Layer['props']>>, offset: number, now: number): Layer[] {
+  const clock = clockProps(readShowClock(show.clock), offset);
   const out: Layer[] = [];
   const cd = show.countdown, cdAt = local(cd.at, offset);
   const cdProps = live.countdown ?? (cd.phase === 'idle' && leaving(cdAt, now) ? { until: 1, paused: cd.durationMs } : null);
-  if (cdProps && !hasKind(scene, 'countdown')) out.push(showLayer('show-countdown', 'countdown', { x: 38, y: 4, w: 24, h: 13 }, { ...cdProps, size: 4, ...timed(SHOW_MOTION.countdown, live.countdown ? cdAt : null, live.countdown ? null : cdAt) }));
+  if (cdProps && !hasKind(scene, 'countdown')) out.push(showLayer('show-countdown', 'countdown', { x: 38, y: 4, w: 24, h: 13 }, { ...clock, ...cdProps, size: 4, ...timed(SHOW_MOTION.countdown, live.countdown ? cdAt : null, live.countdown ? null : cdAt) }));
   const gAt = local(show.goal.at, offset);
   if ((show.goal.on || leaving(gAt, now)) && !hasKind(scene, 'goal')) {
     out.push(showLayer('show-goal', 'goal', { x: 68, y: 4, w: 28, h: 11 }, { title: show.goal.label, current: show.goal.current, target: show.goal.target, size: 2.4, ...timed(SHOW_MOTION.goal, show.goal.on ? gAt : null, show.goal.on ? null : gAt) }));
@@ -218,8 +230,8 @@ export function applyShow(scene: Scene, show: ShowState | null, opts: { now: num
 function showGraphics(scene: Scene, show: ShowState | null, opts: { now: number; offset: number; moment: MomentCue | null }): Scene {
   if (!show && !opts.moment) return scene;
   const state = show ?? NO_SHOW;
-  const live = liveProps(state, opts.offset);
-  const base = overrideScene(scene, live, state.clean);
+  const live = liveProps(state);
+  const base = overrideScene(scene, live, state.clean, clockProps(readShowClock(state.clock), opts.offset));
   if (state.clean) return base;
   const withTimes = timeLayers(base, state, opts.offset, opts.now);
   const extra = extraLayers(scene, state, live, opts.offset, opts.moment, opts.now);

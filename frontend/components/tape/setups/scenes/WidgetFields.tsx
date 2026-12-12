@@ -106,6 +106,18 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
         <Look p={p} set={set} />
       </>
     );
+    case 'timer': return (
+      <>
+        {t('Title', 'title')}
+        <fieldset className="space-y-1"><legend className={LABEL}>Counts up from</legend>
+          {([['live', 'When the show went live'], ['take', 'When the take started (holds while paused)']] as const).map(([v, label]) => (
+            <label key={v} className="flex items-center gap-2 text-[13px]"><input type="radio" name={`timer-from-${layer.id}`} checked={(p.from === 'take' ? 'take' : 'live') === v} onChange={() => set({ from: v })} /> {label}</label>
+          ))}
+        </fieldset>
+        <p className="text-[12px] text-[#6B6F76]">Shows 00:00 until then. The studio and the stream read the same clock.</p>
+        <Look p={p} set={set} number="Numbers" />
+      </>
+    );
     case 'lowerThird': return <>{t('Name', 'title')}{t('Second line', 'subtitle')}<Look p={p} set={set} /></>;
     case 'social': return <SocialFields p={p} set={set} />;
     case 'art': return <ArtFields p={p} set={set} t={t} />;
