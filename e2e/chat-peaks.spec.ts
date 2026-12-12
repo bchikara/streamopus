@@ -13,7 +13,8 @@ import { E2E, autoTranscriptSettled, mongo, signIn, API_URL } from './support/he
  * clip does not, and the editor's timeline shows one chat peak that jumps the
  * playhead there.
  *
- * The take is a 30 second file added through the Library; its transcript is
+ * The take is a two minute file added through the Library, in a session of its
+ * own (the baseline is the session's, so other specs' takes never move it); its transcript is
  * heard by a stub speech service on E2E_SPEECH_STUB_PORT (the API must point at
  * it), then the transcript, clips, take ids and chat are written straight to
  * the database. Everything it makes is removed at the end.
@@ -22,6 +23,7 @@ import { E2E, autoTranscriptSettled, mongo, signIn, API_URL } from './support/he
 const SHOW = 'E2E chat peaks show';
 const FILE = path.join(os.tmpdir(), 'e2e-chat-peaks.mp4');
 const TAKE = `e2e-chat-peaks-take`;
+const SESSION = 'E2E chat peaks session';
 const STUB_PORT = Number(process.env.E2E_SPEECH_STUB_PORT || 0);
 let stub: http.Server | null = null;
 
@@ -49,7 +51,7 @@ async function api(page: Page, method: string, url: string, body?: unknown) {
 }
 
 async function cleanUp(page: Page) {
-  mongo(`db.streamchatmessages.deleteMany({takeId:"${TAKE}"})`);
+  mongo(`db.streamchatmessages.deleteMany({takeId:"${TAKE}"}); db.sessions.deleteMany({name:"${SESSION}"})`);
   for (let id = showId(), guard = 0; id && guard < 5; id = showId(), guard++) {
     const recs = mongo(`print(db.recordings.find({projectId:ObjectId("${id}")}).toArray().map(r=>'ObjectId("'+r._id+'")').join(","))`);
     if (recs) mongo(`db.edits.deleteMany({recordingId:{$in:[${recs}]}})`);
@@ -59,7 +61,7 @@ async function cleanUp(page: Page) {
 }
 
 async function seed(page: Page): Promise<{ recId: string; hot: string; quiet: string }> {
-  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=30', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=30',
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=120', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=120',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', FILE]);
   await page.getByRole('button', { name: 'Add recordings' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add recordings' });
@@ -72,14 +74,15 @@ async function seed(page: Page): Promise<{ recId: string; hot: string; quiet: st
   await expect.poll(() => mongo(`print(db.tracks.countDocuments({recordingId:ObjectId("${recId}"),type:"video",status:"ready"}))`), { timeout: 90_000 }).toBe('1');
   await autoTranscriptSettled(recId);
   const ids = mongo(`
-    const r=ObjectId("${recId}"); const p=ObjectId("${showId()}"); const u=${user()}; const s=ObjectId("${E2E.sessionId}");
-    db.recordings.updateOne({_id:r},{$set:{sessionId:s,tempRecordingId:"${TAKE}",duration:30}});
+    const r=ObjectId("${recId}"); const p=ObjectId("${showId()}"); const u=${user()}; const s=db.sessions.insertOne({name:"${SESSION}",userId:u,projectId:p,date:new Date(),startTime:"10:00",endTime:"11:00",status:"ended",createdAt:new Date(),updatedAt:new Date()}).insertedId;
+    db.recordings.updateOne({_id:r},{$set:{sessionId:s,tempRecordingId:"${TAKE}",duration:120}});
     const words=[]; for(let i=0;i<60;i++) words.push({start:i*0.5,end:i*0.5+0.4,text:"word"+i,speaker:"A",confidence:0.95});
     db.transcripts.deleteMany({recordingId:r}); db.clips.deleteMany({recordingId:r});
-    db.transcripts.insertOne({recordingId:r,language:"en",duration:30,translations:[],generatedAt:new Date(),fullText:"",words});
+    db.transcripts.insertOne({recordingId:r,language:"en",duration:120,translations:[],generatedAt:new Date(),fullText:"",words});
     const chat=[]; let n=0;
     const add=(ms)=>chat.push({sessionId:s,userId:u,takeId:"${TAKE}",takeMs:ms,mid:"e2e-cp-"+(n++),platform:"twitch",author:"Viewer",text:"wow",badges:[],at:new Date(),hidden:false,createdAt:new Date()});
-    for(let ms=0;ms<30000;ms+=5000) add(ms);
+    // Quiet chat all take (one message every 20 s), then twelve in three and a half seconds at 0:10.
+    for(let ms=0;ms<120000;ms+=20000) add(ms);
     for(let k=0;k<12;k++) add(10000+k*300);
     db.streamchatmessages.insertMany(chat);
     const sig={paceRatio:1,hookCount:0,questionCount:0,meanConfidence:0.9,durationSec:8,hookOpen:0,keywordCount:1};

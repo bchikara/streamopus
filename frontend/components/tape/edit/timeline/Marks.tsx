@@ -74,6 +74,9 @@ export function CutCard({ gap, left, top, onRestore, onClose }: { gap: Removed; 
   );
 }
 
+/** How often the playhead's accessible value may change. */
+const TELL_MS = 500;
+
 /** The playhead. It moves every frame by listening to the player directly; React only re-renders its accessible value now and then. */
 export function Playhead({ player, pps, height, total, scroller }: { player: PlayerEngine; pps: number; height: number; total: number; scroller: React.RefObject<HTMLDivElement | null> }) {
   const el = useRef<HTMLDivElement>(null);
@@ -81,7 +84,9 @@ export function Playhead({ player, pps, height, total, scroller }: { player: Pla
   useEffect(() => {
     let last = -1;
     let told = 0;
-    return player.onTime((t) => {
+    let trailing: number | undefined;
+    const tell = (t: number) => { told = performance.now(); trailing = undefined; setValue(t); };
+    const off = player.onTime((t) => {
       if (t === last) return;
       const x = PAD_X + t * pps;
       if (el.current) el.current.style.transform = `translateX(${x}px)`;
@@ -89,8 +94,13 @@ export function Playhead({ player, pps, height, total, scroller }: { player: Pla
       // Keep the playhead in view as it moves (a page at a time while playing).
       if (view && last >= 0 && (x > view.scrollLeft + view.clientWidth - 24 || x < view.scrollLeft)) view.scrollLeft = Math.max(0, x - 80);
       last = t;
-      if (performance.now() - told > 500) { told = performance.now(); setValue(t); }
+      // The accessible value at most twice a second, and always the last one: a jump made while paused (a click
+      // on a marker or chat peak) sends one time and nothing after it, so a throttled-away jump must still be told.
+      const wait = TELL_MS - (performance.now() - told);
+      if (wait <= 0) tell(t);
+      else { window.clearTimeout(trailing); trailing = window.setTimeout(() => tell(last), wait); }
     });
+    return () => { window.clearTimeout(trailing); off(); };
   }, [player, pps, scroller]);
   return (
     <div ref={el} data-role="playhead" data-testid="edit-playhead" role="slider" tabIndex={0} aria-label="Playhead" aria-orientation="horizontal" aria-valuemin={0} aria-valuemax={Math.round(total * 100) / 100} aria-valuenow={Math.round(value * 100) / 100} aria-valuetext={`${timecode(value)} of ${timecode(total)}`}
