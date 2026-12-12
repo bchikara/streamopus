@@ -1,6 +1,6 @@
 // Pure check of what is recorded of each person (../recordSelection.ts, rec-selective-mixminus).
 //   run (from backend/):  npx tsx src/utils/__checks__/record-selection.check.ts
-import { applySelect, backupExcluded, changesOf, coversAll, leavesOut, leftOutSpans, mergeSpans, noBackupFor, readSelectChange, recordedLine, rowsOf, skipFor, skipOf, sourceOfStream, streamPlan } from '../recordSelection';
+import { applySelect, backupExcluded, changesOf, leavesOut, leftOutSpans, mergeSpans, noBackupFor, readSelectChange, recordedLine, rowsOf, skipFor, skipOf, sourceOfStream, streamPlan } from '../recordSelection';
 
 let pass = 0;
 let fail = 0;
@@ -58,7 +58,7 @@ check(!!plan(scrOut, A, 'screen').skip, 'a screen left out: no screen stream at 
 check(!!plan({ takeId: T, skip: [{ userId: A, sources: ['camera', 'mic'] }] }, A, 'camera').skip, 'camera and mic left out: the camera stream is not assembled');
 check(plan(camOut, A, 'audio').dropVideo && !plan(camOut, A, 'audio').skip, 'a mic stream never keeps a picture (a camera sent as audio)');
 check(!!plan(null, A, 'music').skip && plan(null, 'h'.repeat(24), 'music').dropVideo, 'music: the session owner only, sound only');
-check(!plan(null, A, 'camera').skip && !plan(null, A, 'camera').blankVideo.length && !leavesOut(plan(null, A, 'camera')), 'no stamp, nothing left out: as before');
+check(!plan(null, A, 'camera').skip && !leavesOut(plan(null, A, 'camera')), 'no stamp, nothing left out: as before');
 
 // Left out during the take: cut from that moment, let back in later.
 const mid = { takeId: T, skip: [], changes: [
@@ -72,12 +72,17 @@ const mid = { takeId: T, skip: [], changes: [
 check(JSON.stringify(leftOutSpans(mid, A, 'camera')) === '[[5,9]]', 'leaving someone out mid-take cuts them from that moment until they are let back in', leftOutSpans(mid, A, 'camera'));
 check(JSON.stringify(leftOutSpans(mid, A, 'mic')) === '[[12,null]]', 'left out to the end of the take (open end)', leftOutSpans(mid, A, 'mic'));
 const midPlan = plan(mid, A, 'camera');
-check(JSON.stringify(midPlan.blankVideo) === '[[5,9]]' && JSON.stringify(midPlan.muteAudio) === '[[12,null]]' && !midPlan.dropVideo && !midPlan.dropAudio && leavesOut(midPlan), 'the camera stream: black 5-9 s, silent from 12 s', midPlan);
-check(JSON.stringify(plan(mid, A, 'screen').muteAudio) === '[[12,null]]' && !plan(mid, A, 'screen').blankVideo.length, 'their screen: silent where the mic is out, its picture untouched (only the camera was out)', plan(mid, A, 'screen'));
+// Left out at any moment = gone for the whole take (segment times come from the browser and could be shifted).
+check(!!midPlan.skip && leavesOut(midPlan), 'camera out 5-9 s and mic from 12 s: the camera stream is not assembled at all (whole take)', midPlan);
+const forged = { takeId: T, skip: [], changes: [{ atMs: 60_000, userId: A, source: 'camera', recorded: false }, { atMs: 61_000, userId: A, source: 'camera', recorded: true }] };
+check(plan(forged, A, 'camera').dropVideo && plan(forged, A, 'phone').dropVideo, 'a guest left out for one second mid-take has no picture in the whole take, whatever times their segments claim');
+check(!!plan(mid, A, 'audio').skip, 'a mic left out mid-take: no mic stream at all');
+const scr = plan(mid, A, 'screen');
+check(scr.dropAudio && !scr.dropVideo, 'their screen keeps its picture (only camera and mic were out), never its sound', scr);
 check(changesOf(mid.changes).length === 4, 'damaged changes (negative time, bad id) are dropped');
 const backAtStart = { takeId: T, skip: [{ userId: A, sources: ['camera'] }], changes: [{ atMs: 4000, userId: A, source: 'camera', recorded: true }] };
-check(JSON.stringify(leftOutSpans(backAtStart, A, 'camera')) === '[[0,4]]' && !plan(backAtStart, A, 'camera').dropVideo, 'left out at the start and let back in: black only until then');
-check(coversAll([[0, 5], [5, Infinity]]) && !coversAll([[0, 5], [6, Infinity]]) && JSON.stringify(mergeSpans([[3, 4], [0, 2], [1, 3.5]])) === '[[0,4]]', 'span joining');
+check(JSON.stringify(leftOutSpans(backAtStart, A, 'camera')) === '[[0,4]]' && plan(backAtStart, A, 'camera').dropVideo, 'left out at the start and let back in later: still no picture for the take');
+check(JSON.stringify(mergeSpans([[3, 4], [0, 2], [1, 3.5]])) === '[[0,4]]', 'span joining');
 const ex = backupExcluded(mid);
 check(ex.has(A) && ex.has(B) && backupExcluded({ takeId: T, skip: [{ userId: B, sources: ['screen'] }] }).size === 0, 'no backup copy is used for anyone whose camera or mic was ever left out; a screen alone keeps it');
 

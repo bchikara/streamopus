@@ -51,7 +51,7 @@ test('the host leaves a guest\'s camera out of the take, the guest is told, and 
   await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await host.getByRole('button', { name: 'Recording options' }).click();
   // Mid-take: the host leaves the guest's microphone out from now on; it is stamped on the running take.
-  await expect(options.getByText(/Changes apply from now on/)).toBeVisible();
+  await expect(options.getByText(/removes it from this whole take/)).toBeVisible();
   await host.waitForTimeout(4000);
   const mic = options.getByRole('button', { name: `Record ${GUEST}'s microphone` });
   await mic.click();

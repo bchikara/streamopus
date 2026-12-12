@@ -20,15 +20,24 @@ import { hostsSession, runsSession, socketUserId } from './access';
 
 const refuse = (socket: Socket, message: string) => socket.emit('record:error', { message });
 
-/** Stamps a change on the running take, at that moment of the take's clock (paused stretches left out). */
-function stampChange(s: ISession, change: SelectChange, now: number): void {
-  if (!s.recordingActive || !s.activeRecordingId || !s.recordingStartTime) return;
-  const stamp = (s.recordingTakes ?? []).find((t) => t.takeId === s.activeRecordingId);
-  if (!stamp) return;
+const TAKE_FIELDS = 'userId recordingActive activeRecordingId recordingStartTime recordingPausedAt recordingPauses recordingTakes';
+
+/** The running take's stamp, when a take runs and its stamp is there. */
+const runningStamp = (s: ISession) => (s.recordingActive && s.activeRecordingId && s.recordingStartTime ? (s.recordingTakes ?? []).find((t) => t.takeId === s.activeRecordingId) ?? null : null);
+
+/**
+ * Stamps a change on the running take with one atomic $push (security review round 6: whole-document saves
+ * raced the take's start and each other), at that moment of the take's clock (paused stretches left out).
+ */
+async function stampChange(s: ISession, change: SelectChange, now: number): Promise<void> {
+  if (!runningStamp(s) || !s.recordingStartTime) return;
   const pauses = normalizePauses(closedPauses(s), s.recordingPausedAt?.getTime() ?? null, now);
   const atMs = Math.max(0, Math.round(activeTakeMs(s.recordingStartTime.getTime(), now, pauses)));
-  stamp.changes = [...(stamp.changes ?? []), { atMs, userId: change.person, source: change.source, recorded: change.recorded }].slice(-MAX_TAKE_CHANGES);
-  s.markModified('recordingTakes');
+  await Session.updateOne(
+    { _id: s._id },
+    { $push: { 'recordingTakes.$[t].changes': { atMs, userId: change.person, source: change.source, recorded: change.recorded } } },
+    { arrayFilters: [{ 't.takeId': s.activeRecordingId }] },
+  );
 }
 
 export function registerRecordSelectHandlers(io: Server, socket: Socket): void {
@@ -39,13 +48,15 @@ export function registerRecordSelectHandlers(io: Server, socket: Socket): void {
       if (!(await allowOrSlowDown(socket, 'mix', sessionId, socketUserId(socket)))) return;
       const change = readSelectChange(data);
       if (typeof change === 'string') { refuse(socket, change); return; }
-      const s = await Session.findById(sessionId).select('userId recordingActive activeRecordingId recordingStartTime recordingPausedAt recordingPauses recordingTakes recordSkip stage crew');
+      const s = await Session.findById(sessionId).select(`${TAKE_FIELDS} recordSkip stage crew`);
       if (!s) return;
       const known = new Set([String(s.userId), ...(s.stage ?? []).map(String), ...(s.crew ?? []).map((c) => String(c.userId))]);
       if (!known.has(change.person)) { refuse(socket, 'That person is not in this session.'); return; }
-      s.recordSkip = rowsOf(applySelect(skipOf(s.recordSkip), change));
-      stampChange(s, change, Date.now());
-      await s.save();
+      // A full stamp refuses new changes rather than dropping old ones (an early "left out" must never be lost).
+      if ((runningStamp(s)?.changes?.length ?? 0) >= MAX_TAKE_CHANGES) { refuse(socket, 'This take has had too many changes. Change it after you stop.'); return; }
+      const after = await Session.findOneAndUpdate({ _id: sessionId }, { $set: { recordSkip: rowsOf(applySelect(skipOf(s.recordSkip), change)) } }, { new: true }).select(TAKE_FIELDS);
+      // Read after the write: a take that started meanwhile either stamped this choice or gets it as a change now.
+      if (after) await stampChange(after, change, Date.now());
       await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('record:select failed', { sessionId, error: (error as Error).message });

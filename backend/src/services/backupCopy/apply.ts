@@ -4,8 +4,8 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { Recording } from '../../models/Project';
-import Session from '../../models/Session';
-import { backupExcluded, stampOf, type TakeStamp } from '../../utils/recordSelection';
+import { backupExcluded } from '../../utils/recordSelection';
+import { takeStampOf } from '../takeSelection';
 import User from '../../models/User';
 import { R2FileManager } from '../r2Service';
 import { probeSegment } from '../takeStitchService';
@@ -34,11 +34,11 @@ const FFMPEG_MAX_BUFFER = 64 * 1024 * 1024;
  * it here, so it can never bring back what was left out.
  */
 export async function readBackupCopy(recordingId: string): Promise<RecordingBackupCopy | null> {
-  const doc = await Recording.findById(recordingId).select('backupCopy sessionId tempRecordingId').lean<{ backupCopy?: RecordingBackupCopy; sessionId?: unknown; tempRecordingId?: string }>();
+  const doc = await Recording.findById(recordingId).select('backupCopy projectId tempRecordingId').lean<{ backupCopy?: RecordingBackupCopy; projectId?: unknown; tempRecordingId?: string }>();
   const copy = doc?.backupCopy ?? null;
-  if (!copy || !doc?.sessionId) return copy;
-  const s = await Session.findById(doc.sessionId).select('recordingTakes').lean<{ recordingTakes?: TakeStamp[] }>();
-  const excluded = backupExcluded(stampOf(s?.recordingTakes, doc.tempRecordingId));
+  if (!copy) return copy;
+  // The stamp by take id across the show, never through the Recording's session (services/takeSelection.ts).
+  const excluded = backupExcluded((await takeStampOf(doc?.projectId, doc?.tempRecordingId))?.stamp ?? null);
   return excluded.size ? { ...copy, pieces: copy.pieces.filter((p) => !excluded.has(p.userId)) } : copy;
 }
 

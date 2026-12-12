@@ -17,7 +17,7 @@ import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
 import { takeStartAt } from '../../utils/takePauses';
-import { MAX_TAKE_STAMPS, rowsOf, skipOf } from '../../utils/recordSelection';
+import { stampTakeStart } from '../../services/takeSelection';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -101,6 +101,11 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         return;
       }
       await recordHostConsent(session);
+      // A take id is used once: an old one would bring back that take's selection (security review round 6).
+      if ((session.recordingTakes ?? []).some((t) => t.takeId === recordingId)) {
+        socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: 'That take could not start. Press Record again.' });
+        return;
+      }
 
       session.recordingActive = true;
       session.recordingStartTime = new Date(startedAt);
@@ -109,11 +114,10 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       session.recordingQuality = recommendedQuality;
       // Keep music out (utils/musicFilter.ts): fixed for this take, read by the program recording and copied to the Recording.
       session.recordingMusic = { takeId: recordingId, ...(await musicFactsForSession(session)) };
-      // What the host left out of people's own tracks (utils/recordSelection.ts), fixed for this take; uploads are checked against it.
-      session.recordingSkip = { takeId: recordingId, skip: rowsOf(skipOf(session.recordSkip)) };
-      // Every take is remembered with its selection; changes during it are added by record:select, and assembly keeps only what it allows.
-      session.recordingTakes = [...(session.recordingTakes ?? []), { takeId: recordingId, skip: session.recordingSkip.skip }].slice(-MAX_TAKE_STAMPS);
       await session.save();
+      // What the host left out of people's own tracks (utils/recordSelection.ts): stamped atomically from the selection
+      // as it is now; changes during the take are added by record:select, and assembly keeps only what it allows.
+      await stampTakeStart(sessionId, recordingId);
       // The mode comes from the session, never from the caller: every client records what the server says.
       const audioOnly = Boolean(session.audioOnly);
       if (audioOnly) await rememberAudioOnlyTake(sessionId, recordingId);

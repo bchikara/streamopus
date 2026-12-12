@@ -128,14 +128,10 @@ export function mergeSpans(spans: readonly Span[]): Span[] {
   return out;
 }
 
-/** True when the spans cover the whole take. */
-export const coversAll = (spans: readonly Span[]): boolean => mergeSpans(spans).some(([a, b]) => a <= 0 && b === Infinity);
-
 /** How one stream of one person is assembled, from the take's stamp only (never from what a browser sent or declared). */
 export interface StreamPlan {
   /** Not assembled at all (the reason, for the log). */ skip: string | null;
   /** Keep no picture / no sound at all. */ dropVideo: boolean; dropAudio: boolean;
-  /** Stretches turned black / silent (the take keeps its length and sync). */ blankVideo: Span[]; muteAudio: Span[];
   /** Something of this stream was left out (its raw segments are deleted after assembly). */ leftOut: boolean;
 }
 
@@ -145,24 +141,27 @@ const SOUND_ONLY = new Set(['audio', 'wav', 'music']);
  * Selective recording is enforced here, at assembly (rec-selective-mixminus; it replaced five rounds of
  * upload-time checks): every take segment is accepted as before, and only what the take's stamp allows becomes a
  * track.
- *  - a camera (or the phone used as one) left out: its picture is black for those stretches, or gone when it was
- *    out all take; a screen left out: the same, sound included (the screen's sound is the screen);
- *  - a microphone left out: silence in every stream of theirs for those stretches (mic, camera, phone, screen);
+ *  - a camera (or the phone used as one) left out, at the start or at any moment of the take: no picture of it in
+ *    the whole take; a screen left out: no screen at all (its sound is the screen);
+ *  - a microphone left out at any moment: no sound in any stream of theirs for the whole take (mic, camera, phone, screen);
  *  - mic and lossless mic streams never keep a picture; music is the session owner's only and sound only;
  *  - nothing left at all: the stream is not assembled.
  */
 export function streamPlan(p: { stamp: TakeStamp | null; userId: string; ownerId: string | null; stream: string }): StreamPlan {
-  const none: StreamPlan = { skip: null, dropVideo: false, dropAudio: false, blankVideo: [], muteAudio: [], leftOut: false };
+  const none: StreamPlan = { skip: null, dropVideo: false, dropAudio: false, leftOut: false };
   if (p.stream === 'music') return p.userId === p.ownerId ? { ...none, dropVideo: true } : { ...none, skip: 'Only the host records music.', leftOut: true };
   const picture = p.stream === 'screen' ? 'screen' : p.stream === 'camera' || p.stream === 'phone' ? 'camera' : null;
   const videoOff = picture ? leftOutSpans(p.stamp, p.userId, picture) : [];
   const mic = leftOutSpans(p.stamp, p.userId, 'mic');
   const soundOff = mergeSpans(p.stream === 'screen' ? [...videoOff, ...mic] : mic);
-  const dropVideo = SOUND_ONLY.has(p.stream) || coversAll(videoOff);
-  const dropAudio = coversAll(soundOff);
+  const dropVideo = SOUND_ONLY.has(p.stream);
+  // Left out at any moment = gone for the whole take (security review 2026-12-11): segment times come from the
+  // browser, so a stretch cut by time could be dodged by shifting them. The host is told so in the studio.
   const leftOut = videoOff.length > 0 || soundOff.length > 0;
-  if (dropVideo && dropAudio) return { ...none, skip: 'Left out of this take.', leftOut };
-  return { skip: null, dropVideo, dropAudio, blankVideo: dropVideo ? [] : mergeSpans(videoOff), muteAudio: dropAudio ? [] : soundOff, leftOut };
+  const noPicture = dropVideo || videoOff.length > 0;
+  const noSound = soundOff.length > 0;
+  if (noPicture && noSound) return { ...none, skip: 'Left out of this take.', leftOut };
+  return { skip: null, dropVideo: noPicture, dropAudio: noSound, leftOut };
 }
 
 /** True when the plan leaves anything out (the raw segments are then deleted after assembly). */

@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
 import Session from '../models/Session';
+import mongoose from 'mongoose';
+import { takeStampOf } from '../services/takeSelection';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
@@ -58,18 +60,24 @@ async function findMissing(clientId: string, userId: string, streams: Partial<Re
   return missing;
 }
 
-/** True when the session stamped this take (Session.recordingTakes), or the caller owns the session (they start a moment before the stamp). */
-async function takeOfSession(sessionId: unknown, clientId: string, userId: string): Promise<boolean> {
-  if (!sessionId) return true;
-  const s = await Session.findById(sessionId).select('userId recordingTakes').lean<{ userId?: unknown; recordingTakes?: Array<{ takeId?: string }> }>();
-  if (!s) return false;
-  return String(s.userId) === userId || (s.recordingTakes ?? []).some((t) => t.takeId === clientId);
-}
-
-/** True when this person's segments of one take id were sent under more than one session (or some under none). */
-async function spansSessions(clientId: string, userId: string): Promise<boolean> {
-  const sessions = await MultipartUpload.distinct('sessionId', { recordingClientId: clientId, userId, segmentIndex: { $exists: true } });
-  return sessions.length > 1;
+/**
+ * True when this person's segments of the take must not be assembled (security review rounds 4 and 6). When a
+ * session of the show stamped the take (found by take id, services/takeSelection.ts), every segment of theirs must
+ * be under that session: none under another session or none at all. A take nobody stamped is a session take only
+ * for the session's owner (who starts recording a moment before the stamp), with all segments under it; a take
+ * with no session at all (an older path) is as before.
+ */
+export async function takeRefused(projectId: unknown, anchorSessionId: unknown, clientId: string, userId: string): Promise<boolean> {
+  const mine = { recordingClientId: clientId, userId, segmentIndex: { $exists: true } };
+  const stamped = await takeStampOf(projectId, clientId);
+  if (stamped) {
+    if (String(anchorSessionId ?? '') !== stamped.sessionId) return true;
+    return Boolean(await MultipartUpload.exists({ ...mine, sessionId: { $ne: new mongoose.Types.ObjectId(stamped.sessionId) } }));
+  }
+  if (!anchorSessionId) return false;
+  const s = await Session.findById(anchorSessionId).select('userId').lean<{ userId?: unknown }>();
+  if (!s || String(s.userId) !== userId) return true;
+  return Boolean(await MultipartUpload.exists({ ...mine, sessionId: { $ne: anchorSessionId } }));
 }
 
 export const completeTake = async (req: Request, res: Response): Promise<void> => {
@@ -105,7 +113,7 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
     }
     // One take, one session (security review 2026-12-11): segments of this take id sent under another session are refused, never mixed in,
     // and the take must be one that session stamped (anyone but its owner), so a take id from another session of the show never reaches its Recording.
-    if (await spansSessions(clientId, userId) || !(await takeOfSession(anchor.sessionId, clientId, String(userId)))) {
+    if (await takeRefused(anchor.projectId, anchor.sessionId, clientId, String(userId))) {
       res.status(409).json({ success: false, message: 'This take does not belong to this session.' });
       return;
     }
