@@ -9,7 +9,7 @@ import { changeable, isOpenSlot, openSlots, sessionTimes } from '../../utils/gue
 import { emailedInvitees, sendSessionCancellations, sendSessionInvites } from '../sessionInvites';
 import { hostBusy, sessionSlotOf } from './busy';
 import { withHostLock } from './hostLock';
-import { tokenId, tokenMatches } from './tokens';
+import { PHOTO_KEY_MS, photoTokenMatches, tokenId, tokenMatches } from './tokens';
 import { joinLinkOf, sendBookingMails } from './emails';
 import { releaseOf } from './pages';
 import { signatureView } from './releases';
@@ -27,11 +27,30 @@ import { logger } from '../../utils/logger';
 const DAY = 86_400_000;
 const fail = (status: number, message: string, code?: string): Fail & { code?: string } => ({ ok: false, status, message, ...(code ? { code } : {}) });
 
+/**
+ * The booking a manage token opens. The token only ever travels by email, so
+ * using it proves the guest controls the address: the first use marks the
+ * booking `emailVerifiedAt` (a release signed on the booking form counts from
+ * then, utils/guestBookingRules.ts signatureVerified).
+ */
 export async function bookingByToken(raw: unknown): Promise<IGuestBooking | null> {
   const id = tokenId(raw);
   if (!id) return null;
   const b = await GuestBooking.findById(id);
-  return b && tokenMatches(String(raw), b) ? b : null;
+  if (!b || !tokenMatches(String(raw), b)) return null;
+  if (!b.emailVerifiedAt) {
+    b.emailVerifiedAt = new Date();
+    await GuestBooking.updateOne({ _id: b._id, emailVerifiedAt: null }, { $set: { emailVerifiedAt: b.emailVerifiedAt } });
+  }
+  return b;
+}
+
+/** A booking by its photo key (the booking browser's only key): headshot uploads in the first minutes only. */
+export async function bookingByPhotoKey(raw: unknown, now = Date.now()): Promise<IGuestBooking | null> {
+  const id = tokenId(raw);
+  if (!id) return null;
+  const b = await GuestBooking.findById(id);
+  return b && b.status === 'booked' && now - b.createdAt.getTime() < PHOTO_KEY_MS && photoTokenMatches(String(raw), b) ? b : null;
 }
 
 type Shown = 'booked' | 'cancelled' | 'over';
@@ -56,7 +75,7 @@ export async function guestView(b: IGuestBooking, now = Date.now()) {
     hostTimezone: session?.timezone || page?.timezone || 'UTC', canChange: shown === 'booked' && Boolean(slot && changeable(slot.start, now)) && Boolean(page),
     guest: { name: b.guest.name, email: b.guest.email, bio: b.guest.bio, topics: b.guest.topics, hasHeadshot: Boolean(b.guest.headshotKey) },
     answers: b.answers, sessionId: String(b.sessionId), joinLink: shown === 'booked' && session?.shareToken ? joinLinkOf({ shareToken: session.shareToken }, b) : null,
-    release: b.releaseFormId ? { name: sig?.formName ?? release?.name ?? 'Guest release', version: sig?.version ?? release?.version ?? 0, text: sig?.text ?? release?.text ?? '', signed: signatureView(sig) } : null,
+    release: b.releaseFormId ? { name: sig?.formName ?? release?.name ?? 'Guest release', version: sig?.version ?? release?.version ?? 0, text: sig?.text ?? release?.text ?? '', signed: signatureView(sig, b.emailVerifiedAt) } : null,
   };
 }
 

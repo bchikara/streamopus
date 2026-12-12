@@ -7,10 +7,10 @@ import { canonicalTimeZone } from '../social/zonedTime';
 import { isOpenSlot, readAnswers, readGuest, readSignature, sessionTimes, type GuestInput, type SlotSettings } from '../../utils/guestBookingRules';
 import { hostBusy } from './busy';
 import { withHostLock } from './hostLock';
-import { newNonce, manageToken } from './tokens';
+import { newNonce, manageToken, photoToken } from './tokens';
 import { sendBookingMails } from './emails';
 import { signRelease } from './releases';
-import type { Done, Fail } from './pages';
+import { pageTakesBookings, type Done, type Fail } from './pages';
 import { logger } from '../../utils/logger';
 
 /**
@@ -20,7 +20,9 @@ import { logger } from '../../utils/logger';
  * ones. The booking makes a scheduled Session in the show with the guest
  * invited (their reminders come from this module, so the ordinary invitee
  * reminders are off for them: `remindersOffAt`), then emails both sides with
- * the calendar invite. A release signed on the booking form is recorded too.
+ * the calendar invite. A release signed on the booking form is recorded too,
+ * but counts for the host only once the guest uses the emailed link. `token`
+ * is for the server and checks only: the controller never answers it.
  */
 
 const DAY = 86_400_000;
@@ -79,8 +81,8 @@ async function claim(page: IBookingPage, input: BookInput, showName: string): Pr
   }
 }
 
-export async function bookSlot(page: IBookingPage, body: Record<string, unknown>, ctx: { country?: string } = {}): Promise<Done<{ token: string; bookingId: string; signed: boolean }>> {
-  if (!page.open) return fail(409, 'This page is not taking bookings right now.', 'closed');
+export async function bookSlot(page: IBookingPage, body: Record<string, unknown>, ctx: { country?: string } = {}): Promise<Done<{ token: string; photoKey: string; bookingId: string; signed: boolean }>> {
+  if (!(await pageTakesBookings(page))) return fail(409, 'This page is not taking bookings right now.', 'closed');
   const read = readBookInput(page, body);
   if (!read.ok) return read;
   const input = read.value;
@@ -96,5 +98,5 @@ export async function bookSlot(page: IBookingPage, body: Record<string, unknown>
   const slot = { start: input.start, end: input.start + page.durationMin * 60_000 };
   await sendBookingMails('confirmed', { booking, session, show: show?.name || page.title, slot })
     .catch((e: Error) => logger.warn('Booking confirmation emails failed', { error: e.message }));
-  return { ok: true, value: { token: manageToken(booking), bookingId: String(booking._id), signed } };
+  return { ok: true, value: { token: manageToken(booking), photoKey: photoToken(booking), bookingId: String(booking._id), signed } };
 }

@@ -1,27 +1,27 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
 import { ArrowLeft, CalendarCheck, Clock, Loader2 } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
+import { BTN_PRIMARY, FOCUS } from '../ui';
 import { EventShell, Notice } from '../webinar/EventShell';
 import { SlotPicker } from './SlotPicker';
 import { GuestForm, emptyDraft, type GuestDraft } from './GuestForm';
-import { book, loadPublicPage, loadSlots, uploadHeadshot, type PublicPage } from '@/lib/booking/api';
+import { book, loadPublicPage, loadSlots, uploadBookingPhoto, type PublicPage } from '@/lib/booking/api';
 import { ownZone, whenLabel } from '@/lib/booking/slots';
 
 /**
  * A show's guest booking page, /book/<slug>. Calendly's two steps (pick a
  * time, then your details) with Podmatch's guest profile and the host's
  * release on the same form, and Riverside's "you're booked" end: the time in
- * your zone, the calendar invite on its way, and your own link to move,
+ * your zone, the calendar invite on its way, and your own link (sent by
+ * email only, so nobody can book and sign in someone else's name) to move,
  * cancel or sign later. A time taken a moment earlier by someone else comes
  * back as one calm line with a fresh list; nothing else is lost.
  */
 
-type Step = { kind: 'pick' } | { kind: 'form'; start: number } | { kind: 'done'; start: number; token: string; signed: boolean; photoNote: string };
+type Step = { kind: 'pick' } | { kind: 'form'; start: number } | { kind: 'done'; start: number; email: string; signed: boolean; photoNote: string };
 
 function Header({ page }: { page: PublicPage }) {
   return (
@@ -38,8 +38,8 @@ function Done({ step, tz, page }: { step: Extract<Step, { kind: 'done' }>; tz: s
     <div className="space-y-4" data-testid="booking-done">
       <Notice title="You're booked" body={`${whenLabel(step.start, tz)} with ${page.host}. The confirmation and calendar invite are on their way to your inbox.`} />
       {step.photoNote && <p role="status" className="text-[14px] text-[#4A4E55]">{step.photoNote}</p>}
-      {page.release && !step.signed && <p className="text-[15px]">Please sign the guest release before the show. You can do it from your booking page or in the green room on the day.</p>}
-      <Link href={`/booking/${step.token}`} className={BTN_SECONDARY} data-testid="manage-link"><CalendarCheck size={15} aria-hidden /> Open my booking</Link>
+      <p className="flex items-start gap-2 text-[15px]" data-testid="booking-email-note"><CalendarCheck size={16} className="mt-0.5 shrink-0" aria-hidden /> Your booking link is in the email we sent to {step.email}. Use it to move or cancel{page.release ? ', and to confirm your signature' : ''}.</p>
+      {page.release && !step.signed && <p className="text-[15px]">Please sign the guest release before the show, from the link in that email or in the green room on the day.</p>}
     </div>
   );
 }
@@ -60,9 +60,9 @@ function useBook(slug: string, page: PublicPage | null, tz: string, onTaken: () 
       if (r.code === 'slot-taken') onTaken();
       return null;
     }
-    const photo = d.photo ? await uploadHeadshot(r.value, d.photo) : null;
+    const photo = d.photo ? await uploadBookingPhoto(r.value.photoKey, d.photo) : null;
     setBusy(false);
-    return { kind: 'done', start, token: r.value, signed: signNow, photoNote: photo && !photo.ok ? `Booked, but the photo did not upload: ${photo.message} You can add it from your booking page.` : '' };
+    return { kind: 'done', start, email: d.email.trim(), signed: r.value.signed, photoNote: photo && !photo.ok ? `Booked, but the photo did not upload: ${photo.message} You can add it from the link in your email.` : '' };
   };
   return { busy, note, setNote, submit };
 }

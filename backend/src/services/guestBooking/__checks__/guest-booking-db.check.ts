@@ -23,6 +23,7 @@ process.env.EMAIL_MODE = 'outbox';
 process.env.EMAIL_OUTBOX_DIR = OUTBOX;
 dotenv.config();
 import mongoose from 'mongoose';
+import type { Request, Response } from 'express';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 let failed = 0;
@@ -124,14 +125,77 @@ async function main(): Promise<void> {
   check(five.filter((r) => r.ok).length === 1, 'five at once: one wins', five.map((r) => r.ok));
   check((await Session.countDocuments({ userId: host._id, status: 'scheduled' })) === 4, 'no stray sessions from the losers');
 
+  await reviewFixes(ctx, booked.value.bookingId, after);
   await manageChecks(ctx, booked.value.token, after);
   await releaseAndWarning(ctx, booked.value.token, race.find((r) => r.ok));
+  await accessChecks(ctx, after);
   await lifecycle(ctx);
   await closeCheckDb();
   fs.rmSync(OUTBOX, { recursive: true, force: true });
   void ReleaseSignature;
   process.stdout.write(`${failed ? 'FAILED' : 'ALL PASS'}: ${passed} passed, ${failed} failed\n`);
   process.exit(failed ? 1 : 0);
+}
+
+interface Res { code: number; body: Record<string, unknown> }
+function fakeRes(): { res: Response; out: Res } {
+  const out: Res = { code: 200, body: {} };
+  const res = { status(c: number) { out.code = c; return res; }, json(b: Record<string, unknown>) { out.body = b; return res; }, setHeader() { return res; } };
+  return { res: res as unknown as Response, out };
+}
+
+/** Security review 2026-12-11: no manage token in the booking answer; booking-form signatures unverified until the emailed link is used; one limiter key per page. */
+async function reviewFixes(ctx: Awaited<ReturnType<typeof setup>>, firstId: string, after: number[]): Promise<void> {
+  const { guestList } = await import('../guestList');
+  const { unsignedOnStage } = await import('../takeWarning');
+  const { GuestBooking } = await import('../../../models/GuestBooking');
+  const row = (await guestList(String(ctx.host._id))).upcoming.find((g) => g.email === 'guest1@example.test');
+  check(row?.release.status === 'signed-unverified' && row.release.signed?.verified === false, 'booking-form signature shows as email not verified', row?.release);
+  const first = await GuestBooking.findById(firstId);
+  const stageGuest = new mongoose.Types.ObjectId();
+  if (first) await GuestBooking.updateOne({ _id: first._id }, { $set: { guestUserIds: [stageGuest] } });
+  const warn = await unsignedOnStage(String(first?.sessionId), String(ctx.host._id), [String(stageGuest)]);
+  check(Boolean(warn?.names.includes('Guest 1')), 'unverified signature still warns at take start', warn);
+  const { postBooking } = await import('../../../controllers/guestBookingPublicController');
+  const { res, out } = fakeRes();
+  await postBooking({ params: { slug: ctx.page.slug }, body: guestBody(after[8], 'ctl', ctx.qid, { signature: { agree: true, signedName: 'Not Them' } }), headers: {} } as unknown as Request, res);
+  check(out.code === 201 && !('token' in out.body) && typeof out.body.photoKey === 'string' && !JSON.stringify(out.body).includes('/booking/'), 'booking answer carries no manage token', out);
+  const { bookingByPhotoKey, bookingByToken } = await import('../manage');
+  const key = String(out.body.photoKey);
+  check(Boolean(await bookingByPhotoKey(key)) && !(await bookingByToken(key)), 'photo key uploads a photo, never opens the booking');
+  check(!(await bookingByPhotoKey(key, Date.now() + 16 * 60_000)), 'photo key ends after 15 minutes');
+  const ctlRow = (await guestList(String(ctx.host._id))).upcoming.find((g) => g.email === 'guestctl@example.test');
+  check(ctlRow?.release.status === 'signed-unverified', 'forged-address signature is not shown as signed');
+  const { canonicalSlug, pageKey } = await import('../../../middleware/bookingLimits');
+  const slug = ctx.page.slug;
+  check(pageKey({ params: { slug: slug.toUpperCase() } }) === pageKey({ params: { slug } }) && pageKey({ params: { slug: '..' } }) === '-invalid-', 'limiter key is the canonical slug');
+  const passes = (raw: string): boolean => { let ok = false; const { res: r2 } = fakeRes(); canonicalSlug({ params: { slug: raw } } as unknown as Request, r2, () => { ok = true; }); return ok; };
+  check(passes(slug) && !passes(slug.toUpperCase()) && !passes(` ${slug}`) && !passes('a'), 'only canonical slugs reach the limiters');
+}
+
+/** One access rule (security review 2026-12-11): whoever may edit the show manages its page; a maker who lost the show stops bookings. */
+async function accessChecks(ctx: Awaited<ReturnType<typeof setup>>, after: number[]): Promise<void> {
+  const { default: User } = await import('../../../models/User');
+  const { Project } = await import('../../../models/Project');
+  const { ownPage, updatePage, publicView, listPages } = await import('../pages');
+  const { bookSlot } = await import('../book');
+  const { hostBooking } = await import('../guestList');
+  const { GuestBooking } = await import('../../../models/GuestBooking');
+  const owner = await User.create({ name: 'Show Owner', email: 'owner@example.test', password: 'z'.repeat(12), isEmailVerified: true });
+  await Project.updateOne({ _id: ctx.project._id }, { $set: { userId: owner._id } });
+  const me = String(ctx.host._id);
+  const anyBooking = await GuestBooking.findOne({ pageId: ctx.page._id });
+  check(!(await ownPage(me, String(ctx.page._id))) && (await listPages(me)).pages.length === 0, 'maker without the show no longer manages the page');
+  check(!(await hostBooking(me, String(anyBooking?._id))), 'maker without the show no longer sees its guests');
+  check((await updatePage(String(owner._id), String(ctx.page._id), { title: 'Owner title' })).ok, 'the show owner manages a page someone else made');
+  check(Boolean(await hostBooking(String(owner._id), String(anyBooking?._id))), 'the show owner sees its guests');
+  const { BookingPage } = await import('../../../models/BookingPage');
+  const page = await BookingPage.findById(ctx.page._id);
+  if (!page) return void check(false, 'page still there');
+  check((await publicView(page)).open === false, 'public page closed when its maker lost the show');
+  const r = await bookSlot(page, guestBody(after[9], 'lost', ctx.qid));
+  check(!r.ok && r.status === 409, 'booking refused when the maker lost the show', r);
+  await Project.updateOne({ _id: ctx.project._id }, { $set: { userId: ctx.host._id } });
 }
 
 async function manageChecks(ctx: Awaited<ReturnType<typeof setup>>, token: string, after: number[]): Promise<void> {

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { request as pwRequest, type APIRequestContext } from '@playwright/test';
 import { test, expect } from './support/test';
 import { API_URL, E2E, mongo, newPerson, signIn } from './support/helpers';
@@ -9,7 +11,20 @@ import { API_URL, E2E, mongo, newPerson, signIn } from './support/helpers';
  * two parallel bookings of one slot: one wins; the guest moves the booking
  * from their own link; the guest signs the release in the green room and the
  * host's guest list shows it signed.
+ *
+ * The guest's manage link is only ever emailed (security review 2026-12-11):
+ * the specs read it from the outbox (EMAIL_MODE=outbox, E2E_OUTBOX_DIR).
  */
+const OUTBOX = process.env.E2E_OUTBOX_DIR ?? path.resolve(__dirname, '../backend/.outbox');
+
+/** The /booking/<token> link from the newest booking confirmation to this address. */
+function tokenFromEmail(to: string): string | undefined {
+  const mails = fs.readdirSync(OUTBOX).filter((f) => f.endsWith('.json')).sort()
+    .map((f) => JSON.parse(fs.readFileSync(path.join(OUTBOX, f), 'utf8')) as { to: string; kind?: string; text?: string })
+    .filter((m) => m.to === to && m.kind === 'booking_confirmed');
+  const m = /\/booking\/([A-Za-z0-9_.-]+)/.exec(mails[mails.length - 1]?.text ?? '');
+  return m?.[1];
+}
 
 const PROJECT = 'ObjectId("6af40471c845a38a4dc6ee18")';
 const SLUG = 'e2e-guests';
@@ -42,8 +57,9 @@ const guest = (n: string) => ({ name: `Booked ${n}`, email: `booked-${n}@example
 
 async function bookByApi(r: APIRequestContext, start: number, n: string): Promise<{ status: number; token?: string }> {
   const res = await r.post(`/api/guest-booking/public/${SLUG}/book`, { data: { start, timezone: 'Europe/Berlin', guest: guest(n), answers: {} } });
-  const body = (await res.json()) as { token?: string };
-  return { status: res.status(), token: body.token };
+  const body = (await res.json()) as Record<string, unknown>;
+  expect(body.token).toBeUndefined();
+  return { status: res.status(), token: res.status() === 201 ? tokenFromEmail(guest(n).email) : undefined };
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -76,6 +92,7 @@ test('the host makes a page and a release; a guest books a slot and the session 
     await g.getByTestId('guest-topics').fill('Analog tape and why it sounds warm');
     await g.getByTestId('booking-submit').click();
     await expect(g.getByTestId('booking-done')).toContainText("You're booked");
+    await expect(g.getByTestId('booking-email-note')).toContainText('booked-page@example.test');
   } finally { await ctx.close(); }
 
   const sessionId = mongo(`print(db.guestbookings.findOne({"guest.email":"booked-page@example.test"}).sessionId.toString())`);

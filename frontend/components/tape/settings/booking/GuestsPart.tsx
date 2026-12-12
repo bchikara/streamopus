@@ -22,6 +22,7 @@ const RELEASE: Record<ReleaseStatus, { text: string; warn: boolean }> = {
   unsigned: { text: 'Release not signed', warn: true },
   signed: { text: 'Release signed', warn: false },
   'signed-older': { text: 'Signed an earlier version', warn: true },
+  'signed-unverified': { text: 'Signed, email not verified', warn: true },
 };
 
 function ReleaseChip({ g }: { g: GuestRow }) {
@@ -55,7 +56,7 @@ function Row({ g, tz, onChanged }: { g: GuestRow; tz: string; onChanged: () => v
           {g.bio && <p className="whitespace-pre-line"><span className="font-medium">Bio:</span> {g.bio}</p>}
           {g.topics && <p className="whitespace-pre-line"><span className="font-medium">Topics:</span> {g.topics}</p>}
           {g.answers.map((a) => <p key={a.id}><span className="font-medium">{a.label}:</span> {a.value}</p>)}
-          {g.release.signed && <p className="text-[#4A4E55]">Signed by {g.release.signed.signedName}, {new Date(g.release.signed.signedAt).toLocaleString()} (version {g.release.signed.version}{g.release.signed.country ? `, ${g.release.signed.country}` : ''}).</p>}
+          {g.release.signed && <p className="text-[#4A4E55]">Signed by {g.release.signed.signedName}, {new Date(g.release.signed.signedAt).toLocaleString()} (version {g.release.signed.version}{g.release.signed.country ? `, ${g.release.signed.country}` : ''}).{g.release.signed.verified ? '' : ' Signed on the booking form; it counts once the guest opens the link we emailed them.'}</p>}
           {g.takes.length > 0 && <p>Recordings: {g.takes.map((t, i) => <span key={t.id}>{i ? ', ' : ''}<Link href={`/dashboard/library/rec-${t.id}`} className="underline underline-offset-2">{t.name}</Link></span>)}</p>}
           {g.status === 'booked' && (asking ? (
             <span className="flex flex-wrap items-center gap-2">Cancel and tell {g.name}?

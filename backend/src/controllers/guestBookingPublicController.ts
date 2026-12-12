@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
-import { pageBySlug, publicView } from '../services/guestBooking/pages';
+import { pageBySlug, pageTakesBookings, publicView } from '../services/guestBooking/pages';
 import { bookSlot, slotSettingsOf } from '../services/guestBooking/book';
 import { hostBusy } from '../services/guestBooking/busy';
-import { bookingByToken, cancelBooking, guestView, noteGuestIdentity, reschedule, slotsForMove } from '../services/guestBooking/manage';
+import { bookingByPhotoKey, bookingByToken, cancelBooking, guestView, noteGuestIdentity, reschedule, slotsForMove } from '../services/guestBooking/manage';
 import { signRelease } from '../services/guestBooking/releases';
 import { readHeadshot, storeHeadshot } from '../services/guestBooking/headshot';
 import { HostBusyError } from '../services/guestBooking/hostLock';
@@ -47,7 +47,7 @@ export const getBookingPage = handle('page', async (req, res) => {
 export const getBookingSlots = handle('slots', async (req, res) => {
   const page = await pageBySlug(req.params.slug);
   if (!page) return void missing(res);
-  if (!page.open) return void res.json({ success: true, slots: [] });
+  if (!(await pageTakesBookings(page))) return void res.json({ success: true, slots: [] });
   const now = Date.now();
   const busy = await hostBusy(page.userId, now - DAY, now + (page.horizonDays + 2) * DAY);
   res.setHeader('Cache-Control', 'no-store');
@@ -62,7 +62,9 @@ export const postBooking = handle('book', async (req, res) => {
   if (typeof trap === 'string' && trap.trim()) return void res.status(400).json({ success: false, message: 'That did not go through.' });
   const r = await bookSlot(page, body(req), { country: countryFrom(req.headers) });
   if (!r.ok) return void fail(res, r);
-  res.status(201).json({ success: true, token: r.value.token, signed: r.value.signed });
+  // The manage link goes only by email (security review 2026-12-11): answering it here would let anyone
+  // book under someone else's address and sign as them. The browser gets a photo key for the headshot only.
+  res.status(201).json({ success: true, signed: r.value.signed, photoKey: r.value.photoKey });
 });
 
 /** Every /booking/<token> call starts here: the booking, or a 404. */
@@ -106,6 +108,16 @@ export const postSign = withBooking('sign', async (req, res, b) => {
 });
 
 export const putHeadshot = withBooking('headshot upload', async (req, res, b) => {
+  const r = await storeHeadshot(b, req.body);
+  if (!r.ok) return void fail(res, r);
+  res.json({ success: true });
+});
+
+/** The booking page's headshot, right after booking, with the photo key (tokens.ts photoToken). */
+export const putBookingPhoto = handle('booking photo', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const b = await bookingByPhotoKey(req.params.photoKey);
+  if (!b) return void missing(res, 'Add your photo from the link in your booking email.');
   const r = await storeHeadshot(b, req.body);
   if (!r.ok) return void fail(res, r);
   res.json({ success: true });

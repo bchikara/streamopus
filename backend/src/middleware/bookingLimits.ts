@@ -1,5 +1,7 @@
 import expressRateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import type { NextFunction, Request, Response } from 'express';
 import { RedisRateLimitStore } from './rateLimitStore';
+import { readSlug } from '../utils/webinarPageRules';
 
 /**
  * Limits for guest booking (routes/guestBookingRoutes.ts). Kept here because
@@ -16,7 +18,24 @@ const QUARTER = 15 * 60 * 1000;
 type Req = { user?: { userId?: string }; ip?: string; params?: Record<string, string> };
 const ip = (req: Req): string => ipKeyGenerator(req.ip ?? 'unknown');
 const who = (req: Req): string => req.user?.userId ?? ip(req);
-const page = (req: Req): string => String(req.params?.slug ?? '').slice(0, 60).toLowerCase();
+/** The page's canonical address (readSlug), so other spellings of one page never get an allowance of their own. */
+export function pageKey(req: Req): string {
+  const r = readSlug(req.params?.slug);
+  return r.ok && r.slug ? r.slug : '-invalid-';
+}
+const page = pageKey;
+
+/**
+ * Before any public page limiter: only a canonical address goes on (security
+ * review 2026-12-11). "My-Show", " my-show" or an invalid one is the same 404
+ * as a page that does not exist, so the per-page cap has one key per page.
+ */
+export function canonicalSlug(req: Request, res: Response, next: NextFunction): void {
+  const raw = req.params.slug;
+  const r = readSlug(raw);
+  if (!r.ok || !r.slug || r.slug !== raw) { res.status(404).json({ success: false, message: 'This page does not exist.' }); return; }
+  next();
+}
 
 const make = (name: string, windowMs: number, limit: number, key: (req: Req) => string, message: string) => expressRateLimit({
   windowMs, limit, standardHeaders: 'draft-7', legacyHeaders: false, store: new RedisRateLimitStore(name), passOnStoreError: true,

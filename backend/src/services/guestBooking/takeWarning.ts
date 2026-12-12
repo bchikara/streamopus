@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { GuestBooking } from '../../models/GuestBooking';
 import { ReleaseSignature } from '../../models/ReleaseSignature';
-import { unsignedMessage } from '../../utils/guestBookingRules';
+import { signatureVerified, unsignedMessage } from '../../utils/guestBookingRules';
 
 /**
  * A take started: booked guests on stage who have not signed the release the
@@ -18,9 +18,12 @@ export async function unsignedOnStage(sessionId: string, hostId: string, stage: 
   const guestsOnStage = stage.filter((id) => id !== hostId);
   if (!guestsOnStage.length) return null;
   const bookings = await GuestBooking.find({ sessionId: new mongoose.Types.ObjectId(sessionId), status: 'booked', releaseFormId: { $ne: null } })
-    .select('guest.name guestUserIds').lean<Array<{ _id: mongoose.Types.ObjectId; guest: { name: string }; guestUserIds?: mongoose.Types.ObjectId[] }>>();
+    .select('guest.name guestUserIds emailVerifiedAt').lean<Array<{ _id: mongoose.Types.ObjectId; guest: { name: string }; guestUserIds?: mongoose.Types.ObjectId[]; emailVerifiedAt?: Date | null }>>();
   if (!bookings.length) return null;
-  const signed = new Set((await ReleaseSignature.find({ bookingId: { $in: bookings.map((b) => b._id) } }).select('bookingId').lean<Array<{ bookingId: mongoose.Types.ObjectId }>>()).map((s) => String(s.bookingId)));
+  const verifiedAt = new Map(bookings.map((b) => [String(b._id), b.emailVerifiedAt]));
+  // A booking-form signature whose email was never verified does not count (security review 2026-12-11).
+  const sigs = await ReleaseSignature.find({ bookingId: { $in: bookings.map((b) => b._id) } }).select('bookingId via').lean<Array<{ bookingId: mongoose.Types.ObjectId; via: string }>>();
+  const signed = new Set(sigs.filter((s) => signatureVerified(s.via, verifiedAt.get(String(s.bookingId)))).map((s) => String(s.bookingId)));
   const known = new Set(bookings.flatMap((b) => (b.guestUserIds ?? []).map(String)));
   const unknownOnStage = guestsOnStage.some((id) => !known.has(id));
   const names = bookings

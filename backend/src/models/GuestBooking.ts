@@ -29,6 +29,8 @@ export interface IGuestBooking extends Document {
   cancelledAt?: Date;
   cancelledBy?: 'guest' | 'host';
   rescheduledCount: number;
+  /** First time the emailed link (manage or join with ?b=) was used: the guest controls the address. A release signed on the booking form counts only from then. */
+  emailVerifiedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -59,6 +61,7 @@ const GuestBookingSchema = new Schema<IGuestBooking>(
     cancelledAt: { type: Date },
     cancelledBy: { type: String, enum: ['guest', 'host'] },
     rescheduledCount: { type: Number, default: 0 },
+    emailVerifiedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

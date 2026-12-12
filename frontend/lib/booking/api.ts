@@ -17,7 +17,7 @@ export interface PublicPage {
   slug: string; title: string; intro: string; open: boolean; host: string; show: string; durationMin: number; timezone: string;
   questions: Question[]; release: ReleaseText | null;
 }
-export interface Signed { signedName: string; signedAt: number; version: number; formName: string; via: string; country: string | null; sha256: string }
+export interface Signed { signedName: string; signedAt: number; version: number; formName: string; via: string; country: string | null; sha256: string; verified: boolean }
 export interface GuestBookingView {
   status: 'booked' | 'cancelled' | 'over'; show: string; host: string; start: number; end: number; hostTimezone: string; canChange: boolean;
   guest: { name: string; email: string; bio: string; topics: string; hasHeadshot: boolean };
@@ -29,7 +29,7 @@ export interface HostPage {
   durationMin: number; bufferMin: number; noticeHours: number; horizonDays: number; windows: WeeklyWindow[]; questions: Question[]; releaseFormId: string | null;
 }
 export interface ReleaseForm { id: string; name: string; version: number; text: string; versions: Array<{ v: number; at: number }>; archived: boolean }
-export type ReleaseStatus = 'none' | 'unsigned' | 'signed' | 'signed-older';
+export type ReleaseStatus = 'none' | 'unsigned' | 'signed' | 'signed-older' | 'signed-unverified';
 export interface GuestRow {
   id: string; name: string; email: string; bio: string; topics: string; answers: Array<{ id: string; label: string; value: string }>; hasHeadshot: boolean;
   show: string; start: number; end: number; status: 'booked' | 'cancelled' | 'over'; sessionId: string | null; sessionSlug: string | null;
@@ -71,8 +71,9 @@ export interface BookRequest {
   start: number; timezone: string; guest: { name: string; email: string; bio: string; topics: string };
   answers: Record<string, string>; signature?: { agree: boolean; signedName: string }; website?: string;
 }
+/** The manage link is emailed, never answered here; the browser gets a short-lived key for the headshot only. */
 export const book = (slug: string, body: BookRequest) =>
-  send(`/api/guest-booking/public/${enc(slug)}/book`, 'POST', body, (b) => (typeof b.token === 'string' ? b.token : undefined), 'The booking did not go through. Try again.');
+  send(`/api/guest-booking/public/${enc(slug)}/book`, 'POST', body, (b) => (typeof b.photoKey === 'string' ? { photoKey: b.photoKey, signed: b.signed === true } : undefined), 'The booking did not go through. Try again.');
 
 // Public: the guest's own booking link.
 const m = (token: string, rest = '') => `/api/guest-booking/manage/${enc(token)}${rest}`;
@@ -85,12 +86,14 @@ export const signRelease = (token: string, signedName: string, via: 'link' | 'gr
 export const markSeen = (token: string, sessionId: string) => send(m(token, '/seen'), 'POST', { sessionId }, (b) => Boolean(b.linked), 'Not linked', true);
 export const headshotUrl = (token: string) => apiUrl(m(token, '/headshot'));
 
-export async function uploadHeadshot(token: string, file: File): Promise<Answer<true>> {
+async function putPhoto(path: string, file: File): Promise<Answer<true>> {
   const type = ['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ? file.type : 'application/octet-stream';
-  const r = await fetch(apiUrl(m(token, '/headshot')), { method: 'PUT', headers: { 'Content-Type': type }, body: file }).catch(() => null);
+  const r = await fetch(apiUrl(path), { method: 'PUT', headers: { 'Content-Type': type }, body: file }).catch(() => null);
   if (r?.status === 413) return { ok: false, message: 'Photos can be up to 2 MB.' };
   return r ? answer(r, (b) => (b.success ? true as const : undefined), 'The photo did not upload. Try again.') : offline<true>();
 }
+export const uploadHeadshot = (token: string, file: File) => putPhoto(m(token, '/headshot'), file);
+export const uploadBookingPhoto = (photoKey: string, file: File) => putPhoto(`/api/guest-booking/photo/${enc(photoKey)}`, file);
 
 // The host.
 async function hostGet<T>(path: string, pick: (b: Record<string, unknown>) => T): Promise<T> {

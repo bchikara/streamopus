@@ -2,13 +2,13 @@ import express from 'express';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import {
-  bookingCreateLimiter, bookingHostLimiter, bookingManageLimiter, bookingPageCapLimiter, bookingReadLimiter, bookingUploadLimiter,
+  bookingCreateLimiter, bookingHostLimiter, canonicalSlug, bookingManageLimiter, bookingPageCapLimiter, bookingReadLimiter, bookingUploadLimiter,
 } from '../middleware/bookingLimits';
 import {
   getGuestHeadshot, getGuests, getPages, getReleasePdf, getReleases, postHostCancel, postPage, postRelease, putPage, putRelease, removePage, removeRelease,
 } from '../controllers/guestBookingHostController';
 import {
-  getBookingPage, getBookingSlots, getManaged, getManagedSlots, getOwnHeadshot, postBooking, postGuestCancel, postReschedule, postSeen, postSign, putHeadshot,
+  getBookingPage, getBookingSlots, getManaged, getManagedSlots, getOwnHeadshot, postBooking, postGuestCancel, postReschedule, postSeen, postSign, putBookingPhoto, putHeadshot,
 } from '../controllers/guestBookingPublicController';
 import { MAX_HEADSHOT_BYTES } from '../services/guestBooking/headshot';
 
@@ -29,11 +29,12 @@ router.post('/guests/:id/cancel', ...own, postHostCancel);
 router.get('/guests/:id/headshot', ...own, getGuestHeadshot);
 router.get('/guests/:id/release.pdf', ...own, getReleasePdf);
 
-router.get('/public/:slug', bookingReadLimiter, getBookingPage);
-router.get('/public/:slug/slots', bookingReadLimiter, getBookingSlots);
-router.post('/public/:slug/book', bookingCreateLimiter, bookingPageCapLimiter, postBooking);
+router.get('/public/:slug', canonicalSlug, bookingReadLimiter, getBookingPage);
+router.get('/public/:slug/slots', canonicalSlug, bookingReadLimiter, getBookingSlots);
+router.post('/public/:slug/book', canonicalSlug, bookingCreateLimiter, bookingPageCapLimiter, postBooking);
 
 const photo = express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'application/octet-stream'], limit: MAX_HEADSHOT_BYTES + 1 });
+router.put('/photo/:photoKey', bookingUploadLimiter, photo, putBookingPhoto);
 router.get('/manage/:token', bookingManageLimiter, getManaged);
 router.get('/manage/:token/slots', bookingManageLimiter, getManagedSlots);
 router.post('/manage/:token/reschedule', bookingManageLimiter, postReschedule);

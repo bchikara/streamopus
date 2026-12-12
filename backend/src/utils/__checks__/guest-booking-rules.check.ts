@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import {
   clashes, defaultWindows, isOpenSlot, openSlots, readAnswers, readGuest, readQuestions, readReleaseText, readSignature,
-  readSlotSettings, readWindows, releaseStatus, reminderDue, sessionTimes, unsignedMessage, type SlotSettings,
+  readSlotSettings, readWindows, releaseStatus, reminderDue, sessionTimes, signatureVerified, unsignedMessage, type SlotSettings,
 } from '../guestBookingRules';
 import { bookingSlot } from '../../services/inviteEmail';
 import { zonedParts } from '../../services/social/zonedTime';
@@ -114,6 +114,8 @@ t('reminder day', reminderDue(now + 20 * HOUR, now) === 'day' && reminderDue(now
 t('reminder hour', reminderDue(now + 50 * MIN, now) === 'hour' && reminderDue(now - 1, now) === null && reminderDue(now + 90 * MIN, now) === null);
 t('release status', releaseStatus({ formId: null }) === 'none' && releaseStatus({ formId: 'f' }) === 'unsigned'
   && releaseStatus({ formId: 'f', currentVersion: 2, signedVersion: 2 }) === 'signed' && releaseStatus({ formId: 'f', currentVersion: 3, signedVersion: 2 }) === 'signed-older');
+t('booking-form signature unverified until the emailed link is used', !signatureVerified('booking', null) && signatureVerified('booking', new Date()) && signatureVerified('greenroom', null) && signatureVerified('link', undefined));
+t('unverified shows as its own status', releaseStatus({ formId: 'f', currentVersion: 1, signedVersion: 1, verified: false }) === 'signed-unverified');
 t('warning one', unsignedMessage(['Sam']) === 'Sam has not signed your guest release yet. Recording anyway.');
 t('warning three', unsignedMessage(['A', 'B', 'C']).startsWith('A, B and C have'));
 t('no warning for nobody', unsignedMessage([]) === '');
@@ -132,7 +134,9 @@ t('html named as png refused', sniffHeadshot(Buffer.from('<html><body>hi</body><
 
 // Release template, PDF, emails.
 t('template marked as a draft and filled', RELEASE_TEMPLATE.startsWith(TEMPLATE_DRAFT_MARK) && !fillTemplate(RELEASE_TEMPLATE, { show: 'Tape', host: 'Maya' }).includes('{host}'));
-const pdf = releasePdf({ show: 'Tape', host: 'Maya', sig: { formName: 'Guest release', version: 2, text: 'I agree. '.repeat(600), textSha256: 'ab'.repeat(32), signedName: 'Sam (Lee)', guestEmail: 'sam@example.org', signedAt: new Date(Date.UTC(2027, 0, 1)), country: 'DE', via: 'greenroom', bookingId: new mongoose.Types.ObjectId() } });
+const unverifiedPdf = releasePdf({ show: 'Tape', host: 'Maya', verified: false, sig: { formName: 'R', version: 1, text: 'x'.repeat(50), textSha256: 'a'.repeat(64), signedName: 'Sam', guestEmail: 's@x.io', signedAt: new Date(0), via: 'booking', bookingId: new mongoose.Types.ObjectId() } });
+t('pdf says when the email was not verified', unverifiedPdf.toString('latin1').includes(Buffer.from('NOT VERIFIED', 'latin1').toString('hex')));
+const pdf = releasePdf({ show: 'Tape', host: 'Maya', verified: true, sig: { formName: 'Guest release', version: 2, text: 'I agree. '.repeat(600), textSha256: 'ab'.repeat(32), signedName: 'Sam (Lee)', guestEmail: 'sam@example.org', signedAt: new Date(Date.UTC(2027, 0, 1)), country: 'DE', via: 'greenroom', bookingId: new mongoose.Types.ObjectId() } });
 const pdfText = pdf.toString('latin1');
 t('pdf is a pdf', pdfText.startsWith('%PDF-1.4') && pdfText.trimEnd().endsWith('%%EOF'));
 t('pdf carries the signer as hex (no raw parentheses)', pdfText.includes(Buffer.from('Signed by: Sam (Lee)', 'latin1').toString('hex')) && !pdfText.includes('Sam (Lee)'));

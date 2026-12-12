@@ -6,8 +6,10 @@ import { ReleaseForm, currentVersion } from '../../models/ReleaseForm';
 import { ReleaseSignature, type IReleaseSignature } from '../../models/ReleaseSignature';
 import { bookingSlot } from '../inviteEmail';
 import { NOT_TRASHED } from '../../utils/trashRules';
-import { releaseStatus } from '../../utils/guestBookingRules';
+import { releaseStatus, signatureVerified } from '../../utils/guestBookingRules';
 import { signatureView } from './releases';
+import { managedPageIds } from './pages';
+import { canInProject } from '../workspaceAccess';
 
 /**
  * The host's guest list (Settings > Guest booking): every guest who booked
@@ -45,7 +47,10 @@ async function lookups(rows: IGuestBooking[]) {
 }
 
 export async function guestList(userId: string, now = Date.now()) {
-  const rows = await GuestBooking.find({ hostId: new mongoose.Types.ObjectId(userId) }).sort({ startAt: -1 }).limit(MAX);
+  const candidates = await GuestBooking.find({ $or: [{ hostId: new mongoose.Types.ObjectId(userId) }, { pageId: { $in: await managedPageIds(userId) } }] }).sort({ startAt: -1 }).limit(MAX);
+  const allowed = new Map<string, boolean>();
+  for (const p of new Set(candidates.map((b) => String(b.projectId)))) allowed.set(p, await canInProject(userId, p, 'edit'));
+  const rows = candidates.filter((b) => allowed.get(String(b.projectId)));
   const l = await lookups(rows);
   const out = rows.map((b) => {
     const s = l.session.get(String(b.sessionId));
@@ -56,7 +61,7 @@ export async function guestList(userId: string, now = Date.now()) {
       id: String(b._id), name: b.guest.name, email: b.guest.email, bio: b.guest.bio, topics: b.guest.topics, answers: b.answers, hasHeadshot: Boolean(b.guest.headshotKey),
       show: l.show.get(String(b.projectId)) ?? 'Deleted show', start: slot?.start ?? b.startAt.getTime(), end: slot?.end ?? b.startAt.getTime() + b.durationMin * 60_000,
       status: shownStatus(b, s, slot, now), sessionId: s ? String(s._id) : null, sessionSlug: s?.slug ?? null, takes: l.takes.get(String(b.sessionId)) ?? [],
-      release: { status: releaseStatus({ formId: b.releaseFormId ? String(b.releaseFormId) : null, currentVersion: form?.v ?? null, signedVersion: sig?.version ?? null }), formName: sig?.formName ?? form?.name ?? null, signed: signatureView(sig) },
+      release: { status: releaseStatus({ formId: b.releaseFormId ? String(b.releaseFormId) : null, currentVersion: form?.v ?? null, signedVersion: sig?.version ?? null, verified: sig ? signatureVerified(sig.via, b.emailVerifiedAt) : undefined }), formName: sig?.formName ?? form?.name ?? null, signed: signatureView(sig, b.emailVerifiedAt) },
     };
   });
   const upcoming = out.filter((g) => g.status === 'booked').sort((a, b) => a.start - b.start);
@@ -64,8 +69,9 @@ export async function guestList(userId: string, now = Date.now()) {
   return { upcoming, past };
 }
 
-/** One booking of this host, or null (anyone else's is the same null). */
+/** One booking on a show this person may edit, or null (anyone else's is the same null). */
 export async function hostBooking(userId: string, id: unknown): Promise<IGuestBooking | null> {
   if (typeof id !== 'string' || !mongoose.Types.ObjectId.isValid(id)) return null;
-  return GuestBooking.findOne({ _id: id, hostId: new mongoose.Types.ObjectId(userId) });
+  const b = await GuestBooking.findById(id);
+  return b && (await canInProject(userId, b.projectId, 'edit')) ? b : null;
 }

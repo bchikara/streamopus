@@ -5,7 +5,7 @@ import { ReleaseForm, currentVersion, type IReleaseForm } from '../../models/Rel
 import { ReleaseSignature, type IReleaseSignature } from '../../models/ReleaseSignature';
 import type { IGuestBooking } from '../../models/GuestBooking';
 import User from '../../models/User';
-import { line, readReleaseText, readSignature } from '../../utils/guestBookingRules';
+import { line, readReleaseText, readSignature, signatureVerified } from '../../utils/guestBookingRules';
 import { RELEASE_TEMPLATE, TEMPLATE_NAME, fillTemplate } from './releaseTemplate';
 import type { Done, Fail } from './pages';
 
@@ -104,6 +104,10 @@ export async function signRelease(b: Pick<IGuestBooking, '_id' | 'hostId' | 'ses
   }
 }
 
-export function signatureView(s: IReleaseSignature | null) {
-  return s ? { signedName: s.signedName, signedAt: s.signedAt.getTime(), version: s.version, formName: s.formName, via: s.via, country: s.country ?? null, sha256: s.textSha256 } : null;
+/** `emailVerifiedAt` of the booking: a booking-form signature counts as verified only once the emailed link was used. */
+export function signatureView(s: IReleaseSignature | null, emailVerifiedAt?: Date | null) {
+  return s ? {
+    signedName: s.signedName, signedAt: s.signedAt.getTime(), version: s.version, formName: s.formName, via: s.via, country: s.country ?? null, sha256: s.textSha256,
+    verified: signatureVerified(s.via, emailVerifiedAt),
+  } : null;
 }

@@ -4,7 +4,7 @@ import { BookingPage, type IBookingPage } from '../../models/BookingPage';
 import { Project } from '../../models/Project';
 import User from '../../models/User';
 import { ReleaseForm, currentVersion } from '../../models/ReleaseForm';
-import { projectAccess } from '../workspaceAccess';
+import { canInProject, projectAccess } from '../workspaceAccess';
 import { readSlug } from '../../utils/webinarPageRules';
 import {
   DEFAULTS, defaultWindows, line, LIMITS, readQuestions, readSlotSettings, type SlotSettings,
@@ -12,8 +12,11 @@ import {
 import { canonicalTimeZone } from '../social/zonedTime';
 
 /**
- * Booking pages, the host's side (one per show, owner only: anyone else gets
- * 404) and the public view of one. The public view carries only what a guest
+ * Booking pages, the host's side and the public view of one. One rule for
+ * every host action (security review 2026-12-11): a page is managed by anyone
+ * who may edit its show (projectAccess 'edit', so the show's owner can manage
+ * or delete a page a teammate made); anyone else gets 404. A page whose maker
+ * can no longer edit the show takes no bookings (`pageTakesBookings`). The public view carries only what a guest
  * needs to book: the page's words, length, questions and the release text.
  */
 
@@ -32,16 +35,31 @@ export function hostView(p: IBookingPage) {
   };
 }
 
+/** A page this person may manage: they may edit its show. Anyone else's is null (404). */
 export async function ownPage(userId: string, id: unknown): Promise<IBookingPage | null> {
   const pid = asId(id);
-  if (!pid) return null;
-  return BookingPage.findOne({ _id: pid, userId: new mongoose.Types.ObjectId(userId) });
+  const page = pid ? await BookingPage.findById(pid) : null;
+  return page && (await canInProject(userId, page.projectId, 'edit')) ? page : null;
 }
+
+/** The ids of every page this person may manage (their own and those on shows they can edit). */
+export async function managedPageIds(userId: string): Promise<Id[]> {
+  const uid = new mongoose.Types.ObjectId(userId);
+  const shows = await Project.find({ userId: uid }).distinct('_id') as Id[];
+  const rows = await BookingPage.find({ $or: [{ userId: uid }, { projectId: { $in: shows } }] }).select('_id projectId').limit(200).lean<Array<{ _id: Id; projectId: Id }>>();
+  const out: Id[] = [];
+  for (const r of rows) if (await canInProject(userId, r.projectId, 'edit')) out.push(r._id);
+  return out;
+}
+
+/** False once the page's maker can no longer edit the show (left the team, show moved): the page stops taking bookings. */
+export const pageTakesBookings = (page: Pick<IBookingPage, 'userId' | 'projectId' | 'open'>): Promise<boolean> =>
+  page.open ? canInProject(String(page.userId), page.projectId, 'edit') : Promise.resolve(false);
 
 export async function listPages(userId: string) {
   const uid = new mongoose.Types.ObjectId(userId);
-  const pages = await BookingPage.find({ userId: uid }).sort({ createdAt: 1 });
-  const shows = await Project.find({ userId: uid }).select('name').sort({ updatedAt: -1 }).limit(200).lean<Array<{ _id: Id; name: string }>>();
+  const pages = await BookingPage.find({ _id: { $in: await managedPageIds(userId) } }).sort({ createdAt: 1 });
+  const shows = await Project.find({ $or: [{ userId: uid }, { _id: { $in: pages.map((p) => p.projectId) } }] }).select('name').sort({ updatedAt: -1 }).limit(200).lean<Array<{ _id: Id; name: string }>>();
   return { pages: pages.map(hostView), shows: shows.map((s) => ({ id: String(s._id), name: s.name })) };
 }
 
@@ -83,7 +101,8 @@ async function applySlug(page: IBookingPage, raw: unknown): Promise<Fail | null>
 async function applyRelease(page: IBookingPage, userId: string, raw: unknown): Promise<Fail | null> {
   if (raw === null || raw === '') { page.releaseFormId = null; return null; }
   const id = asId(raw);
-  const form = id ? await ReleaseForm.findOne({ _id: id, userId: new mongoose.Types.ObjectId(userId), archivedAt: null }).select('_id').lean() : null;
+  const owners = [new mongoose.Types.ObjectId(userId), page.userId];
+  const form = id ? await ReleaseForm.findOne({ _id: id, userId: { $in: owners }, archivedAt: null }).select('_id').lean() : null;
   if (!form) return fail(400, 'Pick one of your releases.');
   page.releaseFormId = id;
   return null;
@@ -136,13 +155,13 @@ export async function releaseOf(formId: Id | null | undefined): Promise<{ id: st
 
 /** What the public page shows: no ids of the host's other things, no sessions. */
 export async function publicView(page: IBookingPage) {
-  const [host, show, release] = await Promise.all([
+  const [host, show, release, open] = await Promise.all([
     User.findById(page.userId).select('name').lean<{ name?: string }>(),
     Project.findById(page.projectId).select('name').lean<{ name?: string }>(),
-    releaseOf(page.releaseFormId),
+    releaseOf(page.releaseFormId), pageTakesBookings(page),
   ]);
   return {
-    slug: page.slug, title: page.title, intro: page.intro, open: page.open, host: host?.name || 'The host', show: show?.name || page.title,
+    slug: page.slug, title: page.title, intro: page.intro, open, host: host?.name || 'The host', show: show?.name || page.title,
     durationMin: page.durationMin, timezone: page.timezone, questions: page.questions,
     release: release ? { name: release.name, version: release.version, text: release.text } : null,
   };
