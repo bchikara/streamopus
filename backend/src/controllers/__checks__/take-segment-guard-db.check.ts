@@ -7,7 +7,8 @@
  *
  * A guest whose camera is left out of the running take: their camera for it is refused, their mic is taken;
  * a made-up take id is refused; an old take outside the grace window is refused; a take that ended a minute
- * ago is refused without an earlier upload of theirs to it and accepted with one; the host is not held to
+ * ago is refused without an earlier take segment of theirs to it (one from another session, an ordinary upload
+ * naming the take, one started after the take ended, an aborted one: none count) and accepted with one; the host is not held to
  * the take list; someone not left out may still finish an older take.
  */
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
@@ -41,7 +42,8 @@ async function main(): Promise<void> {
     recordSkip: [{ userId: guest, sources: ['camera'] }],
     recordingTakes: [
       { takeId: 'rec-old', skip: [], endedAt: now - 10 * 60_000 },
-      { takeId: 'rec-just', skip: [], endedAt: now - 60_000 },
+      { takeId: 'rec-just', skip: [], endedAt: now - 60_000, people: [String(other)] },
+      { takeId: 'rec-onstage', skip: [], endedAt: now - 60_000, people: [String(guest)] },
       { takeId: 'rec-new', skip: [{ userId: guest, sources: ['camera'] }] },
     ],
   });
@@ -54,8 +56,22 @@ async function main(): Promise<void> {
   t('a mismatched (made-up) take id is refused', (await run(g, 'rec-made-up', 'camera')).startsWith('refused'));
   t('an old take outside the grace window is refused', (await run(g, 'rec-old', 'camera')).startsWith('refused'));
   t('a take that just ended, with no earlier upload of theirs, is refused', (await run(g, 'rec-just', 'camera')).startsWith('refused'));
-  await db.collection('multipartuploads').insertOne({ userId: guest, recordingClientId: 'rec-just', uploadId: `u-${now}`, key: 'k', bucket: 'b', fileName: 'f', fileSize: 1, fileType: 'video', mimeType: 'video/webm', totalParts: 1, status: 'in_progress' });
-  t('a take that just ended, with an earlier upload of theirs, is accepted (late segment)', (await run(g, 'rec-just', 'camera')) === 'ok');
+  let n = 0;
+  const upload = (over: Record<string, unknown>) => db.collection('multipartuploads').insertOne({
+    userId: guest, sessionId, recordingClientId: 'rec-just', takeSegment: true, uploadId: `u-${now}-${n++}`, key: 'k', bucket: 'b', fileName: 'f', fileSize: 1,
+    fileType: 'video', mimeType: 'video/webm', totalParts: 1, status: 'uploading', createdAt: new Date(now - 120_000), ...over,
+  });
+  await upload({ sessionId: id() });
+  t('an anchor from another session does not count', (await run(g, 'rec-just', 'camera')).startsWith('refused'));
+  await upload({ takeSegment: undefined, streamType: undefined });
+  t('a self-made ordinary upload naming the take does not count', (await run(g, 'rec-just', 'camera')).startsWith('refused'));
+  await upload({ createdAt: new Date(now - 30_000) });
+  t('an anchor created after the take ended does not count', (await run(g, 'rec-just', 'camera')).startsWith('refused'));
+  await upload({ status: 'aborted' });
+  t('an aborted upload does not count', (await run(g, 'rec-just', 'camera')).startsWith('refused'));
+  await upload({});
+  t('a take that just ended, with an earlier take segment of theirs in this session, is accepted (late segment)', (await run(g, 'rec-just', 'camera')) === 'ok');
+  t('a take that just ended that they were on stage for (server side) is accepted with no earlier upload (first segment after Stop)', (await run(g, 'rec-onstage', 'audio')) === 'ok');
   t('the host is not held to the take list', (await run(String(host), 'rec-early', 'camera')) === 'ok');
   t('someone not left out may finish an older take', (await run(String(other), 'rec-old', 'camera')) === 'ok');
 }

@@ -81,11 +81,11 @@ export function refusedStream(stamped: { takeId?: string; skip?: unknown } | nul
 /** How many takes a session remembers with their selection (late uploads of older takes are still placed). */
 export const MAX_TAKE_STAMPS = 100;
 
-export interface TakeStamp { takeId?: string; skip?: unknown; /** When the take ended, ms (services/takeControl.ts endTakeOnSession). */ endedAt?: number }
+export interface TakeStamp { takeId?: string; skip?: unknown; /** When the take ended, ms (services/takeControl.ts endTakeOnSession). */ endedAt?: number; /** Who was on stage at its start or end (server side). */ people?: string[] }
 
 /** How long after a take ends a person who is left out of something may still upload its segments. */
 export const LATE_UPLOAD_GRACE_MS = 2 * 60_000;
-/** Answer of segmentRefusal: allowed only when this person already uploaded a segment of that take. */
+/** Answer of segmentRefusal: allowed only when this person took part in that take (on stage at its start or end, or an earlier take segment of theirs; controllers/multipartController.ts). */
 export const NEEDS_ANCHOR = 'needs-anchor' as const;
 const NOT_RUNNING = 'That take is not running in this session.';
 

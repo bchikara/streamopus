@@ -15,7 +15,7 @@ import { policyForSession } from '../services/recordingPolicy';
 import { mayRecordLocally, NO_LOCAL_MESSAGE } from '../utils/recordingPolicy';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
-import { NEEDS_ANCHOR, segmentRefusal, type TakeStamp } from '../utils/recordSelection';
+import { NEEDS_ANCHOR, segmentRefusal, stampOf, type TakeStamp } from '../utils/recordSelection';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -74,6 +74,24 @@ export async function refuseLocalCopy(sessionId: string, userId: string): Promis
   if (access && !mayRecordLocally(access.role, await policyForSession(sessionId))) throw new HttpError(403, NO_LOCAL_MESSAGE);
 }
 
+/** An earlier take segment of this person, this session and this take, started before the take ended (the server set takeSegment). */
+export async function hasTakeAnchor(sessionId: string, userId: string, takeId: string, endedAt: number | undefined): Promise<boolean> {
+  if (!endedAt || !mongoose.Types.ObjectId.isValid(userId)) return false;
+  const found = await MultipartUpload.exists({
+    userId, sessionId, recordingClientId: takeId, takeSegment: true,
+    status: { $in: ['pending', 'uploading', 'completed'] }, createdAt: { $lt: new Date(endedAt) },
+  });
+  return Boolean(found);
+}
+
+/** Take fields on an upload that is not a take segment are dropped, so it can never stand for one. */
+function dropTakeFields(input: { recordingClientId?: string; streamType?: unknown; segmentIndex?: unknown; segmentStartMs?: unknown }): void {
+  delete input.recordingClientId;
+  delete input.streamType;
+  delete input.segmentIndex;
+  delete input.segmentStartMs;
+}
+
 /**
  * A take segment of a take this session never started, or of a source the host left out of that take (403;
  * utils/recordSelection.ts segmentRefusal); a phone camera counts as its owner's camera. Exported for its check.
@@ -87,8 +105,10 @@ export async function refuseLeftOut(sessionId: string, userId: string, takeId: u
     activeTakeId: s.recordingActive ? s.activeRecordingId : null, now: Date.now(),
   });
   if (why === NEEDS_ANCHOR) {
-    // A take that just ended: only one this person was already uploading to.
-    if (await MultipartUpload.exists({ userId, recordingClientId: String(takeId) })) return;
+    // A take that just ended: only one this person took part in, as the server saw it (on stage at its start or end),
+    // or was already uploading take segments to, in this session, before it ended. Neither can be made by the browser.
+    const stamp = stampOf(s.recordingTakes, takeId);
+    if ((stamp?.people ?? []).includes(userId) || await hasTakeAnchor(sessionId, userId, String(takeId), stamp?.endedAt)) return;
     throw new HttpError(403, 'That take is not running in this session.');
   }
   if (why) throw new HttpError(403, why);
@@ -135,6 +155,8 @@ export const initiate = handle(async (req) => {
   const ownsShow = Boolean(input.projectId) && await canInProject(me(req), input.projectId, 'edit');
   const isTakeSegment = Boolean(input.sessionId && input.recordingClientId && input.streamType) && Number.isInteger(Number(input.segmentIndex));
   if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
+  // Only a take segment carries a take id and stream (security review 2026-12-11): an ordinary upload can never name a take.
+  if (!isTakeSegment) dropTakeFields(input);
   // The webinar's recording policy may keep guests' local copies off (utils/recordingPolicy.ts): their segments are refused.
   if (isTakeSegment && input.sessionId) await refuseLocalCopy(input.sessionId, me(req));
   // A source the host left out of this take (utils/recordSelection.ts) is refused, whatever the browser sends.
@@ -156,6 +178,7 @@ export const initiate = handle(async (req) => {
     if (refused) throw new HttpError(402, refused);
   }
   const started = await r2MultipartService.initiateUpload({ userId: me(req), ...input });
+  if (isTakeSegment) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { takeSegment: true } });
   if (req.phoneUpload) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { phoneUploadId: req.phoneUpload.id } });
   if (req.phoneCamera) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { phoneCameraId: req.phoneCamera.id } });
   return started;

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './support/test';
-import { E2E, resetSession, signIn } from './support/helpers';
+import { E2E, mongo, resetSession, signIn } from './support/helpers';
 
 /**
  * Studio camera colour, looks and touch up (vfx-filters-luts-beauty; lib/video/GradedProcessor.ts), with
@@ -61,7 +61,9 @@ async function greenOf(page: Page, which: 'raw' | 'sent'): Promise<number> {
 
 const CUBE = ['TITLE "E2E warm"', 'LUT_3D_SIZE 2', '0 0 0', '1 0 0', '0 1 0', '1 1 0', '0 0 0.8', '1 0 0.8', '0 1 0.8', '1 1 0.8', ''].join('\n');
 
-test.beforeEach(() => resetSession());
+// Looks imported by an earlier run of this spec are removed first, so the import below is the only "E2E warm".
+test.beforeEach(() => { resetSession(); mongo(`db.lookfiles.deleteMany({name:/^E2E warm/})`); });
+test.afterAll(() => { mongo(`db.lookfiles.deleteMany({name:/^E2E warm/})`); });
 
 test('a warm look picked in the green room is on the published camera and remembered for this camera', async ({ page }) => {
   test.setTimeout(300_000);

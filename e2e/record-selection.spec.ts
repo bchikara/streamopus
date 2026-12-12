@@ -26,6 +26,7 @@ test('the host leaves a guest\'s camera out of the take, the guest is told, and 
   test.setTimeout(600_000);
   await hostEntersStudio(host);
   const { ctx, page: guest } = await newPerson(browser);
+  guest.on('console', (m) => { if (/error|warn/.test(m.type()) && /upload|record|segment|take/i.test(m.text())) process.stdout.write(`\n[guest ${m.type()}] ${m.text().slice(0, 400)}\n`); });
   await guestJoins(guest, GUEST);
   await bringOn(host, GUEST);
   await expect(guest.getByTestId('recorded-about-you')).toHaveCount(0);
