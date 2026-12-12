@@ -5,7 +5,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, Upload } from 'lucide-react';
+import { ArrowLeft, BarChart3, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
@@ -170,6 +170,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
               <div className="flex flex-wrap items-start gap-2">
                 <button type="button" onClick={() => setAdding(true)} className={BTN_SECONDARY}><Upload size={15} aria-hidden /> Add recordings</button>
                 {!boardOnly && <MoveSession item={item} onMoved={(show) => setItem((cur) => cur && { ...cur, showId: show.id, showName: show.name })} />}
+                {!boardOnly && !item.key.startsWith('rec-') && <Link href={`/dashboard/engagement/${encodeURIComponent(item.key)}`} data-testid="session-engagement" className={BTN_SECONDARY}><BarChart3 size={15} aria-hidden /> Engagement</Link>}
                 {!boardOnly && <DeleteSession item={item} />}
               </div>
             </div>

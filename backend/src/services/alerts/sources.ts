@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { normalizeAlert, type AlertSource } from '../../utils/alertEvent';
 import { alertQueue } from './alertPipeline';
+import { logPlatformAlert } from './alertLog';
 import { AlertDeduper } from './sources/dedupe';
 import type { SourceStatus } from './sources/common';
 
@@ -61,6 +62,8 @@ export function ingestPlatformAlert(sessionId: string, platform: PlatformSource,
   if (!parsed.ok) return 'invalid';
   const e = parsed.event;
   if (deduper.isDuplicate(sessionId, { platform, kind: e.kind, name: e.name, amount: e.amount, eventId: raw.eventId }, now)) return 'duplicate';
+  // It happened on the platform whether or not the queue had room: the engagement report counts it.
+  logPlatformAlert(sessionId, e);
   return alertQueue().enqueue(sessionId, e).ok ? 'queued' : 'full';
 }
 

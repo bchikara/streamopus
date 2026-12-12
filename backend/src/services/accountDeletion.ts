@@ -36,6 +36,7 @@ import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
 import { LiveTranscriptLine } from '../models/LiveTranscriptLine';
+import { AlertLog } from '../models/AlertLog';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
@@ -159,7 +160,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
   await purgeSessionData(sessionIds);
   await Promise.all([
     // Rows they made in other people's sessions.
-    ChatMessage.deleteMany(mine), StreamChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine), LiveTranscriptLine.deleteMany(mine), deleteSpokenLines(userId),
+    ChatMessage.deleteMany(mine), StreamChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine), LiveTranscriptLine.deleteMany(mine), deleteSpokenLines(userId), AlertLog.deleteMany(mine),
     Session.deleteMany(mine), SessionSeries.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
     // The meeting agent: actions they approved and their audit log (connections are revoked before this).
     AgentAction.deleteMany(mine), AgentActionLog.deleteMany(mine),

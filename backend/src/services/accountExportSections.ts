@@ -59,6 +59,7 @@ import Whiteboard from '../models/Whiteboard';
 import { SupportThread } from '../models/SupportThread';
 import Marker from '../models/Marker';
 import { LiveTranscriptLine } from '../models/LiveTranscriptLine';
+import { AlertLog } from '../models/AlertLog';
 import Participant from '../models/Participant';
 import { StreamReport } from '../models/StreamReport';
 import { ViewerStats } from '../models/ViewerStats';
@@ -225,6 +226,7 @@ const MORE: ExportSection[] = [
   { name: 'whiteboards', rows: (c) => cursor(Whiteboard.find({ sessionId: { $in: c.sessionIds } })) },
   { name: 'supportThreads', rows: (c) => cursor(SupportThread.find({ userId: c.uid }).select('-teamNotifiedAt -notes -assigneeId -messages.staffId')) },
   { name: 'markers', rows: (c) => cursor(Marker.find(mineOrIn(c))) },
+  { name: 'alertLog', rows: (c) => cursor(AlertLog.find({ userId: c.uid }).sort({ sessionId: 1, at: 1 })) },
   { name: 'liveTranscript', rows: (c) => cursor(LiveTranscriptLine.find({ $or: [{ userId: c.uid }, { speakerId: String(c.uid) }] }).sort({ sessionId: 1, takeId: 1, startMs: 1 })) },
   // Their own seats in any session, and everyone's in the sessions they host.
   { name: 'participants', rows: (c) => cursor(Participant.find(mineOrIn(c))) },
