@@ -34,7 +34,7 @@ function harness(spec: Partial<RelaySpec> = {}) {
     readText: async (f) => files.get(f) ?? null,
     removeDir: async (d) => { removed.push(d); },
     makeDir: async () => undefined,
-    checkTarget: async () => refuse,
+    pin: async (url) => (refuse ? { ok: false as const, reason: refuse } : { ok: true as const, target: { url } }),
     now: () => clock,
   };
   const full: RelaySpec = { id: 'r1', pullUrl: 'rtmp://media/delay/d-r1?user=u&pass=p', target: 'rtmp://a.rtmp.youtube.com/live2/K', backupUrl: 'rtmp://b.rtmp.youtube.com/live2?backup=1/K', backupMode: 'failover', delaySec: 10, platform: 'YouTube', ...spec };
@@ -111,7 +111,10 @@ async function both(): Promise<void> {
   h.playlist(1, 6);
   await h.step(1000);
   const s = h.live('send')[0];
-  t('send to both: one stage to both servers through tee', s.args.includes('tee') && /a\.rtmp.*\|.*b\.rtmp/.test(last(s.args) ?? ''));
+  t('"both" with a delay: one push to the main server (failover only)', !s.args.includes('tee') && /a\.rtmp/.test(last(s.args) ?? ''));
+  s.exit(1);
+  await h.step(2000);
+  t('"both" with a delay: the next try goes to the backup server', h.relay.status().onBackup);
 }
 
 async function stopAndPlayOut(): Promise<void> {

@@ -45,11 +45,11 @@ const b = bufferArgs('rtmp://media/delay/d-x?user=u&pass=p', '/tmp/r/1/live.m3u8
 t('buffer stage copies, never re-encodes', b.includes('copy') && !b.includes('libx264'));
 t('buffer stage keeps the right number of segments and deletes older ones', b[b.indexOf('-hls_list_size') + 1] === '25' && b[b.indexOf('-hls_flags') + 1] === 'delete_segments');
 t('buffer stage never reads stdin', b.includes('-nostdin'));
-const one = sendArgs('/tmp/r/1/live.m3u8', -15, ['rtmp://a.rtmp.youtube.com/live2/KEY']);
-t('send stage: real-time pace, the delay behind, flv out', one.includes('-re') && one[one.indexOf('-live_start_index') + 1] === '-15' && one[one.length - 2] === 'flv' && one[one.length - 1] === 'rtmp://a.rtmp.youtube.com/live2/KEY');
-const both = sendArgs('/tmp/r/1/live.m3u8', 0, ['rtmp://a/live2/K', 'rtmp://b/live2?backup=1/K']);
-t('send to both servers through tee, one failing does not stop the other', both[both.length - 2] === 'tee' && both[both.length - 1] === '[f=flv:onfail=ignore]rtmp://a/live2/K|[f=flv:onfail=ignore]rtmp://b/live2?backup=1/K');
-t('tee escapes its own separators in an address', last(sendArgs('x', 0, ['rtmp://a/k|x', 'rtmp://b/[y]'])) === '[f=flv:onfail=ignore]rtmp://a/k\\|x|[f=flv:onfail=ignore]rtmp://b/\\[y\\]');
+const one = sendArgs('/tmp/r/1/live.m3u8', -15, { url: 'rtmps://a.rtmps.youtube.com/live2/KEY' });
+t('send stage: real-time pace, the delay behind, flv out', one.includes('-re') && one[one.indexOf('-live_start_index') + 1] === '-15' && one[one.length - 2] === 'flv' && one[one.length - 1] === 'rtmps://a.rtmps.youtube.com/live2/KEY');
+const pinnedOne = sendArgs('x', 0, { url: 'rtmp://142.250.1.1/live2/KEY', tcUrl: 'rtmp://a.rtmp.youtube.com/live2', app: 'live2', playpath: 'KEY' });
+t('a pinned target: the address in the URL, the names as RTMP options', last(pinnedOne) === 'rtmp://142.250.1.1/live2/KEY' && pinnedOne[pinnedOne.indexOf('-rtmp_tcurl') + 1] === 'rtmp://a.rtmp.youtube.com/live2' && pinnedOne[pinnedOne.indexOf('-rtmp_app') + 1] === 'live2' && pinnedOne[pinnedOne.indexOf('-rtmp_playpath') + 1] === 'KEY');
+t('one push only (no tee)', !pinnedOne.includes('tee'));
 
 // YouTube's backup server
 t('backup of the main rtmp server', youtubeBackupOf('rtmp://a.rtmp.youtube.com/live2/abcd-1234') === 'rtmp://b.rtmp.youtube.com/live2?backup=1/abcd-1234');

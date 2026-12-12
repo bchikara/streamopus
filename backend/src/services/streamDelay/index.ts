@@ -8,8 +8,6 @@ import { withPublishLogin } from '../../utils/mediaPublish';
 import { readJson, studioStore, updateJson } from '../studioStore';
 import { INSTANCE_ID, redisLeaseStore, type LeaseStore } from '../streamChat/lease';
 import { noteWorker, noteWorkerIdle } from '../monitoring/jobs';
-import { systemLookup } from '../urlImport/safeFetch';
-import { resolvePublic } from '../urlImport/ssrfGuard';
 import { processDeps } from './processDeps';
 import { DelayRelay, type RelayDeps, type RelaySpec, type RelayStatus } from './relay';
 import type { BackupMode } from '../../utils/streamHealth/backup';
@@ -72,14 +70,8 @@ export function setRelayDepsForChecks(deps: RelayDeps | null, store?: LeaseStore
   if (store) leases = store;
 }
 
-function productionTargetCheck(url: string): Promise<string | null> {
-  if (env.NODE_ENV !== 'production') return Promise.resolve(null);
-  let host = '';
-  try { host = new URL(url).hostname; } catch { return Promise.resolve('That stream address cannot be read.'); }
-  return resolvePublic(host, systemLookup).then(() => null, () => 'The stream address points inside a private network.');
-}
-
-const deps = (): RelayDeps => depsOverride ?? processDeps(env.STREAM_DELAY_FFMPEG, productionTargetCheck);
+/** Private addresses (a local media server as the platform) only in explicit development; every other environment checks. */
+const deps = (): RelayDeps => depsOverride ?? processDeps(env.STREAM_DELAY_FFMPEG, env.NODE_ENV === 'development');
 const relayDir = (id: string): string => path.join(env.STREAM_DELAY_DIR || os.tmpdir(), 'cue-delay', hashed(id));
 
 export interface OpenRelay { target: string; backupUrl: string | null; backupMode: BackupMode; delaySec: number; platform: string }

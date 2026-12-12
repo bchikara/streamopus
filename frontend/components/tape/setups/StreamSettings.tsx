@@ -93,6 +93,9 @@ function DeliveryRow({ d, onChange }: { d: DestinationDraft; onChange: (d: Desti
       {d.delaySec > 0 && (
         <p data-testid="delay-line" className="text-[13px] text-[#4A4E55]">Viewers on this destination see the show {delayName(d.delaySec)} later. Their comments reach you that much later too.</p>
       )}
+      {d.delaySec > 0 && d.platform === 'youtube' && d.backupMode === 'both' && (
+        <p data-testid="delay-backup-line" className="text-[13px] text-[#4A4E55]">With a delay, the backup server takes over only if the main one drops.</p>
+      )}
     </div>
   );
 }

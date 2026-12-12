@@ -93,15 +93,22 @@ export function bufferArgs(pullUrl: string, playlistPath: string, segmentPattern
   ];
 }
 
+/** A push target as the send stage gets it (services/streamDelay/target.ts): the pinned address and the RTMP names. */
+export interface SendTarget { url: string; tcUrl?: string; app?: string; playpath?: string }
+
+const rtmpOptions = (t: SendTarget): Array<[string, string]> =>
+  t.tcUrl ? [['rtmp_tcurl', t.tcUrl], ['rtmp_app', t.app ?? ''], ['rtmp_playpath', t.playpath ?? '']] : [];
+
 /**
- * ffmpeg arguments of the send stage. Two addresses (the platform's main and
- * backup server, "send to both") go out through the tee muxer, where one
- * failing does not stop the other.
+ * ffmpeg arguments of the send stage: one push. A pinned target carries the
+ * platform's own names as RTMP options, so ffmpeg never looks a name up
+ * itself. (ffmpeg's tee muxer cannot carry those per-output RTMP options, so
+ * a delayed destination uses its backup server for failover only, never
+ * "send to both".)
  */
-export function sendArgs(playlistPath: string, start: number, targets: ReadonlyArray<string>): string[] {
+export function sendArgs(playlistPath: string, start: number, t: SendTarget): string[] {
   const head = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-live_start_index', String(start), '-re', '-i', playlistPath, '-c', 'copy', '-map', '0'];
-  if (targets.length === 1) return [...head, '-f', 'flv', targets[0]];
-  return [...head, '-f', 'tee', targets.map((t) => `[f=flv:onfail=ignore]${t.replace(/([|[\]\\])/g, '\\$1')}`).join('|')];
+  return [...head, ...rtmpOptions(t).flatMap(([k, v]) => [`-${k}`, v]), '-f', 'flv', t.url];
 }
 
 /** How long the buffer stage may wait for the stream to (re)appear on the media server before the relay plays out and ends. */

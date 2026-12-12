@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { bufferArgs, bufferRetryMs, parsePlaylist, sendArgs, SOURCE_WAIT_AGAIN_MS, SOURCE_WAIT_FIRST_MS, startIndex } from '../../utils/streamDelay';
+import type { PinResult } from './target';
+import { bufferArgs, bufferRetryMs, parsePlaylist, sendArgs, type SendTarget, SOURCE_WAIT_AGAIN_MS, SOURCE_WAIT_FIRST_MS, startIndex } from '../../utils/streamDelay';
 import { exhausted, NEW_RETRY, onFailed, onLive, onManualRetry, onTried, retryDue, type RetryState } from '../../utils/streamHealth/retry';
 import { nextAddress, type BackupMode } from '../../utils/streamHealth/backup';
 
@@ -30,8 +31,11 @@ export interface RelayDeps {
   readText(file: string): Promise<string | null>;
   removeDir(dir: string): Promise<void>;
   makeDir(dir: string): Promise<void>;
-  /** Refuses a platform address whose name resolves to a private address (null = fine). */
-  checkTarget(url: string): Promise<string | null>;
+  /**
+   * Resolves a platform address once and checks it (services/streamDelay/target.ts): the pinned
+   * target ffmpeg gets, or a plain reason it is refused. Never lets ffmpeg look a name up.
+   */
+  pin(url: string): Promise<PinResult>;
   now(): number;
 }
 
@@ -189,10 +193,10 @@ export class DelayRelay {
     return null;
   }
 
-  private targets(): string[] {
-    const { target, backupUrl, backupMode } = this.spec;
-    if (backupUrl && backupMode === 'both') return [target, backupUrl];
-    return [this.address === 'backup' && backupUrl ? backupUrl : target];
+  /** The server this push goes to: the main one, or the backup after a failover. */
+  private targetUrl(): string {
+    const { target, backupUrl } = this.spec;
+    return this.address === 'backup' && backupUrl ? backupUrl : target;
   }
 
   private async stepSend(now: number): Promise<void> {
@@ -207,8 +211,10 @@ export class DelayRelay {
     }
     const start = startIndex(parsePlaylist(piece.text), this.spec.delaySec, !this.everSent);
     if (start === null) { this.state = 'buffering'; return; }
-    const refused = await this.deps.checkTarget(this.targets()[0]);
-    if (refused) { this.fail(refused); return; }
+    // Resolved and checked before every push, and pinned: ffmpeg never resolves the name (target.ts).
+    const pin = await this.deps.pin(this.targetUrl());
+    if (!pin.ok) { this.fail(pin.reason); return; }
+    const pinned: SendTarget = pin.target;
     if (retryDue(this.retry, now)) this.retry = onTried(this.retry);
     this.bGen = piece.gen;
     const sentAt = now;
@@ -216,7 +222,7 @@ export class DelayRelay {
     if (this.state !== 'live') this.state = this.everSent ? 'reconnecting' : 'buffering';
     this.everSent = true;
     this.bStartedAt = now;
-    this.bChild = this.deps.spawn(sendArgs(this.playlistOf(piece.gen), start, this.targets()), (code) => this.sendEnded(code, sentAt));
+    this.bChild = this.deps.spawn(sendArgs(this.playlistOf(piece.gen), start, pinned), (code) => this.sendEnded(code, sentAt));
   }
 
   /** The send stage has been up a few seconds: it reached the platform. */
@@ -238,7 +244,8 @@ export class DelayRelay {
     if (this.aborted) return;
     if (now - sentAt > 60_000) this.retry = onLive(this.retry, now);
     this.retry = onFailed(this.retry, 'network', now);
-    this.address = nextAddress(this.address, this.spec.backupMode, Boolean(this.spec.backupUrl));
+    // A relay pushes one server at a time: "both" fails over like "failover" (see sendArgs).
+    this.address = nextAddress(this.address, this.spec.backupMode === 'off' ? 'off' : 'failover', Boolean(this.spec.backupUrl));
     if (exhausted(this.retry)) this.fail('Could not reach the platform after six tries. A network problem between our server and theirs.');
     else this.state = 'reconnecting';
   }

@@ -53,7 +53,7 @@ async function main(): Promise<void> {
     '-f', 'lavfi', '-i', "color=c=black:s=320x240:r=25,geq=lum='mod(T*4\\,256)':cb=128:cr=128", '-f', 'lavfi', '-i', 'sine=f=440:r=48000',
     '-c:v', 'libx264', '-preset', 'veryfast', '-g', '50', '-keyint_min', '50', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-f', 'flv', `${base}/delay/d-check`]);
   const spec: RelaySpec = { id: 'check', pullUrl: `${base}/delay/d-check`, target: `${base}/live/out`, backupUrl: null, backupMode: 'off', delaySec: 10, platform: 'Custom' };
-  const relay = new DelayRelay(spec, path.join(dir, 'relay'), processDeps('ffmpeg', async () => null), Date.now());
+  const relay = new DelayRelay(spec, path.join(dir, 'relay'), processDeps('ffmpeg', true), Date.now());
   const ticker = setInterval(() => void relay.step(Date.now()), 500);
   try {
     await sleep(6000);
