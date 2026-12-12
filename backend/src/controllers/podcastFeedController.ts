@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { creatorPageUrl, tipLinkFor } from '../services/money/creatorMoney';
 import { createHash } from 'crypto';
 import { Podcast, PodcastEpisode } from '../models/Podcast';
 import { streamService, sendStream } from '../services/streamService';
@@ -76,7 +77,12 @@ export const getFeed = async (req: Request, res: Response): Promise<void> => {
     const lastModified = new Date(Math.max(new Date(p.updatedAt).getTime(), emailHiddenAt(p, now)?.getTime() ?? 0, ...episodes.map((e) => Math.max(new Date(e.updatedAt).getTime(), pubDateOf(e).getTime()))));
     const urls = podcastUrls(publicBase(req), p.slug);
     const badge = await badgeFor(p.userId);
-    const xml = buildFeed(feedShow(p, urls, lastModified, now), episodes.map((e) => ({ ...feedEpisode(e, urls), ...(badge.show ? { madeWith: badge.href } : {}) })));
+    // Tips and memberships open: a Podcasting 2.0 funding tag and a "Support the show" line in each episode's notes.
+    const money = await tipLinkFor(p.userId);
+    const support = money ? creatorPageUrl(money.publicId) : undefined;
+    const show = feedShow(p, urls, lastModified, now);
+    if (support) show.funding = [...(show.funding ?? []), { url: support, text: 'Support the show' }];
+    const xml = buildFeed(show, episodes.map((e) => ({ ...feedEpisode(e, urls), ...(badge.show ? { madeWith: badge.href } : {}), ...(support ? { support } : {}) })));
     const etag = `"${createHash('sha1').update(xml).digest('hex').slice(0, 27)}"`;
     res.setHeader('Cache-Control', `public, max-age=${FEED_MAX_AGE}`);
     if (notModified(req, res, etag, lastModified)) { res.status(304).end(); return; }

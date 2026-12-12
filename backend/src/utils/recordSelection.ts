@@ -63,10 +63,13 @@ export function applySelect(skip: RecordSkip, c: SelectChange): RecordSkip {
 /** A guest's copy: only what is left out of their own recording. */
 export const skipFor = (skip: RecordSkip | undefined, me: string): RecordSkip => (skip?.[me]?.length ? { [me]: skip[me] } : {});
 
+/** A shared screen's stream: the first share, or an extra one (live-multi-screenshare: `screen2`, `screen3`). */
+const isScreenStream = (stream: unknown): boolean => stream === 'screen' || stream === 'screen2' || stream === 'screen3';
+
 /** Which source a take stream is (lib/recording/takeStreams.ts names), or null for one that is never left out (music). */
 export function sourceOfStream(stream: unknown): RecordSource | null {
   if (stream === 'camera' || stream === 'phone') return 'camera';
-  if (stream === 'screen') return 'screen';
+  if (isScreenStream(stream)) return 'screen';
   if (stream === 'audio' || stream === 'wav') return 'mic';
   return null;
 }
@@ -150,10 +153,12 @@ const SOUND_ONLY = new Set(['audio', 'wav', 'music']);
 export function streamPlan(p: { stamp: TakeStamp | null; userId: string; ownerId: string | null; stream: string }): StreamPlan {
   const none: StreamPlan = { skip: null, dropVideo: false, dropAudio: false, leftOut: false };
   if (p.stream === 'music') return p.userId === p.ownerId ? { ...none, dropVideo: true } : { ...none, skip: 'Only the host records music.', leftOut: true };
-  const picture = p.stream === 'screen' ? 'screen' : p.stream === 'camera' || p.stream === 'phone' ? 'camera' : null;
+  // Every screen the person shares follows their screen choice, extra screens included.
+  const screen = isScreenStream(p.stream);
+  const picture = screen ? 'screen' : p.stream === 'camera' || p.stream === 'phone' ? 'camera' : null;
   const videoOff = picture ? leftOutSpans(p.stamp, p.userId, picture) : [];
   const mic = leftOutSpans(p.stamp, p.userId, 'mic');
-  const soundOff = mergeSpans(p.stream === 'screen' ? [...videoOff, ...mic] : mic);
+  const soundOff = mergeSpans(screen ? [...videoOff, ...mic] : mic);
   const dropVideo = SOUND_ONLY.has(p.stream);
   // Left out at any moment = gone for the whole take (security review 2026-12-11): segment times come from the
   // browser, so a stretch cut by time could be dodged by shifting them. The host is told so in the studio.

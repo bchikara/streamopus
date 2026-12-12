@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { stampForSession } from '../services/takeSelection';
-import { Recording } from '../models/Project';
 import Session from '../models/Session';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
@@ -11,6 +10,23 @@ import { rehearsalTakeName } from '../utils/rehearsal';
 import { takePausesOf } from '../services/takeControl';
 import { missingSegmentIndexes, parseLost, stillExpected, type LostMap } from '../services/takeGaps';
 import { logger } from '../utils/logger';
+import { Recording } from '../models/Project';
+
+/**
+ * True when a take with no session would share its id with someone else's take (security review 2026-12-12). A take
+ * with no session is its maker's alone, so its id may not be used anywhere by another person's segments, by any
+ * session's segments, or by a Recording of a session or one this person has no part in. Checked across every show:
+ * a take id seen in a studio broadcast must never let someone tie a take of their own show to that take. (Their own
+ * take moved to another show still completes again: it is matched by their part, not by show.)
+ */
+export async function looseTakeShared(clientId: string, userId: string): Promise<boolean> {
+  if (!/^[0-9a-f]{24}$/i.test(userId)) return true;
+  const [upload, recording] = await Promise.all([
+    MultipartUpload.exists({ recordingClientId: clientId, $or: [{ userId: { $ne: userId } }, { sessionId: { $ne: null } }] }),
+    Recording.exists({ tempRecordingId: clientId, $or: [{ sessionId: { $ne: null } }, { [`takeParts.${userId}`]: { $exists: false } }] }),
+  ]);
+  return Boolean(upload || recording);
+}
 
 /**
  * POST /api/recordings/takes/:clientId/complete
@@ -32,7 +48,7 @@ import { logger } from '../utils/logger';
  * cannot attach a take to someone else's studio.
  */
 
-const STREAMS = ['camera', 'screen', 'audio', 'wav', 'phone', 'music'] as const;
+const STREAMS = ['camera', 'screen', 'screen2', 'screen3', 'audio', 'wav', 'phone', 'music'] as const;
 type TakeStream = typeof STREAMS[number];
 const MAX_SEGMENTS = 2000;
 
@@ -70,11 +86,11 @@ async function takeRunning(sessionId: unknown, clientId: string): Promise<boolea
  * True when this person's segments of the take must not be assembled (security review rounds 4 to 8). Session
  * takes are made by the server (services/takeSelection.ts stampTakeStart: the id, the stamp, and the Recording
  * bound to the session). The anchor's session must have stamped this take, with no exception for anyone, and every
- * segment of theirs must be under it. A take with no session may not use the id of a Recording bound to a session
- * (read from that Recording, never from a search of stamps).
+ * segment of theirs must be under it. A take with no session must be the caller's alone, across every show
+ * (looseTakeShared).
  */
-export async function takeRefused(projectId: unknown, anchorSessionId: unknown, clientId: string, userId: string): Promise<boolean> {
-  if (!anchorSessionId) return Boolean(await Recording.exists({ projectId, tempRecordingId: clientId, sessionId: { $ne: null } }));
+export async function takeRefused(anchorSessionId: unknown, clientId: string, userId: string): Promise<boolean> {
+  if (!anchorSessionId) return looseTakeShared(clientId, userId);
   const s = await stampForSession(anchorSessionId, clientId);
   if (!s?.stamp) return true;
   return Boolean(await MultipartUpload.exists({ recordingClientId: clientId, userId, segmentIndex: { $exists: true }, sessionId: { $ne: anchorSessionId } }));
@@ -111,9 +127,9 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       res.status(404).json({ success: false, message: 'No uploaded segments for this take' });
       return;
     }
-    // One take, one session (security review 2026-12-11): segments of this take id sent under another session are refused, never mixed in,
-    // and the take must be one that session stamped (anyone but its owner), so a take id from another session of the show never reaches its Recording.
-    if (await takeRefused(anchor.projectId, anchor.sessionId, clientId, String(userId))) {
+    // One take, one session (security review 2026-12-11): segments of this take id sent under another session are refused,
+    // never mixed in; a session take must be one its session stamped; a take with no session must be the caller's alone.
+    if (await takeRefused(anchor.sessionId, clientId, String(userId))) {
       res.status(409).json({ success: false, message: 'This take does not belong to this session.' });
       return;
     }

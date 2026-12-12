@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useApiData } from '@/lib/net/useApiData';
-import { loadWorkspaceActivity, TYPE_LABEL, type ActivityFilter, type ActivityPage, type ActivityType } from '@/lib/activity/api';
+import { loadWorkspaceActivity, MEMBER_TYPES, TYPE_LABEL, type ActivityFilter, type ActivityPage, type ActivityType } from '@/lib/activity/api';
 import { loadWorkspaces } from '@/lib/workspaces/api';
 import { ActivityList, useActivityPages } from '../activity/ActivityList';
 import { LoadFailed } from '../states/LoadFailed';
@@ -15,10 +15,10 @@ import { BTN_SECONDARY, INPUT } from '../ui';
  * Entries are kept for a year.
  */
 
-const TYPES = Object.keys(TYPE_LABEL) as ActivityType[];
 const SELECT = `${INPUT} !rounded-full !py-2 !text-[14px]`;
 
-function Filters({ f, people, onChange }: { f: ActivityFilter; people: Array<{ id: string; name: string }>; onChange: (f: ActivityFilter) => void }) {
+/** Person, kind and dates in one row (shared with Settings > Audit log, which offers every kind). */
+export function Filters({ f, people, onChange, types = MEMBER_TYPES }: { f: ActivityFilter; people: Array<{ id: string; name: string }>; onChange: (f: ActivityFilter) => void; types?: readonly ActivityType[] }) {
   const set = (patch: Partial<ActivityFilter>) => onChange({ ...f, ...patch });
   const any = Boolean(f.actor || f.type || f.from || f.to);
   return (
@@ -34,7 +34,7 @@ function Filters({ f, people, onChange }: { f: ActivityFilter; people: Array<{ i
         <span className="text-[13px] font-medium">Kind</span>
         <select value={f.type ?? ''} onChange={(e) => set({ type: e.target.value as ActivityType | '' })} className={SELECT} data-testid="activity-type">
           <option value="">Everything</option>
-          {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+          {types.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
         </select>
       </label>
       <label className="block space-y-1.5">

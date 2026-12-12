@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { INPUT, SEGMENT, SEGMENTED } from '../ui';
 import type { Schedule, When } from '@/lib/social/socialApi';
 import { browserZone, formatInZone, localInputToUtc, utcToLocalInput, zoneAbbr, zoneChoices } from '@/lib/social/zoned';
+import { BestTimes } from './BestTimes';
 
 /**
  * When a post goes out. Buffer's and Typefully's queue: "Next free time"
@@ -45,8 +46,10 @@ function QueueLine({ schedule }: { schedule: Schedule | null }) {
   );
 }
 
-export function WhenPicker({ value, onChange, schedule, allowNow = true, label = 'When' }: {
+export function WhenPicker({ value, onChange, schedule, allowNow = true, label = 'When', platforms }: {
   value: WhenDraft; onChange: (v: WhenDraft) => void; schedule: Schedule | null; allowNow?: boolean; label?: string;
+  /** Where the post goes: shows the best times for these platforms and "Suggest a time" (BestTimes.tsx). */
+  platforms?: string[];
 }) {
   const zones = useMemo(() => zoneChoices(browserZone(), value.tz, schedule?.timeZone ?? ''), [value.tz, schedule?.timeZone]);
   const at = localInputToUtc(value.local, value.tz);
@@ -73,6 +76,7 @@ export function WhenPicker({ value, onChange, schedule, allowNow = true, label =
           {!Number.isNaN(at) && value.tz !== here && <p className={`w-full ${HINT}`}>That is {formatInZone(at, here)} where you are.</p>}
         </div>
       )}
+      {platforms && platforms.length > 0 && <BestTimes platforms={platforms} onPick={(ms) => onChange({ ...value, mode: 'at', local: utcToLocalInput(ms, value.tz) })} />}
     </div>
   );
 }

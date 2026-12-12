@@ -12,7 +12,7 @@ import type { SegmentTransport } from './streamingSegment';
 
 export interface SegmentMeta {
   participantId: string;
-  streamType: 'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music';
+  streamType: 'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music';
   recordingId: string;
   projectId: string;
   sessionId: string;

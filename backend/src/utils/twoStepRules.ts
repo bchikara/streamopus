@@ -14,8 +14,8 @@
  * (the per-connection limiters stop one machine; this stops many).
  */
 
-export type SignInMethod = 'password' | 'email-link' | 'google' | 'github';
-export const SIGN_IN_METHODS: readonly SignInMethod[] = ['password', 'email-link', 'google', 'github'];
+export type SignInMethod = 'password' | 'email-link' | 'google' | 'github' | 'sso';
+export const SIGN_IN_METHODS: readonly SignInMethod[] = ['password', 'email-link', 'google', 'github', 'sso'];
 
 export const MAX_FAILURES = 10;
 export const FAILURE_WINDOW_MS = 15 * 60 * 1000;
@@ -26,8 +26,14 @@ export const TRUST_MS = TRUST_DAYS * 24 * 60 * 60 * 1000;
 /** A started setup (secret shown, not yet confirmed) lasts this long. */
 export const PENDING_MS = 30 * 60 * 1000;
 
-export function challengeNeeded(method: SignInMethod, factor: { enabled: boolean; alwaysAsk: boolean }, workspaceAsks: boolean, trustedDevice: boolean): boolean {
+/**
+ * Workspace single sign-on (adv-sso): asked like a password, unless the
+ * workspace's policy trusts its identity provider's MFA and this sign-in's
+ * ID token says MFA was done (`idpMfa`, services/sso/mfa.ts).
+ */
+export function challengeNeeded(method: SignInMethod, factor: { enabled: boolean; alwaysAsk: boolean }, workspaceAsks: boolean, trustedDevice: boolean, idpMfa = false): boolean {
   if (!factor.enabled || trustedDevice) return false;
+  if (method === 'sso') return !idpMfa;
   if (method === 'password' || method === 'email-link') return true;
   return factor.alwaysAsk || workspaceAsks;
 }

@@ -17,6 +17,18 @@ export interface StudioStore {
   del(key: string): Promise<void>;
 }
 
+/** The memory copy holds at most this many keys (every write lands in it, Redis up or not). */
+export const MEMORY_KEEP = 20_000;
+
+/** Drops expired keys, then the oldest written, down to 90% of MEMORY_KEEP (so a full map is not swept on every write). */
+function prune(values: Map<string, { until: number }>, at: number): void {
+  for (const [key, hit] of values) if (hit.until <= at) values.delete(key);
+  for (const key of values.keys()) {
+    if (values.size <= MEMORY_KEEP * 0.9) break;
+    values.delete(key);
+  }
+}
+
 /** In-process store with expiry: the Redis fallback, and the fake the checks use. */
 export function memoryStore(now: () => number = Date.now): StudioStore {
   const values = new Map<string, { value: string; until: number }>();
@@ -27,7 +39,11 @@ export function memoryStore(now: () => number = Date.now): StudioStore {
       if (hit.until <= now()) { values.delete(key); return null; }
       return hit.value;
     },
-    async set(key, value, ttlSeconds) { values.set(key, { value, until: now() + ttlSeconds * 1000 }); },
+    async set(key, value, ttlSeconds) {
+      values.delete(key);
+      values.set(key, { value, until: now() + ttlSeconds * 1000 });
+      if (values.size > MEMORY_KEEP) prune(values, now());
+    },
     async del(key) { values.delete(key); },
   };
 }

@@ -3,6 +3,7 @@
 // Studio session context backed by LiveKitManager. Owns participant state,
 // local/remote streams, and triggers per-participant recording on host signal.
 
+import { useExtraScreens } from '@/hooks/useExtraScreens';
 import React, { useState, useCallback, useRef, useEffect, useMemo, ReactNode } from 'react';
 import { useSocket } from '@/contexts/SocketContext';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
@@ -270,6 +271,9 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   useRecordingModeSync(socket, sessionId, showToast);
   // Countdown and pause state for every role, and this browser's recorder pausing with the room.
   useTakeControlSync(socket, sessionId);
+  const roomNow = useCallback(() => studioManagerRef.current?.getRoom() ?? null, []);
+  const extraScreens = useExtraScreens(roomNow, isScreenSharing);
+  const shareAnotherScreen = extraScreens.add;
   useGuestRecordingTrigger({
     socket,
     role,
@@ -280,6 +284,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     localStream: localRecordStream ?? localStream,
     localMicStream,
     localScreenStream,
+    localExtraScreens: extraScreens.streams,
     onRecordingStateChange: setIsRecording,
     onLocalRecorderChange: setIsLocalRecording,
   });
@@ -347,12 +352,13 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const state = useMemo<StudioState>(() => ({
     sessionId, role,
     localStream, localRecordStream, localMicStream, localScreenStream, screenStream: localScreenStream, audioStream,
+    localExtraScreens: extraScreens.streams, canShareAnotherScreen: extraScreens.canAdd,
     isCameraOn, isMicOn, hasRaisedHand, isScreenSharing, isRecording, isLocalRecording,
     connectionState, connectionQuality, connectionMetrics,
     isReconnecting: isReconnectingDerived, isAutoRejoining, removed,
     // One ladder for both transports: the socket's reconnects and the video room's rejoins.
     reconnectAttempt: reconnectShown, maxRetries, deviceNotice,
-  }), [sessionId, role, localStream, localRecordStream, localMicStream, localScreenStream, audioStream, isCameraOn, isMicOn, hasRaisedHand,
+  }), [sessionId, role, localStream, localRecordStream, localMicStream, localScreenStream, audioStream, extraScreens.streams, extraScreens.canAdd, isCameraOn, isMicOn, hasRaisedHand,
     isScreenSharing, isRecording, isLocalRecording, connectionState, connectionQuality, connectionMetrics, isReconnectingDerived, isAutoRejoining,
     removed, reconnectShown, deviceNotice]);
 
@@ -360,7 +366,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const actions = useStableActions({
     getRoom, watchSceneSources, stopStudio, joinSession, leaveSession, switchRoom, toggleCamera, toggleMic,
     setCaptureQuality, switchDevice, retryDevice, dismissDeviceNotice, toggleRaiseHand, sendReaction,
-    startScreenShare, stopScreenShare, updateParticipantVolume, toggleParticipantMute,
+    startScreenShare, shareAnotherScreen, stopScreenShare, updateParticipantVolume, toggleParticipantMute,
     startMediaAudioStream, stopMediaAudioStream, setBackgroundEffect,
   });
 

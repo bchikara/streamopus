@@ -29,6 +29,7 @@ const GROUPS = {
   EMAIL_USER: 'Email and support',
   SOCIAL_TOKEN_SECRET: 'Social platforms, stream chat, meeting tools, public API',
   GOOGLE_CLIENT_ID: 'Sign in with Google / GitHub',
+  SSO_FAKE_IDP: 'Single sign-on',
   TRANSCRIPTION_API_URL: 'AI providers and billing',
   ADMIN_USER_ID: 'Admin',
 };

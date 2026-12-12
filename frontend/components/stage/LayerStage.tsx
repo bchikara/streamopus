@@ -2,6 +2,7 @@
 
 import { AlertView } from './AlertView';
 import { PackFrame } from './PackFrame';
+import { WebFrame } from './WebFrame';
 import { useEffect, useRef } from 'react';
 import { arrangePeople, MAX_TILES, type PeoplePreset, type Rect } from '@/lib/stage/peopleLayout';
 import { WidgetView } from './WidgetView';
@@ -73,6 +74,7 @@ function Sound({ src, loop, muted, volume }: { src: string; loop: boolean; muted
   return <audio ref={ref} src={src} autoPlay loop={loop} muted={muted} />;
 }
 
+const SHARE_ORDINAL = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
 const Placeholder = ({ label }: { label: string }) => (
   <div className="grid h-full w-full place-items-center border-2 border-dashed border-white/40 bg-white/[0.06] text-white/80" style={{ fontSize: '1.2cqw' }}>{label}</div>
 );
@@ -119,7 +121,7 @@ function PersonView({ p, brand, nameTag, scale, fit = 'cover', k = 1, mirror = f
 const BIND_LABEL = (bind: string) => (bind === 'host' ? 'Host' : bind === 'speaker' ? 'Active speaker' : bind.startsWith('guest-') ? `Guest ${bind.slice(6)}` : 'Person');
 
 interface Ctx {
-  people: Map<string, StagePerson[]>; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
+  people: Map<string, StagePerson[]>; screen: MediaStream | null; screens?: MediaStream[]; mode: StageMode; accent: string; asset: (src: string) => string;
   /** The setup's brand kit: colour and font tokens, name tags, webcam frames. */
   brand: Brand;
   /** The host's own captured sources (webcams, screen/window), by layer id. */
@@ -225,7 +227,12 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     case 'text': return ctx.mode !== 'edit' && isPlaceholderHandle(p.text) ? null : (
       <div className="flex h-full w-full items-center" style={{ background: String(p.background), color: String(p.color), fontSize: `${Number(p.size)}cqw`, fontWeight: Number(p.weight), fontFamily: brandFont(p.font, ctx.brand), justifyContent: p.align === 'center' ? 'center' : p.align === 'right' ? 'flex-end' : 'flex-start', textAlign: p.align as 'left', padding: '0 1cqw', lineHeight: 1.15 }}>{typeof p.reveal === 'number' ? <Typed text={String(p.text)} shown={p.reveal} /> : String(p.text)}</div>
     );
-    case 'screen': return ctx.screen ? <div className="h-full w-full bg-black"><Video stream={ctx.screen} fit={String(p.fit)} /></div> : ctx.mode === 'edit' ? <Placeholder label="Screen share" /> : null;
+    case 'screen': {
+      // `pick`: 0 is the first screen shared (as before); 1, 2... the second, third screen shared at once (live-multi-screenshare).
+      const pick = Math.max(0, Math.round(Number(p.pick) || 0));
+      const stream = pick ? ctx.screens?.[pick] ?? null : ctx.screen;
+      return stream ? <div className="h-full w-full bg-black"><Video stream={stream} fit={String(p.fit)} /></div> : ctx.mode === 'edit' ? <Placeholder label={pick ? `${SHARE_ORDINAL[pick] ?? `Share ${pick + 1}`} shared screen` : 'Screen share'} /> : null;
+    }
     case 'person': {
       const who = ctx.people.get(layer.id)?.[0];
       return who ? <PersonView p={who} brand={ctx.brand} nameTag={Boolean(p.nameTag)} scale={Math.min(layer.w, layer.h)} k={CANVAS.landscape.w / ctx.canvas.w} mirror={Boolean(p.mirror)} /> : ctx.mode === 'edit' ? <Placeholder label={BIND_LABEL(String(p.bind))} /> : null;
@@ -248,15 +255,13 @@ function LayerContent({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
         ? <SlideshowView srcs={srcs} seconds={Number(p.seconds)} fit={String(p.fit)} asset={ctx.asset} click={p.advance === 'click'} index={Number(p.index) || 0} transition={readTransition(p.transition)} epoch={typeof p.motionShownAt === 'number' ? p.motionShownAt : 0} />
         : ctx.mode === 'edit' ? <Placeholder label="Slideshow: add images or videos" /> : null;
     }
-    case 'web': return p.url
-      ? <iframe src={String(p.url)} title={layer.name} scrolling="no" sandbox="allow-scripts allow-same-origin" className="h-full w-full border-0 bg-transparent" style={{ pointerEvents: ctx.mode === 'edit' ? 'none' : undefined }} />
-      : ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: paste ${p.widget ? 'its widget link' : 'an https address'}`} /> : null;
+    case 'web': return <WebFrame layer={layer} edit={ctx.mode === 'edit'} placeholder={(label) => <Placeholder label={label} />} />;
     case 'scene': {
       const child = ctx.depth < 3 ? ctx.scenes.find((s) => s.id === String(p.sceneId)) : undefined;
       if (!child) return ctx.mode === 'edit' ? <Placeholder label={`${layer.name}: choose a scene to show`} /> : null;
       return (
         <div className="absolute inset-0 overflow-hidden" style={{ containerType: 'size' }}>
-          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} mode={ctx.mode} accent={ctx.accent} brand={ctx.brand} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} clock={ctx.clock} output={ctx.output} />
+          <LayerStage scene={child} people={ctx.people0} screen={ctx.screen0} screens={ctx.screens} mode={ctx.mode} accent={ctx.accent} brand={ctx.brand} asset={ctx.asset} sources={ctx.sources0} scenes={ctx.scenes} depth={ctx.depth + 1} canvas={CANVAS.landscape} clock={ctx.clock} output={ctx.output} />
         </div>
       );
     }
@@ -292,8 +297,8 @@ function LayerFrame({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
   );
 }
 
-export function LayerStage({ scene: designed, people, screen, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock, output = false, fillEmptyScreen = true }: {
-  scene: Scene; people: StagePerson[]; screen: MediaStream | null; mode: StageMode; accent: string; asset: (src: string) => string;
+export function LayerStage({ scene: designed, people, screen, screens, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock, output = false, fillEmptyScreen = true }: {
+  scene: Scene; people: StagePerson[]; screen: MediaStream | null; screens?: MediaStream[]; mode: StageMode; accent: string; asset: (src: string) => string;
   sources?: Map<string, MediaStream>;
   /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
   scenes?: Scene[]; depth?: number;
@@ -314,7 +319,7 @@ export function LayerStage({ scene: designed, people, screen, mode, accent, bran
   // Live, a screen layer with nothing shared may hand its frame to the people (lib/stage/noShare.ts); the editor shows the design.
   const scene = mode === 'live' && fillEmptyScreen ? withoutShare(designed, (l) => Boolean(sources.get(l.id) ?? sources.get(sourceKey(l) ?? ''))) : designed;
   const ctx: Ctx = {
-    people: placePeople(scene, people), screen, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
+    people: placePeople(scene, people), screen, screens, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
     scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock, output,
   };
   return (

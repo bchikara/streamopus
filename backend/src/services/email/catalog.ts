@@ -18,7 +18,7 @@ import { NOTIFICATION_KINDS, type NotificationKind } from '../../models/Notifica
 
 export type UnsubscribeTarget = 'none' | 'notification' | 'registrant' | 'invitee' | 'meeting' | 'lifecycle';
 export type ReplyTarget = 'support' | 'sender';
-export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support' | 'meetings' | 'lifecycle';
+export type EmailGroup = 'account' | 'sessions' | 'team' | 'notifications' | 'webinar' | 'support' | 'meetings' | 'lifecycle' | 'members';
 
 export interface EmailKindInfo {
   group: EmailGroup;
@@ -48,7 +48,19 @@ const LIFECYCLE_AND_BILLING = {
   lifecycle_winback: { ...lifecycle('30 days without opening Cue (once)'), replyTo: 'support' },
 } as const satisfies Record<string, EmailKindInfo>;
 
+const member = (label: string): EmailKindInfo => ({ group: 'members', label, required: true, unsubscribe: 'none', automated: true });
+
+/** A creator's fan members (services/money/): about a membership they pay for, so required, like Cue's own billing emails. */
+const MEMBERS = {
+  member_welcome: member('Joined a creator\'s membership: the member page link'),
+  member_renewal_reminder: member('Membership renews in 3 days: amount, date, cancel in one click'),
+  member_cancel_scheduled: member('Membership cancelled: access until the period end, no more charges, keep it'),
+  member_ended: member('Membership ended: no more charges'),
+  member_link: member('"Email me my member link" (asked for on a members-only page)'),
+} as const satisfies Record<string, EmailKindInfo>;
+
 const BASE = {
+  ...MEMBERS,
   verify_email: account('Verify your email (sign-up, resend)'),
   password_reset: account('Reset your password'),
   password_changed: account('Your password was changed'),

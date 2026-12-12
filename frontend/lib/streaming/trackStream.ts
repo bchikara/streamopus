@@ -24,6 +24,7 @@ export function streamForTrack(track: MediaStreamTrack): MediaStream {
 interface Comparable {
   name: string; role: string | null; photo: string | null;
   cameraStream: MediaStream | null; screenStream: MediaStream | null; audioStream: MediaStream | null;
+  extraScreens?: MediaStream[];
   isCameraEnabled: boolean; isMicEnabled: boolean;
 }
 
@@ -37,5 +38,6 @@ export function sameParticipantView(a: Comparable | undefined, b: Comparable): b
   if (!a) return false;
   return a.name === b.name && a.role === b.role && a.photo === b.photo
     && a.cameraStream === b.cameraStream && a.screenStream === b.screenStream && a.audioStream === b.audioStream
+    && (a.extraScreens ?? []).length === (b.extraScreens ?? []).length && (a.extraScreens ?? []).every((s, i) => s === b.extraScreens?.[i])
     && a.isCameraEnabled === b.isCameraEnabled && a.isMicEnabled === b.isMicEnabled;
 }

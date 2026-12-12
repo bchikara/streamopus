@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Session, { ISession } from '../models/Session';
+import { membersPatch } from '../services/money/memberGate';
 import Webinar, { IWebinar } from '../models/Webinar';
 import Registrant from '../models/Registrant';
 import AudienceMessage from '../models/AudienceMessage';
@@ -56,6 +57,7 @@ async function settingsOf(w: IWebinar, session: ISession) {
     retentionDays: w.retentionDays, exportedAt: w.exportedAt ?? null, purgedAt: w.purgedAt ?? null,
     audience: audienceOf(w.audience),
     tickets: w.tickets ?? TICKET_DEFAULTS,
+    members: { only: Boolean(w.members?.only), tierIds: (w.members?.tierIds ?? []).map(String) },
     waitingRoom: waitingRoomOf(w.waitingRoom),
     recordingPolicy: recordingPolicyOf(w.recordingPolicy),
     slug: w.slug ?? null, page: pageOf(w.page), brand: await brandOf(w, session),
@@ -103,6 +105,11 @@ async function patchOf(body: Record<string, unknown>, session: ISession): Promis
     const t = await ticketsPatch(body.tickets, session);
     if (typeof t === 'string') return t;
     set.tickets = t;
+  }
+  if ('members' in body) {
+    const mo = await membersPatch(body.members, session.userId);
+    if (typeof mo === 'string') return mo;
+    set.members = mo;
   }
   if ('recordingPolicy' in body) {
     const prev = (await Webinar.findOne({ sessionId: session._id }).select('recordingPolicy').lean<{ recordingPolicy?: unknown }>())?.recordingPolicy;

@@ -7,7 +7,8 @@ import type { InteractView, PollResults, PollView, QuestionView } from '@/lib/st
  * what this page remembers (its own votes, upvotes and questions). Pure.
  */
 
-export interface ChatLine { id: string; name: string; text: string; at: number }
+/** `badge`: a member's tier name (backend services/money/memberAccess.ts), shown beside the name like YouTube's member badge. */
+export interface ChatLine { id: string; name: string; text: string; at: number; badge?: string }
 export type InviteState = 'none' | 'open' | 'used' | 'expired';
 export interface AudienceMe { muted: boolean; hand: boolean; invite: InviteState }
 

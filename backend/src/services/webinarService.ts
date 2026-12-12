@@ -149,6 +149,8 @@ export async function publicPage(publicId: string) {
     start: slot.start, end: slot.end, timezone: session.timezone, state, spotsLeft: left,
     fields: w.fields, brand: await brandOf(w, session), consentText: CONSENT_TEXT, ticket,
     publicId: w.publicId, page: pageOf(w.page),
+    // Members-only: the page shows the tiers and "email me my member link" instead of the form.
+    members: w.members?.only ? await (await import('./money/memberGate')).memberGate(w) : null,
     // "Made with Cue" (services/growth/profile.ts): on Free always, on a paid plan unless the host turned it off.
     badge: await badgeFor(w.userId),
   };
@@ -177,6 +179,8 @@ export async function register(publicIdOrSlug: string, body: Record<string, unkn
   const publicId = w?.publicId ?? publicIdOrSlug;
   const session = w ? await Session.findById(w.sessionId) : null;
   if (!w || !session) return { kind: 'refused', status: 404, message: 'This registration page does not exist.' };
+  // Members-only: members open it from their member page (services/money/memberPortal.ts memberWatch), never by registering.
+  if (w.members?.only) return { kind: 'refused', status: 403, message: 'This show is for members. Open it from your member page.' };
   const state = await stateOf(w, session);
   const paid = w.tickets?.enabled ? await import('./payments/ticketSales') : null;
   const mode = paid ? await paid.saleModeOf(w, session, state) : null;

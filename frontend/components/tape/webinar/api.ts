@@ -37,7 +37,11 @@ export interface PublicPage {
   publicId?: string;
   /** "Made with Cue" at the foot of the page (backend services/growth/profile.ts badgeFor). */
   badge?: Badge;
+  /** Members-only show (backend services/money/memberGate.ts): the tiers that open it and where to join, instead of the form. */
+  members?: MemberGate | null;
 }
+
+export interface MemberGate { tiers: Array<{ id: string; name: string; priceText: string; perks: string }>; joinPublicId: string | null }
 
 export interface TicketOffer { price: number; currency: string; priceText: string; refundLine: string; onSale: boolean; mode: 'live' | 'replay' }
 export type RefundPolicy = 'ask' | 'until-start' | 'none';
@@ -63,7 +67,12 @@ export interface WatchView {
   watermark?: string | null;
   /** "Made with Cue" at the foot of the page. */
   badge?: Badge;
+  /** The host's tips and membership page when open (the Tip button). */
+  money?: MoneyLink | null;
 }
+
+/** Backend services/money/creatorMoney.ts tipLinkFor. */
+export interface MoneyLink { publicId: string; tips: boolean; members: boolean }
 
 export interface RecordingPolicy { hostOnly: boolean; guestLocal: boolean; watermark: boolean }
 
@@ -78,6 +87,8 @@ export interface WebinarSettings {
   exportedAt: string | null; purgedAt: string | null;
   audience?: { enabled: boolean; capacity: number; chat: boolean };
   tickets?: TicketSettings;
+  /** Members-only (backend utils/payments/memberRules.ts): none listed = any tier. */
+  members?: { only: boolean; tierIds: string[] };
   waitingRoom?: WaitingRoomSettings;
   recordingPolicy?: RecordingPolicy;
   slug?: string | null; page?: PageDesign; brand?: PageBrand;

@@ -107,6 +107,8 @@ export function ApplyPreview({ editor, template: t, templates, talks, onBack, on
           <div className="flex items-center gap-2"><h3 className="text-[15px] font-semibold">{t.name}</h3><span className={CHIP}>Built in</span></div>
           <p className="text-[12px] leading-snug text-[#6B6F76]">{t.hint}</p>
         </div>
+      ) : t.mine === false ? (
+        <div className="flex items-center gap-2 px-1"><h3 className="text-[15px] font-semibold">{t.name}</h3><span className={CHIP}>Shared with the team</span></div>
       ) : <OwnDetails editor={editor} template={t} templates={templates} />}
 
       <section className="space-y-1.5" aria-live="polite">

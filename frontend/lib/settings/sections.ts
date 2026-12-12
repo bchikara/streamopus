@@ -17,7 +17,7 @@
  */
 
 export type SectionId =
-  | 'account' | 'security' | 'making' | 'notifications' | 'team' | 'activity' | 'plan' | 'payouts' | 'referrals'
+  | 'account' | 'security' | 'making' | 'notifications' | 'team' | 'activity' | 'audit' | 'sso' | 'plan' | 'payouts' | 'money' | 'referrals'
   | 'publishing' | 'live' | 'alerts' | 'meeting-tools'
   | 'meeting-rules'
   | 'audio' | 'video' | 'shortcuts' | 'accessibility'
@@ -42,8 +42,11 @@ export const GROUPS: readonly GroupDef[] = [
     { id: 'notifications', label: 'Notifications', intro: 'What Cue tells you when work finishes, and what comes by email.', rows: ['Also email me when', 'Email'] },
     { id: 'team', label: 'Team', intro: 'Who is in this workspace and what they can do.', rows: ['Invite people', 'Team rules', 'People outside this workspace'] },
     { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.', rows: ['Recent activity'] },
+    { id: 'audit', label: 'Audit log', intro: 'Every change and sign-in in this workspace, with where it came from. Owners and admins.', rows: ['Audit log', 'Export CSV', 'Sign-ins', 'Security events'] },
+    { id: 'sso', label: 'Single sign-on', intro: 'Sign in through Okta, Microsoft Entra ID or Google Workspace, with your verified email domains. Owners and admins.', rows: ['SSO', 'SAML', 'OpenID Connect', 'Okta', 'Microsoft Entra ID', 'Google Workspace', 'Verify domain', 'Require SSO'] },
     { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.', rows: ['Plans', 'Billing', 'Billing period', 'AI hours', 'Storage', 'Streaming'] },
     { id: 'payouts', label: 'Get paid', intro: 'Sell webinar tickets and replays. Money goes straight to your own Stripe account.', rows: ['Selling tickets', 'Stripe account', 'Payouts, refunds and disputes'] },
+    { id: 'money', label: 'Tips and members', intro: 'Tips from viewers and monthly memberships, paid to your own Stripe account.', rows: ['Tips', 'Tip amounts', 'Tips in the studio', 'Your page', 'Tips received', 'Memberships', 'Tiers', 'Members'] },
     { id: 'referrals', label: 'Referrals', intro: 'Your link to share Cue, who came through it, and the Made with Cue badge on your pages and exports.', rows: ['Your referral link', 'Invited', 'Signed up', 'Started a paid plan', 'Made with Cue badge'] },
   ] },
   { id: 'connections', label: 'Connections', sections: [

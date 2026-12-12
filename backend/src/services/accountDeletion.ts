@@ -1,4 +1,5 @@
 import path from 'path';
+import { SsoIdentity } from '../models/Sso';
 import { ShowBookends } from '../models/ShowBookends';
 import { unlink } from 'fs/promises';
 import mongoose from 'mongoose';
@@ -79,6 +80,7 @@ import { deleteProviderAvatarsOf, forgetAvatarsOf } from './aiAvatar/cleanup';
 import { forgetDeveloperOf } from './developer/privacy';
 import { forgetGrowthOf } from './growth/privacy';
 import { deleteExportsOf } from './contentExport/store';
+import { forgetMoneyOf } from './money/privacy';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -171,6 +173,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetReviewOf(uid),
     // Activity lines they wrote stay with their teams as "Deleted account".
     forgetActivityOf(uid),
+    // Single sign-on identities linked to the account.
+    SsoIdentity.deleteMany({ userId: uid }),
     deletePostsOf(uid),
     deleteSchedulesOf(uid),
     forgetPublisherOf(uid),
@@ -193,6 +197,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
 
   // A live subscription is cancelled first: if Stripe refuses, this throws and nothing is deleted.
   await cancelForDeletion(userId, user.billing);
+  // Their members' subscriptions end at Stripe next (a refusal stops the deletion), so no fan is charged for a creator who left.
+  await forgetMoneyOf(userId);
   // AI avatars: the face and voice models at the provider go next; a refusal there stops the deletion too.
   await deleteProviderAvatarsOf(userId);
   // Engager: logs of the channels they connected and their name on replies they approved (before the accounts go).

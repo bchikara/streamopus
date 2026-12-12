@@ -3,6 +3,7 @@ import AudienceMessage from '../../models/AudienceMessage';
 import Registrant, { IRegistrant } from '../../models/Registrant';
 import { AUDIENCE_LIMITS, cleanChatText, inviteState } from '../../utils/audienceRules';
 import type { AttendeeMe, ChatLine, CrewChatLine } from './push';
+import { memberBadge } from '../money/memberAccess';
 
 /**
  * The view-only audience's stored side: chat lines, mutes, raised hands and
@@ -13,10 +14,11 @@ import type { AttendeeMe, ChatLine, CrewChatLine } from './push';
 
 const oid = (v: string): boolean => mongoose.Types.ObjectId.isValid(v);
 
-interface MessageRow { _id: unknown; registrantId: unknown; name: string; text: string; createdAt: Date; hiddenAt?: Date | null }
+interface MessageRow { _id: unknown; registrantId: unknown; name: string; text: string; createdAt: Date; hiddenAt?: Date | null; badge?: string }
 
 const crewLine = (m: MessageRow): CrewChatLine => ({
   id: String(m._id), registrantId: String(m.registrantId), name: m.name, text: m.text, at: new Date(m.createdAt).getTime(), hidden: Boolean(m.hiddenAt),
+  ...(m.badge ? { badge: m.badge } : {}),
 });
 
 /** The latest lines, oldest first. Attendees never get hidden lines. */
@@ -25,19 +27,21 @@ export async function chatHistory(sessionId: string, crew: boolean): Promise<Cre
   const rows = await AudienceMessage.find({ sessionId, ...(crew ? {} : { hiddenAt: null }) })
     .sort({ createdAt: -1 }).limit(AUDIENCE_LIMITS.history).lean<MessageRow[]>();
   const lines = rows.reverse().map(crewLine);
-  return crew ? lines : lines.map(({ id, name, text, at }) => ({ id, name, text, at }));
+  return crew ? lines : lines.map(({ id, name, text, at, badge }) => ({ id, name, text, at, ...(badge ? { badge } : {}) }));
 }
 
 export type ChatPosted = { ok: true; line: CrewChatLine } | { ok: false; message: string };
 
-export async function postChat(r: Pick<IRegistrant, '_id' | 'webinarId' | 'sessionId' | 'userId' | 'name'>, raw: unknown): Promise<ChatPosted> {
+export async function postChat(r: Pick<IRegistrant, '_id' | 'webinarId' | 'sessionId' | 'userId' | 'name' | 'memberId'>, raw: unknown): Promise<ChatPosted> {
   const text = cleanChatText(raw);
   if (!text) return { ok: false, message: 'Write a message first.' };
   // Read the mute now, not from the socket's copy: a host's mute takes effect on the next line.
   const fresh = await Registrant.findById(r._id).select('audience.mutedAt').lean<{ audience?: { mutedAt?: Date | null } }>();
   if (!fresh) return { ok: false, message: 'This watch link no longer works.' };
   if (fresh.audience?.mutedAt) return { ok: false, message: 'The host turned off chat for you.' };
-  const m = await AudienceMessage.create({ webinarId: r.webinarId, sessionId: r.sessionId, userId: r.userId, registrantId: r._id, name: r.name, text });
+  // A member's line carries their tier as a badge (YouTube's member badge), only while the membership grants access.
+  const badge = await memberBadge(r.memberId);
+  const m = await AudienceMessage.create({ webinarId: r.webinarId, sessionId: r.sessionId, userId: r.userId, registrantId: r._id, name: r.name, text, ...(badge ? { badge } : {}) });
   return { ok: true, line: crewLine(m.toObject() as MessageRow) };
 }
 

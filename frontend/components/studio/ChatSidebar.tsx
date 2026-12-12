@@ -38,6 +38,8 @@ interface ChatSidebarProps {
    * a cue to a guest is never mistaken for a viewer's message.
    */
   audience?: () => React.ReactNode;
+  /** Host and producers: delete anyone's backstage message for everyone (logged in the show's activity). */
+  canModerate?: boolean;
 }
 
 const MESSAGES_PER_PAGE = 20;
@@ -71,7 +73,7 @@ export default function ChatSidebar({
   currentUserName,
   socket,
   canSend = true,
-  quick = QUICK, cueOffer, audience,
+  quick = QUICK, cueOffer, audience, canModerate = false,
 }: ChatSidebarProps) {
   const [tab, setTab] = useState<'backstage' | 'audience'>('backstage');
   const onAudience = Boolean(audience) && tab === 'audience';
@@ -450,7 +452,7 @@ export default function ChatSidebar({
           </div>
         )}
 
-        <ChatMessageList messages={messages} currentUserId={currentUserId} showDateBadges={showDateBadges} />
+        <ChatMessageList messages={messages} currentUserId={currentUserId} showDateBadges={showDateBadges} canModerate={canModerate} onDelete={(messageId) => socket?.emit('chat-delete-message', { sessionId, messageId })} />
 
         <TypingLine typingUsers={typingUsers} />
 

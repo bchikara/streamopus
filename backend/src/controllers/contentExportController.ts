@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { auditInCurrent } from '../services/audit/auditLog';
 import { listExports, requestExport, signedDownload } from '../services/contentExport/store';
 import { enqueueContentExport } from '../queues/contentExportQueue';
 import { currentWorkspace, isPersonal } from '../services/workspaceAccess';
@@ -35,6 +36,7 @@ export const startContentExport = async (req: Request, res: Response): Promise<v
     const made = await requestExport(userIdOf(req), scope);
     if (!made.ok) { res.status(made.status).json({ success: false, code: made.code, message: made.message }); return; }
     await enqueueContentExport(made.id);
+    auditInCurrent(userIdOf(req), 'content_export.requested', { kind: 'export_job', id: made.id, name: 'Download all content' }, scope === 'workspace' ? 'The whole workspace' : 'Their own content');
     res.status(202).json({ success: true, id: made.id });
   } catch (error) { fail(res, 'start the download', error); }
 };

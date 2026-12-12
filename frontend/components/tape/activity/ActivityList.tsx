@@ -39,8 +39,16 @@ export function useActivityPages(key: string | null, load: (before: string | nul
   return { first, entries, next, busy, problem, loadMore };
 }
 
+const regionNames = (() => { try { return new Intl.DisplayNames(undefined, { type: 'region' }); } catch { return null; } })();
+/** The audit log's "from where": country and device, never an address. */
+export function fromOf(e: ActivityEntry): string {
+  if (!e.from) return '';
+  const place = e.from.country ? regionNames?.of(e.from.country) ?? e.from.country : 'Unknown location';
+  return [place, e.from.device].filter(Boolean).join(' \u00b7 ');
+}
+
 function Line({ e }: { e: ActivityEntry }) {
-  const detail = detailOf(e);
+  const detail = [detailOf(e), fromOf(e)].filter(Boolean).join(' \u2014 ');
   return (
     <li className="flex items-start gap-4 px-5 py-3" data-testid="activity-entry" data-action={e.action}>
       <div className="min-w-0 flex-1">

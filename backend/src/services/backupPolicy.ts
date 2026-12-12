@@ -14,10 +14,10 @@
  */
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
-  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
+  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
   support: ['supportaudits', 'statusnotices', 'whatsnewentries'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
-  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks'],
+  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'ssoconnections', 'ssodomains', 'ssoidentities'],
   shows: ['projects', 'showbookends', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones', 'editassistruns'],
@@ -34,6 +34,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   refreshtokens: 'sign-ins: restoring them could revive sessions signed out since the backup; everyone signs in again after a restore',
   trusteddevices: 'sign-ins: "remember this device" for two-step; a restore must not revive a device the person told Cue to forget',
   twostepchallenges: 'short-lived: 10-minute sign-ins waiting for a two-step code, worthless after a restore',
+  ssoattempts: 'short-lived: 10-minute single sign-on handshakes (state, nonce, PKCE), worthless after a restore',
   phoneuploads: 'short-lived: 30-minute phone upload links, worthless after a restore',
   phonecameras: 'short-lived: studio phone camera links and device keys, turned off when the person leaves or the session ends; worthless after a restore',
   urlimports: 'short-lived: progress rows of link imports, deleted after 7 days; the recordings they made are kept',

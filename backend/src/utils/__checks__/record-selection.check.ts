@@ -55,6 +55,8 @@ check(plan(micOut, A, 'camera').dropAudio && !plan(micOut, A, 'camera').dropVide
 check(plan(micOut, A, 'screen').dropAudio && plan(micOut, A, 'phone').dropAudio, 'a mic left out: screen and phone keep no sound either');
 const scrOut = { takeId: T, skip: [{ userId: A, sources: ['screen'] }] };
 check(!!plan(scrOut, A, 'screen').skip, 'a screen left out: no screen stream at all (its sound is the screen)');
+check(!!plan(scrOut, A, 'screen2').skip && !!plan(scrOut, A, 'screen3').skip, 'a screen left out: no extra screen either (screen2, screen3)');
+check(plan(micOut, A, 'screen2').dropAudio && !plan(scrOut, B, 'screen2').skip, 'extra screens follow the mic choice too; someone else\'s are untouched');
 check(!!plan({ takeId: T, skip: [{ userId: A, sources: ['camera', 'mic'] }] }, A, 'camera').skip, 'camera and mic left out: the camera stream is not assembled');
 check(plan(camOut, A, 'audio').dropVideo && !plan(camOut, A, 'audio').skip, 'a mic stream never keeps a picture (a camera sent as audio)');
 check(!!plan(null, A, 'music').skip && plan(null, 'h'.repeat(24), 'music').dropVideo, 'music: the session owner only, sound only');

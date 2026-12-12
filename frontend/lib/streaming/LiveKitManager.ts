@@ -36,6 +36,7 @@ import type { CameraLook } from '@/lib/video/cameraLook';
 import { isMediaTrackName } from '@/lib/stage/playback';
 import { sameParticipantView, streamForTrack } from './trackStream';
 import { ownerOfPhone } from '@/lib/phoneCamera/identity';
+import { extraScreenNumber, primaryScreenPub, screenVideoPubs } from './extraScreens';
 
 export type { BackgroundEffect } from '@/lib/video/cameraEffects';
 
@@ -50,6 +51,7 @@ export interface ParticipantStream {
   role: 'host' | 'producer' | 'guest' | null;
   cameraStream: MediaStream | null;
   screenStream: MediaStream | null;
+  /** Their second and third screen shares (lib/streaming/extraScreens.ts), in order. */ extraScreens: MediaStream[];
   audioStream: MediaStream | null;
   connectionQuality: ConnectionQuality;
   isSpeaking: boolean;
@@ -278,13 +280,9 @@ export class LiveKitManager {
   async publishScreen(): Promise<void> {
     const screenTracks = await createLocalScreenTracks({ audio: true });
 
-    for (const track of screenTracks) {
-      await this.room.localParticipant.publishTrack(track);
-    }
+    for (const track of screenTracks) await this.room.localParticipant.publishTrack(track);
 
-    const screenStream = new MediaStream(
-      screenTracks.map((t) => t.mediaStreamTrack)
-    );
+    const screenStream = new MediaStream(screenTracks.map((t) => t.mediaStreamTrack));
     this.localStreams.screen = screenStream;
     this.callbacks.onLocalStreamsReady(this.localStreams);
 
@@ -305,8 +303,8 @@ export class LiveKitManager {
   }
 
   async unpublishScreen(): Promise<void> {
-    const screenPub = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShare);
-    const screenAudioPub = this.room.localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
+    const screenPub = primaryScreenPub(this.room.localParticipant);
+    const screenAudioPub = primaryScreenPub(this.room.localParticipant, Track.Source.ScreenShareAudio);
 
     if (screenPub?.track) await this.room.localParticipant.unpublishTrack(screenPub.track as LocalVideoTrack);
     if (screenAudioPub?.track) await this.room.localParticipant.unpublishTrack(screenAudioPub.track as LocalAudioTrack);
@@ -570,7 +568,7 @@ export class LiveKitManager {
 
   private buildParticipantStream(participant: RemoteParticipant): ParticipantStream {
     const cameraPub = participant.getTrackPublication(Track.Source.Camera);
-    const screenPub = participant.getTrackPublication(Track.Source.ScreenShare);
+    const [screenPub, ...extraPubs] = screenVideoPubs<RemoteTrackPublication>(participant);
     const micPub = participant.getTrackPublication(Track.Source.Microphone);
 
     const toMediaStream = (pub: RemoteTrackPublication | undefined): MediaStream | null => {
@@ -589,7 +587,8 @@ export class LiveKitManager {
       role: readRole(participant.metadata),
       photo: readPhoto(participant.metadata),
       cameraStream: toMediaStream(cameraPub),
-      screenStream: toMediaStream(screenPub),
+      screenStream: extraScreenNumber(screenPub?.trackName) === null ? toMediaStream(screenPub) : null,
+      extraScreens: (extraScreenNumber(screenPub?.trackName) === null ? extraPubs : [screenPub, ...extraPubs]).map(toMediaStream).filter((s): s is MediaStream => Boolean(s)),
       audioStream: toMediaStream(micPub),
       connectionQuality: participant.connectionQuality,
       isSpeaking: participant.isSpeaking,

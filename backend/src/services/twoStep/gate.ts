@@ -1,4 +1,6 @@
 import type { Request, Response } from 'express';
+import { checkNonSsoSignIn } from '../sso/policy';
+import { SSO_REQUIRED_MESSAGE } from '../../utils/ssoRules';
 import User, { type IUser } from '../../models/User';
 import { TrustedDevice, TwoStepChallenge, type ITwoStepChallenge } from '../../models/TwoFactor';
 import { deviceLabel } from '../../utils/deviceLabel';
@@ -21,7 +23,10 @@ import { recordSignIn } from './signIns';
  * right: no access or refresh token exists before then.
  */
 
-export type GateResult = { kind: 'signed-in'; accessToken: string } | { kind: 'two-step' };
+export type GateResult = { kind: 'signed-in'; accessToken: string } | { kind: 'two-step' } | { kind: 'sso-required' };
+
+/** The answer a sign-in route sends when the address's domain requires single sign-on (services/sso/policy.ts). */
+export const SSO_REQUIRED_ANSWER = { success: false, code: 'sso-required', message: SSO_REQUIRED_MESSAGE } as const;
 
 export const publicUser = (user: IUser) => ({
   id: user._id, name: user.name, email: user.email, picture: user.picture, provider: user.provider,
@@ -37,12 +42,14 @@ async function trustedHere(req: Request, user: IUser): Promise<boolean> {
 
 const social = (m: SignInMethod) => m === 'google' || m === 'github';
 
-export async function finishSignIn(req: Request, res: Response, user: IUser, method: SignInMethod, opts: { remember?: boolean; redirect?: unknown } = {}): Promise<GateResult> {
+export async function finishSignIn(req: Request, res: Response, user: IUser, method: SignInMethod, opts: { remember?: boolean; redirect?: unknown; idpMfa?: boolean } = {}): Promise<GateResult> {
   const userId = String(user._id);
+  // "Require SSO for this domain": every other way in is refused, except the owner's break-glass password.
+  if (method !== 'sso' && !(await checkNonSsoSignIn(user, method)).ok) return { kind: 'sso-required' };
   const factor = await factorForGate(userId);
   if (factor.enabled) {
     const asks = social(method) && !factor.alwaysAsk ? await workspaceAsksAfterSocial(userId) : false;
-    if (challengeNeeded(method, factor, asks, await trustedHere(req, user))) {
+    if (challengeNeeded(method, factor, asks, await trustedHere(req, user), method === 'sso' && opts.idpMfa === true)) {
       const token = newToken();
       await TwoStepChallenge.create({
         userId: user._id, hash: sha(token), method, remember: opts.remember !== false,
@@ -101,6 +108,8 @@ export async function verifyChallenge(req: Request, res: Response): Promise<Veri
   const claimed = await TwoStepChallenge.findOneAndDelete({ _id: ch._id });
   clearChallengeCookie(res);
   if (!claimed) return refuse(401, 'expired', TWO_STEP_MESSAGES.expired);
+  // "Require SSO" may have been turned on while the code was awaited (security review 2026-12-11).
+  if (ch.method !== 'sso' && !(await checkNonSsoSignIn(user, ch.method)).ok) return refuse(403, 'sso-required', SSO_REQUIRED_MESSAGE);
   if (body.rememberDevice === true) await rememberDevice(req, res, user);
   const { accessToken, family } = await startSignInFamily(res, user, { remember: ch.remember });
   await recordSignIn(req, res, String(user._id), ch.method, family, true);

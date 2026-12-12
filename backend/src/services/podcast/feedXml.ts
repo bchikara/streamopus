@@ -37,6 +37,8 @@ export interface FeedEpisode {
   chaptersUrl?: string; transcripts: FeedTranscript[];
   /** "Made with Cue" (gap-growth-loops): the landing page address, appended to the notes on Free and when the host keeps it. */
   madeWith?: string;
+  /** The host's tips and membership page (services/money/creatorMoney.ts), a "Support the show" line in the notes. */
+  support?: string;
 }
 
 /** Characters XML 1.0 does not allow at all (most control characters, U+FFFE, U+FFFF, lone surrogates). */
@@ -94,7 +96,8 @@ function channelHead(show: FeedShow): string[] {
 }
 
 function itemXml(e: FeedEpisode): string {
-  const badge = e.madeWith ? `<p>Made with <a href="${e.madeWith.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">Cue</a></p>` : '';
+  const attr = (u: string) => u.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const badge = `${e.support ? `<p><a href="${attr(e.support)}">Support the show</a></p>` : ''}${e.madeWith ? `<p>Made with <a href="${attr(e.madeWith)}">Cue</a></p>` : ''}`;
   const notes = notesHtml(e.notes);
   const html = badge ? `${notes || `<p>${e.title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`}${badge}` : notes;
   const parts = [

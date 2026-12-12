@@ -14,9 +14,9 @@ import { frontendBase } from '../growth/profile';
  * embed plays (utils/embedRules.ts embedPlays).
  */
 
-/** Anything that turns a public embed back into a registration one: tickets on, or the viewer watermark (it needs a known viewer). */
-export const embedLocked = (w: Pick<IWebinar, 'tickets' | 'recordingPolicy'>): boolean =>
-  Boolean(w.tickets?.enabled) || recordingPolicyOf(w.recordingPolicy).watermark;
+/** Anything that turns a public embed back into a registration one: tickets on, members-only, or the viewer watermark (it needs a known viewer). */
+export const embedLocked = (w: Pick<IWebinar, 'tickets' | 'recordingPolicy' | 'members'>): boolean =>
+  Boolean(w.tickets?.enabled) || Boolean(w.members?.only) || recordingPolicyOf(w.recordingPolicy).watermark;
 
 export interface EmbedSettings {
   embedId: string; enabled: boolean; access: EmbedAccess; domains: string[];
@@ -27,6 +27,7 @@ export interface EmbedSettings {
 
 export function lockReason(w: IWebinar): string | null {
   if (w.tickets?.enabled) return 'Tickets are on, so the embed asks people to register and pay first.';
+  if (w.members?.only) return 'This show is for members only, so the embed sends people to its page.';
   if (recordingPolicyOf(w.recordingPolicy).watermark) return 'The viewer watermark is on, so the embed asks people to register first.';
   return null;
 }

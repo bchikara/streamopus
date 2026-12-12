@@ -72,7 +72,7 @@ async function onChat(io: Server, who: AudienceIdentity, text: unknown, ack: Ack
   const gate = await chatGate(who);
   if (!gate.open) { ack({ ok: false, message: gate.message }); return; }
   if (!(await allowed('chat', who, ack))) return;
-  const r = await Registrant.findById(who.registrantId).select('webinarId sessionId userId name');
+  const r = await Registrant.findById(who.registrantId).select('webinarId sessionId userId name memberId');
   if (!r) { ack({ ok: false, message: 'This watch link no longer works.' }); return; }
   const posted = await postChat(r, text);
   if (!posted.ok) { ack({ ok: false, message: posted.message }); return; }

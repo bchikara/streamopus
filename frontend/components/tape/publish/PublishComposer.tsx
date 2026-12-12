@@ -271,7 +271,7 @@ function ComposerBody(b: BodyProps) {
         })}
         {b.picked.length > 0 && (
           <div className="space-y-2">
-            <WhenPicker value={b.when} onChange={b.setWhen} schedule={b.schedule} />
+            <WhenPicker value={b.when} onChange={b.setWhen} schedule={b.schedule} platforms={b.picked.map((id) => b.pub.accounts.find((x) => x.id === id)?.platform).filter((p): p is NonNullable<typeof p> => Boolean(p))} />
             {quota && b.picked.some((id) => b.inputs.yt[id]) && <p className="text-[13px] text-[#6B6F76]">About {quota.uploadsLeft} more YouTube upload{quota.uploadsLeft === 1 ? '' : 's'} fit in today&apos;s limit for this server; past it, uploads wait until midnight Pacific time.</p>}
           </div>
         )}

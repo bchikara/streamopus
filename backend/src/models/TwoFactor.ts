@@ -73,7 +73,7 @@ export interface ITwoStepChallenge {
 const ChallengeSchema = new Schema<ITwoStepChallenge>({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   hash: { type: String, required: true, unique: true },
-  method: { type: String, enum: ['password', 'email-link', 'google', 'github'], required: true },
+  method: { type: String, enum: ['password', 'email-link', 'google', 'github', 'sso'], required: true },
   remember: { type: Boolean, default: true },
   redirect: { type: String, default: null },
   attempts: { type: Number, default: 0 },
@@ -97,7 +97,7 @@ export interface ISignInEvent {
 const SignInEventSchema = new Schema<ISignInEvent>({
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   at: { type: Date, required: true },
-  method: { type: String, enum: ['password', 'email-link', 'google', 'github'], required: true },
+  method: { type: String, enum: ['password', 'email-link', 'google', 'github', 'sso'], required: true },
   device: { type: String, default: 'Unknown browser' },
   country: { type: String, default: null },
   deviceHash: { type: String, default: null },

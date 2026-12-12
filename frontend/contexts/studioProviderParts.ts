@@ -60,11 +60,12 @@ function upsert(store: KeyedStore<StudioParticipant>, p: ParticipantStream): voi
       photo: p.photo,
       stream: p.cameraStream,
       screenStream: p.screenStream,
+      extraScreens: p.extraScreens,
       mediaStream: p.audioStream,
       isCameraOn: p.isCameraEnabled,
       isMicOn: p.isMicEnabled,
       hasRaisedHand: existing?.hasRaisedHand ?? false,
-      isScreenSharing: !!p.screenStream,
+      isScreenSharing: !!p.screenStream || p.extraScreens.length > 0,
       connectionState: 'connected',
     });
     return next;

@@ -121,20 +121,21 @@ export const ParticipantGrid = memo(function ParticipantGrid({
       connectionQuality: p.connectionQuality,
       flip: Boolean(looks[p.userId]?.flip),
     })),
+    // One tile per shared screen: a person sharing two screens gets two (live-multi-screenshare).
     ...Array.from(participants.values())
       .filter((p) => p.isScreenSharing === true)
-      .map((p) => ({
-        id: `${p.userId || p.socketId}-screen`,
-        name: `${p.userName || 'Guest'}'s screen`,
-        stream: p.screenStream,
-        screenStream: p.screenStream,
+      .flatMap((p) => [p.screenStream, ...(p.extraScreens ?? [])].filter((s, i) => i === 0 || s).map((screen, i) => ({
+        id: `${p.userId || p.socketId}-screen${i ? `-${i + 1}` : ''}`,
+        name: `${p.userName || 'Guest'}'s screen${i ? ` ${i + 1}` : ''}`,
+        stream: screen,
+        screenStream: screen,
         isCameraOn: true,
-        isMicOn: hasScreenAudio(p.screenStream),
+        isMicOn: hasScreenAudio(screen),
         hasRaisedHand: false,
-        connectionState: p.screenStream ? 'connected' : 'connecting',
+        connectionState: screen ? 'connected' : 'connecting',
         isScreenShareTile: true,
         originalParticipantId: p.socketId || p.userId,
-      })),
+      })).filter((t) => t.stream || t.id.endsWith('-screen'))),
     ...(isScreenSharing && localScreenStream ? [{
       id: 'local-screen',
       name: 'Your screen',

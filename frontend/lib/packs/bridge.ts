@@ -20,6 +20,8 @@ import type { Brand } from '@/lib/stage/brand';
 export const PACK_ORIGIN = (process.env.NEXT_PUBLIC_PACK_CONTENT_ORIGIN || (process.env.NODE_ENV === 'production' ? '' : 'http://127.0.0.1:5090')).replace(/\/+$/, '');
 
 export const packHostUrl = (key: string, slot: string): string => `${PACK_ORIGIN}/h/${key}/${slot}`;
+/** The custom HTML widget's host page (backend utils/customWidgetPage.ts): the same for everyone, the code arrives over the bridge. */
+export const customHostUrl = (): string => `${PACK_ORIGIN}/ch`;
 const PACK_SRC = /^@pack\/([0-9a-f]{32})\/([\w./-]+)$/;
 /** `@pack/<key>/<file>` (a stinger, a fallback still) as an address on the pack origin. */
 export function packFileUrl(src: string): string {

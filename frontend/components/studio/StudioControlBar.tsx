@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Socket } from 'socket.io-client';
 import {
-  ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff,
+  ArrowLeft, ChevronUp, EyeOff, Eye, FileText, Flag, Hand, Keyboard, Mic, MicOff, Monitor, MonitorOff, MonitorUp,
   MoreHorizontal, PhoneOff, Play, Smile, Video, VideoOff,
   FlipHorizontal, LayoutGrid, Lock, Smartphone, Sparkles,
 } from 'lucide-react';
@@ -179,6 +179,8 @@ interface StudioControlBarProps {
   setShowShareMenu: (v: boolean) => void;
   onStartScreenShare: () => void;
   onStopScreenShare: () => void;
+  /** While sharing with room for more: share one more screen (live-multi-screenshare; Discord/Zoom multi-share). */
+  onShareAnother?: () => void;
   onShowToast: (type: 'success' | 'error' | 'info' | 'warning', message: string, duration?: number) => void;
   connectionQuality: string;
   connectionState: string;
@@ -427,6 +429,9 @@ export function StudioControlBar(p: StudioControlBarProps) {
         {(canShare || p.isScreenSharing) && !p.offStage && <DockButton label={p.isScreenSharing ? 'Stop share' : 'Share'} active={p.isScreenSharing} pressed={p.isScreenSharing}
           onClick={p.isScreenSharing ? p.onStopScreenShare : p.onStartScreenShare} title={p.isScreenSharing ? 'Stop sharing your screen' : 'Share your screen'}
           icon={p.isScreenSharing ? <MonitorOff size={19} /> : <Monitor size={19} />} />}
+        {p.isScreenSharing && p.onShareAnother && !p.offStage && canShare && (
+          <span className="contents max-sm:hidden"><DockButton label="Another screen" onClick={p.onShareAnother} title="Share one more screen or window at the same time" icon={<MonitorUp size={19} />} /></span>
+        )}
         {!p.isHost && !p.offStage && (
           <span className={p.canRecord ? 'contents max-sm:hidden' : 'contents'}><DockButton label={p.hasRaisedHand ? 'Lower hand' : 'Raise hand'} active={p.hasRaisedHand} pressed={p.hasRaisedHand} onClick={p.onToggleRaiseHand} icon={<Hand size={19} />} /></span>
         )}

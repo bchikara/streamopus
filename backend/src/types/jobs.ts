@@ -52,13 +52,24 @@ export interface TranscriptionPart {
   speaker: string;
 }
 
-export interface TranscriptionJob {
+/**
+ * Where a transcription job's audio is: `s3Key` in storage (each attempt makes or reuses a local copy in
+ * the job's own folder, services/transcriptionAudio.ts), or `audioPath`, a file on this server (a legacy
+ * track stored on disk, and jobs queued before 2026-12-11, whose path was a download made at queue time).
+ */
+export interface TranscriptionSource {
+  s3Key?: string;
+  audioPath?: string;
+}
+
+export interface TranscriptionJob extends TranscriptionSource {
   recordingId: string;
-  audioPath: string;
   language?: string;
   userId?: string;
-  /** Each person's audio; when set, audioPath is the first of them. */
-  parts?: TranscriptionPart[];
+  /** Names the job's own folder for its audio copies; set with `s3Key` sources. */
+  workId?: string;
+  /** Each person's audio; when set, the job's own source is the first of them. */
+  parts?: Array<TranscriptionSource & { speaker: string }>;
 }
 
 export interface ClipDetectionJob {
@@ -77,9 +88,9 @@ export interface TakeAssemblyJob {
   projectId: string;
   sessionId?: string;
   name: string;
-  streams: Partial<Record<'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music', number>>;
+  streams: Partial<Record<'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music', number>>;
   /** Segments the browser could never upload: assembled around, the hole filled and recorded (services/takeGaps.ts). */
-  lost?: Partial<Record<'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music', Array<{ index: number; startMs: number; durationMs: number }>>>;
+  lost?: Partial<Record<'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music', Array<{ index: number; startMs: number; durationMs: number }>>>;
   /** Client clock, ms since epoch. Informational: used for recordingStartedAt only. */
   startedAt?: number;
   /** The take was started in audio-only mode: no picture is kept, whatever the client uploaded. */

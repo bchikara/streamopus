@@ -9,7 +9,7 @@ import { deleteDrip, getDrips, patchDrip, postDrip, postDripPlan } from '../cont
 import { postScheduleLimiter } from '../middleware/scaleLimits';
 import {
   connectAccount, deleteAccount, deletePost, getAccounts, getCompose, getCreatorInfo, getHealth, getPlatforms, getPost, getPosts,
-  getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
+  getBestTimes, getPostingSchedule, getSources, oauthCallback, patchPost, postPosts, postRetry, putPostingSchedule,
 } from '../controllers/socialController';
 import { getTwitchCategories, postLiveEnd, postLivePrepare } from '../controllers/socialLiveController';
 import {
@@ -42,6 +42,7 @@ router.post('/live/end', postLiveEnd);
 router.get('/compose', getCompose);
 router.get('/sources', getSources);
 router.get('/schedule', getPostingSchedule);
+router.get('/best-times', getBestTimes);
 router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 // Its own, higher limit: scheduling a week of clips in one sitting (middleware/scaleLimits.ts).

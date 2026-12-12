@@ -17,6 +17,8 @@ export interface IAudienceMessage extends Document {
   name: string;
   text: string;
   hiddenAt?: Date | null;
+  /** The member badge shown next to the name (the tier's name), set when written by a member (services/money/memberAccess.ts). */
+  badge?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +31,7 @@ const AudienceMessageSchema = new Schema<IAudienceMessage>({
   name: { type: String, required: true, maxlength: 100 },
   text: { type: String, required: true, maxlength: 500 },
   hiddenAt: { type: Date, default: null },
+  badge: { type: String, maxlength: 60 },
 }, { timestamps: true });
 
 AudienceMessageSchema.index({ sessionId: 1, createdAt: -1 });

@@ -33,6 +33,8 @@ export interface AiEnv {
   OPENAI_API_KEY: string;
   /** OpenAI transcription model. */
   OPENAI_TRANSCRIBE_MODEL: string;
+  /** Time limit of one transcription request, ms; 0 = each provider's own (10 min, AssemblyAI's polling an hour). */
+  TRANSCRIBE_TIMEOUT_MS: number;
   /** TRANSLATE_PROVIDER=deepl. */
   DEEPL_API_KEY: string;
   /** TRANSLATE_PROVIDER=google-cloud or TTS_PROVIDER=google. */
@@ -78,6 +80,12 @@ export interface AiEnv {
   BILLING_GRACE_DAYS: number;
   /** TEST ONLY: billing runs against the in-process fake Stripe (services/billing/stub/) with stub keys and prices. Never honoured in production. */
   BILLING_STUB: boolean;
+  /** Cue's share of each tip, 0-50 (services/money/). OWNER DECISION (OWNER_ACTIONS 3.25): a placeholder until the owner sets it. */
+  TIP_FEE_PERCENT: number;
+  /** Cue's share of each membership payment, 0-50. OWNER DECISION (same item). */
+  MEMBER_FEE_PERCENT: number;
+  /** TEST ONLY: tickets, tips, memberships and payout onboarding run against the in-process fake Stripe Connect (services/payments/stub/fakeConnect.ts) with stub keys. Never honoured in production. */
+  PAYMENTS_STUB: boolean;
   /** Creators selling webinar tickets (config/payments.ts): signing secret of the Connect webhook endpoint (events from connected accounts). With STRIPE_SECRET_KEY, selling is "set up"; without either it is off. */
   STRIPE_CONNECT_WEBHOOK_SECRET: string;
   /** Cue's fee on each ticket, in percent (owner decision; PRODUCT_VISION says 5). */
@@ -102,6 +110,7 @@ export const aiEnv: AiEnv = {
   ASSEMBLYAI_SPEECH_MODEL: optional('ASSEMBLYAI_SPEECH_MODEL', ''),
   OPENAI_API_KEY: optional('OPENAI_API_KEY', ''),
   OPENAI_TRANSCRIBE_MODEL: optional('OPENAI_TRANSCRIBE_MODEL', 'whisper-1'),
+  TRANSCRIBE_TIMEOUT_MS: num('TRANSCRIBE_TIMEOUT_MS', 0),
   DEEPL_API_KEY: optional('DEEPL_API_KEY', ''),
   GOOGLE_CLOUD_API_KEY: optional('GOOGLE_CLOUD_API_KEY', ''),
   ELEVENLABS_API_KEY: optional('ELEVENLABS_API_KEY', ''),
@@ -127,6 +136,9 @@ export const aiEnv: AiEnv = {
   STRIPE_TRIAL_DAYS: Math.max(0, Math.floor(num('STRIPE_TRIAL_DAYS', 0))),
   BILLING_GRACE_DAYS: Math.max(0, num('BILLING_GRACE_DAYS', 7)),
   BILLING_STUB: !IS_PROD && bool('BILLING_STUB', false),
+  TIP_FEE_PERCENT: Math.min(50, Math.max(0, num('TIP_FEE_PERCENT', 5))),
+  MEMBER_FEE_PERCENT: Math.min(50, Math.max(0, num('MEMBER_FEE_PERCENT', 5))),
+  PAYMENTS_STUB: !IS_PROD && bool('PAYMENTS_STUB', false),
   STRIPE_CONNECT_WEBHOOK_SECRET: optional('STRIPE_CONNECT_WEBHOOK_SECRET', ''),
   TICKET_FEE_PERCENT: Math.min(50, Math.max(0, num('TICKET_FEE_PERCENT', 5))),
   STRIPE_API_VERSION: optional('STRIPE_API_VERSION', '2026-11-18.endive'),
