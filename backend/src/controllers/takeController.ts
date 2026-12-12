@@ -8,6 +8,21 @@ import { rehearsalTakeName } from '../utils/rehearsal';
 import { takePausesOf } from '../services/takeControl';
 import { missingSegmentIndexes, parseLost, stillExpected, type LostMap } from '../services/takeGaps';
 import { logger } from '../utils/logger';
+import { Recording } from '../models/Project';
+
+/**
+ * True when a take with no session would share its id with someone else's take (security review 2026-12-12). A take
+ * with no session is its maker's alone, so its id may not be used anywhere by another person's segments, by any
+ * session's segments, or by a Recording of another show or of a session. Checked across every show: a take id seen
+ * in a studio broadcast must never let someone tie a take of their own show to that take.
+ */
+export async function looseTakeShared(clientId: string, userId: string, projectId: unknown): Promise<boolean> {
+  const [upload, recording] = await Promise.all([
+    MultipartUpload.exists({ recordingClientId: clientId, $or: [{ userId: { $ne: userId } }, { sessionId: { $ne: null } }] }),
+    Recording.exists({ tempRecordingId: clientId, $or: [{ projectId: { $ne: projectId } }, { sessionId: { $ne: null } }] }),
+  ]);
+  return Boolean(upload || recording);
+}
 
 /**
  * POST /api/recordings/takes/:clientId/complete
@@ -86,6 +101,10 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       .select('projectId sessionId');
     if (!anchor) {
       res.status(404).json({ success: false, message: 'No uploaded segments for this take' });
+      return;
+    }
+    if (!anchor.sessionId && await looseTakeShared(clientId, String(userId), anchor.projectId)) {
+      res.status(409).json({ success: false, message: 'This take does not belong to you.' });
       return;
     }
 

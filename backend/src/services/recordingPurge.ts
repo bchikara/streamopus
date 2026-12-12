@@ -47,6 +47,27 @@ interface PurgeTarget {
   _id: unknown;
   thumbnail?: string;
   tempRecordingId?: string;
+  /** The Recording's own show and session; read from the Recording when not given. */
+  projectId?: unknown;
+  sessionId?: unknown;
+}
+
+interface TakeScope { uploads: Record<string, unknown> | null; sessionId: unknown }
+
+/**
+ * Where this take's own rows are (security review 2026-12-12). A take id is only unique within its show and
+ * session: anyone can name the same id in a show of their own. So the take's uploads are matched in the
+ * Recording's own show and session (a take with no session: that show's uploads with no session), and its markers
+ * and saved stream chat (always a session's) in its session only. Never by take id alone.
+ */
+async function takeScope(recordingId: mongoose.Types.ObjectId, target: PurgeTarget): Promise<TakeScope> {
+  if (!target.tempRecordingId) return { uploads: null, sessionId: null };
+  const own = target.projectId !== undefined
+    ? target
+    : await Recording.findById(recordingId).select('projectId sessionId').lean<{ projectId?: unknown; sessionId?: unknown }>();
+  if (!own?.projectId) return { uploads: null, sessionId: null };
+  const sessionId = own.sessionId ?? null;
+  return { uploads: { recordingClientId: target.tempRecordingId, projectId: own.projectId, sessionId }, sessionId };
 }
 
 export interface PurgeResult { files: number; failed: number }
@@ -60,7 +81,7 @@ function storageKey(raw: string | undefined | null): string | null {
   return key.startsWith('uploads/') ? key : null;
 }
 
-async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget) {
+async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget, scope: TakeScope) {
   const [tracks, clips, cleaned, steadied, multi, enhanced] = await Promise.all([
     Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
     Clip.find({ recordingId }).select('s3Key thumbnail').lean<{ s3Key?: string; thumbnail?: string }[]>(),
@@ -82,8 +103,8 @@ async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget
   cleanKeys.push(...enhanced.flatMap((e) => [storageKey(e.masterKey), storageKey(e.afterKey), storageKey(e.beforeKey)]));
   // Steadied copies (uploads/steady/).
   cleanKeys.push(...steadied.map((c) => storageKey(c.key)));
-  const uploadQuery = target.tempRecordingId
-    ? { $or: [{ recordingClientId: target.tempRecordingId }, { key: { $in: trackKeys.filter(Boolean) } }] }
+  const uploadQuery = scope.uploads
+    ? { $or: [scope.uploads, { key: { $in: trackKeys.filter(Boolean) } }] }
     : { key: { $in: trackKeys.filter(Boolean) } };
   const uploads = await MultipartUpload.find(uploadQuery).select('key uploadId status')
     .lean<{ _id: unknown; key: string; uploadId: string; status: string }[]>();
@@ -95,7 +116,9 @@ async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget
 
 export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResult> {
   const recordingId = new mongoose.Types.ObjectId(String(target._id));
-  const { keys, uploads } = await collect(recordingId, target);
+  const scope = await takeScope(recordingId, target);
+  const { keys, uploads } = await collect(recordingId, target, scope);
+  const takeRows = scope.sessionId && target.tempRecordingId ? { takeId: target.tempRecordingId, sessionId: scope.sessionId } : null;
 
   // Unfinished multipart uploads hold parts that only an abort releases.
   for (const u of uploads.filter((x) => x.status !== 'completed')) {
@@ -137,9 +160,8 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
     ProcessingJob.deleteMany({ recordingId }),
-    ...(target.tempRecordingId ? [Marker.deleteMany({ takeId: target.tempRecordingId })] : []),
-    // Viewer stream chat saved with this take (services/streamChat/persist.ts).
-    ...(target.tempRecordingId ? [StreamChatMessage.deleteMany({ takeId: target.tempRecordingId })] : []),
+    // Markers and viewer stream chat saved with this take (services/streamChat/persist.ts), in its own session only.
+    ...(takeRows ? [Marker.deleteMany(takeRows), StreamChatMessage.deleteMany(takeRows)] : []),
     MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),
     // Review comments and links on this take and its edits.
     purgeReviewOf({ recordingId }),
@@ -161,7 +183,7 @@ export async function deleteProjectWithContents(projectId: string, userId: strin
   const project = await Project.findOne({ _id: projectId, userId });
   if (!project) return false;
 
-  const recordings = await Recording.find({ projectId }).select('_id thumbnail tempRecordingId transcriptId');
+  const recordings = await Recording.find({ projectId }).select('_id thumbnail tempRecordingId transcriptId projectId sessionId');
   for (const r of recordings) {
     await purgeRecordingData(r);
     if (r.transcriptId) await Transcript.deleteOne({ _id: r.transcriptId });
