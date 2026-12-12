@@ -17,7 +17,7 @@ import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
 import { takeStartAt } from '../../utils/takePauses';
-import { stampTakeStart } from '../../services/takeSelection';
+import { stampTakeStart, takeIdUsedInShow } from '../../services/takeSelection';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -101,8 +101,9 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         return;
       }
       await recordHostConsent(session);
-      // A take id is used once: an old one would bring back that take's selection (security review round 6).
-      if ((session.recordingTakes ?? []).some((t) => t.takeId === recordingId)) {
+      // A take id is used once in the whole show (security review rounds 6 and 7): an old one would bring back a
+      // take's selection, or tie this take to another session's Recording.
+      if ((session.recordingTakes ?? []).some((t) => t.takeId === recordingId) || await takeIdUsedInShow(session.projectId, recordingId)) {
         socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: 'That take could not start. Press Record again.' });
         return;
       }

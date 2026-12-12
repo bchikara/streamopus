@@ -33,14 +33,15 @@ export function assembled(row: Pick<Row, 'userId' | 'sessionId' | 'phoneCameraId
 export async function sweepOrphanSegments(now = Date.now()): Promise<number> {
   const before = new Date(now - ORPHAN_SEGMENT_DAYS * 24 * 3600_000);
   const rows = await MultipartUpload.find({
-    recordingClientId: { $type: 'string' }, segmentIndex: { $exists: true }, status: 'completed', updatedAt: { $lt: before },
+    recordingClientId: { $type: 'string' }, segmentIndex: { $exists: true }, status: 'completed', updatedAt: { $lt: before }, orphanCheckedAt: { $exists: false },
   }).select('key userId projectId sessionId recordingClientId phoneCameraId').limit(BATCH).lean<Row[]>();
   const recs = new Map<string, RecLean | null>();
   let removed = 0;
   for (const row of rows) {
     const k = `${row.projectId}:${row.recordingClientId}`;
     if (!recs.has(k)) recs.set(k, await Recording.findOne({ projectId: row.projectId, tempRecordingId: row.recordingClientId }).select('sessionId takeParts').lean<RecLean>());
-    if (assembled(row, recs.get(k) ?? null)) continue;
+    // Checked once: kept rows are marked so they never fill the next batch (security review round 7).
+    if (assembled(row, recs.get(k) ?? null)) { await MultipartUpload.updateOne({ _id: row._id }, { $set: { orphanCheckedAt: new Date(now) } }); continue; }
     await deleteObject(row.key).catch((err: Error) => logger.warn('Orphan segment not deleted', { error: err.message }));
     await MultipartUpload.updateOne({ _id: row._id }, { $set: { status: 'aborted' } });
     removed++;

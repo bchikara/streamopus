@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
+import { stampForSession, takeStampedInShow } from '../services/takeSelection';
 import Session from '../models/Session';
-import mongoose from 'mongoose';
-import { takeStampOf } from '../services/takeSelection';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
@@ -61,23 +60,23 @@ async function findMissing(clientId: string, userId: string, streams: Partial<Re
 }
 
 /**
- * True when this person's segments of the take must not be assembled (security review rounds 4 and 6). When a
- * session of the show stamped the take (found by take id, services/takeSelection.ts), every segment of theirs must
- * be under that session: none under another session or none at all. A take nobody stamped is a session take only
- * for the session's owner (who starts recording a moment before the stamp), with all segments under it; a take
- * with no session at all (an older path) is as before.
+ * True when this person's segments of the take must not be assembled (security review rounds 4, 6 and 7). The
+ * take's session is the anchor upload's; it must have stamped the take (or the caller owns it: they start a
+ * moment before the stamp), and every segment of theirs must be under it. A take with no session (an older path)
+ * is refused when any session of the show uses that take id. Assembly then binds the Recording to this session
+ * (services/takeParts.ts ensureRecording) and reads the stamp from it, never by searching take ids.
  */
+/** True while the anchor's session is recording this very take. */
+async function takeRunning(sessionId: unknown, clientId: string): Promise<boolean> {
+  if (!sessionId) return false;
+  return Boolean(await Session.exists({ _id: sessionId, recordingActive: true, activeRecordingId: clientId }));
+}
+
 export async function takeRefused(projectId: unknown, anchorSessionId: unknown, clientId: string, userId: string): Promise<boolean> {
-  const mine = { recordingClientId: clientId, userId, segmentIndex: { $exists: true } };
-  const stamped = await takeStampOf(projectId, clientId);
-  if (stamped) {
-    if (String(anchorSessionId ?? '') !== stamped.sessionId) return true;
-    return Boolean(await MultipartUpload.exists({ ...mine, sessionId: { $ne: new mongoose.Types.ObjectId(stamped.sessionId) } }));
-  }
-  if (!anchorSessionId) return false;
-  const s = await Session.findById(anchorSessionId).select('userId').lean<{ userId?: unknown }>();
-  if (!s || String(s.userId) !== userId) return true;
-  return Boolean(await MultipartUpload.exists({ ...mine, sessionId: { $ne: anchorSessionId } }));
+  if (!anchorSessionId) return takeStampedInShow(projectId, clientId);
+  const s = await stampForSession(anchorSessionId, clientId);
+  if (!s || (!s.stamp && s.ownerId !== userId)) return true;
+  return Boolean(await MultipartUpload.exists({ recordingClientId: clientId, userId, segmentIndex: { $exists: true }, sessionId: { $ne: anchorSessionId } }));
 }
 
 export const completeTake = async (req: Request, res: Response): Promise<void> => {
@@ -115,6 +114,11 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
     // and the take must be one that session stamped (anyone but its owner), so a take id from another session of the show never reaches its Recording.
     if (await takeRefused(anchor.projectId, anchor.sessionId, clientId, String(userId))) {
       res.status(409).json({ success: false, message: 'This take does not belong to this session.' });
+      return;
+    }
+    // Not while the take runs (security review round 7): the host may still leave something out, which applies to the whole take.
+    if (await takeRunning(anchor.sessionId, clientId)) {
+      res.status(409).json({ success: false, code: 'take-running', message: 'This take is still recording. Finish it after it stops.' });
       return;
     }
 

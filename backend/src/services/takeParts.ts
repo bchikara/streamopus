@@ -72,8 +72,16 @@ async function takeMusicOf(sessionId: string | undefined, takeId: string): Promi
   return m && m.takeId === takeId ? { out: Boolean(m.out), computerSound: Boolean(m.computerSound) } : null;
 }
 
+/** A take's Recording belongs to one session for good (rec-selective-mixminus): its selection stamp is read from it. */
+export class TakeSessionMismatch extends Error {}
+
+const sameSession = (rec: { sessionId?: unknown } | null, sessionId: string | undefined) => String(rec?.sessionId ?? '') === String(sessionId ?? '');
+
 export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording> {
   const filter = { tempRecordingId: data.recordingClientId, projectId: data.projectId };
+  // Bound to the session it was made for: a caller naming another session (or none) never joins or changes it.
+  const existing = await Recording.findOne(filter).select('sessionId').lean<{ sessionId?: unknown }>();
+  if (existing && !sameSession(existing, data.sessionId)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to another session`);
   const music = await takeMusicOf(data.sessionId, data.recordingClientId);
   try {
     const recording = await Recording.findOneAndUpdate(
@@ -104,6 +112,7 @@ export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording
     if ((error as { code?: number }).code !== 11000) throw error;
     const winner = await Recording.findOne(filter);
     if (!winner) throw error;
+    if (!sameSession(winner, data.sessionId)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to another session`);
     return winner;
   }
 }

@@ -5,7 +5,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { Recording } from '../../models/Project';
 import { backupExcluded } from '../../utils/recordSelection';
-import { takeStampOf } from '../takeSelection';
+import { stampForSession } from '../takeSelection';
 import User from '../../models/User';
 import { R2FileManager } from '../r2Service';
 import { probeSegment } from '../takeStitchService';
@@ -34,11 +34,17 @@ const FFMPEG_MAX_BUFFER = 64 * 1024 * 1024;
  * it here, so it can never bring back what was left out.
  */
 export async function readBackupCopy(recordingId: string): Promise<RecordingBackupCopy | null> {
-  const doc = await Recording.findById(recordingId).select('backupCopy projectId tempRecordingId').lean<{ backupCopy?: RecordingBackupCopy; projectId?: unknown; tempRecordingId?: string }>();
+  const doc = await Recording.findById(recordingId).select('backupCopy sessionId tempRecordingId').lean<{ backupCopy?: RecordingBackupCopy; sessionId?: unknown; tempRecordingId?: string }>();
   const copy = doc?.backupCopy ?? null;
   if (!copy) return copy;
-  // The stamp by take id across the show, never through the Recording's session (services/takeSelection.ts).
-  const excluded = backupExcluded((await takeStampOf(doc?.projectId, doc?.tempRecordingId))?.stamp ?? null);
+  // The Recording's own session (services/takeSelection.ts). Fail closed: no session or no stamp = only the owner's pieces, or none.
+  const s = doc?.sessionId ? await stampForSession(doc.sessionId, doc.tempRecordingId) : null;
+  if (!s) return { ...copy, pieces: [] };
+  if (!s.stamp) {
+    logger.warn('Backup copy limited to the host: no selection stamp for this take', { recordingId });
+    return { ...copy, pieces: copy.pieces.filter((p) => p.userId === s.ownerId) };
+  }
+  const excluded = backupExcluded(s.stamp);
   return excluded.size ? { ...copy, pieces: copy.pieces.filter((p) => !excluded.has(p.userId)) } : copy;
 }
 
