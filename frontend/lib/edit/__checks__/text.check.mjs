@@ -129,6 +129,17 @@ t('silences longer than', C.longSilences([PAUSE, TAIL], 1.2).length === 1);
 const all = C.applySuggestions(WHOLE, WORDS, [TAIL, UM, PAUSE], { ...O, keepPauseSec: 0.4 });
 t('apply a set: one cut each', shape(all.doc) === '0-1.6 2.4-5.22 5.78-8.3' && all.places === 3 && near(all.seconds, 3.06));
 t('preview totals match and change nothing', C.previewTotals(WHOLE, WORDS, [TAIL, UM, PAUSE], { ...O, keepPauseSec: 0.4 }).places === 3 && shape(WHOLE) === '0-10');
+{
+  const P = [{ id: 'a', start: 1, end: 2, cutStart: 1, cutEnd: 2 }, { id: 'b', start: 3, end: 4, cutStart: 3, cutEnd: 4 }, { id: 'c', start: 5, end: 6, cutStart: 5, cutEnd: 6 }];
+  t('every suggestion ticked at first', C.selectedOf(P, new Set()).length === 3);
+  t('an unticked one is left out, order kept', C.selectedOf(P, new Set(['b'])).map((s) => s.id).join() === 'a,c');
+  t('an untick of something no longer waiting changes nothing', C.selectedOf(P, new Set(['zz'])).length === 3);
+  t('remove button names what it does', C.removeLabel(3, 3, 3) === 'Remove all' && C.removeLabel(2, 2, 3) === 'Remove all 2' && C.removeLabel(1, 3, 3) === 'Remove 1 selected' && C.removeLabel(0, 3, 3) === 'Remove 0 selected');
+  const words = W([[0, 1, 'a']]);
+  const chosen = C.selectedOf(P, new Set(['b']));
+  const made = C.applySuggestions(doc([[0, 10]]), words, chosen, { duration: 10, keepPauseSec: 0 });
+  t('remove selected cuts only the ticked ones, as one change', made && made.places === 2 && made.seconds > 1.5 && made.seconds <= 2 && made.doc.clips.some((c) => c.start <= 3 && c.end >= 4), made && shape(made.doc));
+}
 t('totals in words', C.totalsLabel({ places: 87, seconds: 134 }) === 'Removes 2 min 14 s in 87 places' && C.totalsLabel({ places: 1, seconds: 0.8 }) === 'Removes 0.8 s in 1 place');
 t('step names', C.stepLabel([UM], 1) === 'Removed a filler word' && C.stepLabel([PAUSE, TAIL], 2) === 'Removed 2 silences' && C.stepLabel([UM, PAUSE], 2) === 'Removed 2 suggestions');
 const am = X.mapWords(WORDS, all.doc);
