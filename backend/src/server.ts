@@ -109,6 +109,7 @@ import connectorRoutes from './routes/connectorRoutes';
 import crmRoutes from './routes/crmRoutes';
 import { crmSetupLines } from './services/crm/config';
 import engageRoutes from './routes/engageRoutes';
+import seoRoutes from './routes/seoRoutes';
 import alertSourceRoutes from './routes/alertSourceRoutes';
 import developerRoutes from './routes/developerRoutes';
 import v1Routes from './routes/v1Routes';
@@ -337,6 +338,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/connectors', connectorRoutes);
   app.use('/api/crm', crmRoutes);
   app.use('/api/engage', engageRoutes);
+  // Post copy checks and "Fix it" in the composer (utils/seoRules.ts, services/seo/).
+  app.use('/api/seo', seoRoutes);
   app.use('/api/alert-sources', alertSourceRoutes);
   // Settings > Developer (signed in) and the public, versioned API (API keys only; API_DESIGN.md "Public API").
   app.use('/api/developer', developerRoutes);

@@ -8,6 +8,7 @@ import { withToken } from '../social/tokens';
 import { isSocialError, type Http, type SocialPlatform } from '../social/types';
 import type { EngageBudget } from './budget';
 import { classify } from './classify';
+import { sentimentOf } from '../../utils/sentimentRules';
 import { rulesDraft, type DraftContext } from './draft';
 import { notifyFlagged } from './flag';
 import { adapterFor } from './platforms';
@@ -43,7 +44,7 @@ function rowFor(c: FetchedComment, acc: { _id: Id; workspaceId: Id; platform: st
   return {
     workspaceId: acc.workspaceId, accountId: acc._id, platform: acc.platform, externalId: c.externalId, threadId: c.threadId,
     remoteVideoId: c.remoteVideoId, postId: post._id, author: c.author, text: c.text, writtenAt: c.writtenAt,
-    category: cls.category, reason: cls.reason, status,
+    category: cls.category, reason: cls.reason, status, sentiment: sentimentOf(c.text, cls.category), sentimentBy: 'rules' as const,
     ...(draft.text && status === 'new' ? { draft: { text: draft.text, by: draft.by, at: new Date() } } : {}),
     purgeAt: new Date(c.writtenAt.getTime() + keepMs),
   };

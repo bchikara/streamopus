@@ -6,6 +6,8 @@ import {
   getComment, getComments, getLog, getStatus, patchAccountSettings, patchDraft, postCheckNow, postEscalate, postHide,
   postRedraft, postReopen, postResolve, postSend, postUnhide,
 } from '../controllers/engageController';
+import { getSentiment, postSentimentRead } from '../controllers/seoSentimentController';
+import { sentimentAiLimiter } from '../middleware/analyticsLimits';
 
 /** The Engager: comments on published posts, drafted replies, autopilot (controllers/engageController.ts, services/engage/). */
 const router = Router();
@@ -24,6 +26,9 @@ router.post('/comments/:id/escalate', engageLimiter, postEscalate);
 router.post('/comments/:id/done', postResolve);
 router.post('/comments/:id/reopen', postReopen);
 router.patch('/accounts/:id/settings', patchAccountSettings);
+// Comment mood per post and per show, and the open questions (services/engage/sentiment.ts).
+router.get('/sentiment', getSentiment);
+router.post('/sentiment/read', sentimentAiLimiter, postSentimentRead);
 router.post('/accounts/:id/check', engageLimiter, postCheckNow);
 
 export default router;

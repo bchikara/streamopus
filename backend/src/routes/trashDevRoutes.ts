@@ -4,6 +4,11 @@ import { purgeExpired } from '../services/trash/purge';
 import { expireExports } from '../services/contentExport/store';
 import { logger } from '../utils/logger';
 import { runLifecycleTick } from '../services/lifecycle/tick';
+import { currentWorkspace } from '../services/workspaceAccess';
+import { audiencePass } from '../services/social/audience/audience';
+import { readWorkspace } from '../services/social/competitors/daily';
+import { competitorDeps } from '../services/social/competitors/access';
+import { fetchHttp } from '../services/social/accounts';
 
 /**
  * Time hooks for browser tests (/api/dev/time, mounted only outside
@@ -37,6 +42,27 @@ router.post('/content-export-expire', async (req: Request, res: Response) => {
 router.post('/lifecycle-tick', async (req: Request, res: Response) => {
   try { res.json({ success: true, passes: await runLifecycleTick(new Date(Date.now() + aheadMs(req))) }); } catch (error) {
     logger.error('Dev lifecycle tick failed', error as Error);
+    res.status(500).json({ success: false });
+  }
+});
+
+/**
+ * The daily audience and competitor reads for the caller's current workspace,
+ * now and, with `backDays`, once for each of the days before (oldest first),
+ * so a browser test sees a trend without waiting days.
+ */
+router.post('/analytics-daily', async (req: Request, res: Response) => {
+  try {
+    const raw = Number((req.body as { backDays?: unknown } | undefined)?.backDays ?? 0);
+    const back = Number.isFinite(raw) ? Math.min(30, Math.max(0, Math.floor(raw))) : 0;
+    const { ws } = await currentWorkspace(String(req.user?.userId));
+    const now = Date.now();
+    let channels = 0;
+    for (let d = back; d >= 0; d--) channels += (await readWorkspace(ws._id, { ...competitorDeps(), now: now - d * 86_400_000 })).channels;
+    const audience = await audiencePass(fetchHttp, now, [ws._id]);
+    res.json({ success: true, channels, audience });
+  } catch (error) {
+    logger.error('Dev analytics run failed', error as Error);
     res.status(500).json({ success: false });
   }
 });
