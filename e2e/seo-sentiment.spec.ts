@@ -101,7 +101,7 @@ test('comments: the mood of a seeded post, per show and per post, and its open q
   await expect(counts.locator('[data-mood="question"]')).toContainText('1');
   await expect(counts.locator('[data-mood="negative"]')).toContainText('1');
   await expect(counts.locator('[data-mood="neutral"]')).toContainText('1');
-  await expect(panel.getByTestId('mood-line')).toContainText('Mostly positive.');
+  await expect(panel.getByTestId('mood-line')).toContainText('Mixed.');
   await panel.getByTestId('mood-questions-toggle').click();
   await panel.getByTestId('mood-questions').getByRole('button', { name: /What microphone do you use/ }).click();
   await expect(page.getByTestId('comment-row').filter({ hasText: 'What microphone do you use?' })).toHaveAttribute('aria-current', 'true');
