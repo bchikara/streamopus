@@ -81,6 +81,7 @@ import { forgetDeveloperOf } from './developer/privacy';
 import { forgetGrowthOf } from './growth/privacy';
 import { deleteExportsOf } from './contentExport/store';
 import { forgetMoneyOf } from './money/privacy';
+import { forgetBookingsOf } from './guestBooking/privacy';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -186,6 +187,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetDeveloperOf(uid),
     // Referral code, referrals either way, badge choice and embeds.
     forgetGrowthOf(uid),
+    // Guest booking pages, releases, guests' bookings, signed releases and headshots.
+    forgetBookingsOf(uid),
   ]);
 }
 

@@ -101,6 +101,16 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `member_ended` | the subscription ended (period end after a cancel, failed payments, or the creator left): no more charges, access closed | `services/money/moneyWebhook.ts` | the member |
 | `member_link` | "Email me my member link" on a members-only page or the creator page; sent only when that address has a live membership of that creator, at most once per 10 minutes; the page says the same either way | `services/money/memberPortal.ts emailMemberLink` | the member |
 
+### Guest booking (all required, Auto-Submitted; services/guestBooking/emails.ts, template services/email/templates/booking.ts)
+
+| Kind | Sent when | From the code | To |
+|---|---|---|---|
+| `booking_confirmed` | a guest booked a time on a show's booking page: time in their zone, studio link (carries their booking key, so the green room can offer the release), reschedule/cancel link, sign-the-release link when due; calendar REQUEST with the session's own invite UID | `services/guestBooking/book.ts` | the guest |
+| `booking_host_new` | the same booking, to the host: who, when in the host's zone, the guest's topics; calendar REQUEST with a per-booking host UID | `services/guestBooking/book.ts` | the host |
+| `booking_moved` | the guest picked a new time on their booking link: old time struck, new time, updated calendar event (SEQUENCE raised) | `services/guestBooking/manage.ts reschedule` | guest and host |
+| `booking_cancelled` | the guest cancelled on their link, or the host from the guest list: calendar CANCEL | `services/guestBooking/manage.ts cancelBooking` | guest and host |
+| `booking_reminder` | a day and an hour before (time read from the session, so moves made in the studio are followed; once per start; the day one skipped for a booking made in the last hour) | `services/guestBooking/reminders.ts` (invite reminder tick) | guest and host |
+
 ### Support
 
 | Kind | Sent when | To | Reply-To | Auto-Submitted |

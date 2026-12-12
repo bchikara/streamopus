@@ -1,0 +1,235 @@
+/**
+ * Guest booking against a real local Mongo (services/guestBooking/): a page
+ * per show, the release from Cue's draft template, open times that skip the
+ * host's own sessions, a booking that makes a scheduled session with the
+ * guest invited and emails both sides with a calendar invite, parallel
+ * bookings of one slot where exactly one wins, manage links that only open
+ * with the right token, reschedule (session moved, SEQUENCE raised, old time
+ * open again), signing once and never changing the record, a new release
+ * version showing as "signed an earlier version", the take warning for an
+ * unsigned guest on stage, cancel, reminders sent once per start, the guest
+ * list, the export leaving out link secrets, and account deletion.
+ *
+ *   run:   npx tsx src/services/guestBooking/__checks__/guest-booking-db.check.ts
+ *   needs: a mongod (CHECK_MONGO_URI's server; its own database per run,
+ *          dropped at the end). No Redis, no storage.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import dotenv from 'dotenv';
+const OUTBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-booking-outbox-'));
+process.env.EMAIL_MODE = 'outbox';
+process.env.EMAIL_OUTBOX_DIR = OUTBOX;
+dotenv.config();
+import mongoose from 'mongoose';
+import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
+
+let failed = 0;
+let passed = 0;
+function check(ok: boolean, name: string, detail?: unknown): void {
+  if (ok) { passed++; return; }
+  failed++;
+  process.stdout.write(`FAIL ${name}${detail === undefined ? '' : ` ${JSON.stringify(detail)}`}\n`);
+}
+
+type Mail = { to: string; kind?: string; subject: string; icalEvent?: { method: string; content: string } };
+const mails = (): Mail[] => fs.readdirSync(OUTBOX).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(OUTBOX, f), 'utf8')) as Mail);
+const mailsTo = (to: string, kind: string): Mail[] => mails().filter((m) => m.to === to && m.kind === kind);
+
+const HOST_EMAIL = 'host@example.test';
+const HOUR = 3600_000;
+
+async function setup() {
+  const { default: User } = await import('../../../models/User');
+  const { Project } = await import('../../../models/Project');
+  const { createPage, updatePage } = await import('../pages');
+  const { createForm } = await import('../releases');
+  const host = await User.create({ name: 'Maya Host', email: HOST_EMAIL, password: 'x'.repeat(12), isEmailVerified: true });
+  const project = await Project.create({ userId: host._id, name: 'Tape Talks' });
+  const me = String(host._id);
+  const page = await createPage(me, { projectId: String(project._id), timezone: 'America/New_York' });
+  check(page.ok, 'page made for the show', page);
+  if (!page.ok) throw new Error('no page');
+  check((await createPage(me, { projectId: String(project._id) })).ok === false, 'one page per show');
+  const form = await createForm(me, { fromTemplate: true, show: 'Tape Talks' });
+  check(form.ok && form.value.version === 1 && form.value.text.includes('Tape Talks') && form.value.text.includes('Maya Host'), 'release from the draft template');
+  if (!form.ok) throw new Error('no form');
+  const allDay = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, from: '08:00', to: '20:00' }));
+  const up = await updatePage(me, page.value.id, { windows: allDay, durationMin: 60, bufferMin: 0, noticeHours: 1, horizonDays: 10, releaseFormId: form.value.id, questions: [{ label: 'Pronouns', kind: 'choice', options: ['she/her', 'they/them'], required: true }] });
+  check(up.ok, 'page hours, release and question saved', up);
+  const stranger = await User.create({ name: 'Other', email: 'other@example.test', password: 'y'.repeat(12), isEmailVerified: true });
+  check((await updatePage(String(stranger._id), page.value.id, { title: 'mine now' })).ok === false, 'someone else cannot change the page');
+  const { BookingPage } = await import('../../../models/BookingPage');
+  const doc = await BookingPage.findById(page.value.id);
+  if (!doc || !up.ok) throw new Error('no page doc');
+  return { host, project, page: doc, formId: form.value.id, qid: up.value.questions[0].id };
+}
+
+async function slotsOf(slug: string): Promise<number[]> {
+  const { pageBySlug } = await import('../pages');
+  const { hostBusy } = await import('../busy');
+  const { slotSettingsOf } = await import('../book');
+  const { openSlots } = await import('../../../utils/guestBookingRules');
+  const page = await pageBySlug(slug);
+  if (!page) return [];
+  const now = Date.now();
+  return openSlots(slotSettingsOf(page), now, await hostBusy(page.userId, now - 86_400_000, now + 12 * 86_400_000));
+}
+
+const guestBody = (start: number, n: string, qid: string, extra: Record<string, unknown> = {}) => ({
+  start, guest: { name: `Guest ${n}`, email: `guest${n}@example.test`, bio: 'Writes about tape.', topics: 'Analog vs digital' }, answers: { [qid]: 'they/them' }, timezone: 'Europe/Berlin', ...extra,
+});
+
+async function main(): Promise<void> {
+  await openCheckDb('guest-booking');
+  const ctx = await setup();
+  const { page, host, qid } = ctx;
+  const { default: Session } = await import('../../../models/Session');
+  const { GuestBooking } = await import('../../../models/GuestBooking');
+  const { ReleaseSignature } = await import('../../../models/ReleaseSignature');
+  const { bookSlot } = await import('../book');
+  const { publicView } = await import('../pages');
+
+  // The host's own session takes its hour out of the open times; the public view says nothing about it.
+  const before = await slotsOf(page.slug);
+  check(before.length > 20, 'open times listed', before.length);
+  const own = before[3];
+  const { sessionTimes } = await import('../../../utils/guestBookingRules');
+  await Session.create({ userId: host._id, name: 'Secret strategy call', ...sessionTimes(own, 60, 'America/New_York'), timezone: 'America/New_York', status: 'scheduled' });
+  const after = await slotsOf(page.slug);
+  check(!after.includes(own) && after.length === before.length - 1, 'the host\'s own session is not offered');
+  check(!JSON.stringify(await publicView(page)).includes('Secret'), 'public view never names other sessions');
+
+  // Book one.
+  const a = after[0];
+  const booked = await bookSlot(page, guestBody(a, '1', qid, { signature: { agree: true, signedName: 'Guest One' } }), { country: 'DE' });
+  check(booked.ok && booked.value.signed, 'booked and signed on the form', booked);
+  if (!booked.ok) throw new Error('booking failed');
+  const b1 = await GuestBooking.findById(booked.value.bookingId);
+  const s1 = b1 ? await Session.findById(b1.sessionId) : null;
+  check(Boolean(s1 && s1.status === 'scheduled' && String(s1.projectId) === String(ctx.project._id) && s1.invitees[0]?.email === 'guest1@example.test' && s1.invitees[0]?.remindersOffAt), 'scheduled session in the show with the guest invited');
+  const confirm = mailsTo('guest1@example.test', 'booking_confirmed');
+  check(confirm.length === 1 && confirm[0].icalEvent?.method === 'REQUEST' && confirm[0].icalEvent.content.includes(`UID:${String(s1?._id)}-guest1@example.test@cue`), 'guest confirmation with the session\'s calendar UID');
+  check(mailsTo(HOST_EMAIL, 'booking_host_new').length === 1, 'host told with a calendar invite');
+  check(!(await slotsOf(page.slug)).includes(a), 'booked time no longer offered');
+  check((await bookSlot(page, guestBody(a, '9', qid))).ok === false, 'same time again refused');
+  check((await bookSlot(page, guestBody(after[1] + 60_000, '9', qid))).ok === false, 'a start that is not a slot refused');
+  check((await bookSlot(page, { ...guestBody(after[1], '9', qid), answers: { [qid]: 'it/its' } })).ok === false, 'answer outside the host\'s choices refused');
+
+  // Two (and five) parallel bookings of one slot: exactly one wins.
+  const race = await Promise.all([bookSlot(page, guestBody(after[2], 'r1', qid)), bookSlot(page, guestBody(after[2], 'r2', qid))]);
+  check(race.filter((r) => r.ok).length === 1 && race.some((r) => !r.ok && r.status === 409), 'two at once: one wins, one 409', race.map((r) => r.ok));
+  const five = await Promise.all(['f1', 'f2', 'f3', 'f4', 'f5'].map((n) => bookSlot(page, guestBody(after[4], n, qid))));
+  check(five.filter((r) => r.ok).length === 1, 'five at once: one wins', five.map((r) => r.ok));
+  check((await Session.countDocuments({ userId: host._id, status: 'scheduled' })) === 4, 'no stray sessions from the losers');
+
+  await manageChecks(ctx, booked.value.token, after);
+  await releaseAndWarning(ctx, booked.value.token, race.find((r) => r.ok));
+  await lifecycle(ctx);
+  await closeCheckDb();
+  fs.rmSync(OUTBOX, { recursive: true, force: true });
+  void ReleaseSignature;
+  process.stdout.write(`${failed ? 'FAILED' : 'ALL PASS'}: ${passed} passed, ${failed} failed\n`);
+  process.exit(failed ? 1 : 0);
+}
+
+async function manageChecks(ctx: Awaited<ReturnType<typeof setup>>, token: string, after: number[]): Promise<void> {
+  const { bookingByToken, reschedule, guestView } = await import('../manage');
+  const { default: Session } = await import('../../../models/Session');
+  const b = await bookingByToken(token);
+  check(Boolean(b), 'manage link opens');
+  const flipped = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
+  check(!(await bookingByToken(flipped)) && !(await bookingByToken('nope')) && !(await bookingByToken(`${'a'.repeat(24)}.${token.split('.')[1]}`)), 'tampered or foreign tokens do not open');
+  if (!b) return;
+  const view = await guestView(b);
+  check(view.status === 'booked' && view.canChange && view.release?.signed?.signedName === 'Guest One' && Boolean(view.joinLink?.includes('?b=')), 'guest view: booked, signed, join link carries the booking');
+  const seqBefore = (await Session.findById(b.sessionId))?.inviteSequence ?? 0;
+  const target = after[6];
+  const moved = await reschedule(b, target);
+  check(moved.ok, 'rescheduled', moved);
+  const s = await Session.findById(b.sessionId);
+  const { bookingSlot } = await import('../../inviteEmail');
+  check(Boolean(s && bookingSlot(s.date, s.startTime, s.endTime, s.timezone)?.start === target && (s.inviteSequence ?? 0) === seqBefore + 1), 'session moved and SEQUENCE raised');
+  const moveMail = mailsTo('guest1@example.test', 'booking_moved');
+  check(moveMail.length === 1 && Boolean(moveMail[0].icalEvent?.content.includes(`SEQUENCE:${seqBefore + 1}`)), 'guest told with the updated calendar event');
+  check(mailsTo(HOST_EMAIL, 'booking_moved').length === 1, 'host told of the move');
+  check((await slotsOf(ctx.page.slug)).includes(after[0]), 'the old time is open again');
+  const fresh = await bookingByToken(token);
+  check(Boolean(fresh) && (await reschedule(fresh!, after[2])).ok === false, 'cannot move onto a taken time');
+}
+
+async function releaseAndWarning(ctx: Awaited<ReturnType<typeof setup>>, signedToken: string, other: { ok: boolean; value?: { token: string } } | undefined): Promise<void> {
+  const { ReleaseSignature } = await import('../../../models/ReleaseSignature');
+  const { bookingByToken, noteGuestIdentity } = await import('../manage');
+  const { signRelease, updateForm } = await import('../releases');
+  const { unsignedOnStage } = await import('../takeWarning');
+  const { guestList } = await import('../guestList');
+  const { default: Session } = await import('../../../models/Session');
+  const b = await bookingByToken(signedToken);
+  const sig = b ? await ReleaseSignature.findOne({ bookingId: b._id }) : null;
+  check(Boolean(sig && sig.version === 1 && sig.country === 'DE' && sig.via === 'booking' && /^[a-f0-9]{64}$/.test(sig.textSha256)), 'signature: version, country, via, text hash');
+  let changed = true;
+  try { await ReleaseSignature.updateOne({ _id: sig?._id }, { $set: { signedName: 'Someone Else' } }); } catch { changed = false; }
+  check(!changed && (await ReleaseSignature.findById(sig?._id))?.signedName === 'Guest One', 'a signed release cannot be changed');
+  if (b) check((await signRelease(b, { agree: true, signedName: 'Again' }, { via: 'link' })).ok && (await ReleaseSignature.countDocuments({ bookingId: b._id })) === 1, 'signing again keeps the first record');
+  check((await updateForm(String(ctx.host._id), ctx.formId, { text: `Version two of the release. ${'x'.repeat(60)}` })).ok, 'release edited: version 2');
+  const list = await guestList(String(ctx.host._id));
+  const row = list.upcoming.find((g) => g.email === 'guest1@example.test');
+  check(row?.release.status === 'signed-older' && row.release.signed?.version === 1, 'guest list: signed an earlier version');
+  if (!other?.ok || !other.value) return void check(false, 'race winner exists');
+  const ob = await bookingByToken(other.value.token);
+  if (!ob) return;
+  const guestId = new mongoose.Types.ObjectId();
+  check(!(await noteGuestIdentity(ob, ob.sessionId, String(guestId))), 'identity not linked unless on the crew');
+  await Session.updateOne({ _id: ob.sessionId }, { $push: { crew: { userId: guestId, name: ob.guest.name, role: 'guest', joinedAt: new Date() } } });
+  check(await noteGuestIdentity(ob, ob.sessionId, String(guestId)), 'green room links the guest identity');
+  const warn = await unsignedOnStage(String(ob.sessionId), String(ctx.host._id), [String(ctx.host._id), String(guestId)]);
+  check(Boolean(warn && warn.names.length === 1 && warn.message.includes('has not signed')), 'take warning names the unsigned guest', warn);
+  check((await unsignedOnStage(String(ob.sessionId), String(ctx.host._id), [String(ctx.host._id)])) === null, 'no warning with only the host on stage');
+  const signed = await signRelease(ob, { agree: true, signedName: ob.guest.name }, { via: 'greenroom', userId: String(guestId) });
+  check(signed.ok && signed.value.version === 2 && String(signed.value.userId) === String(guestId), 'green room signature on the current version');
+  check((await unsignedOnStage(String(ob.sessionId), String(ctx.host._id), [String(guestId)])) === null, 'no warning once signed');
+  const after2 = await guestList(String(ctx.host._id));
+  check(after2.upcoming.find((g) => g.email === ob.guest.email)?.release.status === 'signed', 'host sees it signed');
+}
+
+async function lifecycle(ctx: Awaited<ReturnType<typeof setup>>): Promise<void> {
+  const { GuestBooking } = await import('../../../models/GuestBooking');
+  const { default: Session } = await import('../../../models/Session');
+  const { cancelBooking } = await import('../manage');
+  const { sendDueBookingReminders } = await import('../reminders');
+  const { sessionSlotOf } = await import('../busy');
+  const { bookingExportQueries, forgetBookingsOf } = await import('../privacy');
+  const live = await GuestBooking.find({ status: 'booked' }).sort({ startAt: 1 });
+  const first = live[0];
+  const slot = await sessionSlotOf(first.sessionId);
+  if (!slot) return void check(false, 'slot of the first booking');
+  await GuestBooking.collection.updateOne({ _id: first._id as mongoose.Types.ObjectId }, { $set: { createdAt: new Date(slot.start - 3 * 86_400_000) } });
+  const n1 = await sendDueBookingReminders(slot.start - 20 * HOUR);
+  const n2 = await sendDueBookingReminders(slot.start - 19 * HOUR);
+  check(n1 >= 1 && n2 === 0, 'day reminder once', { n1, n2 });
+  check(mailsTo(first.guest.email, 'booking_reminder').length === 1 && mailsTo(HOST_EMAIL, 'booking_reminder').length >= 1, 'reminder to guest and host');
+  check((await sendDueBookingReminders(slot.start - 30 * 60_000)) >= 1, 'hour reminder');
+  const fresh = await GuestBooking.findById(first._id);
+  const c = fresh ? await cancelBooking(fresh, 'guest') : null;
+  check(Boolean(c?.ok), 'guest cancels');
+  check((await Session.findById(first.sessionId))?.status === 'cancelled', 'session cancelled');
+  check(mailsTo(first.guest.email, 'booking_cancelled')[0]?.icalEvent?.method === 'CANCEL', 'calendar cancel sent');
+  check(fresh ? (await cancelBooking(fresh, 'guest')).ok === false : false, 'cancel twice refused');
+  const q = bookingExportQueries(ctx.host._id as mongoose.Types.ObjectId);
+  const rows = await q.guestBookings.lean<Array<Record<string, unknown>>>();
+  check(rows.length >= 3 && rows.every((r) => !('nonce' in r)), 'export leaves the link secret out');
+  await forgetBookingsOf(ctx.host._id as mongoose.Types.ObjectId);
+  const { BookingPage } = await import('../../../models/BookingPage');
+  const { ReleaseForm } = await import('../../../models/ReleaseForm');
+  const { ReleaseSignature } = await import('../../../models/ReleaseSignature');
+  const left = await Promise.all([GuestBooking.countDocuments({}), BookingPage.countDocuments({}), ReleaseForm.countDocuments({}), ReleaseSignature.countDocuments({})]);
+  check(left.every((x) => x === 0), 'account deletion removes pages, releases, bookings and signatures', left);
+}
+
+main().catch(async (e: Error) => {
+  process.stdout.write(`FAIL crashed: ${e.stack ?? e.message}\n`);
+  await closeCheckDb().catch(() => undefined);
+  process.exit(1);
+});
