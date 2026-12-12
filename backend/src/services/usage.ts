@@ -10,7 +10,7 @@ import { StreamRun, Usage } from '../models/Usage';
 import { logger } from '../utils/logger';
 import { track } from './analytics/track';
 import { noteActivation } from './onboarding/activation';
-import { livekitConfig } from './livekitServer';
+import { egressClient } from './livekitServer';
 import { runTick } from './monitoring/jobs';
 
 /**
@@ -129,9 +129,7 @@ export async function settleStreams(): Promise<string[]> {
   const open = await StreamRun.find({ endedAt: { $exists: false } }).limit(200);
   const ended = new Set<string>();
   if (!open.length) return [];
-  const { EgressClient } = await import('livekit-server-sdk');
-  const { host, apiKey, apiSecret } = livekitConfig();
-  const client = new EgressClient(host, apiKey, apiSecret);
+  const client = await egressClient();
   for (const run of open) {
     try {
       const [info] = await client.listEgress({ egressId: run.egressId }).catch(() => []);

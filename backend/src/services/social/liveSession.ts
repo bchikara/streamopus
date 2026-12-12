@@ -3,7 +3,9 @@ import Setup, { type ISetup, type ISetupDestination } from '../../models/Setup';
 import { findSessionRole } from '../sessionAccess';
 import { canOnDoc } from '../workspaceAccess';
 import { streamTargets } from '../../utils/streamUrl';
-import { mintHandle } from '../liveTargets';
+import { mintHandle, type HandleExtra } from '../liveTargets';
+import { clampDelay } from '../../utils/streamDelay';
+import { backupModeOf, youtubeBackupOf } from '../../utils/streamHealth/backup';
 import { liveDeps, liveMeta, prepareDestination, type LiveDeps, type PrepareResult } from './liveConnect';
 
 /**
@@ -26,12 +28,18 @@ export type HostPrepareResult =
 export interface PrepareReply { status: number; message?: string; results?: HostPrepareResult[] }
 
 /** The prepared address kept on the server under a handle for this session and caller. */
-async function asHandle(r: PrepareResult, sessionId: string, userId: string, platform: string): Promise<HostPrepareResult> {
+async function asHandle(r: PrepareResult, sessionId: string, userId: string, dest: ISetupDestination): Promise<HostPrepareResult> {
   if (!r.ok) return r;
   const full = streamTargets([{ url: r.url, streamKey: r.streamKey }]);
   if (!full) return { destinationId: r.destinationId, ok: false, message: 'The platform gave an address Cue cannot stream to. Try again, or use a stream key.' };
-  const handle = await mintHandle(sessionId, userId, full[0], platform);
+  const handle = await mintHandle(sessionId, userId, full[0], dest.platform, deliveryExtra(dest, full[0], r.backupServer));
   return { destinationId: r.destinationId, ok: true, handle, ...(r.watchUrl ? { watchUrl: r.watchUrl } : {}), ...(r.note ? { note: r.note } : {}) };
+}
+
+/** The setup destination's delay and backup choice, with the backup server the platform named (YouTube). */
+export function deliveryExtra(dest: ISetupDestination, fullUrl: string, backupServer?: string): HandleExtra {
+  const backupMode = backupModeOf(dest.backupMode);
+  return { delaySec: clampDelay(dest.delaySec), backupMode, backupUrl: backupMode === 'off' ? null : youtubeBackupOf(fullUrl, backupServer) };
 }
 
 interface Item { setupId: string; destinationId: string }
@@ -75,7 +83,7 @@ export async function prepareForSession(userId: string, body: unknown, deps: Liv
     if (!setup || !dest) { results.push({ destinationId: it.destinationId, ok: false, message: 'That destination is not in your setup any more.' }); continue; }
     // The caller's own rights on the account are checked: the handle is theirs to stream with.
     const r = await prepareDestination({ setup, sessionId, userId, rightsOf: userId, meta }, dest, deps);
-    results.push(await asHandle(r, sessionId, userId, dest.platform));
+    results.push(await asHandle(r, sessionId, userId, dest));
   }
   return { status: 200, results };
 }

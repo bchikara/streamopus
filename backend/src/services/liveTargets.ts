@@ -6,6 +6,8 @@ import { streamTargets } from '../utils/streamUrl';
 import { canOnDoc } from './workspaceAccess';
 import { targetHost } from './liveView';
 import { readJson, studioStore, updateJson } from './studioStore';
+import { clampDelay } from '../utils/streamDelay';
+import { backupModeOf, youtubeBackupOf, type BackupMode } from '../utils/streamHealth/backup';
 
 /**
  * Stream destinations as references (security review 2026-12-01): the
@@ -29,15 +31,25 @@ import { readJson, studioStore, updateJson } from './studioStore';
  */
 
 export type TargetRef = { setupId: string; destinationId: string } | { handle: string };
-/** `platform` and `preset` (setup destinations) pick the encoder settings (utils/streamPresets.ts). */
-export interface Resolved { ref: string; url: string; platform?: string; preset?: string }
+/**
+ * `platform` and `preset` (setup destinations) pick the encoder settings (utils/streamPresets.ts).
+ * `delaySec`, `backupUrl` and `backupMode` say how it is delivered (services/streamDelivery.ts).
+ * `egressUrls`: the addresses this reference pushes to on a running egress (a relay, or main + backup).
+ */
+export interface Resolved {
+  ref: string; url: string; platform?: string; preset?: string;
+  delaySec?: number; backupUrl?: string | null; backupMode?: BackupMode; egressUrls?: string[];
+}
 
 const HANDLE_TTL_S = 12 * 3600;
 const EGRESS_TTL_S = 24 * 3600;
 const MAX_REFS = 10;
 const HANDLE = /^[A-Za-z0-9_-]{24,64}$/;
 
-interface HandleRow { sessionId: string; userId: string; sealed: string; platform: string }
+interface HandleRow { sessionId: string; userId: string; sealed: string; platform: string; delaySec?: number; backupSealed?: string; backupMode?: BackupMode }
+
+/** How a handle's destination is delivered: its delay and the platform's backup server. */
+export interface HandleExtra { delaySec?: number; backupUrl?: string | null; backupMode?: BackupMode }
 
 const hashed = (s: string): string => crypto.createHash('sha256').update(s).digest('hex').slice(0, 32);
 /** Stored under a hash: a handle is a bearer name and never appears in a key (store warnings log keys). */
@@ -70,9 +82,14 @@ export function parseRefs(raw: unknown, allowEmpty = false): TargetRef[] | null 
 }
 
 /** Keep a push address on the server under a new handle for this session and person. */
-export async function mintHandle(sessionId: string, userId: string, url: string, platform: string): Promise<string> {
+export async function mintHandle(sessionId: string, userId: string, url: string, platform: string, extra: HandleExtra = {}): Promise<string> {
   const handle = crypto.randomBytes(24).toString('base64url');
-  const row: HandleRow = { sessionId, userId, sealed: seal(url), platform };
+  const row: HandleRow = {
+    sessionId, userId, sealed: seal(url), platform,
+    ...(extra.delaySec ? { delaySec: clampDelay(extra.delaySec) } : {}),
+    ...(extra.backupUrl ? { backupSealed: seal(extra.backupUrl) } : {}),
+    ...(extra.backupMode ? { backupMode: extra.backupMode } : {}),
+  };
   await studioStore().set(handleKey(handle), JSON.stringify(row), HANDLE_TTL_S);
   return handle;
 }
@@ -107,7 +124,10 @@ async function resolveOne(ref: TargetRef, userId: string, sessionId: string, cac
   if ('handle' in ref) {
     const row = await readJson<HandleRow | null>(handleKey(ref.handle), null);
     if (!row || row.sessionId !== sessionId || row.userId !== userId) throw new RefError('That destination has expired. Open Go live and add it again.');
-    return { url: open(row.sealed), platform: row.platform };
+    return {
+      url: open(row.sealed), platform: row.platform, delaySec: clampDelay(row.delaySec),
+      backupUrl: row.backupSealed ? open(row.backupSealed) : null, backupMode: backupModeOf(row.backupMode),
+    };
   }
   const setup = await setupFor(cache, userId, ref.setupId);
   const dest = setup ? findDest(setup, ref.destinationId) : undefined;
@@ -115,7 +135,11 @@ async function resolveOne(ref: TargetRef, userId: string, sessionId: string, cac
   if (dest.accountId) throw new RefError('A signed-in destination is set up on the platform when you go live. Go live again to add it.');
   const full = streamTargets([{ url: dest.rtmpUrl, streamKey: open(dest.keyCipher) }]);
   if (!full) throw new RefError('Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).');
-  return { url: full[0], platform: dest.platform, ...(dest.preset ? { preset: dest.preset } : {}) };
+  const backupMode = backupModeOf(dest.backupMode);
+  return {
+    url: full[0], platform: dest.platform, ...(dest.preset ? { preset: dest.preset } : {}),
+    delaySec: clampDelay(dest.delaySec), backupMode, backupUrl: backupMode === 'off' ? null : youtubeBackupOf(full[0]),
+  };
 }
 
 class RefError extends Error {}
@@ -136,11 +160,20 @@ export async function resolveTargets(userId: string, sessionId: string, refs: Ta
   return out;
 }
 
-/** Note which reference pushes to which address on this egress (sealed, expires with the day). */
-export async function rememberTargets(egressId: string, list: Resolved[]): Promise<void> {
-  if (!list.length) return;
+/** The addresses one remembered reference pushes to (one, or a JSON list: a relay, or main + backup). */
+function urlsOf(sealed: string): string[] {
+  const v = open(sealed);
+  if (!v.startsWith('[')) return [v];
+  const list = JSON.parse(v) as unknown;
+  return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** Note which reference pushes to which addresses on this egress (sealed, expires with the day). */
+export async function rememberTargets(egressId: string, list: Array<{ ref: string; urls: string[] }>): Promise<void> {
+  const rows = list.filter((r) => r.urls.length);
+  if (!rows.length) return;
   await updateJson<Record<string, string>, void>(egressKey(egressId), EGRESS_TTL_S, {}, (cur) => ({
-    next: { ...cur, ...Object.fromEntries(list.map((r) => [r.ref, seal(r.url)])) },
+    next: { ...cur, ...Object.fromEntries(rows.map((r) => [r.ref, seal(JSON.stringify(r.urls))])) },
     result: undefined,
   }));
 }
@@ -164,7 +197,7 @@ export async function targetsOnEgress(egressId: string, userId: string, sessionI
   const rest: TargetRef[] = [];
   for (const ref of refs) {
     const k = refKey(ref);
-    if (known[k]) out.push({ ref: k, url: open(known[k]) });
+    if (known[k]) { const urls = urlsOf(known[k]); out.push({ ref: k, url: urls[0] ?? '', egressUrls: urls }); }
     else rest.push(ref);
   }
   if (!rest.length) return out;
@@ -175,6 +208,6 @@ export async function targetsOnEgress(egressId: string, userId: string, sessionI
 /** A destination restarted on a new egress (stream health "Retry") keeps its reference there. */
 export async function carryTarget(fromEgressId: string, toEgressId: string, url: string): Promise<void> {
   const known = await readJson<Record<string, string>>(egressKey(fromEgressId), {});
-  const hit = Object.entries(known).find(([, sealed]) => open(sealed) === url);
-  if (hit) await rememberTargets(toEgressId, [{ ref: hit[0], url }]);
+  const hit = Object.entries(known).find(([, sealed]) => urlsOf(sealed).includes(url));
+  if (hit) await rememberTargets(toEgressId, [{ ref: hit[0], urls: [url] }]);
 }

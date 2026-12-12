@@ -49,6 +49,8 @@ interface Destination {
   watchUrl?: string;
   help?: string;
   note?: string;
+  /** The setup destination's stream delay, seconds (0: none). */
+  delaySec?: number;
 }
 
 /** Signed-in destinations not yet set up on the platform for this run. */
@@ -214,6 +216,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
         label: d.label || (account ? `${PLATFORMS[platform].label} · ${account.name}` : platform === 'custom' ? (OTHER_NAMES[d.platform] ?? 'Custom RTMP') : PLATFORMS[platform].label),
         ...(d.signedIn ? {} : { ref: d.ref }),
         status: 'idle' as StreamStatus,
+        delaySec: d.delaySec ?? 0,
         // Not set up on this server: shown off with the reason, so Go live does not fail on it.
         enabled: !d.signedIn?.notSetUp,
       };
@@ -491,6 +494,9 @@ function rowStatus(dest: Destination, needsKey: boolean): React.ReactNode {
   return needsKey ? 'Needs a stream key' : dest.enabled ? 'Ready' : 'Off';
 }
 
+/** "Delayed by 30 s" (backend utils/streamDelay.ts delayLabel). */
+const delayText = (sec: number): string => (sec >= 60 && sec % 60 === 0 ? `Delayed by ${sec / 60} min` : `Delayed by ${sec} s`);
+
 function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAddKey }: { dest: Destination; isStreaming: boolean; onToggle: () => void; onRemove: () => void; onFormat: () => void; onAddKey: () => void }) {
   const Icon = PLATFORMS[dest.platform].icon;
   const needsKey = !dest.fromServer && !dest.signedIn && !dest.ref;
@@ -503,6 +509,7 @@ function DestinationRow({ dest, isStreaming, onToggle, onRemove, onFormat, onAdd
           <span className="truncate">{dest.label}</span>
           <button type="button" disabled={isStreaming} onClick={onFormat} title="Which picture this destination gets. Click to change."
             className="rounded-full border border-black/25 px-1.5 text-[11px] font-semibold text-[#4A4E55] hover:border-black hover:text-black disabled:opacity-60">{FORMAT_LABEL[dest.format]}</button>
+          {dest.delaySec ? <span data-testid="delay-chip" title="Viewers on this destination see the show this much later (set in the setup)." className="shrink-0 rounded-full bg-[#F6F7F8] px-1.5 text-[11px] font-semibold text-black ring-1 ring-[#E3E5E8]">{delayText(dest.delaySec)}</span> : null}
         </p>
         <p className={`${dest.status === 'error' || dest.note || dest.signedIn?.notSetUp ? '' : 'truncate'} text-[12px] text-[#4A4E55]`}>{status}</p>
       </div>

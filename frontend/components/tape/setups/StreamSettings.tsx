@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { api } from '@/lib/api';
-import type { DestinationDraft, PresetId, SetupDraft } from './api';
+import type { BackupMode, DestinationDraft, PresetId, SetupDraft } from './api';
 
 /**
  * Stream settings per destination (tracker stream-platform-presets).
@@ -54,6 +54,49 @@ export function withPreset(d: DestinationDraft, preset: PresetId): DestinationDr
 
 const FIELD = 'rounded-[12px] border border-[#C9CDD2] bg-white px-3 py-2 text-[15px] outline-none focus:border-black';
 
+/** Delay choices (backend utils/streamDelay.ts DELAY_CHOICES; any whole second 0-120 is accepted). */
+export const DELAY_OPTIONS: ReadonlyArray<number> = [0, 5, 10, 15, 30, 45, 60, 90, 120];
+const delayName = (s: number): string => (s === 0 ? 'Off' : s >= 60 && s % 60 === 0 ? `${s / 60} min` : `${s} s`);
+const BACKUP_OPTIONS: ReadonlyArray<{ id: BackupMode; label: string }> = [
+  { id: 'failover', label: 'Switch to it if the main server drops' },
+  { id: 'both', label: 'Send to both all the time' },
+  { id: 'off', label: 'Off' },
+];
+
+/**
+ * Stream delay and the backup server (tracker stream-abr-delay-failover).
+ * Twitch's Stream Delay is one dropdown of seconds on the channel, named by
+ * what it is for; OBS keeps its delay a single number beside the output.
+ * Pattern kept: one quiet select per destination with plain choices, and a
+ * one-line reason only when a delay is set. YouTube is the only platform
+ * Cue streams to that offers a backup server (OBS users paste
+ * "b.rtmp.youtube.com ... ?backup=1"), so the backup choice shows only there.
+ */
+function DeliveryRow({ d, onChange }: { d: DestinationDraft; onChange: (d: DestinationDraft) => void }) {
+  const id = d.id ?? d.platform;
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#6B6F76]">
+        <label htmlFor={`delay-${id}`}>Stream delay</label>
+        <select id={`delay-${id}`} aria-label="Stream delay" value={d.delaySec} onChange={(e) => onChange({ ...d, delaySec: Number(e.target.value) })} className={FIELD}>
+          {DELAY_OPTIONS.map((s) => <option key={s} value={s}>{delayName(s)}</option>)}
+        </select>
+        {d.platform === 'youtube' && (
+          <>
+            <label htmlFor={`backup-${id}`}>Backup server</label>
+            <select id={`backup-${id}`} aria-label="Backup server" value={d.backupMode} onChange={(e) => onChange({ ...d, backupMode: e.target.value as BackupMode })} className={FIELD}>
+              {BACKUP_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </>
+        )}
+      </div>
+      {d.delaySec > 0 && (
+        <p data-testid="delay-line" className="text-[13px] text-[#4A4E55]">Viewers on this destination see the show {delayName(d.delaySec)} later. Their comments reach you that much later too.</p>
+      )}
+    </div>
+  );
+}
+
 export function StreamSettingsRow({ d, preview, onChange }: { d: DestinationDraft; preview: DestinationPreview | undefined; onChange: (d: DestinationDraft) => void }) {
   return (
     <div className="mt-3 space-y-2" data-testid="stream-settings">
@@ -64,6 +107,7 @@ export function StreamSettingsRow({ d, preview, onChange }: { d: DestinationDraf
         </select>
         <span data-testid="preset-line" className="text-[13px] text-[#4A4E55]">{preview?.line ?? ''}</span>
       </div>
+      <DeliveryRow d={d} onChange={onChange} />
       {preview?.warnings.map((w) => (
         <p key={w.message} role="status" data-testid="platform-limit-warning" data-kind={w.kind} className="flex items-start gap-2 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">
           <AlertTriangle size={14} aria-hidden className="mt-0.5 shrink-0" />{w.message}

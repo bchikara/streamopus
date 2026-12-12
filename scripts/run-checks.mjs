@@ -450,6 +450,12 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/podcast/__checks__/podcast-distribution.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/podcast/__checks__/distribution-state.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/streamHealth/__checks__/stream-status.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/streamHealth/__checks__/stream-delivery.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/streamDelay/__checks__/delay-relay.check.ts']],
+  // Real ffmpeg and MediaMTX (skips itself without them): about 75 s.
+  ['backend', 'npx', ['tsx', 'src/services/streamDelay/__checks__/delay-relay-ffmpeg.check.ts']],
+  // The stream health monitor with the egress stand-in, real ffmpeg and two local MediaMTX (skips without them): about 60 s.
+  ['backend', 'npx', ['tsx', 'src/services/streamHealth/__checks__/stream-delivery-live.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/streamHealth/__checks__/stream-alerts.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/stream-health.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/breakouts.check.ts']],

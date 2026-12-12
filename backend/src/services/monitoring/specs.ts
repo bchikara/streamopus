@@ -63,6 +63,7 @@ export const WORKER_SPECS: Record<string, { label: string; everyMs: number }> = 
   'invite-reminders': { label: 'Invite and webinar reminders tick (also certificates)', everyMs: 60_000 },
   'upload-watch': { label: 'Unfinished upload notice sweep', everyMs: 5 * 60_000 },
   'stream-health': { label: 'Live stream health monitor', everyMs: 3000 },
+  'stream-delay': { label: 'Stream delay relays (delayed destinations)', everyMs: 1000 },
   'stream-usage': { label: 'Stream usage meter', everyMs: 2 * 60_000 },
   'live-viewers': { label: 'Live viewer counter', everyMs: 30_000 },
   retention: { label: 'Retention sweeps', everyMs: 6 * 3_600_000 },

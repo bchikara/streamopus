@@ -10,7 +10,8 @@
 # - Everyone may read, but only HLS is reachable from outside: RTSP, WebRTC and SRT are off, and the
 #   RTMP port is published on loopback only (compose) or firewalled to the egress host.
 # - overridePublisher: no, so a second publisher can never take over a running feed.
-# - Only the two path shapes Cue uses exist: live/<test key> and audience/<webinar key>.
+# - Only the path shapes Cue uses exist: live/<test key>, audience/<webinar key> and delay/d-<relay id>.
+# - Delay paths carry the show before its delay: only the publish account (the relay) reads them.
 # scripts/deploy/__checks__/mediamtx-config.check.mjs keeps these rules in place.
 
 logLevel: info
@@ -44,12 +45,16 @@ authInternalUsers:
     ips: ['127.0.0.0/8', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
     permissions:
       - action: publish
-  # 1: everyone else: watch only.
+      # The stream delay relay (backend services/streamDelay) reads the undelayed feed back with this account.
+      - action: read
+        path: '~^delay/'
+  # 1: everyone else: watch only, and never a delay path (that is the show before its delay: spoilers).
   - user: any
     pass:
     ips: []
     permissions:
       - action: read
+        path: '~^(live|audience)/'
 
 pathDefaults:
   source: publisher
@@ -59,3 +64,5 @@ pathDefaults:
 paths:
   '~^live/test-[0-9a-f]{24}\z': {}
   '~^audience/[A-Za-z0-9_-]{16,64}\z': {}
+  # Stream delay: egress pushes a delayed destination here, the relay reads it back (STREAM_DELAY_INGEST_URL).
+  '~^delay/d-[A-Za-z0-9_-]{24}\z': {}

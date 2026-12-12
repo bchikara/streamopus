@@ -76,7 +76,7 @@ export const retryStreamDestination = async (req: Request, res: Response): Promi
       const refused = await refuseStream(hostId);
       if (refused) { res.status(402).json({ error: refused, limit: 'stream' }); return; }
       const started = await startCanvasEgress(room, out.format, [out.url], hostId, out.quality);
-      watchStream(room, started.egressId, out.format, [out.url], out.quality);
+      watchStream(room, started.egressId, out.format, [out.url], out.quality, [out.meta]);
       await carryTarget(out.fromEgressId, started.egressId, out.url).catch((e: Error) => logger.warn('Stream destination reference not carried', { error: e.message }));
       const io = getIOSafe();
       if (io) void pushLiveState(io, room);

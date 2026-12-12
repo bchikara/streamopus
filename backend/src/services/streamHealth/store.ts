@@ -1,6 +1,8 @@
 import { activeAlerts, NEW_ALERTS, statusLine, stepAlerts, type AlertState } from '../../utils/streamHealth/alerts';
 import { NEW_STATS, addSample, liveSeconds, reconnectCount, type AlertEpisode, type RunStats } from '../../utils/streamHealth/report';
 import { NEW_RETRY, type RetryState } from '../../utils/streamHealth/retry';
+import { backupLine, type BackupMode } from '../../utils/streamHealth/backup';
+import { delayLabel } from '../../utils/streamDelay';
 import type { DestEvent, DestinationHealth, DestState, FailReason, HealthAlert, HealthSample, StatusLine, StreamFormat } from '../../utils/streamHealth/types';
 
 /**
@@ -32,10 +34,37 @@ export interface DestRuntime {
   retry: RetryState;
   /** Taken off the stream on purpose (Go live panel); no longer read. */
   removed?: boolean;
+  /** How it is delivered (services/streamDelivery.ts): delay relay, backup server. */
+  delivery: DestDelivery;
+  /** When it last stopped being live (ms), for "Reconnected after 4 s". */
+  downSince: number | null;
+  lastLiveAt: number | null;
+  /** The reconnect line, shown until `until`. */
+  notice?: { text: string; until: number };
 }
 
+/** Per destination: its delay relay and backup server. `mainUrl` and `backupUrl` are push addresses, never sent out. */
+export interface DestDelivery {
+  delaySec: number;
+  relayId: string | null;
+  mainUrl: string | null;
+  backupUrl: string | null;
+  backupMode: BackupMode;
+  /** 'backup': the backup-server output of a destination sent to both; shown inside its main row. */
+  role: 'main' | 'backup';
+  /** The id of the other output of the same destination ('both'). */
+  pairId: string | null;
+  onBackup: boolean;
+}
+
+export const PLAIN_DELIVERY: DestDelivery = { delaySec: 0, relayId: null, mainUrl: null, backupUrl: null, backupMode: 'off', role: 'main', pairId: null, onBackup: false };
+
 /** `quality` is the setup's 720p/1080p, kept so a restarted destination streams at the same size. */
-export interface EgressRuntime { egressId: string; format: StreamFormat; urls: string[] | null; done: boolean; reachable: boolean; checkedAt: number; quality?: '720p' | '1080p' }
+export interface EgressRuntime {
+  egressId: string; format: StreamFormat; urls: string[] | null; done: boolean; reachable: boolean; checkedAt: number; quality?: '720p' | '1080p';
+  /** Read once it ended: stopped by the host (Stop, End for everyone), or it ended by itself (a failure). */
+  onPurpose?: boolean;
+}
 
 export interface OutputRuntime { samples: HealthSample[]; alerts: AlertState }
 
@@ -81,8 +110,11 @@ export function roomFor(room: string, now: number): RoomRuntime {
   return r;
 }
 
-export function newDest(egressId: string, index: number, url: string | null, format: StreamFormat, platform: string, host: string, now: number): DestRuntime {
-  return { id: `${egressId}:${index}`, egressId, index, url, format, platform, host, state: 'connecting', since: now, events: [{ at: now, state: 'connecting' }], retry: { ...NEW_RETRY } };
+export function newDest(egressId: string, index: number, url: string | null, format: StreamFormat, platform: string, host: string, now: number, delivery: DestDelivery = PLAIN_DELIVERY): DestRuntime {
+  return {
+    id: `${egressId}:${index}`, egressId, index, url, format, platform, host, state: 'connecting', since: now,
+    events: [{ at: now, state: 'connecting' }], retry: { ...NEW_RETRY }, delivery: { ...delivery, mainUrl: delivery.mainUrl ?? url }, downSince: null, lastLiveAt: null,
+  };
 }
 
 /** Move a destination to a new state; a change is kept as an event. */
@@ -107,14 +139,29 @@ export function addReading(r: RoomRuntime, format: StreamFormat, sample: HealthS
   r.stats = addSample(r.stats, sample);
 }
 
-function destHealth(d: DestRuntime, now: number): DestinationHealth {
+function destHealth(d: DestRuntime, now: number, pair?: DestRuntime): DestinationHealth {
+  const dl = d.delivery;
+  // Sent to both servers: the row is live while either is, and says which one carries it.
+  const carried = pair && d.state !== 'live' && pair.state === 'live';
+  const state = carried ? 'live' : d.state;
+  const line = backupLine(dl.backupMode, Boolean(dl.backupUrl), dl.onBackup || Boolean(carried), Boolean(pair && pair.state !== 'live' && d.state === 'live'));
+  const notice = d.notice && d.notice.until > now ? d.notice.text : undefined;
+  const text = state === 'live' ? (notice ?? line ?? d.text) : d.text;
   return {
-    id: d.id, format: d.format, platform: d.platform, host: d.host, state: d.state,
-    ...(d.text ? { text: d.text } : {}),
+    id: d.id, format: d.format, platform: d.platform, host: d.host, state,
+    ...(text ? { text } : {}),
     since: d.since, liveSec: liveSeconds(d.events, now), reconnects: reconnectCount(d.events),
     ...(d.retry.nextAt ? { retryAt: d.retry.nextAt } : {}),
-    canRetry: d.state === 'failed' && d.url !== null,
+    ...(dl.delaySec ? { delaySec: dl.delaySec, delayText: delayLabel(dl.delaySec) } : {}),
+    ...(dl.onBackup || carried ? { onBackup: true } : {}),
+    canRetry: state === 'failed' && d.url !== null,
   };
+}
+
+/** The rows: a backup-server output is shown inside its destination's row. */
+export function destRows(r: RoomRuntime, now: number): DestinationHealth[] {
+  return [...r.dests.values()].filter((d) => d.delivery.role === 'main' && !d.removed)
+    .map((d) => destHealth(d, now, d.delivery.pairId ? r.dests.get(d.delivery.pairId) : undefined));
 }
 
 /** The alerts that are on now, across canvases (named by canvas when there are several). */
@@ -140,7 +187,7 @@ export function trackEpisodes(r: RoomRuntime, alerts: Array<HealthAlert & { key:
 
 export function snapshotOf(r: RoomRuntime | undefined, sessionId: string, now: number): StreamHealthSnapshot {
   if (!r) return { sessionId, live: false, status: { tone: 'idle', text: 'Not live.' }, destinations: [], outputs: [], alerts: [], updatedAt: now };
-  const destinations = [...r.dests.values()].map((d) => destHealth(d, now));
+  const destinations = destRows(r, now);
   const alerts = roomAlerts(r, destinations, now).map(({ key: _key, ...a }) => a);
   return {
     sessionId,

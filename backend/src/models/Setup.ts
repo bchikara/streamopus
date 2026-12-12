@@ -42,6 +42,10 @@ export interface ISetupDestination {
   format?: 'landscape' | 'portrait' | 'square';
   /** Encoder preset (utils/streamPresets.ts); absent = 'auto', the platform's recommended settings. */
   preset?: PresetId;
+  /** Stream delay in seconds, 1-120 (services/streamDelay); absent = no delay. */
+  delaySec?: number;
+  /** The platform's backup server (YouTube): 'failover' (absent), 'both' or 'off' (utils/streamHealth/backup.ts). */
+  backupMode?: 'both' | 'off';
 }
 
 /** TikTok and Instagram take vertical video; everyone else starts landscape. */
@@ -93,6 +97,8 @@ const DestinationSchema = new Schema<ISetupDestination>({
   },
   format: { type: String, enum: ['landscape', 'portrait', 'square'] },
   preset: { type: String, enum: PRESET_IDS },
+  delaySec: { type: Number, min: 1, max: 120 },
+  backupMode: { type: String, enum: ['both', 'off'] },
 });
 
 const SetupSchema = new Schema<ISetup>({
