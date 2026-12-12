@@ -120,6 +120,9 @@ function PersonView({ p, brand, nameTag, scale, fit = 'cover', k = 1, mirror = f
 
 const BIND_LABEL = (bind: string) => (bind === 'host' ? 'Host' : bind === 'speaker' ? 'Active speaker' : bind.startsWith('guest-') ? `Guest ${bind.slice(6)}` : 'Person');
 
+/** The video editor's additions to a layer (components/tape/edit/overlays): style on the layer's clipped box, content drawn instead of the layer's own. */
+export interface LayerDecor { frame?: (l: Layer) => React.CSSProperties | undefined; content?: (l: Layer) => React.ReactNode | undefined }
+
 interface Ctx {
   people: Map<string, StagePerson[]>; screen: MediaStream | null; screens?: MediaStream[]; mode: StageMode; accent: string; asset: (src: string) => string;
   /** The setup's brand kit: colour and font tokens, name tags, webcam frames. */
@@ -138,6 +141,8 @@ interface Ctx {
   clock?: number;
   /** Drawing the stream itself (egress): animations play in full even where the viewer's system asks for less motion. */
   output: boolean;
+  /** The video editor only: what an edit adds to one layer (a shape mask on its box, a keyed video as its content). */
+  decorate?: LayerDecor;
 }
 
 /**
@@ -290,14 +295,14 @@ function LayerFrame({ layer: raw, ctx }: { layer: Layer; ctx: Ctx }) {
     <div data-layer={layer.id} data-motion={m ? (hidden ? 'hidden' : 'on') : undefined} className="absolute" style={{ left: `${layer.x}%`, top: `${layer.y}%`, width: `${layer.w}%`, height: `${layer.h}%`, transform: layerTransform(layer, m?.transform), opacity: layer.opacity * (m ? m.opacity : 1), filter: fx.frame.filter, clipPath: m?.clipPath, visibility: hidden ? 'hidden' : undefined }}>
       <ChromaDefs layer={layer} />
       {/* A shape layer draws its own outline; clipping it would slice the outline off. */}
-      <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: layer.type === 'color' ? undefined : `${layer.radius / (canvasW / 100)}cqw`, clipPath: layer.type === 'color' ? undefined : fx.frame.clipPath }}>
-        <div className="absolute" style={{ ...cropBox(layer.crop), filter: fx.content.filter }}><LayerContent layer={layer} ctx={ctx} /></div>
+      <div className="absolute inset-0 overflow-hidden" style={{ borderRadius: layer.type === 'color' ? undefined : `${layer.radius / (canvasW / 100)}cqw`, clipPath: layer.type === 'color' ? undefined : fx.frame.clipPath, ...ctx.decorate?.frame?.(layer) }}>
+        <div className="absolute" style={{ ...cropBox(layer.crop), filter: fx.content.filter }}>{ctx.decorate?.content?.(layer) ?? <LayerContent layer={layer} ctx={ctx} />}</div>
       </div>
     </div>
   );
 }
 
-export function LayerStage({ scene: designed, people, screen, screens, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock, output = false, fillEmptyScreen = true }: {
+export function LayerStage({ scene: designed, people, screen, screens, mode, accent, brand, asset, sources = new Map(), scenes, depth = 0, seats, canvas = CANVAS.landscape, clock, output = false, fillEmptyScreen = true, decorate }: {
   scene: Scene; people: StagePerson[]; screen: MediaStream | null; screens?: MediaStream[]; mode: StageMode; accent: string; asset: (src: string) => string;
   sources?: Map<string, MediaStream>;
   /** Scenes a Scene source may show: the editor passes the whole setup, the stream gets them with the live scene. */
@@ -314,13 +319,15 @@ export function LayerStage({ scene: designed, people, screen, screens, mode, acc
   output?: boolean;
   /** False over someone else's picture (the overlay link in OBS, the pack preview's sample game): an empty screen stays empty there. */
   fillEmptyScreen?: boolean;
+  /** The video editor only: a mask on a layer's box, a keyed video (LayerDecor). */
+  decorate?: LayerDecor;
 }) {
   const kit = brand ?? { ...DEFAULT_BRAND, colors: { ...DEFAULT_BRAND.colors, accent } };
   // Live, a screen layer with nothing shared may hand its frame to the people (lib/stage/noShare.ts); the editor shows the design.
   const scene = mode === 'live' && fillEmptyScreen ? withoutShare(designed, (l) => Boolean(sources.get(l.id) ?? sources.get(sourceKey(l) ?? ''))) : designed;
   const ctx: Ctx = {
     people: placePeople(scene, people), screen, screens, mode, accent: kit.colors.accent, brand: kit, asset, sources, gridBox: roomForOverlays(scene, canvas.h), canvas,
-    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock, output,
+    scenes: [...(scene.nested ?? []), ...(scenes ?? [])].filter((s) => s.id !== scene.id), depth, people0: people, screen0: screen, sources0: sources, seats, clock, output, decorate,
   };
   return (
     <>

@@ -7,6 +7,8 @@ import { clockAt, VIDEO_END_SEC, videoSoundCuts, videoTime, type OverlayTrack } 
 import { FPS, SAMPLE_RATE, type Canvas } from './planTimeline';
 import { slicePerson } from './renderAudio';
 import { downloadTo } from './storage';
+import { keyFilters } from './backgroundFilter';
+import type { ChromaKey } from '../../utils/background';
 
 /**
  * Video overlays (a media file added on top): their files, the still frames
@@ -62,6 +64,23 @@ export async function prepareVideos(tracks: OverlayTrack[], logo: string, ctx: M
   return { videos, failed };
 }
 
+const EXACT = 'accurate_rnd+full_chroma_int';
+
+/**
+ * The scale to the decoded size, keyed first when the overlay has a key. The frames are first read the way an
+ * unkeyed overlay's are (the file's own colour matrix) and re-expressed in BT.709, the space the key colour and
+ * the preview's shader work in (overlays/keyer.ts computes BT.709 chroma from the browser's RGB); then ffmpeg
+ * chromakey and despill with the camera's maths (backgroundFilter.ts keyFilters), the picture and its opacity
+ * merged, and back to RGBA from BT.709.
+ */
+export function keyedScale(key: ChromaKey | undefined, size: { w: number; h: number }): string {
+  if (!key) return `scale=${size.w}:${size.h}:flags=lanczos`;
+  const k = keyFilters({ mode: 'canvas', method: 'key', key });
+  const picture = k.despill.length ? k.despill.join(',') : 'null';
+  return `scale=out_color_matrix=bt709:out_range=tv:flags=${EXACT},format=yuv444p,split[ka][kb];[kb]${k.key}[km];[ka]${picture}[kp];`
+    + `[kp][km]alphamerge,scale=${size.w}:${size.h}:flags=lanczos+${EXACT}:in_color_matrix=bt709:in_range=tv,format=rgba`;
+}
+
 /** The size frames are decoded at: what the layer's box needs at most, never more than the file has. */
 function frameSize(t: OverlayTrack, v: VideoInput, canvas: Canvas): { w: number; h: number } {
   const l = t.overlay.layer;
@@ -103,15 +122,17 @@ export class VideoFrames {
     const size = frameSize(this.t, this.v, this.canvas);
     const stem = `vf_${this.tag}_${frame}`;
     const held = !this.v.loop && clock >= this.v.length - VIDEO_END_SEC;
+    // A keyed video (EditOverlay.key) is keyed at the file's own size, then scaled, as see-through PNGs.
+    const ext = this.t.overlay.key ? 'png' : 'jpg';
     const args = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y',
       ...(held ? ['-sseof', '-0.5'] : ['-ss', at.toFixed(6)]), '-i', this.v.path, '-an',
-      '-vf', `fps=${fps}:start_time=0,scale=${size.w}:${size.h}:flags=lanczos${held ? '' : ',tpad=stop_mode=clone:stop=-1'}`,
-      ...(held ? ['-update', '1'] : ['-frames:v', String(count)]), '-q:v', '2',
-      path.join(this.ctx.workDir, held ? `${stem}_last.jpg` : `${stem}_%05d.jpg`)];
+      '-vf', `fps=${fps}:start_time=0,${keyedScale(this.t.overlay.key, size)}${held ? '' : ',tpad=stop_mode=clone:stop=-1'}`,
+      ...(held ? ['-update', '1'] : ['-frames:v', String(count)]), ...(ext === 'jpg' ? ['-q:v', '2'] : ['-compression_level', '1']),
+      path.join(this.ctx.workDir, held ? `${stem}_last.${ext}` : `${stem}_%05d.${ext}`)];
     await runFfmpeg(args, { ...this.ctx, stallMs: 60_000 });
     const files = held
-      ? Array.from({ length: count }, () => `${stem}_last.jpg`)
-      : Array.from({ length: count }, (_, i) => `${stem}_${String(i + 1).padStart(5, '0')}.jpg`);
+      ? Array.from({ length: count }, () => `${stem}_last.${ext}`)
+      : Array.from({ length: count }, (_, i) => `${stem}_${String(i + 1).padStart(5, '0')}.${ext}`);
     for (let i = 1; i < files.length; i++) if (!fs.existsSync(path.join(this.ctx.workDir, files[i]))) files[i] = files[i - 1];
     this.batch = { from: frame, files };
     return files[0];
