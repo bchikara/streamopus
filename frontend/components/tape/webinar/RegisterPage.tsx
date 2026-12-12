@@ -109,7 +109,7 @@ export function RegisterPage({ publicId }: { publicId: string }) {
   if (loading) return <EventShell><div aria-busy className="h-64 animate-pulse rounded-[20px] bg-[#F6F7F8]" /></EventShell>;
   if (!page) return <EventShell>{error && <LoadFailed error={error} what="this event" onRetry={retry} missing={error.status === 410 ? 'This event is no longer available.' : 'This registration page does not exist. Check the link you were sent.'} />}</EventShell>;
   return (
-    <EventShell brand={page.brand} theme={page.page?.theme} host={page.host} title={page.title} start={page.start} end={page.end} cover={page.page?.cover} report={{ kind: 'register', id: page.publicId ?? publicId }} badge={page.badge}>
+    <EventShell brand={page.brand} theme={page.page?.theme} host={page.host} title={page.title} start={page.start} end={page.end} cover={page.page?.cover} report={{ kind: 'register', id: page.publicId ?? publicId }} badge={page.badge} whiteLabel={page.whiteLabel}>
       <RegisterBody page={page} publicId={page.publicId ?? publicId} paidId={params.get('paid')} unpaid={params.get('unpaid') === '1'} />
     </EventShell>
   );

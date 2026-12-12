@@ -17,7 +17,7 @@
  */
 
 export type SectionId =
-  | 'account' | 'security' | 'making' | 'notifications' | 'team' | 'activity' | 'audit' | 'sso' | 'plan' | 'payouts' | 'money' | 'products' | 'revenue' | 'sponsors' | 'guests' | 'referrals'
+  | 'account' | 'security' | 'making' | 'notifications' | 'team' | 'activity' | 'audit' | 'sso' | 'white-label' | 'plan' | 'payouts' | 'money' | 'products' | 'revenue' | 'sponsors' | 'guests' | 'referrals'
   | 'publishing' | 'live' | 'alerts' | 'meeting-tools'
   | 'meeting-rules'
   | 'audio' | 'video' | 'shortcuts' | 'accessibility'
@@ -44,6 +44,7 @@ export const GROUPS: readonly GroupDef[] = [
     { id: 'activity', label: 'Activity', intro: 'Who did what in this workspace, and when.', rows: ['Recent activity'] },
     { id: 'audit', label: 'Audit log', intro: 'Every change and sign-in in this workspace, with where it came from. Owners and admins.', rows: ['Audit log', 'Export CSV', 'Sign-ins', 'Security events'] },
     { id: 'sso', label: 'Single sign-on', intro: 'Sign in through Okta, Microsoft Entra ID or Google Workspace, with your verified email domains. Owners and admins.', rows: ['SSO', 'SAML', 'OpenID Connect', 'Okta', 'Microsoft Entra ID', 'Google Workspace', 'Verify domain', 'Require SSO'] },
+    { id: 'white-label', label: 'White label and domain', intro: 'Your brand instead of Cue on public pages, emails and exports, and your own domain for them. Owners and admins, Business plan.', rows: ['White label', 'Remove Cue branding', 'Tab icon', 'Favicon', 'Email sender name', 'Custom domain', 'DNS records', 'CNAME'] },
     { id: 'plan', label: 'Plan & billing', intro: 'Your plan, what you have used this month, and how you pay.', rows: ['Plans', 'Billing', 'Billing period', 'AI hours', 'Storage', 'Streaming'] },
     { id: 'payouts', label: 'Get paid', intro: 'Sell webinar tickets and replays. Money goes straight to your own Stripe account.', rows: ['Selling tickets', 'Stripe account', 'Payouts, refunds and disputes'] },
     { id: 'money', label: 'Tips and members', intro: 'Tips from viewers and monthly memberships, paid to your own Stripe account.', rows: ['Tips', 'Tip amounts', 'Tips in the studio', 'Your page', 'Tips received', 'Memberships', 'Tiers', 'Members'] },

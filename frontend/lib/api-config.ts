@@ -1,3 +1,5 @@
+import { appHosts, isCustomHost } from './whiteLabel/look';
+
 const CONFIGURED = process.env.NEXT_PUBLIC_API_URL;
 
 /**
@@ -10,6 +12,9 @@ const CONFIGURED = process.env.NEXT_PUBLIC_API_URL;
 export function apiOrigin(): string {
   if (typeof window === 'undefined') return CONFIGURED || 'http://localhost:8000';
   const { hostname, protocol } = window.location;
+  // A workspace's custom domain (adv-cdn-custom): the public pages call the API on their own host, which Cue's proxy
+  // sends to the API (docs/OWNER_ACTIONS.md 2.22), so no sign-in cookie of Cue's is ever in play there.
+  if (isCustomHost(hostname, appHosts(process.env.NEXT_PUBLIC_APP_HOSTS))) return window.location.origin;
   const configuredLocal = !CONFIGURED || /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(CONFIGURED);
   if (configuredLocal && hostname !== 'localhost' && hostname !== '127.0.0.1') return `${protocol}//${hostname}:8000`;
   return CONFIGURED || 'http://localhost:8000';

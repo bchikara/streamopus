@@ -26,6 +26,8 @@ export interface EmbedView {
   registerUrl: string | null; audience: { on: boolean; chat: boolean } | null; badge: Badge;
   /** The host's tips page when open (the embed's Tip button). */
   money?: { publicId: string; tips: boolean; members: boolean } | null;
+  /** White label of the event's workspace; null = Cue's look. */
+  whiteLabel?: { name: string; favicon: string; logo: string } | null;
 }
 
 const url = (path: string) => `${API_BASE_URL}${path}`;

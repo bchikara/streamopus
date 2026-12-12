@@ -1,6 +1,7 @@
 import { adminEnv, type AdminEnv } from './envGroups/admin';
 import { aiEnv, type AiEnv } from './envGroups/ai';
 import { coreEnv, type CoreEnv } from './envGroups/core';
+import { domainsEnv, type DomainsEnv } from './envGroups/domains';
 import { emailEnv, type EmailEnv } from './envGroups/email';
 import { mediaEnv, type MediaEnv } from './envGroups/media';
 import { signInEnv, type SignInEnv } from './envGroups/signIn';
@@ -20,7 +21,7 @@ export type { ProcessRole } from './envReaders';
  * order of the generated table in docs/DEPLOY.md (env-doc.mjs reads it).
  * A required variable throws here, at start-up (config/envReaders.ts).
  */
-export type Env = CoreEnv & TokensEnv & WebEnv & StorageEnv & MediaEnv & EmailEnv & SocialEnv & SignInEnv & SsoEnv & AiEnv & AdminEnv;
+export type Env = CoreEnv & TokensEnv & WebEnv & StorageEnv & MediaEnv & EmailEnv & SocialEnv & SignInEnv & SsoEnv & DomainsEnv & AiEnv & AdminEnv;
 
 export const env: Env = {
   ...coreEnv,
@@ -32,6 +33,7 @@ export const env: Env = {
   ...socialEnv,
   ...signInEnv,
   ...ssoEnv,
+  ...domainsEnv,
   ...aiEnv,
   ...adminEnv,
 };

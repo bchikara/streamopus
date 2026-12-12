@@ -88,7 +88,7 @@ export function CreatorPublicPage({ publicId }: { publicId: string }) {
   const tips = page.open && page.tips.on;
   const members = page.open && page.members.on;
   return (
-    <EventShell title={`Support ${page.name}`}>
+    <EventShell title={`Support ${page.name}`} whiteLabel={page.whiteLabel}>
       <Returned />
       {!tips && !members && <Notice title="Not open right now" body={`${page.name} is not taking tips or members at the moment.`} />}
       {tips && (

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
 import { frameAncestorsFor } from '@/lib/embed/frame';
+import { appHosts, customPathServed, isCustomHost } from '@/lib/whiteLabel/look';
+import { hostVerified } from '@/lib/whiteLabel/hostCheck';
 
 /**
  * Signed in = the API's HTTP-only `accessToken` cookie reaches this host. On
@@ -9,17 +11,40 @@ import { frameAncestorsFor } from '@/lib/embed/frame';
  * app.<domain> + api.<domain> the API sets it on COOKIE_DOMAIN (docs/DEPLOY.md
  * section 5). Only its presence is read here: the API checks the token itself,
  * and an expired one is renewed by the page (lib/auth/session.ts).
+ *
+ * A workspace's custom domain (adv-cdn-custom; on when NEXT_PUBLIC_APP_HOSTS
+ * lists Cue's own hosts): only a verified domain is served, and only the
+ * public pages (lib/whiteLabel/look.ts customPathServed); sign-in, the
+ * dashboard and everything else are 404 there, so no Cue session ever lives
+ * on it. The Host is looked up, never copied into a link or redirect.
  */
+
+const OWN_HOSTS = appHosts(process.env.NEXT_PUBLIC_APP_HOSTS);
+
+async function embedResponse(pathname: string): Promise<NextResponse> {
+  const res = NextResponse.next();
+  res.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(pathname.slice('/embed/'.length))}; object-src 'none'; base-uri 'self'`);
+  return res;
+}
+
+async function customHostResponse(request: NextRequest, host: string): Promise<NextResponse> {
+  const { pathname } = request.nextUrl;
+  const plain = (status: number, text: string) => new NextResponse(text, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  if (!(await hostVerified(host))) return plain(421, 'This domain is not set up.');
+  if (!customPathServed(pathname)) return plain(404, 'Not found.');
+  if (pathname.startsWith('/embed/')) return embedResponse(pathname);
+  return NextResponse.next();
+}
+
 export async function middleware(request: NextRequest) {
+  const host = request.headers.get('host') ?? '';
+  if (isCustomHost(host, OWN_HOSTS)) return customHostResponse(request, host);
+
   const token = request.cookies.get('accessToken')?.value;
   const { pathname } = request.nextUrl;
 
   // The embeddable player: which sites may frame it is the host's choice, asked of the API (lib/embed/frame.ts).
-  if (pathname.startsWith('/embed/')) {
-    const res = NextResponse.next();
-    res.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(pathname.slice('/embed/'.length))}; object-src 'none'; base-uri 'self'`);
-    return res;
-  }
+  if (pathname.startsWith('/embed/')) return embedResponse(pathname);
 
   // Protected routes that require authentication
   const protectedRoutes = ['/dashboard', '/support', '/admin', '/dmca/counter'];
@@ -51,16 +76,10 @@ export async function middleware(request: NextRequest) {
   return NextResponse.next();
 }
 
+// Every page: a custom host must never reach a page it does not serve. On Cue's own hosts only the
+// sign-in and embed rules above act; every other page passes straight through.
 export const config = {
   matcher: [
-    '/dashboard/:path*',
-    '/support/:path*',
-    '/admin/:path*',
-    '/admin',
-    '/dmca/counter/:path*',
-    '/signin',
-    '/login',
-    '/signup',
-    '/embed/:path*',
+    '/((?!_next/static|_next/image|mediapipe/).*)',
   ],
 };

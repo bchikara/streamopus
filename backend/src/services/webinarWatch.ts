@@ -7,7 +7,7 @@ import { Export, Recording } from '../models/Project';
 import { StreamRun } from '../models/Usage';
 import Certificate from '../models/Certificate';
 import { getPresignedDownloadUrl, getSmallObject } from './r2Service';
-import { brandOf, hostNameOf, slotOf } from './webinarService';
+import { brandOf, hostNameOf, slotOf, webinarHome } from './webinarService';
 import { onAirIfEndedEarly } from './sessionIdle';
 import { hashWatchToken, looksLikeToken } from '../utils/watchToken';
 import { replayAccess, watchState, type WatchState } from '../utils/webinarRules';
@@ -23,7 +23,9 @@ import { NOT_TAKEN_DOWN } from '../models/takedown';
 import { pageOf, type PageTheme } from '../utils/webinarPageRules';
 import type { PageBrand } from './webinarService';
 import { embedViewerAllowed } from './embed/embedStore';
-import { badgeFor, type Badge } from './growth/profile';
+import type { Badge } from './growth/profile';
+import { badgeForHome } from './whiteLabel/badge';
+import { publicWhiteLabel, whiteLabelOfHome } from './whiteLabel/whiteLabel';
 import { memberOpens } from './money/memberAccess';
 import { tipLinkFor } from './money/creatorMoney';
 
@@ -108,8 +110,10 @@ export interface WatchView {
   waiting: { opensAt: number; open: boolean; chat: boolean; music: Omit<WaitingMusic, 'soundId'> };
   /** The host turned on the viewer watermark (utils/recordingPolicy.ts): the registrant's own email, drawn over the player and replay. */
   watermark: string | null;
-  /** "Made with Cue" on the page (services/growth/profile.ts badgeFor). */
+  /** "Made with Cue" on the page (services/whiteLabel/badge.ts): never with white label on. */
   badge: Badge;
+  /** White label (services/whiteLabel/whiteLabel.ts): the name, icon and logo shown instead of Cue's; null = Cue's look. */
+  whiteLabel: { name: string; favicon: string; logo: string } | null;
   /** The host's tips/membership page when open (services/money/creatorMoney.ts tipLinkFor): the Tip button. */
   money: { publicId: string; tips: boolean; members: boolean } | null;
 }
@@ -128,6 +132,7 @@ function waitingOf(w: IWebinar, session: ISession, state: WatchState, live: bool
 
 export async function watchView(o: Opened, now = Date.now()): Promise<WatchView> {
   const { w, session, r } = o;
+  const home = await webinarHome(session);
   const slot = slotOf(session);
   const live = await isStreaming(String(session._id));
   const file = w.replay.enabled ? await replayFile(w, session) : null;
@@ -146,7 +151,8 @@ export async function watchView(o: Opened, now = Date.now()): Promise<WatchView>
     ...waitingOf(w, session, state, live, now),
     watermark: recordingPolicyOf(w.recordingPolicy).watermark ? r.email : null,
     certificate: (await Certificate.findOne({ webinarId: w._id, registrantId: r._id, revokedAt: { $exists: false } }).select('code').lean<{ code: string }>())?.code ?? null,
-    badge: await badgeFor(w.userId),
+    badge: await badgeForHome(home),
+    whiteLabel: publicWhiteLabel(await whiteLabelOfHome(home)),
     money: await tipLinkFor(w.userId),
   };
 }

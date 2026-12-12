@@ -9,7 +9,9 @@ import { certificateMail } from './certificateEmail';
 import { certificatePdf } from './certificatePdf';
 import { getSmallObject } from './r2Service';
 import { KEY_PREFIX, MAX_IMAGE_BYTES } from './setupAssets';
-import { brandOf, hostNameOf, slotOf, unsubscribeLinkOf } from './webinarService';
+import { brandOf, hostNameOf, slotOf, unsubscribeLinkOf, webinarHome } from './webinarService';
+import { whiteLabelOfHome } from './whiteLabel/whiteLabel';
+import { publicBaseOf } from './customDomains/resolve';
 import { bookedShowOver } from './sessionIdle';
 import { endedAtOf, type Opened } from './webinarWatch';
 import { pdfImageOf, type PdfImage } from '../utils/pdf/pdfImage';
@@ -29,7 +31,7 @@ import { logger } from '../utils/logger';
  */
 
 const frontend = (): string => env.FRONTEND_URL.split(',')[0].trim().replace(/\/$/, '');
-export const verifyLinkOf = (code: string): string => `${frontend()}/certificate/${code}`;
+export const verifyLinkOf = (code: string, base = frontend()): string => `${base}/certificate/${code}`;
 
 export type BeatKind = 'live' | 'replay';
 
@@ -129,9 +131,11 @@ export const pdfFileName = (c: Pick<ICertificate, 'name' | 'code'>): string =>
 export async function emailCertificate(c: ICertificate, w: IWebinar, session: ISession, r: IRegistrant): Promise<boolean> {
   if (r.unsubscribedAt || c.revokedAt) return false;
   const brand = await brandOf(w, session);
-  const mail = certificateMail({ host: c.issuer, title: c.event, name: c.name, code: c.code, verifyLink: verifyLinkOf(c.code), unsubscribeLink: unsubscribeLinkOf(r), accent: brand.accent });
+  const home = await webinarHome(session);
+  const [wl, base] = await Promise.all([whiteLabelOfHome(home), publicBaseOf(home)]);
+  const mail = certificateMail({ host: c.issuer, title: c.event, name: c.name, code: c.code, verifyLink: verifyLinkOf(c.code, base), unsubscribeLink: unsubscribeLinkOf(r, base), accent: brand.accent, brandName: wl?.name });
   const pdf = await renderPdf(c, w, session);
-  await sendEmail({ kind: 'webinar_certificate', to: r.email, ...mail, unsubscribe: { t: 'registrant', registrantId: String(r._id) }, attachments: [{ filename: pdfFileName(c), contentType: 'application/pdf', content: pdf }] });
+  await sendEmail({ kind: 'webinar_certificate', to: r.email, ...mail, unsubscribe: { t: 'registrant', registrantId: String(r._id) }, attachments: [{ filename: pdfFileName(c), contentType: 'application/pdf', content: pdf }], ...(wl ? { fromName: wl.senderName } : {}) });
   await Certificate.updateOne({ _id: c._id }, { $set: { emailedAt: new Date() } });
   return true;
 }

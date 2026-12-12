@@ -5,7 +5,7 @@ import { env } from '../../../config/env';
 import { pkceChallenge } from '../../../utils/ssoRules';
 import { setLocalIdp, type IdpAnswer, type IdpRequest } from '../idpHttp';
 import { allowAuthorizeUrl } from '../oidc';
-import { setFakeTxt } from '../dns';
+import { setFakeCname, setFakeTxt } from '../dns';
 
 /**
  * TEST ONLY: a tiny OpenID provider inside the API (SSO_FAKE_IDP, never in
@@ -123,9 +123,10 @@ export function fakeDnsRouter(): Router | null {
   if (!env.SSO_FAKE_DNS || env.NODE_ENV === 'production') return null;
   const router = Router();
   router.post('/', (req, res) => {
-    const b = (req.body ?? {}) as { name?: unknown; value?: unknown };
+    const b = (req.body ?? {}) as { name?: unknown; value?: unknown; type?: unknown };
     if (typeof b.name !== 'string') { res.status(400).json({ success: false }); return; }
-    setFakeTxt(b.name, typeof b.value === 'string' ? b.value : null);
+    const value = typeof b.value === 'string' ? b.value : null;
+    if (b.type === 'CNAME') setFakeCname(b.name, value); else setFakeTxt(b.name, value);
     res.json({ success: true });
   });
   return router;

@@ -1,6 +1,7 @@
 import type { OutgoingEmail } from '../emailOutbox';
 import { EMAIL_KINDS, type EmailKind } from './catalog';
 import { mailHeaders } from './headers';
+import { cleanSenderName } from '../../utils/whiteLabelRules';
 import { blocks, type SuppressionLookup } from './suppression';
 import { unsubscribeToken, type UnsubscribeScope } from './unsubscribeToken';
 
@@ -46,12 +47,13 @@ export async function prepareMail(input: SendInput, deps: PrepareDeps): Promise<
   const unsubscribeUrl = !info.required && input.unsubscribe ? unsubscribeUrlOf(deps, input.unsubscribe) : undefined;
   const { messageId, headers } = mailHeaders({ kind: input.kind, messageIdDomain: deps.messageIdDomain, unsubscribeUrl });
   const { to, subject, html, text, icalEvent, attachments, kind } = input;
+  const fromName = cleanSenderName(input.fromName);
   const replyTo = replyToFor(input, deps);
   return {
     blocked: false,
     mail: {
       to, subject, html, ...(text ? { text } : {}), ...(replyTo ? { replyTo } : {}), ...(icalEvent ? { icalEvent } : {}),
-      ...(attachments?.length ? { attachments } : {}), kind, headers, messageId,
+      ...(attachments?.length ? { attachments } : {}), ...(fromName ? { fromName } : {}), kind, headers, messageId,
     },
   };
 }

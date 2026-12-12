@@ -3,6 +3,7 @@ import { failureOfResponse } from '@/lib/net/loadError';
 import type { MusicBed } from '@/lib/webinar/musicBeds';
 import type { BrandLook, PageTheme } from '@/lib/webinar/brandTheme';
 import type { Badge } from '@/lib/growth/api';
+import type { WhiteLabelLook } from '@/lib/whiteLabel/look';
 
 /**
  * Webinar registration, watch and host settings over REST (backend
@@ -35,6 +36,8 @@ export interface PublicPage {
   page?: PageDesign;
   /** The page's random id (the address may be its custom slug). */
   publicId?: string;
+  /** White label (backend services/whiteLabel/whiteLabel.ts): the workspace's name and icon in place of Cue's; null = Cue's look. */
+  whiteLabel?: WhiteLabelLook | null;
   /** "Made with Cue" at the foot of the page (backend services/growth/profile.ts badgeFor). */
   badge?: Badge;
   /** Members-only show (backend services/money/memberGate.ts): the tiers that open it and where to join, instead of the form. */
@@ -65,6 +68,8 @@ export interface WatchView {
   waiting?: { opensAt: number; open: boolean; chat: boolean; music: WaitingMusicSetting };
   /** The viewer's own email to draw over the player and replay (the host's watermark setting), else null. */
   watermark?: string | null;
+  /** White label: the workspace's name and icon in place of Cue's. */
+  whiteLabel?: WhiteLabelLook | null;
   /** "Made with Cue" at the foot of the page. */
   badge?: Badge;
   /** The host's tips and membership page when open (the Tip button). */
