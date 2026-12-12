@@ -5,6 +5,9 @@ import { logger } from '../utils/logger';
 import { ancestorsOf, openEmbed, ownedSession, playsNow, saveEmbed, settingsView, type OpenEmbed } from '../services/embed/embedStore';
 import { embedView, newEmbedViewer, renameEmbedViewer } from '../services/embed/embedView';
 import { holdOf } from '../services/trust/holds';
+import { customHostMatch } from '../middleware/customHost';
+import { hostServes } from '../services/customDomains/resolve';
+import { webinarHome } from '../services/webinarService';
 
 /**
  * The embeddable player REST (/api/embed; stream-embed-player-chat). Host
@@ -23,7 +26,8 @@ const gone = (res: Response) => res.status(404).json({ success: false, message: 
 /** The public embed, or the answer already sent: 404 when there is none, 410 when staff took the event down or the host is suspended (trust/holds.ts). */
 async function openPublic(embedId: unknown, res: Response): Promise<OpenEmbed | null> {
   const o = await openEmbed(embedId);
-  if (!o) { gone(res); return null; }
+  // On a workspace's custom domain only that workspace's embeds open (middleware/customHost.ts).
+  if (!o || !(await hostServes(customHostMatch(res), await webinarHome(o.session)))) { gone(res); return null; }
   const hold = await holdOf({ ownerId: o.w.userId, takedown: o.w.takedown });
   if (hold) { res.setHeader('Cache-Control', 'no-store'); res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return null; }
   return o;

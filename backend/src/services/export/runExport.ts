@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { badgeFor } from '../growth/profile';
+import { badgeForHome, showHome } from '../whiteLabel/badge';
 import { siteOf } from './endCard';
 import { env } from '../../config/env';
 import fs from 'fs';
@@ -90,8 +90,8 @@ async function loadJob(row: ExportRow, workDir: string, signal: AbortSignal, rep
     doc: { ...doc, people: doc.people ?? {} }, source, sources, name: row.name, workDir, signal, report,
     resolution: (row.resolution ?? '1080p') as Resolution, audioFormat: (['wav', 'mp3', 'm4a'].includes(row.format) ? row.format : 'mp3') as AudioFormat,
     userId: String(row.userId), ...optionsOf(row),
-    // "Made with Cue" end card on video exports while the plan shows the badge (services/growth/profile.ts).
-    ...((row.kind ?? 'video') === 'video' && (await badgeFor(row.userId)).show ? { endCard: { site: siteOf(env.FRONTEND_URL.split(',')[0].trim()) } } : {}),
+    // "Made with Cue" end card on video exports while the plan shows the badge and white label is off (services/whiteLabel/badge.ts).
+    ...((row.kind ?? 'video') === 'video' && (await badgeForHome(await showHome(recording.projectId, row.userId))).show ? { endCard: { site: siteOf(env.FRONTEND_URL.split(',')[0].trim()) } } : {}),
   };
 }
 

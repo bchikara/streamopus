@@ -1,7 +1,9 @@
 import { Request, Response } from 'express';
 import Registrant from '../models/Registrant';
 import Session from '../models/Session';
-import { findWebinarByPublicId, publicPage, register, registerLinkOf, slotOf, watchLinkOf } from '../services/webinarService';
+import { findWebinarByPublicId, publicPage, register, registerLinkOf, slotOf, watchLinkOf, webinarHome } from '../services/webinarService';
+import { customHostMatch } from '../middleware/customHost';
+import { hostServes } from '../services/customDomains/resolve';
 import { openByToken, replayCaptions, replayLink, watchView, type Opened } from '../services/webinarWatch';
 import { googleCalendarLink, webinarIcs, type WebinarEvent } from '../services/webinarIcs';
 import { logger } from '../utils/logger';
@@ -33,14 +35,23 @@ async function heldPage(idOrSlug: string): Promise<Hold> {
   return w ? holdOf({ ownerId: w.userId, takedown: w.takedown }) : null;
 }
 
-const sendHold = (res: Response, hold: NonNullable<Hold>) => { res.setHeader('Cache-Control', 'no-store'); res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); };
+/** On a workspace's custom domain, only its own pages take registrations (Cue's own hosts: every page). */
+async function registersHere(res: Response, idOrSlug: string): Promise<boolean> {
+  const match = customHostMatch(res);
+  if (!match) return true;
+  const w = await findWebinarByPublicId(idOrSlug);
+  const session = w ? await Session.findById(w.sessionId).select('userId projectId') : null;
+  return Boolean(session && (await hostServes(match, await webinarHome(session))));
+}
+
+const sendHold =(res: Response, hold: NonNullable<Hold>) => { res.setHeader('Cache-Control', 'no-store'); res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); };
 
 /** GET /api/webinars/public/:publicId */
 export const getPublicPage = async (req: Request, res: Response): Promise<void> => {
   try {
     const hold = await heldPage(String(req.params.publicId).slice(0, 64));
     if (hold) { sendHold(res, hold); return; }
-    const page = await publicPage(String(req.params.publicId).slice(0, 64));
+    const page = await publicPage(String(req.params.publicId).slice(0, 64), customHostMatch(res));
     if (!page) { res.status(404).json({ success: false, message: 'This registration page does not exist.' }); return; }
     const url = registerLinkOf({ publicId: String(req.params.publicId) });
     const event = { uid: `register-${String(req.params.publicId)}`, title: page.title, start: page.start, end: page.end, url, description: page.description };
@@ -63,6 +74,7 @@ export const postRegister = async (req: Request, res: Response): Promise<void> =
     }
     const hold = await heldPage(String(req.params.publicId).slice(0, 64));
     if (hold) { sendHold(res, hold); return; }
+    if (!(await registersHere(res, String(req.params.publicId).slice(0, 64)))) { res.status(404).json({ success: false, message: 'This registration page does not exist.' }); return; }
     const r = await register(String(req.params.publicId).slice(0, 64), body);
     if (r.kind === 'refused') { res.status(r.status).json({ success: false, message: r.message, ...(r.fieldId ? { field: r.fieldId } : {}) }); return; }
     if (r.kind === 'checkout') { res.status(201).json({ success: true, kind: 'checkout', checkoutUrl: r.url, checkoutKey: r.key }); return; }
@@ -96,7 +108,8 @@ const gone = (res: Response) => res.status(404).json({ success: false, message: 
 /** The watch link's webinar, or the hold on it (410) when staff took it down or the host is suspended. */
 async function openOrHold(token: unknown, res: Response): Promise<Opened | null> {
   const o = await openByToken(token, { held: true });
-  if (!o) { gone(res); return null; }
+  // On a workspace's custom domain, only that workspace's events open (middleware/customHost.ts).
+  if (!o || !(await hostServes(customHostMatch(res), await webinarHome(o.session)))) { gone(res); return null; }
   const hold = await holdOf({ ownerId: o.w.userId, takedown: o.w.takedown });
   if (hold) { sendHold(res, hold); return null; }
   return o;

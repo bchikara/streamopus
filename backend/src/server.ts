@@ -119,6 +119,8 @@ import editAssistDevRouter from './routes/editAssistDevRoutes';
 import billingStubRouter from './routes/billingStubRoutes';
 import paymentsStubRouter from './routes/paymentsStubRoutes';
 import moneyRoutes from './routes/moneyRoutes';
+import { brandingRouter, customDomainRouter } from './routes/brandingRoutes';
+import { customHostGate } from './middleware/customHost';
 import { startAlertSourceSweep } from './services/alerts/sources/wiring';
 
 // Every queue, registered for /health/ready; processors run unless PROCESS_ROLE=api (config/processRole.ts).
@@ -169,6 +171,8 @@ connectDatabase();
 
 app.use(securityHeaders);
 app.use(requestId);
+// A workspace's custom domain (adv-cdn-custom): unknown hosts refused, public calls only, no cookies either way.
+app.use((req, res, next) => { void customHostGate(req, res, next); });
 // 5xx rate for /health/ready signals and the alert in docs/OPS_MONITORING.md.
 app.use(countResponses);
 
@@ -323,6 +327,9 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/shares', shareRoutes);
   app.use('/api/review', reviewRoutes);
   app.use('/api/workspaces', workspaceRoutes);
+  // White label and custom domains (routes/brandingRoutes.ts); the TLS ask and host lookup are public.
+  app.use('/api/workspaces', brandingRouter);
+  app.use('/api/custom-domains', customDomainRouter);
   app.use('/api/webinars', webinarRoutes);
   app.use('/api/approvals', approvalRoutes);
   app.use('/api/podcasts', podcastRouter);

@@ -21,6 +21,8 @@ export interface WebinarMailInput {
   accent?: string;
   /** For reminders: "tomorrow", "in one hour". */
   lead?: string;
+  /** White label: the workspace's name in place of Cue (wordmark and footer). */
+  brandName?: string;
   /** For the replay: when access ends, as text. */
   expires?: string;
 }
@@ -38,8 +40,8 @@ function copy(o: WebinarMailInput): { subject: string; lead: string; button: str
 }
 
 /** The footer every registrant email shares: who it is for and the link that stops them. */
-export const registrantFooter = (host: string, unsubscribeLink: string) => ({
-  why: `Sent by Cue for ${host} because you registered for this event.`,
+export const registrantFooter = (host: string, unsubscribeLink: string, brandName?: string) => ({
+  why: brandName ? `Sent for ${host} because you registered for this event.` : `Sent by Cue for ${host} because you registered for this event.`,
   manage: { label: 'Stop emails about this event', href: unsubscribeLink },
 });
 
@@ -51,6 +53,7 @@ export function webinarMail(o: WebinarMailInput): RenderedEmail {
     heading: c.lead,
     paragraphs: [c.body],
     button: { label: c.button, href: o.watchLink, fill: fillColour(o.accent) },
-    footer: registrantFooter(o.host, o.unsubscribeLink),
+    footer: registrantFooter(o.host, o.unsubscribeLink, o.brandName),
+    ...(o.brandName ? { brand: o.brandName } : {}),
   });
 }

@@ -10,6 +10,8 @@ import { CUE_LOOK, fontsHref, fontStack, logoFor, pageColors, type PageTheme } f
 import { fontFacesCss } from '@/lib/stage/brand';
 import { apiUrl, logoUrl, timeRange, type PageBrand, type PageDesign } from './api';
 import { ReportLink } from '../trust/ReportLink';
+import { WhiteLabelHead } from '../whiteLabel/WhiteLabelHead';
+import type { WhiteLabelLook } from '@/lib/whiteLabel/look';
 import type { ReportTarget } from '@/lib/trust/trustApi';
 
 /**
@@ -27,6 +29,8 @@ import type { ReportTarget } from '@/lib/trust/trustApi';
 interface ShellProps {
   brand?: PageBrand; theme?: PageTheme; host?: string; title?: string; start?: number; end?: number;
   cover?: PageDesign['cover']; report?: ReportTarget; badge?: Badge | null; children: ReactNode;
+  /** White label (adv-white-label): the tab shows the workspace's name and icon. */
+  whiteLabel?: WhiteLabelLook | null;
 }
 
 /** The colours and fonts as CSS variables, for the hero and the accent-coloured main button below it. */
@@ -58,7 +62,7 @@ function Cover({ cover, title }: { cover: PageDesign['cover']; title?: string })
   return null;
 }
 
-export function EventShell({ brand, theme, host, title, start, end, cover, report, badge, children }: ShellProps) {
+export function EventShell({ brand, theme, host, title, start, end, cover, report, badge, whiteLabel, children }: ShellProps) {
   const href = brand ? fontsHref(brand.fonts ?? CUE_LOOK.fonts) : null;
   const faces = brand ? fontFacesCss(brand, apiUrl) : '';
   const logo = brand ? logoFor(brand, pageColors(brand, theme ?? 'light').bg) : '';
@@ -66,6 +70,7 @@ export function EventShell({ brand, theme, host, title, start, end, cover, repor
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`} style={brandVars(brand, theme)}>
       {href && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link rel="stylesheet" href={href} precedence="default" /></>}
       {faces && <style>{faces}</style>}
+      <WhiteLabelHead look={whiteLabel} title={title} />
       <div className="bg-[var(--ev-bg)] text-[var(--ev-text)]" style={{ fontFamily: brand ? 'var(--ev-body)' : undefined }}>
         <div aria-hidden className="h-2 w-full bg-[var(--ev-accent)]" />
         <header className="mx-auto max-w-[680px] px-4 pb-8 pt-8 sm:px-6 sm:pt-12">

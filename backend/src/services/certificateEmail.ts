@@ -14,6 +14,8 @@ export interface CertificateMailInput {
   code: string;
   verifyLink: string;
   unsubscribeLink: string;
+  /** White label: the workspace's name in place of Cue. */
+  brandName?: string;
   accent?: string;
 }
 
@@ -25,6 +27,7 @@ export function certificateMail(o: CertificateMailInput): RenderedEmail {
     paragraphs: [`Your certificate of attendance for ${o.title} is attached as a PDF. Anyone can check it is genuine with the code ${o.code}.`],
     button: { label: 'View your certificate', href: o.verifyLink, fill: fillColour(o.accent) },
     linkNote: 'Verification page.',
-    footer: registrantFooter(o.host, o.unsubscribeLink),
+    footer: registrantFooter(o.host, o.unsubscribeLink, o.brandName),
+    ...(o.brandName ? { brand: o.brandName } : {}),
   });
 }

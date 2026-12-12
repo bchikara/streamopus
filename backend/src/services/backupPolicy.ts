@@ -17,7 +17,7 @@ export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
   accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
   support: ['supportaudits', 'statusnotices', 'whatsnewentries'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
-  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'ssoconnections', 'ssodomains', 'ssoidentities'],
+  workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'ssoconnections', 'ssodomains', 'ssoidentities', 'customdomains'],
   shows: ['projects', 'showbookends', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones', 'editassistruns'],

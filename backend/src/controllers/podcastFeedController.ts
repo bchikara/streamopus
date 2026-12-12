@@ -12,7 +12,7 @@ import { podcastUrls, publicBase, type EpisodeRow, type PodcastRow } from '../se
 import { mongoDownloadStore } from '../services/podcast/podcastStore';
 import { emailHiddenAt } from '../services/podcast/emailExposure';
 import { logger } from '../utils/logger';
-import { badgeFor } from '../services/growth/profile';
+import { badgeForHome } from '../services/whiteLabel/badge';
 import { podcastStatsSalt } from '../config/secrets';
 import { NOT_TRASHED } from '../utils/trashRules';
 import { NOT_TAKEN_DOWN } from '../models/takedown';
@@ -76,7 +76,7 @@ export const getFeed = async (req: Request, res: Response): Promise<void> => {
     const episodes = await PodcastEpisode.find({ podcastId: p._id, ...liveFilter(now) }).sort({ publishAt: -1 }).limit(3000).lean<EpisodeRow[]>();
     const lastModified = new Date(Math.max(new Date(p.updatedAt).getTime(), emailHiddenAt(p, now)?.getTime() ?? 0, ...episodes.map((e) => Math.max(new Date(e.updatedAt).getTime(), pubDateOf(e).getTime()))));
     const urls = podcastUrls(publicBase(req), p.slug);
-    const badge = await badgeFor(p.userId);
+    const badge = await badgeForHome({ userId: p.userId });
     // Tips and memberships open: a Podcasting 2.0 funding tag and a "Support the show" line in each episode's notes.
     const money = await tipLinkFor(p.userId);
     const support = money ? creatorPageUrl(money.publicId) : undefined;

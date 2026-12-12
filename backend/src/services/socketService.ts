@@ -10,6 +10,7 @@ import { initializeStudioSignaling } from '../socket/studioSignaling';
 import { setSocketRef } from './socketRef';
 import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/overlaySocket';
 import { isAllowedOrigin } from '../middleware/origin';
+import { socketHostAllowed, socketOnCustomHost } from '../middleware/customHost';
 import { instrumentSocket } from './monitoring/sockets';
 import { guardPayloads } from '../socket/payloadGuard';
 import { authAudienceSocket, joinAudienceSocket, watchTokenOf } from '../socket/audienceSocket';
@@ -66,9 +67,13 @@ export function initializeSocket(httpServer: HTTPServer): Server {
     },
     // CORS covers polling only; a WebSocket upgrade from another site would
     // otherwise connect with the sign-in cookie (security review 2026-11-25).
+    // A workspace's custom domain (middleware/customHost.ts): only from that verified host's own pages, cookie dropped.
     allowRequest: (req, callback) => {
-      const origin = req.headers.origin;
-      callback(null, !origin || isAllowedOrigin(origin));
+      void socketHostAllowed(req).then((kind) => {
+        if (kind !== 'own') { callback(null, kind === 'custom'); return; }
+        const origin = req.headers.origin;
+        callback(null, !origin || isAllowedOrigin(origin));
+      });
     },
   });
 
@@ -77,6 +82,13 @@ export function initializeSocket(httpServer: HTTPServer): Server {
 
   io.use(async (socket: Socket, next) => {
     try {
+      // On a custom domain only a watch page connects (no overlay link, no account).
+      if (socketOnCustomHost(socket.request)) {
+        const onCustom = watchTokenOf(socket);
+        if (onCustom === null) return next(new Error('Authentication required'));
+        const refused = await authAudienceSocket(socket, onCustom);
+        return refused ? next(refused) : next();
+      }
       // An overlay link page (OBS browser source) carries the link's secret, not an account.
       const overlay = overlayTokenOf(socket);
       if (overlay !== null) { const refused = await authOverlaySocket(socket, overlay); return refused ? next(refused) : next(); }

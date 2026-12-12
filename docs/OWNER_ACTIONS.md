@@ -183,6 +183,24 @@ Each line: what to create, the env vars, and what stays off without it.
 ---
 
 - [ ] **2.21 Stripe Connect events for tips and memberships.** On the same Connect webhook endpoint (2.20) also listen to `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed` (memberships; the checkout and charge events of 2.20 already cover tips). Optional env: `TIP_FEE_PERCENT`, `MEMBER_FEE_PERCENT` (3.25). `PAYMENTS_STUB` is test only and must never be set in production (the code ignores it there).
+- [ ] **2.22 Custom domains for workspaces (adv-cdn-custom): DNS target, TLS and routing.** Built (backend/CLAUDE.md "White label and custom domains"); off until these are done. A workspace adds `live.acme.com`, adds a TXT record `_cue-verification.live.acme.com` and a CNAME `live.acme.com -> <target>`, and presses Check again.
+  1. Pick the CNAME target, e.g. `domains.<cue domain>`, pointing (A/AAAA) at the edge proxy below. Set `CUSTOM_DOMAIN_TARGET=domains.<cue domain>` on the API, and `APP_HOSTS` to any of Cue's own hostnames that are not already FRONTEND_URL, PUBLIC_API_URL, PACK_CONTENT_ORIGIN or under COOKIE_DOMAIN (a load balancer's own name, for example). Once the target is set, the API refuses (421) every Host that is neither Cue's own nor a verified domain, so list every own hostname first.
+  2. Set `NEXT_PUBLIC_APP_HOSTS` on the web app (comma-separated: Cue's own web hostnames, e.g. `app.<cue domain>,<cue domain>`) and rebuild it. Its middleware then serves only the public pages (register, watch, embed, tip, members, certificate) on a verified domain, and 404s sign-in, the dashboard and everything else there. The web server must reach the API at `API_INTERNAL_URL` (it asks `/api/custom-domains/resolve`).
+  3. Routing on a custom host (the edge proxy): `/api/*` and `/socket.io/*` go to the API, everything else to the web app, with the Host header passed through unchanged (Caddy's `reverse_proxy` does this by default). On a custom host the API drops Cookie and Authorization and never sets a cookie; it serves only the public pages' own calls.
+  4. TLS, option A, **Caddy on-demand TLS** (one small box, any number of domains):
+     ```
+     { on_demand_tls { ask http://api.internal:8000/api/custom-domains/tls-ask } }
+     https:// {
+       tls { on_demand }
+       @api path /api/* /socket.io/*
+       reverse_proxy @api api.internal:8000
+       reverse_proxy web.internal:3000
+     }
+     ```
+     The ask endpoint answers 200 only for a verified domain of a workspace still on the plan (404 otherwise), so nobody can make Caddy fetch certificates for names Cue does not serve. Keep `/api/custom-domains/*` reachable from the proxy (it is public, read-only, rate limited at 600 a minute per address). Caddy's certificate storage must be shared if there is more than one Caddy.
+  5. TLS, option B, **Cloudflare for SaaS** (custom hostnames): make `domains.<cue domain>` the fallback origin, create a custom hostname per verified domain (Cloudflare API, `POST /zones/:zone/custom_hostnames`, HTTP or TXT validation) and delete it on removal. Not built: Cue does not call the Cloudflare API yet; with option B someone adds and removes hostnames by hand, or this becomes a small job hooked on `domain.verified` / `domain.removed`.
+  6. Check: add a test domain on a Business workspace, verify, open `https://<domain>/register/<id>`, then remove it and see the page and the ask answer 404/421 at once.
+  - Not built: apex domains (a CNAME cannot sit on `acme.com`; use a subdomain), several domains per workspace, re-checking DNS later (a domain stays verified until removed, as Vercel keeps it).
 
 ## 3. Product decisions (say yes, or change the default)
 
@@ -234,6 +252,7 @@ Each line shows what is built today. "Yes" needs no build work.
 ---
 
 - [ ] **3.25 Tips and memberships: fee and tax (OWNER DECISION).** Built (mon-tips, mon-memberships; backend/CLAUDE.md "Tips and memberships"): Cue keeps **5%** of each tip (`TIP_FEE_PERCENT`) and **5%** of each membership payment (`MEMBER_FEE_PERCENT`, as Stripe `application_fee_percent`), placeholders until you set them (Ko-fi takes 0-5%, Patreon 8-12%, YouTube memberships 30%). Stripe's card fee comes out of the creator's payout. Tax: the creator is the seller of record on their own Stripe account (direct charges), so Cue turns on no automatic tax; tier prices are shown "plus any tax". Decide: the two fees, and whether to offer Stripe Tax on creators' accounts (needs their own tax registrations). Also decide whether a refunded tip should return Cue's fee (built: yes) and whether creators may refund membership payments from Cue (not built; Stripe Dashboard only).
+- [ ] **3.26 White label and custom domains: which plan (OWNER DECISION).** Built (adv-white-label, adv-cdn-custom): drafted as **Business only** in `backend/src/config/whiteLabelPlans.ts` (`WHITE_LABEL_PLANS`); Vimeo, Wistia and Livestorm keep removing their branding for top tiers. White label removes "Made with Cue" and Cue's name from public pages, the embed, viewer emails (wordmark and From name; the sending address stays Cue's), podcast notes and the export end card. A workspace leaving the plan loses both at once (pages go back to Cue's look; its domain stops answering within a minute). Decide the plan, and whether the price page should list it (it does not yet).
 
 ## 4. Questions for the lawyer
 

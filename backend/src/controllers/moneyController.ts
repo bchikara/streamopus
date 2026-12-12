@@ -7,6 +7,8 @@ import { refundTipOf, startTip, tipsOf } from '../services/money/tips';
 import { createTier, membersOf, startJoin, tiersOf, updateTier } from '../services/money/memberships';
 import { emailMemberLink, memberView, memberWatch, portalLink, setCancel } from '../services/money/memberPortal';
 import { logger } from '../utils/logger';
+import { customHostMatch } from '../middleware/customHost';
+import { creatorPageLook } from '../services/customDomains/creatorHost';
 
 /**
  * Tips and memberships over REST (/api/money). The creator's side needs a
@@ -82,10 +84,11 @@ export const getMembers = guard('Members read failed', async (req, res) => { res
 
 /** GET /api/money/public/:publicId */
 export const getCreatorPage = guard('Creator page read failed', async (req, res) => {
-  const page = await creatorPage(req.params.publicId);
+  const look = await creatorPageLook(req.params.publicId, customHostMatch(res));
+  const page = look.ok ? await creatorPage(req.params.publicId) : null;
   if (!page) { refuse(res, 404, 'This page does not exist.'); return; }
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ success: true, page });
+  res.json({ success: true, page: { ...page, whiteLabel: look.whiteLabel } });
 });
 
 /** POST /api/money/public/:publicId/tips {amount, name?, message?, source?} -> {url} */

@@ -31,6 +31,7 @@ import { MeetingPolicySection } from './MeetingPolicySection';
 import { ActivitySection } from './ActivitySection';
 import { AuditLogSection } from './AuditLogSection';
 import { SsoSection } from './sso/SsoSection';
+import { WhiteLabelSection } from './whiteLabel/WhiteLabelSection';
 import { NotificationSection } from './NotificationSection';
 import { StartSection } from './StartSection';
 import { AiServicesSection } from './AiServicesSection';
@@ -99,6 +100,7 @@ function Section({ id }: { id: SectionId }) {
     case 'activity': return <ActivitySection />;
     case 'audit': return <AuditLogSection />;
     case 'sso': return <SsoSection />;
+    case 'white-label': return <WhiteLabelSection />;
     case 'publishing': return <ConnectedAccounts platforms={PUBLISH_PLATFORMS} />;
     case 'live': return <ConnectedAccounts platforms={LIVE_PLATFORMS} purpose="live" />;
     case 'meeting-tools': return <ConnectedTools />;
