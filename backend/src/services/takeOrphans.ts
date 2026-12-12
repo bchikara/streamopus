@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { Recording } from '../models/Project';
+import Session from '../models/Session';
+import { TAKE_PLACEHOLDER_NAME } from './takeSelection';
 import { deleteObject } from './r2Service';
 import { logger } from '../utils/logger';
 
@@ -47,5 +49,27 @@ export async function sweepOrphanSegments(now = Date.now()): Promise<number> {
     removed++;
   }
   if (removed) logger.info('Orphan take segments deleted', { removed });
+  return removed;
+}
+
+/** A take started by the server whose Recording got no part, no backup and no name this long after: nothing came. */
+export const EMPTY_TAKE_DAYS = 2;
+const NOTHING_CAME = { name: TAKE_PLACEHOLDER_NAME, backupCopy: { $exists: false }, $or: [{ takeParts: { $exists: false } }, { takeParts: {} }] };
+
+/**
+ * Removes Recordings a take's start made (services/takeSelection.ts stampTakeStart) that never received anything:
+ * no part, no backup copy, still the start's name, and the session no longer running that take. They hold no
+ * media, so deleting the row is all there is. Returns how many.
+ */
+export async function sweepEmptyTakes(now = Date.now()): Promise<number> {
+  const before = new Date(now - EMPTY_TAKE_DAYS * 24 * 3600_000);
+  const rows = await Recording.find({ ...NOTHING_CAME, sessionId: { $ne: null }, createdAt: { $lt: before } })
+    .select('sessionId tempRecordingId').limit(BATCH).lean<Array<{ _id: Id; sessionId: Id; tempRecordingId?: string }>>();
+  let removed = 0;
+  for (const r of rows) {
+    if (await Session.exists({ _id: r.sessionId, recordingActive: true, activeRecordingId: r.tempRecordingId })) continue;
+    removed += (await Recording.deleteOne({ _id: r._id, ...NOTHING_CAME })).deletedCount;
+  }
+  if (removed) logger.info('Empty takes removed', { removed });
   return removed;
 }

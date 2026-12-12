@@ -1,15 +1,16 @@
 /**
- * A take is bound to one session (rec-selective-mixminus, security review round 7; services/takeSelection.ts,
+ * A take is bound to one session (rec-selective-mixminus, security review rounds 7 and 8; services/takeSelection.ts,
  * services/takeParts.ts ensureRecording, services/backupCopy/apply.ts readBackupCopy, services/takeOrphans.ts),
  * against a real Mongo.
  *
  *   run:   npx tsx src/services/__checks__/take-binding-db.check.ts
  *   needs: a local mongod (CHECK_MONGO_URI or :27017); its own database, dropped at the end.
  *
- * Asserts: a take id stamped by one session of a show counts as used for any other session of it (a second
- * session's start is refused), not for another show; a take's Recording never joins a caller naming another
- * session, or none; the backup copy of a session take with no stamp keeps only the host's pieces (no guest
- * media), and one with no session keeps none; the orphan sweep reaches an orphan behind more than a batch of
+ * Asserts: take ids are made by the server and never repeat; a take's start (stampTakeStart) stamps the selection
+ * as it was then and makes the Recording bound to that session; complete never makes a session take's Recording
+ * (a take the server never started is refused), never joins a caller naming another session, or none, and the
+ * first part names the take; the backup copy of a session take with no stamp keeps nobody's pieces, host
+ * included, and one with no session keeps none; the orphan sweep reaches an orphan behind more than a batch of
  * assembled rows.
  */
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
@@ -26,30 +27,37 @@ const threw = async (fn: () => Promise<unknown>): Promise<string> => { try { awa
 async function main(): Promise<void> {
   await openCheckDb('take-binding');
   const mongoose = (await import('mongoose')).default;
-  const { takeIdUsedInShow } = await import('../takeSelection');
+  const { newTakeId, stampTakeStart, TAKE_PLACEHOLDER_NAME } = await import('../takeSelection');
   const { ensureRecording } = await import('../takeParts');
   const { readBackupCopy } = await import('../backupCopy/apply');
-  const { sweepOrphanSegments, ORPHAN_SEGMENT_DAYS } = await import('../takeOrphans');
+  const { sweepOrphanSegments, sweepEmptyTakes, ORPHAN_SEGMENT_DAYS, EMPTY_TAKE_DAYS } = await import('../takeOrphans');
   const db = mongoose.connection.db;
   if (!db) throw new Error('no database');
   const id = () => new mongoose.Types.ObjectId();
   const show = id();
-  const otherShow = id();
   const host = id();
   const guest = id();
   const a = id();
   const b = id();
   await db.collection('sessions').insertMany([
-    { _id: a, userId: host, projectId: show, shareToken: `bind-a-${a}`, recordingTakes: [{ takeId: 'take-1', skip: [] }] },
+    { _id: a, userId: host, projectId: show, shareToken: `bind-a-${a}`, recordingTakes: [], recordSkip: [{ userId: guest, sources: ['camera'] }] },
     { _id: b, userId: guest, projectId: show, shareToken: `bind-b-${b}`, recordingTakes: [] },
   ]);
 
-  t('a take id stamped by one session counts as used in the whole show', await takeIdUsedInShow(show, 'take-1'));
-  t('not in another show, and a new id is free', !(await takeIdUsedInShow(otherShow, 'take-1')) && !(await takeIdUsedInShow(show, 'take-2')));
+  const ids = new Set(Array.from({ length: 200 }, () => newTakeId()));
+  t('take ids are made by the server and never repeat', ids.size === 200 && [...ids].every((x) => /^take-[0-9a-z]+-[0-9a-f]{18}$/.test(x)));
 
-  const job = (sessionId: unknown) => ({ recordingClientId: 'take-1', userId: String(host), projectId: String(show), sessionId: sessionId ? String(sessionId) : undefined, name: 'Take', streams: { camera: 1 } });
+  const job = (sessionId: unknown, take = 'take-1') => ({ recordingClientId: take, userId: String(host), projectId: String(show), sessionId: sessionId ? String(sessionId) : undefined, name: 'Take', streams: { camera: 1 } });
+  t('complete never makes a session take the server did not start', (await threw(() => ensureRecording(job(a, 'take-never-started')))) === 'TakeSessionMismatch'
+    && !(await db.collection('recordings').findOne({ tempRecordingId: 'take-never-started' })));
+  t('the start binds the take', await stampTakeStart({ sessionId: String(a), projectId: show, takeId: 'take-1', startedAt: new Date() }));
+  const started = await db.collection('sessions').findOne({ _id: a });
+  const stamp = (started?.recordingTakes ?? []).find((x: { takeId?: string }) => x.takeId === 'take-1');
+  t('the start stamps the selection as it was then', JSON.stringify(stamp?.skip?.[0]?.sources) === '["camera"]', JSON.stringify(stamp));
+  const made = await db.collection('recordings').findOne({ tempRecordingId: 'take-1' });
+  t('the start makes the Recording, bound to its session', String(made?.sessionId) === String(a) && made?.name === TAKE_PLACEHOLDER_NAME);
   const rec = await ensureRecording(job(a));
-  t('the Recording is bound to the session that made it', String(rec.sessionId) === String(a));
+  t('complete joins it, and the first part names it', String(rec._id) === String(made?._id) && rec.name === 'Take', rec.name);
   t('a caller naming another session of the show never joins it', (await threw(() => ensureRecording(job(b)))) === 'TakeSessionMismatch');
   t('nor one naming no session', (await threw(() => ensureRecording(job(null)))) === 'TakeSessionMismatch');
   t('the right session still reaches it', String((await ensureRecording(job(a)))._id) === String(rec._id));
@@ -57,7 +65,7 @@ async function main(): Promise<void> {
   const pieces = [host, guest].map((u, i) => ({ userId: String(u), egressId: `e${i}`, key: `k${i}`, startMs: 0, status: 'saved', durationSec: 5 }));
   const noStamp = await db.collection('recordings').insertOne({ projectId: show, sessionId: a, tempRecordingId: 'take-unstamped', name: 'x', backupCopy: { takeStartMs: 0, pieces } });
   const kept = await readBackupCopy(String(noStamp.insertedId));
-  t('backup copy with a missing stamp: only the host\'s pieces, no guest media', kept?.pieces.length === 1 && kept.pieces[0].userId === String(host), JSON.stringify(kept?.pieces.map((p) => p.userId)));
+  t('backup copy with a missing stamp: nobody\'s pieces, the host\'s included', kept?.pieces.length === 0, JSON.stringify(kept?.pieces.map((p) => p.userId)));
   const noSession = await db.collection('recordings').insertOne({ projectId: show, tempRecordingId: 'take-nosession', name: 'y', backupCopy: { takeStartMs: 0, pieces } });
   t('backup copy of a take with no session: none', (await readBackupCopy(String(noSession.insertedId)))?.pieces.length === 0);
 
@@ -71,6 +79,17 @@ async function main(): Promise<void> {
   const status = (await db.collection('multipartuploads').findOne({ _id: orphan.insertedId }))?.status;
   t('the sweep reaches an orphan behind more than a batch of assembled rows', status === 'aborted' && swept === 1, `${status} ${swept}`);
   t('assembled rows are kept and marked checked', (await db.collection('multipartuploads').countDocuments({ recordingClientId: 'take-1', status: 'completed', orphanCheckedAt: { $exists: true } })) === 520);
+
+  const longAgo = new Date(Date.now() - (EMPTY_TAKE_DAYS + 1) * 24 * 3600_000);
+  const empty = (take: string, over: Record<string, unknown> = {}) => ({ projectId: show, sessionId: b, tempRecordingId: take, name: TAKE_PLACEHOLDER_NAME, createdAt: longAgo, ...over });
+  await db.collection('recordings').insertMany([
+    empty('take-empty'), empty('take-recent', { createdAt: new Date() }), empty('take-got-a-part', { takeParts: { [String(host)]: { status: 'assembling' } } }),
+    empty('take-running'),
+  ]);
+  await db.collection('sessions').updateOne({ _id: b }, { $set: { recordingActive: true, activeRecordingId: 'take-running' } });
+  const gone = await sweepEmptyTakes();
+  const left = (await db.collection('recordings').find({ tempRecordingId: { $in: ['take-empty', 'take-recent', 'take-got-a-part', 'take-running'] } }).toArray()).map((r) => r.tempRecordingId).sort();
+  t('a started take that never got anything is removed; recent, running and started ones stay', gone === 1 && JSON.stringify(left) === '["take-got-a-part","take-recent","take-running"]', `${gone} ${JSON.stringify(left)}`);
 }
 
 main()

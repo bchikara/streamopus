@@ -60,9 +60,10 @@ interface PendingStart {
  *
  * Whoever starts the take (host or producer), everyone on stage records,
  * the host included (lib/recording/takeTrigger.ts). A host who pressed Record
- * started locally in useHostSession before its `start-recording` emit, so the
- * echo is a no-op; a producer's take starts the host's recorder here. The
- * same guard makes reconnect/late-join idempotent.
+ * starts under the id the server answered (lib/recording/requestTake.ts),
+ * which reaches it before this broadcast, so the echo is a no-op; a producer's
+ * take starts the host's recorder here. The same guard makes reconnect/late-join
+ * idempotent.
  */
 export function useGuestRecordingTrigger(options: UseGuestRecordingTriggerOptions): void {
   const {

@@ -28,7 +28,8 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'start-session': { arg: 'id' },
   'end-session': { arg: 'id' },
   // recordingHandlers, takeControlHandlers, markerHandlers
-  'start-recording': bySession({ recordingId: 'str?:64', recommendedQuality: 'obj?', recordedForMs: 'num?' }),
+  // The take id is the server's (answered in the acknowledgement); a browser never sends one.
+  'start-recording': bySession({ recommendedQuality: 'obj?' }),
   'stop-recording': bySession({ recordingId: 'str?:64' }),
   'query-recording-state': session,
   'start-countdown': session,

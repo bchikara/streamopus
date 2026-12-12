@@ -1,17 +1,26 @@
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import { Recording } from '../models/Project';
 import { MAX_TAKE_STAMPS, type TakeStamp } from '../utils/recordSelection';
 
 /**
- * Where a take's selection lives (rec-selective-mixminus; utils/recordSelection.ts): on the session that ran the
- * take, read through the Recording's own `sessionId` (bound at its first assembly and never changed,
- * services/takeParts.ts ensureRecording), never by searching take ids across a show (security review round 7:
- * take ids come from the browser). A take id is used once per show (start-recording refuses a reused one).
- * Missing stamp on a session take = fail closed: only the session owner's media is kept.
+ * Where a take's selection lives (rec-selective-mixminus; utils/recordSelection.ts), and how a session take is
+ * bound (security review round 8). The server makes every session take's id (`newTakeId`, sent back in the
+ * start-recording acknowledgement and the recording-started broadcast); at the take's start `stampTakeStart`
+ * stamps the selection on the session and creates the take's Recording bound to that session. No browser names a
+ * take id or a binding: complete and assembly only join a Recording that already exists for that session
+ * (services/takeParts.ts ensureRecording) and read the stamp from it (`stampForSession`), never by searching
+ * take ids across a show. A session take with no stamp fails closed: nothing of it is assembled.
  */
 
 type Id = mongoose.Types.ObjectId;
+
+/** A take id only the server makes: its time plus 72 random bits, so it is never guessed or reused. */
+export const newTakeId = (): string => `take-${Date.now().toString(36)}-${crypto.randomBytes(9).toString('hex')}`;
+
+/** The name a session take's Recording has from its start until its first part names it (services/takeParts.ts). */
+export const TAKE_PLACEHOLDER_NAME = 'Recording in progress';
 
 /** The session's owner and its stamp of this take (stamp null when that session never stamped it); null when there is no such session. */
 export async function stampForSession(sessionId: unknown, takeId: unknown): Promise<{ ownerId: string; stamp: TakeStamp | null } | null> {
@@ -22,32 +31,34 @@ export async function stampForSession(sessionId: unknown, takeId: unknown): Prom
   return { ownerId: String(s.userId), stamp };
 }
 
-const okArgs = (projectId: unknown, takeId: unknown): takeId is string => typeof takeId === 'string' && takeId.length > 0 && mongoose.Types.ObjectId.isValid(String(projectId));
-
-/** True when a session of this show stamped this take id (used to refuse, never to read a stamp). */
-export async function takeStampedInShow(projectId: unknown, takeId: unknown): Promise<boolean> {
-  if (!okArgs(projectId, takeId)) return false;
-  return Boolean(await Session.exists({ projectId: String(projectId), 'recordingTakes.takeId': takeId }));
-}
-
-/** True when the show already has this take id: stamped by any of its sessions, or a take of it (a new take must not reuse it). */
-export async function takeIdUsedInShow(projectId: unknown, takeId: unknown): Promise<boolean> {
-  if (!okArgs(projectId, takeId)) return false;
-  const [stamped, recorded] = await Promise.all([takeStampedInShow(projectId, takeId), Recording.exists({ projectId: String(projectId), tempRecordingId: takeId })]);
-  return stamped || Boolean(recorded);
+export interface TakeStart {
+  sessionId: string;
+  projectId: unknown;
+  /** From newTakeId: never from a browser. */
+  takeId: string;
+  startedAt: Date;
+  music?: { out: boolean; computerSound: boolean } | null;
 }
 
 /**
- * Stamps a take's start atomically (one pipeline update reading the session's selection as it is at that
- * moment), so a `record:select` racing the start is either in the stamp or stamped as a change afterwards.
+ * A session take's start. The selection is stamped atomically (one pipeline update reading it as it is now, so a
+ * `record:select` racing the start lands in the stamp or as a change after it), then the take's Recording is
+ * created bound to this session. Returns false when the take cannot be bound (no show); nothing is recorded then.
  */
-export async function stampTakeStart(sessionId: string, takeId: string): Promise<void> {
+export async function stampTakeStart(t: TakeStart): Promise<boolean> {
+  if (!mongoose.Types.ObjectId.isValid(String(t.projectId))) return false;
   const skip = { $ifNull: ['$recordSkip', []] };
-  const entry = { takeId: { $literal: takeId }, skip };
-  await Session.updateOne({ _id: sessionId }, [{
+  const entry = { takeId: { $literal: t.takeId }, skip };
+  await Session.updateOne({ _id: t.sessionId }, [{
     $set: {
       recordingSkip: entry,
       recordingTakes: { $slice: [{ $concatArrays: [{ $ifNull: ['$recordingTakes', []] }, [entry]] }, -MAX_TAKE_STAMPS] },
     },
   }]);
+  await Recording.create({
+    projectId: t.projectId, sessionId: t.sessionId, tempRecordingId: t.takeId, name: TAKE_PLACEHOLDER_NAME,
+    duration: 0, status: 'processing', trackIds: [], tracks: [], participants: [], recordingStartedAt: t.startedAt,
+    ...(t.music ? { music: t.music } : {}),
+  });
+  return true;
 }

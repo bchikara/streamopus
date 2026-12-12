@@ -37,12 +37,12 @@ export async function readBackupCopy(recordingId: string): Promise<RecordingBack
   const doc = await Recording.findById(recordingId).select('backupCopy sessionId tempRecordingId').lean<{ backupCopy?: RecordingBackupCopy; sessionId?: unknown; tempRecordingId?: string }>();
   const copy = doc?.backupCopy ?? null;
   if (!copy) return copy;
-  // The Recording's own session (services/takeSelection.ts). Fail closed: no session or no stamp = only the owner's pieces, or none.
+  // The Recording's own session (services/takeSelection.ts). Fail closed: no session or no stamp (every session take is
+  // stamped at its start by the server) = no pieces.
   const s = doc?.sessionId ? await stampForSession(doc.sessionId, doc.tempRecordingId) : null;
-  if (!s) return { ...copy, pieces: [] };
-  if (!s.stamp) {
-    logger.warn('Backup copy limited to the host: no selection stamp for this take', { recordingId });
-    return { ...copy, pieces: copy.pieces.filter((p) => p.userId === s.ownerId) };
+  if (!s?.stamp) {
+    if (s) logger.warn('Backup copy not used: no selection stamp for this take', { recordingId });
+    return { ...copy, pieces: [] };
   }
   const excluded = backupExcluded(s.stamp);
   return excluded.size ? { ...copy, pieces: copy.pieces.filter((p) => !excluded.has(p.userId)) } : copy;

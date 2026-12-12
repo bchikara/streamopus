@@ -26,6 +26,8 @@ import { takeClockNow } from '@/lib/studio/takeControlStore';
 import { useTakeControls } from '@/hooks/useTakeControls';
 
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
+import { requestTake, type StartTakeAck } from '@/lib/recording/requestTake';
+import { takeOriginFrom } from '@/lib/recording/takeOrigin';
 import type { ParticipantTimeoutPayload } from '@/types/studio-events';
 
 /**
@@ -216,10 +218,6 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   // Everyone on stage agrees to be recorded before a take starts (hooks/useConsentGate.ts).
   const takeMustWait = useConsentGate({
     socket, participants, notify: (m) => showToast('info', m, 5000),
-    onRefused: (id) => {
-      if (role !== 'host' || !localRecordingRef.current || recordingOrchestrator.getCurrentRecordingId() !== id) return;
-      stopRecordingRef.current().catch((err: unknown) => logger.error('[Host] stop after a refused take failed', err as Error));
-    },
   });
 
   // The room's current recording id, so a producer can stop what the host started,
@@ -261,14 +259,18 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     return () => { socket.off('recording-started', onStarted); socket.off('recording-state-sync', onSync); socket.off('recording-stopped', onStopped); };
   }, [socket, role]);
 
+  // The server makes the take and its id (lib/recording/requestTake.ts). A refusal it explains arrives as
+  // recording-blocked (said by useConsentGate); only a start that got no answer is said here.
+  const askForTake = async (): Promise<StartTakeAck> => {
+    const ack = await requestTake(socket, { sessionId, recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality } });
+    if (ack.noAnswer) showToast('error', 'The take did not start. Check your connection and try again.');
+    return ack;
+  };
+
   // Producers run the recording but are never recorded themselves (off camera).
   const producerRecording = (start: boolean) => {
     if (start) {
-      const recordingId = `rec-${Date.now()}-${resolveUserId(user) ?? 'producer'}`;
-      socket?.emit('start-recording', {
-        sessionId, recordingId,
-        recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
-      });
+      void askForTake();
     } else if (roomRecordingIdRef.current) {
       socket?.emit('stop-recording', { sessionId, recordingId: roomRecordingIdRef.current });
     }
@@ -290,18 +292,11 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
         throw new Error(audioOnly ? 'Cannot start recording: Please connect a microphone first' : 'Cannot start recording: Please enable camera or microphone first');
       }
 
-      // startRecording returns the recordingId so we emit the same one to other participants.
-      const result = await startRecording(streams);
-      const recordingId = result?.recordingId || `rec-${Date.now()}`;
-
-      // How long this recorder has run already: the server dates the take from it, so guests line up with this track.
-      const since = recordingOrchestrator.getRecordingSince();
-      socket?.emit('start-recording', {
-        sessionId,
-        recordingId,
-        recommendedQuality: { videoQuality: qualitySettings.videoQuality, audioQuality: qualitySettings.audioQuality },
-        ...(since !== null ? { recordedForMs: Math.max(0, Date.now() - since) } : {}),
-      });
+      // The server makes the take (its id, what is recorded, the take bound to this session); this recorder then
+      // starts under the server's id, placed on the take's start like every other one (lib/recording/takeOrigin.ts).
+      const ack = await askForTake();
+      if (!ack.ok || !ack.recordingId) return;
+      await startRecording(streams, { recordingId: ack.recordingId, takeOrigin: takeOriginFrom({ recordingStartTime: ack.recordingStartTime, participantJoinTime: ack.serverNow }) });
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       logger.error('[Host] Failed to start recording:', error);

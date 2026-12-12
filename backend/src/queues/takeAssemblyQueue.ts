@@ -97,8 +97,8 @@ async function planFor(data: TakeAssemblyJob, streamType: TakeStream): Promise<S
   // The Recording's own session (bound in ensureRecording), never a search by take id (services/takeSelection.ts).
   const s = await stampForSession(data.sessionId, data.recordingClientId);
   if (s?.stamp) return streamPlan({ stamp: s.stamp, userId: data.userId, ownerId: s.ownerId, stream: streamType });
-  if (s && s.ownerId === data.userId) return streamPlan({ stamp: null, userId: data.userId, ownerId: s.ownerId, stream: streamType });
-  // Fail closed: a session take whose selection cannot be found keeps nobody's media but the session owner's.
+  // Fail closed, for everyone: every session take is stamped at its start by the server (stampTakeStart), so one
+  // without a stamp on this session was never started here.
   logger.warn('Take stream dropped: no selection stamp for this session take', { recordingClientId: data.recordingClientId, streamType });
   return { skip: 'No selection stamp for this take.', dropVideo: true, dropAudio: true, leftOut: true };
 }

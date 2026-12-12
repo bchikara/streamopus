@@ -5,6 +5,7 @@ import { noteActivationForShow } from './onboarding/activation';
 import type { TakeAssemblyJob } from '../types/jobs';
 import type { TakeGap } from './takeGaps';
 import { recordActivity } from './activity';
+import { TAKE_PLACEHOLDER_NAME } from './takeSelection';
 
 /**
  * One studio take is one Recording shared by everyone in it, but each
@@ -79,9 +80,14 @@ const sameSession = (rec: { sessionId?: unknown } | null, sessionId: string | un
 
 export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording> {
   const filter = { tempRecordingId: data.recordingClientId, projectId: data.projectId };
-  // Bound to the session it was made for: a caller naming another session (or none) never joins or changes it.
+  // A session take's Recording is made by the server at the take's start, bound to its session
+  // (services/takeSelection.ts stampTakeStart): here it is only ever joined, never made, and a caller naming another
+  // session (or none) never joins or changes it.
   const existing = await Recording.findOne(filter).select('sessionId').lean<{ sessionId?: unknown }>();
+  if (data.sessionId && !existing) throw new TakeSessionMismatch(`Take ${data.recordingClientId} was not started by this session`);
   if (existing && !sameSession(existing, data.sessionId)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to another session`);
+  // The first part to arrive names a take made at its start.
+  if (existing && data.name) await Recording.updateOne({ ...filter, name: TAKE_PLACEHOLDER_NAME }, { $set: { name: data.name } });
   const music = await takeMusicOf(data.sessionId, data.recordingClientId);
   try {
     const recording = await Recording.findOneAndUpdate(

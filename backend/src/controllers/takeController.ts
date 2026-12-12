@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
-import { stampForSession, takeStampedInShow } from '../services/takeSelection';
+import { stampForSession } from '../services/takeSelection';
+import { Recording } from '../models/Project';
 import Session from '../models/Session';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
@@ -59,23 +60,23 @@ async function findMissing(clientId: string, userId: string, streams: Partial<Re
   return missing;
 }
 
-/**
- * True when this person's segments of the take must not be assembled (security review rounds 4, 6 and 7). The
- * take's session is the anchor upload's; it must have stamped the take (or the caller owns it: they start a
- * moment before the stamp), and every segment of theirs must be under it. A take with no session (an older path)
- * is refused when any session of the show uses that take id. Assembly then binds the Recording to this session
- * (services/takeParts.ts ensureRecording) and reads the stamp from it, never by searching take ids.
- */
 /** True while the anchor's session is recording this very take. */
 async function takeRunning(sessionId: unknown, clientId: string): Promise<boolean> {
   if (!sessionId) return false;
   return Boolean(await Session.exists({ _id: sessionId, recordingActive: true, activeRecordingId: clientId }));
 }
 
+/**
+ * True when this person's segments of the take must not be assembled (security review rounds 4 to 8). Session
+ * takes are made by the server (services/takeSelection.ts stampTakeStart: the id, the stamp, and the Recording
+ * bound to the session). The anchor's session must have stamped this take, with no exception for anyone, and every
+ * segment of theirs must be under it. A take with no session may not use the id of a Recording bound to a session
+ * (read from that Recording, never from a search of stamps).
+ */
 export async function takeRefused(projectId: unknown, anchorSessionId: unknown, clientId: string, userId: string): Promise<boolean> {
-  if (!anchorSessionId) return takeStampedInShow(projectId, clientId);
+  if (!anchorSessionId) return Boolean(await Recording.exists({ projectId, tempRecordingId: clientId, sessionId: { $ne: null } }));
   const s = await stampForSession(anchorSessionId, clientId);
-  if (!s || (!s.stamp && s.ownerId !== userId)) return true;
+  if (!s?.stamp) return true;
   return Boolean(await MultipartUpload.exists({ recordingClientId: clientId, userId, segmentIndex: { $exists: true }, sessionId: { $ne: anchorSessionId } }));
 }
 

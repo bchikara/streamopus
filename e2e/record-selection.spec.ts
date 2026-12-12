@@ -8,7 +8,8 @@ import { openMorePanel } from './support/studioPanels';
  * with fake media:
  * - the host leaves the guest's camera out in Recording options; the guest sees one line saying so;
  * - during the take the host leaves the guest's mic out too: the change is stamped on the running take at that
- *   moment; the saved take has no camera of the guest's (assembly follows the stamp), the host's camera is there;
+ *   moment, which removes it from the whole take: the saved take has nothing of the guest's (assembly follows the
+ *   stamp), while the host's camera is there;
  * - mix-minus on in the Mixer: the guest's player for the host follows the host's program level (50%), and
  *   goes back to full when it is turned off.
  */
@@ -63,8 +64,9 @@ test('the host leaves a guest\'s camera out of the take, the guest is told, and 
   const { status, tracks } = await savedTracks(started);
   expect(status).toBe('ready');
   const mine = (name: string, type: string) => tracks.filter((t) => t.name === name && t.type === type);
+  // Camera out from the start and the mic left out mid-take: nothing of the guest's is in the take (whole-take rule).
   expect(mine(GUEST, 'video'), JSON.stringify(tracks)).toHaveLength(0);
-  expect(mine(GUEST, 'audio').length, JSON.stringify(tracks)).toBeGreaterThan(0);
+  expect(mine(GUEST, 'audio'), JSON.stringify(tracks)).toHaveLength(0);
   expect(mine('E2E Test Host', 'video').length, JSON.stringify(tracks)).toBeGreaterThan(0);
 
   // Mix-minus: the guest hears the host at the host's program level, then at full level again.
