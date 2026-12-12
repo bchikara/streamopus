@@ -43,6 +43,8 @@ const nextConfig = {
     return [
       { source: '/:path((?!embed/).*)', headers },
       { source: '/embed/:path*', headers: embed },
+      // Brand and caption fonts (public/fonts, app/fonts/LICENSES.md): Google's own files, kept a day.
+      { source: '/fonts/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] },
       // Matching rules apply in order and a later one wins per header, so the specific rule comes last.
       { source: '/mediapipe/:file*', headers: [...MEDIAPIPE_HEADERS, { key: 'Cache-Control', value: 'public, max-age=86400' }] },
       // The runtime folder is versioned (tasks-vision-<version>), so it never changes under a URL.

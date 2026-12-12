@@ -10,7 +10,7 @@ import type { ActivityAction } from '../../utils/activityRules';
 import { memberContext, WorkspaceError } from '../workspaceMembers';
 import { isPersonal, type WorkspaceLean } from '../workspaceAccess';
 import { resolveTxt } from './dns';
-import { endNonSsoSignIns } from './policy';
+import { endNonSsoSignIns, forgetSsoRequirements } from './policy';
 import { fakeIssuerAllowed } from './fake/fakeIdp';
 import { discover } from './oidc';
 import { IdpError } from './idpHttp';
@@ -130,6 +130,7 @@ export async function setEnabled(ctx: SsoCtx, userId: string, on: unknown) {
   if (on && !(await SsoDomain.exists({ workspaceId: ctx.ws._id, verifiedAt: { $type: 'date' } }))) return fail(409, 'Verify at least one domain first.', 'domain-first');
   if (conn.enabled === on) return ssoView(ctx);
   await SsoConnection.updateOne({ _id: conn._id }, { $set: { enabled: on, updatedBy: new mongoose.Types.ObjectId(userId) } });
+  forgetSsoRequirements();
   audit(userId, ctx, on ? 'sso.enabled' : 'sso.disabled');
   return ssoView(ctx);
 }
@@ -142,6 +143,7 @@ export async function setRequired(ctx: SsoCtx, userId: string, domainId: string,
   if (on && !(await SsoConnection.exists({ workspaceId: ctx.ws._id, enabled: true }))) return fail(409, 'Turn single sign-on on first.', 'sso-off');
   if (d.requireSso === on) return ssoView(ctx);
   await SsoDomain.updateOne({ _id: d._id }, { $set: { requireSso: on } });
+  forgetSsoRequirements();
   const ended = on ? await endNonSsoSignIns(d.domain, String(ctx.ws.ownerId)) : 0;
   audit(userId, ctx, on ? 'sso.required' : 'sso.not_required', on ? `${d.domain}; ${ended} other sign-ins ended` : d.domain, { kind: 'domain', id: d.domain, name: d.domain });
   return ssoView(ctx);

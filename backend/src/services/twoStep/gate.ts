@@ -59,7 +59,7 @@ export async function finishSignIn(req: Request, res: Response, user: IUser, met
       return { kind: 'two-step' };
     }
   }
-  const { accessToken, family } = await startSignInFamily(res, user, { remember: opts.remember });
+  const { accessToken, family } = await startSignInFamily(res, user, { remember: opts.remember, sso: method === 'sso' });
   await recordSignIn(req, res, userId, method, family, false);
   return { kind: 'signed-in', accessToken };
 }
@@ -111,7 +111,7 @@ export async function verifyChallenge(req: Request, res: Response): Promise<Veri
   // "Require SSO" may have been turned on while the code was awaited (security review 2026-12-11).
   if (ch.method !== 'sso' && !(await checkNonSsoSignIn(user, ch.method)).ok) return refuse(403, 'sso-required', SSO_REQUIRED_MESSAGE);
   if (body.rememberDevice === true) await rememberDevice(req, res, user);
-  const { accessToken, family } = await startSignInFamily(res, user, { remember: ch.remember });
+  const { accessToken, family } = await startSignInFamily(res, user, { remember: ch.remember, sso: ch.method === 'sso' });
   await recordSignIn(req, res, String(user._id), ch.method, family, true);
   if (r.via === 'recovery') void sendTwoStepChanged(String(user._id), 'recovery-used', r.recoveryLeft);
   return {

@@ -3,7 +3,7 @@ import User from '../models/User';
 import { SignInEvent } from '../models/TwoFactor';
 import { logger } from '../utils/logger';
 import { bumpTokenVersion } from '../services/tokenVersion';
-import { endAllSignIns, familyOfRequest, persistOfRequest, startSignInFamily } from '../services/signInSession';
+import { endAllSignIns, familyOfRequest, persistOfRequest, ssoOfRequest, startSignInFamily } from '../services/signInSession';
 import {
   TwoStepError, beginSetup, disableTwoStep, enableTwoStep, forgetDevices, regenerateRecovery, setAlwaysAsk, twoStepStatus,
 } from '../services/twoStep/factor';
@@ -56,13 +56,13 @@ export const postSetup = handle('start two-step setup', async (req, res) => {
 export const postEnable = handle('turn on two-step sign-in', async (req, res) => {
   const userId = me(req);
   const codes = await enableTwoStep(userId, (req.body as { code?: unknown })?.code);
-  const [oldFamily, persist] = await Promise.all([familyOfRequest(req), persistOfRequest(req)]);
+  const [oldFamily, persist, sso] = await Promise.all([familyOfRequest(req), persistOfRequest(req), ssoOfRequest(req, userId)]);
   await bumpTokenVersion(userId);
   await endAllSignIns(userId);
   const user = await User.findById(userId);
   let accessToken: string | undefined;
   if (user) {
-    const fresh = await startSignInFamily(res, user, { remember: persist });
+    const fresh = await startSignInFamily(res, user, { remember: persist, sso });
     accessToken = fresh.accessToken;
     if (oldFamily) await SignInEvent.updateMany({ userId: user._id, family: oldFamily }, { $set: { family: fresh.family, twoStep: true } });
   }

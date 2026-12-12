@@ -19,11 +19,16 @@
  *   - two-step: asked after SSO by default; skipped when the policy trusts
  *     the provider and it did MFA;
  *   - require SSO: password sign-in refused for the domain, other sign-ins
- *     ended, the owner's break-glass password still works; both audited.
+ *     ended, the owner's break-glass password still works; both audited;
+ *     the sweep pages past one batch (lowered to 3) and ends every non-SSO
+ *     family; SSO sign-ins and the owner's still renew; a non-SSO sign-in
+ *     the sweep missed is refused at refresh (and on the two-tab grace path);
+ *     two-step enable never takes the SSO mark from another account's cookie.
  *
  *   run:   npx tsx src/services/sso/__checks__/sso-audit-db.check.ts
  *   needs: a mongod (CHECK_MONGO_URI's server) and redis-server (a throwaway one).
  */
+import crypto from 'node:crypto';
 import type { Server } from 'node:http';
 import mongoose from 'mongoose';
 import { check, finish, freePort, request, throwawayRedis, type Answer } from '../../publicApi/__checks__/harness';
@@ -282,6 +287,77 @@ async function pendingChallenges(w: World, secret: string, domainId: string): Pr
   return next;
 }
 
+/** Accounts on the domain past one sweep batch (lowered to 3), each with a password sign-in. */
+async function seedPastOneBatch(): Promise<Id[]> {
+  const User = (await import('../../../models/User')).default;
+  const RefreshToken = (await import('../../../models/RefreshToken')).default;
+  const { SignInEvent } = await import('../../../models/TwoFactor');
+  (await import('../policy')).setSweepBatchForChecks(3);
+  const ids: Id[] = [];
+  const expiresAt = new Date(Date.now() + 86_400_000);
+  for (let i = 0; i < 8; i++) {
+    const u = await User.create({ email: `bulk${i}@acme.io`, name: `Bulk ${i}`, password: PASSWORD, provider: 'local', emailVerified: true });
+    const family = crypto.randomUUID();
+    await RefreshToken.create({ userId: u._id, family, hash: crypto.randomBytes(32).toString('hex'), expiresAt });
+    if (i % 2) await SignInEvent.create({ userId: u._id, at: new Date(), method: 'password', family, expiresAt });
+    ids.push(u._id as Id);
+  }
+  return ids;
+}
+
+/** Turning two-step on renews the sign-in; it must not take the SSO mark from another account's refresh cookie. */
+async function noBorrowedMark(ssoBrowser: Browser): Promise<void> {
+  const User = (await import('../../../models/User')).default;
+  const RefreshToken = (await import('../../../models/RefreshToken')).default;
+  const u = await User.create({ email: 'mark@elsewhere.io', name: 'Mark', password: PASSWORD, provider: 'local', emailVerified: true });
+  const b = new Browser();
+  const t = tokenOf(await signIn(b, 'mark@elsewhere.io'));
+  const setup = await b.call('POST', '/api/auth/two-step/setup', { token: t, body: {} });
+  b.jar.set('refreshToken', ssoBrowser.jar.get('refreshToken') ?? '');
+  const on = await b.call('POST', '/api/auth/two-step/enable', { token: t, body: { code: totpAt(base32Decode(String(setup.body.secret ?? '')) as Buffer, Date.now()) } });
+  check(on.status === 200, 'mark: two-step on with another account\'s SSO refresh cookie', on.body);
+  check(!(await RefreshToken.exists({ userId: u._id, sso: true })), 'mark: the renewed sign-in does not take the other account\'s SSO mark');
+}
+
+/** After the sweep: every seeded family is gone; SSO sign-ins (marked, or older ones known by Recent sign-ins) and the owner's renew. */
+async function afterSweep(bulk: Id[], ssoBrowser: Browser, ownerBrowser: Browser): Promise<void> {
+  const RefreshToken = (await import('../../../models/RefreshToken')).default;
+  const User = (await import('../../../models/User')).default;
+  check((await RefreshToken.countDocuments({ userId: { $in: bulk } })) === 0, 'require: every non-SSO sign-in past one sweep batch is ended');
+  check((await ssoBrowser.call('POST', '/api/auth/refresh')).status === 200, 'require: an SSO sign-in still renews');
+  await noBorrowedMark(ssoBrowser);
+  const newbie = await User.findOne({ email: 'newbie@acme.io' }).lean<{ _id: Id }>();
+  await RefreshToken.updateMany({ userId: newbie?._id }, { $unset: { sso: 1 } });
+  check((await ssoBrowser.call('POST', '/api/auth/refresh')).status === 200, 'require: an SSO sign-in from before the mark renews (Recent sign-ins)');
+  check((await ownerBrowser.call('POST', '/api/auth/refresh')).status === 200, 'require: the owner\'s break-glass sign-in still renews');
+}
+
+/** Sign-ins the sweep never saw (Require SSO set straight in the database) are refused at refresh. */
+async function sweepMissed(domainId: string): Promise<void> {
+  const { SsoDomain } = await import('../../../models/Sso');
+  const RefreshToken = (await import('../../../models/RefreshToken')).default;
+  const User = (await import('../../../models/User')).default;
+  const { forgetSsoRequirements } = await import('../policy');
+  // Straight in the database: no sweep runs. Forget this process's cached "not required" as another process would after 30 s.
+  const flip = async (on: boolean) => { await SsoDomain.updateOne({ _id: domainId }, { $set: { requireSso: on } }); forgetSsoRequirements(); };
+  await flip(false);
+  const late = new Browser();
+  check(Boolean(tokenOf(await signIn(late, 'admin@acme.io'))), 'missed: a password sign-in the sweep never sees');
+  const tabs = new Browser();
+  check(Boolean(tokenOf(await signIn(tabs, 'bulk0@acme.io'))), 'missed: a second one');
+  const oldJar = new Map(tabs.jar);
+  check((await tabs.call('POST', '/api/auth/refresh')).status === 200, 'missed: it renews while SSO is not required');
+  await flip(true);
+  check((await late.call('POST', '/api/auth/refresh')).status === 401, 'missed: a non-SSO refresh is refused once SSO is required');
+  tabs.jar = oldJar;
+  check((await tabs.call('POST', '/api/auth/refresh')).status === 401, 'missed: the two-tab grace refresh is refused too');
+  const ids = (await User.find({ email: { $in: ['admin@acme.io', 'bulk0@acme.io'] } }).select('_id').lean<Array<{ _id: Id }>>()).map((u) => u._id);
+  check((await RefreshToken.countDocuments({ userId: { $in: ids } })) === 0, 'missed: the refused sign-ins are ended');
+  await settle();
+  const { Activity } = await import('../../../models/Activity');
+  check(Boolean(await Activity.exists({ action: 'account.sign_in_refused', detail: /at refresh/ })), 'missed: the refused refresh is audited');
+}
+
 async function requireSso(w: World): Promise<void> {
   const b = new Browser();
   const secret = await twoStepUser();
@@ -291,10 +367,16 @@ async function requireSso(w: World): Promise<void> {
   const view = await b.call('GET', `/api/workspaces/${w.ws}/sso`, { token: w.ownerToken });
   const dom = ((view.body.sso as { domains: Array<{ id: string }> }).domains)[0];
   const waiting = await pendingChallenges(w, secret, dom.id);
+  const bulk = await seedPastOneBatch();
+  const ssoBrowser = new Browser();
+  check((await ssoSignIn(ssoBrowser, 'newbie@acme.io')).status === 200, 'require: an SSO sign-in before the rule');
+  const ownerBrowser = new Browser();
+  check(Boolean(tokenOf(await signIn(ownerBrowser, 'owner@acme.io'))), 'require: the owner\'s password sign-in before the rule');
   const on = await b.call('PATCH', `/api/workspaces/${w.ws}/sso/domains/${dom.id}`, { token: w.ownerToken, body: { requireSso: true } });
   check(on.status === 200, 'require: turned on', on.body);
   const { TwoStepChallenge } = await import('../../../models/TwoFactor');
   check((await TwoStepChallenge.countDocuments({ method: { $ne: 'sso' } })) === 0, 'require: waiting two-step sign-ins are ended');
+  await afterSweep(bulk, ssoBrowser, ownerBrowser);
   const after = await waiting.call('POST', '/api/auth/two-step/verify', { body: { code: stepCode(secret, 2) } });
   check(after.status === 401 && !tokenOf(after), 'require: the waiting sign-in cannot finish', after.body);
   check((await before.call('POST', '/api/auth/refresh')).status === 401, 'require: the domain\'s password sign-ins are ended');
@@ -309,6 +391,7 @@ async function requireSso(w: World): Promise<void> {
   check(Boolean(await Activity.exists({ workspaceId: w.ws, action: 'account.sign_in_refused' })), 'require: the refusal is audited');
   check(Boolean(await Activity.exists({ workspaceId: w.ws, action: 'account.signed_in', detail: /break-glass/ })), 'require: the break-glass sign-in is audited');
   check(Boolean(await Activity.exists({ workspaceId: w.ws, action: 'sso.required' })), 'require: turning it on is audited');
+  await sweepMissed(dom.id);
 }
 
 async function app(): Promise<Server> {

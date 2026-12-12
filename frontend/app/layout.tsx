@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Fraunces, Figtree, IBM_Plex_Mono, Inter } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 import { RootProvider } from '@/components'
 import { SkipLink } from '@/components/SkipLink'
@@ -8,37 +8,46 @@ import { siteUrl } from '@/lib/seo/site'
 
 // Cue type system (research-driven): Fraunces = warm editorial display serif
 // (headlines only), Figtree = humanist sans body (General Sans stand-in, since
-// General Sans is Fontshare-only — swap later via next/font/local if desired).
-const fontDisplay = Fraunces({
-  subsets: ['latin'],
+// General Sans is Fontshare-only).
+// Every font is a file in app/fonts (licences in app/fonts/LICENSES.md), so a
+// build never calls Google and no page asks Google's servers for a font.
+// The files are Google Fonts' own, with the same axes and characters it served.
+const fontDisplay = localFont({
+  src: './fonts/fraunces-variable.woff2',
   variable: '--font-display',
-  axes: ['opsz', 'SOFT', 'WONK'],
+  // Variable: weight 100-900 with the opsz, SOFT and WONK axes.
+  weight: '100 900',
   preload: false,
-  // variable weight required when axes are specified
   display: 'swap',
+  adjustFontFallback: 'Times New Roman',
 })
 
-const fontBody = Figtree({
-  subsets: ['latin'],
+const fontBody = localFont({
+  src: [
+    { path: './fonts/figtree-variable.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/figtree-variable.woff2', weight: '500', style: 'normal' },
+    { path: './fonts/figtree-variable.woff2', weight: '600', style: 'normal' },
+  ],
   variable: '--font-body',
-  weight: ['400', '500', '600'],
   display: 'swap',
 })
 
-// Inter for the older screens. next/font serves it from Cue itself, so no
-// page asks Google's servers for a font (that shares the visitor's address).
-const fontLegacy = Inter({
-  subsets: ['latin'],
+// Inter for the older screens.
+const fontLegacy = localFont({
+  src: './fonts/inter-variable.woff2',
   variable: '--font-inter',
+  weight: '100 900',
   preload: false,
   display: 'swap',
 })
 
-const fontCockpitMono = IBM_Plex_Mono({
-  subsets: ['latin'],
+const fontCockpitMono = localFont({
+  src: [
+    { path: './fonts/ibm-plex-mono-400.woff2', weight: '400', style: 'normal' },
+    { path: './fonts/ibm-plex-mono-500.woff2', weight: '500', style: 'normal' },
+  ],
   variable: '--font-cockpit-mono',
   preload: false,
-  weight: ['400', '500'],
   display: 'swap',
 })
 

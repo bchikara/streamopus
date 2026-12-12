@@ -3,7 +3,7 @@
 import { memo, useRef } from 'react';
 import { LayerStage, type StageMode } from '@/components/stage/LayerStage';
 import { assetUrl } from '@/lib/stage/assets';
-import { fontsHref, type Brand } from '@/lib/stage/brand';
+import { BRAND_FONTS_CSS, type Brand } from '@/lib/stage/brand';
 import type { Layer, Scene } from '@/lib/stage/scene';
 import type { EditDoc, EditFormat, EditOverlay } from '@/lib/edit/doc';
 import { canvasOf } from '@/lib/edit/layout';
@@ -68,10 +68,9 @@ export function OverlayStage({ editor }: { editor: Editor }) {
   if (doc.overlays.length === 0) return null;
   // Keyframes say where each one is at this moment (lib/edit/overlayKeys.ts); the animation is drawn on top of that.
   const shown = overlaysAt(doc, t).map((o) => (o.keys?.length ? { ...o, layer: keyedLayer(o, overlayClock(doc, o, t) ?? 0) } : o));
-  const fonts = doc.overlays.map((o) => String(o.layer.props.font ?? '')).filter((f) => f && !f.startsWith('@'));
   return (
     <div ref={host} data-testid="edit-overlays" className="absolute inset-0">
-      <link rel="stylesheet" href={fontsHref(kit.brand, fonts)} />
+      <link rel="stylesheet" href={BRAND_FONTS_CSS} />
       {shown.map((o) => {
         const clock = overlayClock(doc, o, t) ?? 0;
         const frame = frameOf(o, clock, seenFor(doc, o), doc.format);

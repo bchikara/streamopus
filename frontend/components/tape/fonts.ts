@@ -1,22 +1,30 @@
-import { Funnel_Display, Funnel_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 
 /**
  * Landing type: one superfamily. Funnel Display for headlines (its narrow,
  * slightly mechanical cut reads like labelled equipment), Funnel Sans for
  * everything else. Timecodes use its tabular figures rather than a mono face.
  * Exposed as CSS variables; Tailwind maps them to font-tape-display / font-tape.
+ * The files are in app/fonts (Google Fonts' own variable fonts, licences in
+ * app/fonts/LICENSES.md); each weight below is its own face, as before.
  */
-export const tapeDisplay = Funnel_Display({
-  subsets: ['latin'],
+export const tapeDisplay = localFont({
+  src: [
+    { path: '../../app/fonts/funnel-display-variable.woff2', weight: '500', style: 'normal' },
+    { path: '../../app/fonts/funnel-display-variable.woff2', weight: '600', style: 'normal' },
+  ],
   variable: '--font-tape-display',
-  weight: ['500', '600'],
   display: 'swap',
 });
 
-export const tapeBody = Funnel_Sans({
-  subsets: ['latin'],
+export const tapeBody = localFont({
+  src: [
+    { path: '../../app/fonts/funnel-sans-variable.woff2', weight: '400', style: 'normal' },
+    { path: '../../app/fonts/funnel-sans-variable.woff2', weight: '500', style: 'normal' },
+    { path: '../../app/fonts/funnel-sans-variable.woff2', weight: '700', style: 'normal' },
+    { path: '../../app/fonts/funnel-sans-variable.woff2', weight: '800', style: 'normal' },
+  ],
   variable: '--font-tape-body',
-  weight: ['400', '500', '700', '800'],
   display: 'swap',
 });
 

@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { BookOpen, Plus } from 'lucide-react';
-import { fontsHref } from '@/lib/stage/brand';
+import { BRAND_FONTS_CSS } from '@/lib/stage/brand';
 import { canvasOf } from '@/lib/edit/layout';
 import { matchSpeakers, talksFromWords } from '@/lib/edit/follow';
 import { buildTitle, TITLE_TEMPLATES, type TitleTemplate } from '@/lib/edit/titles';
@@ -94,7 +94,7 @@ export function TitlesPanel({ editor }: { editor: Editor }) {
   const ctx: TitleContext = { words, talks };
   return (
     <div className="space-y-4 p-3" data-testid="titles-panel">
-      <link rel="stylesheet" href={fontsHref(kit.brand)} />
+      <link rel="stylesheet" href={BRAND_FONTS_CSS} />
       <p className={HINT}>In your brand: colours, fonts and logo from {kit.brand.name ? `“${kit.brand.name}”` : 'your brand kit'}. Everything added stays editable in Added.</p>
       <People editor={editor} ctx={ctx} />
       <section className="space-y-1.5">
