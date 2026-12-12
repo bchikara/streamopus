@@ -45,6 +45,8 @@ export interface LookIntent {
   fonts?: { heading?: string; body?: string };
   fields?: Record<string, string>;
   logo?: string;
+  /** The kit name the creator typed when using a pack (the gallery's "Use"); a new kit only, never from the Show panel. */
+  brandName?: string;
 }
 
 export interface LookSummary { restyled: string[]; added: string[]; ownLayers: number; keptEdited: number; replacedEdited: number; untouched: string[] }
@@ -222,6 +224,6 @@ export function lookBrandKit(pack: PackManifest, intent: LookIntent, current: Br
   const fonts = { ...base.fonts, ...(intent.fonts ?? {}) };
   return sanitizeBrand({
     ...base, colors, fonts, logo, handles: current?.handles ?? {}, pack: pack.id,
-    name: samePack && current ? current.name : pack.brand.name,
+    name: (!keepIdentity && intent.brandName) || (samePack && current ? current.name : pack.brand.name),
   });
 }
