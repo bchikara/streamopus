@@ -103,15 +103,15 @@ export function MarkerStrip({ editor, pps, from, to }: { editor: Editor; pps: nu
         const x = PAD_X + m.edited * pps;
         if (x < from || x > to) return null;
         const on = isPicked(selection, 'marker', m.id);
-        const show = (el: HTMLElement) => openFor(el, { kind: 'marker', id: m.id, label: m.label, color: m.color, time: timecode(m.edited) });
+        const show = (el: HTMLElement) => openFor(el, { kind: 'marker', id: m.id, label: m.label, color: m.color, sponsor: Boolean(m.sponsor), time: timecode(m.edited) });
         return (
           <button key={m.id} type="button" data-role="button" data-testid="edit-marker" data-marker={m.id} aria-pressed={on}
-            aria-label={`Marker: ${m.label}, at ${timecode(m.edited)}. Enter to name it, arrows move it.`} title={`${m.label} (${timecode(m.edited)}). Double click to name it.`}
+            aria-label={`${m.sponsor ? 'Sponsor read' : 'Marker'}: ${m.label}, at ${timecode(m.edited)}. Enter to name it, arrows move it.`} title={`${m.label} (${timecode(m.edited)}). Double click to name it.`}
             onPointerDown={(e) => drag.start(e, 'marker', m.id, m.edited)} onDoubleClick={(e) => show(e.currentTarget)}
             onKeyDown={(e) => keys(e, () => show(e.currentTarget), (d) => placeMarker(editor, m.id, m.edited + d))}
             className={`absolute z-[4] grid h-[16px] w-[16px] -translate-x-1/2 before:absolute before:content-[''] before:-inset-1 cursor-grab touch-none place-items-center rounded-[5px] border border-black text-black active:cursor-grabbing ${on ? 'shadow-[0_0_0_2px_#fff,0_0_0_3.5px_#000]' : ''} ${FOCUS}`}
             style={{ left: x, top: RULER_H + 2, background: markerHex(m.color) }}>
-            <Flag size={9} aria-hidden />
+            {m.sponsor ? <span aria-hidden className="text-[8px] font-bold leading-none">AD</span> : <Flag size={9} aria-hidden />}
           </button>
         );
       })}
@@ -119,6 +119,7 @@ export function MarkerStrip({ editor, pps, from, to }: { editor: Editor; pps: nu
         <MarkPopover target={open} onClose={close}
           onRename={(label) => (open.kind === 'marker' ? setMarker(editor, open.id, { label }) : void renameChapter(editor, open.id, label))}
           onColor={(color) => { setMarker(editor, open.id, { color }); setOpen({ ...open, color }); }}
+          onSponsor={(sponsor) => { setMarker(editor, open.id, { sponsor }); setOpen({ ...open, sponsor }); }}
           onDelete={() => (open.kind === 'marker' ? deleteMarker(editor, open.id) : void deleteChapter(editor, open.id))} />
       )}
     </>

@@ -60,6 +60,27 @@ export function memberCheckoutParams(i: MemberCheckoutInput): FormParams {
   };
 }
 
+export interface ProductCheckoutInput {
+  purchaseId: string; title: string; creatorName: string; price: number; currency: string; fee: number;
+  email: string; expiresAt: number; successUrl: string; cancelUrl: string;
+}
+
+/** One-time payment for a product or pay-per-view; the price from the stored product, Cue's share as application_fee_amount. */
+export function productCheckoutParams(i: ProductCheckoutInput): FormParams {
+  const meta = { kind: 'cue-product', purchaseId: i.purchaseId };
+  return {
+    mode: 'payment',
+    line_items: [{ quantity: 1, price_data: { currency: i.currency, unit_amount: i.price, product_data: { name: `${i.title} (${i.creatorName})`.slice(0, 250) } } }],
+    customer_email: i.email,
+    client_reference_id: i.purchaseId,
+    metadata: meta,
+    payment_intent_data: { ...(i.fee > 0 && i.fee < i.price ? { application_fee_amount: i.fee } : {}), metadata: meta },
+    expires_at: Math.floor(i.expiresAt / 1000),
+    success_url: i.successUrl,
+    cancel_url: i.cancelUrl,
+  };
+}
+
 function created(r: Obj): { id: string; url: string } {
   const id = str(r.id);
   const url = str(r.url);
@@ -73,6 +94,16 @@ export async function createTipCheckout(c: ConnectClient, account: string, i: Ti
 
 export async function createMemberCheckout(c: ConnectClient, account: string, i: MemberCheckoutInput): Promise<{ id: string; url: string }> {
   return created(await stripeRequest(on(c, account), 'POST', '/v1/checkout/sessions', memberCheckoutParams(i), `cue-member-${i.membershipId}`));
+}
+
+export async function createProductCheckout(c: ConnectClient, account: string, i: ProductCheckoutInput): Promise<{ id: string; url: string }> {
+  return created(await stripeRequest(on(c, account), 'POST', '/v1/checkout/sessions', productCheckoutParams(i), `cue-product-${i.purchaseId}`));
+}
+
+/** Refunds a whole purchase and returns Cue's fee with it. */
+export async function refundPurchase(c: ConnectClient, account: string, paymentIntentId: string, purchaseId: string): Promise<string> {
+  const r = await stripeRequest(on(c, account), 'POST', '/v1/refunds', { payment_intent: paymentIntentId, refund_application_fee: true, reason: 'requested_by_customer' }, `cue-product-refund-${purchaseId}`);
+  return str(r.status) ?? 'pending';
 }
 
 /** Refunds a whole tip and returns Cue's fee with it. */

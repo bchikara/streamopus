@@ -16,10 +16,10 @@ import { useFocusScope } from '@/lib/a11y/useFocusScope';
  * popover opens only on Enter or a double click, never on adding.
  */
 
-export interface PopoverTarget { kind: 'marker' | 'chapter'; id: string; label: string; color?: MarkerColor; anchor: DOMRect; time: string }
+export interface PopoverTarget { kind: 'marker' | 'chapter'; id: string; label: string; color?: MarkerColor; sponsor?: boolean; anchor: DOMRect; time: string }
 
-export function MarkPopover({ target, onRename, onColor, onDelete, onClose }: {
-  target: PopoverTarget; onRename: (label: string) => void; onColor: (c: MarkerColor) => void; onDelete: () => void; onClose: () => void;
+export function MarkPopover({ target, onRename, onColor, onSponsor, onDelete, onClose }: {
+  target: PopoverTarget; onRename: (label: string) => void; onColor: (c: MarkerColor) => void; onSponsor?: (on: boolean) => void; onDelete: () => void; onClose: () => void;
 }) {
   const ref = useFocusScope<HTMLDivElement>(true, onClose, { trap: false });
   const input = useRef<HTMLInputElement>(null);
@@ -49,6 +49,13 @@ export function MarkPopover({ target, onRename, onColor, onDelete, onClose }: {
               className={`h-6 w-6 rounded-full border-[1.5px] border-black aria-checked:shadow-[0_0_0_2px_#fff,0_0_0_3.5px_#000] ${FOCUS}`} style={{ background: c.hex }} />
           ))}
         </div>
+      )}
+      {target.kind === 'marker' && onSponsor && (
+        // YouTube Studio's "includes paid promotion" box, kept on the moment itself: posts of an export with a sponsor read say #ad.
+        <label className="mt-2.5 flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={Boolean(target.sponsor)} onChange={(e) => onSponsor(e.target.checked)} className="h-4 w-4 accent-black" data-sponsor-read />
+          Sponsor read <span className="text-[#6B6F76]">(posts get #ad)</span>
+        </label>
       )}
       {target.kind === 'chapter' && <p className="mt-2 text-[12px] text-[#6B6F76]">Chapters belong to the take: a change here shows in the Library and in every edit of it.</p>}
       <button type="button" onClick={() => { onDelete(); onClose(); }} className={`${BTN_SECONDARY} mt-3 w-full !py-1.5 !text-[13px]`}><Trash2 size={14} aria-hidden /> Delete {what}</button>

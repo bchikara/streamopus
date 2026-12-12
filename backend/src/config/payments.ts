@@ -14,6 +14,8 @@ export interface PaymentsSource {
   /** Cue's share of a tip and of a membership payment (config/envGroups/ai.ts; OWNER DECISION). Default 5. */
   tipFeePercent?: number;
   memberFeePercent?: number;
+  /** Cue's share of a digital product or pay-per-view sale (config/envGroups/ai.ts; OWNER DECISION). Default 5. */
+  productFeePercent?: number;
 }
 
 export interface PaymentsConfig extends PaymentsSource { configured: boolean }
@@ -43,6 +45,7 @@ export async function paymentsConfig(): Promise<PaymentsConfig> {
     apiVersion: env.STRIPE_API_VERSION,
     tipFeePercent: env.TIP_FEE_PERCENT,
     memberFeePercent: env.MEMBER_FEE_PERCENT,
+    productFeePercent: env.PRODUCT_FEE_PERCENT,
   });
   return cached;
 }

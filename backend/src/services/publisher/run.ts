@@ -11,6 +11,8 @@ import { socialConfig } from '../social/config';
 import { platforms } from '../social/platformRegistry';
 import { applyDisclosure } from '../social/aiDisclosure';
 import { takeIsAiMade } from '../social/provenance';
+import { sponsorTagFor } from '../money/sponsors';
+import { applySponsor } from '../../utils/payments/sponsorRules';
 import { getLlm, type LlmClient } from '../llm';
 import { logger } from '../../utils/logger';
 import { writeClipCopy } from './copy';
@@ -73,7 +75,8 @@ async function draftOne(ctx: RunCtx, acc: { _id: Id; name: string; platform: str
   const adapter = platforms.get(acc.platform);
   if (!words || !adapter) return;
   // An avatar take's drafts carry the AI label from the start, as the composer's do (createPosts applies it again on approval).
-  const fields = applyDisclosure(adapter.disclosure, words, await takeIsAiMade(c.recordingId)).input;
+  // A sponsored show's drafts carry the paid partnership line and the sponsor's link too (utils/payments/sponsorRules.ts).
+  const fields = applyDisclosure(adapter.disclosure, applySponsor(acc.platform, words, await sponsorTagFor(c.recordingId)), await takeIsAiMade(c.recordingId)).input;
   const placed = await placeFor({ workspaceId: ctx.wsId, accountId: acc._id, dailyCap: cfg.dailyCap, weeklyCap: cfg.weeklyCap, quiet: ctx.s.quietHours });
   let draft: IPublisherDraft;
   try {

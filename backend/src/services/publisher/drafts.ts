@@ -13,6 +13,8 @@ import { platforms } from '../social/platformRegistry';
 import type { PublishSource } from '../social/sources';
 import { applyDisclosure, markBuilt } from '../social/aiDisclosure';
 import { takeIsAiMade } from '../social/provenance';
+import { sponsorTagFor } from '../money/sponsors';
+import { applySponsor } from '../../utils/payments/sponsorRules';
 import { formatWhen } from './when';
 import { logDecision } from './log';
 import { placeFor } from './placement';
@@ -76,7 +78,7 @@ async function clipSource(d: IPublisherDraft): Promise<PublishSource> {
   const start = clip.adjustedStartSec ?? clip.startSec;
   const end = clip.adjustedEndSec ?? clip.endSec;
   return { kind: 'clip', id: String(d.clipId), projectId: d.projectId, recordingId: d.recordingId, name: clip.title || 'Clip', key: '', size: clip.size ?? 0, contentType: 'video/mp4', durationSec: Math.max(0, end - start), aspect: '9:16', chapters: [],
-    aiGenerated: await takeIsAiMade(d.recordingId),
+    aiGenerated: await takeIsAiMade(d.recordingId), sponsor: await sponsorTagFor(d.recordingId),
   };
 }
 
@@ -85,7 +87,7 @@ async function checkedFields(d: IPublisherDraft, fields: unknown): Promise<Recor
   const adapter = platforms.get(d.platform);
   if (!adapter) throw new PublisherError(409, `Publishing to ${d.platform} is not available yet.`, 'not-available');
   const src = await clipSource(d);
-  const disc = applyDisclosure(adapter.disclosure, fields, src.aiGenerated);
+  const disc = applyDisclosure(adapter.disclosure, applySponsor(d.platform, fields, src.sponsor), src.aiGenerated);
   const c = adapter.build(disc.input, { src, at: d.proposedAt ?? null, cfg: socialConfig() });
   if (!c.ok) throw new PublisherError(400, c.errors.join(' '));
   const built = markBuilt(c.value.doc, d.platform, disc.disclosure)[d.platform];

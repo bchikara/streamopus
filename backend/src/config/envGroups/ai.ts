@@ -86,6 +86,12 @@ export interface AiEnv {
   MEMBER_FEE_PERCENT: number;
   /** TEST ONLY: tickets, tips, memberships and payout onboarding run against the in-process fake Stripe Connect (services/payments/stub/fakeConnect.ts) with stub keys. Never honoured in production. */
   PAYMENTS_STUB: boolean;
+  /** Cue's share of each digital product or pay-per-view sale, 0-50. OWNER DECISION (OWNER_ACTIONS 3.26). */
+  PRODUCT_FEE_PERCENT: number;
+  /** The largest file a creator can sell, 1-4096 MB (a full episode fits the default). OWNER DECISION (same item). */
+  PRODUCT_FILE_MAX_MB: number;
+  /** How many times one buyer can download a product file, 1-50. */
+  PRODUCT_DOWNLOAD_CAP: number;
   /** Creators selling webinar tickets (config/payments.ts): signing secret of the Connect webhook endpoint (events from connected accounts). With STRIPE_SECRET_KEY, selling is "set up"; without either it is off. */
   STRIPE_CONNECT_WEBHOOK_SECRET: string;
   /** Cue's fee on each ticket, in percent (owner decision; PRODUCT_VISION says 5). */
@@ -139,6 +145,9 @@ export const aiEnv: AiEnv = {
   TIP_FEE_PERCENT: Math.min(50, Math.max(0, num('TIP_FEE_PERCENT', 5))),
   MEMBER_FEE_PERCENT: Math.min(50, Math.max(0, num('MEMBER_FEE_PERCENT', 5))),
   PAYMENTS_STUB: !IS_PROD && bool('PAYMENTS_STUB', false),
+  PRODUCT_FEE_PERCENT: Math.min(50, Math.max(0, num('PRODUCT_FEE_PERCENT', 5))),
+  PRODUCT_FILE_MAX_MB: Math.round(Math.min(4096, Math.max(1, num('PRODUCT_FILE_MAX_MB', 500)))),
+  PRODUCT_DOWNLOAD_CAP: Math.round(Math.min(50, Math.max(1, num('PRODUCT_DOWNLOAD_CAP', 5)))),
   STRIPE_CONNECT_WEBHOOK_SECRET: optional('STRIPE_CONNECT_WEBHOOK_SECRET', ''),
   TICKET_FEE_PERCENT: Math.min(50, Math.max(0, num('TICKET_FEE_PERCENT', 5))),
   STRIPE_API_VERSION: optional('STRIPE_API_VERSION', '2026-11-18.endive'),

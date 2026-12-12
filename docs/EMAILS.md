@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (80 kinds)
+## Inventory (83 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -100,6 +100,9 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `member_cancel_scheduled` | the member cancelled (member page one-click, or Stripe's portal): access until the period end, "you will not be charged again", keep it with one click | `services/money/memberPortal.ts` (at once) or the webhook, whichever is first | the member |
 | `member_ended` | the subscription ended (period end after a cancel, failed payments, or the creator left): no more charges, access closed | `services/money/moneyWebhook.ts` | the member |
 | `member_link` | "Email me my member link" on a members-only page or the creator page; sent only when that address has a live membership of that creator, at most once per 10 minutes; the page says the same either way | `services/money/memberPortal.ts emailMemberLink` | the member |
+| `purchase_access` | a product or pay-per-view payment went through: title, price and the buyer's own link (`/buy/<key>`) | `services/money/purchases.ts` (Connect webhook), once per purchase | the buyer |
+| `purchase_links` | "Email me my links" on a product page; sent only when that address has a paid purchase from that creator, at most once per 10 minutes; the page says the same either way | `services/money/purchases.ts emailPurchaseLinks` | the buyer |
+| `purchase_refunded` | the creator refunded a purchase (Cue or their Stripe Dashboard): access ended | `services/money/purchases.ts` | the buyer |
 
 ### Support
 

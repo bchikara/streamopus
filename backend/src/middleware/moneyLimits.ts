@@ -35,5 +35,17 @@ export const memberPageLimiter = make('money-member', QUARTER, 120, ip, 'Too man
 /** Public creator page reads. */
 export const moneyPublicLimiter = make('money-public', QUARTER, 300, ip, 'Too many requests. Try again in a few minutes.');
 
+/** A buyer starting a product checkout. */
+export const purchaseStartLimiter = make('money-buy', HOUR, 20, ip, 'Too many tries. Try again in a little while.');
+
+/** "Email me my links" on a product page. */
+export const purchaseLinkLimiter = make('money-buy-link', HOUR, 10, ip, 'Too many tries. Try again in a little while.');
+
+/** The buyer's page: reads, download and watch links by key (downloads are also capped per purchase). */
+export const purchasePageLimiter = make('money-purchase', QUARTER, 120, ip, 'Too many requests. Try again in a few minutes.');
+
+/** A creator uploading files to sell. */
+export const productUploadLimiter = make('money-upload', HOUR, 30, who, 'That is a lot of uploads at once. Try again in a little while.');
+
 /** The creator's own settings, tiers and refunds. */
 export const moneyWriteLimiter = make('money-write', QUARTER, 200, who, 'That is a lot of changes at once. Try again in a few minutes.');
