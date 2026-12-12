@@ -41,7 +41,7 @@ async function main(): Promise<void> {
     _id: sessionId, userId: host, recordingActive: true, activeRecordingId: 'rec-new',
     recordSkip: [{ userId: guest, sources: ['camera'] }],
     recordingTakes: [
-      { takeId: 'rec-old', skip: [], endedAt: now - 10 * 60_000 },
+      { takeId: 'rec-old', skip: [], endedAt: now - 25 * 60 * 60_000 },
       { takeId: 'rec-just', skip: [], endedAt: now - 60_000, people: [String(other)] },
       { takeId: 'rec-onstage', skip: [], endedAt: now - 60_000, people: [String(guest)] },
       { takeId: 'rec-new', skip: [{ userId: guest, sources: ['camera'] }] },
@@ -72,6 +72,10 @@ async function main(): Promise<void> {
   await upload({});
   t('a take that just ended, with an earlier take segment of theirs in this session, is accepted (late segment)', (await run(g, 'rec-just', 'camera')) === 'ok');
   t('a take that just ended that they were on stage for (server side) is accepted with no earlier upload (first segment after Stop)', (await run(g, 'rec-onstage', 'audio')) === 'ok');
+  // Round 4: another session of the same show with no takes yet cannot take a take id of this one.
+  const otherSession = id();
+  await db.collection('sessions').insertOne({ _id: otherSession, userId: host, recordingActive: false, recordingTakes: [] });
+  t('a take id this session never stamped is refused (another session of the show, no takes yet)', (await outcome(() => refuseLeftOut(String(otherSession), String(other), 'rec-new', 'camera'))).startsWith('refused'));
   t('the host is not held to the take list', (await run(String(host), 'rec-early', 'camera')) === 'ok');
   t('someone not left out may finish an older take', (await run(String(other), 'rec-old', 'camera')) === 'ok');
 }

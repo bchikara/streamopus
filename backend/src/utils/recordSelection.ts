@@ -83,8 +83,12 @@ export const MAX_TAKE_STAMPS = 100;
 
 export interface TakeStamp { takeId?: string; skip?: unknown; /** When the take ended, ms (services/takeControl.ts endTakeOnSession). */ endedAt?: number; /** Who was on stage at its start or end (server side). */ people?: string[] }
 
-/** How long after a take ends a person who is left out of something may still upload its segments. */
-export const LATE_UPLOAD_GRACE_MS = 2 * 60_000;
+/**
+ * How long after a take ends a person who is left out of something may still upload its segments, when they took
+ * part in it (the anchor). Long enough for a guest back from an outage (security review round 4: two minutes lost
+ * real segments); the take's own selection still decides every source, at upload and at assembly.
+ */
+export const LATE_UPLOAD_GRACE_MS = 24 * 60 * 60_000;
 /** Answer of segmentRefusal: allowed only when this person took part in that take (on stage at its start or end, or an earlier take segment of theirs; controllers/multipartController.ts). */
 export const NEEDS_ANCHOR = 'needs-anchor' as const;
 const NOT_RUNNING = 'That take is not running in this session.';
@@ -109,14 +113,14 @@ function leftOutNow(p: SegmentAsk): boolean {
 
 /**
  * Why a take segment upload is refused, null when it may go, or NEEDS_ANCHOR when it may go only if this person
- * already uploaded a segment of that take (security review 2026-12-11).
+ * took part in that take (security review 2026-12-11, four rounds).
  *  - The host starts recording a moment before the server stamps the take and decides what is left out: their
  *    uploads meet only the source rule.
  *  - Someone left out of something now may upload only to the running take, or to a take that ended less than
- *    LATE_UPLOAD_GRACE_MS ago and that they were already uploading to (NEEDS_ANCHOR), so an older take where
- *    they were not left out, or a made-up one, can never carry what is left out now.
- *  - Anyone else: any take of this session (late uploads after an outage still land; once the session has a
- *    take, a made-up id is refused).
+ *    LATE_UPLOAD_GRACE_MS ago and that they took part in (NEEDS_ANCHOR: on stage at its start or end, or an
+ *    earlier take segment of theirs), so a take they were not in, or a made-up one, can never carry what is
+ *    left out now.
+ *  - Anyone else: any take this session stamped (late uploads after an outage still land); never an unstamped one.
  * The take's own selection then decides the source (refusedStream).
  */
 export function segmentRefusal(p: SegmentAsk): string | null | typeof NEEDS_ANCHOR {
@@ -125,7 +129,9 @@ export function segmentRefusal(p: SegmentAsk): string | null | typeof NEEDS_ANCH
   const stamp = stampOf(p.history, p.takeId);
   if (p.isHost) return stamp ? refusedStream(stamp, p.takeId, p.userId, p.stream) : null;
   const strict = leftOutNow(p);
-  if (!stamp) return (p.history ?? []).length > 0 || strict ? NOT_RUNNING : null;
+  // A take this session never stamped is refused for everyone but the host (round 4: an unstamped take id in
+  // another session of the same show could reach the host's Recording).
+  if (!stamp) return NOT_RUNNING;
   const source = refusedStream(stamp, p.takeId, p.userId, p.stream);
   if (source || !strict || (p.activeTakeId && p.activeTakeId === p.takeId)) return source;
   if (!stamp.endedAt || p.now - stamp.endedAt > LATE_UPLOAD_GRACE_MS) return NOT_RUNNING;

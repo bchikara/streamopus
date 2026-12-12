@@ -8,6 +8,13 @@ _Last updated: 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-0
 
 ## START HERE
 
+**2026-12-11: P3 pro video and audio (branch `worktree-agent-a24badb3991c8296a`, not merged).** Research: OBS filters, Zoom touch-up, Resolve/Premiere LUT pickers, Center Stage / Meet framing, Resolve/Descript export pages, Riverside per-person recording, vMix mix-minus. Details: frontend/CLAUDE.md "Video FX" lines, backend/CLAUDE.md "Editor media bin and export codecs" and "Selective recording and mix-minus".
+- vfx-filters-luts-beauty: brightness/contrast/warmth, built-in looks + `.cube` import (the editor's look library), touch up; one WebGL2 stage (`GradedProcessor`) before publish, per camera on this device, low power drops touch up.
+- vfx-auto-framing: per-person toggle; self-hosted BlazeFace (MANIFEST pinned) + the clip auto-framing's spring.
+- rec-pro-codecs: DNxHR (+ ProRes) for edits and separate tracks; Pro and up, checked against the show's payer; size/time warning.
+- rec-selective-mixminus: host leaves a camera/screen/mic out (fixed per take; enforced at upload and at assembly); guests told; mix-minus in the Mixer. Four security-review rounds fixed (take id binding, mic strip, grace window + server-set anchor, assembly by stamp and session).
+- Open: e2e auto-framing has no real face (fake camera); a left-out guest's segments uploaded more than 24 h after Stop are refused, and guests' late segments of takes recorded before this change are refused (no stamp); mix-minus does not send clips/scene media back to guests; real devices not tried.
+
 **2026-12-10: use your phone as an extra camera (tracker live-multi-camera, branch `worktree-agent-addc4dd96a93fffed`, not merged).** Research: Riverside second camera (local full-quality recording, angle in the editor), StreamYard phone link (arrives backstage, crew puts it on stage), Ecamm / Camo (full-bleed phone preview, lens and torch at thumb reach, keep awake). Details backend/CLAUDE.md "Phone as an extra camera".
 - Studio camera menu or More > "Add phone camera" (host, guests, producers): QR + short single-use link (10 min to open). The phone page `/c/<token>` (no sign-in) joins as `phone:<owner>` with a publish-only camera grant; never a participant tile. Front/back, flip, torch where offered, Wake Lock, "You're live as Sam's second camera", camera reopened after screen-off or tab switch, room rejoined by itself.
 - Crew switch "On stage" (dialog): the phone sits right after its owner on stage (grid, layouts, stream renderer); scenes can bind "The host's phone camera". Limited producers use the switch (no scene edit needed).

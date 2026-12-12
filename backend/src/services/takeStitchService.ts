@@ -394,7 +394,10 @@ export async function stitchTakeSegments(segmentPaths: string[], startsMs?: numb
   const probed = await mapLimit(segmentPaths, PROBE_CONCURRENCY, probeSegment);
   // Audio-only take: the picture is left behind here, so it never reaches storage.
   const soundOnly = Boolean(opts.dropVideo) && probed.some((p) => p.video);
-  const pictureOnly = Boolean(opts.dropAudio) && !soundOnly && probed.some((p) => p.video);
+  // dropAudio is absolute (security review 2026-12-11): with no picture to keep (sound-only segments, or an
+  // audio-only take) nothing of the stream is kept, never its sound.
+  if (opts.dropAudio && (soundOnly || Boolean(opts.dropVideo) || !probed.some((p) => p.video))) throw new NoSoundToKeepError();
+  const pictureOnly = Boolean(opts.dropAudio) && probed.some((p) => p.video);
   const probes = soundOnly ? probed.map((p) => ({ ...p, video: undefined })) : pictureOnly ? probed.map((p) => ({ ...p, audio: undefined })) : probed;
   if (soundOnly && !probes.some((p) => p.audio)) throw new NoSoundToKeepError();
   const gaps = gapsBetween(probes, startsMs);

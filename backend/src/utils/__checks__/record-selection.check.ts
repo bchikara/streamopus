@@ -55,14 +55,14 @@ const seg = (over: Partial<Parameters<typeof segmentRefusal>[0]>) => segmentRefu
 check(typeof seg({}) === 'string', 'a left-out camera of a known take is refused');
 check(typeof seg({ takeId: 'rec-made-up' }) === 'string', 'a mismatched (made-up) take id is refused for a guest');
 check(typeof seg({ takeId: 'rec-made-up', history: [], current: [{ userId: A, sources: ['camera'] }] }) === 'string', 'no takes yet but left out now: a made-up take id is refused');
-check(seg({ takeId: 'rec-made-up', history: [], current: [] }) === null, 'a session with no takes and nothing left out is as before');
+check(typeof seg({ takeId: 'rec-made-up', history: [], current: [] }) === 'string', 'a take the session never stamped is refused, even with no takes and nothing left out (round 4)');
 check(seg({ takeId: 'rec-2' }) === null, 'a later take with nothing left out is accepted');
 check(seg({ takeId: 'rec-1', stream: 'screen' }) === null, 'their screen in that take is accepted');
 check(seg({ takeId: 'rec-early', isHost: true, stream: 'screen' }) === null, 'the host starting a moment before the stamp is accepted');
 // Take substitution (security review 2026-12-11): someone left out now cannot use an older take.
 const T = 10_000_000;
 const h2 = [
-  { takeId: 'rec-old', skip: [], endedAt: T - 10 * 60_000 },
+  { takeId: 'rec-old', skip: [], endedAt: T - LATE_UPLOAD_GRACE_MS - 10 * 60_000 },
   { takeId: 'rec-just', skip: [], endedAt: T - 60_000 },
   { takeId: 'rec-late', skip: [], endedAt: T - LATE_UPLOAD_GRACE_MS - 1000 },
   { takeId: 'rec-new', skip: [{ userId: A, sources: ['camera'] }] },

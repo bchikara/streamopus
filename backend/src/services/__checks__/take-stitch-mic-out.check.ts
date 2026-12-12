@@ -6,7 +6,7 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { removeStitchOutput, stitchTakeSegments } from '../takeStitchService';
+import { NoSoundToKeepError, removeStitchOutput, stitchTakeSegments } from '../takeStitchService';
 
 let pass = 0;
 let fail = 0;
@@ -44,6 +44,15 @@ async function main(): Promise<void> {
   const holed = await stitchTakeSegments([a, b], [0, 3500], { dropAudio: true });
   check(holed.mode === 'reencode' && !holed.hasAudio && JSON.stringify(streams(holed.outputPath)) === '["video"]', 'mic left out (re-encoded around a hole): picture only', { mode: holed.mode, streams: streams(holed.outputPath) });
   removeStitchOutput(holed.outputPath);
+
+  // Round 4: nothing is kept when only sound would be left (sound-only segments sent as a camera, or an audio-only take).
+  const soundOnly = path.join(work, 'voice.webm');
+  ff(['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2', '-c:a', 'libopus', soundOnly]);
+  const nothing = async (opts: { dropVideo?: boolean; dropAudio?: boolean }, files: string[]) => {
+    try { const r = await stitchTakeSegments(files, [0, 2000].slice(0, files.length), opts); removeStitchOutput(r.outputPath); return false; } catch (e) { return e instanceof NoSoundToKeepError; }
+  };
+  check(await nothing({ dropAudio: true }, [soundOnly]), 'mic left out, a sound-only segment under the camera: nothing kept');
+  check(await nothing({ dropAudio: true, dropVideo: true }, [a, b]), 'mic left out in an audio-only take: the camera stream keeps nothing');
 }
 
 main()

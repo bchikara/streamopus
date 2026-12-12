@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { MultipartUpload } from '../models/MultipartUpload';
+import Session from '../models/Session';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
 import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
@@ -57,6 +58,14 @@ async function findMissing(clientId: string, userId: string, streams: Partial<Re
   return missing;
 }
 
+/** True when the session stamped this take (Session.recordingTakes), or the caller owns the session (they start a moment before the stamp). */
+async function takeOfSession(sessionId: unknown, clientId: string, userId: string): Promise<boolean> {
+  if (!sessionId) return true;
+  const s = await Session.findById(sessionId).select('userId recordingTakes').lean<{ userId?: unknown; recordingTakes?: Array<{ takeId?: string }> }>();
+  if (!s) return false;
+  return String(s.userId) === userId || (s.recordingTakes ?? []).some((t) => t.takeId === clientId);
+}
+
 /** True when this person's segments of one take id were sent under more than one session (or some under none). */
 async function spansSessions(clientId: string, userId: string): Promise<boolean> {
   const sessions = await MultipartUpload.distinct('sessionId', { recordingClientId: clientId, userId, segmentIndex: { $exists: true } });
@@ -94,9 +103,10 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       res.status(404).json({ success: false, message: 'No uploaded segments for this take' });
       return;
     }
-    // One take, one session (security review 2026-12-11): segments of this take id sent under another session are refused, never mixed in.
-    if (await spansSessions(clientId, userId)) {
-      res.status(409).json({ success: false, message: 'This take has uploads from more than one session.' });
+    // One take, one session (security review 2026-12-11): segments of this take id sent under another session are refused, never mixed in,
+    // and the take must be one that session stamped (anyone but its owner), so a take id from another session of the show never reaches its Recording.
+    if (await spansSessions(clientId, userId) || !(await takeOfSession(anchor.sessionId, clientId, String(userId)))) {
+      res.status(409).json({ success: false, message: 'This take does not belong to this session.' });
       return;
     }
 
