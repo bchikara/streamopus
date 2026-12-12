@@ -122,18 +122,20 @@ export function sendStage(socket: Pick<Socket, 'emit' | 'data'>, state: StageSta
 }
 
 /**
- * Everyone in the studio: the control room in full, each guest their own
- * projection. The full copy also needs the person to be the host or a
- * producer in this very state (a cheap re-check, services/crewRoom.ts): a
- * socket still in the control room after a demotion gets the guest's copy.
+ * Everyone in the studio: the control room in full (one broadcast), each guest
+ * their own projection. The full copy also needs the person to be the host or
+ * a producer in this very state (a cheap re-check, services/crewRoom.ts): a
+ * socket still in the control room after a demotion is left out of the
+ * broadcast (socket ids are rooms) and gets the guest's copy. It is not made to
+ * leave here: a state read just before a promotion would evict a new producer;
+ * role changes and removals move rooms themselves (services/roleChange.ts).
  */
 export async function emitStage(io: Server, state: StageState): Promise<void> {
   const control = crewRoomOf(state.sessionId);
   const sockets = await io.in([`studio:${state.sessionId}`, control]).fetchSockets();
-  for (const s of sockets) {
-    const me = userOf(s.data);
-    s.emit('stage-state', s.rooms.has(control) && isCrewIn(state, me) ? state : guestStageView(state, me));
-  }
+  const stale = sockets.filter((s) => s.rooms.has(control) && !isCrewIn(state, userOf(s.data)));
+  (stale.length ? io.to(control).except(stale.map((s) => s.id)) : io.to(control)).emit('stage-state', state);
+  for (const s of sockets) if (!s.rooms.has(control) || stale.includes(s)) s.emit('stage-state', guestStageView(state, userOf(s.data)));
 }
 
 /** Push-to-talk changes: the control room sees every producer's, a guest only what reaches them. */

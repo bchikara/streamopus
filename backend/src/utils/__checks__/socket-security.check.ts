@@ -136,7 +136,7 @@ function fakeIo(sockets: FakeSock[]): Server {
     return sockets.filter((s) => want.some((r) => s.rooms.has(r)));
   };
   const chain = { emit: () => true, except: () => chain, to: () => chain };
-  return { in: (r: string | string[]) => ({ fetchSockets: async () => inRooms(r) }), to: () => chain, of: () => ({ sockets: new Map() }), serverSideEmit: () => true } as unknown as Server;
+  return { in: (r: string | string[]) => ({ fetchSockets: async () => inRooms(r) }), to: () => chain, of: () => ({ sockets: new Map(), adapter: {} }), serverSideEmit: () => true } as unknown as Server;
 }
 
 function sock(id: string, userId: string, rooms: string[]): FakeSock {

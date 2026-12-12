@@ -108,7 +108,8 @@ function wiring(): void {
   t('socket.io checks the origin of WebSocket upgrades', /allowRequest:/.test(sock) && /isAllowedOrigin/.test(sock) && !/process\.env\.FRONTEND_URL/.test(sock));
   t('overlay socket counts failures per real client address', /clientAddress\(/.test(src('socket/overlaySocket.ts')));
   t('chat never stores a client-sent link preview', !/linkPreview: data\.linkPreview/.test(src('socket/handlers/chatHandlers.ts')));
-  t('a removed person leaves the studio rooms', /socketsLeave\(\[`studio:\$\{sessionId\}`/.test(src('socket/handlers/moderationHandlers.ts')));
+  // The crew and presenter rooms at once (services/crewRoom.ts dropFromCrew), the studio room after the grace.
+  t('a removed person leaves the studio rooms', /dropFromCrew\(io, sessionId, userId/.test(src('socket/handlers/moderationHandlers.ts')) && /x\.leave\(`studio:\$\{sessionId\}`\)/.test(src('socket/handlers/moderationHandlers.ts')));
 }
 
 async function main(): Promise<void> {
