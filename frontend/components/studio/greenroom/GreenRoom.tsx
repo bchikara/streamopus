@@ -24,6 +24,7 @@ import { GuestPhoto } from '@/components/studio/greenroom/GuestPhoto';
 import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { SupportChat } from '@/components/support';
+import { BookedRelease } from './BookedRelease';
 import { fetchConsent, sendConsent, type ConsentNotice } from '@/lib/studio/consent';
 import { canPickSpeaker } from '@/lib/media/speaker';
 import { facingOf, flipTarget } from '@/lib/mobile/camera';
@@ -398,6 +399,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
                 <span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host. You can turn off transcription of your mic once you are in.
               </p>
             )}
+            {serverRole === 'guest' && !isMeeting && <BookedRelease sessionId={sessionId} fromUrl={searchParams.get('b')} isGuest />}
             {serverRole === 'guest' && !isMeeting && (
               <p role="note" data-testid="green-room-consent" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
                 {consent?.text ?? 'This show is recorded. By joining the stage you agree to be recorded and to the host’s use of the recording.'}

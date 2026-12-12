@@ -18,6 +18,7 @@ import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
 import { takeStartAt } from '../../utils/takePauses';
+import { unsignedOnStage } from '../../services/guestBooking/takeWarning';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -134,6 +135,10 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         guestLocal: (await policyForSession(sessionId)).guestLocal,
       });
       track(session.userId, 'recording_started', { audio_only: audioOnly, rehearsal: Boolean(rehearsal.value.rehearsalTake) }, { dedupeKey: recordingId });
+      // A booked guest on stage without the release signed: tell whoever pressed Record; never blocks (services/guestBooking/takeWarning.ts).
+      void unsignedOnStage(sessionId, String(session.userId), gate.stage)
+        .then((w) => { if (w) socket.emit('release:unsigned', { sessionId, names: w.names, message: w.message }); })
+        .catch((e: Error) => logger.warn('Release check at take start failed', { error: e.message }));
 
       // The finished show, when the host asked for it. Its outcome goes to the whole room so every
       // host and producer screen agrees; a failure never stops the per-person recording.

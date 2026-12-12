@@ -18,6 +18,7 @@ import { contentExportReadyMail } from './templates/contentExport';
 import { newSignInMail, twoStepChangedMail } from './templates/security';
 import { memberMail, type MemberMailKind } from './templates/members';
 import { purchaseLinksMail, purchaseMail } from './templates/purchases';
+import { bookingMail, type BookingMailKind } from './templates/booking';
 import { accountRestoredMail, accountSuspendedMail, accountWarningMail, contentRestoredMail, contentTakenDownMail, dmcaCounterMail } from './templates/trust';
 
 /**
@@ -41,6 +42,10 @@ const LIFE = lifecycleLinksFor(APP);
 const ON = new Date('2027-01-05T00:00:00Z');
 const life = (d: LifecycleData): Render => (s) => lifecycleMail(d, s.who, LIFE);
 const memberSample = (kind: MemberMailKind): Render => (s) => memberMail({ kind, creator: s.who, tier: s.title, price: '$5.00 a month', date: 'January 5, 2027', link: link('/members/sample') });
+const bookingSample = (kind: BookingMailKind, to: 'guest' | 'host' = 'guest'): Render => (s) => bookingMail({
+  kind, to, show: s.title, host: s.who, guest: s.who, when: 'Tuesday, December 2 at 3:00 PM EST', was: 'Monday, December 1 at 3:00 PM EST',
+  link: link('/join/AbCdEf123?b=sample'), manageLink: link('/booking/sample'), releaseDue: true, guestsLink: link('/dashboard/settings?s=guests'), topics: s.note, cancelledBy: 'guest',
+});
 const METERS = [{ name: 'AI hours', used: 8.4 * 3600, limit: 10 * 3600 }];
 
 const NOTIFY_SAMPLE: Record<NotificationKind, (s: SampleText) => { title: string; body?: string; quoted?: boolean }> = {
@@ -115,6 +120,11 @@ const RENDER: Record<Exclude<EmailKind, `notify_${string}`>, Render> = {
   session_reminder: invite('reminder-day'),
   session_cancelled: (s) => cancelEmail({ host: s.who, title: s.title, when: 'Tuesday, December 2 at 3:00 PM EST', removed: false }),
   workspace_invite: (s) => workspaceInviteEmail({ inviter: s.who, workspace: s.title, role: 'editor', link: link('/team-invite/sample'), email: 'you@cue.example' }),
+  booking_confirmed: bookingSample('confirmed'),
+  booking_host_new: bookingSample('confirmed', 'host'),
+  booking_moved: bookingSample('moved'),
+  booking_cancelled: bookingSample('cancelled'),
+  booking_reminder: bookingSample('reminder-day'),
   member_welcome: memberSample('welcome'),
   member_renewal_reminder: memberSample('renewal'),
   member_cancel_scheduled: memberSample('cancel_scheduled'),

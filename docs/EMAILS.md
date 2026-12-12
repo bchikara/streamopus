@@ -4,7 +4,7 @@ Every email Cue sends, how they look, which headers they carry, and what the own
 
 **Preview them all:** with the backend running locally, open `https://localhost:8000/api/dev/emails` (index with subject, headers, HTML and plain-text links for every kind, sample data). The route is not mounted when `NODE_ENV=production` and answers 404 there even if it were.
 
-## Inventory (83 kinds)
+## Inventory (88 kinds)
 
 Required = cannot be turned off (account security, something the person just asked for, a direct invite from a person). Optional = carries a one-click unsubscribe mapped to the setting in the last column.
 
@@ -103,6 +103,16 @@ Each is the email copy of an inbox line from `services/notify.ts`, sent only whe
 | `purchase_access` | a product or pay-per-view payment went through: title, price and the buyer's own link (`/buy/<key>`) | `services/money/purchases.ts` (Connect webhook), once per purchase | the buyer |
 | `purchase_links` | "Email me my links" on a product page; sent only when that address has a paid purchase from that creator, at most once per 10 minutes; the page says the same either way | `services/money/purchases.ts emailPurchaseLinks` | the buyer |
 | `purchase_refunded` | the creator refunded a purchase (Cue or their Stripe Dashboard): access ended | `services/money/purchases.ts` | the buyer |
+
+### Guest booking (all required, Auto-Submitted; services/guestBooking/emails.ts, template services/email/templates/booking.ts)
+
+| Kind | Sent when | From the code | To |
+|---|---|---|---|
+| `booking_confirmed` | a guest booked a time on a show's booking page: time in their zone, studio link (carries their booking key, so the green room can offer the release), reschedule/cancel link, sign-the-release link when due; calendar REQUEST with the session's own invite UID | `services/guestBooking/book.ts` | the guest |
+| `booking_host_new` | the same booking, to the host: who, when in the host's zone, the guest's topics; calendar REQUEST with a per-booking host UID | `services/guestBooking/book.ts` | the host |
+| `booking_moved` | the guest picked a new time on their booking link: old time struck, new time, updated calendar event (SEQUENCE raised) | `services/guestBooking/manage.ts reschedule` | guest and host |
+| `booking_cancelled` | the guest cancelled on their link, or the host from the guest list: calendar CANCEL | `services/guestBooking/manage.ts cancelBooking` | guest and host |
+| `booking_reminder` | a day and an hour before (time read from the session, so moves made in the studio are followed; once per start; the day one skipped for a booking made in the last hour) | `services/guestBooking/reminders.ts` (invite reminder tick) | guest and host |
 
 ### Support
 
