@@ -92,6 +92,7 @@ async function main() {
   const { takeAssemblyQueue } = await import('../takeAssemblyQueue');
   const { completeTake, getTakeStatus } = await import('../../controllers/takeController');
   const { setTakePart } = await import('../../services/takeParts');
+  const { default: Session } = await import('../../models/Session');
 
   // Queue the cascade, never run it here: it would chew on throwaway data.
   await audioExtractionQueue.pause(true);
@@ -101,6 +102,8 @@ async function main() {
   const host = new mongoose.Types.ObjectId();
   const guest = new mongoose.Types.ObjectId();
   const project = await Project.create({ userId: host, name: 'take-assembly e2e' });
+  // A take with a guest is always a session's (a take with no session is its maker's alone: takeController looseTakeShared).
+  const session = await Session.create({ userId: host, projectId: project._id, name: 'take-assembly e2e', date: new Date(), startTime: '10:00', endTime: '11:00', timezone: 'UTC' });
   const takeId = `e2e-take-${Date.now()}`;
   const gapTakeId = `${takeId}-gap`;
   const r2Keys: string[] = [];
@@ -110,7 +113,7 @@ async function main() {
     const { key } = await R2FileManager.uploadToR2(file, 'video');
     r2Keys.push(key);
     await MultipartUpload.create({
-      userId, projectId: project._id, recordingClientId: clientId, streamType, segmentIndex: index, segmentStartMs: startMs,
+      userId, projectId: project._id, sessionId: session._id, recordingClientId: clientId, streamType, segmentIndex: index, segmentStartMs: startMs,
       uploadId: `e2e-${clientId}-${userId}-${streamType}-${index}`, key, bucket: 'e2e', fileName: path.basename(file),
       fileSize: fs.statSync(file).size, fileType: 'video', mimeType: 'video/webm', totalParts: 1, status: 'completed',
     });
@@ -234,6 +237,7 @@ async function main() {
     await Recording.deleteMany({ _id: { $in: recIds } });
     await MultipartUpload.deleteMany({ recordingClientId: { $in: [takeId, gapTakeId] } });
     await Project.deleteOne({ _id: project._id });
+    await Session.deleteOne({ _id: session._id });
     fs.rmSync(work, { recursive: true, force: true });
     process.stdout.write(`\ncleanup: removed ${r2Keys.length + trackKeys.length} R2 objects and all e2e rows\n`);
     await Promise.all([takeAssemblyQueue.close(), audioExtractionQueue.close(), waveformQueue.close()]);
