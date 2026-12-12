@@ -3,6 +3,7 @@ import { cleanBackground } from './background';
 import { cleanFollow, isSteady } from './keepInFrame';
 import { cleanEffects, cleanGrade } from './grade';
 import { cleanLook } from './looks';
+import { cleanMask } from './shapeMask';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture, type PersonPicture, type PictureCrop } from './picture';
 
 /**
@@ -63,6 +64,8 @@ export function sanitizePicture(v: unknown, kind: 'camera' | 'screen' = 'camera'
   if (isSteady(v.steady)) p.steady = v.steady;
   const follow = cleanFollow(v.follow);
   if (follow) p.follow = follow;
+  const mask = cleanMask(v.mask);
+  if (mask) p.mask = mask;
   return Object.keys(p).length ? p : undefined;
 }
 

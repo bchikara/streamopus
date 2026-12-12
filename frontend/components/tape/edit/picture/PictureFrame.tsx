@@ -9,6 +9,8 @@ import { usePictureUi, type PictureTool } from './pictureUi';
 import { colourAt, grab, tileToFrame } from './sample';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { drawnByCompositor } from '../background/render';
+import { maskStyle } from '@/lib/edit/maskImage';
+import { MaskHandles } from '../mask/MaskHandles';
 
 /**
  * A person's picture inside their preview tile, drawn with their colour and framing settings
@@ -111,7 +113,7 @@ const ColorDefs = memo(function ColorDefs({ id, picture, turn }: { id: string; p
 function useToolPointer(tool: PictureTool | null, look: PictureLook, place: Placement | null, src: Size | null, host: HTMLDivElement | null) {
   const drag = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null);
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (!tool || !place || !src) return;
+    if (!tool || tool.kind === 'mask' || !place || !src) return;
     e.stopPropagation();
     const box = e.currentTarget.getBoundingClientRect();
     const px = e.clientX - box.left;
@@ -129,7 +131,7 @@ function useToolPointer(tool: PictureTool | null, look: PictureLook, place: Plac
   };
   const move = (e: PointerEvent<HTMLDivElement>, done = false) => {
     const d = drag.current;
-    if (!d || !tool || tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue' || !place) return;
+    if (!d || !tool || tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue' || tool.kind === 'mask' || !place) return;
     // Dragging the picture right shows more of its left: the focus moves the other way, by the picture's own size.
     const fx = Math.min(1, Math.max(0, d.fx - (e.clientX - d.x) / place.width));
     const fy = Math.min(1, Math.max(0, d.fy - (e.clientY - d.y) / place.height));
@@ -164,13 +166,17 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
   return (
     <div ref={setBox} className="absolute inset-0 overflow-hidden" data-picture={framed || colored ? 'set' : undefined} data-video-kind={videoKind}>
       {colored && pic && <ColorDefs id={filterId} picture={pic} turn={turn.points} />}
-      <div className="absolute" style={outer ?? { inset: 0 }}>
-        <div className="absolute" style={{ ...inner, transform, filter: colored ? `url(#${filterId})` : undefined }}>
-          <div ref={attach} className="absolute inset-0">{children}</div>
+      {/* A shape mask (lib/edit/shapeMask.ts) covers the whole picture, background included; the export masks the finished tile the same way. */}
+      <div className="absolute inset-0" data-masked={pic?.mask ? 'on' : undefined} style={maskStyle(pic?.mask, tile?.w ?? 0, tile?.h ?? 0)}>
+        <div className="absolute" style={outer ?? { inset: 0 }}>
+          <div className="absolute" style={{ ...inner, transform, filter: colored ? `url(#${filterId})` : undefined }}>
+            <div ref={attach} className="absolute inset-0">{children}</div>
+          </div>
         </div>
+        {look && drawnByCompositor({ ...look, picture: pic }) && <BackgroundLayer look={{ ...look, picture: pic, zoom, fx: look.fx, fy: look.fy }} host={host} />}
       </div>
-      {look && drawnByCompositor({ ...look, picture: pic }) && <BackgroundLayer look={{ ...look, picture: pic, zoom, fx: look.fx, fy: look.fy }} host={host} />}
-      {tool && (
+      {tool?.kind === 'mask' && look?.picture?.mask && <MaskHandles mask={look.picture.mask} onChange={tool.onChange} label={look.kind === 'screen' ? 'Screen' : 'Camera'} />}
+      {tool && tool.kind !== 'mask' && (
         <div data-testid="picture-tool" data-tool={tool.kind} className={`absolute inset-0 z-[3] touch-none ${tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue' ? 'cursor-crosshair' : 'cursor-move'} outline outline-2 -outline-offset-2 outline-[#C7F000]`}
           onPointerDown={pointer.down} onPointerMove={(e) => pointer.move(e)} onPointerUp={(e) => pointer.move(e, true)} onPointerCancel={(e) => pointer.move(e, true)} />
       )}

@@ -3,6 +3,7 @@ import type { EditDoc } from './doc';
 import { cleanFollow, isSteady } from './keepInFrame';
 import { cleanEffects, cleanGrade } from './grade';
 import { cleanLook } from './looks';
+import { cleanMask } from './shapeMask';
 import { COLOR_KEYS, LIMITS, MAX_ZOOMS, type EditZoom, type Picture } from './picture';
 
 /**
@@ -42,6 +43,8 @@ export function cleanPicture(p: Picture | undefined): Picture | undefined {
   if (isSteady(p.steady)) out.steady = p.steady;
   const follow = cleanFollow(p.follow);
   if (follow) out.follow = follow;
+  const mask = cleanMask(p.mask);
+  if (mask) out.mask = mask;
   return Object.keys(out).length ? out : undefined;
 }
 

@@ -18,6 +18,7 @@ import type { EditorKit } from './kit';
 import { deleteOverlay, duplicateOverlay, orderOverlay } from './ops';
 import { fitToMedia, Timing } from './Timing';
 import { Animation } from './Animation';
+import { OverlayMaskKey } from './OverlayMaskKey';
 import { Keyframes } from './Keyframes';
 import { useEditedTime } from '../usePlayer';
 import { TitleFields } from '../titles/TitleFields';
@@ -147,6 +148,7 @@ export function OverlayInspector({ editor, overlay, kit }: { editor: Editor; ove
         </Section>
         {layer.type === 'video' && <Sound layer={layer} preview={preview} commit={commit} />}
         <Place layer={placed} preview={preview} commit={commit} />
+        <OverlayMaskKey editor={editor} overlay={overlay} />
       </div>
     </BrandContext.Provider>
   );

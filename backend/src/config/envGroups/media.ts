@@ -19,6 +19,8 @@ export interface MediaEnv {
   EXPORT_CHUNK_CONCURRENCY: number;
   /** A source file up to this size is copied to local disk for an export; a larger one is read from storage in ranges. */
   EXPORT_LOCAL_INPUT_MAX_MB: number;
+  /** Minutes one steadied copy or Keep-in-frame job may run before it is stopped and marked failed (queues/footageQueue.ts). */
+  FOOTAGE_JOB_TIMEOUT_MIN: number;
   /** Headless Chromium for export layers; empty uses Playwright's chromium-headless-shell (in the image). */
   EXPORT_BROWSER_PATH: string;
   /** The Python with numpy and OpenCV that finds people for Keep in frame (assets/subject/detect.py). */
@@ -42,6 +44,7 @@ export const mediaEnv: MediaEnv = {
   EXPORT_WORKER_CONCURRENCY: Math.max(1, num('EXPORT_WORKER_CONCURRENCY', 2)),
   EXPORT_CHUNK_CONCURRENCY: Math.max(1, num('EXPORT_CHUNK_CONCURRENCY', 2)),
   EXPORT_LOCAL_INPUT_MAX_MB: Math.max(0, num('EXPORT_LOCAL_INPUT_MAX_MB', 512)),
+  FOOTAGE_JOB_TIMEOUT_MIN: Math.max(1, num('FOOTAGE_JOB_TIMEOUT_MIN', 180)),
   // The headless browser that draws added layers (docs/editor/EXPORT_WORKER.md); empty: Playwright's own chromium-headless-shell.
   EXPORT_BROWSER_PATH: optional('EXPORT_BROWSER_PATH', ''),
   SUBJECT_PYTHON: optional('SUBJECT_PYTHON', 'python3'),

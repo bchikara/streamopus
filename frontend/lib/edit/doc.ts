@@ -11,6 +11,8 @@
  */
 
 import type { Layer } from '@/lib/stage/scene';
+import type { ChromaKey } from './background';
+import type { ShapeMask } from './shapeMask';
 import type { EditCaptions } from './captionLook';
 import type { EditZoom, PersonPicture, Picture } from './picture';
 import type { EditTransition, TransitionLook } from './transitions';
@@ -55,7 +57,11 @@ export type MotionDir = 'left' | 'right' | 'top' | 'bottom';
 /** An entry or exit animation (lib/edit/overlayMotion.ts): `sec` long, `dir` for slide and wipe. */
 export interface OverlayMotion { kind: MotionKind; sec: number; dir?: MotionDir }
 /** `keys`: keyframes of its place, size, rotation and opacity on its own clock (lib/edit/keyframes.ts); absent when there are none. */
-export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion; keys?: OverlayKey[] }
+export interface EditOverlay {
+  id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion; keys?: OverlayKey[];
+  /** Image and video layers: a shape mask inside the layer's box (shapeMask.ts). */ mask?: ShapeMask;
+  /** Video layers: a chroma key with the camera's maths (background.ts); the export keys the decoded frames with ffmpeg. */ key?: ChromaKey;
+}
 /**
  * An added sound (lib/edit/sounds.ts): `at` is EDITED seconds, `start`/`end` are seconds inside its file.
  * `anchor` (SOURCE seconds) keeps it with that moment of the take; `unmuteTo` is present while muted (volume 0).
