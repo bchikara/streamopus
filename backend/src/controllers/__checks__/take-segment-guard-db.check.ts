@@ -88,6 +88,12 @@ async function main(): Promise<void> {
   t('an upload started after the grace cannot be resumed', (await outcome(() => refuseLateResume('late-start'))).startsWith('refused'));
   t('a resume a day and more after the end is refused', (await outcome(() => refuseLateResume('resume-me', now + 23 * 3600_000))).startsWith('refused'));
   t('a new segment index after the grace window is refused', (await outcome(() => refuseLeftOut(sid, g, 'rec-2h', 'audio', 7))).startsWith('refused'));
+  // Round 5 follow-up: no second upload reserved for an index, in the running take or the grace.
+  await upload({ recordingClientId: 'rec-new', streamType: 'audio', segmentIndex: 3, status: 'pending', createdAt: new Date(now) });
+  t('a second upload of an index already being uploaded is refused (no reserving to fill later)', (await outcome(() => refuseLeftOut(sid, g, 'rec-new', 'audio', 3))).startsWith('refused'));
+  t('the next index in the running take is accepted', (await outcome(() => refuseLeftOut(sid, g, 'rec-new', 'audio', 4))) === 'ok');
+  await upload({ recordingClientId: 'rec-onstage', streamType: 'audio', segmentIndex: 5, status: 'pending', createdAt: new Date(now) });
+  t('a reserved index of a just-ended take is refused', (await outcome(() => refuseLeftOut(sid, g, 'rec-onstage', 'audio', 5))).startsWith('refused'));
   t('the host is not held to the take list', (await run(String(host), 'rec-early', 'camera')) === 'ok');
   t('someone not left out may finish an older take', (await run(String(other), 'rec-old', 'camera')) === 'ok');
 }

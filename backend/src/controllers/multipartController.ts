@@ -15,7 +15,7 @@ import { policyForSession } from '../services/recordingPolicy';
 import { mayRecordLocally, NO_LOCAL_MESSAGE } from '../utils/recordingPolicy';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
-import { NEEDS_ANCHOR, resumeRefusal, segmentRefusal, stampOf, type TakeStamp } from '../utils/recordSelection';
+import { leftOutNow, NEEDS_ANCHOR, resumeRefusal, segmentRefusal, stampOf, type TakeStamp } from '../utils/recordSelection';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -91,7 +91,7 @@ export async function refuseLateResume(uploadId: string, now = Date.now()): Prom
   const s = await Session.findById(u.sessionId).select('userId recordingTakes recordSkip').lean<{ userId?: unknown; recordingTakes?: TakeStamp[]; recordSkip?: unknown }>();
   if (!s) return;
   const userId = String(u.userId);
-  const why = resumeRefusal({ stamp: stampOf(s.recordingTakes, u.recordingClientId), current: s.recordSkip, isHost: String(s.userId) === userId, userId, createdAt: new Date(u.createdAt).getTime(), now });
+  const why = resumeRefusal({ stamp: stampOf(s.recordingTakes, u.recordingClientId), history: s.recordingTakes, current: s.recordSkip, isHost: String(s.userId) === userId, userId, createdAt: new Date(u.createdAt).getTime(), now });
   if (why) throw new HttpError(403, why);
 }
 
@@ -111,8 +111,9 @@ export async function refuseLeftOut(sessionId: string, userId: string, takeId: u
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
   const s = await Session.findById(sessionId).select('userId recordingTakes recordSkip recordingActive activeRecordingId').lean<{ userId?: unknown; recordingTakes?: TakeStamp[]; recordSkip?: unknown; recordingActive?: boolean; activeRecordingId?: string }>();
   if (!s) return;
+  const isHost = String(s.userId) === userId;
   const why = segmentRefusal({
-    history: s.recordingTakes, current: s.recordSkip, isHost: String(s.userId) === userId, takeId, userId, stream,
+    history: s.recordingTakes, current: s.recordSkip, isHost, takeId, userId, stream,
     activeTakeId: s.recordingActive ? s.activeRecordingId : null, now: Date.now(),
   });
   if (why === NEEDS_ANCHOR) {
@@ -122,10 +123,14 @@ export async function refuseLeftOut(sessionId: string, userId: string, takeId: u
     const tookPart = (stamp?.people ?? []).includes(userId) || await hasTakeAnchor(sessionId, userId, String(takeId), stamp?.endedAt);
     // A new segment only: one already in is never replaced after the take ended.
     const already = Number.isInteger(Number(segmentIndex)) && await MultipartUpload.exists({ userId, sessionId, recordingClientId: String(takeId), streamType: String(stream), segmentIndex: Number(segmentIndex), status: 'completed' });
-    if (tookPart && !already) return;
-    throw new HttpError(403, 'That take is not running in this session.');
+    if (!tookPart || already) throw new HttpError(403, 'That take is not running in this session.');
+  } else if (why) throw new HttpError(403, why);
+  // Someone left out may hold one upload per segment (security review round 5): no reserving a second upload of
+  // an index (pending or not) to fill later. The browser resumes under the same uploadId.
+  if (!isHost && Number.isInteger(Number(segmentIndex)) && leftOutNow({ history: s.recordingTakes, current: s.recordSkip, userId })) {
+    const held = await MultipartUpload.exists({ userId, sessionId, recordingClientId: String(takeId), streamType: String(stream), segmentIndex: Number(segmentIndex), status: { $in: ['pending', 'uploading', 'completed'] } });
+    if (held) throw new HttpError(409, 'That segment is already being uploaded. Resume it instead.');
   }
-  if (why) throw new HttpError(403, why);
 }
 
 function handle(fn: (req: Request) => Promise<unknown>) {

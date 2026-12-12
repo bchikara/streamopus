@@ -94,6 +94,8 @@ const resume = (over: Partial<Parameters<typeof resumeRefusal>[0]>) => resumeRef
 check(resume({}) === null, 'resuming a pre-end upload 2 hours later is accepted');
 check(typeof resume({ now: T + RESUME_WINDOW_MS + 1000 }) === 'string', 'resuming after the resume window is refused');
 check(typeof resume({ createdAt: T + LATE_UPLOAD_GRACE_MS + 1000 }) === 'string', 'an upload started after the grace cannot be resumed');
+check(resume({ createdAt: T + 30_000, now: T + 10 * 60_000 }) === null && typeof resume({ createdAt: T + 30_000, now: T + 2 * 3600_000 }) === 'string', 'an upload started in the grace after the end resumes for half an hour, not a day');
+check(typeof resumeRefusal({ stamp: { takeId: 'old', skip: [], endedAt: T }, history: [{ takeId: 'old', skip: [], endedAt: T }, { takeId: 'newest', skip: [{ userId: A, sources: ['mic'] }] }], current: [], isHost: false, userId: A, createdAt: T - 5000, now: T + RESUME_WINDOW_MS + 1000 }) === 'string', 'left out only in the newest take (selection cleared): still held to the window');
 check(resume({ userId: B, now: T + RESUME_WINDOW_MS * 3 }) === null && resume({ isHost: true, now: T + RESUME_WINDOW_MS * 3 }) === null, 'someone not left out, and the host, are not held to it');
 check(typeof seg({ ...now2, takeId: 'rec-ten', history: [...h2, { takeId: 'rec-ten', skip: [], endedAt: T - 10 * 60_000, people: [A] }] }) === 'string', 'a new segment 10 minutes after the end is refused, even for someone who was in it');
 

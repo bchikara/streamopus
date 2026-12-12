@@ -93,6 +93,8 @@ export interface TakeStamp { takeId?: string; skip?: unknown; /** When the take 
  */
 export const LATE_UPLOAD_GRACE_MS = 2 * 60_000;
 export const RESUME_WINDOW_MS = 24 * 60 * 60_000;
+/** An upload that started after the take ended (within the grace) may be resumed this long after the end, not a day. */
+export const LATE_START_RESUME_MS = 30 * 60_000;
 /** Answer of segmentRefusal: allowed only when this person took part in that take (on stage at its start or end, or an earlier take segment of theirs; controllers/multipartController.ts). */
 export const NEEDS_ANCHOR = 'needs-anchor' as const;
 const NOT_RUNNING = 'That take is not running in this session.';
@@ -110,7 +112,7 @@ export interface SegmentAsk {
 }
 
 /** Left out of something now: in the current selection, or in the newest take's. */
-function leftOutNow(p: SegmentAsk): boolean {
+export function leftOutNow(p: Pick<SegmentAsk, 'history' | 'current' | 'userId'>): boolean {
   const newest = (p.history ?? [])[(p.history ?? []).length - 1];
   return (skipOf(p.current)[p.userId] ?? []).length > 0 || (skipOf(newest?.skip)[p.userId] ?? []).length > 0;
 }
@@ -166,12 +168,14 @@ export function assemblyRule(p: { stamp: TakeStamp | null; takeId: string; userI
  * something in that take or now: an upload that started within the grace may run on for RESUME_WINDOW_MS after
  * the take ended; one that started later, or a resume after that, is refused.
  */
-export function resumeRefusal(p: { stamp: TakeStamp | null; current: unknown; isHost: boolean; userId: string; createdAt: number; now: number }): string | null {
+export function resumeRefusal(p: { stamp: TakeStamp | null; history?: readonly TakeStamp[] | null; current: unknown; isHost: boolean; userId: string; createdAt: number; now: number }): string | null {
   if (p.isHost || !p.stamp?.endedAt) return null;
-  const leftOut = (skipOf(p.stamp.skip)[p.userId] ?? []).length > 0 || (skipOf(p.current)[p.userId] ?? []).length > 0;
+  const leftOut = (skipOf(p.stamp.skip)[p.userId] ?? []).length > 0 || leftOutNow({ history: p.history, current: p.current, userId: p.userId });
   if (!leftOut) return null;
   if (p.createdAt > p.stamp.endedAt + LATE_UPLOAD_GRACE_MS) return NOT_RUNNING;
-  return p.now - p.stamp.endedAt > RESUME_WINDOW_MS ? 'This take ended too long ago to finish this upload.' : null;
+  // Started before the end: a day for crash and offline recovery; started in the grace after it: half an hour.
+  const window = p.createdAt <= p.stamp.endedAt ? RESUME_WINDOW_MS : LATE_START_RESUME_MS;
+  return p.now - p.stamp.endedAt > window ? 'This take ended too long ago to finish this upload.' : null;
 }
 
 /** True when the host left this person's microphone out of this take: the sound of their camera is not kept. */
