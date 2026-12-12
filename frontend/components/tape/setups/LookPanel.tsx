@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, Check, Palette, RefreshCw } from 'lucide-react';
 import { SceneRenderer } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
-import { COLOR_TOKENS, DEFAULT_BRAND, FONTS, TOKEN_LABEL, fontsHref, type Brand } from '@/lib/stage/brand';
+import { COLOR_TOKENS, DEFAULT_BRAND, BRAND_FONTS_CSS, FONTS, TOKEN_LABEL, type Brand } from '@/lib/stage/brand';
 import type { Scene } from '@/lib/stage/scene';
 import { lookBrand, readLook, resetLayer, restoreRemoved, type LookInfo } from '@/lib/packs/look';
 import { packBrand } from '@/lib/packs';
@@ -195,7 +195,7 @@ export function LookPanel({ setup, brands, onBrands, onSetup }: { setup: Setup; 
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <link rel="stylesheet" href={fontsHref(DEFAULT_BRAND, [...FONTS])} />
+      <link rel="stylesheet" href={BRAND_FONTS_CSS} />
       <div className="space-y-6">
         {imported && !pack && <UntaggedImport setup={setup} />}
         {!pack && !imported && info.packId && <p className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">This setup was made with a show pack Cue no longer offers. Its scenes keep working; pick another pack to restyle them.</p>}

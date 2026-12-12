@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { resolveLook } from '@/lib/edit/captionLook';
 import { cueAt } from '@/lib/edit/captions';
-import { FONTS, fontsHref } from '@/lib/stage/brand';
+import { BRAND_FONTS_CSS, NOTO_FONTS_CSS } from '@/lib/stage/brand';
 import type { Editor } from '../editor';
 import { useEditorKit } from '../overlays/kit';
 import { useEditedTime } from '../usePlayer';
@@ -21,7 +21,6 @@ import { useCues, useEditWords, wordsOf } from './takeWords';
 export const CAPTIONS_PANEL = 'captions';
 export const FOCUS_EVENT = 'cue:caption-focus';
 
-const NOTO = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;700;900&family=Noto+Sans+JP:wght@400;700;900&display=swap';
 const NEEDS_NOTO = /[ऀ-ॿ぀-ヿ一-鿿]/u;
 
 export function CaptionLayer({ editor }: { editor: Editor }) {
@@ -33,7 +32,6 @@ export function CaptionLayer({ editor }: { editor: Editor }) {
   const t = useEditedTime(player, 60);
   const kit = useEditorKit();
   const look = resolveLook(doc.captions);
-  const href = useMemo(() => fontsHref(kit.brand, (FONTS as readonly string[]).includes(look.font) ? [look.font] : []), [kit.brand, look.font]);
   const noto = useMemo(() => cues.some((c) => NEEDS_NOTO.test(c.text)), [cues]);
   if (!doc.captions.on || cues.length === 0) return null;
   const cue = cueAt(cues, t);
@@ -44,8 +42,8 @@ export function CaptionLayer({ editor }: { editor: Editor }) {
   };
   return (
     <>
-      <link rel="stylesheet" href={href} />
-      {noto && <link rel="stylesheet" href={NOTO} />}
+      <link rel="stylesheet" href={BRAND_FONTS_CSS} />
+      {noto && <link rel="stylesheet" href={NOTO_FONTS_CSS} />}
       {cue && (
         <div className="pointer-events-auto cursor-pointer" onClick={open} title="Edit captions">
           <CaptionText cue={cue} look={look} format={doc.format} t={t} brand={kit.brand} testId="caption-cue" />

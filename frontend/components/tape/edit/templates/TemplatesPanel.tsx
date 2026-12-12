@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { BookmarkPlus } from 'lucide-react';
-import { fontsHref } from '@/lib/stage/brand';
+import { BRAND_FONTS_CSS } from '@/lib/stage/brand';
 import { describeLook, type EditTemplate } from '@/lib/edit/templates';
 import { BTN_SECONDARY, CARD_PICK, CHIP } from '@/components/tape/ui';
 import { CardsSkeleton } from '@/components/tape/states/Skeleton';
@@ -59,14 +59,14 @@ export function TemplatesPanel({ editor }: { editor: Editor }) {
   if (current) {
     return (
       <>
-        <link rel="stylesheet" href={fontsHref(kit.brand)} />
+        <link rel="stylesheet" href={BRAND_FONTS_CSS} />
         <ApplyPreview key={current.id} editor={editor} template={current} templates={templates} talks={talks} onBack={() => setOpen(null)} onOpen={(t) => setOpen(t.id)} />
       </>
     );
   }
   return (
     <div className="space-y-4 p-3" data-testid="templates-panel">
-      <link rel="stylesheet" href={fontsHref(kit.brand)} />
+      <link rel="stylesheet" href={BRAND_FONTS_CSS} />
       {saving ? (
         <section className="space-y-2">
           <h3 className={H3}>Save this edit’s look</h3>

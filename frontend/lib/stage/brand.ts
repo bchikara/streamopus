@@ -94,8 +94,12 @@ export function brandLayer(layer: Layer, brand: Brand): Layer {
   return changed ? { ...layer, props } : layer;
 }
 
-/** Google Fonts stylesheet for the brand's fonts plus any picked on text layers. */
-export function fontsHref(brand: Brand, extra: string[] = []): string {
-  const families = Array.from(new Set([brand.fonts.heading, brand.fonts.body, ...extra])).filter((f) => (FONTS as readonly string[]).includes(f));
-  return `https://fonts.googleapis.com/css2?${families.map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:wght@400;600;700;800`).join('&')}&display=swap`;
-}
+/**
+ * Every font in FONTS (weights 400, 600, 700, 800 where the family has them), served by Cue itself
+ * from public/fonts/brand (Google Fonts' own files and unicode ranges; licences in app/fonts/LICENSES.md).
+ * One stylesheet for all: a browser downloads a face only when text on the page uses it.
+ */
+export const BRAND_FONTS_CSS = '/fonts/brand/brand.css';
+
+/** Noto Sans Devanagari and Noto Sans JP (400, 700, 900) for captions in those scripts, from public/fonts/noto. */
+export const NOTO_FONTS_CSS = '/fonts/noto/noto.css';

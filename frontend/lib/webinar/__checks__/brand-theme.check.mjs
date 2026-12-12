@@ -43,7 +43,8 @@ t('bad colours fall back', () => {
   assert.equal(c.bg, '#FFFFFF');
 });
 t('fonts link only for known fonts, once each', () => {
-  assert.equal(fontsHref({ heading: 'Playfair Display', body: 'Inter' }), 'https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600&family=Inter:wght@400;600&display=swap');
+  assert.equal(fontsHref({ heading: 'Playfair Display', body: 'Inter' }), '/fonts/brand/brand.css');
+  assert.equal(fontsHref({ heading: 'x', body: 'Inter' }), '/fonts/brand/brand.css');
   assert.equal(fontsHref({ heading: 'Comic"Sans', body: 'x' }), null);
   assert.equal(fontStack('Evil}'), 'system-ui, sans-serif');
 });

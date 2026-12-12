@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { fontsHref, type Brand } from '@/lib/stage/brand';
+import { BRAND_FONTS_CSS, type Brand } from '@/lib/stage/brand';
 import type { Layer, Scene } from '@/lib/stage/scene';
 import type { EditFormat, EditOverlay } from '@/lib/edit/doc';
 import type { Setup } from '@/components/tape/setups/api';
@@ -108,10 +108,9 @@ function Moving({ o, item, format, children }: { o: EditOverlay; item: Item; for
 function Canvas({ payload, kit, items, captionAt }: { payload: Payload; kit: EditorKit; items: Item[]; captionAt: number | null }) {
   const cues = useMemo(() => (payload.captions ? cuesOf(payload.captions, payload.format) : []), [payload]);
   const byId = new Map(payload.overlays.map((o) => [o.id, o]));
-  const fonts = payload.overlays.map((o) => String(o.layer.props.font ?? '')).filter((f) => f && !f.startsWith('@'));
   return (
     <div id="export-canvas" className="relative overflow-hidden" style={{ width: payload.canvas.w, height: payload.canvas.h, containerType: 'inline-size' }}>
-      <link rel="stylesheet" href={fontsHref(kit.brand, fonts)} />
+      <link rel="stylesheet" href={BRAND_FONTS_CSS} />
       <div className="absolute inset-0">
         {items.map((item) => {
           const found = byId.get(item.id);

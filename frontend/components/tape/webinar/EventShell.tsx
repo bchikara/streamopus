@@ -64,7 +64,7 @@ export function EventShell({ brand, theme, host, title, start, end, cover, repor
   const logo = brand ? logoFor(brand, pageColors(brand, theme ?? 'light').bg) : '';
   return (
     <div className={`${tapeFontVars} min-h-dvh bg-white font-tape text-black antialiased`} style={brandVars(brand, theme)}>
-      {href && <><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link rel="stylesheet" href={href} precedence="default" /></>}
+      {href && <link rel="stylesheet" href={href} precedence="default" />}
       {faces && <style>{faces}</style>}
       <div className="bg-[var(--ev-bg)] text-[var(--ev-text)]" style={{ fontFamily: brand ? 'var(--ev-body)' : undefined }}>
         <div aria-hidden className="h-2 w-full bg-[var(--ev-accent)]" />
