@@ -19,7 +19,9 @@
  * Pure.
  */
 
-export const SCORE_FEATURES = ['hook', 'energy', 'specifics', 'length', 'exchange', 'questions', 'clarity', 'ai'] as const;
+import { CHAT_PEAK_RATIO } from '../config/liveInsightLimits';
+
+export const SCORE_FEATURES = ['hook', 'energy', 'specifics', 'length', 'exchange', 'questions', 'clarity', 'ai', 'chat'] as const;
 export type ScoreFeature = typeof SCORE_FEATURES[number];
 export type FeatureValues = Partial<Record<ScoreFeature, number>>;
 export type ScoreWeights = Record<ScoreFeature, number>;
@@ -34,6 +36,7 @@ export const DEFAULT_WEIGHTS: ScoreWeights = {
   questions: 1,
   clarity: 0.5,
   ai: 3,
+  chat: 2,
 };
 
 /** The plain words for each signal, as a chip on the card. */
@@ -46,6 +49,7 @@ export const FEATURE_LABELS: Record<ScoreFeature, string> = {
   questions: 'a question',
   clarity: 'clear audio',
   ai: 'AI read',
+  chat: 'chat spiked here',
 };
 
 /** What the detector stored about a window (models/Clip.ts IClipSignals), as read here. */
@@ -61,6 +65,11 @@ export interface ScoreSignals {
   keywordCount?: number;
   speakerTurns?: number;
   speakers?: number;
+  /**
+   * The strongest chat peak the clip holds (utils/chatPeaks.ts), as its rate over the session's
+   * usual; worked out on read from the take's saved stream chat, never stored. Absent = no peak.
+   */
+  chatPeak?: number;
 }
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
@@ -86,6 +95,10 @@ export function featuresOf(s: ScoreSignals, aiScore?: number, idealSec = IDEAL_S
   const conf = num(s.meanConfidence);
   if (conf !== undefined) out.clarity = clamp01((conf - 0.5) / 0.45);
   if (aiScore !== undefined && Number.isFinite(aiScore)) out.ai = clamp01(aiScore / 100);
+  // Only a clip holding a peak gets the signal, and it always lifts (0.6 for a bare peak, up to 1 at three times the bar):
+  // a take with chat never marks down the clips the audience was quiet in.
+  const chat = num(s.chatPeak);
+  if (chat !== undefined && chat > 0) out.chat = 0.6 + 0.4 * clamp01((chat - CHAT_PEAK_RATIO) / (CHAT_PEAK_RATIO * 2));
   return out;
 }
 
