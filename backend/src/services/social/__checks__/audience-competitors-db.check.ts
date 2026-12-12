@@ -45,7 +45,9 @@ async function setup() {
   const yt = await SocialAccount.create({ workspaceId: ws._id, userId: me, platform: 'youtube', externalId: 'UCstubYouTubeChannel00001', name: 'Stub channel', ...tokens('stub-youtube-access-1', [`${YT}youtube.upload`, `${YT}youtube.readonly`, `${YT}yt-analytics.readonly`]) });
   const yt2 = await SocialAccount.create({ workspaceId: ws2._id, userId: other, platform: 'youtube', externalId: 'UCotherChannel0000000000', name: 'Other channel', ...tokens('stub-youtube-access-2', [`${YT}youtube.upload`]) });
   const tt = await SocialAccount.create({ workspaceId: ws._id, userId: me, platform: 'tiktok', externalId: 'tt1', name: 'tt', ...tokens('stub-tiktok-access-1', ['video.list']) });
-  return { mongoose, me: String(me), viewer: String(viewer), other: String(other), ws, ws2, yt, yt2, tt };
+  type Oid = InstanceType<typeof mongoose.Types.ObjectId>;
+  const oid = (d: { _id: unknown }) => ({ _id: d._id as Oid });
+  return { mongoose, me: String(me), viewer: String(viewer), other: String(other), ws: oid(ws), ws2: oid(ws2), yt: oid(yt), yt2: oid(yt2), tt: oid(tt) };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
