@@ -124,6 +124,7 @@ async function main() {
   const { takeAssemblyQueue } = await import('../takeAssemblyQueue');
   const { completeTake } = await import('../../controllers/takeController');
   const { rememberAudioOnlyTake } = await import('../../services/recordingMode');
+  const { stampTakeStart } = await import('../../services/takeSelection');
 
   const hostUser = await User.findOne({ email: HOST_EMAIL });
   if (!hostUser) throw new Error(`The e2e account ${HOST_EMAIL} does not exist in this database`);
@@ -224,6 +225,8 @@ async function main() {
     sockets.forEach((s) => s.disconnect());
 
     process.stdout.write('\n2. an audio-only take: host mic 3s + 2s (1.2s dropout), host lossless WAV 5s,\n   a guest whose client wrongly sent camera video, and a silent screen share\n');
+    // Both takes started the way the server starts one (services/takeSelection.ts stampTakeStart): stamped and bound.
+    for (const t of [takeId, videoTakeId]) await stampTakeStart({ sessionId: sid, projectId: project._id, takeId: t, startedAt: new Date() });
     await rememberAudioOnlyTake(sid, takeId);
     await segment(host, takeId, 'audio', 0, webm(work, 'h-a0.webm', 3, { audio: true }), 0, 'audio/webm');
     await segment(host, takeId, 'audio', 1, webm(work, 'h-a1.webm', 2, { audio: true }), 4200, 'audio/webm');

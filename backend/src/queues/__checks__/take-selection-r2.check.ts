@@ -87,6 +87,7 @@ async function main(): Promise<void> {
   const { waveformQueue } = await import('../waveformQueue');
   const { takeAssemblyQueue } = await import('../takeAssemblyQueue');
   const { completeTake } = await import('../../controllers/takeController');
+  const { TAKE_PLACEHOLDER_NAME } = await import('../../services/takeSelection');
   await audioExtractionQueue.pause(true);
   await waveformQueue.pause(true);
   await Recording.createIndexes();
@@ -104,6 +105,8 @@ async function main(): Promise<void> {
     { _id: session, userId: host, projectId: project._id, shareToken: `sel-a-${Date.now()}`, recordingTakes: [{ takeId, skip: [{ userId: guest, sources: ['camera', 'screen'] }], changes: [{ atMs: 2000, userId: host, source: 'mic', recorded: false }, { atMs: 1000, userId: forger, source: 'camera', recorded: false }, { atMs: 2000, userId: forger, source: 'camera', recorded: true }] }] },
     { _id: other, userId: host, projectId: project._id, shareToken: `sel-b-${Date.now()}`, recordingTakes: [] },
   ]);
+  // The take's Recording as the server's start makes it (services/takeSelection.ts stampTakeStart), bound to the session.
+  await Recording.create({ projectId: project._id, sessionId: session, tempRecordingId: takeId, name: TAKE_PLACEHOLDER_NAME, duration: 0, status: 'processing', trackIds: [], tracks: [], participants: [] });
   const r2Keys: string[] = [];
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'take-sel-'));
 
