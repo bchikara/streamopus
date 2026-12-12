@@ -54,20 +54,24 @@ interface PurgeTarget {
 
 interface TakeScope { uploads: Record<string, unknown> | null; sessionId: unknown }
 
+/** The people with a part in a take (`takeParts` keys: a person's id, or `phone-<id>` for their phone camera). */
+const partOwners = (parts: Record<string, unknown> | undefined): string[] =>
+  [...new Set(Object.keys(parts ?? {}).map((k) => k.replace(/^phone-/, '')).filter((k) => mongoose.Types.ObjectId.isValid(k)))];
+
 /**
- * Where this take's own rows are (security review 2026-12-12). A take id is only unique within its show and
- * session: anyone can name the same id in a show of their own. So the take's uploads are matched in the
- * Recording's own show and session (a take with no session: that show's uploads with no session), and its markers
- * and saved stream chat (always a session's) in its session only. Never by take id alone.
+ * Where this take's own rows are (security review 2026-12-12). A take id is only unique within its session (or,
+ * with no session, its maker): anyone can name the same id elsewhere. So a session take's uploads are matched in
+ * its own session, and a take with no session's uploads only among those with no session made by the people who
+ * have a part in it; markers and saved stream chat (always a session's) in its own session only. Never by take id
+ * alone, and never by show (a take moved to another show keeps its uploads under the old one).
  */
 async function takeScope(recordingId: mongoose.Types.ObjectId, target: PurgeTarget): Promise<TakeScope> {
   if (!target.tempRecordingId) return { uploads: null, sessionId: null };
-  const own = target.projectId !== undefined
-    ? target
-    : await Recording.findById(recordingId).select('projectId sessionId').lean<{ projectId?: unknown; sessionId?: unknown }>();
-  if (!own?.projectId) return { uploads: null, sessionId: null };
-  const sessionId = own.sessionId ?? null;
-  return { uploads: { recordingClientId: target.tempRecordingId, projectId: own.projectId, sessionId }, sessionId };
+  const own = await Recording.findById(recordingId).select('sessionId takeParts').lean<{ sessionId?: unknown; takeParts?: Record<string, unknown> }>();
+  const sessionId = own?.sessionId ?? target.sessionId ?? null;
+  if (sessionId) return { uploads: { recordingClientId: target.tempRecordingId, sessionId }, sessionId };
+  const owners = partOwners(own?.takeParts);
+  return { uploads: owners.length ? { recordingClientId: target.tempRecordingId, sessionId: null, userId: { $in: owners } } : null, sessionId: null };
 }
 
 export interface PurgeResult { files: number; failed: number }

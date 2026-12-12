@@ -13,13 +13,15 @@ import { Recording } from '../models/Project';
 /**
  * True when a take with no session would share its id with someone else's take (security review 2026-12-12). A take
  * with no session is its maker's alone, so its id may not be used anywhere by another person's segments, by any
- * session's segments, or by a Recording of another show or of a session. Checked across every show: a take id seen
- * in a studio broadcast must never let someone tie a take of their own show to that take.
+ * session's segments, or by a Recording of a session or one this person has no part in. Checked across every show:
+ * a take id seen in a studio broadcast must never let someone tie a take of their own show to that take. (Their own
+ * take moved to another show still completes again: it is matched by their part, not by show.)
  */
-export async function looseTakeShared(clientId: string, userId: string, projectId: unknown): Promise<boolean> {
+export async function looseTakeShared(clientId: string, userId: string): Promise<boolean> {
+  if (!/^[0-9a-f]{24}$/i.test(userId)) return true;
   const [upload, recording] = await Promise.all([
     MultipartUpload.exists({ recordingClientId: clientId, $or: [{ userId: { $ne: userId } }, { sessionId: { $ne: null } }] }),
-    Recording.exists({ tempRecordingId: clientId, $or: [{ projectId: { $ne: projectId } }, { sessionId: { $ne: null } }] }),
+    Recording.exists({ tempRecordingId: clientId, $or: [{ sessionId: { $ne: null } }, { [`takeParts.${userId}`]: { $exists: false } }] }),
   ]);
   return Boolean(upload || recording);
 }
@@ -103,7 +105,7 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       res.status(404).json({ success: false, message: 'No uploaded segments for this take' });
       return;
     }
-    if (!anchor.sessionId && await looseTakeShared(clientId, String(userId), anchor.projectId)) {
+    if (!anchor.sessionId && await looseTakeShared(clientId, String(userId))) {
       res.status(409).json({ success: false, message: 'This take does not belong to you.' });
       return;
     }
