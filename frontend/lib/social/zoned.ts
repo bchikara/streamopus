@@ -41,16 +41,25 @@ function offsetMs(ms: number, tz: string): number {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
 }
 
-/** The instant a wall time happens in a zone (a time skipped by DST moves forward; a doubled one takes the first). */
+const DAY_MS = 86_400_000;
+
+const reads = (ms: number, w: WallTime, tz: string): boolean => {
+  const p = zonedParts(ms, tz);
+  return p.year === w.year && p.month === w.month && p.day === w.day && p.hour === w.hour && p.minute === w.minute;
+};
+
+/**
+ * The instant a wall time happens in a zone (a time skipped by DST moves forward
+ * by the jump; a doubled one takes the first; every other time maps exactly).
+ * Same rule as the backend's: the offsets a day either side are the two
+ * candidates, kept only if they read as the wall time.
+ */
 export function wallToUtc(w: WallTime, tz: string): number {
   const naive = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
-  const first = naive - offsetMs(naive, tz);
-  const second = naive - offsetMs(first, tz);
-  if (first === second) {
-    const earlier = naive - offsetMs(first - 3600_000, tz);
-    return earlier < first && zonedParts(earlier, tz).hour === w.hour ? earlier : first;
-  }
-  return Math.max(first, second);
+  const before = naive - offsetMs(naive - DAY_MS, tz);
+  const after = naive - offsetMs(naive + DAY_MS, tz);
+  const fits = [before, after].filter((t) => reads(t, w, tz));
+  return fits.length ? Math.min(...fits) : before;
 }
 
 /** A datetime-local value ("2026-12-01T09:30") read in a zone; NaN when it is not a time. */

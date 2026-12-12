@@ -41,6 +41,8 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/billing/__checks__/pricing-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/embed/__checks__/embed.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/scheduler.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/social/__checks__/zoned-dst.check.mjs']],
+  ['backend', 'npx', ['tsx', 'src/services/social/__checks__/zoned-dst.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/recap/__checks__/recap-series-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/publisher.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/insights-format.check.mjs']],

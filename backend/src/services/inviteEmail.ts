@@ -1,4 +1,5 @@
 import { esc, renderEmail, type RenderedEmail } from './email/layout';
+import { isTimeZone, wallToUtc } from './social/zonedTime';
 
 /**
  * The invite a guest or producer receives (Riverside's studio invite: who
@@ -16,25 +17,27 @@ const ROLE_LINE: Record<InviteRole, string> = {
 
 export { esc };
 
-/** Offset of `tz` from UTC at `utcMs`, in ms. */
-function offsetAt(utcMs: number, tz: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(utcMs));
-  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour') % 24, n('minute'), n('second')) - utcMs;
-}
-
-/** Start and end of a booking as real instants, from its day, wall-clock times and time zone. */
+/**
+ * Start and end of a booking as real instants, from its day, wall-clock times
+ * and time zone, through the shared zone rule (services/social/zonedTime.ts
+ * wallToUtc: a skipped time moves forward by the jump, everything else exact).
+ * An unknown zone reads the times as UTC.
+ */
 export function bookingSlot(date: Date | string, start: string, end: string, tz: string): { start: number; end: number } | null {
   const ymd = (date instanceof Date ? date.toISOString() : String(date)).slice(0, 10);
-  const at = (hm: string) => {
-    const [y, mo, d] = ymd.split('-').map(Number);
+  const [y, mo, d] = ymd.split('-').map(Number);
+  if (![y, mo, d].every(Number.isFinite)) return null;
+  // `dayAfter`: an end before the start is on the next day's wall clock (not 24 h later, which is off by a DST change).
+  const at = (hm: string, dayAfter = 0) => {
     const [h, mi] = (/^\d{1,2}:\d{2}$/.test(hm) ? hm : '00:00').split(':').map(Number);
-    const wall = Date.UTC(y, mo - 1, d, h, mi);
-    try { const first = wall - offsetAt(wall, tz); return wall - offsetAt(first, tz); } catch { return wall; }
+    const day = new Date(Date.UTC(y, mo - 1, d + dayAfter));
+    if (!isTimeZone(tz)) return Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h, mi);
+    return wallToUtc({ year: day.getUTCFullYear(), month: day.getUTCMonth() + 1, day: day.getUTCDate(), hour: h, minute: mi }, tz);
   };
-  const s = at(start); let e = at(end || start);
+  const s = at(start);
   if (Number.isNaN(s)) return null;
-  if (!(e > s)) e += 86400000;
+  let e = at(end || start);
+  if (!(e > s)) e = at(end || start, 1);
   return { start: s, end: e };
 }
 

@@ -1,0 +1,297 @@
+{
+ "_about": "DST cases shared by backend services/social/__checks__/zoned-dst.check.ts and frontend lib/social/__checks__/zoned-dst.check.mjs. cases: [zone, wall YYYY-MM-DD HH:MM, expected UTC ISO, what]. days: [zone, day, minutes skipped that day].",
+ "cases": [
+  [
+   "America/New_York",
+   "2026-03-08 01:59",
+   "2026-03-08T06:59:00.000Z",
+   "before the jump"
+  ],
+  [
+   "America/New_York",
+   "2026-03-08 02:30",
+   "2026-03-08T07:30:00.000Z",
+   "skipped: moves forward to 03:30"
+  ],
+  [
+   "America/New_York",
+   "2026-03-08 03:00",
+   "2026-03-08T07:00:00.000Z",
+   "first minute after the jump"
+  ],
+  [
+   "America/New_York",
+   "2026-03-08 03:30",
+   "2026-03-08T07:30:00.000Z",
+   "after the jump"
+  ],
+  [
+   "America/New_York",
+   "2026-03-08 03:59",
+   "2026-03-08T07:59:00.000Z",
+   "after the jump"
+  ],
+  [
+   "America/New_York",
+   "2026-03-08 04:00",
+   "2026-03-08T08:00:00.000Z",
+   "after the jump"
+  ],
+  [
+   "America/New_York",
+   "2026-03-08 23:30",
+   "2026-03-09T03:30:00.000Z",
+   "late that day"
+  ],
+  [
+   "America/New_York",
+   "2026-11-01 00:59",
+   "2026-11-01T04:59:00.000Z",
+   "before the fall back"
+  ],
+  [
+   "America/New_York",
+   "2026-11-01 01:30",
+   "2026-11-01T05:30:00.000Z",
+   "twice: the first (EDT)"
+  ],
+  [
+   "America/New_York",
+   "2026-11-01 02:00",
+   "2026-11-01T07:00:00.000Z",
+   "after the fall back"
+  ],
+  [
+   "America/New_York",
+   "2026-11-01 02:30",
+   "2026-11-01T07:30:00.000Z",
+   "after the fall back"
+  ],
+  [
+   "Europe/London",
+   "2026-03-29 00:59",
+   "2026-03-29T00:59:00.000Z",
+   "before the jump"
+  ],
+  [
+   "Europe/London",
+   "2026-03-29 01:30",
+   "2026-03-29T01:30:00.000Z",
+   "skipped: moves forward to 02:30"
+  ],
+  [
+   "Europe/London",
+   "2026-03-29 02:00",
+   "2026-03-29T01:00:00.000Z",
+   "after the jump"
+  ],
+  [
+   "Europe/London",
+   "2026-03-29 02:30",
+   "2026-03-29T01:30:00.000Z",
+   "after the jump"
+  ],
+  [
+   "Europe/London",
+   "2026-10-25 00:59",
+   "2026-10-24T23:59:00.000Z",
+   "before the fall back"
+  ],
+  [
+   "Europe/London",
+   "2026-10-25 01:30",
+   "2026-10-25T00:30:00.000Z",
+   "twice: the first (BST)"
+  ],
+  [
+   "Europe/London",
+   "2026-10-25 02:00",
+   "2026-10-25T02:00:00.000Z",
+   "after the fall back"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-04-05 01:59",
+   "2026-04-04T14:59:00.000Z",
+   "before the fall back"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-04-05 02:30",
+   "2026-04-04T15:30:00.000Z",
+   "twice: the first (AEDT)"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-04-05 03:00",
+   "2026-04-04T17:00:00.000Z",
+   "after the fall back"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-10-04 01:59",
+   "2026-10-03T15:59:00.000Z",
+   "before the jump"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-10-04 02:30",
+   "2026-10-03T16:30:00.000Z",
+   "skipped: moves forward to 03:30"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-10-04 03:00",
+   "2026-10-03T16:00:00.000Z",
+   "first minute after the jump"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-10-04 03:30",
+   "2026-10-03T16:30:00.000Z",
+   "after the jump"
+  ],
+  [
+   "Australia/Sydney",
+   "2026-10-04 04:00",
+   "2026-10-03T17:00:00.000Z",
+   "after the jump"
+  ],
+  [
+   "Asia/Kolkata",
+   "2026-03-08 03:30",
+   "2026-03-07T22:00:00.000Z",
+   "no DST"
+  ],
+  [
+   "Asia/Kolkata",
+   "2026-11-01 01:30",
+   "2026-10-31T20:00:00.000Z",
+   "no DST"
+  ],
+  [
+   "Australia/Adelaide",
+   "2026-04-05 02:30",
+   "2026-04-04T16:00:00.000Z",
+   "twice: the first (ACDT)"
+  ],
+  [
+   "Australia/Adelaide",
+   "2026-04-05 03:00",
+   "2026-04-04T17:30:00.000Z",
+   "after the fall back"
+  ],
+  [
+   "Australia/Adelaide",
+   "2026-10-04 02:30",
+   "2026-10-03T17:00:00.000Z",
+   "skipped: moves forward to 03:30"
+  ],
+  [
+   "Australia/Adelaide",
+   "2026-10-04 03:00",
+   "2026-10-03T16:30:00.000Z",
+   "first minute after the jump"
+  ],
+  [
+   "Australia/Adelaide",
+   "2026-10-04 03:45",
+   "2026-10-03T17:15:00.000Z",
+   "after the jump"
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-04-05 01:29",
+   "2026-04-04T14:29:00.000Z",
+   "before the fall back"
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-04-05 01:45",
+   "2026-04-04T14:45:00.000Z",
+   "twice: the first (+11)"
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-04-05 02:00",
+   "2026-04-04T15:30:00.000Z",
+   "after the fall back"
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-10-04 01:59",
+   "2026-10-03T15:29:00.000Z",
+   "before the jump"
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-10-04 02:15",
+   "2026-10-03T15:45:00.000Z",
+   "skipped: moves forward 30 min to 02:45"
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-10-04 02:30",
+   "2026-10-03T15:30:00.000Z",
+   "first minute after the jump"
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-10-04 03:00",
+   "2026-10-03T16:00:00.000Z",
+   "after the jump"
+  ]
+ ],
+ "days": [
+  [
+   "America/New_York",
+   "2026-03-08",
+   60
+  ],
+  [
+   "America/New_York",
+   "2026-11-01",
+   0
+  ],
+  [
+   "Europe/London",
+   "2026-03-29",
+   60
+  ],
+  [
+   "Europe/London",
+   "2026-10-25",
+   0
+  ],
+  [
+   "Australia/Sydney",
+   "2026-04-05",
+   0
+  ],
+  [
+   "Australia/Sydney",
+   "2026-10-04",
+   60
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-10-04",
+   30
+  ],
+  [
+   "Australia/Lord_Howe",
+   "2026-04-05",
+   0
+  ],
+  [
+   "Australia/Adelaide",
+   "2026-10-04",
+   60
+  ],
+  [
+   "Asia/Kolkata",
+   "2026-03-08",
+   0
+  ]
+ ]
+}
