@@ -4,6 +4,8 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { Recording } from '../../models/Project';
+import Session from '../../models/Session';
+import { backupExcluded, stampOf, type TakeStamp } from '../../utils/recordSelection';
 import User from '../../models/User';
 import { R2FileManager } from '../r2Service';
 import { probeSegment } from '../takeStitchService';
@@ -25,10 +27,19 @@ import { probeColour } from '../media/colourTags';
 const execFileAsync = promisify(execFile);
 const FFMPEG_MAX_BUFFER = 64 * 1024 * 1024;
 
-/** The Recording's backup copy now (it changes while egress files are saved, so never a stale copy). */
+/**
+ * The Recording's backup copy now (it changes while egress files are saved, so never a stale copy), without the
+ * pieces of anyone whose camera or microphone the host left out at any time in the take (rec-selective-mixminus;
+ * utils/recordSelection.ts backupExcluded): every use of the backup (hole fill, repair, whole take, settle) reads
+ * it here, so it can never bring back what was left out.
+ */
 export async function readBackupCopy(recordingId: string): Promise<RecordingBackupCopy | null> {
-  const doc = await Recording.findById(recordingId).select('backupCopy').lean<{ backupCopy?: RecordingBackupCopy }>();
-  return doc?.backupCopy ?? null;
+  const doc = await Recording.findById(recordingId).select('backupCopy sessionId tempRecordingId').lean<{ backupCopy?: RecordingBackupCopy; sessionId?: unknown; tempRecordingId?: string }>();
+  const copy = doc?.backupCopy ?? null;
+  if (!copy || !doc?.sessionId) return copy;
+  const s = await Session.findById(doc.sessionId).select('recordingTakes').lean<{ recordingTakes?: TakeStamp[] }>();
+  const excluded = backupExcluded(stampOf(s?.recordingTakes, doc.tempRecordingId));
+  return excluded.size ? { ...copy, pieces: copy.pieces.filter((p) => !excluded.has(p.userId)) } : copy;
 }
 
 /** A person's saved backup files, placed on the take's wall clock. */

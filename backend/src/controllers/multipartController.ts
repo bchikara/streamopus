@@ -13,9 +13,6 @@ import { cleanFingerprint, cleanPartSize } from '../services/multipartResume/res
 import { listOpenUploads } from '../services/multipartResume/openUploads';
 import { policyForSession } from '../services/recordingPolicy';
 import { mayRecordLocally, NO_LOCAL_MESSAGE } from '../utils/recordingPolicy';
-import mongoose from 'mongoose';
-import Session from '../models/Session';
-import { leftOutNow, NEEDS_ANCHOR, resumeRefusal, segmentRefusal, stampOf, type TakeStamp } from '../utils/recordSelection';
 
 /**
  * Resumable (multipart) uploads straight to the bucket, over REST: the studio
@@ -74,65 +71,6 @@ export async function refuseLocalCopy(sessionId: string, userId: string): Promis
   if (access && !mayRecordLocally(access.role, await policyForSession(sessionId))) throw new HttpError(403, NO_LOCAL_MESSAGE);
 }
 
-/** An earlier take segment of this person, this session and this take, started before the take ended (the server set takeSegment). */
-export async function hasTakeAnchor(sessionId: string, userId: string, takeId: string, endedAt: number | undefined): Promise<boolean> {
-  if (!endedAt || !mongoose.Types.ObjectId.isValid(userId)) return false;
-  const found = await MultipartUpload.exists({
-    userId, sessionId, recordingClientId: takeId, takeSegment: true,
-    status: { $in: ['pending', 'uploading', 'completed'] }, createdAt: { $lt: new Date(endedAt) },
-  });
-  return Boolean(found);
-}
-
-/** Resuming a take segment (a part URL) of a take that ended, for someone left out (utils/recordSelection.ts resumeRefusal). Exported for its check. */
-export async function refuseLateResume(uploadId: string, now = Date.now()): Promise<void> {
-  const u = await MultipartUpload.findOne({ uploadId }).select('userId sessionId recordingClientId takeSegment createdAt').lean<{ userId: unknown; sessionId?: unknown; recordingClientId?: string; takeSegment?: boolean; createdAt: Date }>();
-  if (!u?.takeSegment || !u.sessionId) return;
-  const s = await Session.findById(u.sessionId).select('userId recordingTakes recordSkip').lean<{ userId?: unknown; recordingTakes?: TakeStamp[]; recordSkip?: unknown }>();
-  if (!s) return;
-  const userId = String(u.userId);
-  const why = resumeRefusal({ stamp: stampOf(s.recordingTakes, u.recordingClientId), history: s.recordingTakes, current: s.recordSkip, isHost: String(s.userId) === userId, userId, createdAt: new Date(u.createdAt).getTime(), now });
-  if (why) throw new HttpError(403, why);
-}
-
-/** Take fields on an upload that is not a take segment are dropped, so it can never stand for one. */
-function dropTakeFields(input: { recordingClientId?: string; streamType?: unknown; segmentIndex?: unknown; segmentStartMs?: unknown }): void {
-  delete input.recordingClientId;
-  delete input.streamType;
-  delete input.segmentIndex;
-  delete input.segmentStartMs;
-}
-
-/**
- * A take segment of a take this session never started, or of a source the host left out of that take (403;
- * utils/recordSelection.ts segmentRefusal); a phone camera counts as its owner's camera. Exported for its check.
- */
-export async function refuseLeftOut(sessionId: string, userId: string, takeId: unknown, stream: unknown, segmentIndex?: unknown): Promise<void> {
-  if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
-  const s = await Session.findById(sessionId).select('userId recordingTakes recordSkip recordingActive activeRecordingId').lean<{ userId?: unknown; recordingTakes?: TakeStamp[]; recordSkip?: unknown; recordingActive?: boolean; activeRecordingId?: string }>();
-  if (!s) return;
-  const isHost = String(s.userId) === userId;
-  const why = segmentRefusal({
-    history: s.recordingTakes, current: s.recordSkip, isHost, takeId, userId, stream,
-    activeTakeId: s.recordingActive ? s.activeRecordingId : null, now: Date.now(),
-  });
-  if (why === NEEDS_ANCHOR) {
-    // A take that just ended: only one this person took part in, as the server saw it (on stage at its start or end),
-    // or was already uploading take segments to, in this session, before it ended. Neither can be made by the browser.
-    const stamp = stampOf(s.recordingTakes, takeId);
-    const tookPart = (stamp?.people ?? []).includes(userId) || await hasTakeAnchor(sessionId, userId, String(takeId), stamp?.endedAt);
-    // A new segment only: one already in is never replaced after the take ended.
-    const already = Number.isInteger(Number(segmentIndex)) && await MultipartUpload.exists({ userId, sessionId, recordingClientId: String(takeId), streamType: String(stream), segmentIndex: Number(segmentIndex), status: 'completed' });
-    if (!tookPart || already) throw new HttpError(403, 'That take is not running in this session.');
-  } else if (why) throw new HttpError(403, why);
-  // Someone left out may hold one upload per segment (security review round 5): no reserving a second upload of
-  // an index (pending or not) to fill later. The browser resumes under the same uploadId.
-  if (!isHost && Number.isInteger(Number(segmentIndex)) && leftOutNow({ history: s.recordingTakes, current: s.recordSkip, userId })) {
-    const held = await MultipartUpload.exists({ userId, sessionId, recordingClientId: String(takeId), streamType: String(stream), segmentIndex: Number(segmentIndex), status: { $in: ['pending', 'uploading', 'completed'] } });
-    if (held) throw new HttpError(409, 'That segment is already being uploaded. Resume it instead.');
-  }
-}
-
 function handle(fn: (req: Request) => Promise<unknown>) {
   return async (req: Request, res: Response): Promise<void> => {
     try {
@@ -174,13 +112,8 @@ export const initiate = handle(async (req) => {
   const ownsShow = Boolean(input.projectId) && await canInProject(me(req), input.projectId, 'edit');
   const isTakeSegment = Boolean(input.sessionId && input.recordingClientId && input.streamType) && Number.isInteger(Number(input.segmentIndex));
   if (!ownsShow && !isTakeSegment) throw new HttpError(403, 'You cannot upload into this project');
-  // Only a take segment carries a take id and stream (security review 2026-12-11): an ordinary upload can never name a take.
-  if (!isTakeSegment) dropTakeFields(input);
   // The webinar's recording policy may keep guests' local copies off (utils/recordingPolicy.ts): their segments are refused.
   if (isTakeSegment && input.sessionId) await refuseLocalCopy(input.sessionId, me(req));
-  // A source the host left out of this take (utils/recordSelection.ts) is refused, whatever the browser sends.
-  // A phone camera is its owner's camera (its take is already one the server gave it).
-  if (isTakeSegment && input.sessionId) await refuseLeftOut(input.sessionId, req.phoneCamera ? String(req.phoneCamera.userId) : me(req), input.recordingClientId, input.streamType, input.segmentIndex);
   // One file of several imported together: only into an empty slot of a take in this person's show.
   if (input.multitrack !== undefined) {
     const slot = parseSlot(input.multitrack);
@@ -197,7 +130,6 @@ export const initiate = handle(async (req) => {
     if (refused) throw new HttpError(402, refused);
   }
   const started = await r2MultipartService.initiateUpload({ userId: me(req), ...input });
-  if (isTakeSegment) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { takeSegment: true } });
   if (req.phoneUpload) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { phoneUploadId: req.phoneUpload.id } });
   if (req.phoneCamera) await MultipartUpload.updateOne({ uploadId: started.uploadId }, { $set: { phoneCameraId: req.phoneCamera.id } });
   return started;
@@ -208,7 +140,6 @@ export const partUrl = handle(async (req) => {
   const uploadId = await ownUpload(req);
   const partNumber = Number((req.body as { partNumber?: unknown }).partNumber);
   if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10_000) throw new HttpError(400, 'partNumber must be 1 to 10000');
-  await refuseLateResume(uploadId);
   return r2MultipartService.getPresignedUploadUrl({ uploadId, partNumber });
 });
 

@@ -16,8 +16,6 @@ export interface IMultipartUpload extends Document {
   streamType?: 'camera' | 'screen' | 'audio' | 'wav' | 'phone' | 'music';
   segmentIndex?: number;
   segmentStartMs?: number;
-  /** Set by the server only, once a take segment passed every take check (controllers/multipartController.ts): the anchor of a late segment. */
-  takeSegment?: boolean;
   /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/multitrackImport.ts). */
   multitrack?: string;
   /** Library files: matches a re-picked file to this upload after a reload (services/multipartResume/resumable.ts). */
@@ -67,7 +65,6 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     streamType: { type: String, enum: ['camera', 'screen', 'audio', 'wav', 'phone', 'music'] },
     segmentIndex: { type: Number, min: 0 },
     segmentStartMs: { type: Number, min: 0 },
-    takeSegment: { type: Boolean },
     multitrack: { type: String, maxlength: 40 },
     fingerprint: { type: String, maxlength: 120 },
     partSize: { type: Number, min: 1 },

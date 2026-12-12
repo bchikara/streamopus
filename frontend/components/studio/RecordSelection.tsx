@@ -13,8 +13,9 @@ import { FOCUS } from '@/components/tape/ui';
  *
  * "What's recorded" sits in Recording options (Riverside's recording settings list each person with what
  * of theirs is captured; Descript and Riverside keep one track per source so leaving one out is a per-source
- * switch, never a whole person). The host decides; it is fixed during a take. Each chip is on when that
- * source is recorded; the row says in words what is left out.
+ * switch, never a whole person). The host decides, also during a take: a change applies from that moment (the
+ * server stamps it on the take and assembly cuts from there). Each chip is on when that source is recorded; the
+ * row says in words what is left out.
  *
  * "What's recorded about you" is the guest's side (Zoom's recording notice names what is captured): one calm
  * line in the studio, only when the host left something of theirs out.
@@ -43,7 +44,7 @@ export function WhatIsRecorded({ socket, sessionId, isRecording, meId, meName }:
   const skip = useMemo(() => (state?.sessionId === sessionId ? readSkip(state.recordSkip) : {}), [state, sessionId]);
   const people = state?.stage ?? [];
   const nameOf = (id: string) => (id === meId ? `${meName} (you)` : everyone.get(id)?.userName || 'Guest');
-  const locked = isRecording || !isHost;
+  const locked = !isHost;
   const toggle = (person: string, source: RecordSource, recorded: boolean) => socket?.emit('record:select', { sessionId, person, source, recorded });
   if (!people.length) return null;
   return (
@@ -79,7 +80,7 @@ export function WhatIsRecorded({ socket, sessionId, isRecording, meId, meName }:
         })}
       </ul>
       {!isHost && <p className="mt-2 text-[13px] text-[#4A4E55]">Only the host can change what is recorded.</p>}
-      {isHost && isRecording && <p className="mt-2 text-[13px] text-[#4A4E55]">Fixed for this take. Change it after you stop.</p>}
+      {isHost && isRecording && <p className="mt-2 text-[13px] text-[#4A4E55]">Changes apply from now on in this take. A source someone is not sending now starts with the next take.</p>}
       {error && <p role="alert" className="mt-2 text-[13px] font-medium text-[#C42A14]">{error}</p>}
     </section>
   );

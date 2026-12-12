@@ -7,8 +7,8 @@ import { openMorePanel } from './support/studioPanels';
  * socket/handlers/recordSelectHandlers.ts; frontend lib/recording/takeStreams.ts, lib/audio/mixMinus.ts),
  * with fake media:
  * - the host leaves the guest's camera out in Recording options; the guest sees one line saying so;
- * - the choice is locked during the take, and the saved take has the guest's sound but no camera of theirs,
- *   while the host's camera is there;
+ * - during the take the host leaves the guest's mic out too: the change is stamped on the running take at that
+ *   moment; the saved take has no camera of the guest's (assembly follows the stamp), the host's camera is there;
  * - mix-minus on in the Mixer: the guest's player for the host follows the host's program level (50%), and
  *   goes back to full when it is turned off.
  */
@@ -50,10 +50,15 @@ test('the host leaves a guest\'s camera out of the take, the guest is told, and 
   await host.getByRole('button', { name: /^Record$/ }).click();
   await expect(host.getByText(/Recording (· )?\d+:\d\d/)).toBeVisible({ timeout: 30_000 });
   await host.getByRole('button', { name: 'Recording options' }).click();
-  await expect(options.getByRole('button', { name: `Record ${GUEST}'s camera` })).toBeDisabled();
-  await expect(options.getByText('Fixed for this take.')).toBeVisible();
+  // Mid-take: the host leaves the guest's microphone out from now on; it is stamped on the running take.
+  await expect(options.getByText(/Changes apply from now on/)).toBeVisible();
+  await host.waitForTimeout(4000);
+  const mic = options.getByRole('button', { name: `Record ${GUEST}'s microphone` });
+  await mic.click();
+  await expect(mic).toHaveAttribute('aria-pressed', 'false', { timeout: 15_000 });
+  await expect.poll(() => mongo(`const s=db.sessions.findOne({_id:ObjectId("${E2E.sessionId}")}); const t=(s.recordingTakes||[]).slice(-1)[0]; print(JSON.stringify((t&&t.changes)||[]))`)).toContain('"source":"mic"');
   await host.keyboard.press('Escape');
-  await host.waitForTimeout(10_000);
+  await host.waitForTimeout(6000);
   await host.getByRole('button', { name: /^Stop/ }).first().click();
   const { status, tracks } = await savedTracks(started);
   expect(status).toBe('ready');

@@ -21,7 +21,9 @@ import { musicStreamIsSilent } from '../services/musicFilter';
 
 import type { TakeAssemblyJob } from '../types/jobs';
 import Session from '../models/Session';
-import { assemblyRule, stampOf, type AssemblyRule, type TakeStamp } from '../utils/recordSelection';
+import { leavesOut, stampOf, streamPlan, type StreamPlan, type TakeStamp } from '../utils/recordSelection';
+import { blankSpans } from '../services/takeBlank';
+import { deleteObject } from '../services/r2Service';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step, tag } from '../services/monitoring/context';
 import { hashed } from '../services/monitoring/tags';
@@ -86,14 +88,28 @@ function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'scre
 }
 
 /**
- * How this person's stream of this take is assembled, from the take's own stamp (utils/recordSelection.ts
- * assemblyRule; security review 2026-12-11): left-out sources are skipped, music is the host's only, sound-only
- * streams keep no picture, and a left-out mic keeps no sound on a camera, phone or screen.
+ * How this person's stream of this take is assembled, from the take's own stamp only (utils/recordSelection.ts
+ * streamPlan; rec-selective-mixminus): what the host left out, at the take's start or from a moment during it,
+ * never becomes part of a track, whatever was uploaded.
  */
-async function ruleFor(data: TakeAssemblyJob, streamType: TakeStream): Promise<AssemblyRule> {
+async function planFor(data: TakeAssemblyJob, streamType: TakeStream): Promise<StreamPlan> {
   const valid = Boolean(data.sessionId && mongoose.Types.ObjectId.isValid(data.sessionId));
   const s = valid ? await Session.findById(data.sessionId).select('userId recordingTakes').lean<{ userId?: unknown; recordingTakes?: TakeStamp[] }>() : null;
-  return assemblyRule({ stamp: stampOf(s?.recordingTakes, data.recordingClientId), takeId: data.recordingClientId, userId: data.userId, ownerId: s?.userId ? String(s.userId) : null, stream: streamType });
+  return streamPlan({ stamp: stampOf(s?.recordingTakes, data.recordingClientId), userId: data.userId, ownerId: s?.userId ? String(s.userId) : null, stream: streamType });
+}
+
+/** The left-out stretches made black or silent (services/takeBlank.ts); the stitched file as is when there are none. */
+async function withPlan<T extends { outputPath: string; mimeType: string; size: number; durationSec: number; hasAudio: boolean; width?: number }>(file: T, plan: StreamPlan): Promise<T> {
+  if (!plan.blankVideo.length && !plan.muteAudio.length) return file;
+  const blanked = await blankSpans({ path: file.outputPath, hasVideo: Boolean(file.width), hasAudio: file.hasAudio, durationSec: file.durationSec }, plan.blankVideo, plan.muteAudio);
+  return { ...file, ...blanked };
+}
+
+/** Deletes this person's raw segments of a stream from storage: what was left out is never kept anywhere. */
+async function dropRawSegments(data: TakeAssemblyJob, streamType: TakeStream): Promise<void> {
+  const rows = await MultipartUpload.find({ recordingClientId: data.recordingClientId, userId: data.userId, streamType, ...(data.sessionId ? { sessionId: data.sessionId } : {}) }).select('key');
+  for (const r of rows) await deleteObject(r.key).catch((err: Error) => logger.warn('Left-out segment not deleted', { error: err.message }));
+  logger.info('Left-out segments deleted', { recordingClientId: data.recordingClientId, streamType, count: rows.length });
 }
 
 /** Uploads one assembled stream and saves its tracks on the take. */
@@ -129,7 +145,7 @@ async function saveStreamTracks(
 
 /** Download → stitch → upload → tracks for one stream. Returns the stitched duration. */
 async function assembleStream(
-  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number, rule: AssemblyRule,
+  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number, plan: StreamPlan,
 ): Promise<number> {
   // Per participant AND stream: a session take holds every participant's camera.
   const sourceId = `take-${data.userId}-${streamType}`;
@@ -159,12 +175,12 @@ async function assembleStream(
   let backupPath: string | null = null;
   try {
     for (const seg of ordered) localPaths.push(await R2FileManager.downloadFromR2(seg.key));
-    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly || rule.dropVideo, dropAudio: rule.dropAudio });
+    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly || plan.dropVideo, dropAudio: plan.dropAudio });
     outputPath = own.outputPath;
     // The person's picture-and-voice stream: holes in it are filled from the server's backup copy, when there is one.
     const backup = !data.part && primaryStream(data.streams) === streamType ? await withBackup(String(recording._id), data.userId, own) : null;
     if (backup?.rendered) backupPath = backup.file.outputPath;
-    const stitched = { ...own, ...(backup?.file ?? {}) };
+    const stitched = await withPlan({ ...own, ...(backup?.file ?? {}) }, plan);
     if (streamType === 'music' && await musicStreamIsSilent(stitched.outputPath)) {
       // The host played no music this take: nothing to keep.
       await markStreamDone(String(recording._id), data.userId, streamType, 0);
@@ -218,9 +234,10 @@ workOn(takeAssemblyQueue).process(watch(async (job) => {
     for (const [streamType, declared] of entries) {
       if (!declared) continue;
       step('assemble stream', { stream: streamType, segments: declared });
-      const rule = await ruleFor(data, streamType);
-      if (rule.skip) { logger.warn('Take stream not assembled', { recordingId, streamType, reason: rule.skip }); continue; }
-      longest = Math.max(longest, await assembleStream(data, recording, streamType, declared, rule));
+      const plan = await planFor(data, streamType);
+      if (!plan.skip) longest = Math.max(longest, await assembleStream(data, recording, streamType, declared, plan));
+      else logger.info('Take stream not assembled', { recordingId, streamType, reason: plan.skip });
+      if (leavesOut(plan)) await dropRawSegments(data, streamType);
     }
     const gaps = entries.flatMap(([streamType]) => gapsOf(streamType, data.lost?.[streamType]));
     step('streams assembled', { gaps: gaps.length });

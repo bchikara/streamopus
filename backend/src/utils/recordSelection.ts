@@ -5,8 +5,9 @@
  * utils/__checks__/record-selection.check.ts. Frontend twin: lib/recording/recordSelection.ts.
  *
  *  - Stored on Session.recordSkip as [{userId, sources}] (only people with something left out), set by the
- *    host with socket `record:select`, never during a take; stamped onto the take at its start
- *    (Session.recordingSkip {takeId, skip}), which the upload of a take segment is checked against.
+ *    host with socket `record:select`, also during a take; stamped onto the take at its start and every change
+ *    during it (Session.recordingTakes [{takeId, skip, changes}]). Take assembly keeps only what the stamp allows
+ *    (streamPlan) and deletes the raw segments of anything left out; uploads are not checked.
  *  - Everyone's stage state carries it; a guest's copy holds only their own entry, so each guest sees
  *    what is recorded about them.
  *  - The finished show (program recording) and the live stream show what is on stage: leaving out a camera
@@ -70,34 +71,17 @@ export function sourceOfStream(stream: unknown): RecordSource | null {
   return null;
 }
 
-/** Why an upload of this stream for this take is refused (the host left it out), or null. */
-export function refusedStream(stamped: { takeId?: string; skip?: unknown } | null | undefined, takeId: unknown, userId: string, stream: unknown): string | null {
-  if (!stamped?.takeId || stamped.takeId !== takeId) return null;
-  const source = sourceOfStream(stream);
-  if (!source) return null;
-  return (skipOf(stamped.skip)[userId] ?? []).includes(source) ? `The host chose not to record your ${source === 'mic' ? 'microphone' : source} in this take.` : null;
-}
-
-/** How many takes a session remembers with their selection (late uploads of older takes are still placed). */
+/** How many takes a session remembers with their selection. */
 export const MAX_TAKE_STAMPS = 100;
+/** At most this many changes stamped on one take. */
+export const MAX_TAKE_CHANGES = 500;
 
-export interface TakeStamp { takeId?: string; skip?: unknown; /** When the take ended, ms (services/takeControl.ts endTakeOnSession). */ endedAt?: number; /** Who was on stage at its start or end (server side). */ people?: string[] }
-
-/**
- * Two windows for someone left out of something (security review round 5):
- *  - a NEW segment of a take that ended may start only this long after it ended, from someone who took part in
- *    it, and only for a segment index not already in (a guest's last segment often starts uploading at Stop);
- *  - an upload that started in time may be resumed or finished for RESUME_WINDOW_MS (crash and offline
- *    recovery), but no new segment starts then.
- * The take's own selection still decides every source, at upload and at assembly.
- */
-export const LATE_UPLOAD_GRACE_MS = 2 * 60_000;
-export const RESUME_WINDOW_MS = 24 * 60 * 60_000;
-/** An upload that started after the take ended (within the grace) may be resumed this long after the end, not a day. */
-export const LATE_START_RESUME_MS = 30 * 60_000;
-/** Answer of segmentRefusal: allowed only when this person took part in that take (on stage at its start or end, or an earlier take segment of theirs; controllers/multipartController.ts). */
-export const NEEDS_ANCHOR = 'needs-anchor' as const;
-const NOT_RUNNING = 'That take is not running in this session.';
+/** A change of the selection during a take, on the take's clock (pauses left out, ms). */
+export interface SelectionChange { atMs: number; userId: string; source: RecordSource; recorded: boolean }
+/** A take's selection as the server stamped it: who and what was left out at its start, and every change during it. */
+export interface TakeStamp { takeId?: string; skip?: unknown; changes?: unknown }
+/** A stretch on the take's clock, seconds; the end is Infinity while it runs to the end of the take. */
+export type Span = [number, number];
 
 /** The remembered stamp of a take, or null. */
 export function stampOf(history: readonly TakeStamp[] | null | undefined, takeId: unknown): TakeStamp | null {
@@ -105,88 +89,96 @@ export function stampOf(history: readonly TakeStamp[] | null | undefined, takeId
   return (history ?? []).find((t) => t.takeId === takeId) ?? null;
 }
 
-export interface SegmentAsk {
-  history: readonly TakeStamp[] | null | undefined; current: unknown; isHost: boolean; takeId: unknown; userId: string; stream: unknown;
-  /** The running take's id, if one runs. */ activeTakeId?: string | null;
-  now: number;
+/** The stamped changes, cleaned and in time order; anything damaged is dropped. */
+export function changesOf(raw: unknown): SelectionChange[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SelectionChange[] = [];
+  for (const r of raw.slice(0, MAX_TAKE_CHANGES)) {
+    const c = (r ?? {}) as { atMs?: unknown; userId?: unknown; source?: unknown; recorded?: unknown };
+    const userId = c.userId === undefined || c.userId === null ? '' : String(c.userId);
+    if (typeof c.atMs !== 'number' || !Number.isFinite(c.atMs) || c.atMs < 0 || !validId(userId) || !isSource(c.source) || typeof c.recorded !== 'boolean') continue;
+    out.push({ atMs: c.atMs, userId, source: c.source, recorded: c.recorded });
+  }
+  return out.sort((a, b) => a.atMs - b.atMs);
 }
 
-/** Left out of something now: in the current selection, or in the newest take's. */
-export function leftOutNow(p: Pick<SegmentAsk, 'history' | 'current' | 'userId'>): boolean {
-  const newest = (p.history ?? [])[(p.history ?? []).length - 1];
-  return (skipOf(p.current)[p.userId] ?? []).length > 0 || (skipOf(newest?.skip)[p.userId] ?? []).length > 0;
+/** When this person's source was left out of the take: from the start if it was then, cut and let back in by the changes. */
+export function leftOutSpans(stamp: TakeStamp | null, userId: string, source: RecordSource): Span[] {
+  if (!stamp) return [];
+  let out = (skipOf(stamp.skip)[userId] ?? []).includes(source);
+  let from = 0;
+  const spans: Span[] = [];
+  for (const c of changesOf(stamp.changes)) {
+    if (c.userId !== userId || c.source !== source) continue;
+    const at = c.atMs / 1000;
+    if (!c.recorded && !out) { out = true; from = at; } else if (c.recorded && out) { out = false; if (at > from) spans.push([from, at]); }
+  }
+  if (out) spans.push([from, Infinity]);
+  return spans;
 }
+
+/** Spans joined where they touch or overlap, in order. */
+export function mergeSpans(spans: readonly Span[]): Span[] {
+  const sorted = [...spans].sort((a, b) => a[0] - b[0]);
+  const out: Span[] = [];
+  for (const s of sorted) {
+    const last = out[out.length - 1];
+    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]); else out.push([s[0], s[1]]);
+  }
+  return out;
+}
+
+/** True when the spans cover the whole take. */
+export const coversAll = (spans: readonly Span[]): boolean => mergeSpans(spans).some(([a, b]) => a <= 0 && b === Infinity);
+
+/** How one stream of one person is assembled, from the take's stamp only (never from what a browser sent or declared). */
+export interface StreamPlan {
+  /** Not assembled at all (the reason, for the log). */ skip: string | null;
+  /** Keep no picture / no sound at all. */ dropVideo: boolean; dropAudio: boolean;
+  /** Stretches turned black / silent (the take keeps its length and sync). */ blankVideo: Span[]; muteAudio: Span[];
+  /** Something of this stream was left out (its raw segments are deleted after assembly). */ leftOut: boolean;
+}
+
+const SOUND_ONLY = new Set(['audio', 'wav', 'music']);
 
 /**
- * Why a take segment upload is refused, null when it may go, or NEEDS_ANCHOR when it may go only if this person
- * took part in that take (security review 2026-12-11, four rounds).
- *  - The host starts recording a moment before the server stamps the take and decides what is left out: their
- *    uploads meet only the source rule.
- *  - Someone left out of something now may upload only to the running take, or to a take that ended less than
- *    LATE_UPLOAD_GRACE_MS ago and that they took part in (NEEDS_ANCHOR: on stage at its start or end, or an
- *    earlier take segment of theirs), so a take they were not in, or a made-up one, can never carry what is
- *    left out now.
- *  - Anyone else: any take this session stamped (late uploads after an outage still land); never an unstamped one.
- * The take's own selection then decides the source (refusedStream).
+ * Selective recording is enforced here, at assembly (rec-selective-mixminus; it replaced five rounds of
+ * upload-time checks): every take segment is accepted as before, and only what the take's stamp allows becomes a
+ * track.
+ *  - a camera (or the phone used as one) left out: its picture is black for those stretches, or gone when it was
+ *    out all take; a screen left out: the same, sound included (the screen's sound is the screen);
+ *  - a microphone left out: silence in every stream of theirs for those stretches (mic, camera, phone, screen);
+ *  - mic and lossless mic streams never keep a picture; music is the session owner's only and sound only;
+ *  - nothing left at all: the stream is not assembled.
  */
-export function segmentRefusal(p: SegmentAsk): string | null | typeof NEEDS_ANCHOR {
-  // The music bus is the host's alone (frontend lib/audio/musicBus.ts); nobody else may send a stream called music.
-  if (p.stream === 'music' && !p.isHost) return 'Only the host records music.';
-  const stamp = stampOf(p.history, p.takeId);
-  if (p.isHost) return stamp ? refusedStream(stamp, p.takeId, p.userId, p.stream) : null;
-  const strict = leftOutNow(p);
-  // A take this session never stamped is refused for everyone but the host (round 4: an unstamped take id in
-  // another session of the same show could reach the host's Recording).
-  if (!stamp) return NOT_RUNNING;
-  const source = refusedStream(stamp, p.takeId, p.userId, p.stream);
-  if (source || !strict || (p.activeTakeId && p.activeTakeId === p.takeId)) return source;
-  if (!stamp.endedAt || p.now - stamp.endedAt > LATE_UPLOAD_GRACE_MS) return NOT_RUNNING;
-  return NEEDS_ANCHOR;
+export function streamPlan(p: { stamp: TakeStamp | null; userId: string; ownerId: string | null; stream: string }): StreamPlan {
+  const none: StreamPlan = { skip: null, dropVideo: false, dropAudio: false, blankVideo: [], muteAudio: [], leftOut: false };
+  if (p.stream === 'music') return p.userId === p.ownerId ? { ...none, dropVideo: true } : { ...none, skip: 'Only the host records music.', leftOut: true };
+  const picture = p.stream === 'screen' ? 'screen' : p.stream === 'camera' || p.stream === 'phone' ? 'camera' : null;
+  const videoOff = picture ? leftOutSpans(p.stamp, p.userId, picture) : [];
+  const mic = leftOutSpans(p.stamp, p.userId, 'mic');
+  const soundOff = mergeSpans(p.stream === 'screen' ? [...videoOff, ...mic] : mic);
+  const dropVideo = SOUND_ONLY.has(p.stream) || coversAll(videoOff);
+  const dropAudio = coversAll(soundOff);
+  const leftOut = videoOff.length > 0 || soundOff.length > 0;
+  if (dropVideo && dropAudio) return { ...none, skip: 'Left out of this take.', leftOut };
+  return { skip: null, dropVideo, dropAudio, blankVideo: dropVideo ? [] : mergeSpans(videoOff), muteAudio: dropAudio ? [] : soundOff, leftOut };
 }
 
-/** What take assembly does with one stream of one person (security review 2026-12-11, defence after the upload checks). */
-export interface AssemblyRule { skip: string | null; dropVideo: boolean; dropAudio: boolean }
+/** True when the plan leaves anything out (the raw segments are then deleted after assembly). */
+export const leavesOut = (plan: StreamPlan): boolean => plan.leftOut;
 
 /**
- * The rule for assembling a stream, from the take's own stamp, never from what the browser declared:
- *  - a left-out source is not assembled at all, whatever reached storage;
- *  - music is only the session owner's (the host's music bus), and is sound only;
- *  - mic and lossless mic streams are sound only (a picture sent under them is never kept);
- *  - with the mic left out, a camera, phone or screen stream keeps its picture and drops its sound.
+ * People whose camera or microphone was left out at any time in the take: the server's backup copy (camera and
+ * mic together) is never used for them, so it cannot bring back what was left out.
  */
-export function assemblyRule(p: { stamp: TakeStamp | null; takeId: string; userId: string; ownerId: string | null; stream: string }): AssemblyRule {
-  const skip = p.stamp ? refusedStream(p.stamp, p.takeId, p.userId, p.stream) : null;
-  if (skip) return { skip, dropVideo: false, dropAudio: false };
-  if (p.stream === 'music' && p.userId !== p.ownerId) return { skip: 'Only the host records music.', dropVideo: false, dropAudio: false };
-  const soundOnly = p.stream === 'audio' || p.stream === 'wav' || p.stream === 'music';
-  const micOut = (skipOf(p.stamp?.skip)[p.userId] ?? []).includes('mic');
-  return { skip: null, dropVideo: soundOnly, dropAudio: !soundOnly && micOut };
+export function backupExcluded(stamp: TakeStamp | null): Set<string> {
+  if (!stamp) return new Set();
+  const people = new Set([...Object.keys(skipOf(stamp.skip)), ...changesOf(stamp.changes).map((c) => c.userId)]);
+  return new Set([...people].filter((id) => leftOutSpans(stamp, id, 'camera').length > 0 || leftOutSpans(stamp, id, 'mic').length > 0));
 }
 
-/**
- * Why resuming an upload (a new part URL) of a take segment is refused, or null. Only for someone left out of
- * something in that take or now: an upload that started within the grace may run on for RESUME_WINDOW_MS after
- * the take ended; one that started later, or a resume after that, is refused.
- */
-export function resumeRefusal(p: { stamp: TakeStamp | null; history?: readonly TakeStamp[] | null; current: unknown; isHost: boolean; userId: string; createdAt: number; now: number }): string | null {
-  if (p.isHost || !p.stamp?.endedAt) return null;
-  const leftOut = (skipOf(p.stamp.skip)[p.userId] ?? []).length > 0 || leftOutNow({ history: p.history, current: p.current, userId: p.userId });
-  if (!leftOut) return null;
-  if (p.createdAt > p.stamp.endedAt + LATE_UPLOAD_GRACE_MS) return NOT_RUNNING;
-  // Started before the end: a day for crash and offline recovery; started in the grace after it: half an hour.
-  const window = p.createdAt <= p.stamp.endedAt ? RESUME_WINDOW_MS : LATE_START_RESUME_MS;
-  return p.now - p.stamp.endedAt > window ? 'This take ended too long ago to finish this upload.' : null;
-}
-
-/** True when the host left this person's microphone out of this take: the sound of their camera is not kept. */
-export function micLeftOut(history: readonly TakeStamp[] | null | undefined, takeId: string, userId: string): boolean {
-  return (skipOf(stampOf(history, takeId)?.skip)[userId] ?? []).includes('mic');
-}
-
-/**
- * People the server's backup copy must not record in this take: its egress takes camera and microphone
- * together, so leaving out either of a person's leaves out their backup copy too.
- */
+/** People left out of camera or mic at the take's start: no backup egress is started for them. */
 export function noBackupFor(stamped: { takeId?: string; skip?: unknown } | null | undefined, takeId: string): Set<string> {
   if (!stamped?.takeId || stamped.takeId !== takeId) return new Set();
   return new Set(Object.entries(skipOf(stamped.skip)).filter(([, s]) => s.includes('camera') || s.includes('mic')).map(([id]) => id));

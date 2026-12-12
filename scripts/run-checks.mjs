@@ -340,7 +340,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/pro-codec-plan-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/record-selection.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/take-stitch-mic-out.check.ts']],
-  ['backend', 'npx', ['tsx', 'src/controllers/__checks__/take-segment-guard-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/take-blank.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-workdirs.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-codecs-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-rules.check.ts']],
@@ -536,6 +536,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/audio-only-take.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
+  ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-selection-r2.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-store.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/contentExport/__checks__/content-export-r2.check.ts'], 'r2'],
 ];

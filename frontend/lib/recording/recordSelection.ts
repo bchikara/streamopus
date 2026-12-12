@@ -1,8 +1,9 @@
 /**
  * What is recorded of each person (rec-selective-mixminus), the frontend half of backend
  * utils/recordSelection.ts: the host leaves a camera, screen or microphone out of someone's own tracks
- * (never during a take), every recorder leaves out what the stage state says about them, and each guest
- * sees one line about their own recording. Pure (lib/recording/__checks__/record-selection.check.mjs).
+ * (also during a take, from that moment). Each recorder leaves out what was left out when its take started (a
+ * courtesy that saves upload: the server enforces the selection at assembly, from the take's stamp), and each
+ * guest sees one line about their own recording. Pure (lib/recording/__checks__/record-selection.check.mjs).
  */
 
 export const RECORD_SOURCES = ['camera', 'screen', 'mic'] as const;
