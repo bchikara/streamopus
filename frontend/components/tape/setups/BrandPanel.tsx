@@ -7,7 +7,7 @@ import { rovingKeyDown } from '@/lib/a11y/roving';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { SceneRenderer } from '@/components/stage/SceneRenderer';
 import { assetUrl } from '@/lib/stage/assets';
-import { COLOR_TOKENS, DEFAULT_BRAND, FONTS, TOKEN_LABEL, fontsHref, type Brand, type NameTagStyle } from '@/lib/stage/brand';
+import { COLOR_TOKENS, DEFAULT_BRAND, BRAND_FONTS_CSS, FONTS, TOKEN_LABEL, type Brand, type NameTagStyle } from '@/lib/stage/brand';
 import { BrandContext, ColorField } from './scenes/ColorField';
 import { sample } from './scenes/EditorCanvas';
 import { FilePick } from './scenes/SourceFields';
@@ -27,7 +27,6 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
 const FIELD = 'w-full rounded-[12px] border-[1.5px] border-[#D5D8DC] bg-white px-3 py-2 text-[15px] focus:border-black focus:outline-none';
 const H = 'text-[13px] font-semibold uppercase tracking-[0.06em] text-[#6B6F76]';
 const TAGS: Array<{ id: NameTagStyle; label: string }> = [{ id: 'bar', label: 'Bar' }, { id: 'pill', label: 'Pill' }, { id: 'box', label: 'Box' }, { id: 'minimal', label: 'Minimal' }];
-const ALL_FONTS = fontsHref(DEFAULT_BRAND, [...FONTS]);
 
 function TagSample({ style, brand }: { style: NameTagStyle; brand: Brand }) {
   const c = brand.colors;
@@ -161,7 +160,7 @@ export function BrandPanel({ setup, brands, onBrands, onSetup }: { setup: Setup;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <link rel="stylesheet" href={ALL_FONTS} />
+      <link rel="stylesheet" href={BRAND_FONTS_CSS} />
       <div className="space-y-6">
         <div className="flex flex-wrap items-end gap-2">
           <label className="block min-w-[220px] flex-1 text-[13px] text-[#6B6F76]">Brand for this setup

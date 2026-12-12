@@ -93,12 +93,13 @@ export function pageColors(look: BrandLook, theme: PageTheme): PageColors {
 
 const fontOk = (f: string): boolean => (BRAND_FONTS as readonly string[]).includes(f);
 
-/** One Google Fonts stylesheet for the kit's heading and body fonts (display=swap, so text shows at once); null when none is valid. */
+/**
+ * The stylesheet for the kit's heading and body fonts; null when neither is valid. Cue serves every
+ * BRAND_FONTS family itself (public/fonts/brand, the same file as lib/stage/brand.ts BRAND_FONTS_CSS);
+ * display=swap, so text shows at once, and only the faces the page uses download.
+ */
 export function fontsHref(fonts: { heading: string; body: string }): string | null {
-  const list = Array.from(new Set([fonts.heading, fonts.body].filter(fontOk)));
-  if (!list.length) return null;
-  const fam = list.map((f) => `family=${f.replace(/ /g, '+')}:wght@400;600`).join('&');
-  return `https://fonts.googleapis.com/css2?${fam}&display=swap`;
+  return [fonts.heading, fonts.body].some(fontOk) ? '/fonts/brand/brand.css' : null;
 }
 
 /** CSS font-family values with a safe fallback. */

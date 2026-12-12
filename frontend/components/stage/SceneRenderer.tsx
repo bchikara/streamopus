@@ -6,7 +6,7 @@ import type { Scene, StagePerson as StageTile } from '@/lib/stage/scene';
 import { SeatDrag, type SeatControls } from './SeatDrag';
 import { CANVAS, PORTRAIT_SAFE, SQUARE_SAFE, canvasScene, type CanvasFormat } from '@/lib/stage/vertical';
 import { newLayer } from '@/lib/stage/scene';
-import { fontFacesCss, fontsHref, type Brand } from '@/lib/stage/brand';
+import { BRAND_FONTS_CSS, fontFacesCss, type Brand } from '@/lib/stage/brand';
 import { LayerStage, type StageMode } from './LayerStage';
 import { SceneTransition } from './SceneTransition';
 import { TilePhoto } from '@/components/studio/TilePhoto';
@@ -84,9 +84,6 @@ interface RendererProps {
   output?: boolean;
 }
 
-/** Fonts a scene's text layers picked by name (not through the brand's tokens). */
-const fontsOf = (scene: Scene | null | undefined): string[] => (scene ? scene.layers.map((l) => String(l.props.font ?? '')).filter((f) => f && !f.startsWith('@')) : []);
-
 /** Without a setup, a 9:16 or 1:1 stream is everyone in that canvas's safe box. */
 const fallback = (safe: { top: number; bottom: number; side: number }): Scene => ({
   id: 'canvas-auto', name: 'Auto',
@@ -105,7 +102,7 @@ export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, screen
   if (shown) {
     return (
       <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: transparent ? 'transparent' : brand?.colors.background ?? look.background, containerType: 'size' }}>
-        {brand && <link rel="stylesheet" href={fontsHref(brand, fontsOf(scene))} />}
+        {brand && <link rel="stylesheet" href={BRAND_FONTS_CSS} />}
         {brand?.fontFiles?.length ? <style>{fontFacesCss(brand, asset)}</style> : null}
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset} brand={brand} output={output}
           render={(s, b) => <LayerStage scene={other && !placed ? canvasScene(s, other) : s} people={tiles} screen={screen?.stream ?? null} screens={screens?.map((x) => x.stream)} mode={mode} accent={look.accent} brand={brand ? b : undefined} asset={asset} sources={sources} scenes={scenes} seats={seats} canvas={CANVAS[format]} output={output} fillEmptyScreen={!transparent} />} />
