@@ -56,7 +56,7 @@ t('another codec and quality are sent for video', JSON.stringify(X.bodyOf({ ...b
 t('a codec never goes with a GIF or audio', !('codec' in X.bodyOf({ ...base, kind: 'gif', codec: 'vp9' })) && !('codec' in X.bodyOf({ ...base, kind: 'audio', codec: 'hevc' })));
 t('row words name the codec and quality', X.settingsText(row({ format: 'mov', codec: 'prores', quality: 'high' })) === 'Video · 1080p · MOV · ProRes · High' && X.settingsText(row({ codec: 'hevc' })) === 'Video · 1080p · MP4 · HEVC');
 t('export again keeps the codec', JSON.stringify(X.bodyOf(X.choiceOf(row({ format: 'webm', codec: 'vp9', quality: 'small' })))) === '{"kind":"video","resolution":"1080p","codec":"vp9","quality":"small"}');
-t('codecs offered: all until the server answers, H.264 always', O.codecsOffered(null).length === 4 && JSON.stringify(O.codecsOffered(['prores']).map((c) => c.id)) === '["h264","prores"]' && O.codecsOffered([]).length === 1);
+t('codecs offered: all until the server answers, H.264 always', O.codecsOffered(null).length === 5 && JSON.stringify(O.codecsOffered(['prores']).map((c) => c.id)) === '["h264","prores"]' && O.codecsOffered([]).length === 1);
 t('file type per codec', O.codecExt('h264') === 'mp4' && O.codecExt('hevc') === 'mp4' && O.codecExt('prores') === 'mov' && O.codecExt('vp9') === 'webm');
 const est = (codec, q, sec = 600) => O.videoEstimate(sec, 1920 * 1080, 30, codec, q);
 const mbOf = (s) => { const m = /to ([\d.]+) (MB|GB)$/.exec(s); return m ? Number(m[1]) * (m[2] === 'GB' ? 1000 : 1) : NaN; };
@@ -66,7 +66,17 @@ t('smaller < standard < high', mbOf(est('vp9', 'small')) < mbOf(est('vp9', 'stan
 t('ten minutes of ProRes 422 at 1080p30 is about 11 GB', /about (9|10)(\.\d)? GB to 1[1-3](\.\d)? GB/.test(est('prores', 'standard')), est('prores', 'standard'));
 t('4K is about four times 1080p', Math.abs(mbOf(O.videoEstimate(60, 3840 * 2160, 30, 'h264', 'high')) / mbOf(O.videoEstimate(60, 1920 * 1080, 30, 'h264', 'high')) - 4) < 0.3);
 t('another codec means no preset is in effect', O.presetOf({ kind: 'video', format: 'portrait', resolution: '1080p', rate: 30, audioFormat: 'mp3', loudness: '-14', codec: 'prores' }) === null);
-t('quality words per codec', /HQ/.test(O.qualityHint('prores', 'high')) && /LT/.test(O.qualityHint('prores', 'small')) && /smaller file/i.test(O.qualityHint('h264', 'small')));
+t('separate tracks in an editing codec send it; as recorded sends nothing', JSON.stringify(X.bodyOf({ ...base, kind: 'tracks', codec: 'dnxhr', quality: 'high' })) === '{"kind":"tracks","codec":"dnxhr","quality":"high"}' && JSON.stringify(X.bodyOf({ ...base, kind: 'tracks', codec: 'hevc', quality: 'high' })) === '{"kind":"tracks"}');
+t('tracks row words name the editing codec', X.settingsText(row({ kind: 'tracks', format: 'mov', codec: 'prores', quality: 'high' })) === 'Separate tracks · ProRes · High' && X.settingsText(row({ kind: 'tracks' })) === 'Separate tracks');
+t('export again keeps a tracks codec', JSON.stringify(X.bodyOf(X.choiceOf(row({ kind: 'tracks', format: 'mov', codec: 'dnxhr' })))) === '{"kind":"tracks","codec":"dnxhr"}');
+t('DNxHR is a MOV, an editing codec, offered for tracks', O.codecExt('dnxhr') === 'mov' && O.isProCodec('dnxhr') && O.isProCodec('prores') && !O.isProCodec('hevc') && O.TRACK_CODECS.join() === 'h264,prores,dnxhr');
+t('DNxHR HQ is a little larger than ProRes 422', mbOf(est('dnxhr', 'standard')) > mbOf(est('prores', 'standard')), est('dnxhr', 'standard'));
+const warn = (codec, q, sec = 600) => O.sizeWarning(sec, 1920 * 1080, 30, codec, q);
+t('an editing codec always warns with size, make and download time', /Very large file: about 1[0-9](\.\d)? GB\. Takes \d+ to \d+ min to make and about \d+ min to download/.test(warn('prores', 'standard') ?? ''), warn('prores', 'standard'));
+t('a short ProRes still warns, as a large file', /^Large file: about \d+ MB\. Takes a minute or two/.test(warn('dnxhr', 'small', 20) ?? ''), warn('dnxhr', 'small', 20));
+t('an ordinary H.264 file does not warn', warn('h264', 'standard') === null);
+t('a very long H.264 file does warn about its size', /^Large file: about [4-9](\.\d)? GB/.test(warn('h264', 'high', 3600) ?? ''), warn('h264', 'high', 3600));
+t('quality words per codec', /HQX/.test(O.qualityHint('dnxhr', 'high')) && /SQ/.test(O.qualityHint('dnxhr', 'small')) && /HQ/.test(O.qualityHint('prores', 'high')) && /LT/.test(O.qualityHint('prores', 'small')) && /smaller file/i.test(O.qualityHint('h264', 'small')));
 
 if (fail) { console.log(`${fail} failed`); process.exit(1); }
 console.log('export-options: all passed');

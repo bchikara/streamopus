@@ -173,8 +173,11 @@ export function presetOf(c: Picked): PresetId | null {
  * the file and is what iPhones record; ProRes 422 is what editors hand between apps (Riverside and Descript
  * offer it for editing in another app); WebM is the open web format. Quality is three plain words, as
  * Descript's and Clipchamp's are, never a CRF number; sizes are said as ranges, because they depend on the footage.
+ * DNxHR (rec-pro-codecs, 2026-12-11) is Avid's editing codec, next to ProRes; both are on Pro and up
+ * (backend services/export/proCodecLimits.ts) and both say up front how big and slow they are (proCodecWarning),
+ * as Resolve's and Premiere's export pages show the estimated size before you commit.
  */
-export type Codec = 'h264' | 'hevc' | 'prores' | 'vp9';
+export type Codec = 'h264' | 'hevc' | 'prores' | 'vp9' | 'dnxhr';
 export type Quality = 'standard' | 'high' | 'small';
 export const DEFAULT_CODEC: Codec = 'h264';
 export const DEFAULT_QUALITY: Quality = 'standard';
@@ -183,11 +186,17 @@ export const CODECS: Array<{ id: Codec; label: string; ext: 'mp4' | 'mov' | 'web
   { id: 'h264', label: 'H.264', ext: 'mp4', hint: 'MP4 that plays everywhere. The right choice for uploading and sharing.' },
   { id: 'hevc', label: 'HEVC', ext: 'mp4', hint: 'MP4 at about half the size for the same look. Plays on Apple devices, recent Windows and Android; some older players cannot open it.' },
   { id: 'prores', label: 'ProRes', ext: 'mov', hint: 'ProRes 422 MOV with uncompressed sound, for finishing in Premiere, Resolve or Final Cut. Very large; not for uploading.' },
+  { id: 'dnxhr', label: 'DNxHR', ext: 'mov', hint: 'DNxHR MOV with uncompressed sound, for Avid Media Composer, Resolve and Premiere on Windows. Very large; not for uploading.' },
   { id: 'vp9', label: 'WebM', ext: 'webm', hint: 'VP9 with Opus sound, the open web format. Plays in browsers; QuickTime and Apple Photos do not open it.' },
 ];
+/** The editing codecs: huge, intra-frame, PCM sound; on Pro and up. */
+export const PRO_CODECS: readonly Codec[] = ['prores', 'dnxhr'];
+export const isProCodec = (c: Codec): boolean => PRO_CODECS.includes(c);
+/** What separate tracks can be made in: H.264 as recorded, or an editing codec. */
+export const TRACK_CODECS: readonly Codec[] = ['h264', 'prores', 'dnxhr'];
 export const QUALITIES: Array<{ id: Quality; label: string }> = [{ id: 'standard', label: 'Standard' }, { id: 'high', label: 'High' }, { id: 'small', label: 'Smaller file' }];
 
-/** The codecs to offer: what the server says its ffmpeg can make (all four until it has answered), H.264 always. */
+/** The codecs to offer: what the server says its ffmpeg can make (all of them until it has answered), H.264 always. */
 export function codecsOffered(available: Codec[] | null): typeof CODECS {
   return CODECS.filter((c) => c.id === DEFAULT_CODEC || !available || available.includes(c.id));
 }
@@ -196,6 +205,7 @@ export const codecExt = (codec: Codec): string => CODECS.find((c) => c.id === co
 
 /** One line under the quality choice. */
 export function qualityHint(codec: Codec, quality: Quality): string {
+  if (codec === 'dnxhr') return quality === 'high' ? 'DNxHR HQX: 10-bit, for grading.' : quality === 'small' ? 'DNxHR SQ: lighter, fine for offline editing.' : 'DNxHR HQ: the usual editing master.';
   if (codec === 'prores') return quality === 'high' ? 'ProRes 422 HQ: for grading and heavy effects.' : quality === 'small' ? 'ProRes 422 LT: lighter, still fine for editing.' : 'ProRes 422: the usual editing master.';
   return quality === 'high' ? 'Fewer compression marks, a larger file. For archiving or re-editing.' : quality === 'small' ? 'A smaller file with a little more softness. For quick shares and slow connections.' : 'Looks clean on every platform at a sensible size.';
 }
@@ -206,9 +216,11 @@ const MBPS: Record<Codec, Record<Quality, number>> = {
   hevc: { small: 1.8, standard: 3.5, high: 6 },
   vp9: { small: 1.8, standard: 3.5, high: 6 },
   prores: { small: 102, standard: 147, high: 220 },
+  // DNxHR is constant rate; measured with ffmpeg's dnxhd at 1920 x 1080, 30 fps (2026-12-11): SQ 145, HQ and HQX 220.
+  dnxhr: { small: 145, standard: 220, high: 220 },
 };
 /** The sound's megabits per second: AAC 192k, PCM 48 kHz stereo 16-bit, Opus 160k. */
-const AUDIO_MBPS: Record<Codec, number> = { h264: 0.192, hevc: 0.192, vp9: 0.16, prores: 1.536 };
+const AUDIO_MBPS: Record<Codec, number> = { h264: 0.192, hevc: 0.192, vp9: 0.16, prores: 1.536, dnxhr: 1.536 };
 
 const sizeText = (mb: number) => (mb >= 1000 ? `${(Math.round(mb / 100) / 10).toFixed(1).replace(/\.0$/, '')} GB` : `${mb < 1 ? Math.max(0.1, Math.round(mb * 10) / 10) : Math.round(mb)} MB`);
 
@@ -220,6 +232,40 @@ export function videoEstimate(seconds: number, pixels: number, fps: number, code
   const scale = (pixels / (1920 * 1080)) * (fps / 30);
   const mbps = MBPS[codec][quality] * scale + AUDIO_MBPS[codec];
   const mb = (mbps * Math.max(0, seconds)) / 8;
-  const [lo, hi] = codec === 'prores' ? [0.9, 1.1] : [0.5, 1.5];
+  const [lo, hi] = isProCodec(codec) ? [0.9, 1.1] : [0.5, 1.5];
   return `about ${sizeText(mb * lo)} to ${sizeText(mb * hi)}`;
+}
+
+/** Megabytes a video will be at its usual rate (the middle of videoEstimate's range). */
+export function videoMegabytes(seconds: number, pixels: number, fps: number, codec: Codec, quality: Quality): number {
+  const scale = (pixels / (1920 * 1080)) * (fps / 30);
+  return ((MBPS[codec][quality] * scale + AUDIO_MBPS[codec]) * Math.max(0, seconds)) / 8;
+}
+
+/** A file this big gets a warning whatever the codec (about a single-layer Blu-ray, or a phone's free space). */
+export const LARGE_FILE_MB = 4000;
+/** Download speed the time is said at: a common home connection. */
+const DOWNLOAD_MBPS = 50;
+/**
+ * The editing codecs' encode time as a share of the edit's length at 1080p30, as a range (measured 2026-12-11 with
+ * two threads: prores_ks 1.1x, dnxhd 0.2x; the layout and the join add to it, more cores take from it).
+ */
+const RENDER_X: Record<'prores' | 'dnxhr', [number, number]> = { prores: [0.6, 1.6], dnxhr: [0.2, 0.6] };
+
+const minutes = (sec: number) => (sec < 90 ? 'about a minute' : `about ${Math.round(sec / 60)} min`);
+
+/**
+ * The warning under the editing codecs and any very large file: how big, about how long to make and to download.
+ * Null for an ordinary H.264, HEVC or WebM file.
+ */
+export function sizeWarning(seconds: number, pixels: number, fps: number, codec: Codec, quality: Quality): string | null {
+  const mb = videoMegabytes(seconds, pixels, fps, codec, quality);
+  if (!isProCodec(codec) && mb < LARGE_FILE_MB) return null;
+  const size = sizeText(mb);
+  const download = minutes((mb * 8) / DOWNLOAD_MBPS);
+  if (!isProCodec(codec)) return `Large file: about ${size}, ${download} to download at ${DOWNLOAD_MBPS} Mbps.`;
+  const scale = (pixels / (1920 * 1080)) * (fps / 30);
+  const [lo, hi] = RENDER_X[codec as 'prores' | 'dnxhr'].map((x) => x * scale * seconds);
+  const make = lo < 90 && hi < 90 ? 'a minute or two' : `${Math.max(1, Math.round(lo / 60))} to ${Math.max(2, Math.round(hi / 60))} min`;
+  return `${mb >= LARGE_FILE_MB ? 'Very large file' : 'Large file'}: about ${size}. Takes ${make} to make and ${download} to download at ${DOWNLOAD_MBPS} Mbps. Keep room on your drive.`;
 }

@@ -1,6 +1,6 @@
 import type { PlanSource } from './planTimeline';
 import { cleanCues, type FileCue } from '../../utils/subtitleFile';
-import { CODECS, DEFAULT_CODEC, DEFAULT_QUALITY, QUALITIES, type Codec, type Quality } from './codecs';
+import { CODECS, DEFAULT_CODEC, DEFAULT_QUALITY, isProCodec, QUALITIES, type Codec, type Quality } from './codecs';
 
 /**
  * What an export may be asked for beyond its kind (POST /api/edits/:id/exports):
@@ -110,16 +110,20 @@ export function exportOptions(body: Record<string, unknown>, kind: Kind, lengthS
 }
 
 /**
- * The codec and quality of a video (codecs.ts). Only a video export has them: a GIF, a still and separate tracks
- * are always made the one way, so asking another codec for them is refused rather than quietly ignored. Nothing
- * is stored for H.264 at standard quality, so those exports are made exactly as before.
+ * The codec and quality of a video (codecs.ts). A video export takes any; separate tracks (each person's raw
+ * camera and screen, for finishing elsewhere) take H.264 or an editing codec, ProRes or DNxHR (rec-pro-codecs).
+ * A GIF, a still, audio and a timeline are always made the one way, so asking another codec for them is refused
+ * rather than quietly ignored. Nothing is stored for H.264 at standard quality, so those exports are made
+ * exactly as before.
  */
 export function encodingOf(body: Record<string, unknown>, kind: Kind): { codec?: Codec; quality?: Quality } | string {
   const codec = body.codec === undefined ? DEFAULT_CODEC : body.codec;
   const quality = body.quality === undefined ? DEFAULT_QUALITY : body.quality;
-  if (!(CODECS as readonly unknown[]).includes(codec)) return 'Choose H.264, HEVC, ProRes or WebM.';
+  if (!(CODECS as readonly unknown[]).includes(codec)) return 'Choose H.264, HEVC, ProRes, DNxHR or WebM.';
   if (!(QUALITIES as readonly unknown[]).includes(quality)) return 'Choose Standard, High or Smaller file.';
-  if (kind !== 'video') return codec === DEFAULT_CODEC && quality === DEFAULT_QUALITY ? {} : 'Codec and quality are for video exports. Choose Video, or leave them as they are.';
+  if (kind === 'tracks' && codec === DEFAULT_CODEC && quality !== DEFAULT_QUALITY) return 'Separate tracks in H.264 are made one way. Choose ProRes or DNxHR to pick a quality.';
+  if (kind === 'tracks' && codec !== DEFAULT_CODEC && !isProCodec(codec as Codec)) return 'Separate tracks come as H.264, ProRes or DNxHR.';
+  if (kind !== 'video' && kind !== 'tracks') return codec === DEFAULT_CODEC && quality === DEFAULT_QUALITY ? {} : 'Codec and quality are for video exports. Choose Video, or leave them as they are.';
   return { ...(codec !== DEFAULT_CODEC ? { codec: codec as Codec } : {}), ...(quality !== DEFAULT_QUALITY ? { quality: quality as Quality } : {}) };
 }
 

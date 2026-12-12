@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger';
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import type { MediaSettings } from '@/types/media';
 import { parseSavedEffect } from '@/lib/video/cameraEffects';
+import { parseCameraLooks } from '@/lib/video/cameraLook';
 
 // Re-export so existing importers that pull from MediaSettingsContext continue to work
 export type { VideoEffect, MediaSettings } from '@/types/media';
@@ -59,7 +60,7 @@ export const MediaSettingsProvider: React.FC<MediaSettingsProviderProps> = ({ ch
       const parsed: unknown = savedSettings ? JSON.parse(savedSettings) : null;
       if (parsed && typeof parsed === 'object') {
         const saved = parsed as Partial<MediaSettings>;
-        setSettings({ ...defaultSettings, ...saved, videoEffect: parseSavedEffect(saved.videoEffect) });
+        setSettings({ ...defaultSettings, ...saved, videoEffect: parseSavedEffect(saved.videoEffect), cameraLooks: parseCameraLooks(saved.cameraLooks) });
       }
     } catch (error) {
       logger.warn('[MediaSettings] saved settings unreadable, using defaults', { error: String(error) });

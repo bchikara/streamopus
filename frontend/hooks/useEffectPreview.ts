@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LocalVideoTrack } from 'livekit-client';
 import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { toBackgroundEffect } from '@/lib/video/cameraEffects';
+import { lookNeutral, NEUTRAL_LOOK, type CameraLook } from '@/lib/video/cameraLook';
 import { logger } from '@/lib/logger';
 import type { VideoEffect } from '@/types/media';
 
@@ -19,14 +20,16 @@ import type { VideoEffect } from '@/types/media';
  * the preview goes away. While the tab is hidden nobody sees the preview, so the
  * clone is disabled and the effect has no frames to work on.
  */
-export function useEffectPreview(stream: MediaStream | null, effect: VideoEffect | null | undefined): MediaStream | null {
+export function useEffectPreview(stream: MediaStream | null, effect: VideoEffect | null | undefined, look: CameraLook = NEUTRAL_LOOK): MediaStream | null {
   const [processed, setProcessed] = useState<MediaStream | null>(null);
   const controllerRef = useRef<CameraEffectController | null>(null);
   const effectRef = useRef(effect);
   effectRef.current = effect;
+  const lookRef = useRef(look);
+  lookRef.current = look;
   const source = stream?.getVideoTracks()[0] ?? null;
   // No effect: no clone, no processor, the camera as it is (a processor on Safari's canvas path is heavy; it crashed WebKit with nothing to apply).
-  const active = toBackgroundEffect(effect).type !== 'none';
+  const active = toBackgroundEffect(effect).type !== 'none' || !lookNeutral(look);
 
   useEffect(() => {
     if (!active || !source || source.readyState !== 'live') { setProcessed(null); return; }
@@ -42,6 +45,7 @@ export function useEffectPreview(stream: MediaStream | null, effect: VideoEffect
     });
     controllerRef.current = controller;
     void controller.setEffect(toBackgroundEffect(effectRef.current));
+    void controller.setLook(lookRef.current);
     void controller.attach(track);
     const onVisibility = () => { clone.enabled = !document.hidden; };
     document.addEventListener('visibilitychange', onVisibility);
@@ -60,6 +64,10 @@ export function useEffectPreview(stream: MediaStream | null, effect: VideoEffect
   useEffect(() => {
     void controllerRef.current?.setEffect(toBackgroundEffect(effect));
   }, [effect, source]);
+
+  useEffect(() => {
+    void controllerRef.current?.setLook(look);
+  }, [look, source]);
 
   return processed ?? stream;
 }

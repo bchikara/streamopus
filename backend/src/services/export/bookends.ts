@@ -114,7 +114,7 @@ function pictureChain(input: number, frames: number, v: BookendVideo, dip: 'in' 
   const sec = frames / v.fps;
   const d = Math.min(VIDEO_DIP_SEC, sec / 2);
   const fade = dip === 'out' ? `fade=t=out:st=${n3(sec - d)}:d=${n3(d)}` : `fade=t=in:st=0:d=${n3(d)}`;
-  return `[${input}:v:0]scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${v.fps},trim=end_frame=${frames},setpts=PTS-STARTPTS,format=${pixFmtOf(v.codec)},${fade}[${label}]`;
+  return `[${input}:v:0]scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${v.fps},trim=end_frame=${frames},setpts=PTS-STARTPTS,format=${pixFmtOf(v.codec, v.encoder.quality)},${fade}[${label}]`;
 }
 
 /**
@@ -135,7 +135,7 @@ export async function bookendVideo(v: BookendVideo, ctx: AudioContext, onProgres
   const labels: string[] = [];
   let input = 1;
   if (v.inputs.intro) { chains.push(pictureChain(input++, nIntro, v, 'out', 'vi')); labels.push('vi'); }
-  chains.push(`[0:v:0]setsar=1,format=${pixFmtOf(v.codec)},setpts=PTS-STARTPTS[vm]`);
+  chains.push(`[0:v:0]setsar=1,format=${pixFmtOf(v.codec, v.encoder.quality)},setpts=PTS-STARTPTS[vm]`);
   labels.push('vm');
   if (v.inputs.outro) { chains.push(pictureChain(input++, nOutro, v, 'in', 'vo')); labels.push('vo'); }
   chains.push(`${labels.map((l) => `[${l}]`).join('')}concat=n=${labels.length}:v=1:a=0[v]`);

@@ -1,6 +1,6 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { Check, HardDrive } from 'lucide-react';
 import { CODECS, codecsOffered, GIF_RATES, GIF_WIDTHS, PRESETS, presetText, QUALITIES, qualityHint, rangeText, rateHint, rateOptions, stamp, type Codec, type EditedRange, type GifRate, type GifWidth, type Preset, type PresetId, type Quality, type RateChoice } from '@/lib/edit/exportOptions';
 import { clock, TIMELINE_FORMATS, type TimelineFormat } from '@/lib/edit/exports';
 import { FOCUS } from '../../ui';
@@ -62,24 +62,39 @@ export function RatePicker({ value, onPick, source }: { value: RateChoice; onPic
   );
 }
 
+interface CodecPickerProps {
+  codec: Codec; quality: Quality; onCodec: (c: Codec) => void; onQuality: (q: Quality) => void; offered: Codec[] | null; estimate: string;
+  /** Separate tracks offer fewer (H.264 as recorded, ProRes, DNxHR). */ only?: readonly Codec[];
+  /** Codecs the plan does not include, and the one line that says where they are. */ locked?: readonly Codec[]; lockedWhy?: string;
+  /** How big and slow an editing codec or a very large file will be (exportOptions sizeWarning). */ warning?: string | null;
+}
+
 /**
  * Codec and quality of a video (lib/edit/exportOptions.ts has the research). Premiere's and Resolve's delivery
- * pages: the format first with what it is for, then one quality word, then the size it will come to.
+ * pages: the format first with what it is for, then one quality word, then the size it will come to. An editing
+ * codec says how big and how slow before you start (Resolve's estimated file size); one the plan does not include
+ * stays visible, marked with its plan, and says where it is instead of hiding (Descript's locked export options).
  */
-export function CodecPicker({ codec, quality, onCodec, onQuality, offered, estimate }: { codec: Codec; quality: Quality; onCodec: (c: Codec) => void; onQuality: (q: Quality) => void; offered: Codec[] | null; estimate: string }) {
-  const options = codecsOffered(offered);
+export function CodecPicker({ codec, quality, onCodec, onQuality, offered, estimate, only, locked = [], lockedWhy, warning }: CodecPickerProps) {
+  const options = codecsOffered(offered).filter((c) => !only || only.includes(c.id));
+  const isLocked = locked.includes(codec);
+  const withQuality = !only || codec !== 'h264';
   return (
     <>
       <div className="space-y-1.5">
         <p className={LABEL}>Format</p>
-        <Choice label="Format" value={codec} options={options.map((c) => ({ id: c.id, label: c.label }))} onPick={onCodec} />
-        <p data-testid="export-codec-hint" className={HINT}>{CODECS.find((c) => c.id === codec)?.hint}</p>
+        <Choice label="Format" value={codec} options={options.map((c) => ({ id: c.id, label: locked.includes(c.id) ? `${c.label} (Pro)` : c.label }))} onPick={onCodec} />
+        <p data-testid="export-codec-hint" className={HINT}>{only && codec === 'h264' ? 'As recorded, in MP4. Choose ProRes or DNxHR for files an editing app takes without re-encoding.' : CODECS.find((c) => c.id === codec)?.hint}</p>
+        {isLocked && <p role="note" data-testid="export-codec-locked" className="rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[13px] text-black">{lockedWhy ?? 'This file type is not on your plan.'}</p>}
       </div>
-      <div className="space-y-1.5">
-        <p className={LABEL}>Quality</p>
-        <Choice label="Quality" value={quality} options={QUALITIES} onPick={onQuality} />
-        <p data-testid="export-quality-hint" className={HINT}>{qualityHint(codec, quality)} <span data-testid="export-size-estimate">Size: {estimate}.</span></p>
-      </div>
+      {withQuality && (
+        <div className="space-y-1.5">
+          <p className={LABEL}>Quality</p>
+          <Choice label="Quality" value={quality} options={QUALITIES} onPick={onQuality} />
+          <p data-testid="export-quality-hint" className={HINT}>{qualityHint(codec, quality)} <span data-testid="export-size-estimate">Size: {estimate}.</span></p>
+        </div>
+      )}
+      {warning && !isLocked && <p data-testid="export-size-warning" className="flex gap-2 rounded-[14px] border-[1.5px] border-black bg-white px-3.5 py-2.5 text-[13px] leading-snug"><HardDrive size={15} className="mt-0.5 shrink-0" aria-hidden /><span>{warning}</span></p>}
     </>
   );
 }

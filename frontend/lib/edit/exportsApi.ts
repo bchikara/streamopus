@@ -52,11 +52,16 @@ export async function downloadLinks(exportId: string): Promise<{ files: Download
  * Whether the saved edit can be exported in 4K, with the reason when not, and the codecs this server can make
  * (absent from an older server); null when the server did not answer.
  */
-export async function fourKCheck(editId: string): Promise<{ ok: boolean; why?: string; codecs?: Codec[] } | null> {
-  const r = await call<{ fourK: { ok: boolean; why?: string }; codecs: unknown }>('GET', `/api/edits/${editId}/exports/sharpness`);
+/** `locked`: codecs the plan does not include (ProRes and DNxHR below Pro), with `lockedWhy` to say so. */
+export async function fourKCheck(editId: string): Promise<{ ok: boolean; why?: string; codecs?: Codec[]; locked?: Codec[]; lockedWhy?: string } | null> {
+  const r = await call<{ fourK: { ok: boolean; why?: string }; codecs: unknown; locked?: unknown; lockedWhy?: unknown }>('GET', `/api/edits/${editId}/exports/sharpness`);
   const answer = r.body?.fourK;
-  const codecs = Array.isArray(r.body?.codecs) ? (r.body.codecs as unknown[]).filter((c): c is Codec => CODECS.some((k) => k.id === c)) : undefined;
-  return r.status === 200 && answer && typeof answer.ok === 'boolean' ? { ok: answer.ok, ...(typeof answer.why === 'string' ? { why: answer.why } : {}), ...(codecs ? { codecs } : {}) } : null;
+  const known = (list: unknown): Codec[] | undefined => (Array.isArray(list) ? list.filter((c): c is Codec => CODECS.some((k) => k.id === c)) : undefined);
+  const codecs = known(r.body?.codecs);
+  const locked = known(r.body?.locked);
+  const lockedWhy = typeof r.body?.lockedWhy === 'string' ? r.body.lockedWhy : undefined;
+  if (r.status !== 200 || !answer || typeof answer.ok !== 'boolean') return null;
+  return { ok: answer.ok, ...(typeof answer.why === 'string' ? { why: answer.why } : {}), ...(codecs ? { codecs } : {}), ...(locked?.length ? { locked } : {}), ...(lockedWhy ? { lockedWhy } : {}) };
 }
 
 export async function cancelExport(exportId: string): Promise<ExportView | null> {

@@ -19,6 +19,7 @@ import { useStudioSocketRejoin } from '@/hooks/useStudioSocketRejoin';
 import { LiveKitManager } from '@/lib/streaming/LiveKitManager';
 import { useRecording } from '@/contexts/RecordingContext';
 import { toBackgroundEffect } from '@/lib/video/cameraEffects';
+import { lookForCamera } from '@/lib/video/cameraLook';
 import { useRecordOriginalCamera } from '@/hooks/useRecordOriginalCamera';
 import { liveKitRoomFor } from '@/lib/streaming/roomSwitch';
 import { logger } from '@/lib/logger';
@@ -81,6 +82,10 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const [recordOriginal] = useRecordOriginalCamera();
   const recordOriginalRef = useRef(recordOriginal);
   recordOriginalRef.current = recordOriginal;
+  // This camera's colour, look and touch up (remembered per camera, lib/video/cameraLook.ts).
+  const cameraLook = useMemo(() => lookForCamera(mediaSettings.cameraLooks, mediaSettings.selectedCamera), [mediaSettings.cameraLooks, mediaSettings.selectedCamera]);
+  const cameraLookRef = useRef(cameraLook);
+  cameraLookRef.current = cameraLook;
   const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
 
   // Participants and per-source volume live in keyed stores, read per person (contexts/studioStores.ts).
@@ -172,6 +177,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
       // The saved effect goes on before join, so the camera is processed before it is first published (no raw flash).
       await manager.setBackgroundEffect(toBackgroundEffect(mediaSettings.videoEffect));
+      await manager.setCameraLook(cameraLookRef.current);
       manager.setRecordOriginal(recordOriginalRef.current);
 
       await manager.join({
@@ -329,7 +335,7 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
 
   const { audioStream, updateParticipantVolume, toggleParticipantMute, startMediaAudioStream, stopMediaAudioStream } = useStudioAudio(stores.audio);
 
-  const { setBackgroundEffect, getRoom, watchSceneSources, setCaptureQuality } = useManagerControls(studioManagerRef, mediaSettings.videoEffect, recordOriginal);
+  const { setBackgroundEffect, getRoom, watchSceneSources, setCaptureQuality } = useManagerControls(studioManagerRef, mediaSettings.videoEffect, recordOriginal, cameraLook);
 
   useEffect(() => {
     return () => {

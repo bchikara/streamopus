@@ -163,7 +163,7 @@ export interface IExport extends Document {
   format: 'mp4' | 'mov' | 'webm' | 'mp3' | 'wav' | 'm4a' | 'png' | 'gif' | 'fcpxml' | 'xml';
   resolution?: string;
   /** A video's codec and quality (services/export/codecs.ts); absent on H.264 at standard quality, as every export before them. */
-  codec?: 'hevc' | 'prores' | 'vp9';
+  codec?: 'hevc' | 'prores' | 'vp9' | 'dnxhr';
   quality?: 'high' | 'small';
   url?: string;
   /** queued, rendering, ready, error and cancelled are the ones in use; the first four older names are kept so old rows still load. */
@@ -468,7 +468,7 @@ const ExportSchema = new Schema<IExport>(
     at: { type: Number },
     gifWidth: { type: Number },
     preset: { type: String },
-    codec: { type: String, enum: ['hevc', 'prores', 'vp9'] },
+    codec: { type: String, enum: ['hevc', 'prores', 'vp9', 'dnxhr'] },
     quality: { type: String, enum: ['high', 'small'] },
     takeChapters: { type: [{ _id: false, startSec: Number, title: String }], default: undefined },
     chapters: { type: [{ _id: false, start: Number, title: String }], default: undefined },

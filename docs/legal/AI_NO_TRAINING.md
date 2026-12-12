@@ -40,13 +40,14 @@ Cue trains no model. No code path collects content into a training set; the only
 - Since 2026-12-10 the models and the WASM runtime are served from Cue's own origin (`frontend/public/mediapipe`, paths in `frontend/lib/video/modelAssets.ts`). Before that, every browser that turned on blur fetched the model from `storage.googleapis.com` and the runtime from `cdn.jsdelivr.net`, which told those companies the person's IP address and that they used Cue. No camera frame was ever sent; now no request goes to them either.
 - The editor's background removal (`components/tape/edit/background/segmenter.ts`) and the export (`backend/services/export/segmenter.ts`, from `backend/assets/segmentation` and node_modules) use the same files.
 - Works with no internet (a local network install): nothing is fetched from outside.
+- Auto-framing (vfx-auto-framing, `frontend/lib/video/faceTracker.ts`) runs MediaPipe's BlazeFace short-range face detector (Apache-2.0, `blaze_face_short_range.tflite`, float16 version 1) in the browser from the same folder, a few times a second on the CPU. Only face boxes are used, to move the crop; no frame, face or box leaves the browser or is stored.
 - Pinned: `frontend/public/mediapipe/MANIFEST.json` lists every file with its SHA-256 and size; `frontend/lib/video/__checks__/model-assets.check.mjs` (in `scripts/run-checks.mjs`) fails when a file is missing, changed or unlisted, when the installed `@mediapipe/tasks-vision` is another version, when code points at Google or a CDN again, or when the build is set to write into `public/mediapipe`.
 - Headers (`frontend/next.config.js`): the files are same-origin only (`Cross-Origin-Resource-Policy: same-origin`), `Content-Security-Policy: default-src 'none'; sandbox` (a file opened on its own runs nothing), `nosniff`; the versioned runtime folder is cached for a year.
 
 To update the runtime or a model:
 1. Bump `@mediapipe/tasks-vision` in `frontend/package.json` and `backend/package.json` (LiveKit's track-processors pins its own; keep them equal, the check compares).
 2. Copy `node_modules/@mediapipe/tasks-vision/wasm/*` to `frontend/public/mediapipe/tasks-vision-<version>/`, delete the old folder, set `TASKS_VISION_VERSION` in `modelAssets.ts`.
-3. For a model, download the numbered version (never `latest`) from `storage.googleapis.com/mediapipe-models/image_segmenter/<name>/float16/<n>/`, and copy `selfie_segmenter.tflite` to `backend/assets/segmentation` too (export-background check).
+3. For a model, download the numbered version (never `latest`) from `storage.googleapis.com/mediapipe-models/image_segmenter/<name>/float16/<n>/` (the face detector: `face_detector/blaze_face_short_range/float16/<n>/`), and copy `selfie_segmenter.tflite` to `backend/assets/segmentation` too (export-background check).
 4. Rewrite the sums and sizes in `MANIFEST.json`, run the check.
 
 ## Rules for anyone adding a provider

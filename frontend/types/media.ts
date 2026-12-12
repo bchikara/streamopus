@@ -1,4 +1,5 @@
 // Media device and effect types for MediaSettingsContext
+import type { CameraLooks } from '@/lib/video/cameraLook';
 
 export interface ChromaSettings {
   /** key colour as 0..1 rgb; defaults to green */
@@ -27,4 +28,6 @@ export interface MediaSettings {
   usingHeadphones: boolean;
   videoEffect: VideoEffect | null;
   videoQuality: VideoQualityPreset;
+  /** Colour, look and touch up per camera on this device (lib/video/cameraLook.ts). */
+  cameraLooks?: CameraLooks;
 }

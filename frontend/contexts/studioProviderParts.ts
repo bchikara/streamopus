@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 import type { Socket } from 'socket.io-client';
 import type { BackgroundEffect, CaptureQuality, LiveKitCallbacks, LiveKitManager, ParticipantStream } from '@/lib/streaming/LiveKitManager';
 import { toBackgroundEffect } from '@/lib/video/cameraEffects';
+import type { CameraLook } from '@/lib/video/cameraLook';
 import { recordingOrchestrator } from '@/lib/recording/RecordingOrchestrator';
 import { logger } from '@/lib/logger';
 import type { KeyedStore } from '@/lib/studio/keyedStore';
@@ -189,7 +190,7 @@ export function useStudioAudio(audio: KeyedStore<GlobalAudioSetting>) {
 }
 
 /** Calls straight into the running LiveKitManager, and keeps its effect and "record original" in sync with settings. */
-export function useManagerControls(managerRef: MutableRefObject<LiveKitManager | null>, videoEffect: Parameters<typeof toBackgroundEffect>[0], recordOriginal: boolean) {
+export function useManagerControls(managerRef: MutableRefObject<LiveKitManager | null>, videoEffect: Parameters<typeof toBackgroundEffect>[0], recordOriginal: boolean, cameraLook: CameraLook) {
   const setBackgroundEffect = useCallback(async (effect: BackgroundEffect) => {
     const manager = managerRef.current;
     if (!manager) {
@@ -213,6 +214,11 @@ export function useManagerControls(managerRef: MutableRefObject<LiveKitManager |
       logger.error('[ResilientStudio] mid-call effect sync failed', err as Error),
     );
   }, [videoEffect, managerRef]);
+
+  // Colour, look and touch up follow Settings the same way, on the same track.
+  useEffect(() => {
+    managerRef.current?.setCameraLook(cameraLook).catch((err) => logger.error('[ResilientStudio] camera look sync failed', err as Error));
+  }, [cameraLook, managerRef]);
 
   useEffect(() => { managerRef.current?.setRecordOriginal(recordOriginal); }, [recordOriginal, managerRef]);
 
