@@ -29,6 +29,7 @@ import { purgeReviewOf } from './review/reviewCleanup';
 import { purgeQuoteCards } from './quoteCardPurge';
 import ProcessingJob from '../models/ProcessingJob';
 import { deletePublisherOfRecording } from './publisher/privacy';
+import { partOwners } from '../utils/takePeople';
 
 /**
  * Everything a recording owns besides its own document: the stored files
@@ -53,10 +54,6 @@ interface PurgeTarget {
 }
 
 interface TakeScope { uploads: Record<string, unknown> | null; sessionId: unknown }
-
-/** The people with a part in a take (`takeParts` keys: a person's id, or `phone-<id>` for their phone camera). */
-const partOwners = (parts: Record<string, unknown> | undefined): string[] =>
-  [...new Set(Object.keys(parts ?? {}).map((k) => k.replace(/^phone-/, '')).filter((k) => mongoose.Types.ObjectId.isValid(k)))];
 
 /**
  * Where this take's own rows are (security review 2026-12-12). A take id is only unique within its session (or,

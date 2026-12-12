@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import Marker from '../models/Marker';
-import { Recording } from '../models/Project';
+import { takeMarkSeconds } from './markerScope';
 import { Transcript } from '../models/Transcript';
 import { buildEditSource, type EditSource, type OwnedRecording } from './editSource';
 import { oneSource } from './editSources';
@@ -43,12 +42,10 @@ function remember(key: string, value: SourceRetakes): void {
   while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
 }
 
-/** The take's K marks, in seconds from its start (Marker is keyed by the take id, Recording.tempRecordingId). */
+/** The take's K marks, in seconds from its start (its own marks only, services/markerScope.ts). */
 async function marksOf(recordingId: string): Promise<number[]> {
-  const rec = await Recording.findById(recordingId).select('tempRecordingId').lean<{ tempRecordingId?: string }>();
-  if (!rec?.tempRecordingId) return [];
-  const rows = await Marker.find({ takeId: rec.tempRecordingId }).sort({ atMs: 1 }).select('atMs').lean<Array<{ atMs: number }>>();
-  return rows.map((m) => m.atMs / 1000);
+  // This take's own marks only (services/markerScope.ts).
+  return takeMarkSeconds(recordingId);
 }
 
 /** The loudest track per 10 ms frame, or the state when the waveforms are not there. */

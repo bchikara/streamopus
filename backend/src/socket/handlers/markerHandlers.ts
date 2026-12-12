@@ -27,7 +27,9 @@ export function registerMarkerHandlers(io: Server, socket: Socket): void {
         return;
       }
       const takeId = String(session.activeRecordingId);
-      if ((await Marker.countDocuments({ takeId })) >= MAX_PER_TAKE) {
+      // This session's marks of this take only (services/markerScope.ts): a take id alone is not unique across accounts.
+      const mine = { takeId, sessionId: session._id };
+      if ((await Marker.countDocuments(mine)) >= MAX_PER_TAKE) {
         socket.emit('marker-refused', { sessionId, message: 'This take has the most marks it can hold.' });
         return;
       }
@@ -38,7 +40,7 @@ export function registerMarkerHandlers(io: Server, socket: Socket): void {
       const atMs = activeTakeMs(session.recordingStartTime.getTime(), now, pauses);
       const label = typeof data.label === 'string' ? data.label.trim().slice(0, 120) : '';
       const marker = await Marker.create({ sessionId, takeId, atMs, userId, ...(label ? { label } : {}) });
-      const count = await Marker.countDocuments({ takeId });
+      const count = await Marker.countDocuments(mine);
       io.to(`studio:${sessionId}`).emit('marker-added', { sessionId, id: String(marker._id), atMs, by: userId, count });
     } catch (error) {
       logger.error('marker:add failed', { sessionId, error: (error as Error).message });
@@ -51,7 +53,7 @@ export function registerMarkerHandlers(io: Server, socket: Socket): void {
       if (!mongoose.Types.ObjectId.isValid(data?.id) || !(await runsSession(socket, sessionId))) return;
       const removed = await Marker.findOneAndDelete({ _id: data.id, sessionId });
       if (!removed) return;
-      const count = await Marker.countDocuments({ takeId: removed.takeId });
+      const count = await Marker.countDocuments({ takeId: removed.takeId, sessionId: removed.sessionId });
       io.to(`studio:${sessionId}`).emit('marker-removed', { sessionId, id: data.id, count });
     } catch (error) {
       logger.error('marker:remove failed', { sessionId, error: (error as Error).message });
