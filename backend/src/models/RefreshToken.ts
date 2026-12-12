@@ -19,6 +19,8 @@ export interface IRefreshToken extends Document {
   authAt?: Date;
   /** "Remember me": cookies outlive the browser and the sign-in lasts 30 idle days; otherwise one browser session and 1 idle day. */
   persist?: boolean;
+  /** The sign-in came through single sign-on; carried through every rotation (services/sso/policy.ts refreshAllowed). */
+  sso?: boolean;
   createdAt: Date;
 }
 
@@ -32,6 +34,7 @@ const RefreshTokenSchema = new Schema<IRefreshToken>(
     expiresAt: { type: Date, required: true },
     authAt: { type: Date },
     persist: { type: Boolean, default: true },
+    sso: { type: Boolean },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

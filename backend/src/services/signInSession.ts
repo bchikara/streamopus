@@ -9,6 +9,7 @@ import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
 import { noteActive } from './lifecycle/activity';
+import { refreshAllowed } from './sso/policy';
 
 /**
  * Sign-ins: a short access token (15 minutes, JWT) plus a refresh token that
@@ -59,12 +60,12 @@ function setAccessCookie(res: Response, accessToken: string, persist: boolean): 
   res.cookie(ACCESS_COOKIE, accessToken, { ...accessBase(), ...sharedDomain(), ...lifetime(persist) });
 }
 
-interface Grant { userId: string; tv: number; family: string; authAt: Date; persist: boolean }
+interface Grant { userId: string; tv: number; family: string; authAt: Date; persist: boolean; sso: boolean }
 
 async function issueRefresh(res: Response, g: Grant): Promise<void> {
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + (g.persist ? REFRESH_MS : SESSION_ONLY_MS));
-  await RefreshToken.create({ userId: g.userId, family: g.family, hash: hashOf(token), tv: g.tv, authAt: g.authAt, persist: g.persist, expiresAt });
+  await RefreshToken.create({ userId: g.userId, family: g.family, hash: hashOf(token), tv: g.tv, authAt: g.authAt, persist: g.persist, expiresAt, ...(g.sso ? { sso: true } : {}) });
   res.cookie(REFRESH_COOKIE, token, { httpOnly: true, secure: true, sameSite: sameSite(), ...lifetime(g.persist), path: REFRESH_PATH });
 }
 
@@ -73,8 +74,11 @@ export async function startSignIn(res: Response, user: IUser, opts: { remember?:
   return (await startSignInFamily(res, user, opts)).accessToken;
 }
 
-/** startSignIn, also naming the new sign-in's refresh family (Recent sign-ins can end it, services/twoStep/signIns.ts). */
-export async function startSignInFamily(res: Response, user: IUser, opts: { remember?: boolean } = {}): Promise<{ accessToken: string; family: string }> {
+/**
+ * startSignIn, also naming the new sign-in's refresh family (Recent sign-ins can end it, services/twoStep/signIns.ts).
+ * `sso` marks a sign-in through single sign-on, which "Require SSO" lets renew (services/sso/policy.ts).
+ */
+export async function startSignInFamily(res: Response, user: IUser, opts: { remember?: boolean; sso?: boolean } = {}): Promise<{ accessToken: string; family: string }> {
   // Callers answer a suspended account with 403 first; this is the last lock (services/trust/suspension.ts).
   if (user.suspension?.at) throw new Error('Account suspended');
   const authAt = new Date();
@@ -82,7 +86,7 @@ export async function startSignInFamily(res: Response, user: IUser, opts: { reme
   const accessToken = generateAccessToken(user, authAt);
   const family = crypto.randomUUID();
   setAccessCookie(res, accessToken, persist);
-  await issueRefresh(res, { userId: String(user._id), tv: user.tokenVersion ?? 0, family, authAt, persist });
+  await issueRefresh(res, { userId: String(user._id), tv: user.tokenVersion ?? 0, family, authAt, persist, sso: opts.sso === true });
   noteActive(user._id);
   return { accessToken, family };
 }
@@ -103,6 +107,19 @@ export async function persistOfRequest(req: Request): Promise<boolean> {
   return doc?.persist !== false;
 }
 
+/**
+ * Whether this browser's sign-in came through single sign-on (a sign-in renewed after two-step keeps the mark).
+ * Only a live token of this same account counts: the cookie is the client's, so another account's SSO token
+ * must never lend its mark (security review 2026-12-12).
+ */
+export async function ssoOfRequest(req: Request, userId: string): Promise<boolean> {
+  const token: unknown = req.cookies?.[REFRESH_COOKIE];
+  if (typeof token !== 'string' || !token || !mongoose.Types.ObjectId.isValid(userId)) return false;
+  const doc = await RefreshToken.findOne({ hash: hashOf(token), userId: new mongoose.Types.ObjectId(userId), expiresAt: { $gt: new Date() } })
+    .select('sso').lean<{ sso?: boolean }>();
+  return doc?.sso === true;
+}
+
 type RefreshResult = { ok: true; accessToken: string } | { ok: false };
 
 /** Swaps the refresh cookie for a new access token and a new refresh token. */
@@ -119,7 +136,8 @@ export async function refreshSignIn(req: Request, res: Response): Promise<Refres
   if (!doc) return reuseOrMissing(token, res);
 
   const user = await User.findById(doc.userId);
-  if (!user || !(await tokenStillValid(String(user._id), doc.tv))) {
+  // "Require SSO" turned on since this sign-in started: only SSO sign-ins and the owner's renew.
+  if (!user || !(await tokenStillValid(String(user._id), doc.tv)) || !(await refreshAllowed(user, doc))) {
     await RefreshToken.deleteMany({ family: doc.family });
     return { ok: false };
   }
@@ -128,7 +146,7 @@ export async function refreshSignIn(req: Request, res: Response): Promise<Refres
   const persist = doc.persist !== false;
   const accessToken = generateAccessToken(user, authAt);
   setAccessCookie(res, accessToken, persist);
-  await issueRefresh(res, { userId: String(user._id), tv: doc.tv, family: doc.family, authAt, persist });
+  await issueRefresh(res, { userId: String(user._id), tv: doc.tv, family: doc.family, authAt, persist, sso: doc.sso === true });
   noteActive(user._id);
   return { ok: true, accessToken };
 }
@@ -140,6 +158,10 @@ async function reuseOrMissing(token: string, res: Response): Promise<RefreshResu
     // Another tab just rotated it and the browser already holds the new cookie: hand out an access token only.
     const user = await User.findById(used.userId);
     if (!user || !(await tokenStillValid(String(user._id), used.tv))) return { ok: false };
+    if (!(await refreshAllowed(user, used))) {
+      await RefreshToken.deleteMany({ family: used.family });
+      return { ok: false };
+    }
     const accessToken = generateAccessToken(user, used.authAt ?? new Date(0));
     setAccessCookie(res, accessToken, used.persist !== false);
     return { ok: true, accessToken };
