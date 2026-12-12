@@ -160,9 +160,9 @@ test('background: green screen to a colour by clicking the screen, reload, expor
     const ePerson = mean(e, 640, 460);
     process.stdout.write(`[export] corner ${eCorner.map(Math.round)} person ${ePerson.map(Math.round)} green left ${(greenLeft(e) * 100).toFixed(3)}%\n`);
     expect(greenLeft(e)).toBeLessThan(0.002);
-    expect(near(eCorner, [199, 240, 0], 10)).toBe(true);
+    expect(near(eCorner, [199, 240, 0], 3)).toBe(true);
     expect(near(ePerson, [200, 140, 110], 10)).toBe(true);
-    expect(near(corner, eCorner, 12) && near(person, ePerson, 12)).toBe(true);
+    expect(near(corner, eCorner, 3) && near(person, ePerson, 3)).toBe(true);
 
     // AI on the canvas: stored, and the preview either draws it or says it is getting ready.
     await modes.getByRole('radio', { name: 'Canvas' }).click();

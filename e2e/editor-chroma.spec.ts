@@ -92,17 +92,18 @@ test('chroma key: a green-screen B-roll keyed by picking on the preview, undo, e
 
     const p = read(await previewAt(page, 1, 'preview-keyed'));
     process.stdout.write(`\n[preview] green->${round(p.green)} square ${round(p.square)} take ${round(p.take)}\n`);
-    expect(near(p.green, p.take, 16)).toBe(true);
-    expect(near(p.square, WARM, 16)).toBe(true);
+    expect(near(p.green, p.take, 6)).toBe(true);
+    expect(near(p.square, WARM, 6)).toBe(true);
 
     await page.reload();
     await editorUp(page);
     const file = await exportVideo(page, 'chroma.mp4');
     const e = read(pixels(file, 1));
     process.stdout.write(`[export] green->${round(e.green)} square ${round(e.square)} take ${round(e.take)}\n`);
-    expect(near(e.green, e.take, 12)).toBe(true);
-    expect(near(e.square, WARM, 12)).toBe(true);
-    expect(near(p.green, e.green, 14) && near(p.square, e.square, 14) && near(p.take, e.take, 14)).toBe(true);
+    expect(near(e.green, e.take, 3)).toBe(true);
+    // The export's layer page matches the preview within 3 levels (planChunks.ts untaggedMatrix; before it, 212,148,106).
+    expect(near(e.square, WARM, 3)).toBe(true);
+    expect(near(p.green, e.green, 3) && near(p.square, e.square, 3) && near(p.take, e.take, 3)).toBe(true);
 
     // A mask on the same B-roll (an added layer's mask is drawn by the layer itself, in the preview and the export's
     // page): a rectangle over its right half hides the square's left half.
@@ -118,9 +119,9 @@ test('chroma key: a green-screen B-roll keyed by picking on the preview, undo, e
     const at = (px: ReturnType<typeof pixels>) => ({ left: mean(px, left[0], left[1]), right: mean(px, right[0], right[1]) });
     const a = at(pm); const b = at(mf);
     process.stdout.write(`[masked] preview left ${round(a.left)} right ${round(a.right)}; export left ${round(b.left)} right ${round(b.right)}\n`);
-    expect(near(a.left, p.take, 16) && near(b.left, e.take, 12)).toBe(true);
-    expect(near(a.right, WARM, 16) && near(b.right, WARM, 12)).toBe(true);
-    expect(near(a.left, b.left, 14) && near(a.right, b.right, 14)).toBe(true);
+    expect(near(a.left, p.take, 6) && near(b.left, e.take, 3)).toBe(true);
+    expect(near(a.right, WARM, 6) && near(b.right, WARM, 3)).toBe(true);
+    expect(near(a.left, b.left, 3) && near(a.right, b.right, 3)).toBe(true);
   } finally {
     if (!showId) showId = (await ofShow(page, SHOW))[0]?.showId ?? '';
     if (showId) expect((await api(page, 'DELETE', `/api/projects/${showId}`)).status).toBe(200);
