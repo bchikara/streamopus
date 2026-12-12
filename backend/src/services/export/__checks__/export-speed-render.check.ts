@@ -35,9 +35,12 @@ const W = 64;
 const H = 36;
 const TAKE = 3;
 
-/** Mean brightness of each frame of a file, decoded the same way for the take and the export. */
+/**
+ * Mean brightness of each frame of a file, decoded the same way for the take and the export: the stored luma itself
+ * (the export names BT.709 and the take names nothing, so a converted gray would read them differently).
+ */
 function brightness(file: string, w: number, h: number): number[] {
-  const raw = execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 });
+  const raw = execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file, '-vf', 'extractplanes=y', '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'], { maxBuffer: 64 * 1024 * 1024 });
   const out: number[] = [];
   for (let f = 0; f < raw.length / (w * h); f++) {
     let s = 0;

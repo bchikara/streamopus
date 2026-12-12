@@ -545,6 +545,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/transcribe-retry.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-store.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/contentExport/__checks__/content-export-r2.check.ts'], 'r2'],
+  // Needs the export browser, which CI installs only in the API checks job (the one running --only=r2).
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-layer-colour.check.ts'], 'r2'],
 ];
 
 const onlyArg = process.argv.find((a) => a.startsWith('--only='));

@@ -73,6 +73,15 @@ export function planChunks(segments: Segment[], maxFrames?: number, maxInputs = 
 
 const sec = (n: number) => n.toFixed(6);
 
+/**
+ * How a picture input is read: a file that names no colour matrix is read as BT.709, the way browsers and players
+ * read an HD file that names none (the editor's preview included). ffmpeg would otherwise take it as BT.601, and
+ * every RGB picture laid over it (the added layers, image tiles, the canvas colours) would be converted with that
+ * matrix: an added layer came out about 10 levels warmer than the preview. A file that names its matrix keeps it;
+ * the people's own numbers are never converted by this.
+ */
+export const PICTURE_INPUT = ['-colorspace', 'bt709'];
+
 /** Options for reading a file from storage over https: give up on a read that hangs, and pick a dropped connection up again. */
 export const inputOptions = (input: string): string[] => (/^https?:\/\//.test(input)
   ? ['-rw_timeout', '30000000', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '4']
@@ -92,7 +101,7 @@ interface PieceGraph { inputArgs: string[]; filters: string[]; out: string; inpu
  */
 function stillTile(t: Tile, k: number, tag: string, input: string, inputIndex: number, frames: number, at: number, g: PieceGraph, base: string, next: string, fps: number = FPS): boolean {
   if (!t.image) return false;
-  g.inputArgs.push(...inputOptions(input), '-i', input);
+  g.inputArgs.push(...inputOptions(input), ...PICTURE_INPUT, '-i', input);
   g.filters.push(...stillFilters(t.image, `${inputIndex}:v:0`, `t${tag}_${k}`, `s${tag}_${k}`, frames, at, { w: t.w, h: t.h }, BACKGROUND, fps));
   g.filters.push(`[${base}][t${tag}_${k}]overlay=x=${t.x}:y=${t.y}:eof_action=repeat[${next}]`);
   return true;
@@ -187,7 +196,7 @@ function timedLayerGraph(layer: Layer, tag: string, firstInput: number, canvas: 
     const input = inputFor(t.trackId);
     if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next, fps)) { base = next; n++; return; }
     const from = t.shift ? layerRead(shiftedLayer(layer, t), fps) : read;
-    inputArgs.push(...inputOptions(input), '-ss', sec(from.seek), '-t', sec(from.dur), '-i', input);
+    inputArgs.push(...inputOptions(input), ...PICTURE_INPUT, '-ss', sec(from.seek), '-t', sec(from.dur), '-i', input);
     filters.push(`[${firstInput + n}:v:0]${from.chain}[r${tag}_${k}]`);
     const framed = `f${tag}_${k}`;
     if (backgroundOf(t)) {
@@ -237,7 +246,7 @@ function layerGraph(layer: Layer, tag: string, firstInput: number, canvas: Canva
     const input = inputFor(t.trackId);
     if (stillTile(t, k, tag, input, firstInput + n, layer.frames, at, { inputArgs, filters, out: '', inputs: 0 }, base, next, fps)) { base = next; n++; return; }
     const from = t.shift ? layerRead(shiftedLayer(layer, t), fps) : r;
-    inputArgs.push(...inputOptions(input), '-ss', sec(from.seek), '-t', sec(from.dur), '-i', input);
+    inputArgs.push(...inputOptions(input), ...PICTURE_INPUT, '-ss', sec(from.seek), '-t', sec(from.dur), '-i', input);
     const read = `[${firstInput + n}:v:0]${from.chain},${hold}`;
     // Background removed (backgroundFilter.ts; its mask file and image are extra inputs after this tile's own);
     // colour, framing or a punch-in (pictureFilter.ts); otherwise the plain fill or fit.
