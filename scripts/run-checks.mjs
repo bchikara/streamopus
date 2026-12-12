@@ -257,6 +257,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/music-filter.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/growth-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/end-card-render.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-upload-length.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/content-export-rules.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/custom-widget.check.ts']],
@@ -494,6 +495,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/publicApi/__checks__/openapi-routes.check.ts']],
   ['frontend', 'node', [...STRIP, 'lib/developer/__checks__/developer-view.check.mjs']],
   ['backend', 'npx', ['tsx', 'src/controllers/__checks__/clip-render-enqueue.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/queues/__checks__/clip-render-timeout-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/notifications.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-threads.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/support/__checks__/support-inbox.check.ts'], 'db'],
@@ -546,6 +548,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/edit-export.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/take-assembly.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/queues/__checks__/transcribe-retry.check.ts'], 'r2'],
+  ['backend', 'npx', ['tsx', 'src/services/trash/__checks__/purge-files-r2.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-store.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/contentExport/__checks__/content-export-r2.check.ts'], 'r2'],
 ];

@@ -12,6 +12,7 @@ import { logger } from '../utils/logger';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { redisOptions } from '../config/redis';
 import { workOn } from '../config/processRole';
+import { startAttempt, type JobAttempt } from '../services/jobAttempt';
 
 /**
  * Makes the short video of a quote card: the line's sound (the studio's
@@ -63,7 +64,8 @@ async function makeVideo(card: IQuoteCard, temp: string[], onProgress: (f: numbe
   return { key, size: out.size, width: out.width, height: out.height };
 }
 
-workOn(quoteVideoQueue).process(watch(async (job) => {
+/** One run: writes the card only while the run has not timed out (services/jobAttempt.ts). */
+async function makeOnce(job: Queue.Job<QuoteVideoJob>, attempt: JobAttempt): Promise<{ success: boolean; reason?: string }> {
   const { cardId, userId } = job.data;
   const card = await QuoteCard.findById(cardId);
   if (!card) return { success: false, reason: 'no-card' };
@@ -71,12 +73,17 @@ workOn(quoteVideoQueue).process(watch(async (job) => {
   const old = card.video.file?.s3Key;
   let last = 0;
   const onProgress = (f: number): void => {
-    if (Date.now() - last < 1500) return;
+    if (!attempt.current() || Date.now() - last < 1500) return;
     last = Date.now();
     void QuoteCard.updateOne({ _id: cardId }, { $set: { 'video.progress': Math.round(f * 100) / 100 } }).catch(() => undefined);
   };
   try {
     const made = await makeVideo(card, temp, onProgress);
+    if (!attempt.current()) {
+      // Timed out: the retry (or the failure already written) owns the card; this file goes.
+      await deleteObject(made.key);
+      return { success: false, reason: 'superseded' };
+    }
     await QuoteCard.updateOne({ _id: cardId }, {
       $set: { video: { status: 'ready', file: { s3Key: made.key, size: made.size, width: made.width, height: made.height, look: quoteLook(card) } } },
     });
@@ -84,14 +91,21 @@ workOn(quoteVideoQueue).process(watch(async (job) => {
     emit(userId, 'quote-video-ready', { cardId });
     logger.info('Quote video made', { cardId, bytes: made.size });
     return { success: true };
-  } catch (error) {
-    const message = (error as Error).message;
-    const final = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-    if (final) await QuoteCard.updateOne({ _id: cardId }, { $set: { 'video.status': 'error', 'video.error': message }, $unset: { 'video.progress': '' } });
-    logger.error('Quote video failed', { cardId, final, error: message });
-    throw error;
   } finally {
     for (const f of temp) await R2FileManager.deleteTempFile(f);
+  }
+}
+
+workOn(quoteVideoQueue).process(watch(async (job) => {
+  // Each run is stopped at the job's timeout; only the last run marks the card failed (read at its start).
+  const attempt = startAttempt(job);
+  try {
+    return await attempt.run(() => makeOnce(job, attempt));
+  } catch (error) {
+    const message = (error as Error).message;
+    if (attempt.final) await QuoteCard.updateOne({ _id: job.data.cardId }, { $set: { 'video.status': 'error', 'video.error': message }, $unset: { 'video.progress': '' } });
+    logger.error('Quote video failed', { cardId: job.data.cardId, attempt: attempt.number, final: attempt.final, error: message });
+    throw error;
   }
 }));
 

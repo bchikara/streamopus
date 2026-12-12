@@ -28,6 +28,7 @@ import { step } from '../services/monitoring/context';
 import { clipFinished } from '../services/publisher/clipEvents';
 import { redisOptions } from '../config/redis';
 import { workOn } from '../config/processRole';
+import { startAttempt, type JobAttempt } from '../services/jobAttempt';
 
 export type { ClipRenderJob } from '../types/jobs';
 
@@ -62,17 +63,20 @@ function emitToUser(userId: string | undefined, event: string, data: unknown): v
 /**
  * Attach the made files to the clip and tell the UI it can offer them. The old
  * single-file fields mirror the main file (9:16 when made) so older readers work.
+ * Written only while `token` is still the clip's render run; false when it is not
+ * (the run timed out and a retry, or a newer render, owns the clip now).
  */
 async function finalizeRenderSuccess(
   clipId: string,
   userId: string | undefined,
   bucket: string,
   renders: IClipRender[],
-): Promise<void> {
+  token: string,
+): Promise<boolean> {
   const main = primaryRender(renders);
   if (!main) throw new Error('No file was made for this clip');
-  const updated = await Clip.findByIdAndUpdate(
-    clipId,
+  const updated = await Clip.findOneAndUpdate(
+    { _id: clipId, renderAttempt: token },
     {
       $set: {
         status: 'ready',
@@ -91,6 +95,7 @@ async function finalizeRenderSuccess(
     },
     { new: true },
   );
+  if (!updated) return false;
 
   track(userId, 'clip_rendered', { formats: renders.length }, { dedupeKey: clipId });
   emitToUser(userId, 'clip-render-complete', {
@@ -98,19 +103,20 @@ async function finalizeRenderSuccess(
   });
   // The Publisher's approved drafts of this clip can go into the queue now.
   await clipFinished(clipId, true).catch((e: Error) => logger.warn('Clip-ready listener failed', { clipId, error: e.message }));
+  return true;
 }
 
 /** How often the share done is written to the clip for the sheet to show. */
 const PROGRESS_EVERY_MS = 2000;
 
 /** Writes how far the render is (0..1) to the clip and the job, at most every PROGRESS_EVERY_MS. */
-function progressWriter(job: Queue.Job<ClipRenderJob>, clipId: string, userId: string | undefined): (fraction: number) => void {
+function progressWriter(job: Queue.Job<ClipRenderJob>, clipId: string, userId: string | undefined, attempt: JobAttempt): (fraction: number) => void {
   let last = 0;
   return (fraction) => {
-    if (Date.now() - last < PROGRESS_EVERY_MS && fraction < 1) return;
+    if (!attempt.current() || (Date.now() - last < PROGRESS_EVERY_MS && fraction < 1)) return;
     last = Date.now();
     const value = Math.round(Math.min(1, Math.max(0, fraction)) * 100) / 100;
-    void Clip.updateOne({ _id: clipId, status: 'rendering' }, { $set: { renderProgress: value } }).catch(() => undefined);
+    void Clip.updateOne({ _id: clipId, status: 'rendering', renderAttempt: attempt.token }, { $set: { renderProgress: value } }).catch(() => undefined);
     void job.progress(Math.round(value * 100)).catch(() => undefined);
     emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting', progress: value });
   };
@@ -237,28 +243,68 @@ async function sourceSize(localPath: string, track: { width?: number; height?: n
   return { w: track.width ?? 0, h: track.height ?? 0 };
 }
 
+/** Cuts every file a clip needs: a video clip from its take's picture, an audiogram from the take's sound. */
+export type MakeClipFiles = (
+  clip: IClip, track: SourceTrack | null, cut: EffectiveClip, made: { paths: string[]; keys: string[] },
+  onProgress: (f: number) => void, started: () => void,
+) => Promise<{ renders: IClipRender[]; plan: FollowPlan | null }>;
+
+const makeClipFiles: MakeClipFiles = async (clip, track, cut, made, onProgress, started) => {
+  if (track?.s3Key) return videoRenders(clip, track, cut, made, onProgress, started);
+  started();
+  return { renders: await renderAudiogramShapes(clip, cut, made, onProgress), plan: null };
+};
+
 /**
- * Mark a failed render — but only on the last attempt.
- *
- * An intermediate failure still has a retry coming, and showing 'error'
- * between attempts is a state the user would act on before it's true.
+ * Mark a failed render. Called for the last attempt only (an intermediate
+ * failure still has a retry coming, and showing 'error' between attempts is a
+ * state the user would act on before it's true), and written only while that
+ * attempt is still the clip's render run.
  */
-async function handleRenderFailure(
-  clipId: string,
-  userId: string | undefined,
-  message: string,
-  isFinalAttempt: boolean,
-): Promise<void> {
-  if (!isFinalAttempt) return;
-  await Clip.findByIdAndUpdate(clipId, { $set: { status: 'error', error: message }, $unset: { renderProgress: '' } });
+async function handleRenderFailure(clipId: string, userId: string | undefined, message: string, token: string): Promise<void> {
+  const res = await Clip.updateOne({ _id: clipId, renderAttempt: token }, { $set: { status: 'error', error: message }, $unset: { renderProgress: '' } });
+  if (!res.matchedCount) return;
   emitToUser(userId, 'clip-render-failed', { clipId, error: message });
   await clipFinished(clipId, false, message).catch((e: Error) => logger.warn('Clip-failed listener failed', { clipId, error: e.message }));
 }
 
-workOn(clipRenderQueue).process(watch(async (job) => {
-  const { clipId, userId } = job.data;
+type RenderResult = { success: boolean; reason?: string; clipId?: string; keys?: string[] };
 
-  const clip = await Clip.findById(clipId);
+/** Cuts the files and attaches them, when this run still owns the clip. `made` collects temp files and new keys. */
+async function cutAndAttach(
+  job: Queue.Job<ClipRenderJob>, attempt: JobAttempt, make: MakeClipFiles,
+  clip: IClip, track: SourceTrack | null, made: { paths: string[]; keys: string[] },
+): Promise<RenderResult> {
+  const { clipId, userId } = job.data;
+  // The person's adjusted start, end and crop when they set them, else the
+  // suggestion. Read from the clip at run time, so a retry cuts the saved values.
+  const cut = effectiveClip(clip);
+  const previousKeys = rendersOf(clip).map((r) => r.s3Key);
+  emitToUser(userId, 'clip-render-progress', { clipId, status: 'downloading' });
+  const started = () => emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
+  const { renders, plan } = await make(clip, track, cut, made, progressWriter(job, clipId, userId, attempt), started);
+  const won = attempt.current() && await finalizeRenderSuccess(clipId, userId, track?.s3Bucket ?? env.R2_BUCKET_NAME, renders, attempt.token);
+  if (!won) {
+    // A run that timed out (or was replaced by a newer render) never touches the clip: its files go.
+    for (const key of made.keys) await deleteObject(key);
+    logger.warn('Clip render result dropped: a newer run owns the clip', { jobId: job.id, clipId, attempt: attempt.number });
+    return { success: false, reason: 'superseded' };
+  }
+  // Made again after an adjustment, or a shape no longer chosen: the earlier files are no longer reachable.
+  const keep = new Set(renders.map((r) => r.s3Key));
+  for (const key of previousKeys) if (!keep.has(key)) await deleteObject(key);
+
+  logger.info('Clip render complete', {
+    jobId: job.id, clipId, aspects: renders.map((r) => r.aspect),
+    startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, kind: track ? 'video' : 'audiogram', follow: cut.follow && plan ? plan.from : 'off', autoFrame: cut.autoFrame, captions: cut.captions,
+  });
+  return { success: true, clipId, keys: renders.map((r) => r.s3Key) };
+}
+
+/** One run of a render: claims the clip for this run first, so an older run's late writes miss. */
+async function renderOnce(job: Queue.Job<ClipRenderJob>, attempt: JobAttempt, make: MakeClipFiles): Promise<RenderResult> {
+  const { clipId, userId } = job.data;
+  const clip = await Clip.findOneAndUpdate({ _id: clipId }, { $set: { renderAttempt: attempt.token } }, { new: true });
   if (!clip) {
     logger.warn('Clip render skipped: clip missing', { jobId: job.id, clipId });
     return { success: false, reason: 'no-clip' };
@@ -266,56 +312,49 @@ workOn(clipRenderQueue).process(watch(async (job) => {
 
   // An audiogram is drawn from the take's sound, so it needs no picture to cut.
   const isAudiogram = clip.kind === 'audiogram';
-  step(isAudiogram ? 'render audiogram' : 'render clip');
+  step(isAudiogram ? 'render audiogram' : 'render clip', { attempt: attempt.number });
   const track = isAudiogram ? null : await findClipSourceTrack(String(clip.recordingId));
   if (!isAudiogram && !track?.s3Key) {
     // A clip we can't cut must not sit in 'rendering' forever.
-    await Clip.findByIdAndUpdate(clipId, {
-      $set: { status: 'error', error: 'No ready video track for this recording' },
-    });
+    await Clip.updateOne({ _id: clipId, renderAttempt: attempt.token }, { $set: { status: 'error', error: 'No ready video track for this recording' } });
     emitToUser(userId, 'clip-render-failed', { clipId, error: 'No ready video track' });
     logger.warn('Clip render failed: no source track', { jobId: job.id, clipId, recordingId: String(clip.recordingId) });
     return { success: false, reason: 'no-source-track' };
   }
 
-  // The person's adjusted start, end and crop when they set them, else the
-  // suggestion. Read from the clip at run time, so a retry cuts the saved values.
-  const cut = effectiveClip(clip);
-  const previousKeys = rendersOf(clip).map((r) => r.s3Key);
-
   const made = { paths: [] as string[], keys: [] as string[] };
-
   try {
-    emitToUser(userId, 'clip-render-progress', { clipId, status: 'downloading' });
-    const onProgress = progressWriter(job, clipId, userId);
-    const started = () => emitToUser(userId, 'clip-render-progress', { clipId, status: 'cutting' });
-    const { renders, plan } = track?.s3Key
-      ? await videoRenders(clip, track, cut, made, onProgress, started)
-      : (started(), { renders: await renderAudiogramShapes(clip, cut, made, onProgress), plan: null });
-    await finalizeRenderSuccess(clipId, userId, track?.s3Bucket ?? env.R2_BUCKET_NAME, renders);
-    // Made again after an adjustment, or a shape no longer chosen: the earlier files are no longer reachable.
-    const keep = new Set(renders.map((r) => r.s3Key));
-    for (const key of previousKeys) if (!keep.has(key)) await deleteObject(key);
-
-    logger.info('Clip render complete', {
-      jobId: job.id, clipId, aspects: renders.map((r) => r.aspect),
-      startSec: cut.startSec, endSec: cut.endSec, cropBias: cut.cropBias, kind: isAudiogram ? 'audiogram' : 'video', follow: cut.follow && plan ? plan.from : 'off', autoFrame: cut.autoFrame, captions: cut.captions,
-    });
-    return { success: true, clipId, keys: renders.map((r) => r.s3Key) };
+    return await cutAndAttach(job, attempt, make, clip, track ?? null, made);
   } catch (error) {
-    const message = (error as Error).message;
     // Shapes uploaded before a later one failed are not attached to the clip; a retry makes them again.
     for (const key of made.keys) await deleteObject(key);
-    const isFinalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
-    await handleRenderFailure(clipId, userId, message, isFinalAttempt);
-    logger.error('Clip render failed', {
-      jobId: job.id, clipId, attempt: job.attemptsMade + 1, final: isFinalAttempt, error: message,
-    });
+    logger.error('Clip render failed', { jobId: job.id, clipId, attempt: attempt.number, final: attempt.final, error: (error as Error).message });
     throw error;
   } finally {
     for (const temp of made.paths) await R2FileManager.deleteTempFile(temp);
   }
-}));
+}
+
+/**
+ * The queue's handler. Each run is stopped for real at the job's `timeout`
+ * (services/jobAttempt.ts: its ffmpeg killed, its downloads cancelled) and
+ * writes to the clip only while it is the clip's current run, so a timed-out
+ * first run can no longer mark the clip 'error' under a running or finished
+ * retry. `make` is replaceable for checks.
+ */
+export function clipRenderProcessor(make: MakeClipFiles = makeClipFiles): (job: Queue.Job<ClipRenderJob>) => Promise<RenderResult> {
+  return async (job) => {
+    const attempt = startAttempt(job);
+    try {
+      return await attempt.run(() => renderOnce(job, attempt, make));
+    } catch (error) {
+      if (attempt.final) await handleRenderFailure(job.data.clipId, job.data.userId, (error as Error).message, attempt.token);
+      throw error;
+    }
+  };
+}
+
+workOn(clipRenderQueue).process(watch(clipRenderProcessor()));
 
 clipRenderQueue.on('failed', (job, err) => {
   logger.error('Clip render job failed', { jobId: job?.id, clipId: job?.data?.clipId, error: err.message });
