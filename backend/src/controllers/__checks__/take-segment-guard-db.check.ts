@@ -28,7 +28,7 @@ async function outcome(fn: () => Promise<void>): Promise<string> {
 async function main(): Promise<void> {
   await openCheckDb('take-segment-guard');
   const mongoose = (await import('mongoose')).default;
-  const { refuseLeftOut } = await import('../multipartController');
+  const { refuseLateResume, refuseLeftOut } = await import('../multipartController');
   const db = mongoose.connection.db;
   if (!db) throw new Error('no database');
   const id = () => new mongoose.Types.ObjectId();
@@ -76,6 +76,18 @@ async function main(): Promise<void> {
   const otherSession = id();
   await db.collection('sessions').insertOne({ _id: otherSession, userId: host, recordingActive: false, recordingTakes: [] });
   t('a take id this session never stamped is refused (another session of the show, no takes yet)', (await outcome(() => refuseLeftOut(String(otherSession), String(other), 'rec-new', 'camera'))).startsWith('refused'));
+  // Round 5: new segments only within 2 minutes and only new indexes; resuming a pre-end upload runs on.
+  await db.collection('sessions').updateOne({ _id: sessionId }, { $push: { recordingTakes: { $each: [{ takeId: 'rec-ten', skip: [], endedAt: now - 10 * 60_000, people: [g] }, { takeId: 'rec-2h', skip: [{ userId: guest, sources: ['screen'] }], endedAt: now - 2 * 3600_000, people: [g] }] } } } as never);
+  t('a new segment 10 minutes after the end is refused (even for someone who was on stage)', (await run(g, 'rec-ten', 'audio')).startsWith('refused'));
+  await upload({ recordingClientId: 'rec-onstage', streamType: 'audio', segmentIndex: 0, status: 'completed' });
+  t('an index already in is not replaced after the take ended', (await outcome(() => refuseLeftOut(sid, g, 'rec-onstage', 'audio', 0))).startsWith('refused'));
+  t('a new index of a just-ended take they were in is accepted', (await outcome(() => refuseLeftOut(sid, g, 'rec-onstage', 'audio', 1))) === 'ok');
+  await upload({ recordingClientId: 'rec-2h', uploadId: 'resume-me', createdAt: new Date(now - 2 * 3600_000 - 5000) });
+  t('resuming a pre-end upload 2 hours later is accepted', (await outcome(() => refuseLateResume('resume-me'))) === 'ok');
+  await upload({ recordingClientId: 'rec-2h', uploadId: 'late-start', createdAt: new Date(now - 3600_000) });
+  t('an upload started after the grace cannot be resumed', (await outcome(() => refuseLateResume('late-start'))).startsWith('refused'));
+  t('a resume a day and more after the end is refused', (await outcome(() => refuseLateResume('resume-me', now + 23 * 3600_000))).startsWith('refused'));
+  t('a new segment index after the grace window is refused', (await outcome(() => refuseLeftOut(sid, g, 'rec-2h', 'audio', 7))).startsWith('refused'));
   t('the host is not held to the take list', (await run(String(host), 'rec-early', 'camera')) === 'ok');
   t('someone not left out may finish an older take', (await run(String(other), 'rec-old', 'camera')) === 'ok');
 }

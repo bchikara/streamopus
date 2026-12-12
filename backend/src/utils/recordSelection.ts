@@ -84,11 +84,15 @@ export const MAX_TAKE_STAMPS = 100;
 export interface TakeStamp { takeId?: string; skip?: unknown; /** When the take ended, ms (services/takeControl.ts endTakeOnSession). */ endedAt?: number; /** Who was on stage at its start or end (server side). */ people?: string[] }
 
 /**
- * How long after a take ends a person who is left out of something may still upload its segments, when they took
- * part in it (the anchor). Long enough for a guest back from an outage (security review round 4: two minutes lost
- * real segments); the take's own selection still decides every source, at upload and at assembly.
+ * Two windows for someone left out of something (security review round 5):
+ *  - a NEW segment of a take that ended may start only this long after it ended, from someone who took part in
+ *    it, and only for a segment index not already in (a guest's last segment often starts uploading at Stop);
+ *  - an upload that started in time may be resumed or finished for RESUME_WINDOW_MS (crash and offline
+ *    recovery), but no new segment starts then.
+ * The take's own selection still decides every source, at upload and at assembly.
  */
-export const LATE_UPLOAD_GRACE_MS = 24 * 60 * 60_000;
+export const LATE_UPLOAD_GRACE_MS = 2 * 60_000;
+export const RESUME_WINDOW_MS = 24 * 60 * 60_000;
 /** Answer of segmentRefusal: allowed only when this person took part in that take (on stage at its start or end, or an earlier take segment of theirs; controllers/multipartController.ts). */
 export const NEEDS_ANCHOR = 'needs-anchor' as const;
 const NOT_RUNNING = 'That take is not running in this session.';
@@ -155,6 +159,19 @@ export function assemblyRule(p: { stamp: TakeStamp | null; takeId: string; userI
   const soundOnly = p.stream === 'audio' || p.stream === 'wav' || p.stream === 'music';
   const micOut = (skipOf(p.stamp?.skip)[p.userId] ?? []).includes('mic');
   return { skip: null, dropVideo: soundOnly, dropAudio: !soundOnly && micOut };
+}
+
+/**
+ * Why resuming an upload (a new part URL) of a take segment is refused, or null. Only for someone left out of
+ * something in that take or now: an upload that started within the grace may run on for RESUME_WINDOW_MS after
+ * the take ended; one that started later, or a resume after that, is refused.
+ */
+export function resumeRefusal(p: { stamp: TakeStamp | null; current: unknown; isHost: boolean; userId: string; createdAt: number; now: number }): string | null {
+  if (p.isHost || !p.stamp?.endedAt) return null;
+  const leftOut = (skipOf(p.stamp.skip)[p.userId] ?? []).length > 0 || (skipOf(p.current)[p.userId] ?? []).length > 0;
+  if (!leftOut) return null;
+  if (p.createdAt > p.stamp.endedAt + LATE_UPLOAD_GRACE_MS) return NOT_RUNNING;
+  return p.now - p.stamp.endedAt > RESUME_WINDOW_MS ? 'This take ended too long ago to finish this upload.' : null;
 }
 
 /** True when the host left this person's microphone out of this take: the sound of their camera is not kept. */

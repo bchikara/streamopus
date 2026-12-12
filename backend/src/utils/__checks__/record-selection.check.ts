@@ -1,6 +1,6 @@
 // Pure check of what is recorded of each person (../recordSelection.ts, rec-selective-mixminus).
 //   run (from backend/):  npx tsx src/utils/__checks__/record-selection.check.ts
-import { applySelect, assemblyRule, LATE_UPLOAD_GRACE_MS, micLeftOut, NEEDS_ANCHOR, segmentRefusal, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
+import { applySelect, assemblyRule, LATE_UPLOAD_GRACE_MS, RESUME_WINDOW_MS, resumeRefusal, micLeftOut, NEEDS_ANCHOR, segmentRefusal, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
 
 let pass = 0;
 let fail = 0;
@@ -87,6 +87,15 @@ const micOnlyOut = { takeId: 'T', skip: [{ userId: A, sources: ['mic'] }] };
 const r2 = (stream: string) => assemblyRule({ stamp: micOnlyOut, takeId: 'T', userId: A, ownerId: 'h', stream });
 check(r2('camera').dropAudio && r2('phone').dropAudio && r2('screen').dropAudio && !!r2('audio').skip, 'mic left out: camera, phone and screen keep their picture without sound');
 check(assemblyRule({ stamp: null, takeId: 'T', userId: A, ownerId: 'h', stream: 'camera' }).skip === null, 'no stamp (an older take): assembled as before');
+
+// Round 5: resuming an upload that started in time is allowed for a day; nothing new starts late.
+const ended = { takeId: 'T', skip: [{ userId: A, sources: ['camera'] }], endedAt: T };
+const resume = (over: Partial<Parameters<typeof resumeRefusal>[0]>) => resumeRefusal({ stamp: ended, current: [], isHost: false, userId: A, createdAt: T - 5000, now: T + 2 * 3600_000, ...over });
+check(resume({}) === null, 'resuming a pre-end upload 2 hours later is accepted');
+check(typeof resume({ now: T + RESUME_WINDOW_MS + 1000 }) === 'string', 'resuming after the resume window is refused');
+check(typeof resume({ createdAt: T + LATE_UPLOAD_GRACE_MS + 1000 }) === 'string', 'an upload started after the grace cannot be resumed');
+check(resume({ userId: B, now: T + RESUME_WINDOW_MS * 3 }) === null && resume({ isHost: true, now: T + RESUME_WINDOW_MS * 3 }) === null, 'someone not left out, and the host, are not held to it');
+check(typeof seg({ ...now2, takeId: 'rec-ten', history: [...h2, { takeId: 'rec-ten', skip: [], endedAt: T - 10 * 60_000, people: [A] }] }) === 'string', 'a new segment 10 minutes after the end is refused, even for someone who was in it');
 
 check(micLeftOut(history, 'rec-1', A) && !micLeftOut(history, 'rec-2', A) && !micLeftOut(history, 'rec-1', B) && !micLeftOut(history, 'rec-x', A), 'mic left out is per take and person');
 
