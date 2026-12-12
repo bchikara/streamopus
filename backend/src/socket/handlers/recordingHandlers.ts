@@ -17,6 +17,7 @@ import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
 import { takeStartAt } from '../../utils/takePauses';
+import { takeIdTakenElsewhere } from '../../services/markerScope';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -81,6 +82,11 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       if (session.recordingActive) {
         socket.emit('recording-already-active', { sessionId, recordingStartTime: session.recordingStartTime?.getTime() });
         return;
+      }
+      // The browser names this take's id: never one another session or account already uses (services/markerScope.ts),
+      // or this session's marks and parts would be tied to that take.
+      if (typeof recordingId !== 'string' || !recordingId || await takeIdTakenElsewhere(recordingId, sessionId)) {
+        return void socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: 'That take could not start. Press Record again.' });
       }
 
       // A rehearsal is not recorded unless the host chose to keep it (utils/rehearsal.ts).

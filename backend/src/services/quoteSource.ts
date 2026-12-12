@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { Clip } from '../models/Clip';
 import Marker from '../models/Marker';
+import { markerFilterOf } from './markerScope';
 import { Project, Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import { Transcript, type ISpeakerEntry, type ITranscriptWord } from '../models/Transcript';
@@ -62,7 +63,8 @@ export async function takeLines(recordingId: string): Promise<TakeLines> {
 /** Host marks and the take's clip candidates (skipped ones and audiograms left out). */
 export async function takeHints(take: TakeRef): Promise<QuoteHints> {
   const [marks, clips] = await Promise.all([
-    take.tempRecordingId ? Marker.find({ takeId: take.tempRecordingId }).select('atMs').lean<Array<{ atMs: number }>>() : Promise.resolve([]),
+    // This take's own marks only (services/markerScope.ts).
+    markerFilterOf(take._id).then((f) => (f ? Marker.find(f).select('atMs').lean<Array<{ atMs: number }>>() : [])),
     Clip.find({ recordingId: take._id, status: { $ne: 'discarded' }, kind: { $ne: 'audiogram' } }).select('startSec endSec score').lean<Array<{ startSec: number; endSec: number; score: number }>>(),
   ]);
   return { marks: marks.map((m) => m.atMs / 1000), clips };

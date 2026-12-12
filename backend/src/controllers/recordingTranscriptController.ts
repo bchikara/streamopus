@@ -13,6 +13,7 @@ import { configured, NotSetUpError } from '../services/aiProviders';
 import { recordActivity } from '../services/activity';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import Marker from '../models/Marker';
+import { markerFilterOf } from '../services/markerScope';
 import { FILLER_LANGS, findFillers } from '../utils/cleanupDetect';
 import { comingSoon } from '../utils/comingSoon';
 
@@ -73,7 +74,9 @@ export const getRecordingMarkers = async (req: Request, res: Response): Promise<
   try {
     const recording = await ownedRecording(req);
     if (!recording) { res.status(404).json({ success: false, message: 'Not found' }); return; }
-    const markers = recording.tempRecordingId ? await Marker.find({ takeId: recording.tempRecordingId }).sort({ atMs: 1 }).lean() : [];
+    // This take's own marks only (services/markerScope.ts), never every mark under its take id.
+    const filter = await markerFilterOf(recording._id);
+    const markers = filter ? await Marker.find(filter).sort({ atMs: 1 }).lean() : [];
     res.json({ success: true, markers: markers.map((m) => ({ id: String(m._id), at: Math.round(m.atMs) / 1000, ...(m.label ? { label: m.label } : {}) })) });
   } catch (error) {
     logger.error('getRecordingMarkers failed', error as Error);

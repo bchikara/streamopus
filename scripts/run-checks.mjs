@@ -497,6 +497,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/consent-records.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/data-deletion.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/take-purge-scope-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/take-marker-scope-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-followups-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-memory-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/connectors/__checks__/agent-actions-db.check.ts'], 'db'],

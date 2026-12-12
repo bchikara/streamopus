@@ -2,8 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import Marker from '../models/Marker';
-import { Recording } from '../models/Project';
+import { takeMarkSeconds } from './markerScope';
 import { SoundFile } from '../models/SoundFile';
 import { DEFAULT_BRAND } from '../utils/brandSchema';
 import { normalizeHandles, type SocialHandles } from '../utils/socialHandles';
@@ -53,10 +52,8 @@ export function logoKey(logo: string): string | null {
 /** The host's marks on this take, seconds from its start: the clip's own and every K press. */
 export async function takeMarks(recordingId: string, markSec?: number): Promise<number[]> {
   const out = typeof markSec === 'number' ? [markSec] : [];
-  const rec = await Recording.findById(recordingId).select('tempRecordingId').lean<{ tempRecordingId?: string }>();
-  if (!rec?.tempRecordingId) return out;
-  const rows = await Marker.find({ takeId: rec.tempRecordingId }).select('atMs').lean<Array<{ atMs: number }>>();
-  for (const r of rows) if (!out.some((m) => Math.abs(m - r.atMs / 1000) < 0.5)) out.push(r.atMs / 1000);
+  // This take's own marks only (services/markerScope.ts).
+  for (const at of await takeMarkSeconds(recordingId)) if (!out.some((m) => Math.abs(m - at) < 0.5)) out.push(at);
   return out;
 }
 
