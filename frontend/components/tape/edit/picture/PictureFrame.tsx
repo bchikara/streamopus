@@ -163,11 +163,13 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
   const outer = framed && place ? { left: place.left, top: place.top, width: place.width, height: place.height } : null;
   const inner = outer && turned ? { left: (outer.width - outer.height) / 2, top: (outer.height - outer.width) / 2, width: outer.height, height: outer.width } : { left: 0, top: 0, width: '100%', height: '100%' };
   const transform = pic && (pic.rotate || pic.flipH || pic.flipV) ? `scale(${pic.flipH ? -1 : 1}, ${pic.flipV ? -1 : 1}) rotate(${pic.rotate ?? 0}deg)` : undefined;
+  // A shape mask (lib/edit/shapeMask.ts) covers the whole picture, background included (the export masks the
+  // finished tile the same way); the tools sit beside the picture so the mask never hides them.
   return (
-    <div ref={setBox} className="absolute inset-0 overflow-hidden" data-picture={framed || colored ? 'set' : undefined} data-video-kind={videoKind}>
-      {colored && pic && <ColorDefs id={filterId} picture={pic} turn={turn.points} />}
-      {/* A shape mask (lib/edit/shapeMask.ts) covers the whole picture, background included; the export masks the finished tile the same way. */}
-      <div className="absolute inset-0" data-masked={pic?.mask ? 'on' : undefined} style={maskStyle(pic?.mask, tile?.w ?? 0, tile?.h ?? 0)}>
+    <>
+      <div ref={setBox} className="absolute inset-0 overflow-hidden" data-picture={framed || colored ? 'set' : undefined} data-masked={pic?.mask ? 'on' : undefined} data-video-kind={videoKind}
+        style={maskStyle(pic?.mask, tile?.w ?? 0, tile?.h ?? 0)}>
+        {colored && pic && <ColorDefs id={filterId} picture={pic} turn={turn.points} />}
         <div className="absolute" style={outer ?? { inset: 0 }}>
           <div className="absolute" style={{ ...inner, transform, filter: colored ? `url(#${filterId})` : undefined }}>
             <div ref={attach} className="absolute inset-0">{children}</div>
@@ -180,6 +182,6 @@ export function PictureFrame({ look, children, hostRef }: { look: PictureLook | 
         <div data-testid="picture-tool" data-tool={tool.kind} className={`absolute inset-0 z-[3] touch-none ${tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue' ? 'cursor-crosshair' : 'cursor-move'} outline outline-2 -outline-offset-2 outline-[#C7F000]`}
           onPointerDown={pointer.down} onPointerMove={(e) => pointer.move(e)} onPointerUp={(e) => pointer.move(e, true)} onPointerCancel={(e) => pointer.move(e, true)} />
       )}
-    </div>
+    </>
   );
 }
