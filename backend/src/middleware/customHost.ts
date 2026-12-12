@@ -19,7 +19,7 @@ import { customDomainsOn, customHostOf, resolveHost, type HostMatch } from '../s
  * or redirect.
  */
 
-export const customHostMatch = (res: Response): HostMatch | null => (res.locals.customHost as HostMatch | undefined) ?? null;
+export const customHostMatch = (res: Response): HostMatch | null => (res.locals?.customHost as HostMatch | undefined) ?? null;
 
 function noCookies(res: Response): void {
   const set = res.setHeader.bind(res);
