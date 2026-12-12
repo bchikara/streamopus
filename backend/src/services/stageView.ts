@@ -3,6 +3,7 @@ import { OUT_GRACE_MS, type ShowState } from '../utils/showState';
 import type { LiveScene, StageState, Talk } from './stageState';
 import type { Talkback } from './talkback';
 import type { NextScene } from '../utils/nextScene';
+import { crewRoomOf, isCrewIn } from './crewRoom';
 import { DEFAULT_MIX, mirrorMix } from '../utils/programMix';
 
 /**
@@ -120,12 +121,19 @@ export function sendStage(socket: Pick<Socket, 'emit' | 'data'>, state: StageSta
   socket.emit('stage-state', role === 'guest' ? guestStageView(state, userOf(socket.data)) : state);
 }
 
-/** Everyone in the studio: the control room in full, each guest their own projection. */
+/**
+ * Everyone in the studio: the control room in full, each guest their own
+ * projection. The full copy also needs the person to be the host or a
+ * producer in this very state (a cheap re-check, services/crewRoom.ts): a
+ * socket still in the control room after a demotion gets the guest's copy.
+ */
 export async function emitStage(io: Server, state: StageState): Promise<void> {
-  const control = `studio:${state.sessionId}:control`;
-  io.to(control).emit('stage-state', state);
-  const sockets = await io.in(`studio:${state.sessionId}`).fetchSockets();
-  for (const s of sockets) if (!s.rooms.has(control)) s.emit('stage-state', guestStageView(state, userOf(s.data)));
+  const control = crewRoomOf(state.sessionId);
+  const sockets = await io.in([`studio:${state.sessionId}`, control]).fetchSockets();
+  for (const s of sockets) {
+    const me = userOf(s.data);
+    s.emit('stage-state', s.rooms.has(control) && isCrewIn(state, me) ? state : guestStageView(state, me));
+  }
 }
 
 /** Push-to-talk changes: the control room sees every producer's, a guest only what reaches them. */
