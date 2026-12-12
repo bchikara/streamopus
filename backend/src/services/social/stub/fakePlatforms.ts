@@ -3,6 +3,7 @@ import type { Http, PublishPlatform } from '../types';
 import { linkedinApi, linkedinWww, xApi } from './fakeLx';
 import { metaApi } from './fakeMeta';
 import { googleOAuth, tiktokApi, tiktokUpload, youtubeApi } from './fakeYoutubeTiktok';
+import { youtubeAnalyticsApi } from './fakeYoutubeData';
 import { CODE_PREFIX, faultTable, notFound, readReq, rememberScope, resetAll, setFault, type Req, type StubFault } from './fakeState';
 
 /**
@@ -42,6 +43,7 @@ type Route = (req: Req) => Response;
 const HOSTS: Record<string, Route> = {
   'oauth2.googleapis.com': googleOAuth,
   'www.googleapis.com': youtubeApi,
+  'youtubeanalytics.googleapis.com': youtubeAnalyticsApi,
   'open.tiktokapis.com': tiktokApi,
   'open-upload.tiktokapis.com': tiktokUpload,
   'graph.facebook.com': metaApi,

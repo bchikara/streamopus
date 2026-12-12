@@ -12,6 +12,7 @@ import { CommentsView } from '../engage/CommentsView';
 import { ResultsView } from './ResultsView';
 import { PerformanceView } from './PerformanceView';
 import { LiveShowsView } from '../engagement/LiveShowsView';
+import { AudienceView } from './AudienceView';
 
 /**
  * Publish: where finished work goes out and what comes back, its own place
@@ -29,13 +30,14 @@ import { LiveShowsView } from '../engagement/LiveShowsView';
  * /dashboard/analytics redirect here (lib/nav/oldRoutes.ts).
  */
 
-const LABEL: Record<PublishTab, string> = { posts: 'Posts', comments: 'Comments', results: 'Results', performance: 'Performance', live: 'Live shows' };
+const LABEL: Record<PublishTab, string> = { posts: 'Posts', comments: 'Comments', results: 'Results', performance: 'Performance', live: 'Live shows', audience: 'Audience' };
 const INTRO: Record<PublishTab, string> = {
   posts: 'Posts going to your connected platforms, when they go, and what went out.',
   comments: 'Comments on what you published, with replies drafted for you to send.',
   results: 'How your posts did on your connected platforms.',
   performance: 'Every post and clip across platforms: what each did, and what worked.',
   live: 'How each live show went: viewers, chat, polls and Q&A, alerts and tips.',
+  audience: 'Who watches your channels, and how they compare with channels you follow.',
 };
 
 export function PublishPage() {
@@ -66,7 +68,7 @@ export function PublishPage() {
             ))}
           </div>
         </div>
-        {tab === 'comments' ? <CommentsView /> : tab === 'results' ? <ResultsView /> : tab === 'performance' ? <PerformanceView /> : tab === 'live' ? <LiveShowsView /> : <PostsView />}
+        {tab === 'comments' ? <CommentsView /> : tab === 'results' ? <ResultsView /> : tab === 'performance' ? <PerformanceView /> : tab === 'live' ? <LiveShowsView /> : tab === 'audience' ? <AudienceView /> : <PostsView />}
       </main>
     </div>
   );

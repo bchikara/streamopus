@@ -10,6 +10,7 @@ import { seal, open } from '../../utils/secretBox';
 import { isSetUp, notSetUpMessage, redirectUri, socialConfig, type SocialConfig } from './config';
 import { authUrl, defaultPurpose, exchangeCode, grants, hashToken, makePkce, PURPOSE_SCOPES, randomToken, revokeToken, scopesFor, supports, withImplied } from './oauth';
 import { purgeEngageOfAccount } from '../engage/cleanup';
+import { deleteAudienceOf } from './audience/audience';
 import { linkTwitchAlerts, unlinkAlertsOfAccount } from '../alerts/sources/twitchLink';
 import { openToken, sealTokens, type TokenDeps } from './tokens';
 import { youtubeChannel } from './youtubeApi';
@@ -280,6 +281,8 @@ async function revokeAndRemove(acc: SealedAccount, http: Http, cfg: SocialConfig
   await SocialAccount.deleteOne({ _id: acc._id });
   // Commenters' data pulled for the Engager goes with the account (services/engage/cleanup.ts).
   await purgeEngageOfAccount(acc._id);
+  // Its audience details go with it (services/social/audience/audience.ts).
+  await deleteAudienceOf({ accountId: acc._id });
   await unlinkAlertsOfAccount(acc._id);
   await deletePublisherOfAccount(acc._id);
   await SocialPost.updateMany({ accountId: acc._id, status: { $in: ['scheduled', 'waiting'] } }, { $set: { status: 'cancelled', error: 'The account was disconnected.', purgeAt: new Date(Date.now() + 400 * 86_400_000) }, $unset: { hold: 1, failure: 1, nextTryAt: 1 } });

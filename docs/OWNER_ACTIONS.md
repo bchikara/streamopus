@@ -206,6 +206,8 @@ Each line shows what is built today. "Yes" needs no build work.
   - Engager comments: at most 20% of the day and never below 2 uploads' worth left (`ENGAGE_YT_SHARE`, `ENGAGE_RESERVE_UPLOADS`; branch).
   - Post results: waits for the next day when fewer than 3,400 units would remain (`YOUTUBE_METRICS_RESERVE`; branch).
   - Go live by sign-in: about 4 units per broadcast.
+  - Followed channels (competitors): at most 5% of the day and never below 2 uploads' worth left (`COMPETITOR_YT_SHARE`, `ENGAGE_RESERVE_UPLOADS`; about 15 units a day per workspace with 10 channels, 1 unit per channel added). `YOUTUBE_PUBLIC_API_KEY` (optional) reads them for workspaces without a connected channel; its units are counted in the same day even if the key is on another Google project (branch).
+  - Audience details use the YouTube Analytics API (its own quota, 3 reports per channel a day), not Data API units.
   - Decide the order of priority (recommended: uploads first) and confirm these numbers, or wait for the quota increase.
 - [ ] **3.11 Combined stream chat on.** Built: off (`STREAM_CHAT_CONNECT=0`); 1 reads YouTube and Twitch chat while live. Turn on at launch?
 

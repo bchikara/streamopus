@@ -34,7 +34,7 @@ export interface LlmClientOptions {
 
 /** Features that write words the creator publishes: they follow the brand kit's voice notes. */
 export const writesForCreator = (feature: string): boolean =>
-  ['metadata', 'publisher-copy', 'engage-reply'].includes(feature) || (feature.startsWith('repurpose-') && feature !== 'repurpose-chunk');
+  ['metadata', 'publisher-copy', 'engage-reply', 'seo-fix'].includes(feature) || (feature.startsWith('repurpose-') && feature !== 'repurpose-chunk');
 
 /**
  * The system prompt with the brand voice notes after it. The notes are the

@@ -17,6 +17,8 @@ import { MeetingPolicyAudit } from '../models/MeetingPolicyAudit';
 import { PostingSchedule } from '../models/PostingSchedule';
 import { deletePublisherOfWorkspaces } from './publisher/privacy';
 import { deleteMetricsOf } from './social/metrics/cleanup';
+import { deleteAudienceOf } from './social/audience/audience';
+import { deleteCompetitorsOf } from './social/competitors/competitors';
 import { deleteDeveloperOfWorkspaces } from './developer/privacy';
 
 /**
@@ -91,6 +93,9 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     deletePublisherOfWorkspaces(gone),
     // Post results of a removed workspace go with it.
     deleteMetricsOf({ workspaceIds: gone }),
+    // Audience details and followed channels go with the workspace.
+    deleteAudienceOf({ workspaceIds: gone }),
+    deleteCompetitorsOf({ workspaceIds: gone }),
     // API keys, webhook endpoints and their delivery logs go with the workspace.
     deleteDeveloperOfWorkspaces(gone),
     // Imported show packs (rows, files in storage, takedowns) go with the workspace.

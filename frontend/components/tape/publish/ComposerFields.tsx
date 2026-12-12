@@ -43,6 +43,11 @@ export function YoutubeFields({ value, onChange, audited, categories, source, ch
 }) {
   const set = (patch: Partial<YoutubeInput>) => onChange({ ...value, ...patch });
   const [tagText, setTagText] = useState(value.tags.join(', '));
+  // Tags changed from outside the box ("Fix it", Undo): show them.
+  const joined = value.tags.join(', ');
+  useEffect(() => {
+    setTagText((t) => (t.split(',').map((x) => x.trim()).filter(Boolean).join(', ') === joined ? t : joined));
+  }, [joined]);
   return (
     <div className="space-y-4">
       <label className="block">
@@ -51,7 +56,7 @@ export function YoutubeFields({ value, onChange, audited, categories, source, ch
       </label>
       <label className="block">
         <span className="flex items-center justify-between"><span className={LABEL}>Description</span><Count n={value.description.length} max={5000} /></span>
-        <textarea value={value.description} rows={5} onChange={(e) => set({ description: e.target.value })} className={`mt-1.5 ${INPUT}`} />
+        <textarea value={value.description} rows={5} onChange={(e) => set({ description: e.target.value })} className={`mt-1.5 ${INPUT}`} data-testid="yt-description" />
       </label>
       {chapterText && (
         <div className="flex items-start justify-between gap-4">

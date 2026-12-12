@@ -15,6 +15,7 @@ import { ConnectPrompt } from '../states/Availability';
 import { CommentPane } from './CommentPane';
 import { EngagerPanel } from './EngagerPanel';
 import { EngagePlatforms } from './EngagePlatforms';
+import { SentimentPanel } from './SentimentPanel';
 
 /**
  * Publish > Comments: the Engager's inbox. Patterns:
@@ -114,6 +115,7 @@ export function CommentsView() {
         <button type="button" aria-expanded={settingsOpen || needsPermission} onClick={() => setSettingsOpen((v) => !v)} className={BTN_SECONDARY}><Settings2 size={15} aria-hidden />Autopilot and accounts</button>
       </div>
       {strip}
+      <SentimentPanel onOpenComment={(id) => { setFilter('questions'); setSelectedId(id); }} />
       {(settingsOpen || needsPermission) && <EngagerPanel status={engage.status} onAccounts={(accounts) => engage.setStatus({ ...engage.status!, accounts })} />}
       {error && !comments ? <p role="alert" className="text-[15px] text-[#C42A14]">{error} <button type="button" onClick={() => { void reload(); }} className={`underline ${FOCUS}`}>Try again</button></p>
         : !comments ? <RowsSkeleton label="Loading comments" rows={5} />

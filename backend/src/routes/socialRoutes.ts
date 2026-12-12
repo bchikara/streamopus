@@ -16,6 +16,8 @@ import {
   getPublisher, getPublisherDrafts, getPublisherLog, patchPublisherDraft, postApproveDraft, postPublisherPause, postPublisherRun, postRejectDraft,
   putPublisher, putPublisherAccount,
 } from '../controllers/publisherController';
+import { deleteCompetitor, getAudience, getCompetitors, postCompetitor } from '../controllers/audienceInsightsController';
+import { competitorAddLimiter } from '../middleware/analyticsLimits';
 import { getInsights, getPerformance, getPerformanceCsv, getPostInsights, getRecordingInsights, getScoringInsights } from '../controllers/socialInsightsController';
 
 /** Connected accounts: publishing to YouTube, TikTok, Instagram, Facebook, LinkedIn and X, going live by signing in (YouTube, Twitch) (controllers/socialController.ts, socialLiveController.ts, services/social/). */
@@ -43,6 +45,11 @@ router.get('/compose', getCompose);
 router.get('/sources', getSources);
 router.get('/schedule', getPostingSchedule);
 router.get('/best-times', getBestTimes);
+// Publish > Audience: who watches, and followed channels next to the workspace's own (services/social/audience/, competitors/).
+router.get('/audience', getAudience);
+router.get('/competitors', getCompetitors);
+router.post('/competitors', fullAccountOnly, competitorAddLimiter, postCompetitor);
+router.delete('/competitors/:id', deleteCompetitor);
 router.put('/schedule', putPostingSchedule);
 router.get('/posts', getPosts);
 // Its own, higher limit: scheduling a week of clips in one sitting (middleware/scaleLimits.ts).
