@@ -106,8 +106,9 @@ function optionsOf(row: ExportRow): Partial<JobEnv> {
     ...(typeof row.at === 'number' ? { at: row.at } : {}),
     ...(row.kind === 'timeline' ? { timelineFormat: row.format === 'xml' ? 'xml' as const : 'fcpxml' as const, withMedia: row.withMedia === true } : {}),
     ...(row.gifWidth ? { gifWidth: row.gifWidth } : {}),
-    ...(row.kind === 'video' && isCodec(row.codec) ? { codec: row.codec } : {}),
-    ...(row.kind === 'video' && isQuality(row.quality) ? { quality: row.quality } : {}),
+    // Separate tracks take an editing codec too (rec-pro-codecs; exportOptions.ts encodingOf allows only H.264, ProRes or DNxHR there).
+    ...((row.kind === 'video' || row.kind === 'tracks') && isCodec(row.codec) ? { codec: row.codec } : {}),
+    ...((row.kind === 'video' || row.kind === 'tracks') && isQuality(row.quality) ? { quality: row.quality } : {}),
     // A show's intro and outro go on whole audio and video exports only (a part of an edit is a clip, not an episode).
     ...(row.bookends && !row.range && (row.kind === 'audio' || row.kind === 'video') ? { bookends: row.bookends } : {}),
     ...(row.takeChapters?.length ? { chapters: row.takeChapters.map((c) => ({ startSec: c.startSec, title: c.title })) } : {}),
