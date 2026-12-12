@@ -16,6 +16,8 @@ export interface IMultipartUpload extends Document {
   streamType?: 'camera' | 'screen' | 'screen2' | 'screen3' | 'audio' | 'wav' | 'phone' | 'music';
   segmentIndex?: number;
   segmentStartMs?: number;
+  /** A take segment the orphan sweep found assembled (services/takeOrphans.ts); it is not looked at again. */
+  orphanCheckedAt?: Date;
   /** A file of several imported together: "<recordingId>:<slot>" (services/multitrack/multitrackImport.ts). */
   multitrack?: string;
   /** Library files: matches a re-picked file to this upload after a reload (services/multipartResume/resumable.ts). */
@@ -65,6 +67,7 @@ const MultipartUploadSchema = new Schema<IMultipartUpload>(
     streamType: { type: String, enum: ['camera', 'screen', 'screen2', 'screen3', 'audio', 'wav', 'phone', 'music'] },
     segmentIndex: { type: Number, min: 0 },
     segmentStartMs: { type: Number, min: 0 },
+    orphanCheckedAt: { type: Date },
     multitrack: { type: String, maxlength: 40 },
     fingerprint: { type: String, maxlength: 120 },
     partSize: { type: Number, min: 1 },

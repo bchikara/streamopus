@@ -4,12 +4,16 @@ import { logger } from '@/lib/logger';
 import { memo, useEffect, useRef } from 'react';
 import { useAudioSetting, useParticipant, useParticipantIds } from '@/contexts/studioStores';
 import { isPlayInterrupted } from '@/lib/media/isPlayInterrupted';
+import { useStageState } from '@/lib/studio/stageStore';
+import { returnLevel } from '@/lib/audio/mixMinus';
 
 interface ParticipantAudioControlProps {
   sourceId: string;
   userId?: string;
   stream: MediaStream | null;
   isMicOn?: boolean;
+  /** The program's level for this person when this guest hears the mix-minus (lib/audio/mixMinus.ts); 1 otherwise. */
+  programLevel?: number;
 }
 
 /**
@@ -46,7 +50,7 @@ function registerForUnlock(el: HTMLAudioElement): () => void {
 }
 
 /** One source's audio element. Reads only its own volume setting (useAudioSetting), so another person's change skips it. */
-function ParticipantAudioControl({ sourceId, userId, stream, isMicOn = true }: ParticipantAudioControlProps) {
+function ParticipantAudioControl({ sourceId, userId, stream, isMicOn = true, programLevel = 1 }: ParticipantAudioControlProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const identifier = sourceId || (userId ? `${userId}-camera` : '');
@@ -90,7 +94,7 @@ function ParticipantAudioControl({ sourceId, userId, stream, isMicOn = true }: P
       const audioTrack = stream?.getAudioTracks()[0];
       const trackDisabled = Boolean(audioTrack && !audioTrack.enabled);
       const shouldMute = settings.muted || trackDisabled || !isMicOn;
-      const target = shouldMute ? 0 : settings.volume / 100;
+      const target = shouldMute ? 0 : Math.min(1, (settings.volume / 100) * programLevel);
       if (Math.abs(audioElement.volume - target) > 0.01) audioElement.volume = target;
     };
     apply();
@@ -105,7 +109,7 @@ function ParticipantAudioControl({ sourceId, userId, stream, isMicOn = true }: P
       stream.removeEventListener('addtrack', apply);
       stream.removeEventListener('removetrack', apply);
     };
-  }, [settings.volume, settings.muted, stream, isMicOn]);
+  }, [settings.volume, settings.muted, stream, isMicOn, programLevel]);
 
   useEffect(() => {
     const audioElement = audioRef.current;
@@ -128,12 +132,14 @@ const MemoAudio = memo(ParticipantAudioControl);
 export default MemoAudio;
 
 /** One person's voice, and their shared screen's sound while they share. Re-renders only when this person changes. */
-const PersonAudio = memo(function PersonAudio({ userId }: { userId: string }) {
+const PersonAudio = memo(function PersonAudio({ userId, meId }: { userId: string; meId?: string | null }) {
   const p = useParticipant(userId);
+  const stage = useStageState();
+  const level = returnLevel(stage, meId, userId);
   if (!p) return null;
   return (
     <>
-      <MemoAudio sourceId={`${p.userId}-camera`} stream={p.stream} isMicOn={p.isMicOn} />
+      <MemoAudio sourceId={`${p.userId}-camera`} stream={p.stream} isMicOn={p.isMicOn} programLevel={level} />
       {p.isScreenSharing && p.screenStream && <MemoAudio sourceId={`${p.userId}-screen`} stream={p.screenStream} />}
     </>
   );
@@ -144,7 +150,7 @@ const PersonAudio = memo(function PersonAudio({ userId }: { userId: string }) {
  * themselves. Reads the participant list only (a join or leave); each person's
  * element reads that person, so one guest's mute touches one audio element.
  */
-export const ParticipantAudioControls = memo(function ParticipantAudioControls() {
+export const ParticipantAudioControls = memo(function ParticipantAudioControls({ meId }: { /** A guest's own id: with the host's mix-minus on they hear the program's levels (lib/audio/mixMinus.ts). */ meId?: string | null }) {
   const ids = useParticipantIds();
-  return <>{ids.map((id) => <PersonAudio key={id} userId={id} />)}</>;
+  return <>{ids.map((id) => <PersonAudio key={id} userId={id} meId={meId} />)}</>;
 });

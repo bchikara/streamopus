@@ -4,6 +4,7 @@ import type { LiveScene, StageState, Talk } from './stageState';
 import type { Talkback } from './talkback';
 import type { NextScene } from '../utils/nextScene';
 import { DEFAULT_MIX, mirrorMix } from '../utils/programMix';
+import { skipFor } from '../utils/recordSelection';
 
 /**
  * Who gets which copy of the stage state (docs/research/reports "Cue studio
@@ -93,6 +94,11 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
     hands: state.hands,
     spotlight: state.spotlight,
     presenters: state.presenters,
+    // What is left out of this guest's own recording, never anyone else's; and whether they hear the mix-minus.
+    recordSkip: skipFor(state.recordSkip, me),
+    mixMinus: state.mixMinus,
+    // With mix-minus on, the levels of the people on stage (the same as the room metadata, which every participant can read).
+    ...(state.mixMinus ? { mix: mirrorMix(state.mix ?? DEFAULT_MIX, state.stage) } : {}),
   };
 }
 

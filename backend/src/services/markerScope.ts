@@ -1,7 +1,5 @@
 import mongoose from 'mongoose';
 import { Recording } from '../models/Project';
-import { MultipartUpload } from '../models/MultipartUpload';
-import Session from '../models/Session';
 import Marker from '../models/Marker';
 import { partOwners } from '../utils/takePeople';
 
@@ -36,19 +34,3 @@ export async function takeMarkSeconds(recordingId: unknown): Promise<number[]> {
   return rows.map((m) => m.atMs / 1000);
 }
 
-/**
- * True when a take id a browser chose for this session is already another session's or account's (the same rule as
- * controllers/takeController.ts looseTakeShared): its segments, its Recording, a running take or its markers are
- * under another session. Starting a take under it would tie this session's marks and parts to that take.
- */
-export async function takeIdTakenElsewhere(takeId: string, sessionId: string): Promise<boolean> {
-  if (!mongoose.Types.ObjectId.isValid(sessionId)) return true;
-  const other = { $ne: new mongoose.Types.ObjectId(sessionId) };
-  const found = await Promise.all([
-    MultipartUpload.exists({ recordingClientId: takeId, sessionId: other }),
-    Recording.exists({ tempRecordingId: takeId, sessionId: other }),
-    Session.exists({ _id: other, activeRecordingId: takeId }),
-    Marker.exists({ takeId, sessionId: other }),
-  ]);
-  return found.some(Boolean);
-}

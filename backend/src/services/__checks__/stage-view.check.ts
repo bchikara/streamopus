@@ -40,6 +40,8 @@ const full: StageState = {
   hands: [{ userId: sam, at: 700 }],
   spotlight: sam,
   presenters: [sam],
+  recordSkip: { [sam]: ['screen'], [ana]: ['camera', 'mic'] },
+  mixMinus: true,
 };
 
 // Sam: on stage, not in any talk.
@@ -55,6 +57,9 @@ check(JSON.stringify(g.order) === JSON.stringify(full.order), 'guest sees seat o
 check(g.hostId === host && g.producers.includes(pat), 'guest knows the host and producers (ids only)');
 check(g.guestCan.chat === false && g.guestCan.unmute === false, 'guest gets the rules');
 check(JSON.stringify(g.mayUnmute) === JSON.stringify([sam]), 'guest sees only their own ask-to-unmute', g.mayUnmute);
+check(JSON.stringify(g.recordSkip) === JSON.stringify({ [sam]: ['screen'] }) && g.mixMinus === true, 'guest sees only what is left out of their own recording, and the mix-minus', g.recordSkip);
+check(JSON.stringify(guestStageView(full, 'g-zed').recordSkip) === '{}', 'a guest with nothing left out gets an empty selection');
+check(g.mix !== undefined && guestStageView({ ...full, mixMinus: false }, sam).mix === undefined, 'a guest gets the on-stage levels only with mix-minus on');
 check(g.scene !== null && g.scene.scenes.length === 0, 'no scene list for guests', g.scene?.scenes.length);
 check(g.scene?.active.id === 'a' && g.scene?.sceneId === 'a', 'guest gets the on-air scene');
 check(!g.scene?.pending && !g.scene?.chosen && g.scene?.setupName === '' && g.scene?.setupId === '', 'no setup name, id or unsent-edit flag');

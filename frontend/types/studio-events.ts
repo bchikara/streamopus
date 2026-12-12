@@ -164,13 +164,11 @@ export interface ClientToServerEvents {
   'screen-share-started': (payload: { sessionId: string | null }) => void;
   'screen-share-stopped': (payload: { sessionId: string | null }) => void;
 
+  /** The server makes the take and answers its id (lib/recording/requestTake.ts); a browser never names one. */
   'start-recording': (payload: {
     sessionId: string;
-    recordingId: string;
     recommendedQuality: RecordingQualityHint;
-    /** How long the sender's recorder had already run (the host starts locally first). */
-    recordedForMs?: number;
-  }) => void;
+  }, ack: (answer: unknown) => void) => void;
   'stop-recording': (payload: { sessionId: string; recordingId: string }) => void;
   'query-recording-state': (payload: { sessionId: string }) => void;
 

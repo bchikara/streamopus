@@ -20,6 +20,9 @@ import { trackForShow } from '../services/analytics/track';
 import { musicStreamIsSilent } from '../services/musicFilter';
 
 import type { TakeAssemblyJob } from '../types/jobs';
+import { streamPlan, type StreamPlan } from '../utils/recordSelection';
+import { stampForSession } from '../services/takeSelection';
+import { deleteObject } from '../services/r2Service';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step, tag } from '../services/monitoring/context';
 import { hashed } from '../services/monitoring/tags';
@@ -59,10 +62,11 @@ function emitToUser(userId: string, event: string, data: unknown): void {
 
 /** Index → upload for one stream, latest completion winning if a segment was retried. */
 export async function loadSegments(
-  recordingClientId: string, userId: string, streamType: TakeStream,
+  recordingClientId: string, userId: string, streamType: TakeStream, sessionId?: string,
 ): Promise<Map<number, IMultipartUpload>> {
+  // Only this take's session (security review 2026-12-11): segments sent under another session never join it.
   const uploads = await MultipartUpload.find({
-    recordingClientId, userId, streamType, status: 'completed',
+    recordingClientId, userId, streamType, status: 'completed', ...(sessionId ? { sessionId } : {}),
   }).sort({ segmentIndex: 1, completedAt: 1 });
   const byIndex = new Map<number, IMultipartUpload>();
   uploads.forEach((u) => {
@@ -90,6 +94,45 @@ function streamLabel(streamType: TakeStream): string {
   if (streamType === 'phone') return 'phone camera';
   if (streamType === 'screen2' || streamType === 'screen3') return `screen ${streamType.slice(-1)}`;
   return streamType;
+}
+
+/**
+ * How this person's stream of this take is assembled, from the take's own stamp only (utils/recordSelection.ts
+ * streamPlan; rec-selective-mixminus): what the host left out, at the take's start or from a moment during it,
+ * never becomes part of a track, whatever was uploaded.
+ */
+async function planFor(data: TakeAssemblyJob, streamType: TakeStream): Promise<StreamPlan> {
+  // A take with no session (an older path, no guests): nothing to leave out.
+  if (!data.sessionId) return streamPlan({ stamp: null, userId: data.userId, ownerId: data.userId, stream: streamType });
+  // The Recording's own session (bound in ensureRecording), never a search by take id (services/takeSelection.ts).
+  const s = await stampForSession(data.sessionId, data.recordingClientId);
+  if (s?.stamp) return streamPlan({ stamp: s.stamp, userId: data.userId, ownerId: s.ownerId, stream: streamType });
+  // Fail closed, for everyone: every session take is stamped at its start by the server (stampTakeStart), so one
+  // without a stamp on this session was never started here.
+  logger.warn('Take stream dropped: no selection stamp for this session take', { recordingClientId: data.recordingClientId, streamType });
+  return { skip: 'No selection stamp for this take.', dropVideo: true, dropAudio: true, leftOut: true };
+}
+
+
+/**
+ * Deletes this person's raw segments of this take from storage for every stream type the stamp leaves out,
+ * declared or not (security review 2026-12-11): what was left out is never kept anywhere. Exported for its check.
+ */
+export async function dropLeftOutSegments(data: Pick<TakeAssemblyJob, 'recordingClientId' | 'userId' | 'sessionId' | 'part'>, planOf: (stream: TakeStream) => Promise<StreamPlan>): Promise<number> {
+  // Only this job's own part: the phone job its phone stream, the person's job everything else (each assembles its own).
+  const own = data.part === 'phone' ? { streamType: 'phone' } : { streamType: { $ne: 'phone' } };
+  const rows = await MultipartUpload.find({ recordingClientId: data.recordingClientId, userId: data.userId, ...own, ...(data.sessionId ? { sessionId: data.sessionId } : {}) }).select('key streamType');
+  const plans = new Map<string, StreamPlan>();
+  let deleted = 0;
+  for (const r of rows) {
+    const stream = (r.streamType ?? 'camera') as TakeStream;
+    if (!plans.has(stream)) plans.set(stream, await planOf(stream));
+    if (!plans.get(stream)?.leftOut) continue;
+    await deleteObject(r.key).catch((err: Error) => logger.warn('Left-out segment not deleted', { error: err.message }));
+    deleted++;
+  }
+  if (deleted) logger.info('Left-out segments deleted', { recordingClientId: data.recordingClientId, count: deleted });
+  return deleted;
 }
 
 /** Uploads one assembled stream and saves its tracks on the take. */
@@ -125,7 +168,7 @@ async function saveStreamTracks(
 
 /** Download → stitch → upload → tracks for one stream. Returns the stitched duration. */
 async function assembleStream(
-  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number,
+  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number, plan: StreamPlan,
 ): Promise<number> {
   // Per participant AND stream: a session take holds every participant's camera.
   const sourceId = `take-${data.userId}-${streamType}`;
@@ -140,7 +183,7 @@ async function assembleStream(
     await Recording.updateOne({ _id: recording._id }, { $pull: { trackIds: { $in: ids } } });
   }
 
-  const segments = await loadSegments(data.recordingClientId, data.userId, streamType);
+  const segments = await loadSegments(data.recordingClientId, data.userId, streamType, data.sessionId);
   const lost = data.lost?.[streamType];
   // Missing and not declared lost: it may still land, so throw and let the job's retry backoff give it time.
   const missing = stillExpected(missingSegmentIndexes(segments.keys(), declared), lost);
@@ -155,7 +198,7 @@ async function assembleStream(
   let backupPath: string | null = null;
   try {
     for (const seg of ordered) localPaths.push(await R2FileManager.downloadFromR2(seg.key));
-    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly });
+    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly || plan.dropVideo, dropAudio: plan.dropAudio });
     outputPath = own.outputPath;
     // The person's picture-and-voice stream: holes in it are filled from the server's backup copy, when there is one.
     const backup = !data.part && primaryStream(data.streams) === streamType ? await withBackup(String(recording._id), data.userId, own) : null;
@@ -214,8 +257,12 @@ workOn(takeAssemblyQueue).process(watch(async (job) => {
     for (const [streamType, declared] of entries) {
       if (!declared) continue;
       step('assemble stream', { stream: streamType, segments: declared });
-      longest = Math.max(longest, await assembleStream(data, recording, streamType, declared));
+      const plan = await planFor(data, streamType);
+      if (!plan.skip) longest = Math.max(longest, await assembleStream(data, recording, streamType, declared, plan));
+      else logger.info('Take stream not assembled', { recordingId, streamType, reason: plan.skip });
     }
+    // Every stream type this person uploaded for the take, declared or not: what the stamp leaves out is deleted.
+    await dropLeftOutSegments(data, (stream) => planFor(data, stream));
     const gaps = entries.flatMap(([streamType]) => gapsOf(streamType, data.lost?.[streamType]));
     step('streams assembled', { gaps: gaps.length });
     await setTakeGaps(recordingId, part, gaps);

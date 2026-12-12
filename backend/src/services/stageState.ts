@@ -17,6 +17,7 @@ import { emitStage, roomMirror } from './stageView';
 import { liveNextScene } from './nextSceneStore';
 import type { NextScene } from '../utils/nextScene';
 import { needingConsent } from '../utils/recordingConsent';
+import { skipOf, type RecordSkip } from '../utils/recordSelection';
 import { consentedAmong } from './recordingConsent';
 import { emitOverlayFromStage } from './overlayFeed';
 import { interactAirOf } from './interactStore';
@@ -105,8 +106,12 @@ export interface StageState {
   hands: AttendeeView['hands'];
   spotlight: AttendeeView['spotlight'];
   presenters: AttendeeView['presenters'];
-  /** The program mix (utils/programMix.ts); the crew's copy only, guests never get it. */
+  /** The program mix (utils/programMix.ts); the crew's copy in full, a guest the on-stage levels only with mix-minus on (services/stageView.ts). */
   mix?: ProgramMix;
+  /** What is left out of each person's own tracks (utils/recordSelection.ts); a guest gets only their own entry. */
+  recordSkip: RecordSkip;
+  /** Mix-minus: guests hear the program mix without themselves. */
+  mixMinus: boolean;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -115,7 +120,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show mix ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show mix recordSkip mixMinus ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   // An ended session shows no setup (not even the host's default one).
@@ -169,6 +174,8 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     next,
     needConsent,
     mix: normalizeMix(s.mix),
+    recordSkip: skipOf(s.recordSkip),
+    mixMinus: s.mixMinus === true,
     ...attendeeViewOf(s, hostId, stage),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };

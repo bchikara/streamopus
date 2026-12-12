@@ -64,8 +64,6 @@ export class TakeRun {
   private readonly hooks: TakeHooks;
   private active: Map<StreamType, ActiveStream> = new Map();
   private takeStartedAt = 0;
-  /** When this device's first recorder of the take started (0 until then). */
-  private firstRecorderAt = 0;
   private outcome: Outcome | null = null;
   /** Per stream, once the take is declared: was it part of what the server assembled? */
   private declared = new Set<StreamType>();
@@ -86,9 +84,6 @@ export class TakeRun {
   }
 
   get id(): string { return this.options.recordingId; }
-
-  /** When the first recorder started on this device's clock; null before any did. */
-  get recordingSince(): number | null { return this.firstRecorderAt || null; }
 
   async start(): Promise<void> {
     this.takeStartedAt = Math.min(this.options.takeOrigin ?? Date.now(), Date.now());
@@ -160,7 +155,6 @@ export class TakeRun {
     });
     this.active.set(streamType, entry);
     try {
-      if (!this.firstRecorderAt) this.firstRecorderAt = Date.now();
       await entry.recorder?.start();
     } catch (error) {
       progress.status = 'failed';

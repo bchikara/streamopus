@@ -11,6 +11,7 @@ import { logger } from '../../utils/logger';
 import { ensureBackupFor, startBackups, stopBackups, type BackupDeps, type BackupEntry } from './egress';
 import { liveBackupDeps } from './ledger';
 import type { StoredBackupPiece } from '../../types/backupCopy';
+import { noBackupFor } from '../../utils/recordSelection';
 
 /**
  * The studio's entry points for the backup copy (tracker rec-backup-cloud):
@@ -30,10 +31,12 @@ export async function backupAllowed(hostId: string): Promise<boolean> {
 /** A take started: a backup of everyone on stage who is in the room (`present`, when known). */
 export async function startBackupCopies(sessionId: string, takeId: string, present?: Set<string>, deps: BackupDeps = liveBackupDeps): Promise<void> {
   try {
-    const session = await Session.findById(sessionId).select('userId').lean<{ userId: mongoose.Types.ObjectId }>();
+    const session = await Session.findById(sessionId).select('userId recordingSkip').lean<{ userId: mongoose.Types.ObjectId; recordingSkip?: { takeId?: string; skip?: unknown } }>();
     if (!session || !(await backupAllowed(String(session.userId)))) return;
     const stage = (await readStageState(sessionId))?.stage ?? [];
-    await startBackups(deps, sessionId, takeId, stage.filter((id) => mongoose.Types.ObjectId.isValid(id) && (!present || present.has(id))));
+    // Someone whose camera or microphone the host left out gets no backup copy (it would record them).
+    const leftOut = noBackupFor(session.recordingSkip, takeId);
+    await startBackups(deps, sessionId, takeId, stage.filter((id) => mongoose.Types.ObjectId.isValid(id) && (!present || present.has(id)) && !leftOut.has(id)));
   } catch (error) {
     logger.warn('Backup copies did not start', { sessionId, error: (error as Error).message });
   }
@@ -43,8 +46,9 @@ export async function startBackupCopies(sessionId: string, takeId: string, prese
 export async function ensureBackupCopy(sessionId: string, userId: string, deps: BackupDeps = liveBackupDeps): Promise<void> {
   try {
     if (!mongoose.Types.ObjectId.isValid(sessionId) || !mongoose.Types.ObjectId.isValid(userId)) return;
-    const session = await Session.findById(sessionId).select('userId recordingActive activeRecordingId').lean<{ userId: mongoose.Types.ObjectId; recordingActive?: boolean; activeRecordingId?: string }>();
+    const session = await Session.findById(sessionId).select('userId recordingActive activeRecordingId recordingSkip').lean<{ userId: mongoose.Types.ObjectId; recordingActive?: boolean; activeRecordingId?: string; recordingSkip?: { takeId?: string; skip?: unknown } }>();
     if (!session?.recordingActive || !session.activeRecordingId) return;
+    if (noBackupFor(session.recordingSkip, session.activeRecordingId).has(userId)) return;
     const stage = (await readStageState(sessionId))?.stage ?? [];
     if (!stage.includes(userId) || !(await backupAllowed(String(session.userId)))) return;
     await ensureBackupFor(deps, sessionId, session.activeRecordingId, userId);

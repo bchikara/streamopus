@@ -6,8 +6,8 @@
  *   needs: a local mongod (CHECK_MONGO_URI or :27017; its own database, dropped at the end).
  *
  * The attack: a guest learns the host's take id from the recording-started broadcast and runs a take under that id
- * in a session of their own show. Asserts: start-recording's guard refuses that id there (and allows it in the
- * host's own session, and a fresh id anywhere); even with such a take running (made before this fix), the attacker
+ * in a session of their own show. Asserts: no browser can name a take id any more (start-recording takes none; the
+ * server makes it, services/takeSelection.ts newTakeId); even with such a take running (made before this fix), the attacker
  * cannot fill the host's 500-mark cap (the host still marks, counted in its own session only), and neither the
  * attacker's Recording under that id nor any reader (GET markers, take marks) shows the host's marks; the host's
  * readers show only the host's marks; a take with no session reads only its own people's marks.
@@ -52,7 +52,10 @@ async function main(): Promise<void> {
   const { Project, Recording } = await import('../../models/Project');
   const Session = (await import('../../models/Session')).default;
   const Marker = (await import('../../models/Marker')).default;
-  const { takeIdTakenElsewhere, takeMarkSeconds } = await import('../markerScope');
+  const { takeMarkSeconds } = await import('../markerScope');
+  const { newTakeId } = await import('../takeSelection');
+  const { EVENT_RULES } = await import('../../socket/eventRules');
+  const { checkPayload } = await import('../../utils/socketPayload');
   const { registerMarkerHandlers } = await import('../../socket/handlers/markerHandlers');
   const id = () => new mongoose.Types.ObjectId();
 
@@ -67,9 +70,10 @@ async function main(): Promise<void> {
   const attackerSession = await Session.create({ userId: attacker, projectId: attackerShow._id, name: 'Attacker session', ...slot });
   await Marker.create([1000, 2000].map((atMs) => ({ sessionId: hostSession._id, takeId: take, atMs, userId: host, label: 'host secret' })));
 
-  t('start-recording refuses the host\'s take id in another session', await takeIdTakenElsewhere(take, String(attackerSession._id)));
-  t('it is still the host\'s own to use in their session', !(await takeIdTakenElsewhere(take, String(hostSession._id))));
-  t('a fresh take id starts anywhere', !(await takeIdTakenElsewhere(`rec-${Date.now()}-fresh`, String(attackerSession._id))));
+  const ids = new Set(Array.from({ length: 100 }, () => newTakeId()));
+  t('take ids are the server\'s and never repeat', ids.size === 100 && [...ids].every((x) => /^take-[0-9a-z]+-[0-9a-f]{18}$/.test(x)));
+  t('start-recording carries no take id rule (the server makes one)', !JSON.stringify(EVENT_RULES['start-recording']).includes('recordingId')
+    && checkPayload(EVENT_RULES['start-recording'], [{ sessionId: String(attackerSession._id) }]).ok);
 
   // As if the attacker's take had started under that id before this fix: they mark as much as they like in their own session.
   await Session.updateOne({ _id: attackerSession._id }, { $set: running });

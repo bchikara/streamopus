@@ -42,7 +42,8 @@ interface RecordingContextValue {
   recordingMode: RecordingMode;
   recordingTitle: string;
 
-  startRecording: (streams: RecordingStreams) => Promise<{ recordingId: string }>;
+  /** Starts this browser's recorder for a take the server made (lib/recording/requestTake.ts): its id and start. */
+  startRecording: (streams: RecordingStreams, take: { recordingId: string; takeOrigin?: number }) => Promise<{ recordingId: string }>;
   stopRecording: () => Promise<void>;
   startSession: (sessionId: string) => void;
 
@@ -152,7 +153,7 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
     });
   }, []);
 
-  const startRecording = useCallback(async (streams: RecordingStreams) => {
+  const startRecording = useCallback(async (streams: RecordingStreams, take: { recordingId: string; takeOrigin?: number }) => {
     const participantId = user?.id || (user as unknown as { _id?: string })?._id;
     if (!participantId) {
       throw new Error('Cannot start recording: user not loaded');
@@ -164,7 +165,8 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
       throw new Error('Cannot start recording: session not initialised');
     }
 
-    const recordingId = `rec-${Date.now()}-${participantId}`;
+    // The server's id, never one made here (security review round 8).
+    const { recordingId } = take;
     startTimeRef.current = Date.now();
 
     const rec: Recording = {
@@ -191,6 +193,7 @@ export function RecordingProvider({ children }: RecordingProviderProps) {
       streams,
       qualitySettings,
       title: recordingTitle || undefined,
+      ...(take.takeOrigin !== undefined ? { takeOrigin: take.takeOrigin } : {}),
     });
 
     // Persist the crash marker: if this page dies before a clean stop, the

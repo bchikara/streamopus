@@ -126,7 +126,7 @@ function stateOf(sessionId: string, stage: string[], ended = false): StageState 
   return {
     sessionId, hostId: stage[0], stage, order: stage, looks: {}, producers: [], talks: [], talkback: [], scene: null,
     guestCan: { screen: true, chat: true, unmute: true }, mayUnmute: [], show: DEFAULT_SHOW_FOR_CHECK, serverNow: Date.now(), next: null,
-    needConsent: [], rehearsal: { on: false, record: false, since: 0 }, hands: [], spotlight: null, presenters: [], ...(ended ? { ended: true } : {}),
+    needConsent: [], rehearsal: { on: false, record: false, since: 0 }, hands: [], spotlight: null, presenters: [], recordSkip: {}, mixMinus: false, ...(ended ? { ended: true } : {}),
   };
 }
 let DEFAULT_SHOW_FOR_CHECK: StageState['show'];

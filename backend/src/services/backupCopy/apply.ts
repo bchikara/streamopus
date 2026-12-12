@@ -4,6 +4,8 @@ import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { Recording } from '../../models/Project';
+import { backupExcluded } from '../../utils/recordSelection';
+import { stampForSession } from '../takeSelection';
 import User from '../../models/User';
 import { R2FileManager } from '../r2Service';
 import { probeSegment } from '../takeStitchService';
@@ -25,10 +27,25 @@ import { probeColour } from '../media/colourTags';
 const execFileAsync = promisify(execFile);
 const FFMPEG_MAX_BUFFER = 64 * 1024 * 1024;
 
-/** The Recording's backup copy now (it changes while egress files are saved, so never a stale copy). */
+/**
+ * The Recording's backup copy now (it changes while egress files are saved, so never a stale copy), without the
+ * pieces of anyone whose camera or microphone the host left out at any time in the take (rec-selective-mixminus;
+ * utils/recordSelection.ts backupExcluded): every use of the backup (hole fill, repair, whole take, settle) reads
+ * it here, so it can never bring back what was left out.
+ */
 export async function readBackupCopy(recordingId: string): Promise<RecordingBackupCopy | null> {
-  const doc = await Recording.findById(recordingId).select('backupCopy').lean<{ backupCopy?: RecordingBackupCopy }>();
-  return doc?.backupCopy ?? null;
+  const doc = await Recording.findById(recordingId).select('backupCopy sessionId tempRecordingId').lean<{ backupCopy?: RecordingBackupCopy; sessionId?: unknown; tempRecordingId?: string }>();
+  const copy = doc?.backupCopy ?? null;
+  if (!copy) return copy;
+  // The Recording's own session (services/takeSelection.ts). Fail closed: no session or no stamp (every session take is
+  // stamped at its start by the server) = no pieces.
+  const s = doc?.sessionId ? await stampForSession(doc.sessionId, doc.tempRecordingId) : null;
+  if (!s?.stamp) {
+    if (s) logger.warn('Backup copy not used: no selection stamp for this take', { recordingId });
+    return { ...copy, pieces: [] };
+  }
+  const excluded = backupExcluded(s.stamp);
+  return excluded.size ? { ...copy, pieces: copy.pieces.filter((p) => !excluded.has(p.userId)) } : copy;
 }
 
 /** A person's saved backup files, placed on the take's wall clock. */

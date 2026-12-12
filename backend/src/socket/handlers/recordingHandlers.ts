@@ -16,8 +16,7 @@ import { HOST_ONLY_MESSAGE } from '../../utils/recordingPolicy';
 import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
-import { takeStartAt } from '../../utils/takePauses';
-import { takeIdTakenElsewhere } from '../../services/markerScope';
+import { newTakeId, stampTakeStart } from '../../services/takeSelection';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -59,95 +58,127 @@ export async function consentGate(session: ISession, sessionId: string): Promise
   return { ids, names: ids.map((id) => crew.get(id) ?? 'a guest'), stage };
 }
 
+/** What the start-recording acknowledgement answers: the server's take id when the take started. */
+interface StartAck { ok: boolean; recordingId?: string; recordingStartTime?: number; serverNow?: number; message?: string }
+type Answer = (r: StartAck) => void;
+const answerer = (ack: unknown): Answer => (r) => { if (typeof ack === 'function') (ack as (x: StartAck) => void)(r); };
+type Quality = { videoQuality: string; audioQuality: string };
+interface StartData { sessionId: string; recommendedQuality: Quality }
+const COULD_NOT_START = 'The take could not start. Try again.';
+
+/** Says no to a start: the acknowledgement and, with a message, the calm line on the caller's screen. */
+function refuse(socket: Socket, answer: Answer, sessionId: string, message?: string, waitingFor: string[] = []): void {
+  answer({ ok: false, ...(message ? { message } : {}) });
+  if (message) socket.emit('recording-blocked', { sessionId, waitingFor, message });
+}
+
+/**
+ * Every rule a take's start must pass, in order. Returns the session and the people on stage when it may start;
+ * otherwise it has already answered the caller.
+ */
+async function sessionThatMayRecord(io: Server, socket: Socket, sessionId: string, answer: Answer): Promise<{ session: ISession; stage: string[] } | null> {
+  const may = await controlsRecording(socket, sessionId);
+  if (may === 'refused') return void refuse(socket, answer, sessionId, HOST_ONLY_MESSAGE), null;
+  if (may !== 'yes') return void answer({ ok: false }), null;
+  const session = await Session.findById(sessionId);
+  // A meeting is never recorded: transcript only.
+  if (!session || session.kind === 'meeting') return void answer({ ok: false }), null;
+  if (session.recordingActive) {
+    // Already running: the caller gets the running take's id, so its recorder joins that take.
+    answer({ ok: true, recordingId: session.activeRecordingId, recordingStartTime: session.recordingStartTime?.getTime(), serverNow: Date.now() });
+    socket.emit('recording-already-active', { sessionId, recordingStartTime: session.recordingStartTime?.getTime() });
+    return null;
+  }
+  // A rehearsal is not recorded unless the host chose to keep it (utils/rehearsal.ts).
+  const rehearsal = mayRecord(readRehearsal(session.rehearsal));
+  if (!rehearsal.ok) return void refuse(socket, answer, sessionId, rehearsal.message), null;
+  // Nothing in a breakout is recorded: no take while rooms are open (services/breakouts.ts).
+  if (await breakoutsOpen(sessionId)) return void refuse(socket, answer, sessionId, 'Breakout rooms are open. Bring everyone back before recording.'), null;
+  const gate = await consentGate(session, sessionId);
+  if (gate.ids.length) {
+    // Calm, not an error: the take starts once they agree (their screen shows the line).
+    refuse(socket, answer, sessionId, waitingMessage(gate.names), gate.ids);
+    // Everyone's stage state catches up, so the guest sees the line and the next Record press is checked locally.
+    await broadcastStage(io, sessionId);
+    return null;
+  }
+  await recordHostConsent(session);
+  return { session, stage: gate.stage };
+}
+
+/**
+ * Marks the session recording this take and binds it (security review round 8): the take id is the server's, the
+ * selection is stamped and the take's Recording made bound to this session (services/takeSelection.ts
+ * stampTakeStart) before anyone is told the take started. False when it could not be bound; nothing records then.
+ */
+async function openTake(session: ISession, sessionId: string, takeId: string, quality: Quality, startedAt: number): Promise<boolean> {
+  session.recordingActive = true;
+  session.recordingStartTime = new Date(startedAt);
+  resetTakeControl(session);
+  session.activeRecordingId = takeId;
+  session.recordingQuality = quality;
+  // Keep music out (utils/musicFilter.ts): fixed for this take, read by the program recording and copied to the Recording.
+  const music = await musicFactsForSession(session);
+  session.recordingMusic = { takeId, ...music };
+  await session.save();
+  const bound = await stampTakeStart({ sessionId, projectId: session.projectId, takeId, startedAt: new Date(startedAt), music });
+  if (bound) return true;
+  await Session.updateOne({ _id: sessionId, activeRecordingId: takeId }, { $set: { recordingActive: false } });
+  return false;
+}
+
+/** The start-recording event: the server makes the take; every recorder (the host's too) starts from its broadcast. */
+async function startTake(io: Server, socket: Socket, data: StartData, answer: Answer): Promise<void> {
+  const { sessionId, recommendedQuality } = data;
+  // Read before any await: the take's start must not move with how long the checks below take.
+  const startedAt = Date.now();
+  const ready = await sessionThatMayRecord(io, socket, sessionId, answer);
+  if (!ready) return;
+  const { session } = ready;
+  const recordingId = newTakeId();
+  if (!(await openTake(session, sessionId, recordingId, recommendedQuality, startedAt))) return refuse(socket, answer, sessionId, COULD_NOT_START);
+  // The mode comes from the session, never from the caller: every client records what the server says.
+  const audioOnly = Boolean(session.audioOnly);
+  if (audioOnly) await rememberAudioOnlyTake(sessionId, recordingId);
+  const verdict = mayRecord(readRehearsal(session.rehearsal));
+  const rehearsalTake = verdict.ok && verdict.value.rehearsalTake;
+  if (rehearsalTake) await rememberRehearsalTake(sessionId, recordingId);
+  await attachTake(sessionId, ready.stage, recordingId);
+  // The host's mic is now on tape: a private talk they were in has to end. Broadcasting also
+  // pins the on-air scene now (off-air editing), before any edit can slip into the take.
+  await endTalksOf(sessionId, String(session.userId));
+  await broadcastStage(io, sessionId);
+  const recordingStartTime = startedAt;
+  // The caller hears first (the same connection keeps order), so its own recorder starts under this id.
+  answer({ ok: true, recordingId, recordingStartTime, serverNow: Date.now() });
+  io.to(`studio:${sessionId}`).emit('recording-started', {
+    sessionId, recordingStartTime, recommendedQuality, recordingId, audioOnly,
+    sessionStartTime: session.startedAt?.getTime() || recordingStartTime,
+    // The server's clock now, so every device places the take's start on its own clock.
+    serverNow: Date.now(),
+    // Off: guests' and producers' browsers keep no local copy (the upload is refused anyway).
+    guestLocal: (await policyForSession(sessionId)).guestLocal,
+  });
+  track(session.userId, 'recording_started', { audio_only: audioOnly, rehearsal: rehearsalTake }, { dedupeKey: recordingId });
+  await startServerCopies(io, sessionId, recordingId);
+}
+
+/** The finished show and each person's backup copy; neither ever stops the take. */
+async function startServerCopies(io: Server, sessionId: string, recordingId: string): Promise<void> {
+  // Its outcome goes to the whole room so every host and producer screen agrees.
+  const program = await startProgramRecording(sessionId, recordingId);
+  if (program.state !== 'off') io.to(`studio:${sessionId}`).emit('program-recording', { sessionId, recordingId, ...program });
+  await startBackupCopies(sessionId, recordingId, await presentUserIds(io, sessionId));
+}
+
 export function registerRecordingHandlers(io: Server, socket: Socket): void {
-  socket.on('start-recording', async (data: {
-    sessionId: string;
-    recordingId: string;
-    recommendedQuality: { videoQuality: string; audioQuality: string };
-    /** How long the sender's own recorder had been running when it sent this (a host starts locally first). */
-    recordedForMs?: number;
-  }) => {
-    const { sessionId, recordingId, recommendedQuality } = data;
-    // Read before any await: the take's start must not move with how long the checks below take.
-    const startedAt = takeStartAt(Date.now(), data.recordedForMs);
+  socket.on('start-recording', async (data: StartData, ack?: unknown) => {
+    const answer = answerer(ack);
     try {
-      const may = await controlsRecording(socket, sessionId);
-      if (may === 'refused') return void socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: HOST_ONLY_MESSAGE });
-      if (may !== 'yes') return;
-
-      const session = await Session.findById(sessionId);
-      // A meeting is never recorded: transcript only.
-      if (!session || session.kind === 'meeting') return;
-
-      if (session.recordingActive) {
-        socket.emit('recording-already-active', { sessionId, recordingStartTime: session.recordingStartTime?.getTime() });
-        return;
-      }
-      // The browser names this take's id: never one another session or account already uses (services/markerScope.ts),
-      // or this session's marks and parts would be tied to that take.
-      if (typeof recordingId !== 'string' || !recordingId || await takeIdTakenElsewhere(recordingId, sessionId)) {
-        return void socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: 'That take could not start. Press Record again.' });
-      }
-
-      // A rehearsal is not recorded unless the host chose to keep it (utils/rehearsal.ts).
-      const rehearsal = mayRecord(readRehearsal(session.rehearsal));
-      if (!rehearsal.ok) return void socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: rehearsal.message });
-      // Nothing in a breakout is recorded: no take while rooms are open (services/breakouts.ts).
-      if (await breakoutsOpen(sessionId)) {
-        socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: [], message: 'Breakout rooms are open. Bring everyone back before recording.' });
-        return;
-      }
-      const gate = await consentGate(session, sessionId);
-      if (gate.ids.length) {
-        // Calm, not an error: the take starts once they agree (their screen shows the line).
-        socket.emit('recording-blocked', { sessionId, recordingId, waitingFor: gate.ids, message: waitingMessage(gate.names) });
-        // Everyone's stage state catches up, so the guest sees the line and the next Record press is checked locally.
-        await broadcastStage(io, sessionId);
-        return;
-      }
-      await recordHostConsent(session);
-
-      session.recordingActive = true;
-      session.recordingStartTime = new Date(startedAt);
-      resetTakeControl(session);
-      session.activeRecordingId = recordingId;
-      session.recordingQuality = recommendedQuality;
-      // Keep music out (utils/musicFilter.ts): fixed for this take, read by the program recording and copied to the Recording.
-      session.recordingMusic = { takeId: recordingId, ...(await musicFactsForSession(session)) };
-      await session.save();
-      // The mode comes from the session, never from the caller: every client records what the server says.
-      const audioOnly = Boolean(session.audioOnly);
-      if (audioOnly) await rememberAudioOnlyTake(sessionId, recordingId);
-      if (rehearsal.value.rehearsalTake) await rememberRehearsalTake(sessionId, recordingId);
-      await attachTake(sessionId, gate.stage, recordingId);
-
-      // The host's mic is now on tape: a private talk they were in has to end. Broadcasting also
-      // pins the on-air scene now (off-air editing), before any edit can slip into the take.
-      await endTalksOf(sessionId, String(session.userId));
-      await broadcastStage(io, sessionId);
-
-      io.to(`studio:${sessionId}`).emit('recording-started', {
-        sessionId,
-        recordingStartTime: session.recordingStartTime.getTime(),
-        sessionStartTime: session.startedAt?.getTime() || session.recordingStartTime.getTime(),
-        recommendedQuality,
-        recordingId,
-        audioOnly,
-        // The server's clock now, so every device places the take's start on its own clock.
-        serverNow: Date.now(),
-        // Off: guests' and producers' browsers keep no local copy (the upload is refused anyway).
-        guestLocal: (await policyForSession(sessionId)).guestLocal,
-      });
-      track(session.userId, 'recording_started', { audio_only: audioOnly, rehearsal: Boolean(rehearsal.value.rehearsalTake) }, { dedupeKey: recordingId });
-
-      // The finished show, when the host asked for it. Its outcome goes to the whole room so every
-      // host and producer screen agrees; a failure never stops the per-person recording.
-      const program = await startProgramRecording(sessionId, recordingId);
-      if (program.state !== 'off') io.to(`studio:${sessionId}`).emit('program-recording', { sessionId, recordingId, ...program });
-      // The server's backup copy of each person on stage (services/backupCopy/); never stops the take.
-      await startBackupCopies(sessionId, recordingId, await presentUserIds(io, sessionId));
+      await startTake(io, socket, data, answer);
     } catch (error) {
-      logger.error('Error starting recording', { sessionId, error: (error as Error).message });
+      logger.error('Error starting recording', { sessionId: data.sessionId, error: (error as Error).message });
+      refuse(socket, answer, data.sessionId, COULD_NOT_START);
     }
   });
 

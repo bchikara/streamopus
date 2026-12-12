@@ -5,6 +5,7 @@ import { noteActivationForShow } from './onboarding/activation';
 import type { TakeAssemblyJob } from '../types/jobs';
 import type { TakeGap } from './takeGaps';
 import { recordActivity } from './activity';
+import { TAKE_PLACEHOLDER_NAME } from './takeSelection';
 
 /**
  * One studio take is one Recording shared by everyone in it, but each
@@ -72,8 +73,21 @@ async function takeMusicOf(sessionId: string | undefined, takeId: string): Promi
   return m && m.takeId === takeId ? { out: Boolean(m.out), computerSound: Boolean(m.computerSound) } : null;
 }
 
+/** A take's Recording belongs to one session for good (rec-selective-mixminus): its selection stamp is read from it. */
+export class TakeSessionMismatch extends Error {}
+
+const sameSession = (rec: { sessionId?: unknown } | null, sessionId: string | undefined) => String(rec?.sessionId ?? '') === String(sessionId ?? '');
+
 export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording> {
   const filter = { tempRecordingId: data.recordingClientId, projectId: data.projectId };
+  // A session take's Recording is made by the server at the take's start, bound to its session
+  // (services/takeSelection.ts stampTakeStart): here it is only ever joined, never made, and a caller naming another
+  // session (or none) never joins or changes it.
+  const existing = await Recording.findOne(filter).select('sessionId').lean<{ sessionId?: unknown }>();
+  if (data.sessionId && !existing) throw new TakeSessionMismatch(`Take ${data.recordingClientId} was not started by this session`);
+  if (existing && !sameSession(existing, data.sessionId)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to another session`);
+  // The first part to arrive names a take made at its start.
+  if (existing && data.name) await Recording.updateOne({ ...filter, name: TAKE_PLACEHOLDER_NAME }, { $set: { name: data.name } });
   const music = await takeMusicOf(data.sessionId, data.recordingClientId);
   try {
     const recording = await Recording.findOneAndUpdate(
@@ -104,6 +118,7 @@ export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording
     if ((error as { code?: number }).code !== 11000) throw error;
     const winner = await Recording.findOne(filter);
     if (!winner) throw error;
+    if (!sameSession(winner, data.sessionId)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to another session`);
     return winner;
   }
 }
