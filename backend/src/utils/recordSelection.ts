@@ -120,6 +120,8 @@ function leftOutNow(p: SegmentAsk): boolean {
  * The take's own selection then decides the source (refusedStream).
  */
 export function segmentRefusal(p: SegmentAsk): string | null | typeof NEEDS_ANCHOR {
+  // The music bus is the host's alone (frontend lib/audio/musicBus.ts); nobody else may send a stream called music.
+  if (p.stream === 'music' && !p.isHost) return 'Only the host records music.';
   const stamp = stampOf(p.history, p.takeId);
   if (p.isHost) return stamp ? refusedStream(stamp, p.takeId, p.userId, p.stream) : null;
   const strict = leftOutNow(p);
@@ -128,6 +130,25 @@ export function segmentRefusal(p: SegmentAsk): string | null | typeof NEEDS_ANCH
   if (source || !strict || (p.activeTakeId && p.activeTakeId === p.takeId)) return source;
   if (!stamp.endedAt || p.now - stamp.endedAt > LATE_UPLOAD_GRACE_MS) return NOT_RUNNING;
   return NEEDS_ANCHOR;
+}
+
+/** What take assembly does with one stream of one person (security review 2026-12-11, defence after the upload checks). */
+export interface AssemblyRule { skip: string | null; dropVideo: boolean; dropAudio: boolean }
+
+/**
+ * The rule for assembling a stream, from the take's own stamp, never from what the browser declared:
+ *  - a left-out source is not assembled at all, whatever reached storage;
+ *  - music is only the session owner's (the host's music bus), and is sound only;
+ *  - mic and lossless mic streams are sound only (a picture sent under them is never kept);
+ *  - with the mic left out, a camera, phone or screen stream keeps its picture and drops its sound.
+ */
+export function assemblyRule(p: { stamp: TakeStamp | null; takeId: string; userId: string; ownerId: string | null; stream: string }): AssemblyRule {
+  const skip = p.stamp ? refusedStream(p.stamp, p.takeId, p.userId, p.stream) : null;
+  if (skip) return { skip, dropVideo: false, dropAudio: false };
+  if (p.stream === 'music' && p.userId !== p.ownerId) return { skip: 'Only the host records music.', dropVideo: false, dropAudio: false };
+  const soundOnly = p.stream === 'audio' || p.stream === 'wav' || p.stream === 'music';
+  const micOut = (skipOf(p.stamp?.skip)[p.userId] ?? []).includes('mic');
+  return { skip: null, dropVideo: soundOnly, dropAudio: !soundOnly && micOut };
 }
 
 /** True when the host left this person's microphone out of this take: the sound of their camera is not kept. */

@@ -1,6 +1,6 @@
 // Pure check of what is recorded of each person (../recordSelection.ts, rec-selective-mixminus).
 //   run (from backend/):  npx tsx src/utils/__checks__/record-selection.check.ts
-import { applySelect, LATE_UPLOAD_GRACE_MS, micLeftOut, NEEDS_ANCHOR, segmentRefusal, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
+import { applySelect, assemblyRule, LATE_UPLOAD_GRACE_MS, micLeftOut, NEEDS_ANCHOR, segmentRefusal, noBackupFor, readSelectChange, recordedLine, refusedStream, rowsOf, skipFor, skipOf, sourceOfStream } from '../recordSelection';
 
 let pass = 0;
 let fail = 0;
@@ -74,6 +74,19 @@ check(seg({ ...now2, takeId: 'rec-just' }) === NEEDS_ANCHOR, 'left out now: a ta
 check(typeof seg({ ...now2, takeId: 'rec-new' }) === 'string' && seg({ ...now2, takeId: 'rec-new', stream: 'audio' }) === null, 'the running take: the left-out camera refused, the mic accepted');
 check(seg({ ...now2, userId: B, takeId: 'rec-old' }) === null, 'someone not left out may still finish an old take (late uploads after an outage)');
 check(seg({ ...now2, current: [], activeTakeId: null, takeId: 'rec-old' }) === 'That take is not running in this session.', 'left out in the newest take (even after the selection is cleared): old takes refused');
+
+// Music is the host's only; assembly follows the take's stamp, not what the browser declared.
+check(typeof seg({ ...now2, userId: B, takeId: 'rec-new', stream: 'music' }) === 'string', 'a guest can never send a stream called music');
+check(seg({ ...now2, isHost: true, userId: B, takeId: 'rec-new', stream: 'music' }) === null, 'the host may');
+const stampT = { takeId: 'T', skip: [{ userId: A, sources: ['camera', 'mic'] }, { userId: B, sources: ['screen'] }] };
+const rule = (userId: string, stream: string, ownerId = 'h') => assemblyRule({ stamp: stampT, takeId: 'T', userId, ownerId, stream });
+check(!!rule(A, 'camera').skip && !!rule(A, 'audio').skip && !!rule(B, 'screen').skip, 'assembly skips a left-out source whatever reached storage');
+check(!!rule(A, 'music').skip && rule('h', 'music', 'h').skip === null && rule('h', 'music', 'h').dropVideo, 'music: the host only, sound only');
+check(rule(B, 'audio').dropVideo && rule(B, 'wav').dropVideo && !rule(B, 'camera').dropVideo, 'mic streams keep no picture (a camera sent as audio is not kept as video)');
+const micOnlyOut = { takeId: 'T', skip: [{ userId: A, sources: ['mic'] }] };
+const r2 = (stream: string) => assemblyRule({ stamp: micOnlyOut, takeId: 'T', userId: A, ownerId: 'h', stream });
+check(r2('camera').dropAudio && r2('phone').dropAudio && r2('screen').dropAudio && !!r2('audio').skip, 'mic left out: camera, phone and screen keep their picture without sound');
+check(assemblyRule({ stamp: null, takeId: 'T', userId: A, ownerId: 'h', stream: 'camera' }).skip === null, 'no stamp (an older take): assembled as before');
 
 check(micLeftOut(history, 'rec-1', A) && !micLeftOut(history, 'rec-2', A) && !micLeftOut(history, 'rec-1', B) && !micLeftOut(history, 'rec-x', A), 'mic left out is per take and person');
 

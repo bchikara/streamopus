@@ -45,16 +45,22 @@ function parseStreams(body: unknown): Partial<Record<TakeStream, number>> | null
   return Object.keys(out).length ? out : null;
 }
 
-async function findMissing(clientId: string, userId: string, streams: Partial<Record<TakeStream, number>>, lost: LostMap) {
+async function findMissing(clientId: string, userId: string, streams: Partial<Record<TakeStream, number>>, lost: LostMap, sessionId?: string) {
   const missing: Partial<Record<TakeStream, number[]>> = {};
   for (const [streamType, declared] of Object.entries(streams) as [TakeStream, number][]) {
     const present = await MultipartUpload.distinct('segmentIndex', {
-      recordingClientId: clientId, userId, streamType, status: 'completed',
+      recordingClientId: clientId, userId, streamType, status: 'completed', ...(sessionId ? { sessionId } : {}),
     }) as number[];
     const gaps = stillExpected(missingSegmentIndexes(present, declared), lost[streamType]);
     if (gaps.length) missing[streamType] = gaps;
   }
   return missing;
+}
+
+/** True when this person's segments of one take id were sent under more than one session (or some under none). */
+async function spansSessions(clientId: string, userId: string): Promise<boolean> {
+  const sessions = await MultipartUpload.distinct('sessionId', { recordingClientId: clientId, userId, segmentIndex: { $exists: true } });
+  return sessions.length > 1;
 }
 
 export const completeTake = async (req: Request, res: Response): Promise<void> => {
@@ -88,11 +94,16 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
       res.status(404).json({ success: false, message: 'No uploaded segments for this take' });
       return;
     }
+    // One take, one session (security review 2026-12-11): segments of this take id sent under another session are refused, never mixed in.
+    if (await spansSessions(clientId, userId)) {
+      res.status(409).json({ success: false, message: 'This take has uploads from more than one session.' });
+      return;
+    }
 
     // No "already ready" shortcut: the Recording is shared by every participant
     // of the take, so it being ready says nothing about THIS user's tracks. The
     // assembly job skips tracks that already exist, which makes a repeat call safe.
-    const missing = await findMissing(clientId, userId, streams, lost);
+    const missing = await findMissing(clientId, userId, streams, lost, anchor.sessionId ? String(anchor.sessionId) : undefined);
     if (Object.keys(missing).length) {
       // Never stitch across a gap nobody declared: a gapped take would look complete and be silently wrong.
       res.status(409).json({ success: false, message: 'Some segments have not finished uploading', missing });

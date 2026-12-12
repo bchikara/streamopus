@@ -21,7 +21,7 @@ import { musicStreamIsSilent } from '../services/musicFilter';
 
 import type { TakeAssemblyJob } from '../types/jobs';
 import Session from '../models/Session';
-import { micLeftOut, type TakeStamp } from '../utils/recordSelection';
+import { assemblyRule, stampOf, type AssemblyRule, type TakeStamp } from '../utils/recordSelection';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step, tag } from '../services/monitoring/context';
 import { hashed } from '../services/monitoring/tags';
@@ -61,10 +61,11 @@ function emitToUser(userId: string, event: string, data: unknown): void {
 
 /** Index → upload for one stream, latest completion winning if a segment was retried. */
 export async function loadSegments(
-  recordingClientId: string, userId: string, streamType: TakeStream,
+  recordingClientId: string, userId: string, streamType: TakeStream, sessionId?: string,
 ): Promise<Map<number, IMultipartUpload>> {
+  // Only this take's session (security review 2026-12-11): segments sent under another session never join it.
   const uploads = await MultipartUpload.find({
-    recordingClientId, userId, streamType, status: 'completed',
+    recordingClientId, userId, streamType, status: 'completed', ...(sessionId ? { sessionId } : {}),
   }).sort({ segmentIndex: 1, completedAt: 1 });
   const byIndex = new Map<number, IMultipartUpload>();
   uploads.forEach((u) => {
@@ -85,13 +86,14 @@ function soundSource(streamType: TakeStream, isVideo: boolean): 'camera' | 'scre
 }
 
 /**
- * The host left this person's microphone out of this take (utils/recordSelection.ts): their camera's (or phone's)
- * sound is never kept, whatever the browser sent (security review 2026-12-11).
+ * How this person's stream of this take is assembled, from the take's own stamp (utils/recordSelection.ts
+ * assemblyRule; security review 2026-12-11): left-out sources are skipped, music is the host's only, sound-only
+ * streams keep no picture, and a left-out mic keeps no sound on a camera, phone or screen.
  */
-async function micDropped(data: TakeAssemblyJob, streamType: TakeStream): Promise<boolean> {
-  if ((streamType !== 'camera' && streamType !== 'phone') || !data.sessionId || !mongoose.Types.ObjectId.isValid(data.sessionId)) return false;
-  const s = await Session.findById(data.sessionId).select('recordingTakes').lean<{ recordingTakes?: TakeStamp[] }>();
-  return micLeftOut(s?.recordingTakes, data.recordingClientId, data.userId);
+async function ruleFor(data: TakeAssemblyJob, streamType: TakeStream): Promise<AssemblyRule> {
+  const valid = Boolean(data.sessionId && mongoose.Types.ObjectId.isValid(data.sessionId));
+  const s = valid ? await Session.findById(data.sessionId).select('userId recordingTakes').lean<{ userId?: unknown; recordingTakes?: TakeStamp[] }>() : null;
+  return assemblyRule({ stamp: stampOf(s?.recordingTakes, data.recordingClientId), takeId: data.recordingClientId, userId: data.userId, ownerId: s?.userId ? String(s.userId) : null, stream: streamType });
 }
 
 /** Uploads one assembled stream and saves its tracks on the take. */
@@ -127,7 +129,7 @@ async function saveStreamTracks(
 
 /** Download → stitch → upload → tracks for one stream. Returns the stitched duration. */
 async function assembleStream(
-  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number,
+  data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream, declared: number, rule: AssemblyRule,
 ): Promise<number> {
   // Per participant AND stream: a session take holds every participant's camera.
   const sourceId = `take-${data.userId}-${streamType}`;
@@ -142,7 +144,7 @@ async function assembleStream(
     await Recording.updateOne({ _id: recording._id }, { $pull: { trackIds: { $in: ids } } });
   }
 
-  const segments = await loadSegments(data.recordingClientId, data.userId, streamType);
+  const segments = await loadSegments(data.recordingClientId, data.userId, streamType, data.sessionId);
   const lost = data.lost?.[streamType];
   // Missing and not declared lost: it may still land, so throw and let the job's retry backoff give it time.
   const missing = stillExpected(missingSegmentIndexes(segments.keys(), declared), lost);
@@ -157,7 +159,7 @@ async function assembleStream(
   let backupPath: string | null = null;
   try {
     for (const seg of ordered) localPaths.push(await R2FileManager.downloadFromR2(seg.key));
-    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly, dropAudio: await micDropped(data, streamType) });
+    const own = await stitchTakeSegments(localPaths, ordered.map((seg) => Number(seg.segmentStartMs)), { dropVideo: data.audioOnly || rule.dropVideo, dropAudio: rule.dropAudio });
     outputPath = own.outputPath;
     // The person's picture-and-voice stream: holes in it are filled from the server's backup copy, when there is one.
     const backup = !data.part && primaryStream(data.streams) === streamType ? await withBackup(String(recording._id), data.userId, own) : null;
@@ -216,7 +218,9 @@ workOn(takeAssemblyQueue).process(watch(async (job) => {
     for (const [streamType, declared] of entries) {
       if (!declared) continue;
       step('assemble stream', { stream: streamType, segments: declared });
-      longest = Math.max(longest, await assembleStream(data, recording, streamType, declared));
+      const rule = await ruleFor(data, streamType);
+      if (rule.skip) { logger.warn('Take stream not assembled', { recordingId, streamType, reason: rule.skip }); continue; }
+      longest = Math.max(longest, await assembleStream(data, recording, streamType, declared, rule));
     }
     const gaps = entries.flatMap(([streamType]) => gapsOf(streamType, data.lost?.[streamType]));
     step('streams assembled', { gaps: gaps.length });
