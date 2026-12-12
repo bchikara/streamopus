@@ -93,6 +93,7 @@ async function main() {
   const { completeTake, getTakeStatus } = await import('../../controllers/takeController');
   const { setTakePart } = await import('../../services/takeParts');
   const { default: Session } = await import('../../models/Session');
+  const { stampTakeStart } = await import('../../services/takeSelection');
 
   // Queue the cascade, never run it here: it would chew on throwaway data.
   await audioExtractionQueue.pause(true);
@@ -106,6 +107,8 @@ async function main() {
   const session = await Session.create({ userId: host, projectId: project._id, name: 'take-assembly e2e', date: new Date(), startTime: '10:00', endTime: '11:00', timezone: 'UTC' });
   const takeId = `e2e-take-${Date.now()}`;
   const gapTakeId = `${takeId}-gap`;
+  // Both takes started the way the server starts one (services/takeSelection.ts stampTakeStart): stamped and bound.
+  for (const t of [takeId, gapTakeId]) await stampTakeStart({ sessionId: String(session._id), projectId: project._id, takeId: t, startedAt: new Date() });
   const r2Keys: string[] = [];
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'take-e2e-'));
 
