@@ -44,6 +44,10 @@ async function main(): Promise<void> {
   const { StreamChatMessage } = await import('../../models/StreamChatMessage');
   const { completeTake } = await import('../../controllers/takeController');
   const { removeRecording } = await import('../recordingDelete');
+  // Assembly jobs are queued, never run here: a job running between the complete calls (it makes its Recording in the
+  // show the take was made in) would race the move below.
+  const { takeAssemblyQueue } = await import('../../queues/takeAssemblyQueue');
+  await takeAssemblyQueue.pause(true);
   const id = () => new mongoose.Types.ObjectId();
 
   const host = id();
