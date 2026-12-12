@@ -15,7 +15,7 @@ import { correctTranscriptWords, updateTranscriptSpeakers } from '../controllers
 import { editTranslationLine, getRecordingMarkers, getRecordingTranscript, renameRecording, translateRecordingTranscript } from '../controllers/recordingTranscriptController';
 import { createMultitrackTake, getMultitrack, nudgeMultitrack } from '../controllers/multitrackController';
 import { getEnhanceAudio, getEnhancedFile, startEnhanceAudio } from '../controllers/audioEnhanceController';
-import { deleteTakeChatRoute, exportTakeChat, getTakeChat } from '../controllers/takeChatController';
+import { deleteTakeChatRoute, exportTakeChat, getTakeChat, getTakeChatPeaks } from '../controllers/takeChatController';
 import { getTakeMusic, muteTakeComputerSound } from '../controllers/musicFilterController';
 
 const router = Router();
@@ -48,6 +48,8 @@ router.patch('/:id/transcript/speakers', protect, editorLimiter, updateTranscrip
 router.get('/:id/stream-chat', protect, getTakeChat);
 // GET /api/recordings/:id/stream-chat/export?format=csv|json — the same as a download
 router.get('/:id/stream-chat/export', protect, exportTakeChat);
+// GET /api/recordings/:id/chat-peaks — where the take's stream chat spiked (editor timeline)
+router.get('/:id/chat-peaks', protect, getTakeChatPeaks);
 // DELETE /api/recordings/:id/stream-chat — delete the take's saved chat (editors)
 router.delete('/:id/stream-chat', protect, editorLimiter, deleteTakeChatRoute);
 

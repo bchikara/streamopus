@@ -10,6 +10,7 @@ import { chatCsv, chatJson, deleteTakeChat, takeChat } from '../services/streamC
 import { chatWordsOf, forgetChatWords, maskerFor, readChatWords, readWordsPatch } from '../services/streamChat/blockedWords';
 import { DEFAULT_BLOCKED_WORDS } from '../services/streamChat/sanitize';
 import type { OwnedDoc } from '../utils/workspaceRoles';
+import { peaksOfTake } from '../services/chatPeaks';
 
 /**
  * The stream chat saved with a take (services/streamChat/persist.ts), for the
@@ -54,6 +55,24 @@ export const getTakeChat = async (req: Request, res: Response): Promise<void> =>
   } catch (error) {
     logger.error('getTakeChat failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not load the stream chat' });
+  }
+};
+
+/**
+ * GET /api/recordings/:id/chat-peaks: where the take's stream chat ran far
+ * above the session's usual rate (services/chatPeaks.ts), for the editor's
+ * timeline. Same access as the chat itself.
+ */
+export const getTakeChatPeaks = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const take = await takeFor(req);
+    if (!take) return notFound(res);
+    const rec = await Recording.findById(take._id).select('duration').lean<{ duration?: number }>();
+    const r = take.sessionId && take.tempRecordingId ? await peaksOfTake(take.sessionId, take.tempRecordingId, (rec?.duration ?? 0) * 1000) : { peaks: [], messages: 0, baseline: 0 };
+    res.json({ success: true, messages: r.messages, baseline: r.baseline, peaks: r.peaks.map((p) => ({ at: p.atMs / 1000, end: p.endMs / 1000, count: p.count, ratio: p.ratio })) });
+  } catch (error) {
+    logger.error('getTakeChatPeaks failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not read the chat peaks' });
   }
 };
 

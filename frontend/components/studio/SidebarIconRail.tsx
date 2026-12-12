@@ -1,6 +1,6 @@
 'use client';
 
-import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal, Tv, SlidersHorizontal } from 'lucide-react';
+import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal, Tv, SlidersHorizontal, FileText } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useMenu } from '@/lib/a11y/useMenu';
 import { MENU, MENU_ITEM } from '@/components/tape/ui';
@@ -21,7 +21,7 @@ import { MENU, MENU_ITEM } from '@/components/tape/ui';
  * while one of them is open.
  */
 
-export type StudioPanel = 'people' | 'chat' | 'media' | 'mixer' | 'stream' | 'show' | 'interact' | 'audience' | 'board' | 'health';
+export type StudioPanel = 'people' | 'chat' | 'media' | 'mixer' | 'stream' | 'show' | 'interact' | 'audience' | 'board' | 'health' | 'transcript';
 
 interface SidebarIconRailProps {
   /** Host or producer: may play media into the room. */
@@ -53,6 +53,8 @@ const MORE: ReadonlyArray<Tab> = [
   { id: 'audience', label: 'Attendees', Icon: Tv, runOnly: true },
   // The shared whiteboard's controls (components/studio/whiteboard); the board itself opens on the stage.
   { id: 'board', label: 'Whiteboard', Icon: PenLine, runOnly: true },
+  // Search and highlight what is said while a take records (components/studio/liveTranscript); crew only.
+  { id: 'transcript', label: 'Live transcript', Icon: FileText, runOnly: true },
   // Destinations, output and guests' connections (components/studio/health).
   { id: 'health', label: 'Stream health', Icon: Activity, runOnly: true },
 ];

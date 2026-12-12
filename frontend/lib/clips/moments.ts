@@ -22,6 +22,27 @@ export interface MomentView {
   hook?: string;
   /** 'ai' from the language model; 'transcript' from the words alone (not AI). */
   source: 'ai' | 'transcript';
+  /** The stream chat spiked during or just after this clip (backend services/chatPeaks.ts): seconds on the take's clock, times the usual rate. */
+  chat?: ChatSpike;
+}
+
+export interface ChatSpike { atSec: number; ratio: number; count: number }
+
+export const CHAT_CHIP = 'chat spiked here';
+
+function readChat(raw: unknown): ChatSpike | undefined {
+  const c = raw as Partial<ChatSpike> | null;
+  if (!c || typeof c !== 'object') return undefined;
+  const ok = [c.atSec, c.ratio, c.count].every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  return ok ? { atSec: c.atSec as number, ratio: c.ratio as number, count: Math.round(c.count as number) } : undefined;
+}
+
+/** "Chat ran 9x its usual rate at 0:40": the one line under a clip that holds a chat peak. */
+export function chatLine(c: ChatSpike): string {
+  const s = Math.max(0, Math.floor(c.atSec));
+  const at = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const times = c.ratio >= 10 ? Math.round(c.ratio) : Number(c.ratio.toFixed(1));
+  return `Chat spiked here: ${times}x its usual rate at ${at} (${c.count} messages in 10 seconds).`;
 }
 
 export type MomentAi = { state: 'ready' } | { state: 'not-set-up'; message: string };
@@ -66,7 +87,8 @@ export function readMoments(raw: unknown): Record<string, MomentView> {
     const m = v as Partial<MomentView> | null;
     if (!m || typeof m.score !== 'number' || (m.source !== 'ai' && m.source !== 'transcript')) continue;
     const why = Array.isArray(m.why) ? m.why.filter((w): w is string => typeof w === 'string' && w.length > 0 && w.length <= 40).slice(0, 4) : [];
-    out[id] = { label: isMomentLabel(m.label) ? m.label : null, score: m.score, why, reason: typeof m.reason === 'string' ? m.reason : '', hook: typeof m.hook === 'string' && m.hook ? m.hook : undefined, source: m.source };
+    const chat = readChat((m as { chat?: unknown }).chat);
+    out[id] = { label: isMomentLabel(m.label) ? m.label : null, score: m.score, why, reason: typeof m.reason === 'string' ? m.reason : '', hook: typeof m.hook === 'string' && m.hook ? m.hook : undefined, source: m.source, ...(chat ? { chat } : {}) };
   }
   return out;
 }
@@ -92,9 +114,10 @@ export function basisLine(b: ScoreBasis | null): string {
 }
 
 /** The score's own reasons first, then the detector's (laughter, marked by host), once each. */
-export function whyChips(view: Pick<MomentView, 'why'> | undefined, reasons: ReadonlyArray<string> | undefined, max = 4): string[] {
+export function whyChips(view: Pick<MomentView, 'why' | 'chat'> | undefined, reasons: ReadonlyArray<string> | undefined, max = 4): string[] {
   const out: string[] = [];
-  for (const r of [...(view?.why ?? []), ...(reasons ?? [])]) {
+  // The audience's own reaction leads (Twitch stream stats, StreamElements: chat spikes are where clips come from).
+  for (const r of [...(view?.chat ? [CHAT_CHIP] : []), ...(view?.why ?? []), ...(reasons ?? [])]) {
     const key = r === 'strong opening line' ? 'strong opening' : r;
     if (!out.some((o) => o === key)) out.push(key);
   }

@@ -8,6 +8,8 @@ import { aiScoreMoments, MOMENT_MAX_CANDIDATES } from './momentAi';
 import { candidateOf, momentKey, viewOf, wordsIn, type MomentClip, type MomentView } from './momentView';
 import { basisOf, modelForProject, type ScoreBasis } from '../clipScore/workspaceModel';
 import type { ScoreSignals, ScoreWeights } from '../../utils/clipScoreModel';
+import { takeChatPeaks } from '../chatPeaks';
+import { peakForClip } from '../../utils/chatPeaks';
 
 /**
  * Moment labels and scores for one take's clip candidates (GET and POST
@@ -36,13 +38,19 @@ async function loadTake(userId: string, recordingId: string): Promise<Loaded[]> 
     .select('startSec endSec adjustedStartSec adjustedEndSec score transcript reasons status signals moment projectId detectorVersion')
     .sort({ score: -1 }).lean<ClipRow[]>();
   if (!rows.length) return [];
-  const transcript = await Transcript.findOne({ recordingId }).select('words').lean<{ words?: LabelWord[] }>();
+  const [transcript, chat] = await Promise.all([
+    Transcript.findOne({ recordingId }).select('words').lean<{ words?: LabelWord[] }>(),
+    // Chat peaks of the take (tracker viral-chat-peaks): a signal for every candidate that holds one.
+    takeChatPeaks(recordingId),
+  ]);
   const all = (transcript?.words ?? []).map((w) => ({ start: w.start, end: w.end, text: w.text, speaker: w.speaker }));
   return rows.map((r) => {
     const cut = effectiveClip(r);
+    const peak = peakForClip(cut.startSec, cut.endSec, chat.peaks);
     const clip: MomentClip = {
       id: String(r._id), startSec: cut.startSec, endSec: cut.endSec, score: r.score, transcript: r.transcript,
       reasons: r.reasons, av: r.signals?.av, moment: r.moment,
+      ...(peak ? { chat: { atSec: peak.atMs / 1000, ratio: peak.ratio, count: peak.count } } : {}),
       // Hand-made selections carry the detector's signals too, but their stored score is the person's choice of span.
       ...(r.signals && r.detectorVersion?.startsWith('heuristic') ? { signals: r.signals } : {}),
     };

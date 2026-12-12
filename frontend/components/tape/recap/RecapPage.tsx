@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarPlus, Check, Pencil, Repeat, Scissors, Send } from 'lucide-react';
+import { BarChart3, CalendarPlus, Check, Pencil, Repeat, Scissors, Send } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { BTN_PRIMARY, BTN_SECONDARY } from '../ui';
@@ -84,6 +84,7 @@ function NextSteps({ recap }: { recap: Recap }) {
         {recap.session.kind === 'show' && <Link href={`/dashboard/library/${id}?tab=moments`} className={recap.clips.state === 'ready' ? BTN_SECONDARY : BTN_PRIMARY}><Scissors size={16} aria-hidden /> Make clips</Link>}
         <Link href={`/dashboard/library/${id}`} className={BTN_SECONDARY}><Pencil size={15} aria-hidden /> Edit</Link>
         <Link href="/dashboard/publish" className={BTN_SECONDARY}><Send size={15} aria-hidden /> Publish</Link>
+        {recap.session.kind === 'show' && recap.stream && <Link href={`/dashboard/engagement/${id}`} className={BTN_SECONDARY}><BarChart3 size={15} aria-hidden /> Engagement</Link>}
         {next
           ? <Link href="/dashboard/schedule" className={BTN_SECONDARY}><Repeat size={15} aria-hidden /> Next one: {nextWhen}</Link>
           : <Link data-testid="recap-schedule-next" href={`/dashboard/schedule?next=${id}`} className={BTN_SECONDARY}><CalendarPlus size={15} aria-hidden /> Schedule the next one</Link>}

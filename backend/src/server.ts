@@ -55,6 +55,7 @@ import userRoutes from './routes/userRoutes';
 import contactRoutes from './routes/contactRoutes';
 import emailRoutes, { emailPreviewRouter } from './routes/emailRoutes';
 import streamChatRoutes, { streamChatDevRouter } from './routes/streamChatRoutes';
+import engagementRoutes from './routes/engagementRoutes';
 import supportRoutes from './routes/supportRoutes';
 import trustRoutes from './routes/trustRoutes';
 import adminRoutes from './routes/adminRoutes';
@@ -334,6 +335,7 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/meetings', meetingRoutes);
   app.use('/api/social', socialRoutes);
   app.use('/api/stream-chat', streamChatRoutes);
+  app.use('/api/engagement', engagementRoutes);
   app.use('/api/connectors', connectorRoutes);
   app.use('/api/crm', crmRoutes);
   app.use('/api/engage', engageRoutes);

@@ -22,7 +22,12 @@ export interface MomentClip {
   /** The detector's signals (Clip.signals): the clip score is worked out from them. Absent on hand-made clips. */
   signals?: ScoreSignals;
   moment?: { label: string; score: number; reason: string; hook: string; key: string };
+  /** The take's strongest chat peak this clip holds (services/chatPeaks.ts), worked out on read. */
+  chat?: ChatPeakView;
 }
+
+/** A chat peak as the review shows it: "chat spiked here", seconds on the take's clock. */
+export interface ChatPeakView { atSec: number; ratio: number; count: number }
 
 export interface MomentView {
   label: MomentLabel | null;
@@ -40,6 +45,8 @@ export interface MomentView {
   hook?: string;
   /** 'ai' from the language model; 'transcript' from the words alone, never shown as AI. */
   source: 'ai' | 'transcript';
+  /** The stream chat ran far above its usual rate during (or just after) this clip. */
+  chat?: ChatPeakView;
 }
 
 const EPS = 0.01;
@@ -58,12 +65,15 @@ export function momentKey(startSec: number, endSec: number, words: ReadonlyArray
 export function viewOf(clip: MomentClip, words: ReadonlyArray<LabelWord>, key: string, weights: ScoreWeights = DEFAULT_WEIGHTS): MomentView {
   const ai = clip.moment && clip.moment.key === key ? clip.moment : undefined;
   // Without the detector's signals (a hand-made or directed clip) the AI read, when current, is the only judgement of it.
-  const scored = clip.signals ? scoreClip(clip.signals, weights, ai?.score) : { score: ai?.score ?? clip.score, why: clip.reasons?.slice(0, 3) ?? [] };
+  // The chat peak is one more signal of the clip score (utils/clipScoreModel.ts `chat`).
+  const signals = clip.signals && clip.chat ? { ...clip.signals, chatPeak: clip.chat.ratio } : clip.signals;
+  const scored = signals ? scoreClip(signals, weights, ai?.score) : { score: ai?.score ?? clip.score, why: clip.reasons?.slice(0, 3) ?? [] };
+  const chat = clip.chat ? { chat: clip.chat } : {};
   if (ai) {
-    return { label: ai.label as MomentLabel, score: scored.score, why: scored.why, reason: ai.reason, hook: ai.hook || undefined, source: 'ai' };
+    return { label: ai.label as MomentLabel, score: scored.score, why: scored.why, reason: ai.reason, hook: ai.hook || undefined, source: 'ai', ...chat };
   }
   const h = labelMoment({ words, text: clip.transcript, av: clip.av });
-  return { label: h?.label ?? null, score: scored.score, why: scored.why, reason: h?.reason ?? '', source: 'transcript' };
+  return { label: h?.label ?? null, score: scored.score, why: scored.why, reason: h?.reason ?? '', source: 'transcript', ...chat };
 }
 
 /** What the model is given for one candidate: words, length and what the detector noticed. Never its times. */

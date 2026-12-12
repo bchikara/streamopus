@@ -25,6 +25,7 @@ import { StageNotices } from '@/components/studio/StageNotices';
 import { StudioLoading } from '@/components/studio/StudioLoading';
 import { ParticipantsSidebar } from '@/components/studio/ParticipantsSidebar';
 import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
+import { useLiveTranscriptCapture } from '@/components/studio/liveTranscript/useLiveTranscript';
 import { StudioShortcuts } from '@/components/studio/StudioShortcuts';
 import { BTN_PRIMARY, CARD, DIALOG } from '@/components/tape/ui';
 import { GuestTopBar } from './GuestTopBar';
@@ -126,6 +127,8 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
   const r = useGuestRoom(sessionId, s);
   const attendee = useAttendee({ socket: s.socket, sessionId });
   useHandSync({ socket: s.socket, sessionId, me: r.myId, up: s.hasRaisedHand, toggle: s.toggleRaiseHand, notify: (m) => s.showToast('info', m, 5000) });
+  // On stage in a take with the crew's live transcript on: this mic is transcribed for the crew. Nothing is shown here.
+  useLiveTranscriptCapture(s.socket, sessionId, s.localMicStream ?? s.localStream, s.isMicOn, s.isRecording && r.backstage.place === 'stage');
   return (
     <BoardDocProvider store={r.board.store}>
     <WhiteboardSync store={r.board.store} socket={s.socket} sessionId={sessionId} />
