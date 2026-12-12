@@ -28,6 +28,7 @@ import { sessionScenes } from './sceneOverlayStore';
 import { phonesOnStage } from './phoneCamera';
 import { withPhones } from '../utils/phoneCameraToken';
 import { normalizeMix, type ProgramMix } from '../utils/programMix';
+import { forgetMirror, markMirrored, mirroredHash, mirrorHash } from './stageMirrorStore';
 
 export { endTalksOf, startTalk, talksOf, type Talk } from './talkStore';
 
@@ -127,7 +128,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const onAir = await onAirVersion(sessionId, s, current);
   const active = onAir.active ? withSlides(onAir.active, s.slides) : null;
   const { pending, held } = onAir;
-  activeScenes.set(sessionId, active ?? null);
+  keepActive(activeScenes, sessionId, active ?? null, s.status === 'ended');
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const asked = (s.stageAsk ?? []).map(String);
   // Independent reads at once (Mongo and Redis round trips; load test 2026-12-10, studio signalling).
@@ -142,7 +143,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   ]);
   // The setup's own kit, else its workspace's default kit (services/brandKits.ts), never another workspace's.
   const brand = stageKit(kit) ?? DEFAULT_BRAND;
-  activeBrands.set(sessionId, brand);
+  keepActive(activeBrands, sessionId, brand, s.status === 'ended');
   // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer;
   // the on-air scene and when it went on air travel with it too, so in animations start together everywhere.
   const show: ShowState = { ...normalizeShow(s.show), interact, chat, board, scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
@@ -236,9 +237,18 @@ export async function liveSetup(hostId: string, setupId?: string) {
   return setup;
 }
 
-/** Full definition of each session's active scene and its brand, for the room metadata mirror. */
+/** Full definition of each session's active scene and its brand, for the room metadata mirror (read just before, in this process). */
 const activeScenes = new Map<string, Scene | null>();
 const activeBrands = new Map<string, BrandKit>();
+const ACTIVE_KEEP = 5000;
+
+/** Keeps the newest ACTIVE_KEEP sessions; an ended session is dropped. */
+function keepActive<T>(map: Map<string, T>, sessionId: string, value: T, ended: boolean): void {
+  map.delete(sessionId);
+  if (ended) return;
+  if (map.size >= ACTIVE_KEEP) map.delete(map.keys().next().value as string);
+  map.set(sessionId, value);
+}
 
 /**
  * The stream renderer (LiveKit egress template) has no Cue account, so it
@@ -248,24 +258,31 @@ const activeBrands = new Map<string, BrandKit>();
  * lib/studio/routing.ts heardOnAir); whom they talk to stays in the control room.
  */
 let roomService: RoomServiceClient | null = null;
-/** What was last mirrored per room (without its time), so a change that leaves the on-air view as it was costs no LiveKit call. */
-const lastMirror = new Map<string, string>();
-const MIRROR_KEEP = 5000;
 
-export async function mirrorStageToRoom(state: StageState): Promise<void> {
+/**
+ * Mirrors the on-air view to the room's metadata. A write that would leave it
+ * as it is costs no LiveKit call: the last written hash is shared by every API
+ * process (services/stageMirrorStore.ts), so a change made by another process
+ * in between is never skipped. `force` writes anyway: on join and before an
+ * egress starts, where the LiveKit room may be new (an emptied room is closed
+ * and a later one starts with no metadata).
+ */
+export async function mirrorStageToRoom(state: StageState, opts: { force?: boolean } = {}): Promise<void> {
+  const { sessionId } = state;
   try {
     roomService ??= new RoomServiceClient(env.LIVEKIT_WS_URL.replace(/^ws(s?):\/\//, 'http$1://'), env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET);
     // Every participant can read room metadata, guests too: only what is on air goes in (services/stageView.ts roomMirror).
-    const mirror = roomMirror(state, activeScenes.get(state.sessionId) ?? null, activeBrands.get(state.sessionId) ?? DEFAULT_BRAND);
-    const same = JSON.stringify({ ...mirror, at: 0 });
-    if (lastMirror.get(state.sessionId) === same) return;
-    await roomService.updateRoomMetadata(state.sessionId, JSON.stringify(mirror));
-    if (lastMirror.size >= MIRROR_KEEP) lastMirror.delete(lastMirror.keys().next().value as string);
-    lastMirror.set(state.sessionId, same);
+    const mirror = roomMirror(state, activeScenes.get(sessionId) ?? null, activeBrands.get(sessionId) ?? DEFAULT_BRAND);
+    const hash = mirrorHash(mirror);
+    if (!opts.force && !state.ended && (await mirroredHash(sessionId)) === hash) return;
+    await roomService.updateRoomMetadata(sessionId, JSON.stringify(mirror));
+    // An ended session keeps nothing: its next mirror (if any) writes again.
+    if (state.ended) await forgetMirror(sessionId);
+    else await markMirrored(sessionId, hash);
   } catch (error) {
     // The room may not exist yet (nobody has joined LiveKit); the next change mirrors it.
-    lastMirror.delete(state.sessionId);
-    logger.debug('Stage not mirrored to room', { sessionId: state.sessionId, error: (error as Error).message });
+    await forgetMirror(sessionId).catch(() => undefined);
+    logger.debug('Stage not mirrored to room', { sessionId, error: (error as Error).message });
   }
 }
 

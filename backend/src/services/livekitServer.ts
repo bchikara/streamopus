@@ -27,5 +27,5 @@ export async function egressClient() {
  */
 export async function syncStageToRoom(sessionId: string): Promise<void> {
   const state = await readStageState(sessionId);
-  if (state) await mirrorStageToRoom(state);
+  if (state) await mirrorStageToRoom(state, { force: true });
 }

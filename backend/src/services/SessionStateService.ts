@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { persistInteract } from './interactStore';
 import { persistBoard } from './whiteboardStore';
 import { endAnnotations } from './annotationStore';
+import { forgetMirror } from './stageMirrorStore';
 
 export class SessionStateService {
   async updateSessionStatus(
@@ -26,6 +27,8 @@ export class SessionStateService {
     if (status === 'ended') void persistBoard(sessionId);
     // Drawn marks and the Keep setting end with the session, so they never reappear in the next show.
     if (status === 'ended') endAnnotations(sessionId);
+    // The room's last mirrored stage (services/stageMirrorStore.ts) is not kept past the session.
+    if (status === 'ended') void forgetMirror(sessionId).catch((e: Error) => logger.debug('Stage mirror not forgotten', { sessionId, error: e.message }));
     // YouTube broadcasts Cue opened by signing in end with the session (loaded late: the social layer imports sessions).
     // Phone cameras end with the session (services/phoneCamera.ts; loaded late, it reads sessions).
     if (status === 'ended') {

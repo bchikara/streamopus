@@ -95,7 +95,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       if (stage) {
         if (role === 'producer') await emitStage(io, stage);
         else sendStage(socket, stage, role);
-        await mirrorStageToRoom(stage);
+        // Forced: the LiveKit room may be new since the last write (services/stageState.ts mirrorStageToRoom).
+        await mirrorStageToRoom(stage, { force: true });
       }
 
       if (role === 'host') hostBack(io, sessionId);
