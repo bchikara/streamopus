@@ -113,6 +113,22 @@ export function previewTotals(doc: EditDoc, words: ReadonlyArray<TextWord>, chos
   return made ? { places: made.places, seconds: made.seconds } : { places: 0, seconds: 0 };
 }
 
+/**
+ * The suggestions still waiting that are ticked for removal. A review list
+ * starts with every one ticked (Descript's filler-word review, Gmail's bulk
+ * select); `off` holds the ids a person unticked, so a new suggestion found
+ * later arrives ticked and an untick survives the list being re-measured.
+ */
+export function selectedOf<T extends Suggestion>(pending: ReadonlyArray<T>, off: ReadonlySet<string>): T[] {
+  return off.size === 0 ? [...pending] : pending.filter((s) => !off.has(s.id));
+}
+
+/** The remove button: "Remove all" (every one ticked), "Remove all 4" (some are out already), "Remove 2 selected". */
+export function removeLabel(selected: number, pending: number, total: number): string {
+  if (selected === pending) return pending > 0 && pending < total ? `Remove all ${pending}` : 'Remove all';
+  return `Remove ${selected} selected`;
+}
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** "Removes 2 min 14 s in 87 places". */
