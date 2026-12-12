@@ -26,8 +26,11 @@ import { registerWhiteboardHandlers } from './handlers/whiteboardHandlers';
 import { registerBreakoutHandlers } from './handlers/breakoutHandlers';
 import { registerAssistantHandlers } from './handlers/assistantHandlers';
 import { registerStreamChatHandlers } from './handlers/streamChatHandlers';
+import { listenForCrewChanges } from '../services/crewRoom';
 
 export function initializeStudioSignaling(io: Server): void {
+  // A role change or removal on another instance drops this instance's cached role (services/crewRoom.ts).
+  listenForCrewChanges(io);
   io.on('connection', (socket: Socket) => {
     // Overlay link pages only listen (socket/overlaySocket.ts): no studio handlers.
     if (isOverlaySocket(socket) || isAudienceSocket(socket)) return;

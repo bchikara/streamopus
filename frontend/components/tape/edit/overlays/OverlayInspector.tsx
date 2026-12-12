@@ -56,6 +56,19 @@ function TimedWidgetFields({ layer, preview, commit }: { layer: Layer; preview: 
       </>
     );
   }
+  if (p.kind === 'timer') {
+    const sec = Math.round(Number(p.until) / 1000) || 0;
+    return (
+      <>
+        <Txt label="Title" k="title" p={p} preview={preview} commit={commit} />
+        <label className={LABEL}>Starts at (seconds)
+          <input type="number" min={0} max={86400} value={sec > 86400 ? 0 : sec} onChange={(e) => e.target.value !== '' && set({ until: Math.max(0, Math.min(86400, Number(e.target.value))) * 1000 })} className={`${FIELD} mt-0.5`} />
+        </label>
+        <p className="text-[12px] text-[#6B6F76]">It counts up on the take clock while it is on screen.</p>
+        <Look p={p} set={set} number="Numbers" />
+      </>
+    );
+  }
   const d = new Date(Number(p.until) || 0);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return (
@@ -127,7 +140,7 @@ export function OverlayInspector({ editor, overlay, kit }: { editor: Editor; ove
     store.settle(`Changed ${layer.name}`);
     if (layer.type === 'video' && typeof patch.props?.src === 'string' && patch.props.src) fitToMedia(editor, overlay.id, patch.props.src);
   };
-  const timed = layer.type === 'widget' && (layer.props.kind === 'countdown' || layer.props.kind === 'clock');
+  const timed = layer.type === 'widget' && (layer.props.kind === 'countdown' || layer.props.kind === 'clock' || layer.props.kind === 'timer');
   return (
     <BrandContext.Provider value={kit.brand}>
       <div data-testid="edit-overlay-inspector" className="border-t border-[#E3E5E8] bg-white">

@@ -10,6 +10,8 @@ import { setGuestCan, setMayUnmute, type GuestKey } from '../../services/guestPe
 import { runsSession } from './access';
 import { logger } from '../../utils/logger';
 import { revokeCamerasQuietly } from '../../services/phoneCamera';
+import { dropFromCrew, sessionSocketsOf } from '../../services/crewRoom';
+import { presenterRoom } from '../../services/presenterFeed';
 
 /**
  * The host and producers moderating people in the room (Meet, Zoom and
@@ -86,6 +88,9 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
         { _id: sessionId },
         { $pull: { crew: { userId: new mongoose.Types.ObjectId(userId) }, stage: userId, stageAsk: userId, mayUnmute: new mongoose.Types.ObjectId(userId) }, $addToSet: { removed: new mongoose.Types.ObjectId(userId) } },
       );
+      // Out of the crew and presenter rooms now, on every instance (services/crewRoom.ts): a removed producer
+      // gets no more crew-only events (transcript lines, stream health, Stream chat) during the grace below.
+      await dropFromCrew(io, sessionId, userId, [presenterRoom(sessionId)]);
       await endTalksOf(sessionId, userId);
       // Their phone camera goes with them, at once (services/phoneCamera.ts).
       revokeCamerasQuietly({ sessionId, userId }, 'removed');
@@ -97,7 +102,7 @@ export function registerModerationHandlers(io: Server, socket: Socket): void {
       // Backstop for a modified client that stays: its sockets stop receiving the studio's broadcasts
       // (chat, stage, crew reports). Uploads go over REST, so the 15 s grace is only for its own leave.
       setTimeout(() => {
-        io.in(`user:${userId}`).socketsLeave([`studio:${sessionId}`, `studio:${sessionId}:control`]);
+        void sessionSocketsOf(io, sessionId, userId).then((list) => { for (const x of list) x.leave(`studio:${sessionId}`); }).catch(() => undefined);
       }, 15000);
       // Out of the video room (main and breakouts) after the same grace, and again until any token they hold expires.
       keepOutOfRooms(sessionId, userId, 15000);

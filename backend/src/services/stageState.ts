@@ -10,6 +10,7 @@ import { StreamRun } from '../models/Usage';
 import { DEFAULT_BRAND, type BrandKit } from '../utils/brandSchema';
 import { kitForSetup, stageKit } from './brandKits';
 import { normalizeShow, type ShowState } from '../utils/showState';
+import { showClockOf } from '../utils/showClock';
 import { normalizeBanners, type SavedBanner } from '../utils/showBanners';
 import { talkbacksOf, type Talkback } from './talkback';
 import { talksOf, type Talk } from './talkStore';
@@ -115,7 +116,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordProgram audioOnly guestCan mayUnmute slides show mix ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordingStartTime recordingPausedAt recordingPauses recordProgram audioOnly guestCan mayUnmute slides show mix ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   // An ended session shows no setup (not even the host's default one).
@@ -132,7 +133,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
   const stage = [hostId, ...(s.stage ?? []).map(String).filter((id) => id !== hostId)];
   const asked = (s.stageAsk ?? []).map(String);
   // Independent reads at once (Mongo and Redis round trips; load test 2026-12-10, studio signalling).
-  const [kit, interact, chat, board, consented, next, talks, talkback, phones] = await Promise.all([
+  const [kit, interact, chat, board, consented, next, talks, talkback, phones, liveAt] = await Promise.all([
     live ? kitForSetup(live) : null,
     interactAirOf(sessionId), streamChatAirOf(sessionId), boardAirOf(sessionId),
     consentedAmong(sessionId, [...asked, ...stage].filter((id) => id !== hostId)),
@@ -140,13 +141,15 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     talksOf(sessionId), talkbacksOf(sessionId),
     // Phone cameras the crew put on stage sit right after their owner (services/phoneCamera.ts); people-only rules use `stage`.
     s.status === 'ended' ? [] : phonesOnStage(sessionId),
+    // The timer source's "since we went live" (utils/showClock.ts): the earliest stream still going out.
+    s.status === 'ended' ? null : liveSince(sessionId),
   ]);
   // The setup's own kit, else its workspace's default kit (services/brandKits.ts), never another workspace's.
   const brand = stageKit(kit) ?? DEFAULT_BRAND;
   keepActive(activeBrands, sessionId, brand, s.status === 'ended');
   // The poll or question on stream (services/interactStore.ts) rides with the show to the studio and the stream renderer;
   // the on-air scene and when it went on air travel with it too, so in animations start together everywhere.
-  const show: ShowState = { ...normalizeShow(s.show), interact, chat, board, scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 } };
+  const show: ShowState = { ...normalizeShow(s.show), interact, chat, board, scene: { id: active?.id ?? '', at: typeof s.live?.at === 'number' ? s.live.at : 0 }, clock: showClockOf({ liveAt, recordingActive: s.recordingActive, recordingStartTime: s.recordingStartTime, recordingPausedAt: s.recordingPausedAt, recordingPauses: s.recordingPauses }) };
   const looks: Record<string, SeatLook> = {};
   for (const l of s.seats?.look ?? []) if (stage.includes(String(l.userId))) looks[String(l.userId)] = { fit: l.fit, fx: l.fx, fy: l.fy, flip: Boolean(l.flip) };
   const guests = (s.crew ?? []).filter((c) => c.role === 'guest').map((c) => String(c.userId));
@@ -200,6 +203,12 @@ async function onAirVersion(sessionId: string, s: { recordingActive?: boolean; r
 }
 
 /** A scene is on air: a stream is going out, or the finished-show recording is composing it. A plain take records each person's own tracks, not the scene. */
+/** Server time the earliest stream of this session still going out started; null when none is. */
+async function liveSince(sessionId: string): Promise<Date | null> {
+  const run = await StreamRun.findOne({ sessionId, endedAt: { $exists: false } }).sort({ startedAt: 1 }).select('startedAt').lean<{ startedAt?: Date } | null>();
+  return run?.startedAt ?? null;
+}
+
 export async function sessionOnAir(sessionId: string, s: { recordingActive?: boolean; recordProgram?: boolean; audioOnly?: boolean }): Promise<boolean> {
   const composing = Boolean(s.recordingActive) && Boolean(s.recordProgram) && !s.audioOnly;
   return composing || Boolean(await StreamRun.exists({ sessionId, endedAt: { $exists: false } }));

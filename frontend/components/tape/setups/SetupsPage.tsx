@@ -8,14 +8,14 @@ import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { NewSetupDialog } from './NewSetupDialog';
 import { setupFromImported, type PackVersion } from '@/lib/packs/imported';
-import { packBrand, packById, packScenes } from '@/lib/packs';
-import { saveLook } from './lookApi';
+import { packById, packScenes } from '@/lib/packs';
+import { saveLook, type LookIntent } from './lookApi';
 import { blankScenes } from '@/lib/packs/builder';
 import type { PackChoice, ShowPack } from '@/lib/packs/types';
 import { ScenesOverview } from './ScenesOverview';
 import { SetupEditor } from './SetupEditor';
 import { SetupGallery, usedText, type CardActions } from './SetupGallery';
-import { saveBrand, asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
+import { asSceneTemplate, listTemplates, saveTemplate, setSetupBrand, type UserTemplate, brandOf, listBrands, createFromScenes, deleteSetup, duplicateSetup, makeDefault, renameSetup, saveSetup, toDraft, type Setup, type SetupDraft } from './api';
 import { SCENE_TEMPLATES, type SceneTemplate } from './scenes/templates';
 import { EmptyState } from '../states/EmptyState';
 import { useOnboarding } from '@/lib/onboarding/useOnboarding';
@@ -166,12 +166,22 @@ export function SetupsPage() {
   };
 
   // A show pack: its brand kit first, then the setup with the pack's scenes drawn in that brand (docs/THEME_PACKS.md).
+  // The kit is made by the server's look code (PUT /api/setups/:id/look), never by POST /api/brands: only the
+  // server makes pack kits, so they stay tagged and a later Look tune keeps the creator's choices.
+  const packKit = async (setup: Setup, pack: ShowPack, extra: Omit<LookIntent, 'mode' | 'packId'> = {}) => {
+    const r = await saveLook(setup.id, { mode: 'tune', packId: pack.id, version: pack.version, ...extra }, setup.scenesRev ?? 0);
+    if (r.brand) setBrands((l) => [...l, r.brand!]);
+    return r;
+  };
+  const choiceIntent = (c: PackChoice): Omit<LookIntent, 'mode' | 'packId'> => ({
+    ...(c.palette ? { palette: c.palette } : {}), ...(c.logo ? { logo: c.logo } : {}), ...(c.brandName?.trim() ? { brandName: c.brandName.trim() } : {}),
+  });
+
   const createFromPack = async (pack: ShowPack, choice: PackChoice) => {
     setBusy(pack.id); setCreateError(null);
-    const b = await saveBrand(packBrand(pack, choice));
-    const r = b.brand ? await createFromScenes(uniqueName(pack.name), packScenes(pack, choice)) : { error: b.error };
-    if (r.setup && b.brand?.id) { await setSetupBrand(r.setup.id, b.brand.id); setBrands((l) => [...l, b.brand!]); }
+    const r = await createFromScenes(uniqueName(pack.name), packScenes(pack, choice));
     if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not use this pack.'); return; }
+    await packKit(r.setup, pack, choiceIntent(choice));
     router.push(`/dashboard/setups/${r.setup.id}/scenes`);
   };
 
@@ -179,11 +189,9 @@ export function SetupsPage() {
   const makeOwn = async (base: ShowPack | null) => {
     const name = uniqueName(base ? `My ${base.name}` : 'My show pack');
     setBusy(base ? `make-${base.id}` : 'make-blank'); setCreateError(null);
-    const b = base ? await saveBrand(packBrand(base)) : null;
-    if (b && !b.brand) { setBusy(null); setCreateError(b.error ?? 'Could not start the pack.'); return; }
     const r = await createFromScenes(name, base ? packScenes(base) : blankScenes());
-    if (r.setup && b?.brand?.id) { await setSetupBrand(r.setup.id, b.brand.id); setBrands((l) => [...l, b.brand!]); }
     if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not start the pack.'); return; }
+    if (base) await packKit(r.setup, base);
     router.push(`/dashboard/setups/${r.setup.id}/scenes?build=1`);
   };
 
@@ -202,12 +210,11 @@ export function SetupsPage() {
     const base = packById(look?.base);
     if (!look || !base) { setCreateError('This look is made from a show pack Cue no longer offers.'); return; }
     setBusy(v.id); setCreateError(null);
-    const b = await saveBrand(packBrand(base, choice));
-    const r = b.brand ? await createFromScenes(uniqueName(v.manifest.name), packScenes(base, choice)) : { error: b.error };
-    if (r.setup && b.brand?.id) { await setSetupBrand(r.setup.id, b.brand.id); setBrands((l) => [...l, b.brand!]); }
+    const r = await createFromScenes(uniqueName(v.manifest.name), packScenes(base, choice));
     if (!r.setup) { setBusy(null); setCreateError(r.error ?? 'Could not use this look.'); return; }
-    const own = choice.palette === look.palette && (Object.keys(look.colors).length > 0 || look.fonts.heading || look.fonts.body);
-    if (own) await saveLook(r.setup.id, { mode: 'tune', packId: base.id, version: base.version, ...(Object.keys(look.colors).length ? { colors: look.colors } : {}), fonts: look.fonts }, r.setup.scenesRev ?? 0);
+    // The look's own colours and fonts go with its palette; another palette picked in the preview takes the pack's.
+    const own = choice.palette === look.palette;
+    await packKit(r.setup, base, { ...choiceIntent(choice), ...(own && Object.keys(look.colors).length ? { colors: look.colors } : {}), ...(own ? { fonts: look.fonts } : {}) });
     router.push(`/dashboard/setups/${r.setup.id}/scenes`);
   };
 

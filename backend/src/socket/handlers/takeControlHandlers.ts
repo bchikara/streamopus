@@ -98,6 +98,8 @@ function registerPause(io: Server, socket: Socket): void {
         sessionId, recordingId: session.activeRecordingId, recordingStartTime: session.recordingStartTime?.getTime() ?? null,
         ...takeControlPayload(session, now),
       });
+      // The take clock stops or runs on in every timer source (utils/showClock.ts).
+      await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error(`Error on ${want} recording`, { sessionId, error: (error as Error).message });
     }

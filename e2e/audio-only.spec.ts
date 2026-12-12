@@ -37,6 +37,8 @@ test('audio only: switch, what the guest is told, a take with no video, and the 
   await expect(audioSwitch).toHaveAttribute('aria-checked', 'false');
   await audioSwitch.click();
   await expect(audioSwitch).toHaveAttribute('aria-checked', 'true');
+  // The guest's notice is a 5 s note (hooks/useRecordingModeSync.ts): read it now, not after the host's checks below.
+  await expect(guest.getByText('Audio only is on. Cameras are not recorded.')).toBeVisible();
   await expect(options.getByText('Each person’s mic as their own audio file. No cameras or screens.')).toBeVisible();
   // The finished show is a video, so it is off and says why.
   await expect(options.getByRole('switch', { name: 'Also save the finished show' })).toBeDisabled();
@@ -48,7 +50,6 @@ test('audio only: switch, what the guest is told, a take with no video, and the 
   // Everyone is told, without asking: the top line on both screens, a one-line notice for the guest.
   await expect(host.getByRole('status').filter({ hasText: 'Audio only' }).first()).toBeVisible();
   await expect(guest.getByRole('status').filter({ hasText: 'Audio only' }).first()).toBeVisible();
-  await expect(guest.getByText('Audio only is on. Cameras are not recorded.')).toBeVisible();
   // Cameras stay on so people see each other, and each picture says it is not recorded.
   // (The guest's People grid; the host is on the Program view, where the top line carries it.)
   await expect(guest.getByText('Not recorded', { exact: true }).first()).toBeVisible();

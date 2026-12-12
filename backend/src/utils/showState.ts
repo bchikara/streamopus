@@ -10,6 +10,7 @@ import type { InteractAir } from './interactState';
  */
 
 import { normalizeMedia, reduceMedia, type MediaAction, type MediaPlayback } from './mediaPlayback';
+import type { ShowClock } from './showClock';
 
 export type CountdownPhase = 'idle' | 'running' | 'paused';
 
@@ -69,6 +70,8 @@ export interface ShowState {
   media: MediaPlayback | null;
   /** Each person's banner title (user id to title), set by the host, a producer or the person; the name comes from the call. */
   titles: Record<string, string>;
+  /** When the show went live and the running take's clock (utils/showClock.ts); filled in by the stage state, never stored. */
+  clock?: ShowClock | null;
 }
 
 export type ShowAction =

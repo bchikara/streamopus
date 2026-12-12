@@ -52,20 +52,29 @@ export function zoneOffsetMs(ms: number, tz: string): number {
   return asUtc - Math.floor(ms / 1000) * 1000;
 }
 
+const DAY_MS = 86_400_000;
+
+/** True when the instant reads as that wall time in the zone (date, hour and minute). */
+const reads = (ms: number, w: WallTime, tz: string): boolean => {
+  const p = zonedParts(ms, tz);
+  return p.year === w.year && p.month === w.month && p.day === w.day && p.hour === w.hour && p.minute === w.minute;
+};
+
 /**
  * The instant a wall time happens in a zone. A time skipped by a DST jump
  * (2:30 on the spring-forward night) moves forward by the jump; a time that
- * happens twice (the fall-back hour) takes the first.
+ * happens twice (the fall-back hour) takes the first; every other time maps
+ * exactly (03:00-03:59 on the spring-forward day included, fixed 2026-12-11).
+ * The zone's offset a day before and a day after are the only two the day can
+ * have; each gives a candidate, kept only if it reads as the wall time.
  */
 export function wallToUtc(w: WallTime, tz: string): number {
   const naive = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
-  const first = naive - zoneOffsetMs(naive, tz);
-  const second = naive - zoneOffsetMs(first, tz);
-  if (first === second) {
-    const earlier = naive - zoneOffsetMs(first - 3600_000, tz);
-    return earlier < first && zonedParts(earlier, tz).hour === w.hour ? earlier : first;
-  }
-  return Math.max(first, second);
+  const before = naive - zoneOffsetMs(naive - DAY_MS, tz);
+  const after = naive - zoneOffsetMs(naive + DAY_MS, tz);
+  const fits = [before, after].filter((t) => reads(t, w, tz));
+  // Both fit: the fall-back hour (the earlier one). None: the skipped hour, read with the offset before the jump.
+  return fits.length ? Math.min(...fits) : before;
 }
 
 /** "2026-12-01T09:30" (what a datetime-local field gives) in a zone, as an instant; NaN when it is not a time. */
