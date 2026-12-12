@@ -33,7 +33,7 @@ function harness(spec: Partial<RelaySpec> = {}) {
     },
     readText: async (f) => files.get(f) ?? null,
     removeDir: async (d) => { removed.push(d); },
-    makeDir: async () => undefined,
+    makeDir: async () => undefined, closePlaylist: async () => undefined,
     pin: async (url) => (refuse ? { ok: false as const, reason: refuse } : { ok: true as const, target: { url } }),
     now: () => clock,
   };

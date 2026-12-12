@@ -71,7 +71,7 @@ export class FakeEgressClient {
     const e = egresses.get(egressId);
     if (!e || e.status !== EGRESS.active) throw Object.assign(new Error('egress not active'), { status: 412 });
     for (const url of remove) {
-      e.streams.filter((s) => s.url === url && s.status === STREAM.active).forEach((s) => { s.stopping = true; s.child?.kill('SIGTERM'); s.status = STREAM.finished; });
+      e.streams.filter((s) => s.url === url && s.status === STREAM.active).forEach((s) => { s.stopping = true; s.child?.kill('SIGKILL'); s.status = STREAM.finished; });
     }
     e.streams.push(...add.map(push));
     return infoOf(e);
@@ -81,7 +81,7 @@ export class FakeEgressClient {
     const e = egresses.get(egressId);
     if (!e) throw Object.assign(new Error('egress not found'), { status: 404 });
     e.status = EGRESS.complete;
-    e.streams.forEach((s) => { s.stopping = true; s.child?.kill('SIGTERM'); if (s.status === STREAM.active) s.status = STREAM.finished; });
+    e.streams.forEach((s) => { s.stopping = true; s.child?.kill('SIGKILL'); if (s.status === STREAM.active) s.status = STREAM.finished; });
     return infoOf(e);
   }
 }

@@ -59,7 +59,7 @@ async function rebindNeverReachesFfmpeg(inside: string): Promise<void> {
   const files = new Map<string, string>([['/b/1/live.m3u8', `#EXTM3U\n${Array.from({ length: 8 }, (_, i) => `#EXTINF:2.0,\ns${i}.ts`).join('\n')}`]]);
   const deps: RelayDeps = {
     spawn: (args) => { spawned.push(args); return { kill: () => undefined }; },
-    readText: async (f) => files.get(f) ?? null, removeDir: async () => undefined, makeDir: async () => undefined,
+    readText: async (f) => files.get(f) ?? null, removeDir: async () => undefined, makeDir: async () => undefined, closePlaylist: async () => undefined,
     pin: (url) => pinTarget(url, dns.lookup, false), now: () => 0,
   };
   const relay = new DelayRelay({ id: 'x', pullUrl: 'rtmp://media/delay/d-x', target: 'rtmp://rebind.example/app/KEY', backupUrl: null, backupMode: 'off', delaySec: 10, platform: 'Custom' }, '/b', deps, 0);

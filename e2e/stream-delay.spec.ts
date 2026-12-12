@@ -87,8 +87,9 @@ test.describe('live', () => {
       const dests = host.getByRole('region', { name: 'Destinations' });
       await expect(dests.getByTestId('delay-chip')).toHaveText('Delayed by 10 s', { timeout: 30_000 });
       await expect(dests).toContainText('Holding the stream back', { timeout: 30_000 });
-      await expect(dests).toContainText('Live', { timeout: 60_000 });
-      await expect(dests).not.toContainText('Holding the stream back');
+      // The delay fills (10 s), then the push settles a few seconds before it reads Live.
+      await expect(dests).not.toContainText('Holding the stream back', { timeout: 60_000 });
+      await expect(dests.getByRole('listitem')).toContainText(/Live\s*Delayed by 10 s/, { timeout: 30_000 });
       // The platform (here the local media server) gets the stream; the relay's own path is never what it is told.
       expect(receiving(`${RTMP}/live/${key}`)).toBe(true);
       const health = await call(host, 'GET', `/api/livekit/egress/health?roomName=${E2E.sessionId}`);

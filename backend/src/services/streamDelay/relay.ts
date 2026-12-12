@@ -31,6 +31,8 @@ export interface RelayDeps {
   readText(file: string): Promise<string | null>;
   removeDir(dir: string): Promise<void>;
   makeDir(dir: string): Promise<void>;
+  /** Ends a playlist the buffer stage left open (it was killed): adds #EXT-X-ENDLIST if missing. */
+  closePlaylist(file: string): Promise<void>;
   /**
    * Resolves a platform address once and checks it (services/streamDelay/target.ts): the pinned
    * target ffmpeg gets, or a plain reason it is refused. Never lets ffmpeg look a name up.
@@ -178,6 +180,8 @@ export class DelayRelay {
 
   private bufferEnded(startedAt: number): void {
     this.aChild = null;
+    // A killed buffer stage leaves its playlist open; closed here so the send stage plays it out and moves on.
+    void this.deps.closePlaylist(this.playlistOf(this.gen)).catch(() => undefined);
     // A stage that ran a while had the stream: the next wait starts short again.
     const now = this.deps.now();
     this.aTries = now - startedAt > 5_000 ? 0 : this.aTries + 1;
