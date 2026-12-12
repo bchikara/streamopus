@@ -130,7 +130,8 @@ function outOfRangeChecks(dir: string): void {
   const plan = planTimeline(d, planSources({ ...take1, duration: 4 }), '720p');
   const [chunk] = planChunks(plan.segments);
   const out = path.join(dir, 'illegal-dissolve.mp4');
-  execFileSync('ffmpeg', chunkArgs(chunk, plan.canvas, () => take, out), { stdio: 'ignore' });
+  // The take is 72 lines and names no matrix: read as BT.601, as the preview (Chrome) reads it (planChunks.ts untaggedMatrix).
+  execFileSync('ffmpeg', chunkArgs(chunk, plan.canvas, () => take, out, undefined, undefined, () => H), { stdio: 'ignore' });
   const rgb = ff(['-i', out, '-vf', 'select=eq(n\\,30),scale=64:36:flags=area', '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
   const o = (18 * 64 + 32) * 3;
   const mid = [rgb[o], rgb[o + 1], rgb[o + 2]];

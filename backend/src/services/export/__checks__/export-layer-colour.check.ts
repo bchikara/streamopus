@@ -12,6 +12,7 @@
 // Before the fix (2026-12-12): an untagged camera made ffmpeg take the people as BT.601, so the layer, converted
 // from RGB with BT.601 and read as BT.709, came out 207,144,108 for 202,140,110 (e2e: 212,148,106). After: 202,141,111.
 // The camera's own numbers do not move: the same as its file, untagged, BT.709 or BT.601, plain or in a dissolve.
+// An untagged SD camera (480 lines) is BT.601 to the preview, and so to the export (planChunks.ts untaggedMatrix).
 
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -20,7 +21,7 @@ import path from 'path';
 import { sanitizeEditDoc, type EditDoc } from '../../../utils/editSchema';
 import { capturePng } from '../layerPage';
 import { OverlayBrowser } from '../overlayBrowser';
-import { chunkArgs, planChunks } from '../planChunks';
+import { chunkArgs, planChunks, untaggedMatrix } from '../planChunks';
 import { planTimeline } from '../planTimeline';
 
 let pass = 0;
@@ -44,10 +45,10 @@ function ff(args: string[]): Buffer {
   return r.stdout;
 }
 
-/** The mean of an 8x8 patch at (x, y) as RGB, decoded with the file's own matrix (BT.709 when it names none). */
+/** The mean of an 8x8 patch at (x, y) as RGB, decoded with the file's own matrix (when it names none: the preview's rule, untaggedMatrix). */
 function readAt(file: string, x: number, y: number, frame = 0): Rgb {
-  const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_space', '-of', 'csv=p=0', file]).stdout.toString().trim();
-  const matrix = probe === 'smpte170m' || probe === 'bt470bg' ? 'smpte170m' : 'bt709';
+  const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_space,height', '-of', 'csv=p=0', file]).stdout.toString().trim().split(',');
+  const matrix = probe[1] === 'smpte170m' || probe[1] === 'bt470bg' ? 'smpte170m' : probe[1] === 'bt709' ? 'bt709' : untaggedMatrix(Number(probe[0]));
   const out = ff(['-i', file, '-vf', `select=eq(n\\,${frame}),crop=8:8:${x}:${y},scale=1:1:in_color_matrix=${matrix}:out_range=pc:flags=area+accurate_rnd+full_chroma_int,format=rgb24`, '-frames:v', '1', '-f', 'rawvideo', '-']);
   return [out[0], out[1], out[2]];
 }
@@ -85,29 +86,31 @@ function doc(input: Record<string, unknown>): EditDoc {
 }
 
 /** Renders the first chunk of `d` over `camera` with the drawn layer at (100, 100); returns the file. */
-function render(d: EditDoc, camera: string, layer: string, out: string): string {
+function render(d: EditDoc, camera: string, height: number, layer: string, out: string): string {
   const list = path.join(path.dirname(out), `${path.basename(out)}.txt`);
   fs.writeFileSync(list, `ffconcat version 1.0\nfile '${layer}'\noption framerate 30\nduration 2\nfile '${layer}'\noption framerate 30\n`);
   const source = { people: [{ id: P1, name: 'A', video: { trackId: 't1', url: '', format: 'mp4', duration: 4 } }] };
   const plan = planTimeline(d, source, '720p');
-  spawnSync('ffmpeg', chunkArgs(planChunks(plan.segments)[0], plan.canvas, () => camera, out, undefined, { list, x: 100, y: 100 }), { stdio: 'pipe' });
+  spawnSync('ffmpeg', chunkArgs(planChunks(plan.segments)[0], plan.canvas, () => camera, out, undefined, { list, x: 100, y: 100 }, () => height), { stdio: 'pipe' });
   return out;
 }
 
-const TAGS: Record<string, string[]> = {
-  untagged: [],
-  'BT.709': ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'],
-  'BT.601': ['-colorspace', 'smpte170m', '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-color_range', 'tv'],
+/** Cameras: their tags and size. An untagged SD file is BT.601 to the preview, so the export reads it so too. */
+const CAMERAS: Record<string, { tags: string[]; size: [number, number] }> = {
+  untagged: { tags: [], size: [1280, 720] },
+  'BT.709': { tags: ['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'], size: [1280, 720] },
+  'BT.601': { tags: ['-colorspace', 'smpte170m', '-color_primaries', 'smpte170m', '-color_trc', 'smpte170m', '-color_range', 'tv'], size: [1280, 720] },
+  'SD 480': { tags: [], size: [854, 480] },
 };
 
 function composite(dir: string, layer: string): void {
   const plain = doc({ clips: [{ id: 'a', start: 0, end: 1 }] });
   const dissolve = doc({ clips: [{ id: 'a', start: 0, end: 1 }, { id: 'b', start: 2, end: 3 }], transitions: [{ clip: 'b', kind: 'dissolve', dur: 0.5 }] });
-  for (const [name, tags] of Object.entries(TAGS)) {
-    const camera = path.join(dir, `cam-${name}.mp4`);
-    ff(['-y', '-f', 'lavfi', '-i', `color=c=${CAMERA}:s=1280x720:r=30`, '-t', '4', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', ...tags, camera]);
-    const own = readAt(camera, 900, 500);
-    const out = render(plain, camera, layer, path.join(dir, `out-${name}.mp4`));
+  for (const [name, { tags, size }] of Object.entries(CAMERAS)) {
+    const camera = path.join(dir, `cam-${name.replace(/\W/g, '')}.mp4`);
+    ff(['-y', '-f', 'lavfi', '-i', `color=c=${CAMERA}:s=${size[0]}x${size[1]}:r=30`, '-t', '4', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', ...tags, camera]);
+    const own = readAt(camera, size[0] / 2, size[1] / 2);
+    const out = render(plain, camera, size[1], layer, path.join(dir, `out-${name.replace(/\W/g, '')}.mp4`));
     process.stdout.write(`  ${name.padEnd(8)} css ${readAt(out, 156, 156)} canvas ${readAt(out, 276, 156)} image ${readAt(out, 396, 156)} camera ${readAt(out, 900, 500)} (file ${own})\n`);
     for (const [what, x] of [['CSS fill', 156], ['canvas', 276], ['image', 396]] as const) {
       check(near(readAt(out, x, 156), WARM, TOL), `${name} camera: the layer's ${what} within ${TOL} of the preview`, readAt(out, x, 156));
@@ -115,7 +118,7 @@ function composite(dir: string, layer: string): void {
     check(near(readAt(out, 900, 500), own, 1), `${name} camera: the camera keeps its own colour`, { export: readAt(out, 900, 500), file: own });
     // The dissolve's chunk: both sides are the same camera, so its picture is the camera's on every frame of it,
     // within the RGB round trip of the blend (planChunks.ts transitionGraph: 2-3 levels before and after the fix).
-    const mixed = render(dissolve, camera, layer, path.join(dir, `dis-${name}.mp4`));
+    const mixed = render(dissolve, camera, size[1], layer, path.join(dir, `dis-${name.replace(/\W/g, '')}.mp4`));
     check(near(readAt(mixed, 900, 500, 24), own, TOL), `${name} camera: a dissolve keeps the camera's colour`, { export: readAt(mixed, 900, 500, 24), file: own });
   }
 }
@@ -129,7 +132,8 @@ async function main(): Promise<void> {
     fs.rmSync(dir, { recursive: true, force: true });
   }
   process.stdout.write(`export-layer-colour: ${pass} passed, ${fail} failed\n`);
-  if (fail) process.exit(1);
+  // The models imported through the edit schema keep handles open: end here.
+  process.exit(fail ? 1 : 0);
 }
 
-void main();
+main().catch((error: unknown) => { process.stdout.write(`  FAIL ${(error as Error).message}\n`); process.exit(1); });

@@ -207,7 +207,7 @@ async function renderPicture(job: JobEnv, o: PictureOptions) {
   try {
     const parts = await renderChunks({
       name: 'v', chunks: planChunks(segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY,
-      inputFor: (id) => steady.get(id) ?? (inputs.get(id) as PreparedInput).input, ...(o.encoder ? { encoder: o.encoder } : {}),
+      inputFor: (id) => steady.get(id) ?? (inputs.get(id) as PreparedInput).input, heightOf: (id) => inputs.get(id)?.probe.video?.height, ...(o.encoder ? { encoder: o.encoder } : {}),
       ...(backgrounds ? { background: { prepare: (chunk) => backgrounds.prepare(chunk), drop: (files) => backgrounds.drop(files) } } : {}),
       ...(layers ? { overlay: { prepare: (chunk, onFrames) => overlayForChunk(layers, chunk, onFrames), drop: dropChunkOverlay } } : {}),
     }, e, span(e.report, 0.14, 0.92));
@@ -357,7 +357,7 @@ async function personFiles(e: JobEnv, w: PersonWork, cuts: AudioCut[], inputs: M
     if (!media) continue;
     const plan = planSolo(e.doc, media.trackId, inputs.get(media.trackId)?.probe.video ?? {}, p.id, e.sources, w.source, fps);
     const name = `t_${w.source}_${p.id}_${kind}`;
-    const parts = await renderChunks({ name, chunks: planChunks(plan.segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY, inputFor: (id) => (inputs.get(id) as PreparedInput).input }, e, next(4));
+    const parts = await renderChunks({ name, chunks: planChunks(plan.segments, undefined, undefined, fps), canvas: plan.canvas, concurrency: env.EXPORT_CHUNK_CONCURRENCY, inputFor: (id) => (inputs.get(id) as PreparedInput).input, heightOf: (id) => inputs.get(id)?.probe.video?.height }, e, next(4));
     const out = path.join(e.workDir, `${name}.mp4`);
     const withSound = kind === 'camera' ? soundPath : null;
     await joinVideo(parts, withSound, out, e, undefined, fps);
