@@ -2,7 +2,7 @@ import Queue from 'bull';
 import { Project, Recording } from '../models/Project';
 import { Transcript } from '../models/Transcript';
 import { Clip } from '../models/Clip';
-import Marker from '../models/Marker';
+import { takeMarkSeconds } from '../services/markerScope';
 import { detectClips, DETECTOR_VERSION, type AvInput } from '../services/clipDetectionService';
 import { modelForProject } from '../services/clipScore/workspaceModel';
 import { clearSuperseded } from '../services/clipScore/superseded';
@@ -79,9 +79,8 @@ workOn(clipDetectionQueue).process(watch(async (job) => {
   }
 
   // Moments the host marked during the take lift the windows around them.
-  const marks = recording.tempRecordingId
-    ? (await Marker.find({ takeId: recording.tempRecordingId }).select('atMs').lean<Array<{ atMs: number }>>()).map((m) => m.atMs / 1000)
-    : [];
+  // This take's own marks only (services/markerScope.ts).
+  const marks = await takeMarkSeconds(recording._id);
   const av: AvInput | undefined = env.CLIP_AV_SIGNALS
     ? { events: await takeAvEvents(recordingId, transcript.words, transcript.duration), weights: parseAvWeights(env.CLIP_AV_WEIGHTS) }
     : undefined;

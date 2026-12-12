@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { viewingAs } from '../startup/readOnlyGuard';
 import { ChapterSet, type IChapterSet, type ChapterSetStatus } from '../models/Chapter';
 import Marker from '../models/Marker';
+import { markerFilterOf } from './markerScope';
 import { Project, Recording } from '../models/Project';
 import { Transcript, type ITranscriptWord } from '../models/Transcript';
 import { CHAPTER_GENERATOR_VERSION, type ChapterMark } from './chapterDetectionService';
@@ -46,8 +47,10 @@ function view(set: IChapterSet | null): ChaptersView {
 }
 
 async function marksFor(recording: RecordingRef): Promise<ChapterMark[]> {
-  if (!recording.tempRecordingId) return [];
-  const rows = await Marker.find({ takeId: recording.tempRecordingId }).sort({ atMs: 1 }).select('atMs label').lean<Array<{ atMs: number; label?: string }>>();
+  // This take's own marks only (services/markerScope.ts).
+  const filter = await markerFilterOf(recording._id);
+  if (!filter) return [];
+  const rows = await Marker.find(filter).sort({ atMs: 1 }).select('atMs label').lean<Array<{ atMs: number; label?: string }>>();
   return rows.map((m) => ({ atSec: m.atMs / 1000, ...(m.label ? { label: m.label } : {}) }));
 }
 

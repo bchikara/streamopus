@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import mongoose from 'mongoose';
 import { Project, Recording } from '../../models/Project';
 import { Transcript, type ITranscriptWord } from '../../models/Transcript';
-import Marker from '../../models/Marker';
+import { takeMarkSeconds } from '../markerScope';
 import { getLlm, LlmError, LLM_UNAVAILABLE_MESSAGE } from '../llm';
 import { canInProject } from '../workspaceAccess';
 import { keptAvEvents } from '../avSignals/takeSignals';
@@ -47,7 +47,8 @@ export async function loadTake(userId: string, recordingId: unknown): Promise<Ta
   const project = await Project.findById(rec.projectId).select('userId').lean<{ userId: mongoose.Types.ObjectId }>();
   const transcript = await Transcript.findOne({ recordingId }).select('words duration').lean<{ words?: ITranscriptWord[]; duration?: number }>();
   if (!project || !transcript?.words?.length) throw new DirectError(409, 'This recording has no transcript yet. Clips are found from its words.');
-  const marks = rec.tempRecordingId ? (await Marker.find({ takeId: rec.tempRecordingId }).select('atMs').lean<Array<{ atMs: number }>>()).map((m) => m.atMs / 1000) : [];
+  // This take's own marks only (services/markerScope.ts).
+  const marks = await takeMarkSeconds(rec._id);
   const words = transcript.words;
   const duration = transcript.duration || words[words.length - 1].end;
   const av: AvInput = { events: env.CLIP_AV_SIGNALS ? await keptAvEvents(recordingId, words) : [], weights: parseAvWeights(env.CLIP_AV_WEIGHTS) };
