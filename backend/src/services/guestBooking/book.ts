@@ -21,7 +21,7 @@ import { logger } from '../../utils/logger';
  * invited (their reminders come from this module, so the ordinary invitee
  * reminders are off for them: `remindersOffAt`), then emails both sides with
  * the calendar invite. A release signed on the booking form is recorded too,
- * but counts for the host only once the guest uses the emailed link. `token`
+ * but counts for the host only once the guest confirms it on the emailed link. `token`
  * is for the server and checks only: the controller never answers it.
  */
 

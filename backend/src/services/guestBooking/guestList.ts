@@ -61,7 +61,7 @@ export async function guestList(userId: string, now = Date.now()) {
       id: String(b._id), name: b.guest.name, email: b.guest.email, bio: b.guest.bio, topics: b.guest.topics, answers: b.answers, hasHeadshot: Boolean(b.guest.headshotKey),
       show: l.show.get(String(b.projectId)) ?? 'Deleted show', start: slot?.start ?? b.startAt.getTime(), end: slot?.end ?? b.startAt.getTime() + b.durationMin * 60_000,
       status: shownStatus(b, s, slot, now), sessionId: s ? String(s._id) : null, sessionSlug: s?.slug ?? null, takes: l.takes.get(String(b.sessionId)) ?? [],
-      release: { status: releaseStatus({ formId: b.releaseFormId ? String(b.releaseFormId) : null, currentVersion: form?.v ?? null, signedVersion: sig?.version ?? null, verified: sig ? signatureVerified(sig.via, b.emailVerifiedAt) : undefined }), formName: sig?.formName ?? form?.name ?? null, signed: signatureView(sig, b.emailVerifiedAt) },
+      release: { status: releaseStatus({ formId: b.releaseFormId ? String(b.releaseFormId) : null, currentVersion: form?.v ?? null, signedVersion: sig?.version ?? null, verified: sig ? signatureVerified(sig.via, b.signatureConfirmedAt) : undefined }), formName: sig?.formName ?? form?.name ?? null, signed: signatureView(sig, b.signatureConfirmedAt) },
     };
   });
   const upcoming = out.filter((g) => g.status === 'booked').sort((a, b) => a.start - b.start);

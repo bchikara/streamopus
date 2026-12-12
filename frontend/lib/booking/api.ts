@@ -83,6 +83,8 @@ export const moveBooking = (token: string, start: number) => send(m(token, '/res
 export const cancelOwnBooking = (token: string) => send(m(token, '/cancel'), 'POST', {}, (b) => (b.success ? true : undefined), 'The booking was not cancelled. Try again.');
 export const signRelease = (token: string, signedName: string, via: 'link' | 'greenroom') =>
   send(m(token, '/sign'), 'POST', { agree: true, signedName, via }, (b) => b.booking as GuestBookingView | undefined, 'Your signature did not save. Try again.', via === 'greenroom');
+export const confirmSignature = (token: string) =>
+  send(m(token, '/confirm-signature'), 'POST', {}, (b) => b.booking as GuestBookingView | undefined, 'That did not go through. Try again.');
 export const markSeen = (token: string, sessionId: string) => send(m(token, '/seen'), 'POST', { sessionId }, (b) => Boolean(b.linked), 'Not linked', true);
 export const headshotUrl = (token: string) => apiUrl(m(token, '/headshot'));
 

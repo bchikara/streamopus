@@ -101,8 +101,9 @@ async function applySlug(page: IBookingPage, raw: unknown): Promise<Fail | null>
 async function applyRelease(page: IBookingPage, userId: string, raw: unknown): Promise<Fail | null> {
   if (raw === null || raw === '') { page.releaseFormId = null; return null; }
   const id = asId(raw);
-  const owners = [new mongoose.Types.ObjectId(userId), page.userId];
-  const form = id ? await ReleaseForm.findOne({ _id: id, userId: { $in: owners }, archivedAt: null }).select('_id').lean() : null;
+  // Unchanged: keep it (a show owner saving a teammate's page). Changed: only a release the caller owns (security review 2026-12-11).
+  if (id && page.releaseFormId && String(page.releaseFormId) === String(id)) return null;
+  const form = id ? await ReleaseForm.findOne({ _id: id, userId: new mongoose.Types.ObjectId(userId), archivedAt: null }).select('_id').lean() : null;
   if (!form) return fail(400, 'Pick one of your releases.');
   page.releaseFormId = id;
   return null;

@@ -7,8 +7,8 @@ import { LoadFailed } from '../states/LoadFailed';
 import { BTN_DANGER_SM, BTN_PRIMARY, BTN_PRIMARY_SM, BTN_SECONDARY, LIST_CARD } from '../ui';
 import { EventShell, Notice } from '../webinar/EventShell';
 import { SlotPicker } from './SlotPicker';
-import { ReleaseSignCard } from './ReleaseSign';
-import { cancelOwnBooking, loadBooking, loadMoveSlots, moveBooking, signRelease, uploadHeadshot, type GuestBookingView } from '@/lib/booking/api';
+import { ReleaseSignCard, ReleaseText } from './ReleaseSign';
+import { cancelOwnBooking, confirmSignature, loadBooking, loadMoveSlots, moveBooking, signRelease, uploadHeadshot, type GuestBookingView } from '@/lib/booking/api';
 import { ownZone, whenLabel } from '@/lib/booking/slots';
 
 /**
@@ -78,6 +78,31 @@ function Photo({ token, has, onDone }: { token: string; has: boolean; onDone: ()
   );
 }
 
+/**
+ * A release signed on the public booking form: anyone could have typed it
+ * under this address, so it counts only when the guest says so here (or
+ * signs again themselves). Both answers are explicit; opening this page
+ * verifies nothing.
+ */
+function ConfirmSigned({ token, b, reload }: { token: string; b: GuestBookingView; reload: () => void }) {
+  const [own, setOwn] = useState(false);
+  const [note, setNote] = useState('');
+  const release = b.release;
+  if (!release?.signed) return null;
+  if (own) return <ReleaseSignCard release={release} signed={null} onSign={async (name) => { const r = await signRelease(token, name, 'link'); if (r.ok) { reload(); return null; } return r.message; }} />;
+  return (
+    <div className="space-y-3" data-testid="confirm-signature">
+      <ReleaseText release={release} />
+      <p className="text-[15px]">This release was signed on the booking form as <span className="font-semibold">{release.signed.signedName}</span>. Is that you?</p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => setOwn(true)} className={BTN_SECONDARY}>No, I will sign it myself</button>
+        <button type="button" className={BTN_PRIMARY_SM} data-testid="confirm-signature-yes" onClick={() => void confirmSignature(token).then((r) => (r.ok ? reload() : setNote(r.message)))}>Yes, this is my signature</button>
+      </div>
+      {note && <p role="status" className="text-[14px] text-[#C42A14]">{note}</p>}
+    </div>
+  );
+}
+
 function Booked({ token, b, reload }: { token: string; b: GuestBookingView; reload: () => void }) {
   const [tz, setTz] = useState(ownZone);
   const [moving, setMoving] = useState(false);
@@ -98,7 +123,7 @@ function Booked({ token, b, reload }: { token: string; b: GuestBookingView; relo
       {b.release && (
         <section aria-label="Guest release" className="space-y-3">
           <h2 className="text-[18px] font-semibold">{b.release.name}</h2>
-          <ReleaseSignCard release={b.release} signed={b.release.signed} onSign={async (name) => { const r = await signRelease(token, name, 'link'); if (r.ok) { reload(); return null; } return r.message; }} />
+          {b.release.signed && !b.release.signed.verified ? <ConfirmSigned token={token} b={b} reload={reload} /> : <ReleaseSignCard release={b.release} signed={b.release.signed} onSign={async (name) => { const r = await signRelease(token, name, 'link'); if (r.ok) { reload(); return null; } return r.message; }} />}
         </section>
       )}
       <section aria-label="Your details" className="space-y-2">

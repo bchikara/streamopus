@@ -280,11 +280,12 @@ export type ReleaseStatus = 'none' | 'unsigned' | 'signed' | 'signed-older' | 's
 
 /**
  * A signature made on the public booking form proves nothing about who owns
- * the email until the guest uses the emailed link (security review
- * 2026-12-11); one made with the link (booking page link, green room through
+ * the email: it counts only once the guest, on their emailed link, says
+ * "Yes, this is my signature" (`signatureConfirmedAt`; security review
+ * 2026-12-11). One made with the link (booking page link, green room through
  * the emailed join link) is verified by the link itself.
  */
-export const signatureVerified = (via: string, emailVerifiedAt: Date | null | undefined): boolean => via !== 'booking' || Boolean(emailVerifiedAt);
+export const signatureVerified = (via: string, signatureConfirmedAt: Date | null | undefined): boolean => via !== 'booking' || Boolean(signatureConfirmedAt);
 
 /** What the host sees per guest: no release asked, not yet signed, signed (email not verified yet), signed, or signed an earlier version. */
 export function releaseStatus(o: { formId?: string | null; currentVersion?: number | null; signedVersion?: number | null; verified?: boolean }): ReleaseStatus {

@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { pageBySlug, pageTakesBookings, publicView } from '../services/guestBooking/pages';
 import { bookSlot, slotSettingsOf } from '../services/guestBooking/book';
 import { hostBusy } from '../services/guestBooking/busy';
-import { bookingByPhotoKey, bookingByToken, cancelBooking, guestView, noteGuestIdentity, reschedule, slotsForMove } from '../services/guestBooking/manage';
+import { bookingByPhotoKey, bookingByToken, cancelBooking, confirmSignature, guestView, noteGuestIdentity, reschedule, slotsForMove } from '../services/guestBooking/manage';
 import { signRelease } from '../services/guestBooking/releases';
 import { readHeadshot, storeHeadshot } from '../services/guestBooking/headshot';
 import { HostBusyError } from '../services/guestBooking/hostLock';
@@ -98,11 +98,19 @@ export const postGuestCancel = withBooking('cancel', async (_req, res, b) => {
 
 /** Signing on the booking link or in the green room (signed-in studio guests are noted on the record). */
 export const postSign = withBooking('sign', async (req, res, b) => {
+  if (b.status !== 'booked') return void res.status(409).json({ success: false, message: 'This booking is cancelled.' });
   const via = body(req).via === 'greenroom' ? 'greenroom' : 'link';
   const userId = req.user?.userId ? String(req.user.userId) : null;
   // The studio identity goes on the record only when it is a guest on this booking's session (security review 2026-12-11).
   const linked = via === 'greenroom' && userId ? await noteGuestIdentity(b, b.sessionId, userId) : false;
   const r = await signRelease(b, body(req), { via, country: countryFrom(req.headers), userId: linked ? userId : null });
+  if (!r.ok) return void fail(res, r);
+  res.json({ success: true, booking: await guestView(b) });
+});
+
+/** "Yes, this is my signature": the guest confirms the release signed on the booking form (manage.ts confirmSignature). */
+export const postConfirmSignature = withBooking('confirm signature', async (_req, res, b) => {
+  const r = await confirmSignature(b);
   if (!r.ok) return void fail(res, r);
   res.json({ success: true, booking: await guestView(b) });
 });

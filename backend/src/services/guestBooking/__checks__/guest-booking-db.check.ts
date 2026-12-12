@@ -166,11 +166,54 @@ async function reviewFixes(ctx: Awaited<ReturnType<typeof setup>>, firstId: stri
   check(!(await bookingByPhotoKey(key, Date.now() + 16 * 60_000)), 'photo key ends after 15 minutes');
   const ctlRow = (await guestList(String(ctx.host._id))).upcoming.find((g) => g.email === 'guestctl@example.test');
   check(ctlRow?.release.status === 'signed-unverified', 'forged-address signature is not shown as signed');
+  await noSideEffectVerify(ctx, firstId, after);
   const { canonicalSlug, pageKey } = await import('../../../middleware/bookingLimits');
   const slug = ctx.page.slug;
   check(pageKey({ params: { slug: slug.toUpperCase() } }) === pageKey({ params: { slug } }) && pageKey({ params: { slug: '..' } }) === '-invalid-', 'limiter key is the canonical slug');
   const passes = (raw: string): boolean => { let ok = false; const { res: r2 } = fakeRes(); canonicalSlug({ params: { slug: raw } } as unknown as Request, r2, () => { ok = true; }); return ok; };
   check(passes(slug) && !passes(slug.toUpperCase()) && !passes(` ${slug}`) && !passes('a'), 'only canonical slugs reach the limiters');
+}
+
+/**
+ * Second review (2026-12-11): opening the link, the green room's "seen" and a cancel verify nothing; only
+ * "Yes, this is my signature" or a fresh signature with the link counts; a cancelled booking's form
+ * signature stays unverified; the green room may sign fresh over an unconfirmed form signature.
+ */
+async function noSideEffectVerify(ctx: Awaited<ReturnType<typeof setup>>, firstId: string, after: number[]): Promise<void> {
+  const { guestList } = await import('../guestList');
+  const { bookingByToken, cancelBooking, confirmSignature, noteGuestIdentity } = await import('../manage');
+  const { getManaged } = await import('../../../controllers/guestBookingPublicController');
+  const { manageToken } = await import('../tokens');
+  const { bookSlot } = await import('../book');
+  const { signRelease } = await import('../releases');
+  const { GuestBooking } = await import('../../../models/GuestBooking');
+  const { ReleaseSignature } = await import('../../../models/ReleaseSignature');
+  const status = async (email: string) => [...(await guestList(String(ctx.host._id))).upcoming, ...(await guestList(String(ctx.host._id))).past].find((g) => g.email === email)?.release.status;
+  const first = await GuestBooking.findById(firstId);
+  if (!first) return void check(false, 'first booking');
+  const token = manageToken(first);
+  await bookingByToken(token);
+  const { res } = fakeRes();
+  await getManaged({ params: { token }, headers: {} } as unknown as Request, res);
+  await noteGuestIdentity(first, first.sessionId, String(new mongoose.Types.ObjectId()));
+  check(await status('guest1@example.test') === 'signed-unverified', 'opening the link or the green room verifies nothing');
+  // A cancelled booking's form signature stays unverified.
+  const c = await bookSlot(ctx.page, guestBody(after[10], 'cx', ctx.qid, { signature: { agree: true, signedName: 'Forged Name' } }));
+  const cb = c.ok ? await GuestBooking.findById(c.value.bookingId) : null;
+  if (!cb) return void check(false, 'cancel booking made');
+  check((await cancelBooking(cb, 'guest')).ok, 'cancel');
+  const cancelled = await GuestBooking.findById(cb._id);
+  check(cancelled ? (await confirmSignature(cancelled)).ok === false : false, 'confirm refused on a cancelled booking');
+  check(await status('guestcx@example.test') === 'signed-unverified', 'cancelled booking keeps its form signature unverified');
+  // Green room: a fresh signature replaces an unconfirmed form signature; it never confirms it.
+  const g = await bookSlot(ctx.page, guestBody(after[11], 'gr', ctx.qid, { signature: { agree: true, signedName: 'Forged Name' } }));
+  const gb = g.ok ? await GuestBooking.findById(g.value.bookingId) : null;
+  if (!gb) return void check(false, 'green room booking made');
+  const fresh = await signRelease(gb, { agree: true, signedName: 'Real Guest' }, { via: 'greenroom' });
+  const rows = await ReleaseSignature.find({ bookingId: gb._id }).lean<Array<{ signedName: string; via: string }>>();
+  check(fresh.ok && rows.length === 1 && rows[0].signedName === 'Real Guest' && rows[0].via === 'greenroom', 'green room signs fresh over an unconfirmed form signature', rows);
+  check(!(await GuestBooking.findById(gb._id))?.signatureConfirmedAt && await status('guestgr@example.test') === 'signed', 'the fresh signature counts; the form one was never confirmed');
+  check((await signRelease(gb, { agree: true, signedName: 'Third' }, { via: 'link' })).ok && (await ReleaseSignature.findOne({ bookingId: gb._id }))?.signedName === 'Real Guest', 'a verified signature is never replaced');
 }
 
 /** One access rule (security review 2026-12-11): whoever may edit the show manages its page; a maker who lost the show stops bookings. */
@@ -188,6 +231,12 @@ async function accessChecks(ctx: Awaited<ReturnType<typeof setup>>, after: numbe
   check(!(await ownPage(me, String(ctx.page._id))) && (await listPages(me)).pages.length === 0, 'maker without the show no longer manages the page');
   check(!(await hostBooking(me, String(anyBooking?._id))), 'maker without the show no longer sees its guests');
   check((await updatePage(String(owner._id), String(ctx.page._id), { title: 'Owner title' })).ok, 'the show owner manages a page someone else made');
+  const { createForm } = await import('../releases');
+  const other = await createForm(me, { name: 'Private other release', text: 'x'.repeat(60) });
+  check(other.ok && (await updatePage(String(owner._id), String(ctx.page._id), { releaseFormId: other.value.id })).ok === false, 'cannot attach a release the caller does not own');
+  check((await updatePage(String(owner._id), String(ctx.page._id), { releaseFormId: ctx.formId, title: 'Again' })).ok, 'keeping the page\'s existing release is fine');
+  const mine = await createForm(String(owner._id), { name: 'Owner release', text: 'y'.repeat(60) });
+  check(mine.ok && (await updatePage(String(owner._id), String(ctx.page._id), { releaseFormId: mine.value.id })).ok, 'attaching the caller\'s own release is fine');
   check(Boolean(await hostBooking(String(owner._id), String(anyBooking?._id))), 'the show owner sees its guests');
   const { BookingPage } = await import('../../../models/BookingPage');
   const page = await BookingPage.findById(ctx.page._id);
@@ -206,6 +255,10 @@ async function manageChecks(ctx: Awaited<ReturnType<typeof setup>>, token: strin
   const flipped = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
   check(!(await bookingByToken(flipped)) && !(await bookingByToken('nope')) && !(await bookingByToken(`${'a'.repeat(24)}.${token.split('.')[1]}`)), 'tampered or foreign tokens do not open');
   if (!b) return;
+  const { confirmSignature } = await import('../manage');
+  const confirmed = await confirmSignature(b);
+  const { guestList } = await import('../guestList');
+  check(confirmed.ok && (await guestList(String(ctx.host._id))).upcoming.find((x) => x.email === 'guest1@example.test')?.release.status === 'signed', '"Yes, this is my signature" verifies it');
   const view = await guestView(b);
   check(view.status === 'booked' && view.canChange && view.release?.signed?.signedName === 'Guest One' && Boolean(view.joinLink?.includes('?b=')), 'guest view: booked, signed, join link carries the booking');
   const seqBefore = (await Session.findById(b.sessionId))?.inviteSequence ?? 0;
@@ -288,7 +341,7 @@ async function lifecycle(ctx: Awaited<ReturnType<typeof setup>>): Promise<void> 
   const { BookingPage } = await import('../../../models/BookingPage');
   const { ReleaseForm } = await import('../../../models/ReleaseForm');
   const { ReleaseSignature } = await import('../../../models/ReleaseSignature');
-  const left = await Promise.all([GuestBooking.countDocuments({}), BookingPage.countDocuments({}), ReleaseForm.countDocuments({}), ReleaseSignature.countDocuments({})]);
+  const left = await Promise.all([GuestBooking.countDocuments({}), BookingPage.countDocuments({}), ReleaseForm.countDocuments({ userId: ctx.host._id }), ReleaseSignature.countDocuments({})]);
   check(left.every((x) => x === 0), 'account deletion removes pages, releases, bookings and signatures', left);
 }
 

@@ -8,6 +8,7 @@ import User from '../../models/User';
 import { line, readReleaseText, readSignature, signatureVerified } from '../../utils/guestBookingRules';
 import { RELEASE_TEMPLATE, TEMPLATE_NAME, fillTemplate } from './releaseTemplate';
 import type { Done, Fail } from './pages';
+import { logger } from '../../utils/logger';
 
 /**
  * Guest releases: the host's forms (versioned text) and the guests'
@@ -79,14 +80,23 @@ export type SignInput = { agree?: unknown; signedName?: unknown };
 
 /**
  * The guest signs the release their booking asks for, in its current
- * version. Once only: signing again answers the first record unchanged.
+ * version. Once only: signing again answers the first record unchanged,
+ * except over an unconfirmed booking-form signature (anyone could have typed
+ * it under this address): a signature with the emailed link (booking link or
+ * green room) replaces it, and the replaced one is logged and removed
+ * (security review 2026-12-11).
  */
-export async function signRelease(b: Pick<IGuestBooking, '_id' | 'hostId' | 'sessionId' | 'releaseFormId' | 'guest'>, input: SignInput, o: { via: IReleaseSignature['via']; country?: string; userId?: string | null }): Promise<Done<IReleaseSignature>> {
+export async function signRelease(b: Pick<IGuestBooking, '_id' | 'hostId' | 'sessionId' | 'releaseFormId' | 'guest' | 'signatureConfirmedAt'>, input: SignInput, o: { via: IReleaseSignature['via']; country?: string; userId?: string | null }): Promise<Done<IReleaseSignature>> {
   const existing = await ReleaseSignature.findOne({ bookingId: b._id });
-  if (existing) return { ok: true, value: existing };
+  if (existing && !(o.via !== 'booking' && !signatureVerified(existing.via, b.signatureConfirmedAt))) return { ok: true, value: existing };
   if (!b.releaseFormId) return fail(400, 'This booking has no release to sign.');
   const signed = readSignature(input as Record<string, unknown>);
   if (!signed.ok) return fail(400, signed.message);
+  if (existing) {
+    // Validated above; only now is the unconfirmed form signature replaced by one made with the link.
+    await ReleaseSignature.deleteOne({ _id: existing._id });
+    logger.info('Guest release: unconfirmed booking-form signature replaced by one made with the emailed link', { bookingId: String(b._id) });
+  }
   const form = await ReleaseForm.findById(b.releaseFormId).select('name versions').lean<Pick<IReleaseForm, 'name' | 'versions'>>();
   const cur = form ? currentVersion(form) : null;
   if (!form || !cur) return fail(409, 'The host removed this release.');
@@ -104,10 +114,10 @@ export async function signRelease(b: Pick<IGuestBooking, '_id' | 'hostId' | 'ses
   }
 }
 
-/** `emailVerifiedAt` of the booking: a booking-form signature counts as verified only once the emailed link was used. */
-export function signatureView(s: IReleaseSignature | null, emailVerifiedAt?: Date | null) {
+/** `signatureConfirmedAt` of the booking: a booking-form signature counts as verified only once the emailed link was used. */
+export function signatureView(s: IReleaseSignature | null, signatureConfirmedAt?: Date | null) {
   return s ? {
     signedName: s.signedName, signedAt: s.signedAt.getTime(), version: s.version, formName: s.formName, via: s.via, country: s.country ?? null, sha256: s.textSha256,
-    verified: signatureVerified(s.via, emailVerifiedAt),
+    verified: signatureVerified(s.via, signatureConfirmedAt),
   } : null;
 }

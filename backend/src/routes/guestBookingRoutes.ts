@@ -8,7 +8,7 @@ import {
   getGuestHeadshot, getGuests, getPages, getReleasePdf, getReleases, postHostCancel, postPage, postRelease, putPage, putRelease, removePage, removeRelease,
 } from '../controllers/guestBookingHostController';
 import {
-  getBookingPage, getBookingSlots, getManaged, getManagedSlots, getOwnHeadshot, postBooking, postGuestCancel, postReschedule, postSeen, postSign, putBookingPhoto, putHeadshot,
+  getBookingPage, getBookingSlots, getManaged, getManagedSlots, getOwnHeadshot, postBooking, postGuestCancel, postReschedule, postConfirmSignature, postSeen, postSign, putBookingPhoto, putHeadshot,
 } from '../controllers/guestBookingPublicController';
 import { MAX_HEADSHOT_BYTES } from '../services/guestBooking/headshot';
 
@@ -40,6 +40,7 @@ router.get('/manage/:token/slots', bookingManageLimiter, getManagedSlots);
 router.post('/manage/:token/reschedule', bookingManageLimiter, postReschedule);
 router.post('/manage/:token/cancel', bookingManageLimiter, postGuestCancel);
 router.post('/manage/:token/sign', bookingManageLimiter, optionalAuth, postSign);
+router.post('/manage/:token/confirm-signature', bookingManageLimiter, postConfirmSignature);
 router.put('/manage/:token/headshot', bookingUploadLimiter, photo, putHeadshot);
 router.get('/manage/:token/headshot', bookingManageLimiter, getOwnHeadshot);
 router.post('/manage/:token/seen', bookingManageLimiter, protect, postSeen);

@@ -18,9 +18,9 @@ export async function unsignedOnStage(sessionId: string, hostId: string, stage: 
   const guestsOnStage = stage.filter((id) => id !== hostId);
   if (!guestsOnStage.length) return null;
   const bookings = await GuestBooking.find({ sessionId: new mongoose.Types.ObjectId(sessionId), status: 'booked', releaseFormId: { $ne: null } })
-    .select('guest.name guestUserIds emailVerifiedAt').lean<Array<{ _id: mongoose.Types.ObjectId; guest: { name: string }; guestUserIds?: mongoose.Types.ObjectId[]; emailVerifiedAt?: Date | null }>>();
+    .select('guest.name guestUserIds signatureConfirmedAt').lean<Array<{ _id: mongoose.Types.ObjectId; guest: { name: string }; guestUserIds?: mongoose.Types.ObjectId[]; signatureConfirmedAt?: Date | null }>>();
   if (!bookings.length) return null;
-  const verifiedAt = new Map(bookings.map((b) => [String(b._id), b.emailVerifiedAt]));
+  const verifiedAt = new Map(bookings.map((b) => [String(b._id), b.signatureConfirmedAt]));
   // A booking-form signature whose email was never verified does not count (security review 2026-12-11).
   const sigs = await ReleaseSignature.find({ bookingId: { $in: bookings.map((b) => b._id) } }).select('bookingId via').lean<Array<{ bookingId: mongoose.Types.ObjectId; via: string }>>();
   const signed = new Set(sigs.filter((s) => signatureVerified(s.via, verifiedAt.get(String(s.bookingId)))).map((s) => String(s.bookingId)));

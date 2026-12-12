@@ -55,8 +55,8 @@ async function openSlots(r: APIRequestContext): Promise<number[]> {
 
 const guest = (n: string) => ({ name: `Booked ${n}`, email: `booked-${n}@example.test`, bio: '', topics: 'Tape' });
 
-async function bookByApi(r: APIRequestContext, start: number, n: string): Promise<{ status: number; token?: string }> {
-  const res = await r.post(`/api/guest-booking/public/${SLUG}/book`, { data: { start, timezone: 'Europe/Berlin', guest: guest(n), answers: {} } });
+async function bookByApi(r: APIRequestContext, start: number, n: string, signedName?: string): Promise<{ status: number; token?: string }> {
+  const res = await r.post(`/api/guest-booking/public/${SLUG}/book`, { data: { start, timezone: 'Europe/Berlin', guest: guest(n), answers: {}, ...(signedName ? { signature: { agree: true, signedName } } : {}) } });
   const body = (await res.json()) as Record<string, unknown>;
   expect(body.token).toBeUndefined();
   return { status: res.status(), token: res.status() === 201 ? tokenFromEmail(guest(n).email) : undefined };
@@ -120,13 +120,19 @@ test('two parallel bookings of one slot: one wins', async () => {
 test('the guest moves their booking from their own link', async ({ browser }) => {
   const r = await api();
   const slots = await openSlots(r);
-  const made = await bookByApi(r, slots[5], 'mover');
+  const made = await bookByApi(r, slots[5], 'mover', 'Booked Mover');
   await r.dispose();
   expect(made.status).toBe(201);
   const { ctx, page: g } = await newPerson(browser);
   try {
     await g.goto(`/booking/${made.token}`);
     const before = await g.getByTestId('booking-when').innerText();
+    // Opening the link verifies nothing; the guest confirms the booking-form signature explicitly.
+    const confirmedAt = () => mongo(`print(db.guestbookings.findOne({_id:ObjectId("${made.token?.split('.')[0]}")}).signatureConfirmedAt)`);
+    expect(confirmedAt()).toBe('null');
+    await g.getByTestId('confirm-signature-yes').click();
+    await expect(g.getByTestId('release-signed')).toContainText('Signed by Booked Mover');
+    expect(confirmedAt()).not.toBe('null');
     await g.getByTestId('reschedule').click();
     await g.getByTestId('slot-picker').locator('[data-slot]').nth(2).click();
     await g.getByTestId('move-confirm').click();

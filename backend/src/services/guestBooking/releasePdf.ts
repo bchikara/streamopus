@@ -20,7 +20,7 @@ export interface ReleasePdfInput {
   sig: Pick<IReleaseSignature, 'formName' | 'version' | 'text' | 'textSha256' | 'signedName' | 'guestEmail' | 'signedAt' | 'country' | 'via' | 'bookingId'>;
   show: string;
   host: string;
-  /** False for a booking-form signature whose email the guest never confirmed through the emailed link. */
+  /** False for a booking-form signature the guest never confirmed on the emailed link. */
   verified: boolean;
 }
 
@@ -48,7 +48,7 @@ export function releasePdf(o: ReleasePdfInput): Buffer {
   c.line(M, y - 14, W - M, y - 14, BLACK, 1);
   c.text(`Signed by: ${o.sig.signedName}`, M, y + 4, { font: HELVETICA_BOLD, size: 12 });
   const rows = [
-    `Email: ${o.sig.guestEmail}${o.verified ? '' : ' (NOT VERIFIED: signed on the public booking form; the guest has not opened the emailed link)'}`,
+    `Email: ${o.sig.guestEmail}${o.verified ? '' : ' (NOT VERIFIED: signed on the public booking form; the guest has not confirmed it on the emailed link)'}`,
     `Signed: ${o.sig.signedAt.toISOString().replace('T', ' ').slice(0, 19)} UTC, on ${VIA[o.sig.via]}`,
     `Country (as reported by the network): ${o.sig.country || 'not known'}`,
     `Release version ${o.sig.version}, text SHA-256: ${o.sig.textSha256}`,

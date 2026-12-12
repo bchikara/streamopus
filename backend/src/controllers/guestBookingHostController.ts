@@ -86,7 +86,7 @@ export const getReleasePdf = handle('release pdf', async (req, res, me) => {
   const [show, host] = await Promise.all([
     Project.findById(b.projectId).select('name').lean<{ name?: string }>(), User.findById(b.hostId).select('name').lean<{ name?: string }>(),
   ]);
-  const pdf = releasePdf({ sig, show: show?.name || 'the show', host: host?.name || 'the host', verified: signatureVerified(sig.via, b.emailVerifiedAt) });
+  const pdf = releasePdf({ sig, show: show?.name || 'the show', host: host?.name || 'the host', verified: signatureVerified(sig.via, b.signatureConfirmedAt) });
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="release-${String(b._id)}.pdf"`);
   res.setHeader('X-Content-Type-Options', 'nosniff');
