@@ -16,10 +16,12 @@ import { getPublicIcs, getPublicPage, getReplay, getReplayCaptions, getWaitingMu
 const router = express.Router();
 
 // PUBLIC: the registration page and the personal watch link.
-router.get('/public/:publicId', watchLimiter, getPublicPage);
-router.get('/public/:publicId/event.ics', watchLimiter, getPublicIcs);
-router.post('/public/:publicId/register', registerLimiter, registerEmailLimiter, postRegister);
-router.post('/public/:publicId/checkout/:checkoutId', watchLimiter, getCheckoutState);
+// Every link route counts misses per connection first (scaleLimits.ts watchMissLimiter): the per-link limits
+// below give each guessed id a fresh allowance, so they alone never slow down guessing ids.
+router.get('/public/:publicId', watchMissLimiter, watchLimiter, getPublicPage);
+router.get('/public/:publicId/event.ics', watchMissLimiter, watchLimiter, getPublicIcs);
+router.post('/public/:publicId/register', watchMissLimiter, registerLimiter, registerEmailLimiter, postRegister);
+router.post('/public/:publicId/checkout/:checkoutId', watchMissLimiter, watchLimiter, getCheckoutState);
 router.get('/watch/:token', watchMissLimiter, watchLimiter, getWatch);
 router.get('/watch/:token/event.ics', watchMissLimiter, watchLimiter, getWatchIcs);
 router.get('/watch/:token/replay', watchMissLimiter, watchLimiter, getReplay);

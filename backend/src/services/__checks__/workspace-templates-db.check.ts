@@ -106,8 +106,13 @@ async function main(): Promise<void> {
   t('a removed member cannot remove it either (404)', (await call(lib.deleteShared, editor, { kind: 'edit', id: edit2 })).status === 404);
   t('the shared copies are untouched', Boolean(await Template.findById(scene2)) && (await EditTemplate.findById(edit2).lean<{ name: string }>())?.name === 'Clean look');
   t('the owner can still remove them', (await call(lib.deleteShared, owner, { kind: 'scene', id: scene2 })).status === 200 && (await call(lib.deleteShared, owner, { kind: 'edit', id: edit2 })).status === 200);
-  await new Promise((r) => setTimeout(r, 500));
-  const lines = await Activity.find({ workspaceId: ws._id }).lean<Array<{ action: string }>>();
+  // The log is written without waiting (services/activity.ts recordActivity): wait until all nine lines are there, up to 10 s.
+  let lines: Array<{ action: string }> = [];
+  for (let i = 0; i < 50; i++) {
+    lines = await Activity.find({ workspaceId: ws._id }).lean<Array<{ action: string }>>();
+    if (lines.filter((l) => l.action.startsWith('template.')).length >= 9) break;
+    await new Promise((r) => setTimeout(r, 200));
+  }
   t('shares and removals are in the activity log', lines.filter((l) => l.action === 'template.shared').length === 5 && lines.filter((l) => l.action === 'template.removed').length === 4, lines.map((l) => l.action).join());
 }
 
