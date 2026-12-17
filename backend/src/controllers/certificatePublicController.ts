@@ -7,6 +7,9 @@ import { dateText, pdfFileName, recordBeat, renderPdf } from '../services/certif
 import { normalCode } from '../utils/certificateRules';
 import { logger } from '../utils/logger';
 import { holdOf, webinarHold } from '../services/trust/holds';
+import { customHostMatch } from '../middleware/customHost';
+import { hostServes } from '../services/customDomains/resolve';
+import { webinarHome } from '../services/webinarService';
 
 /**
  * The public side of certificates, no sign-in: the watch page's heartbeat
@@ -36,6 +39,13 @@ async function byCode(raw: unknown) {
   return code ? Certificate.findOne({ code }) : null;
 }
 
+/** On a workspace's custom domain only that workspace's certificates open, like its event pages. */
+async function servedHere(res: Response, session: { userId: unknown; projectId?: unknown } | null): Promise<boolean> {
+  const match = customHostMatch(res);
+  if (!match) return true;
+  return Boolean(session) && hostServes(match, await webinarHome(session as Parameters<typeof webinarHome>[0]));
+}
+
 /** GET /api/webinars/certificates/:code */
 export const getVerify = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -43,7 +53,8 @@ export const getVerify = async (req: Request, res: Response): Promise<void> => {
     if (!c) { res.status(404).json({ success: false, message: 'No certificate has this code. Check it against the PDF.' }); return; }
     const hold = await webinarHold(c.webinarId);
     if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
-    const session = await Session.findById(c.sessionId).select('timezone').lean<{ timezone?: string }>();
+    const session = await Session.findById(c.sessionId).select('timezone userId projectId').lean<{ timezone?: string; userId: unknown; projectId?: unknown }>();
+    if (!(await servedHere(res, session))) { res.status(404).json({ success: false, message: 'No certificate has this code. Check it against the PDF.' }); return; }
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       success: true,
@@ -60,7 +71,7 @@ export const getPublicPdf = async (req: Request, res: Response): Promise<void> =
   try {
     const c = await byCode(req.params.code);
     const [w, session] = c ? await Promise.all([Webinar.findById(c.webinarId), Session.findById(c.sessionId)]) : [null, null];
-    if (!c || !w || !session) { res.status(404).json({ success: false, message: 'No certificate has this code.' }); return; }
+    if (!c || !w || !session || !(await servedHere(res, session))) { res.status(404).json({ success: false, message: 'No certificate has this code.' }); return; }
     const hold = await holdOf({ ownerId: w.userId, takedown: w.takedown });
     if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
     if (c.revokedAt) { res.status(410).json({ success: false, message: 'This certificate was revoked by the host.' }); return; }

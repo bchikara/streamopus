@@ -9,6 +9,9 @@ import { emailMemberLink, memberView, memberWatch, portalLink, setCancel } from 
 import { logger } from '../utils/logger';
 import { customHostMatch } from '../middleware/customHost';
 import { creatorPageLook } from '../services/customDomains/creatorHost';
+import { hostServes } from '../services/customDomains/resolve';
+import { findWebinarByPublicId, webinarHome } from '../services/webinarService';
+import Session, { type ISession } from '../models/Session';
 
 /**
  * Tips and memberships over REST (/api/money). The creator's side needs a
@@ -91,8 +94,12 @@ export const getCreatorPage = guard('Creator page read failed', async (req, res)
   res.json({ success: true, page: { ...page, whiteLabel: look.whiteLabel } });
 });
 
+/** On a workspace's custom domain only its members' pages take tips and members (creatorPageLook), as they only open there. */
+const servedHere = async (publicId: unknown, res: Response): Promise<boolean> => (await creatorPageLook(publicId, customHostMatch(res))).ok;
+
 /** POST /api/money/public/:publicId/tips {amount, name?, message?, source?} -> {url} */
 export const postTip = guard('Tip start failed', async (req, res) => {
+  if (!(await servedHere(req.params.publicId, res))) { refuse(res, 404, 'This page does not exist.'); return; }
   const out = await startTip(req.params.publicId, body(req));
   if (!out.ok) { refuse(res, out.status, out.message); return; }
   res.json({ success: true, url: out.url });
@@ -100,16 +107,28 @@ export const postTip = guard('Tip start failed', async (req, res) => {
 
 /** POST /api/money/public/:publicId/members {tierId, email, name?} -> {url, key} */
 export const postJoin = guard('Membership start failed', async (req, res) => {
+  if (!(await servedHere(req.params.publicId, res))) { refuse(res, 404, 'This page does not exist.'); return; }
   const out = await startJoin(req.params.publicId, body(req));
   if (!out.ok) { refuse(res, out.status, out.message); return; }
   res.setHeader('Cache-Control', 'no-store');
   res.json({ success: true, url: out.url, key: out.key });
 });
 
+/** On a custom domain only a creator page or event served there may send its member link. */
+async function linkServedHere(b: Record<string, unknown>, res: Response): Promise<boolean> {
+  const match = customHostMatch(res);
+  if (!match) return true;
+  if (b.creator) return servedHere(b.creator, res);
+  if (typeof b.webinar !== 'string') return false;
+  const w = await findWebinarByPublicId(b.webinar.slice(0, 64));
+  const session = w ? await Session.findById(w.sessionId).select('userId projectId').lean<Pick<ISession, 'userId' | 'projectId'>>() : null;
+  return Boolean(session) && hostServes(match, await webinarHome(session as Pick<ISession, 'userId' | 'projectId'>));
+}
+
 /** POST /api/money/public/link {creator? | webinar?, email}: always the same answer. */
 export const postMemberLink = guard('Member link failed', async (req, res) => {
   const b = body(req);
-  await emailMemberLink({ creator: b.creator, webinar: b.webinar }, b.email);
+  if (await linkServedHere(b, res)) await emailMemberLink({ creator: b.creator, webinar: b.webinar }, b.email);
   res.json({ success: true, message: 'If that address has a membership, its member link is on the way.' });
 });
 
