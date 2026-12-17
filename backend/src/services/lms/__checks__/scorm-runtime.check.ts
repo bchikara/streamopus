@@ -93,19 +93,19 @@ async function handle(root: string, seeds: Map<string, Record<string, string>>, 
   } catch { res.writeHead(404); res.end(); }
 }
 
-const calls = (page: Page): Promise<ScormCall[]> => page.evaluate(() => (window as unknown as { scormCalls: ScormCall[] }).scormCalls);
-const data = (page: Page): Promise<Record<string, string>> => page.evaluate(() => ({ ...(window as unknown as { scormData: Record<string, string> }).scormData }));
+const calls = (page: Page): Promise<ScormCall[]> => page.evaluate<ScormCall[]>('window.scormCalls');
+const data = (page: Page): Promise<Record<string, string>> => page.evaluate<Record<string, string>>('({ ...window.scormData })');
 async function course(page: Page): Promise<Frame> {
   for (let i = 0; i < 100; i++) {
     const f = page.frames().find((x) => x.url().endsWith('/index.html'));
-    if (f && (await f.evaluate(() => Boolean((window as unknown as { cuePlayer?: unknown }).cuePlayer)).catch(() => false))) return f;
+    if (f && (await f.evaluate<boolean>('Boolean(window.cuePlayer)').catch(() => false))) return f;
     await page.waitForTimeout(100);
   }
   throw new Error('course did not load');
 }
-const play = (f: Frame, rate: number) => f.evaluate(async (r) => { const v = document.getElementById('cue-video') as HTMLVideoElement; v.muted = true; v.playbackRate = r; await v.play(); }, rate);
-const watched = (f: Frame) => f.evaluate(() => (window as unknown as { cuePlayer: { watchedPercent(): number } }).cuePlayer.watchedPercent());
-const unload = (page: Page) => page.evaluate(() => document.getElementById('sco')?.remove());
+const play = (f: Frame, rate: number) => f.evaluate<void>(`(async () => { const v = document.getElementById('cue-video'); v.muted = true; v.playbackRate = ${rate}; await v.play(); })()`);
+const watched = (f: Frame) => f.evaluate<number>('window.cuePlayer.watchedPercent()');
+const unload = (page: Page) => page.evaluate<void>("document.getElementById('sco')?.remove()");
 async function until(fn: () => Promise<boolean>, ms: number): Promise<boolean> {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 150)); }
@@ -118,7 +118,7 @@ async function playThrough12(browser: Browser, base: string): Promise<void> {
   const f = await course(page);
   t('1.2: hostile title is text', (await f.locator('#cue-title').textContent()) === TITLE && (await f.locator('img').count()) === 0);
   t('1.2: chapters are buttons', (await f.locator('#cue-chapters button').count()) === 2);
-  t('1.2: captions are the default track', await f.evaluate(() => (document.querySelector('track') as HTMLTrackElement | null)?.default === true));
+  t('1.2: captions are the default track', await f.evaluate<boolean>("document.querySelector('track')?.default === true"));
   let earliest = 100;
   await play(f, 4);
   const done = await until(async () => {
@@ -136,7 +136,7 @@ async function playThrough12(browser: Browser, base: string): Promise<void> {
   t('1.2: incomplete then completed', statuses[0] === 'incomplete' && statuses.includes('completed') && statuses.indexOf('completed') > 0);
   t('1.2: progress saved in suspend_data and lesson_location', sets.some(([k, v]) => k === 'cmi.suspend_data' && v.startsWith('v1:')) && sets.some(([k]) => k === 'cmi.core.lesson_location'));
   await f.locator('#cue-chapters button').nth(1).click();
-  t('1.2: a chapter button seeks', await until(async () => (await f.evaluate(() => (document.getElementById('cue-video') as HTMLVideoElement).currentTime)) >= 6, 5000));
+  t('1.2: a chapter button seeks', await until(async () => (await f.evaluate<number>("document.getElementById('cue-video').currentTime")) >= 6, 5000));
   await unload(page);
   const after = await calls(page);
   t('1.2: LMSFinish once on unload', after.filter((x) => x.fn === 'LMSFinish').length === 1 && after[after.length - 1].fn === 'LMSFinish');
@@ -152,8 +152,8 @@ async function skipAhead12(browser: Browser, base: string, seeds: Map<string, Re
   const f = await course(page);
   await play(f, 2);
   await page.waitForTimeout(1500);
-  await f.evaluate(() => { const v = document.getElementById('cue-video') as HTMLVideoElement; v.currentTime = v.duration * 0.95; });
-  const ended = await until(() => f.evaluate(() => (document.getElementById('cue-video') as HTMLVideoElement).ended), 15_000);
+  await f.evaluate<void>("(() => { const v = document.getElementById('cue-video'); v.currentTime = v.duration * 0.95; })()");
+  const ended = await until(() => f.evaluate<boolean>("document.getElementById('cue-video').ended"), 15_000);
   const pct = await watched(f);
   t(`1.2: seeking to the end does not complete it (${pct}% watched)`, ended && pct < 90 && (await data(page))['cmi.core.lesson_status'] === 'incomplete');
   await unload(page);
@@ -164,7 +164,7 @@ async function skipAhead12(browser: Browser, base: string, seeds: Map<string, Re
   const again = await browser.newPage();
   await again.goto(`${base}/lms/scorm12/resume`);
   const g = await course(again);
-  const back = await until(async () => (await g.evaluate(() => (document.getElementById('cue-video') as HTMLVideoElement).currentTime)) >= 4.9, 5000);
+  const back = await until(async () => (await g.evaluate<number>("document.getElementById('cue-video').currentTime")) >= 4.9, 5000);
   t(`1.2: reopened at the saved place with the same progress (${await watched(g)}%)`, back && (await watched(g)) === pct);
   await again.close();
 }

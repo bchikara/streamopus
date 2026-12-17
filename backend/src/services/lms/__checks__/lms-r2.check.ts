@@ -7,8 +7,8 @@
  *     with the strict zip reader, passes the SCORM checks, carries the video byte for byte, and holds no
  *     storage key, credential or server secret;
  *   - a streamed SCORM 2004 package plays from /api/lms/stream/<token> (302 to the file), the token is
- *     only stored as its hash; a wrong token, a revoked link, an expired date, a trashed edit, or a video
- *     that became private (meeting) answers 404;
+ *     only stored as its hash; a wrong token, a revoked link, an expired date, a trashed edit, a suspended
+ *     owner, or a video that became private (meeting) answers 404;
  *   - refusals: Pro plan (403 plan, USAGE_ENFORCE on), streamed for a meeting take (409 private), a video
  *     over the cap (413), a stranger (404 everywhere), a webinar that sells tickets (streamed refused) with
  *     its quiz poll counted and carried into the package;
@@ -205,6 +205,13 @@ async function streamedStep(m: M, w: World): Promise<void> {
   await m.Session.updateOne({ _id: rec?.sessionId }, { $set: { kind: 'meeting' } });
   check((await request(port, 'GET', `/api/lms/stream/${token}`)).status === 404, 'stream: 404 once the video became private');
   await m.Session.updateOne({ _id: rec?.sessionId }, { $set: { kind: 'show' } });
+  const { forgetSuspension } = await import('../../trust/holds');
+  await m.User.updateOne({ _id: w.owner }, { $set: { suspension: { at: new Date(), reason: 'check' } } });
+  forgetSuspension(String(w.owner));
+  check((await request(port, 'GET', `/api/lms/stream/${token}`)).status === 404, 'stream: 404 while the owner is suspended');
+  await m.User.updateOne({ _id: w.owner }, { $unset: { suspension: '' } });
+  forgetSuspension(String(w.owner));
+  check((await request(port, 'GET', `/api/lms/stream/${token}`)).status === 302, 'stream: back once the suspension is lifted');
   check((await call(w.strangerToken, 'POST', `/api/lms/packages/${pid}/revoke`)).status === 404, 'stranger cannot revoke');
   const rv = await call(w.ownerToken, 'POST', `/api/lms/packages/${pid}/revoke`);
   check(rv.status === 200 && (rv.body.package as { stream: { revoked: boolean; active: boolean } }).stream.revoked, 'revoked', rv.body);
