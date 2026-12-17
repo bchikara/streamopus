@@ -154,7 +154,7 @@ export function checkClaims(c: Claims, want: { issuer: string; clientId: string;
  * consumer Google account on a work address. Only a Workspace account carries
  * `hd`, so it must be there and be the email's domain.
  */
-export function googleHostedDomainOk(provider: SsoProvider, c: Claims, email: string): boolean {
+export function googleHostedDomainOk(provider: string, c: Claims, email: string): boolean {
   if (provider !== 'google') return true;
   return typeof c.hd === 'string' && c.hd.toLowerCase() === emailDomain(email);
 }

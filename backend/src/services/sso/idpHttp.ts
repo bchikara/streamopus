@@ -16,7 +16,7 @@ import { systemLookup } from '../urlImport/safeFetch';
  */
 
 export interface IdpRequest { method: 'GET' | 'POST'; url: string; headers?: Record<string, string>; body?: string }
-export interface IdpAnswer { status: number; json: unknown }
+export interface IdpAnswer { status: number; json: unknown; text?: string }
 export type IdpTransport = (r: IdpRequest) => Promise<IdpAnswer>;
 
 export class IdpError extends Error {
@@ -55,7 +55,10 @@ const networkTransport: IdpTransport = async (r) => {
       res.on('data', (c: Buffer) => { size += c.length; if (size > MAX_BYTES) { res.destroy(); reject(new IdpError('The provider sent too much.', 'bad-answer')); } else parts.push(c); });
       res.on('end', () => {
         clearTimeout(timer);
-        try { resolve({ status: res.statusCode ?? 0, json: JSON.parse(Buffer.concat(parts).toString('utf8')) }); } catch { resolve({ status: res.statusCode ?? 0, json: null }); }
+        const text = Buffer.concat(parts).toString('utf8');
+        let json: unknown = null;
+        try { json = JSON.parse(text); } catch { json = null; }
+        resolve({ status: res.statusCode ?? 0, json, text });
       });
     });
     req.on('error', (e) => { clearTimeout(timer); reject(e instanceof IdpError ? e : new IdpError('Cue could not reach the provider.')); });
@@ -64,14 +67,14 @@ const networkTransport: IdpTransport = async (r) => {
 };
 
 let transport: IdpTransport = networkTransport;
-/** Routes calls for one issuer prefix elsewhere (the in-process fake); everything else stays on the network. */
-let local: { prefix: string; handle: IdpTransport } | null = null;
+/** Routes calls for an issuer prefix elsewhere (the in-process fakes, OIDC and SAML); everything else stays on the network. */
+const locals = new Map<string, IdpTransport>();
 
-export function setLocalIdp(prefix: string, handle: IdpTransport): void { local = { prefix, handle }; }
+export function setLocalIdp(prefix: string, handle: IdpTransport): void { locals.set(prefix, handle); }
 /** Checks only: replace the network transport. */
 export function setIdpTransport(t: IdpTransport | null): void { transport = t ?? networkTransport; }
 
 export function idpCall(r: IdpRequest): Promise<IdpAnswer> {
-  if (local && r.url.startsWith(`${local.prefix}/`)) return local.handle(r);
+  for (const [prefix, handle] of locals) if (r.url.startsWith(`${prefix}/`)) return handle(r);
   return transport(r);
 }

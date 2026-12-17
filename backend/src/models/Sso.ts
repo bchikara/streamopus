@@ -3,9 +3,10 @@ import mongoose, { Document, Schema } from 'mongoose';
 /**
  * Workspace single sign-on (adv-sso; services/sso/, rules utils/ssoRules.ts).
  *
- * - SsoConnection: one OpenID Connect connection per team workspace (issuer,
- *   client id, client secret sealed with secretBox 'platform-tokens', default
- *   role for people it adds, MFA policy). `testedAt`: a test sign-in through
+ * - SsoConnection: one connection per team workspace, OpenID Connect (issuer,
+ *   client id, client secret sealed with secretBox 'platform-tokens') or SAML
+ *   2.0 (IdP entity ID, sign-on address, signing certificates), default
+ *   role for people it adds, MFA policy. `testedAt`: a test sign-in through
  *   it worked; it can be turned on only after that.
  * - SsoDomain: an email domain the workspace claims, proved by a DNS TXT
  *   record. A domain is verified for one workspace at most (unique partial
@@ -20,18 +21,40 @@ import mongoose, { Document, Schema } from 'mongoose';
 
 type Id = mongoose.Types.ObjectId;
 
-export const SSO_PROVIDERS = ['okta', 'entra', 'google', 'oidc'] as const;
+export const SSO_PROVIDERS = ['okta', 'entra', 'google', 'oidc', 'saml'] as const;
+export const SSO_PROTOCOLS = ['oidc', 'saml'] as const;
+export type SsoProtocol = (typeof SSO_PROTOCOLS)[number];
 export type SsoProvider = (typeof SSO_PROVIDERS)[number];
 export const MFA_POLICIES = ['ask', 'trust-idp'] as const;
 export type MfaPolicy = (typeof MFA_POLICIES)[number];
 
+/**
+ * A SAML 2.0 identity provider (services/sso/saml.ts): its entity ID, the
+ * single sign-on address (HTTP-Redirect binding) and the signing
+ * certificates trusted for it. Up to SAML_MAX_CERTS at once, so a rotation
+ * adds the new one before the old one is removed (no sign-in outage).
+ */
+export interface ISamlIdp {
+  entityId: string;
+  ssoUrl: string;
+  certs: string[];
+  /** Where the IdP metadata was read from, when it came from an address (Refresh reads it again). */
+  metadataUrl?: string | null;
+  metadataAt?: Date | null;
+}
+
 export interface ISsoConnection extends Document {
   workspaceId: Id;
+  /** oidc (default, rows from before SAML) or saml. */
+  protocol: SsoProtocol;
   provider: SsoProvider;
+  /** OIDC: the issuer. SAML: the IdP entity ID (the same as saml.entityId). */
   issuer: string;
-  clientId: string;
-  /** Sealed; select: false. */
-  clientSecret: string;
+  /** OIDC only. */
+  clientId?: string;
+  /** OIDC only. Sealed; select: false. */
+  clientSecret?: string;
+  saml?: ISamlIdp | null;
   defaultRole: 'admin' | 'editor' | 'viewer';
   /** ask: a Cue code after SSO like a password; trust-idp: no Cue code when the provider says it did MFA. */
   mfaPolicy: MfaPolicy;
@@ -46,10 +69,21 @@ export interface ISsoConnection extends Document {
 
 const ConnectionSchema = new Schema<ISsoConnection>({
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, unique: true },
+  protocol: { type: String, enum: SSO_PROTOCOLS, default: 'oidc' },
   provider: { type: String, enum: SSO_PROVIDERS, required: true },
-  issuer: { type: String, required: true, maxlength: 300 },
-  clientId: { type: String, required: true, maxlength: 300 },
-  clientSecret: { type: String, required: true, select: false },
+  issuer: { type: String, required: true, maxlength: 1024 },
+  clientId: { type: String, maxlength: 300 },
+  clientSecret: { type: String, select: false },
+  saml: {
+    type: new Schema<ISamlIdp>({
+      entityId: { type: String, required: true, maxlength: 1024 },
+      ssoUrl: { type: String, required: true, maxlength: 2048 },
+      certs: { type: [String], default: [] },
+      metadataUrl: { type: String, default: null, maxlength: 2048 },
+      metadataAt: { type: Date, default: null },
+    }, { _id: false }),
+    default: null,
+  },
   defaultRole: { type: String, enum: ['admin', 'editor', 'viewer'], default: 'viewer' },
   mfaPolicy: { type: String, enum: MFA_POLICIES, default: 'ask' },
   enabled: { type: Boolean, default: false },
@@ -108,13 +142,21 @@ const IdentitySchema = new Schema<ISsoIdentity>({
 IdentitySchema.index({ issuer: 1, sub: 1 }, { unique: true });
 
 export interface ISsoAttempt extends Document {
+  /** OIDC: sha256(state). SAML: sha256 of the one-time hand-off code once the ACS verified the response. */
   stateHash: string;
   bindHash: string;
   workspaceId: Id;
   purpose: 'signin' | 'test';
-  /** Sealed: the nonce and the PKCE verifier. */
-  nonceSealed: string;
-  verifierSealed: string;
+  protocol: SsoProtocol;
+  /** OIDC, sealed: the nonce and the PKCE verifier. */
+  nonceSealed?: string;
+  verifierSealed?: string;
+  /** SAML: the AuthnRequest ID the response must answer (InResponseTo). */
+  requestId?: string | null;
+  /** SAML: sent (waiting for the ACS), acs (being checked), verified (hand-off code issued). */
+  stage?: 'sent' | 'acs' | 'verified' | null;
+  /** SAML, sealed: the verified person {sub, email, name, mfa}, read once by the callback. */
+  resultSealed?: string | null;
   redirectUri: string;
   /** The person who started a test (purpose 'test'). */
   userId?: Id | null;
@@ -128,8 +170,12 @@ const AttemptSchema = new Schema<ISsoAttempt>({
   bindHash: { type: String, required: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true },
   purpose: { type: String, enum: ['signin', 'test'], required: true },
-  nonceSealed: { type: String, required: true },
-  verifierSealed: { type: String, required: true },
+  protocol: { type: String, enum: SSO_PROTOCOLS, default: 'oidc' },
+  nonceSealed: { type: String },
+  verifierSealed: { type: String },
+  requestId: { type: String, default: null },
+  stage: { type: String, enum: ['sent', 'acs', 'verified', null], default: null },
+  resultSealed: { type: String, default: null },
   redirectUri: { type: String, required: true },
   userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
   redirect: { type: String, default: null },
@@ -138,6 +184,7 @@ const AttemptSchema = new Schema<ISsoAttempt>({
 }, { versionKey: false });
 
 AttemptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+AttemptSchema.index({ bindHash: 1 });
 
 export const SsoConnection = mongoose.model<ISsoConnection>('SsoConnection', ConnectionSchema);
 export const SsoDomain = mongoose.model<ISsoDomain>('SsoDomain', DomainSchema);

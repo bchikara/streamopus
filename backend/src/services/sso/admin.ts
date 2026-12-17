@@ -12,6 +12,9 @@ import { isPersonal, type WorkspaceLean } from '../workspaceAccess';
 import { resolveTxt } from './dns';
 import { endNonSsoSignIns, forgetSsoRequirements } from './policy';
 import { fakeIssuerAllowed } from './fake/fakeIdp';
+import { fakeSamlAllowed } from './fake/fakeSaml';
+import { samlAvailable, samlSpUrls } from './saml';
+import { readCert, type CertInfo } from '../../utils/samlRules';
 import { discover } from './oidc';
 import { IdpError } from './idpHttp';
 
@@ -45,14 +48,22 @@ const domainView = (d: ISsoDomain) => ({
   checkedAt: d.checkedAt?.toISOString() ?? null, requireSso: d.requireSso, txt: { name: TXT_NAME(d.domain), value: txtValue(d.token) },
 });
 
+const samlView = (c: ISsoConnection) => (c.protocol === 'saml' && c.saml ? {
+  entityId: c.saml.entityId, ssoUrl: c.saml.ssoUrl, metadataUrl: c.saml.metadataUrl ?? null, metadataAt: c.saml.metadataAt?.toISOString() ?? null,
+  certs: c.saml.certs.map((pem) => readCert(pem, 0)).filter((x): x is CertInfo => Boolean(x)).map((x) => ({ pem: x.pem, fingerprint: x.fingerprint, notAfter: x.notAfter, subject: x.subject })),
+} : null);
+
 const connectionView = (c: ISsoConnection | null) => (c ? {
-  provider: c.provider, issuer: c.issuer, clientId: c.clientId, hasSecret: true, defaultRole: c.defaultRole, mfaPolicy: c.mfaPolicy,
-  enabled: c.enabled, testedAt: c.testedAt?.toISOString() ?? null, updatedAt: c.updatedAt.toISOString(),
+  protocol: c.protocol ?? 'oidc', provider: c.provider, issuer: c.issuer, clientId: c.clientId ?? '', hasSecret: c.protocol !== 'saml', defaultRole: c.defaultRole, mfaPolicy: c.mfaPolicy,
+  enabled: c.enabled, testedAt: c.testedAt?.toISOString() ?? null, updatedAt: c.updatedAt.toISOString(), saml: samlView(c),
 } : null);
 
 export async function ssoView(ctx: SsoCtx) {
   const [conn, domains] = await Promise.all([SsoConnection.findOne({ workspaceId: ctx.ws._id }), SsoDomain.find({ workspaceId: ctx.ws._id }).sort({ createdAt: 1 })]);
-  return { canEdit: ctx.isOwner, redirectUri: ssoRedirectUri(), connection: connectionView(conn), domains: domains.map(domainView), fakeIssuer: fakeIssuerAllowed() };
+  return {
+    canEdit: ctx.isOwner, redirectUri: ssoRedirectUri(), connection: connectionView(conn), domains: domains.map(domainView), fakeIssuer: fakeIssuerAllowed(),
+    sp: samlAvailable() ? samlSpUrls(String(ctx.ws._id)) : null, fakeSaml: fakeSamlAllowed(),
+  };
 }
 
 const audit = (userId: string, ctx: SsoCtx, action: ActivityAction, detail?: string, target: AuditTarget = { kind: 'sso', id: String(ctx.ws._id), name: 'Single sign-on' }) =>
@@ -61,12 +72,12 @@ const audit = (userId: string, ctx: SsoCtx, action: ActivityAction, detail?: str
 /** PUT: create or change the connection. A new issuer, client or secret needs a new test and turns SSO off until then. */
 export async function saveConnection(ctx: SsoCtx, userId: string, body: unknown) {
   const before = await SsoConnection.findOne({ workspaceId: ctx.ws._id });
-  const v = readConnection(body, Boolean(before), fakeIssuerAllowed());
+  const v = readConnection(body, Boolean(before && before.protocol !== 'saml'), fakeIssuerAllowed());
   if (!v.ok) return fail(400, v.message);
   try { await discover(v.value.issuer, true); } catch (e) { return fail(422, e instanceof IdpError ? e.message : 'The provider could not be reached.', 'discovery'); }
-  const retest = needsRetest(before, v.value);
+  const retest = needsRetest(before && before.protocol !== 'saml' ? { issuer: before.issuer, clientId: before.clientId ?? '' } : null, v.value);
   const set: Record<string, unknown> = {
-    provider: v.value.provider, issuer: v.value.issuer, clientId: v.value.clientId, defaultRole: v.value.defaultRole, mfaPolicy: v.value.mfaPolicy,
+    protocol: 'oidc', saml: null, provider: v.value.provider, issuer: v.value.issuer, clientId: v.value.clientId, defaultRole: v.value.defaultRole, mfaPolicy: v.value.mfaPolicy,
     updatedBy: new mongoose.Types.ObjectId(userId), ...(v.value.clientSecret ? { clientSecret: seal(v.value.clientSecret, 'platform-tokens') } : {}),
     ...(retest ? { testedAt: null, testedBy: null, enabled: false } : {}),
   };

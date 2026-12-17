@@ -45,6 +45,8 @@ export function rejectCrossSite(req: Request, res: Response, next: NextFunction)
   if (SAFE.has(req.method) || !(req.cookies?.accessToken || req.cookies?.refreshToken)) return next();
   // One-click unsubscribe is authorised by the signed token in its address, never by the cookie (routes/emailRoutes.ts).
   if (req.path.startsWith('/api/email/unsubscribe/')) return next();
+  // The SAML ACS is posted by the identity provider's page (another site) and reads no sign-in cookie (services/sso/saml.ts).
+  if (req.method === 'POST' && /^\/api\/auth\/sso\/saml\/[a-f0-9]{24}\/acs$/.test(req.path)) return next();
   const origin = requestOrigin(req.headers.origin, req.headers.referer);
   if (!origin || isAllowedOrigin(origin)) return next();
   logger.warn('Cross-site request refused', { origin, path: req.path, method: req.method });

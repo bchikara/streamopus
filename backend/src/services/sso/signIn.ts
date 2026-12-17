@@ -15,6 +15,9 @@ import { IdpError } from './idpHttp';
 import { ssoRedirectUri } from './admin';
 import { accountForSso, joinJustInTime } from './accounts';
 import { SsoError } from './errors';
+import { SAML_STATE, beginSamlAttempt, samlResultOf } from './saml';
+import { samlIssuerKey } from '../../utils/samlRules';
+import { scimBlocksSignIn } from '../scim/deprovision';
 
 export { SsoError };
 
@@ -54,7 +57,7 @@ async function beginAttempt(res: Response, conn: ISsoConnection, a: { purpose: '
     remember: a.remember !== false, expiresAt: new Date(Date.now() + ATTEMPT_MS),
   });
   res.cookie(COOKIE, bind, { ...cookieOpts, maxAge: ATTEMPT_MS });
-  return authorizeUrl(d, { clientId: conn.clientId, redirectUri: ssoRedirectUri(), state, nonce, challenge: pkceChallenge(verifier), loginHint: a.loginHint });
+  return authorizeUrl(d, { clientId: conn.clientId ?? '', redirectUri: ssoRedirectUri(), state, nonce, challenge: pkceChallenge(verifier), loginHint: a.loginHint });
 }
 
 /** The workspace SSO for this address, or a plain refusal. */
@@ -63,6 +66,7 @@ export async function startSso(res: Response, body: { email?: unknown; redirect?
   const row = domain ? await SsoDomain.findOne({ domain, verifiedAt: { $type: 'date' } }).select('workspaceId').lean<{ workspaceId: mongoose.Types.ObjectId }>() : null;
   const conn = row ? await SsoConnection.findOne({ workspaceId: row.workspaceId, enabled: true }) : null;
   if (!conn) throw new SsoError(404, 'Single sign-on is not set up for this address. Sign in another way.', 'no-sso');
+  if (conn.protocol === 'saml') return beginSamlAttempt(res, conn, { purpose: 'signin', redirect: body.redirect, remember: body.remember !== false });
   return beginAttempt(res, conn, { purpose: 'signin', redirect: body.redirect, remember: body.remember !== false, loginHint: String(body.email) });
 }
 
@@ -70,35 +74,49 @@ export async function startSso(res: Response, body: { email?: unknown; redirect?
 export async function startSsoTest(res: Response, workspaceId: mongoose.Types.ObjectId, userId: string): Promise<string> {
   const conn = await SsoConnection.findOne({ workspaceId });
   if (!conn) throw new SsoError(409, 'Set up the connection first.', 'no-connection');
+  if (conn.protocol === 'saml') return beginSamlAttempt(res, conn, { purpose: 'test', userId, redirect: '/dashboard/settings?s=sso' });
   return beginAttempt(res, conn, { purpose: 'test', userId, redirect: '/dashboard/settings?s=sso' });
 }
 
-async function takeAttempt(req: Request, res: Response, state: unknown): Promise<ISsoAttempt> {
+/** OIDC: the attempt by state AND cookie. SAML: by the ACS's one-time code AND cookie, only once the ACS verified it. */
+async function takeAttempt(req: Request, res: Response, state: unknown, code: unknown): Promise<ISsoAttempt> {
   const bind: unknown = req.cookies?.[COOKIE];
   res.clearCookie(COOKIE, cookieOpts);
-  if (typeof state !== 'string' || !state || typeof bind !== 'string' || !bind) throw new SsoError(400, 'This sign-in expired or was started in another browser. Start again.', 'state');
-  const a = await SsoAttempt.findOneAndDelete({ stateHash: sha(state), bindHash: sha(bind) }).lean<ISsoAttempt>();
+  const saml = state === SAML_STATE;
+  const key = saml ? code : state;
+  if (typeof key !== 'string' || !key || key.length > 2048 || typeof bind !== 'string' || !bind) throw new SsoError(400, 'This sign-in expired or was started in another browser. Start again.', 'state');
+  const filter = saml ? { stateHash: sha(key), bindHash: sha(bind), protocol: 'saml', stage: 'verified' } : { stateHash: sha(key), bindHash: sha(bind), protocol: { $ne: 'saml' } };
+  const a = await SsoAttempt.findOneAndDelete(filter).lean<ISsoAttempt>();
   if (!a || a.expiresAt.getTime() < Date.now()) throw new SsoError(400, 'This sign-in expired or was started in another browser. Start again.', 'state');
   return a;
 }
 
-interface Verified { sub: string; email: string; name: string; mfa: boolean; conn: ConnWithSecret; attempt: ISsoAttempt }
+/** `issuer`: the SsoIdentity issuer (OIDC issuer, or saml:<workspace>:<entity ID>). */
+interface Verified { issuer: string; sub: string; email: string; name: string; mfa: boolean; conn: ConnWithSecret; attempt: ISsoAttempt }
+
+async function verifiedSaml(attempt: ISsoAttempt): Promise<Verified> {
+  const conn = await SsoConnection.findOne({ workspaceId: attempt.workspaceId }) as ConnWithSecret | null;
+  if (!conn || conn.protocol !== 'saml' || !conn.saml || (attempt.purpose === 'signin' && !conn.enabled)) throw new SsoError(403, 'Single sign-on is turned off for this workspace.', 'sso-off');
+  const r = samlResultOf(attempt);
+  return { issuer: samlIssuerKey(String(conn.workspaceId), conn.saml.entityId), ...r, conn, attempt };
+}
 
 async function verifiedSignIn(req: Request, res: Response, code: unknown, state: unknown): Promise<Verified> {
-  const attempt = await takeAttempt(req, res, state);
+  const attempt = await takeAttempt(req, res, state, code);
+  if (attempt.protocol === 'saml') return verifiedSaml(attempt);
   if (typeof code !== 'string' || !code || code.length > 2048) throw new SsoError(400, 'The identity provider did not send a sign-in code. Start again.', 'code');
   const conn = await SsoConnection.findOne({ workspaceId: attempt.workspaceId }).select('+clientSecret') as ConnWithSecret | null;
-  if (!conn || (attempt.purpose === 'signin' && !conn.enabled)) throw new SsoError(403, 'Single sign-on is turned off for this workspace.', 'sso-off');
+  if (!conn || conn.protocol === 'saml' || !conn.clientId || (attempt.purpose === 'signin' && !conn.enabled)) throw new SsoError(403, 'Single sign-on is turned off for this workspace.', 'sso-off');
   try {
     const d = await discover(conn.issuer);
-    const idToken = await exchangeCode(d, { clientId: conn.clientId, clientSecret: open(conn.clientSecret, 'platform-tokens'), code, redirectUri: attempt.redirectUri, verifier: open(attempt.verifierSealed, 'platform-tokens') });
-    const v = await verifyIdToken(d, idToken, { issuer: conn.issuer, clientId: conn.clientId, nonce: open(attempt.nonceSealed, 'platform-tokens') });
+    const idToken = await exchangeCode(d, { clientId: conn.clientId, clientSecret: open(conn.clientSecret, 'platform-tokens'), code, redirectUri: attempt.redirectUri, verifier: open(String(attempt.verifierSealed), 'platform-tokens') });
+    const v = await verifyIdToken(d, idToken, { issuer: conn.issuer, clientId: conn.clientId, nonce: open(String(attempt.nonceSealed), 'platform-tokens') });
     if (!v.ok) {
       logger.warn('SSO ID token refused', { workspaceId: String(conn.workspaceId), reason: v.reason });
       throw new SsoError(401, v.reason === 'email-unverified' || v.reason === 'email' ? 'Your identity provider did not send a verified email address.' : 'The sign-in from your identity provider could not be verified. Try again.', 'token');
     }
     if (!googleHostedDomainOk(conn.provider, v.claims, v.email)) throw new SsoError(403, 'Use your organization\'s Google Workspace account.', 'hosted-domain');
-    return { sub: v.sub, email: v.email, name: v.name, mfa: idpDidMfa(v.claims), conn, attempt };
+    return { issuer: conn.issuer, sub: v.sub, email: v.email, name: v.name, mfa: idpDidMfa(v.claims), conn, attempt };
   } catch (e) {
     if (e instanceof SsoError) throw e;
     if (e instanceof IdpError) throw new SsoError(502, e.message, 'idp');
@@ -119,10 +137,11 @@ export async function finishSso(req: Request, res: Response, body: { code?: unkn
   }
   const ws = await Workspace.findById(v.conn.workspaceId).lean<{ _id: mongoose.Types.ObjectId; ownerId: mongoose.Types.ObjectId; members: Array<{ userId: mongoose.Types.ObjectId; role: string }>; name: string }>();
   if (!ws) throw new SsoError(404, 'This workspace no longer exists.', 'no-workspace');
-  const user = await accountForSso({ issuer: v.conn.issuer, sub: v.sub, email: v.email, name: v.name, workspaceId: ws._id });
+  const user = await accountForSso({ issuer: v.issuer, sub: v.sub, email: v.email, name: v.name, workspaceId: ws._id });
   if (user.suspension?.at) throw new SsoError(403, 'This account is suspended.', 'suspended');
+  if (await scimBlocksSignIn(user)) throw new SsoError(403, 'Your organization turned off this account. Ask your workspace owner.', 'deactivated');
   await joinJustInTime(ws, user, v.conn.defaultRole);
-  await SsoIdentity.updateOne({ issuer: v.conn.issuer, sub: v.sub }, { $set: { lastAt: new Date() } });
+  await SsoIdentity.updateOne({ issuer: v.issuer, sub: v.sub }, { $set: { lastAt: new Date() } });
   await User.updateOne({ _id: user._id }, { $set: { currentWorkspaceId: ws._id } });
   const gate = await finishSignIn(req, res, user, 'sso', { remember: v.attempt.remember, redirect: v.attempt.redirect, idpMfa: v.conn.mfaPolicy === 'trust-idp' && v.mfa });
   return { kind: 'gate', gate, user, redirect: v.attempt.redirect ?? null };
