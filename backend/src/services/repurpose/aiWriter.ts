@@ -1,7 +1,7 @@
 import type { RepurposeKind } from '../../models/RepurposeDraft';
 import type { LlmClient } from '../llm/client';
 import { objectSchema, stringList, stringSchema } from '../llm/jsonSchema';
-import { chunkSummaryPrompt, type ChunkSummary } from '../llm/prompts';
+import { chunkSummaryPrompt, CREATOR_COPY_RULES, type ChunkSummary } from '../llm/prompts';
 import { fitTranscript } from '../llm/transcriptBudget';
 import type { JsonSchema } from '../llm/types';
 import { chapterLines, linkLines, LINKEDIN_LIMIT, THREAD_SEPARATOR, usableChapters, X_POST_LIMIT, type RepurposeChapter } from './starter';
@@ -30,9 +30,8 @@ const SUMMARY_MAX_TOKENS = 1000;
 
 const SYSTEM = [
   'You turn a creator\'s recording into written content they will publish under their own name.',
-  'Base everything only on what the transcript says. Never invent guests, numbers, results, quotes or links.',
-  'Write in the language the recording is in and match the speaker\'s tone. Plain, specific words; no clickbait.',
-  'Do not use the words "delve", "unlock", "game-changer", "dive into", "in today\'s fast-paced world" or "buckle up". No emoji, no hashtags.',
+  CREATOR_COPY_RULES,
+  'Write in the language the recording is in. No hashtags.',
   'Never write timestamps or web addresses: the app adds the real ones.',
 ].join('\n');
 
@@ -51,9 +50,9 @@ function extras(i: AiInput, withChapters: boolean): string[] {
 
 const SPECS: Record<RepurposeKind, Spec> = {
   'show-notes': {
-    ask: 'Write podcast show notes: a summary of two or three sentences, 3 to 6 key takeaways, and the books, tools, people or resources mentioned by name.',
+    ask: 'Write show notes for this recording as the host: a summary of two or three sentences in first person (we or I) that opens with the most specific thing said, 3 to 6 key takeaways that each name a concrete number, action or opinion from the recording, and the books, tools, products, companies or people mentioned by name.',
     maxTokens: 1500,
-    schema: objectSchema({ summary: stringSchema('Two or three sentences'), takeaways: stringList('3 to 6 key takeaways, one sentence each'), resources: stringList('Books, tools, people or resources mentioned by name; empty when none') }),
+    schema: objectSchema({ summary: stringSchema('Two or three sentences'), takeaways: stringList('3 to 6 key takeaways, one concrete sentence each, in the speakers\' terms'), resources: stringList('Books, tools, products, companies or people a listener could look up, named in the recording; never the show itself; empty when none') }),
     render: (v, i) => [
       `# ${i.title}`, '## Summary', str(v.summary),
       ...(list(v.takeaways).length ? ['## Key takeaways', list(v.takeaways).map((t) => `- ${t}`).join('\n')] : []),
@@ -82,7 +81,7 @@ const SPECS: Record<RepurposeKind, Spec> = {
     render: (v, i) => [`Subject: ${fit(str(v.subject), 80)}`, `Preview: ${fit(str(v.preview), 120)}`, str(v.body), ...extras(i, false)].join('\n\n'),
   },
   'x-thread': {
-    ask: `Write an X (Twitter) thread of 5 to 9 posts about this recording. The first post is the hook. Each post under ${X_POST_LIMIT - 8} characters. Do not number the posts.`,
+    ask: `Write an X (Twitter) thread of 5 to 8 posts about this recording, as the creator in first person. The first post is the hook: the single most surprising specific thing said, under 200 characters, no "thread" or "here is what happened". Then one idea per post: one or two short sentences, at most 40 words and under ${X_POST_LIMIT - 40} characters. Do not number the posts.`,
     maxTokens: 2000,
     schema: objectSchema({ posts: stringList('5 to 9 posts in order') }),
     render: (v) => {
@@ -92,7 +91,7 @@ const SPECS: Record<RepurposeKind, Spec> = {
     check: (v) => (list(v.posts).length >= 2 ? null : 'fewer than two posts'),
   },
   linkedin: {
-    ask: 'Write a LinkedIn post about this recording in first person, 800 to 1500 characters, short paragraphs, ending with a question for readers.',
+    ask: 'Write a LinkedIn post about this recording as the creator in first person (not a listener), 800 to 1500 characters: a specific first line, short paragraphs, the most useful point the speakers actually made (never a lesson or reflection they did not say). End with a genuine question for readers only if it follows from the lesson.',
     maxTokens: 1500,
     schema: objectSchema({ post: stringSchema('800 to 1500 characters') }),
     render: (v) => fit(str(v.post), LINKEDIN_LIMIT),

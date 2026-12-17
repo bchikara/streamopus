@@ -3,5 +3,5 @@
   "compilerOptions": {
     "sourceMap": true
   },
-  "exclude": ["node_modules", "dist", "src/**/__checks__/**"]
+  "exclude": ["node_modules", "dist", "src/**/__checks__/**", "src/**/__eval__/**"]
 }
