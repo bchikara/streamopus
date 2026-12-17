@@ -14,6 +14,8 @@ import { NOT_TAKEN_DOWN } from '../../models/takedown';
 import { MAX_LIVE_PRODUCTS, productFileType, sanitizeProduct, ACCEPTED_FILES, type ProductInput } from '../../utils/payments/productRules';
 import { priceText, type TicketCurrency } from '../../utils/payments/ticketRules';
 import { frontend } from './creatorMoney';
+import { canInProject } from '../workspaceAccess';
+import { downloadAllowed } from '../approvals/gates';
 
 /**
  * The creator's products (Gumroad's product list, Vimeo OTT's pay-per-view
@@ -108,14 +110,34 @@ export async function programKeyOf(sessionId: mongoose.Types.ObjectId): Promise<
   return t?.s3Key ?? null;
 }
 
-type ExportLean = { _id: mongoose.Types.ObjectId; name: string; recordingId?: mongoose.Types.ObjectId; editId?: mongoose.Types.ObjectId; files?: Array<{ key: string; contentType?: string }>; createdAt: Date };
+type ExportLean = { _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; recordingId?: mongoose.Types.ObjectId; editId?: mongoose.Types.ObjectId; files?: Array<{ key: string; contentType?: string }>; createdAt: Date };
 
 const playable = (ex: ExportLean | null): string | null => ex?.files?.find((x) => !x.contentType || /^(video|audio)\//.test(x.contentType))?.key ?? null;
 
 async function ownExport(userId: mongoose.Types.ObjectId, exportId: unknown): Promise<ExportLean | null> {
   if (typeof exportId !== 'string' && !(exportId instanceof mongoose.Types.ObjectId)) return null;
   if (!mongoose.Types.ObjectId.isValid(String(exportId))) return null;
-  return Export.findOne({ _id: exportId, userId, status: { $in: ['ready', 'completed'] } }).select('name recordingId editId files createdAt').lean<ExportLean>();
+  const ex = await Export.findOne({ _id: exportId, userId, status: { $in: ['ready', 'completed'] } }).select('projectId name recordingId editId files createdAt').lean<ExportLean>();
+  return ex && (await mayStillSell(String(userId), ex)) ? ex : null;
+}
+
+/**
+ * Selling an export is letting it leave the workspace, like a download, a post
+ * or an LMS package: the maker must still be able to edit its show and the
+ * workspace's approval rule must let it out. Read at every use, so leaving the
+ * workspace or an approval taken back stops sales and playback at once.
+ */
+async function mayStillSell(userId: string, ex: ExportLean): Promise<boolean> {
+  if (!(await canInProject(userId, ex.projectId, 'edit'))) return false;
+  return (await downloadAllowed(userId, ex)).ok;
+}
+
+/** A show of the creator's whose project they can still edit (a replay leaves the workspace when sold). */
+async function ownShow(userId: mongoose.Types.ObjectId, sessionId: unknown): Promise<mongoose.Types.ObjectId | null> {
+  const s = await Session.findOne({ _id: sessionId, userId }).select('_id projectId').lean<{ _id: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId }>();
+  if (!s) return null;
+  if (s.projectId && !(await canInProject(String(userId), s.projectId, 'edit'))) return null;
+  return s._id;
 }
 
 /** What a pay-per-view product plays now: its export's file or its show's program recording, or null when gone, trashed or taken down. */
@@ -127,8 +149,8 @@ export async function videoKeyOf(p: IProduct): Promise<string | null> {
     return playable(ex);
   }
   if (!p.source.sessionId) return null;
-  const s = await Session.findOne({ _id: p.source.sessionId, userId: p.userId }).select('_id').lean<{ _id: mongoose.Types.ObjectId }>();
-  return s ? programKeyOf(s._id) : null;
+  const s = await ownShow(p.userId, p.source.sessionId);
+  return s ? programKeyOf(s) : null;
 }
 
 export interface SourceOption { type: 'export' | 'replay'; id: string; name: string; at: number }
@@ -137,13 +159,13 @@ export interface SourceOption { type: 'export' | 'replay'; id: string; name: str
 export async function sourcesOf(userId: string): Promise<SourceOption[]> {
   const me = uid(userId);
   const exports = await Export.find({ userId: me, status: { $in: ['ready', 'completed'] } }).sort({ createdAt: -1 }).limit(40)
-    .select('name recordingId editId files createdAt').lean<ExportLean[]>();
+    .select('projectId name recordingId editId files createdAt').lean<ExportLean[]>();
   const out: SourceOption[] = [];
   for (const ex of exports) {
-    if (playable(ex) && !(await trashedAny(ex.recordingId, ex.editId))) out.push({ type: 'export', id: String(ex._id), name: ex.name, at: ex.createdAt.getTime() });
+    if (playable(ex) && !(await trashedAny(ex.recordingId, ex.editId)) && (await mayStillSell(userId, ex))) out.push({ type: 'export', id: String(ex._id), name: ex.name, at: ex.createdAt.getTime() });
   }
-  const sessions = await Session.find({ userId: me, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).limit(40).select('name createdAt').lean<Array<{ _id: mongoose.Types.ObjectId; name: string; createdAt: Date }>>();
-  for (const s of sessions) if (await programKeyOf(s._id)) out.push({ type: 'replay', id: String(s._id), name: s.name, at: s.createdAt.getTime() });
+  const sessions = await Session.find({ userId: me, status: { $ne: 'cancelled' } }).sort({ createdAt: -1 }).limit(40).select('name projectId createdAt').lean<Array<{ _id: mongoose.Types.ObjectId; projectId?: mongoose.Types.ObjectId; name: string; createdAt: Date }>>();
+  for (const s of sessions) if ((!s.projectId || await canInProject(userId, s.projectId, 'edit')) && await programKeyOf(s._id)) out.push({ type: 'replay', id: String(s._id), name: s.name, at: s.createdAt.getTime() });
   return out;
 }
 
@@ -169,10 +191,10 @@ export async function createVideoProduct(userId: string, body: unknown): Promise
     source = { type: 'export', exportId: ex._id, sessionId: null };
     sessionId = await showOfExport(ex);
   } else if (src.type === 'replay' && typeof src.id === 'string' && mongoose.Types.ObjectId.isValid(src.id)) {
-    const s = await Session.findOne({ _id: src.id, userId: me }).select('_id').lean<{ _id: mongoose.Types.ObjectId }>();
-    if (!s || !(await programKeyOf(s._id))) return no(404, 'That show has no finished recording to sell.');
-    source = { type: 'replay', exportId: null, sessionId: s._id };
-    sessionId = s._id;
+    const s = await ownShow(me, src.id);
+    if (!s || !(await programKeyOf(s))) return no(404, 'That show has no finished recording to sell.');
+    source = { type: 'replay', exportId: null, sessionId: s };
+    sessionId = s;
   } else return no(400, 'Choose a replay or an export.');
   const p = await Product.create({ userId: me, kind: 'video', ...input, downloadCap: input.downloadCap, source, sessionId });
   return { ok: true, value: await viewOf(p) };
