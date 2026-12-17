@@ -149,24 +149,16 @@ test('editor: open from the Library, cut, play across the cut in sync, undo, spl
     await expect(page.getByTestId('edit-clip')).toHaveCount(2);
     expect(seconds(await total(page))).toBeCloseTo(length, 1);
 
-    // A second tab changes the edit; this tab's next change is not saved until the person picks.
+    // A second tab changes the edit: this tab shows it without a reload (collab-coediting), and its own next change lands on top.
     const other = await context.newPage();
     await other.goto(`/dashboard/edit/${id}`);
     await editorUp(other);
     await other.getByRole('radio', { name: '1:1' }).click();
     await expect(other.locator('[data-testid="edit-save"][data-save="saved"]')).toBeVisible();
+    await expect(page.getByRole('radio', { name: '1:1' })).toHaveAttribute('aria-checked', 'true');
     await page.getByRole('radio', { name: '9:16' }).click();
-    await expect(page.getByText('This edit was changed in another tab')).toBeVisible();
-    await expect(page.getByTestId('edit-save')).toHaveText('Not saved: changed elsewhere');
-    await page.screenshot({ path: test.info().outputPath('editor-conflict.png') });
-    await page.getByRole('button', { name: 'Keep mine' }).click();
     await saved(page);
     expect((await api(page, 'GET', `/api/edits/${id}`)).body!.edit!.doc.format).toBe('portrait');
-    // The other tab is now the stale one: it loads the newer version.
-    await other.getByRole('radio', { name: '16:9' }).click();
-    await expect(other.getByText('This edit was changed in another tab')).toBeVisible();
-    await other.getByRole('button', { name: 'Load the newer version' }).click();
-    await editorUp(other);
     await expect(other.getByRole('radio', { name: '9:16' })).toHaveAttribute('aria-checked', 'true');
     await other.close();
   } finally {

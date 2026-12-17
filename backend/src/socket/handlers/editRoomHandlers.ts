@@ -1,0 +1,115 @@
+import { Server, Socket } from 'socket.io';
+import { logger } from '../../utils/logger';
+import { cleanPresence, takeToken, type Bucket, type Presence } from '../../utils/editPresence';
+import { displayName, editAccess, editsOfUser } from '../../services/editRoom';
+import { JOIN_BURST, JOIN_RATE, MAX_EDITS_PER_SOCKET, MAX_PEOPLE_LISTED, PRESENCE_BURST, PRESENCE_RATE } from '../editRoomLimits';
+import { socketUserId } from './access';
+
+/**
+ * Presence in the video editor (tracker collab-coediting, phase 1): who has
+ * an edit open, where their playhead and selection are and which part they
+ * are working on. Access is checked against the database on EVERY join and
+ * EVERY presence message (services/editRoom.ts editAccess), never cached; a
+ * person who lost access is taken out of the room (`edit:gone`), a changed
+ * right to edit is told (`edit:access`). The room is per edit and per
+ * workspace. Edits themselves are saved over REST (PUT /api/edits/:id),
+ * which checks access and the revision on its own; this file never changes
+ * a document.
+ *
+ * Events in: `edit:join {editId}` (ack {ok, canEdit, role, people, me}),
+ * `edit:presence {editId, at?, from?, to?, doing?}`, `edit:leave {editId}`.
+ * Events out (to the room): `edit:here`, `edit:presence` {editId, peer},
+ * `edit:left` {editId, cid}; `edit:saved` comes from the save itself.
+ */
+
+type Ack = (answer: unknown) => void;
+const ackOf = (cb: unknown): Ack => (typeof cb === 'function' ? (cb as Ack) : () => undefined);
+
+interface Joined { room: string; canEdit: boolean; name: string; p: Presence }
+interface EditSocketData { userId?: string; edits?: Record<string, Joined>; editJoinBucket?: Bucket; editPresenceBucket?: Bucket }
+export interface Peer extends Presence { cid: string; userId: string; name: string; canEdit: boolean }
+
+const dataOf = (s: { data: unknown }): EditSocketData => s.data as EditSocketData;
+const peerOf = (cid: string, userId: string, j: Joined): Peer => ({ cid, userId, name: j.name, canEdit: j.canEdit, ...j.p });
+const idOf = (payload: unknown): unknown => (payload as { editId?: unknown } | null)?.editId;
+
+function allowed(socket: Socket, kind: 'editJoinBucket' | 'editPresenceBucket'): boolean {
+  const d = dataOf(socket);
+  const [rate, burst] = kind === 'editJoinBucket' ? [JOIN_RATE, JOIN_BURST] : [PRESENCE_RATE, PRESENCE_BURST];
+  const r = takeToken(d[kind], Date.now(), rate, burst);
+  d[kind] = r.bucket;
+  return r.ok;
+}
+
+/** Everyone else in the room, as their own sockets describe themselves (crosses instances through the adapter). */
+async function peopleIn(io: Server, room: string, except: string): Promise<Peer[]> {
+  const sockets = await io.in(room).fetchSockets();
+  return sockets.filter((s) => s.id !== except).flatMap((s) => {
+    const d = dataOf(s);
+    const j = Object.values(d.edits ?? {}).find((x) => x.room === room);
+    return j && d.userId ? [peerOf(s.id, d.userId, j)] : [];
+  }).slice(0, MAX_PEOPLE_LISTED);
+}
+
+function leaveEdit(socket: Socket, editId: string): void {
+  const d = dataOf(socket);
+  const j = d.edits?.[editId];
+  if (!j || !d.edits) return;
+  delete d.edits[editId];
+  void socket.leave(j.room);
+  socket.to(j.room).emit('edit:left', { editId, cid: socket.id });
+}
+
+async function join(io: Server, socket: Socket, payload: unknown, ack: Ack): Promise<void> {
+  const me = socketUserId(socket);
+  const editId = idOf(payload);
+  if (!me || typeof editId !== 'string' || !allowed(socket, 'editJoinBucket')) { ack({ ok: false }); return; }
+  const access = await editAccess(editId, me);
+  if (!access) { ack({ ok: false }); return; }
+  const d = dataOf(socket);
+  d.edits ??= {};
+  if (d.edits[editId]) leaveEdit(socket, editId);
+  if (Object.keys(d.edits).length >= MAX_EDITS_PER_SOCKET) { ack({ ok: false, message: 'Too many edits open in this tab.' }); return; }
+  const joined: Joined = { room: access.room, canEdit: access.canEdit, name: await displayName(me), p: {} };
+  d.edits[editId] = joined;
+  await socket.join([access.room, editsOfUser(me)]);
+  const people = await peopleIn(io, access.room, socket.id);
+  socket.to(access.room).emit('edit:here', { editId, peer: peerOf(socket.id, me, joined) });
+  ack({ ok: true, me: socket.id, canEdit: access.canEdit, role: access.role, people });
+}
+
+async function presence(socket: Socket, payload: unknown): Promise<void> {
+  const me = socketUserId(socket);
+  const editId = idOf(payload);
+  const j = typeof editId === 'string' ? dataOf(socket).edits?.[editId] : undefined;
+  if (!me || typeof editId !== 'string' || !j || !allowed(socket, 'editPresenceBucket')) return;
+  const access = await editAccess(editId, me);
+  if (!access || access.room !== j.room) {
+    leaveEdit(socket, editId);
+    socket.emit('edit:gone', { editId });
+    return;
+  }
+  if (access.canEdit !== j.canEdit) { j.canEdit = access.canEdit; socket.emit('edit:access', { editId, canEdit: access.canEdit }); }
+  j.p = cleanPresence(payload);
+  socket.to(j.room).emit('edit:presence', { editId, peer: peerOf(socket.id, me, j) });
+}
+
+export function registerEditRoomHandlers(io: Server, socket: Socket): void {
+  socket.on('edit:join', async (payload: unknown, cb?: unknown) => {
+    const ack = ackOf(cb);
+    try { await join(io, socket, payload, ack); } catch (error) {
+      logger.error('edit:join failed', { error: (error as Error).message });
+      ack({ ok: false });
+    }
+  });
+  socket.on('edit:presence', async (payload: unknown) => {
+    try { await presence(socket, payload); } catch (error) { logger.error('edit:presence failed', { error: (error as Error).message }); }
+  });
+  socket.on('edit:leave', (payload: unknown) => {
+    const editId = idOf(payload);
+    if (typeof editId === 'string') leaveEdit(socket, editId);
+  });
+  socket.on('disconnecting', () => {
+    for (const editId of Object.keys(dataOf(socket).edits ?? {})) leaveEdit(socket, editId);
+  });
+}

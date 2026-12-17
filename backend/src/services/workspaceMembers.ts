@@ -16,6 +16,7 @@ import { recordActivity } from './activity';
 import { disconnectMemberAccounts } from './social/accounts';
 import { dropMemberDeveloper } from './developer/privacy';
 import { TeamRuleError, setTeamRules, type TeamRules } from './teamRules';
+import { recheckEditRooms } from './editRoom';
 
 /**
  * People in a workspace: invites by email (7-day link, withdrawable, taken
@@ -216,6 +217,8 @@ export async function changeRole(workspaceId: string, actorId: string, targetId:
   const verdict = canChangeMember(role, target, next);
   if (!verdict.ok) fail(verdict.status, verdict.message);
   await Workspace.updateOne({ _id: ws._id, 'members.userId': oid(targetId) }, { $set: { 'members.$.role': next } });
+  // An open editor of theirs learns at once whether they may still change it (services/editRoom.ts).
+  void recheckEditRooms(targetId);
   void logMember(ws, actorId, 'member.role_changed', { id: targetId }, `${target} to ${next}`);
 }
 
@@ -226,6 +229,8 @@ async function dropMember(ws: WorkspaceLean, userId: string): Promise<void> {
   void disconnectMemberAccounts(ws._id, userId).catch(() => undefined);
   // Their API keys stop now and their webhook endpoints are turned off (services/developer/privacy.ts).
   await dropMemberDeveloper(ws._id, userId);
+  // Out of every edit room of this workspace now, not at their next presence message.
+  void recheckEditRooms(userId);
 }
 
 export async function removeMember(workspaceId: string, actorId: string, targetId: string): Promise<void> {

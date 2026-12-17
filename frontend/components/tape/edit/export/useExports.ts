@@ -76,7 +76,7 @@ function useExportList(editId: string) {
 
 /** Why the export cannot start when the edit could not be saved first. */
 function unsavedReason(done: Extract<Flushed, { ok: false }>): string {
-  if (done.why === 'conflict') return 'Your changes are not saved: this edit was changed somewhere else. Choose which version to keep (at the top of the editor), then export.';
+  if (done.why === 'conflict') return 'Your changes are not saved yet: this edit was changed somewhere else and could not be merged. Load the newer version (at the top of the editor), then export.';
   if (done.why === 'refused') return `Your latest changes could not be saved, so the export was not started. ${done.message ?? ''}`.trim();
   return 'Your latest changes could not be saved, so the export was not started. Check your connection and try again.';
 }

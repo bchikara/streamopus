@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type MouseEvent } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Check, Keyboard, Loader2, Redo2, Undo2 } from 'lucide-react';
@@ -55,7 +55,7 @@ function BackLink({ source, store }: { source: EditSource; store: EditStore }) {
   );
 }
 
-export function TopBar({ source, store, onHelp, exportWhere, keyHint }: { source: EditSource; store: EditStore; onHelp: () => void; exportWhere?: () => ExportWhere; /** The person's key for an action (keys/useKeymap.ts). */ keyHint?: (actionId: string) => string }) {
+export function TopBar({ source, store, onHelp, exportWhere, keyHint, people }: { source: EditSource; store: EditStore; onHelp: () => void; exportWhere?: () => ExportWhere; /** The person's key for an action (keys/useKeymap.ts). */ keyHint?: (actionId: string) => string; /** Who else is here (collab/PeopleHere.tsx). */ people?: ReactNode }) {
   const key = (id: string, fallback: string) => keyHint?.(id) ?? fallback;
   const bad = store.save === 'error' || store.save === 'conflict';
   return (
@@ -72,7 +72,8 @@ export function TopBar({ source, store, onHelp, exportWhere, keyHint }: { source
       <button type="button" onClick={store.undo} disabled={!store.canUndo} aria-label={store.undoLabel ? `Undo ${store.undoLabel}` : 'Undo'} title={store.undoLabel ? `Undo ${store.undoLabel}${key('edit.undo', '⌘Z') ? ` (${key('edit.undo', '⌘Z')})` : ''}` : 'Nothing to undo'} className={TOOL}><Undo2 size={17} aria-hidden /></button>
       <button type="button" onClick={store.redo} disabled={!store.canRedo} aria-label={store.redoLabel ? `Redo ${store.redoLabel}` : 'Redo'} title={store.redoLabel ? `Redo ${store.redoLabel}${key('edit.redo', '⇧⌘Z') ? ` (${key('edit.redo', '⇧⌘Z')})` : ''}` : 'Nothing to redo'} className={TOOL}><Redo2 size={17} aria-hidden /></button>
       <button type="button" onClick={onHelp} aria-label="Keyboard shortcuts" title={key('help.keys', '?') ? `Keyboard shortcuts (${key('help.keys', '?')})` : 'Keyboard shortcuts'} className={TOOL}><Keyboard size={17} aria-hidden /></button>
-      <p role="status" data-testid="edit-save" data-save={store.save} className={`ml-auto mr-2 flex items-center gap-1.5 whitespace-nowrap text-[13px] ${bad ? 'font-medium text-[#C42A14]' : 'text-[#6B6F76]'}`}>
+      <div className="ml-2 flex min-w-0 flex-1 justify-end">{people}</div>
+      <p role="status" data-testid="edit-save" data-save={store.save} className={`mx-2 ${store.readOnly ? 'hidden' : 'flex'} shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] ${bad ? 'font-medium text-[#C42A14]' : 'text-[#6B6F76]'}`}>
         {store.save === 'saved' && <Check size={14} aria-hidden />}
         {store.save === 'saving' && <Loader2 size={13} className="animate-spin" aria-hidden />}
         {store.save === 'error' && store.problem ? `Not saved. ${store.problem}` : SAVE_TEXT[store.save]}
@@ -102,13 +103,17 @@ export function RestoreBar({ at, onRestore, onDrop }: { at: number; onRestore: (
   );
 }
 
-/** Shown when the edit was changed in another tab or on another device: nothing is saved until one is chosen. */
-export function ConflictBar({ onKeep }: { onKeep: () => void }) {
+/**
+ * Shown only when someone else's newer save could not be read to merge onto
+ * (normally their change is merged in by itself, collab/useRebase.ts).
+ * Nothing is saved over theirs; reloading brings their version, and the
+ * changes made here are kept in this browser and offered back (RestoreBar).
+ */
+export function ConflictBar() {
   return (
     <div role="alert" className="flex shrink-0 items-center gap-3 border-b border-[#F3C9C1] bg-[#FFF1EE] px-4 py-2 text-[13px] text-[#7A1A0B]">
-      <span className="flex-1">This edit was changed in another tab or on another device. Your changes here aren’t saved yet.</span>
+      <span className="flex-1">This edit was changed somewhere else and the newer version could not be loaded. Your changes here are kept on this computer.</span>
       <button type="button" onClick={() => window.location.reload()} className={`rounded-full border-[1.5px] border-black bg-white px-3 py-1 font-semibold text-black ${FOCUS}`}>Load the newer version</button>
-      <button type="button" onClick={onKeep} className={`rounded-full border-[1.5px] border-[#7A1A0B] px-3 py-1 font-semibold ${FOCUS}`}>Keep mine</button>
     </div>
   );
 }
