@@ -2,11 +2,17 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-02: production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
+_Last updated: 2026-12-12 (edit-mask-chroma-stabilize, see START HERE); 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-02: production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
 
 ---
 
 ## START HERE
+
+**2026-12-12: masks, chroma key on added videos, steady jobs (tracker edit-mask-chroma-stabilize, P3; branch `worktree-agent-abb1f36821b4e2aa3`, not merged).** Research: CapCut Mask (shape row, Feather, Round corners, Invert, geometry dragged on the viewer) and Chroma key (picker on the viewer + two sliders), DaVinci Resolve Power Windows / 3D keyer, Premiere effect masks and Ultra Key, Descript's one-switch green screen. Details backend/CLAUDE.md "Masks, chroma key on added videos, steady jobs".
+- Masks: Rectangle / Rounded / Ellipse on a camera or screen (People > picture > Mask) and on an added image or video (its inspector), with Feather, Corners, Invert and "Place on the preview" handles (drag to move, corners to size, Shift keeps proportions, arrows nudge). One undo step per change.
+- Chroma key on an added video (B-roll on a green screen): switch, Pick screen colour on the preview, Similarity / Smoothness / Spill, the camera key's maths; export keys the decoded frames with ffmpeg. Camera, uploaded clips and B-roll sources already had keying (Background > Green screen): not rebuilt.
+- Stabilisation already existed (Steady picture light/strong, two-pass vidstab, preview switches to the steadied copy with a "Preparing" line; libvidstab present on this machine): not rebuilt. New: steady/Keep-in-frame jobs follow the job-timeout rule (`FOOTAGE_JOB_TIMEOUT_MIN`, `services/footage/runJob.ts`; `services/jobAttempt.ts` copied verbatim from 0981c58e1, which is not on redesign-foundation yet).
+- Gaps: a mask on a rotated added layer is not rotated with it in the preview handles; masks are not drawn on image-clip stills or inside transition sides; key picking on a rotated layer is off; no freehand (Bezier) masks or animated masks.
 
 **2026-12-11: P3 pro video and audio (branch `worktree-agent-a24badb3991c8296a`, not merged).** Research: OBS filters, Zoom touch-up, Resolve/Premiere LUT pickers, Center Stage / Meet framing, Resolve/Descript export pages, Riverside per-person recording, vMix mix-minus. Details: frontend/CLAUDE.md "Video FX" lines, backend/CLAUDE.md "Editor media bin and export codecs" and "Selective recording and mix-minus".
 - vfx-filters-luts-beauty: brightness/contrast/warmth, built-in looks + `.cube` import (the editor's look library), touch up; one WebGL2 stage (`GradedProcessor`) before publish, per camera on this device, low power drops touch up.

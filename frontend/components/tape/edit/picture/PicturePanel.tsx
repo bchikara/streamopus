@@ -6,6 +6,7 @@ import { setOwnFor, type PictureKind } from '@/lib/edit/pictureOps';
 import { FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { BackgroundSection } from './BackgroundSection';
+import { MaskSection } from './MaskSection';
 import { ColorSection } from './ColorSection';
 import { TOOL_BTN, usePictureTarget } from './controls';
 import { EffectsSection } from './EffectsSection';
@@ -80,6 +81,7 @@ export function PicturePanel({ editor, personId, onBack }: { editor: Editor; per
       <EffectsSection target={target} />
       <FramingSection editor={editor} target={target} />
       <BackgroundSection editor={editor} target={target} />
+      <MaskSection target={target} />
       <MotionSection editor={editor} target={target} />
       <PunchSection editor={editor} target={target} />
       <TileMotionSection editor={editor} target={target} />

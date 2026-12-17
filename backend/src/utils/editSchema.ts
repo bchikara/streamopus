@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import { sanitizeLayer, type Layer } from './sceneSchema';
+import { cleanKey, type ChromaKey } from './background';
+import { cleanMask, type ShapeMask } from './shapeMask';
 import { anchoredAt, isKept } from './editSounds';
 import { sanitizeCaptions, type EditCaptions } from './captionSchema';
 import { fitMotions, sanitizeMotion, type OverlayMotion } from './overlayMotion';
@@ -54,7 +56,12 @@ export interface EditPerson {
 }
 export interface EditLayout { id: string; at: number; kind: (typeof LAYOUT_KINDS)[number]; focus?: string }
 /** `enter`/`exit`: entry and exit animations (utils/overlayMotion.ts), kept within the span. */
-export interface EditOverlay { id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion; /** Keyframes on its own clock (utils/keyframes.ts); absent when there are none. */ keys?: OverlayKey[] }
+export interface EditOverlay {
+  id: string; start: number; end: number; layer: Layer; enter?: OverlayMotion; exit?: OverlayMotion;
+  /** Keyframes on its own clock (utils/keyframes.ts); absent when there are none. */ keys?: OverlayKey[];
+  /** Image and video layers: a shape mask inside the layer's box (utils/shapeMask.ts). */ mask?: ShapeMask;
+  /** Video layers: a chroma key (utils/background.ts); the export keys the decoded frames (services/export/overlayMedia.ts). */ key?: ChromaKey;
+}
 export interface EditSound {
   id: string; src: string; name: string; at: number; start: number; end: number; volume: number;
   fadeIn?: number; fadeOut?: number; duck?: boolean;
@@ -325,7 +332,9 @@ function overlays(raw: unknown[], duration: number): EditOverlay[] {
     if (!s || !layer) continue;
     const motions = fitMotions(sanitizeMotion(item.enter, layer.type), sanitizeMotion(item.exit, layer.type), s.end - s.start);
     const keys = sanitizeKeys(item.keys, MAX_EDITED_SEC);
-    out.push({ id: id(item.id), ...s, layer, ...motions, ...(keys ? { keys } : {}) });
+    const masked = layer.type === 'image' || layer.type === 'video' ? cleanMask(item.mask) : undefined;
+    const key = layer.type === 'video' ? cleanKey(item.key) : undefined;
+    out.push({ id: id(item.id), ...s, layer, ...motions, ...(keys ? { keys } : {}), ...(masked ? { mask: masked } : {}), ...(key ? { key } : {}) });
   }
   return out;
 }

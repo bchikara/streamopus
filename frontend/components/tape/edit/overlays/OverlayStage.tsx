@@ -1,7 +1,11 @@
 'use client';
 
-import { memo, useRef } from 'react';
-import { LayerStage, type StageMode } from '@/components/stage/LayerStage';
+import { memo, useMemo, useRef } from 'react';
+import { LayerStage, type LayerDecor, type StageMode } from '@/components/stage/LayerStage';
+import type { ChromaKey } from '@/lib/edit/background';
+import { maskStyle } from '@/lib/edit/maskImage';
+import type { ShapeMask } from '@/lib/edit/shapeMask';
+import { KeyedVideo } from './KeyedVideo';
 import { assetUrl } from '@/lib/stage/assets';
 import { BRAND_FONTS_CSS, type Brand } from '@/lib/stage/brand';
 import type { Layer, Scene } from '@/lib/stage/scene';
@@ -15,6 +19,7 @@ import { useEditedTime } from '../usePlayer';
 import { useEditorKit } from './kit';
 import { frameOf, MotionBox } from './MotionBox';
 import { OverlayHandles } from './OverlayHandles';
+import { OverlayTools } from './OverlayTools';
 import { useOverlayClock } from './useOverlayClock';
 
 /**
@@ -46,10 +51,25 @@ export function drawn(layer: Layer, shown: number): Layer {
 /** What a widget reads as "now", ms: a clock starts from the moment kept in `until`, a countdown counts `until` ms down from zero. */
 export const widgetNow = (layer: Layer, shown: number) => Math.round((layer.type === 'widget' && layer.props.kind === 'clock' ? Number(layer.props.until) || 0 : 0) + shown * 1000);
 
+/**
+ * What an edit adds to one overlay's layer: its shape mask on the layer's box (lib/edit/maskImage.ts, the image
+ * drawn at the layer's size on the export canvas, so preview and export use the same one) and, in the preview, a
+ * keyed video (KeyedVideo.tsx; the export hands the page frames ffmpeg already keyed, app/export-layer).
+ */
+function decorFor(mask: ShapeMask | undefined, keyed: ChromaKey | undefined, format: EditFormat): LayerDecor | undefined {
+  if (!mask && !keyed) return undefined;
+  const canvas = canvasOf(format);
+  return {
+    frame: (l) => maskStyle(mask, Math.round((l.w / 100) * canvas.w), Math.round((l.h / 100) * canvas.h)),
+    content: (l) => (keyed && l.type === 'video' && l.props.src ? <KeyedVideo src={assetUrl(String(l.props.src))} fit={String(l.props.fit ?? 'cover')} keyColor={keyed} /> : undefined),
+  };
+}
+
 /** One overlay as the preview draws it. The export (app/export-layer) draws the same component with `mode="live"`, so empty slots show nothing. */
-export const OverlayLayer = memo(function OverlayLayer({ layer, tenths, brand, scenes, format, mode = 'edit' }: { layer: Layer; /** Tenths of a second on screen; 0 for layers that do not change with time. */ tenths: number; brand: Brand; scenes: Scene[]; format: EditFormat; mode?: StageMode }) {
+export const OverlayLayer = memo(function OverlayLayer({ layer, tenths, brand, scenes, format, mode = 'edit', mask, keyed }: { layer: Layer; /** Tenths of a second on screen; 0 for layers that do not change with time. */ tenths: number; brand: Brand; scenes: Scene[]; format: EditFormat; mode?: StageMode; /** EditOverlay.mask */ mask?: ShapeMask; /** EditOverlay.key, preview only */ keyed?: ChromaKey }) {
   const shown = tenths / 10;
-  return <LayerStage scene={{ id: `edit-${layer.id}`, name: layer.name, layers: [drawn(layer, shown)] }} people={[]} screen={null} mode={mode} accent={brand.colors.accent} brand={brand} asset={assetUrl} scenes={scenes} canvas={canvasOf(format)} clock={widgetNow(layer, shown)} />;
+  const decorate = useMemo(() => decorFor(mask, keyed, format), [mask, keyed, format]);
+  return <LayerStage scene={{ id: `edit-${layer.id}`, name: layer.name, layers: [drawn(layer, shown)] }} people={[]} screen={null} mode={mode} accent={brand.colors.accent} brand={brand} asset={assetUrl} scenes={scenes} canvas={canvasOf(format)} clock={widgetNow(layer, shown)} decorate={decorate} />;
 });
 
 /** Seconds the overlay is seen in the edit (its kept pieces): the length its entry and exit animations fit in. */
@@ -71,9 +91,10 @@ export function OverlayStage({ editor }: { editor: Editor }) {
       {shown.map((o) => {
         const clock = overlayClock(doc, o, t) ?? 0;
         const frame = frameOf(o, clock, seenFor(doc, o), doc.format);
-        return <MotionBox key={o.id} frame={frame}><OverlayLayer layer={typed(o.layer, frame)} tenths={usesClock(o.layer) ? Math.floor(clock * 10) : 0} brand={kit.brand} scenes={kit.drawable} format={doc.format} /></MotionBox>;
+        return <MotionBox key={o.id} frame={frame}><OverlayLayer layer={typed(o.layer, frame)} tenths={usesClock(o.layer) ? Math.floor(clock * 10) : 0} brand={kit.brand} scenes={kit.drawable} format={doc.format} mask={o.mask} keyed={o.key} /></MotionBox>;
       })}
       <OverlayHandles editor={editor} shown={shown} box={host} />
+      <OverlayTools editor={editor} shown={shown} host={host} />
     </div>
   );
 }

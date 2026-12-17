@@ -11,6 +11,7 @@ import { OverlayLayer, drawn } from '@/components/tape/edit/overlays/OverlayStag
 import { frameOf, MotionBox } from '@/components/tape/edit/overlays/MotionBox';
 import { keyedLayer } from '@/lib/edit/overlayKeys';
 import { typed, type MotionFrame } from '@/lib/edit/overlayMotion';
+import { masksPending } from '@/lib/edit/maskImage';
 import { captionKeys, cuesOf, ExportCaptions, type CaptionPayload } from './captions';
 
 /**
@@ -65,6 +66,7 @@ function pending(): string[] {
   const root = document.getElementById('export-canvas');
   if (!root) return ['page'];
   if (document.fonts.status !== 'loaded') out.push('fonts');
+  if (masksPending() > 0) out.push('masks');
   for (const l of Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))) if (!l.sheet && !settled.has(l)) out.push(`style ${l.href}`);
   for (const img of Array.from(root.querySelectorAll('img'))) if (!img.complete) out.push(`image ${img.src}`);
   for (const f of Array.from(root.querySelectorAll('iframe'))) if (!settled.has(f)) out.push(`frame ${f.title}`);
@@ -119,7 +121,7 @@ function Canvas({ payload, kit, items, captionAt }: { payload: Payload; kit: Edi
           const o = found.keys?.length ? { ...found, layer: keyedLayer(found, item.anim?.at ?? item.clockMs / 1000) } : found;
           return (
             <div key={`${item.id}:${item.run}`} data-export-item={item.id} className="absolute inset-0">
-              <Moving o={o} item={item} format={payload.format}>{(frame) => <OverlayLayer layer={typed(layerOf(o, item), frame)} tenths={item.tenths} brand={kit.brand} scenes={scenesAt(kit.drawable, item.tenths / 10)} format={payload.format} mode="live" />}</Moving>
+              <Moving o={o} item={item} format={payload.format}>{(frame) => <OverlayLayer layer={typed(layerOf(o, item), frame)} tenths={item.tenths} brand={kit.brand} scenes={scenesAt(kit.drawable, item.tenths / 10)} format={payload.format} mode="live" mask={o.mask} />}</Moving>
             </div>
           );
         })}

@@ -25,7 +25,7 @@ import { loadSegmenter, maskAt, segmenterState } from './segmenter';
 
 /** This browser's curve for the element's source as a 256-entry table (lib/edit/videoTurn.ts), one per curve. */
 const turnTables = new Map<TurnPoints, number[]>();
-function turnTable(el: HTMLVideoElement): number[] {
+export function turnTable(el: HTMLVideoElement): number[] {
   const points = videoTurn(knownKind(el.currentSrc) ?? 'h264').points;
   let table = turnTables.get(points);
   if (!table) { table = Array.from({ length: 256 }, (_, i) => displayTurn(i / 255, points)); turnTables.set(points, table); }

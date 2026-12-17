@@ -18,6 +18,7 @@
  */
 
 import type { PictureBackground } from './background';
+import type { ShapeMask } from './shapeMask';
 import { followFocus, type FollowTrack, type SteadyStrength } from './keepInFrame';
 import type { Grade, PictureEffects } from './grade';
 import type { LookRef } from './looks';
@@ -45,6 +46,7 @@ export interface Picture {
   /** Curves, colour wheels and an HSL secondary after the look (grade.ts); absent when untouched. */ grade?: Grade;
   /** Blur, sharpen, glow and vignette on the tile (grade.ts); absent when off. */ effects?: PictureEffects;
   /** Keep in frame: the focus follows the person over time (keepInFrame.ts); a punch-in with its own focus still wins. */ follow?: FollowTrack;
+  /** A shape mask on the tile (shapeMask.ts): outside it the canvas shows; absent when off. */ mask?: ShapeMask;
 }
 /** What a person's picture settings hold: their camera and their shared screen. */
 export interface PersonPicture { camera?: Picture; screen?: Picture }

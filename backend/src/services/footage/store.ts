@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { FootageJob, type FootageKind, type IFootageJob, type StoredSample } from '../../models/FootageJob';
 import { Track } from '../../models/Track';
 import { logger } from '../../utils/logger';
+import { attemptSignal } from '../jobAttempt';
 import { probeMedia } from '../media/probe';
 import { inputLink, uploadFile } from '../export/storage';
 import { STEADY_ENGINE, makeSteadyCopy } from './steady';
@@ -116,6 +117,10 @@ export async function makeStored(trackId: string, kind: FootageKind): Promise<bo
   if (!track?.s3Key || !(await claim(trackId, kind))) return false;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-footage-'));
   const control = new AbortController();
+  // A queue run that passes its time limit (services/jobAttempt.ts) stops this work too.
+  const run = attemptSignal();
+  if (run?.aborted) control.abort();
+  run?.addEventListener('abort', () => control.abort(), { once: true });
   let progress = 0;
   const beat = setInterval(() => {
     void FootageJob.updateOne({ trackId, kind, status: 'preparing' }, { $set: { beatAt: new Date(), progress: Math.round(progress * 100) / 100 } })
@@ -123,6 +128,8 @@ export async function makeStored(trackId: string, kind: FootageKind): Promise<bo
   }, BEAT_MS);
   try {
     const made = await produce(track, kind, dir, control.signal, (f) => { progress = f; });
+    // Stopped meanwhile (timed out, or the row was taken over): the result is not this run's to write.
+    if (control.signal.aborted) return false;
     await FootageJob.updateOne({ trackId, kind, sourceKey: track.s3Key }, { $set: { ...made, status: 'ready', progress: 1, beatAt: new Date() } });
     logger.info('Footage job ready', { trackId, kind });
     return true;
@@ -133,6 +140,11 @@ export async function makeStored(trackId: string, kind: FootageKind): Promise<bo
     clearInterval(beat);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** A run that passed its time limit: its row, if still preparing, is failed so the editor asks again after the pause. */
+export async function markTimedOut(trackId: string, kind: FootageKind): Promise<void> {
+  await FootageJob.updateOne({ trackId, kind, status: 'preparing' }, { $set: { status: 'error', error: 'took too long' } }).catch(() => undefined);
 }
 
 /** The stored steadied copy of this file, when there is a current one. */

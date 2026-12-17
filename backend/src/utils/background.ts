@@ -52,6 +52,17 @@ const clampTo = (n: number, [lo, hi]: readonly [number, number]) => round3(Math.
 const HEX = /^#[0-9a-f]{6}$/i;
 const IMAGE = /^\/api\/setups\/assets\/[\w.-]{1,120}$/;
 
+/** A clean chroma key (the camera's green screen, an added video's key), or undefined when `v` is not an object. Numbers clamped. */
+export function cleanKey(v: unknown): ChromaKey | undefined {
+  if (!isObject(v)) return undefined;
+  return {
+    color: typeof v.color === 'string' && HEX.test(v.color) ? v.color.toLowerCase() : DEFAULT_KEY.color,
+    similarity: clampTo(finite(v.similarity) ? v.similarity : DEFAULT_KEY.similarity, BG_LIMITS.similarity),
+    smoothness: clampTo(finite(v.smoothness) ? v.smoothness : DEFAULT_KEY.smoothness, BG_LIMITS.smoothness),
+    spill: clampTo(finite(v.spill) ? v.spill : DEFAULT_KEY.spill, BG_LIMITS.spill),
+  };
+}
+
 /** A clean background, or undefined when there is none (Off). Unknown keys are dropped; numbers clamped. */
 export function cleanBackground(v: unknown): PictureBackground | undefined {
   if (!isObject(v) || !BG_MODES.includes(v.mode as BackgroundMode)) return undefined;
@@ -60,12 +71,7 @@ export function cleanBackground(v: unknown): PictureBackground | undefined {
   if (v.method === 'key') {
     const k = isObject(v.key) ? v.key : {};
     out.method = 'key';
-    out.key = {
-      color: typeof k.color === 'string' && HEX.test(k.color) ? k.color.toLowerCase() : DEFAULT_KEY.color,
-      similarity: clampTo(finite(k.similarity) ? k.similarity : DEFAULT_KEY.similarity, BG_LIMITS.similarity),
-      smoothness: clampTo(finite(k.smoothness) ? k.smoothness : DEFAULT_KEY.smoothness, BG_LIMITS.smoothness),
-      spill: clampTo(finite(k.spill) ? k.spill : DEFAULT_KEY.spill, BG_LIMITS.spill),
-    };
+    out.key = cleanKey(k) as ChromaKey;
   }
   if (mode === 'blur') out.blur = clampTo(finite(v.blur) ? v.blur : DEFAULT_BLUR, BG_LIMITS.blur);
   if (mode === 'color') out.color = typeof v.color === 'string' && HEX.test(v.color) ? v.color.toLowerCase() : DEFAULT_COLOR;
