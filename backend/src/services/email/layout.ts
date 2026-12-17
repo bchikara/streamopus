@@ -66,6 +66,8 @@ export interface EmailSpec {
   /** Plain text links under the button, each a second action (billing: "Cancel the plan"). */
   links?: Array<{ label: string; href: string }>;
   footer: { why: string; manage?: { label: string; href: string } };
+  /** White label (adv-white-label): the workspace's name drawn in place of the Cue wordmark. */
+  brand?: string;
 }
 
 const p = (text: string, style = `margin:10px 0 0;font-size:15px;color:${MUTED}`) => `<p style="${style}">${esc(text)}</p>`;
@@ -112,13 +114,19 @@ function footerHtml(f: EmailSpec['footer']): string {
   return `<p style="max-width:560px;font-size:12px;line-height:1.5;color:${FAINT};margin:16px 0 0">${esc(f.why)}${manage}</p>`;
 }
 
+/** Cue's wordmark (red dot + "Cue"), or a white-labelled workspace's name in plain type. */
+function wordmark(brand?: string): string {
+  const mark = brand ? '' : `<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${RED};margin-right:6px"></span>`;
+  return `<tr><td style="padding:28px 28px 8px">${mark}<b style="font-size:20px;color:${INK}">${esc(brand || 'Cue')}</b></td></tr>`;
+}
+
 export function renderHtml(s: EmailSpec): string {
   const preheader = s.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(s.preheader)}</div>` : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><title>${esc(s.heading)}</title></head>
 <body style="margin:0;background:${PANEL};font-family:${FONT};color:${INK}">${preheader}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#FFFFFF;border:2px solid ${INK};border-radius:20px;box-shadow:0 4px 0 0 ${INK}">
-<tr><td style="padding:28px 28px 8px"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${RED};margin-right:6px"></span><b style="font-size:20px;color:${INK}">Cue</b></td></tr>
+${wordmark(s.brand)}
 <tr><td style="padding:8px 28px ${s.button || s.bullets || s.code ? '0' : '28px'}">${bodyHtml(s)}</td></tr>
 ${s.button ? buttonHtml(s.button, s.linkNote) : ''}
 ${extrasHtml(s)}

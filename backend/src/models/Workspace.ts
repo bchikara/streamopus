@@ -26,7 +26,7 @@ export interface IWorkspace extends Document {
    * requireTwoStep: members without two-step sign-in cannot open the workspace's work (services/twoStep/enrolled.ts);
    * askAfterSocial: members with two-step give a code after Google/GitHub sign-in too.
    */
-  settings?: { requireApproval?: boolean; requireTwoStep?: boolean; askAfterSocial?: boolean; meetings?: Record<string, unknown>; chatWords?: { useDefaults?: boolean; words?: string[] } };
+  settings?: { requireApproval?: boolean; requireTwoStep?: boolean; askAfterSocial?: boolean; meetings?: Record<string, unknown>; chatWords?: { useDefaults?: boolean; words?: string[] }; whiteLabel?: Record<string, unknown> };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,7 +44,8 @@ const WorkspaceSchema = new Schema<IWorkspace>({
   members: { type: [MemberSchema], default: [] },
   // meetings: the workspace meeting policy (utils/meetingPolicy.ts policyOf fills what is missing).
   // chatWords: the stream chat's blocked words (services/streamChat/blockedWords.ts readChatWords).
-  settings: { requireApproval: { type: Boolean, default: false }, requireTwoStep: { type: Boolean, default: false }, askAfterSocial: { type: Boolean, default: false }, meetings: { type: Schema.Types.Mixed, default: undefined }, chatWords: { type: Schema.Types.Mixed, default: undefined } },
+  // whiteLabel: white label settings (utils/whiteLabelRules.ts storedWhiteLabel; adv-white-label).
+  settings: { requireApproval: { type: Boolean, default: false }, requireTwoStep: { type: Boolean, default: false }, askAfterSocial: { type: Boolean, default: false }, meetings: { type: Schema.Types.Mixed, default: undefined }, chatWords: { type: Schema.Types.Mixed, default: undefined }, whiteLabel: { type: Schema.Types.Mixed, default: undefined } },
 }, { timestamps: true });
 
 // One personal workspace per person, even when two first requests race.

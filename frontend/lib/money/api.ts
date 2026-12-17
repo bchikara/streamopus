@@ -1,3 +1,4 @@
+import type { WhiteLabelLook } from '@/lib/whiteLabel/look';
 import { apiUrl, hostFetch } from '@/components/tape/webinar/api';
 import { failureOfResponse } from '@/lib/net/loadError';
 
@@ -13,6 +14,8 @@ export interface CreatorPage {
   publicId: string; name: string; open: boolean;
   tips: { on: boolean; currency: string; presets: number[] };
   members: { on: boolean; tiers: PublicTier[] };
+  /** White label of the page's workspace (backend services/customDomains/creatorHost.ts); null = Cue's look. */
+  whiteLabel?: WhiteLabelLook | null;
 }
 
 export interface TipSettings { enabled: boolean; currency: string; presets: number[]; alerts: boolean }

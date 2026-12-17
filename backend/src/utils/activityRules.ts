@@ -33,6 +33,8 @@ export const ACTIVITY_ACTIONS = [
   'connection.added', 'connection.removed',
   'billing.checkout', 'billing.cancelled', 'billing.reactivated', 'billing.portal',
   'brand_kit.created', 'brand_kit.changed', 'brand_kit.deleted',
+  // White label and custom domains (adv-white-label, adv-cdn-custom; services/customDomains/admin.ts).
+  'white_label.on', 'white_label.off', 'white_label.changed', 'domain.added', 'domain.verified', 'domain.removed',
   'content_export.requested',
   'publishing.settings', 'autopilot.on', 'autopilot.off',
 ] as const;
@@ -45,7 +47,7 @@ const TYPE_BY_PREFIX: Record<string, ActivityType> = {
   show: 'show', take: 'take', edit: 'edit', export: 'export', review_link: 'review', comment: 'review',
   member: 'member', workspace: 'member', setup: 'setup', template: 'setup', live: 'live', approval: 'approval', api_key: 'developer', webhook: 'developer', pack: 'pack',
   account: 'security', two_step: 'security', sso: 'security', audit: 'security', connection: 'connection', billing: 'billing',
-  brand_kit: 'brand', content_export: 'export', publishing: 'publishing', autopilot: 'publishing',
+  brand_kit: 'brand', white_label: 'brand', domain: 'security', content_export: 'export', publishing: 'publishing', autopilot: 'publishing',
 };
 
 /**

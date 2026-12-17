@@ -31,6 +31,8 @@ const VERB: Record<string, string> = {
   'billing.checkout': 'started a plan change', 'billing.cancelled': 'cancelled the plan', 'billing.reactivated': 'kept the plan', 'billing.portal': 'opened billing',
   'brand_kit.created': 'made the brand kit', 'brand_kit.changed': 'changed the brand kit', 'brand_kit.deleted': 'deleted the brand kit',
   'content_export.requested': 'asked for a download of all content',
+  'white_label.on': 'turned on white label for', 'white_label.off': 'turned off white label for', 'white_label.changed': 'changed white label for',
+  'domain.added': 'added the custom domain', 'domain.verified': 'verified the custom domain', 'domain.removed': 'removed the custom domain',
   'publishing.settings': 'changed publishing settings for', 'autopilot.on': 'turned on autopilot for', 'autopilot.off': 'turned off autopilot for',
   'pack.enabled': 'turned on the show pack', 'pack.deleted': 'removed the show pack', 'pack.setup_updated': 'updated a setup to the latest version of', 'pack.exported': 'exported the show pack', 'pack.built': 'made the show pack',
 };

@@ -20,6 +20,8 @@ export interface OutgoingEmail {
   icalEvent?: { filename: string; method: CalendarMethod; content: string };
   /** Files sent with the email (a certificate PDF). */
   attachments?: EmailAttachment[];
+  /** The From display name for a white-labelled workspace's mail (utils/whiteLabelRules.ts cleanSenderName); the address stays Cue's. */
+  fromName?: string;
   /** Which template (services/email/catalog.ts). */
   kind?: string;
   /** Extra headers (List-Unsubscribe, Auto-Submitted...; services/email/headers.ts). */

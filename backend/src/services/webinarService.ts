@@ -25,7 +25,9 @@ import { webinarIcs } from './webinarIcs';
 import { hashWatchToken, newNonce, watchToken } from '../utils/watchToken';
 import { normalEmail, validateAnswers, registrationState, type RegistrationState, NAME_MAX } from '../utils/webinarRules';
 import { logger } from '../utils/logger';
-import { badgeFor } from './growth/profile';
+import { badgeForHome } from './whiteLabel/badge';
+import { publicWhiteLabel, whiteLabelOfHome } from './whiteLabel/whiteLabel';
+import { hostServes, publicBaseOf, type HostMatch } from './customDomains/resolve';
 
 /**
  * Webinar registration: the public page's data, registering (capacity counted
@@ -40,10 +42,11 @@ const frontend = (): string => env.FRONTEND_URL.split(',')[0].trim().replace(/\/
 
 /** The watch token for a registrant, rebuilt from their nonce (never stored). */
 export const tokenOf = (r: Pick<IRegistrant, 'nonce'>): string => watchToken(watchSecret(), r.nonce);
-export const watchLinkOf = (r: Pick<IRegistrant, 'nonce'>): string => `${frontend()}/watch/${tokenOf(r)}`;
-export const unsubscribeLinkOf = (r: Pick<IRegistrant, 'nonce'>): string => `${watchLinkOf(r)}?unsubscribe=1`;
+/** base: the workspace's verified custom domain (customDomains/resolve.ts publicBaseOf) or, by default, the app; never a request's Host. */
+export const watchLinkOf = (r: Pick<IRegistrant, 'nonce'>, base = frontend()): string => `${base}/watch/${tokenOf(r)}`;
+export const unsubscribeLinkOf = (r: Pick<IRegistrant, 'nonce'>, base = frontend()): string => `${watchLinkOf(r, base)}?unsubscribe=1`;
 /** The page's custom address when it has one, else its random id (both open the same page). */
-export const registerLinkOf = (w: Pick<IWebinar, 'publicId'> & { slug?: string | null }): string => `${frontend()}/register/${w.slug || w.publicId}`;
+export const registerLinkOf = (w: Pick<IWebinar, 'publicId'> & { slug?: string | null }, base = frontend()): string => `${base}/register/${w.slug || w.publicId}`;
 
 export function slotOf(s: Pick<ISession, 'date' | 'startTime' | 'endTime' | 'timezone'>): { start: number; end: number } {
   return bookingSlot(s.date, s.startTime, s.endTime, s.timezone || 'UTC') ?? { start: new Date(s.date).getTime(), end: new Date(s.date).getTime() + 3600000 };
@@ -101,12 +104,14 @@ export async function webinarHome(session: Pick<ISession, 'userId' | 'projectId'
 export async function brandOf(w: IWebinar, session: ISession): Promise<PageBrand> {
   const home = await webinarKitHome(session, String(session.userId));
   const setupBrand = !w.brandId && session.live?.setupId ? (await Setup.findById(session.live.setupId).select('brandId').lean<{ brandId?: mongoose.Types.ObjectId }>())?.brandId : null;
-  const brand = (await kitInHome(home, w.brandId)) ?? (await kitInHome(home, setupBrand)) ?? (await kitForHome(home));
+  // White label's kit comes before the workspace default; its name replaces Cue's when there is no kit at all.
+  const wl = await whiteLabelOfHome(home);
+  const brand = (await kitInHome(home, w.brandId)) ?? (await kitInHome(home, setupBrand)) ?? (await kitInHome(home, wl?.brandId)) ?? (await kitForHome(home));
   const own = sanitizeFontFiles(brand?.fontFiles);
   const logo = typeof brand?.logo === 'string' && LOGO.test(brand.logo) ? brand.logo : '';
   const logoDark = typeof brand?.logoDark === 'string' && LOGO.test(brand.logoDark) ? brand.logoDark : '';
   return {
-    name: brand?.name ?? 'Cue', accent: hex6(brand?.colors?.accent, '#C7F000'), logo, logoDark,
+    name: brand?.name ?? wl?.name ?? 'Cue', accent: hex6(brand?.colors?.accent, '#C7F000'), logo, logoDark,
     background: hex6(brand?.colors?.background, '#FFFFFF'), text: hex6(brand?.colors?.text, '#000000'),
     fonts: brand ? { heading: fontOf(brand.fonts?.heading, own), body: fontOf(brand.fonts?.body, own) } : { heading: 'Inter', body: 'Inter' },
     fontFiles: own,
@@ -132,11 +137,14 @@ export async function stateOf(w: IWebinar, session: ISession, now = Date.now()):
 }
 
 /** The public page: no registrant data, nothing about other people. */
-export async function publicPage(publicId: string) {
+export async function publicPage(publicId: string, onHost: HostMatch | null = null) {
   const w = await findWebinarByPublicId(publicId);
   if (!w) return null;
   const session = await Session.findById(w.sessionId);
   if (!session) return null;
+  const home = await webinarHome(session);
+  // On a custom domain only that workspace's own pages exist.
+  if (!(await hostServes(onHost, home))) return null;
   const slot = slotOf(session);
   const base = await stateOf(w, session);
   const { ticketOffer } = await import('./payments/ticketSales');
@@ -151,8 +159,9 @@ export async function publicPage(publicId: string) {
     publicId: w.publicId, page: pageOf(w.page),
     // Members-only: the page shows the tiers and "email me my member link" instead of the form.
     members: w.members?.only ? await (await import('./money/memberGate')).memberGate(w) : null,
-    // "Made with Cue" (services/growth/profile.ts): on Free always, on a paid plan unless the host turned it off.
-    badge: await badgeFor(w.userId),
+    // "Made with Cue" (services/growth/profile.ts): on Free always, on a paid plan unless the host turned it off; never with white label.
+    badge: await badgeForHome(home),
+    whiteLabel: publicWhiteLabel(await whiteLabelOfHome(home)),
   };
 }
 
@@ -219,7 +228,7 @@ export async function register(publicIdOrSlug: string, body: Record<string, unkn
   await sendToRegistrant(w, session, r, 'confirm').catch((e: Error) => logger.warn('Webinar confirmation failed', { webinarId: String(w._id), error: e.message }));
   // The host's CRM and webhooks (services/crm/sync.ts): queued, never in the visitor's way; it never throws.
   await (await import('./crm/sync')).queueContact(r._id, 'registered');
-  return { kind: 'new', watchLink: watchLinkOf(r) };
+  return { kind: 'new', watchLink: watchLinkOf(r, await publicBaseOf(await webinarHome(session))) };
 }
 
 const WEBINAR_KIND: Record<WebinarMailKind, EmailKind> = { confirm: 'webinar_confirm', reminder: 'webinar_reminder', live: 'webinar_live', replay: 'webinar_replay', resume: 'webinar_ticket_resume' };
@@ -227,17 +236,18 @@ const WEBINAR_KIND: Record<WebinarMailKind, EmailKind> = { confirm: 'webinar_con
 /** One email to one registrant. The confirmation carries the calendar file. */
 export async function sendToRegistrant(w: IWebinar, session: ISession, r: IRegistrant, kind: WebinarMailKind, extra: { lead?: string; expires?: string; link?: string } = {}): Promise<void> {
   const slot = slotOf(session);
-  const [host, brand] = await Promise.all([hostNameOf(w.userId), brandOf(w, session)]);
-  // The resume email's button is the open checkout; every other kind's is the watch page.
-  const watchLink = kind === 'resume' && extra.link ? extra.link : watchLinkOf(r);
+  const home = await webinarHome(session);
+  const [host, brand, wl, base] = await Promise.all([hostNameOf(w.userId), brandOf(w, session), whiteLabelOfHome(home), publicBaseOf(home)]);
+  // The resume email's button is the open checkout; every other kind's is the watch page (on the workspace's verified domain when it has one).
+  const watchLink = kind === 'resume' && extra.link ? extra.link : watchLinkOf(r, base);
   const mail = webinarMail({
     kind, host, title: session.name, name: r.name, when: whenText(slot.start, r.timezone || session.timezone),
-    watchLink, unsubscribeLink: unsubscribeLinkOf(r), accent: brand.accent, ...extra,
+    watchLink, unsubscribeLink: unsubscribeLinkOf(r, base), accent: brand.accent, brandName: wl?.name, ...extra,
   });
   const ics = kind === 'confirm'
     ? { icalEvent: { filename: 'event.ics', method: 'PUBLISH' as const, content: webinarIcs({ uid: `webinar-${String(r._id)}`, title: session.name, start: slot.start, end: slot.end, url: watchLink, description: session.description }) } }
     : {};
-  await sendEmail({ kind: WEBINAR_KIND[kind], to: r.email, ...mail, unsubscribe: { t: 'registrant', registrantId: String(r._id) }, ...ics });
+  await sendEmail({ kind: WEBINAR_KIND[kind], to: r.email, ...mail, unsubscribe: { t: 'registrant', registrantId: String(r._id) }, ...ics, ...(wl ? { fromName: wl.senderName } : {}) });
 }
 
 /** Removes a session's webinar and registrants (the session or account is being deleted). */

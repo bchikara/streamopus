@@ -66,7 +66,7 @@ export const sendEmail = async (input: SendInput): Promise<{ success: true; mess
   }
   try {
     const info = await createTransporter().sendMail({
-      from: senderAddress(),
+      from: mail.fromName ? { name: mail.fromName, address: senderAddress() } : senderAddress(),
       to: mail.to,
       subject: mail.subject,
       html: mail.html,

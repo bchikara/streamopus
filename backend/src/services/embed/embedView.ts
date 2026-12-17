@@ -4,11 +4,14 @@ import { watchSecret } from '../../config/secrets';
 import { hashWatchToken, newNonce, watchToken } from '../../utils/watchToken';
 import { viewerName } from '../../utils/embedRules';
 import { replayAccess, watchState, type WatchState } from '../../utils/webinarRules';
-import { brandOf, hostNameOf, registerLinkOf, slotOf } from '../webinarService';
+import { brandOf, hostNameOf, registerLinkOf, slotOf, webinarHome } from '../webinarService';
 import { endedAtOf, isStreaming, openByToken, replayFile } from '../webinarWatch';
 import { onAirIfEndedEarly } from '../sessionIdle';
 import { audienceFeedConfigured, audienceSettingsOf } from '../audience/feed';
-import { badgeFor, type Badge } from '../growth/profile';
+import type { Badge } from '../growth/profile';
+import { badgeForHome } from '../whiteLabel/badge';
+import { publicWhiteLabel, whiteLabelOfHome } from '../whiteLabel/whiteLabel';
+import { publicBaseOf } from '../customDomains/resolve';
 import { tipLinkFor } from '../money/creatorMoney';
 import { playsNow, type OpenEmbed } from './embedStore';
 
@@ -31,6 +34,8 @@ export interface EmbedView {
   /** Public embeds: the audience player and chat are on (else the live show plays on the platform the host named). */
   audience: { on: boolean; chat: boolean } | null;
   badge: Badge;
+  /** White label: the name and icon shown instead of Cue's; null = Cue's look. */
+  whiteLabel: { name: string; favicon: string; logo: string } | null;
   /** The host's tips page when open (the embed's Tip button). */
   money: { publicId: string; tips: boolean; members: boolean } | null;
 }
@@ -44,13 +49,15 @@ export async function embedView(o: OpenEmbed, now = Date.now()): Promise<EmbedVi
   const wentOnAir = await onAirIfEndedEarly(session, slot.start, now);
   const state = watchState({ status: session.status, live, slotStart: slot.start, slotEnd: slot.end, now, wentOnAir, replayEnabled: w.replay.enabled, replayReady: Boolean(file), replayOpen: access.open });
   const plays = playsNow(o);
+  const home = await webinarHome(session);
   const settings = audienceSettingsOf(w);
   return {
     title: session.name, host: await hostNameOf(w.userId), start: slot.start, end: slot.end, state,
     accent: (await brandOf(w, session)).accent, plays,
-    registerUrl: plays ? null : registerLinkOf(w),
+    registerUrl: plays ? null : registerLinkOf(w, await publicBaseOf(home)),
     audience: plays ? { on: audienceFeedConfigured() && settings.enabled, chat: settings.chat } : null,
-    badge: await badgeFor(w.userId),
+    badge: await badgeForHome(home),
+    whiteLabel: publicWhiteLabel(await whiteLabelOfHome(home)),
     money: plays ? await tipLinkFor(w.userId) : null,
   };
 }

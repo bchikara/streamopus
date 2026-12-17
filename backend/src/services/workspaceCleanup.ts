@@ -1,3 +1,4 @@
+import { dropDomainsOf } from './customDomains/admin';
 import mongoose from 'mongoose';
 import { purgeSsoOf } from './sso/admin';
 import { deleteVoicesOfWorkspaces } from './voiceClone/voices';
@@ -86,6 +87,8 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     purgeActivityOf(gone),
     // Single sign-on: connection, domains, linked identities.
     purgeSsoOf(gone),
+    // Custom domains stop answering at once (services/customDomains/admin.ts).
+    dropDomainsOf({ $in: gone }),
     MeetingPolicyAudit.deleteMany({ workspaceId: { $in: gone } }),
     PostingSchedule.deleteMany({ workspaceId: { $in: gone } }),
     Template.deleteMany({ workspaceId: { $in: gone } }),

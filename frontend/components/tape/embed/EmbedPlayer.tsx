@@ -6,6 +6,7 @@ import { useApiData } from '@/lib/net/useApiData';
 import { loadEmbed, makeEmbedViewer, type EmbedView } from '@/lib/growth/api';
 import { tapeFontVars } from '../fonts';
 import { MadeWithCue } from '../growth/MadeWithCue';
+import { WhiteLabelHead } from '../whiteLabel/WhiteLabelHead';
 import { BTN_PRIMARY, FOCUS_DARK } from '../ui';
 import { timeRange } from '../webinar/api';
 import { EmbedWatch, type EmbedOpts } from './EmbedWatch';
@@ -98,6 +99,7 @@ export function EmbedPlayer({ embedId, opts }: { embedId: string; opts: EmbedOpt
   }
   return (
     <div className={`${tapeFontVars} flex min-h-dvh flex-col gap-2 bg-white p-2 font-tape text-black antialiased`}>
+      <WhiteLabelHead look={e?.whiteLabel} title={e?.title} />
       <main className="min-h-0 flex-1">{body}</main>
       {(e?.badge.show || (e?.money && viewer)) && (
         <div className="flex flex-wrap items-center justify-between gap-2">

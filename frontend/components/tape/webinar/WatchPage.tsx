@@ -191,7 +191,7 @@ export function WatchPage({ token, askUnsubscribe }: { token: string; askUnsubsc
   if (loading) return <EventShell><div aria-busy className="h-64 animate-pulse rounded-[20px] bg-[#F6F7F8]" /></EventShell>;
   if (!w) return <EventShell>{error && <LoadFailed error={error} what="your watch page" onRetry={retry} missing={error.status === 410 ? 'This content is no longer available.' : 'This watch link does not work. Use the latest email about this event.'} />}</EventShell>;
   return (
-    <EventShell brand={w.brand} theme={w.theme} host={w.host} title={w.title} start={w.start} end={w.end} report={{ kind: 'webinar', token }} badge={w.badge}>
+    <EventShell brand={w.brand} theme={w.theme} host={w.host} title={w.title} start={w.start} end={w.end} report={{ kind: 'webinar', token }} badge={w.badge} whiteLabel={w.whiteLabel}>
       <Body w={w} token={token} onRefresh={retry} />
       {(w.state === 'live' || w.state === 'replay' || w.state === 'upcoming') && <SupportRow link={w.money} host={w.host} source={{ watch: token }} />}
       {w.certificate && <CertificateCard code={w.certificate} />}
