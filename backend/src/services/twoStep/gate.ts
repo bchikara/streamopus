@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { checkNonSsoSignIn } from '../sso/policy';
+import { scimBlocksSignIn } from '../scim/deprovision';
 import { SSO_REQUIRED_MESSAGE } from '../../utils/ssoRules';
 import User, { type IUser } from '../../models/User';
 import { TrustedDevice, TwoStepChallenge, type ITwoStepChallenge } from '../../models/TwoFactor';
@@ -23,10 +24,14 @@ import { recordSignIn } from './signIns';
  * right: no access or refresh token exists before then.
  */
 
-export type GateResult = { kind: 'signed-in'; accessToken: string } | { kind: 'two-step' } | { kind: 'sso-required' };
+export type GateResult = { kind: 'signed-in'; accessToken: string } | { kind: 'two-step' } | { kind: 'sso-required' } | { kind: 'deactivated' };
 
 /** The answer a sign-in route sends when the address's domain requires single sign-on (services/sso/policy.ts). */
 export const SSO_REQUIRED_ANSWER = { success: false, code: 'sso-required', message: SSO_REQUIRED_MESSAGE } as const;
+
+/** The answer when the workspace's identity provider deactivated this account over SCIM (services/scim/deprovision.ts). */
+export const DEACTIVATED_MESSAGE = 'Your organization turned off this account. Ask your workspace owner.';
+export const DEACTIVATED_ANSWER = { success: false, code: 'deactivated', message: DEACTIVATED_MESSAGE } as const;
 
 export const publicUser = (user: IUser) => ({
   id: user._id, name: user.name, email: user.email, picture: user.picture, provider: user.provider,
@@ -46,6 +51,8 @@ export async function finishSignIn(req: Request, res: Response, user: IUser, met
   const userId = String(user._id);
   // "Require SSO for this domain": every other way in is refused, except the owner's break-glass password.
   if (method !== 'sso' && !(await checkNonSsoSignIn(user, method)).ok) return { kind: 'sso-required' };
+  // Deprovisioned by the workspace's identity provider (SCIM): no way in while the workspace holds the domain.
+  if (await scimBlocksSignIn(user)) return { kind: 'deactivated' };
   const factor = await factorForGate(userId);
   if (factor.enabled) {
     const asks = social(method) && !factor.alwaysAsk ? await workspaceAsksAfterSocial(userId) : false;
@@ -110,6 +117,7 @@ export async function verifyChallenge(req: Request, res: Response): Promise<Veri
   if (!claimed) return refuse(401, 'expired', TWO_STEP_MESSAGES.expired);
   // "Require SSO" may have been turned on while the code was awaited (security review 2026-12-11).
   if (ch.method !== 'sso' && !(await checkNonSsoSignIn(user, ch.method)).ok) return refuse(403, 'sso-required', SSO_REQUIRED_MESSAGE);
+  if (await scimBlocksSignIn(user)) return refuse(403, 'deactivated', DEACTIVATED_MESSAGE);
   if (body.rememberDevice === true) await rememberDevice(req, res, user);
   const { accessToken, family } = await startSignInFamily(res, user, { remember: ch.remember, sso: ch.method === 'sso' });
   await recordSignIn(req, res, String(user._id), ch.method, family, true);

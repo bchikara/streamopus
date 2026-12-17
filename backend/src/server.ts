@@ -28,6 +28,8 @@ import { migrateWatchTokens } from './services/watchTokenMigration';
 import { settleDuplicateLiveMeetings } from './services/meetingLiveDedupe';
 import { requestOrigin } from './middleware/requestOrigin';
 import { fakeDnsRouter, fakeOidcRouter } from './services/sso/fake/fakeIdp';
+import { fakeSamlRouter } from './services/sso/fake/fakeSaml';
+import scimRoutes from './routes/scimRoutes';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -198,6 +200,8 @@ app.use(cors({
 // Stripe signs the exact bytes it sends, so its webhook reads the raw body, before the JSON parser.
 app.post('/api/billing/webhook', express.raw({ type: '*/*', limit: '1mb' }), (req, res, next) => { stripeWebhook(req, res).catch(next); });
 app.post('/api/payments/webhook', express.raw({ type: '*/*', limit: '1mb' }), (req, res, next) => { connectWebhook(req, res).catch(next); });
+// SCIM provisioning (adv-sso): its own parser (application/scim+json) and bearer-token sign-in, before the app's.
+app.use('/scim/v2', scimRoutes);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
@@ -255,6 +259,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   // TEST ONLY: fake OpenID provider and fake DNS for single sign-on (SSO_FAKE_IDP / SSO_FAKE_DNS; null in production).
   const fakeOidc = fakeOidcRouter();
   if (fakeOidc) app.use('/api/dev/fake-oidc', fakeOidc);
+const fakeSaml = fakeSamlRouter();
+if (fakeSaml) app.use('/api/dev/fake-saml', fakeSaml);
   const fakeDns = fakeDnsRouter();
   if (fakeDns) app.use('/api/dev/fake-dns', fakeDns);
   if (env.NODE_ENV !== 'production') app.use('/api/dev', emailPreviewRouter);

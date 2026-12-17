@@ -23,6 +23,10 @@ type View = { kind: 'working' } | { kind: 'failed'; message: string };
 
 function failureFor(params: URLSearchParams): string | null {
   if (params.get('error') === 'access_denied') return 'Sign-in was cancelled at your identity provider.';
+  // From the SAML ACS (backend services/sso/saml.ts): codes only, never the IdP's own text.
+  if (params.get('error') === 'state') return 'This sign-in expired or was started in another browser. Start again.';
+  if (params.get('error') === 'sso-off') return 'Single sign-on is turned off for this workspace.';
+  if (params.get('error')?.startsWith('saml-')) return 'The sign-in from your identity provider could not be verified. Try again, or ask your workspace owner to check the SAML setup.';
   if (params.get('error')) return 'Your identity provider could not sign you in. Try again.';
   if (!params.get('code') || !params.get('state')) return 'This sign-in link is incomplete. Start again.';
   return null;

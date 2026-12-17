@@ -8,13 +8,24 @@ import type { Result, SudoReason } from '@/lib/developer/api';
  * "confirm it's you" prompt (sudo) works here.
  */
 
-export type SsoProvider = 'okta' | 'entra' | 'google' | 'oidc';
+export type SsoProvider = 'okta' | 'entra' | 'google' | 'oidc' | 'saml';
+export type SsoProtocol = 'oidc' | 'saml';
 export type SsoRole = 'admin' | 'editor' | 'viewer';
 export type MfaPolicy = 'ask' | 'trust-idp';
 
 export interface SsoDomain { id: string; domain: string; verified: boolean; verifiedAt: string | null; checkedAt: string | null; requireSso: boolean; txt: { name: string; value: string } }
-export interface SsoConnection { provider: SsoProvider; issuer: string; clientId: string; hasSecret: boolean; defaultRole: SsoRole; mfaPolicy: MfaPolicy; enabled: boolean; testedAt: string | null; updatedAt: string }
-export interface SsoState { canEdit: boolean; redirectUri: string; connection: SsoConnection | null; domains: SsoDomain[]; fakeIssuer: string | null }
+export interface SamlCert { pem: string; fingerprint: string; notAfter: string; subject: string }
+export interface SamlInfo { entityId: string; ssoUrl: string; metadataUrl: string | null; metadataAt: string | null; certs: SamlCert[] }
+export interface SsoConnection { protocol: SsoProtocol; provider: SsoProvider; issuer: string; clientId: string; hasSecret: boolean; defaultRole: SsoRole; mfaPolicy: MfaPolicy; enabled: boolean; testedAt: string | null; updatedAt: string; saml: SamlInfo | null }
+/** What the owner copies into a SAML IdP (null: the server has no public API address). */
+export interface SpUrls { entityId: string; acsUrl: string; metadataUrl: string }
+export interface SsoState { canEdit: boolean; redirectUri: string; connection: SsoConnection | null; domains: SsoDomain[]; fakeIssuer: string | null; sp: SpUrls | null; fakeSaml: { entityId: string; ssoUrl: string } | null }
+
+/** PUT body for SAML: metadata pasted or by address, or the three values typed. */
+export interface SamlInput {
+  provider: SsoProvider; defaultRole: SsoRole; mfaPolicy: MfaPolicy;
+  metadataXml?: string; metadataUrl?: string; entityId?: string; ssoUrl?: string; certs?: string[];
+}
 
 export interface ConnectionInput { provider: SsoProvider; issuer: string; clientId: string; clientSecret: string; defaultRole: SsoRole; mfaPolicy: MfaPolicy }
 
@@ -38,6 +49,12 @@ export async function saveConnection(ws: string, body: ConnectionInput, password
   const { clientSecret, ...rest } = body;
   return wrap((await api.put(base(ws), withPassword(clientSecret ? body : rest, password))) as unknown as Reply, state, 'The connection was not saved. Try again.');
 }
+
+export const saveSaml = async (ws: string, body: SamlInput, password?: string): Promise<Result<SsoState>> =>
+  wrap((await api.put(base(ws), withPassword({ protocol: 'saml', ...body }, password))) as unknown as Reply, state, 'The SAML connection was not saved. Try again.');
+
+export const refreshSaml = async (ws: string, password?: string): Promise<Result<SsoState>> =>
+  wrap((await api.post(`${base(ws)}/saml/refresh`, withPassword({}, password))) as unknown as Reply, state, 'The metadata could not be read again. Try again.');
 
 export const removeConnection = async (ws: string, password?: string): Promise<Result<SsoState>> =>
   wrap((await api.delete(base(ws), withPassword({}, password))) as unknown as Reply, state, 'Single sign-on was not removed. Try again.');
@@ -70,7 +87,24 @@ export async function startSignIn(email: string, redirect: string | null): Promi
   return wrap((await api.post('/api/auth/sso/start', { email, ...(redirect ? { redirect } : {}) })) as unknown as Reply, (x) => (typeof x.url === 'string' ? x.url : undefined), 'Single sign-on could not start. Try again.');
 }
 
+/** SCIM provisioning (Settings > Single sign-on). `secret` only right after it was made, once. */
+export interface ScimState {
+  canEdit: boolean; baseUrl: string; hasVerifiedDomain: boolean;
+  token: { prefix: string; createdAt: string; lastUsedAt: string | null } | null;
+  users: { total: number; active: number };
+  secret?: string;
+}
+
+const scimOf = (r: Reply): ScimState | undefined => (r.scim && typeof r.scim === 'object' ? (r.scim as ScimState) : undefined);
+const scimBase = (ws: string) => `/api/workspaces/${encodeURIComponent(ws)}/scim`;
+
+export const getScim = async (ws: string): Promise<Result<ScimState>> => wrap((await api.get(scimBase(ws))) as unknown as Reply, scimOf, 'Could not load SCIM provisioning.');
+export const makeScimToken = async (ws: string, password?: string): Promise<Result<ScimState>> =>
+  wrap((await api.post(`${scimBase(ws)}/token`, withPassword({}, password))) as unknown as Reply, scimOf, 'The token was not made. Try again.');
+export const revokeScimToken = async (ws: string, password?: string): Promise<Result<ScimState>> =>
+  wrap((await api.delete(`${scimBase(ws)}/token`, withPassword({}, password))) as unknown as Reply, scimOf, 'The token was not revoked. Try again.');
+
 export type CallbackResult = { kind: 'test'; email: string } | { kind: 'signed-in'; redirect: string | null } | { kind: 'two-step' } | { kind: 'failed'; message: string };
 
-export const PROVIDER_LABEL: Record<SsoProvider, string> = { okta: 'Okta', entra: 'Microsoft Entra ID', google: 'Google Workspace', oidc: 'Other (OpenID Connect)' };
+export const PROVIDER_LABEL: Record<SsoProvider, string> = { okta: 'Okta', entra: 'Microsoft Entra ID', google: 'Google Workspace', oidc: 'Other (OpenID Connect)', saml: 'Other (SAML 2.0)' };
 export const ROLE_LABEL: Record<SsoRole, string> = { admin: 'Admin', editor: 'Editor', viewer: 'Viewer' };

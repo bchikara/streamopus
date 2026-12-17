@@ -5,7 +5,7 @@ How every HTTP endpoint in this codebase is shaped. Two surfaces, two contracts:
 - **The app's own API** (`/api/...`): used by the Cue web app only, signed in with the session cookie. Conventions below.
 - **The public API** (`/api/v1/...`): for customers' own tools, API keys only, a published and versioned contract. See "Public API (/api/v1)" at the end.
 
-**REST only.** GraphQL was removed on 2026-11-15 (owner decision). Do not add GraphQL, Apollo, or a `/graphql` route back. Real-time state goes over Socket.io (`backend/src/socket/handlers/`), media over LiveKit; neither replaces a REST endpoint for a stored change.
+**REST only.** GraphQL was removed on 2026-11-15 (owner decision). Do not add GraphQL, Apollo, or a `/graphql` route back. One standard exception to the `/api` prefix: SCIM 2.0 provisioning lives at `/scim/v2` (RFC 7644 paths and `application/scim+json`, what Okta and Entra expect; backend/CLAUDE.md "Audit log and single sign-on"). Real-time state goes over Socket.io (`backend/src/socket/handlers/`), media over LiveKit; neither replaces a REST endpoint for a stored change.
 
 ---
 

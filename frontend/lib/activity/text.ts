@@ -26,6 +26,9 @@ const VERB: Record<string, string> = {
   'two_step.enabled': 'turned on two-step sign-in', 'two_step.disabled': 'changed two-step sign-in', 'two_step.recovery_codes': 'used or renewed recovery codes', 'two_step.reset': 'had two-step sign-in reset',
   'sso.configured': 'changed the single sign-on connection', 'sso.tested': 'tested single sign-on', 'sso.enabled': 'turned on single sign-on', 'sso.disabled': 'turned off single sign-on',
   'sso.domain_added': 'added the domain', 'sso.domain_verified': 'verified the domain', 'sso.domain_removed': 'removed the domain', 'sso.required': 'required single sign-on for', 'sso.not_required': 'stopped requiring single sign-on for',
+  'scim.token_created': 'made the SCIM token', 'scim.token_rotated': 'rotated the SCIM token', 'scim.token_revoked': 'revoked the SCIM token',
+  'scim.user_created': 'provisioned', 'scim.user_updated': 'updated', 'scim.user_deactivated': 'deactivated', 'scim.user_reactivated': 'reactivated',
+  'scim.user_deleted': 'deprovisioned', 'scim.role_changed': 'changed the role of',
   'audit.exported': 'downloaded the audit log',
   'connection.added': 'connected', 'connection.removed': 'disconnected',
   'billing.checkout': 'started a plan change', 'billing.cancelled': 'cancelled the plan', 'billing.reactivated': 'kept the plan', 'billing.portal': 'opened billing',
@@ -38,7 +41,7 @@ const VERB: Record<string, string> = {
 };
 
 /** Actions whose target is the person themselves: no name after the verb. */
-const NO_TARGET = new Set(['member.joined', 'member.left', 'workspace.settings', 'review_link.revoked', 'account.signed_in', 'account.sign_in_refused', 'two_step.enabled', 'two_step.disabled', 'two_step.recovery_codes', 'two_step.reset', 'sso.configured', 'sso.tested', 'sso.enabled', 'sso.disabled', 'audit.exported', 'billing.checkout', 'billing.cancelled', 'billing.reactivated', 'billing.portal', 'content_export.requested']);
+const NO_TARGET = new Set(['member.joined', 'member.left', 'workspace.settings', 'review_link.revoked', 'account.signed_in', 'account.sign_in_refused', 'two_step.enabled', 'two_step.disabled', 'two_step.recovery_codes', 'two_step.reset', 'sso.configured', 'sso.tested', 'sso.enabled', 'sso.disabled', 'scim.token_created', 'scim.token_rotated', 'scim.token_revoked', 'audit.exported', 'billing.checkout', 'billing.cancelled', 'billing.reactivated', 'billing.portal', 'content_export.requested']);
 
 export interface EntryLike { action: string; actor: { name: string }; target: { name: string }; detail?: string; count: number }
 

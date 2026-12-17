@@ -22,6 +22,7 @@ const ISSUER_HINT: Record<SsoProvider, string> = {
   entra: 'https://login.microsoftonline.com/<tenant id>/v2.0',
   google: 'https://accounts.google.com (fixed)',
   oidc: 'https://idp.example.com',
+  saml: '',
 };
 
 export function CopyField({ label, value, testId }: { label: string; value: string; testId?: string }) {
@@ -41,11 +42,11 @@ export function CopyField({ label, value, testId }: { label: string; value: stri
 }
 
 function initial(s: SsoState): ConnectionInput {
-  const c = s.connection;
+  const c = s.connection?.protocol === 'saml' ? null : s.connection;
   return { provider: c?.provider ?? 'okta', issuer: c?.issuer ?? '', clientId: c?.clientId ?? '', clientSecret: '', defaultRole: c?.defaultRole ?? 'viewer', mfaPolicy: c?.mfaPolicy ?? 'ask' };
 }
 
-function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <label className="block space-y-1.5">
       <span className="text-[13px] font-medium">{label}</span>
@@ -70,7 +71,7 @@ export function ConnectionForm({ s, a }: { s: SsoState; a: SsoActions }) {
         <input className={INPUT} value={v.provider === 'google' ? 'https://accounts.google.com' : v.issuer} disabled={off || v.provider === 'google'} onChange={(e) => set({ issuer: e.target.value })} placeholder={ISSUER_HINT[v.provider]} data-testid="sso-issuer" />
       </Field>
       <Field label="Client ID"><input className={INPUT} value={v.clientId} disabled={off} onChange={(e) => set({ clientId: e.target.value })} autoComplete="off" data-testid="sso-client-id" /></Field>
-      <Field label="Client secret" hint={s.connection?.hasSecret ? 'Saved. Leave empty to keep it.' : undefined}>
+      <Field label="Client secret" hint={s.connection?.protocol !== 'saml' && s.connection?.hasSecret ? 'Saved. Leave empty to keep it.' : undefined}>
         <input className={INPUT} type="password" value={v.clientSecret} disabled={off} onChange={(e) => set({ clientSecret: e.target.value })} autoComplete="new-password" data-testid="sso-client-secret" />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">

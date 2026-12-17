@@ -1,6 +1,7 @@
 import { dropDomainsOf } from './customDomains/admin';
 import mongoose from 'mongoose';
 import { purgeSsoOf } from './sso/admin';
+import { purgeScimOf } from './scim/tokens';
 import { deleteVoicesOfWorkspaces } from './voiceClone/voices';
 import { personalOfFilter, Workspace, WorkspaceInvite } from '../models/Workspace';
 import { Edit, Export, Project } from '../models/Project';
@@ -89,6 +90,7 @@ export async function releaseWorkspaces(userId: string): Promise<void> {
     purgeSsoOf(gone),
     // Custom domains stop answering at once (services/customDomains/admin.ts).
     dropDomainsOf({ $in: gone }),
+    purgeScimOf(gone),
     MeetingPolicyAudit.deleteMany({ workspaceId: { $in: gone } }),
     PostingSchedule.deleteMany({ workspaceId: { $in: gone } }),
     Template.deleteMany({ workspaceId: { $in: gone } }),

@@ -98,6 +98,9 @@ async function controllerChecks(): Promise<void> {
   // The gate also asks whether the address's domain requires single sign-on (services/sso/policy.ts): it does not.
   const sso = await import('../../models/Sso');
   (sso.SsoDomain as unknown as Record<string, unknown>).findOne = () => ({ select: () => ({ lean: async () => null }) });
+  // And whether the workspace's identity provider deactivated the account over SCIM (services/scim/deprovision.ts): it did not.
+  const scim = await import('../../models/Scim');
+  (scim.ScimUser as unknown as Record<string, unknown>).find = () => ({ select: () => ({ lean: async () => [] }) });
   const verified = fakeRes();
   await auth.verifyEmail({ params: { token: 'x'.repeat(43) }, body: {}, cookies: {} } as unknown as Request, verified.res);
   const data = verified.out.body.data as { redirect?: string } | undefined;

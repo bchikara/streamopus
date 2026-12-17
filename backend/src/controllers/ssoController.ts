@@ -7,6 +7,9 @@ import {
   addDomain, removeConnection, removeDomain, saveConnection, setEnabled, setRequired, ssoContext, ssoView, verifyDomain, type SsoCtx,
 } from '../services/sso/admin';
 import { finishSso, SsoError, startSso, startSsoTest } from '../services/sso/signIn';
+import { consumeAcs, spMetadata } from '../services/sso/saml';
+import { refreshSamlMetadata, saveSamlConnection } from '../services/sso/samlAdmin';
+import { revokeScimToken, rotateScimToken, scimView } from '../services/scim/tokens';
 
 /**
  * Workspace single sign-on over REST (adv-sso).
@@ -19,6 +22,10 @@ import { finishSso, SsoError, startSso, startSsoTest } from '../services/sso/sig
  *   POST /api/workspaces/:id/sso/domains/:domainId/verify
  *   PATCH /api/workspaces/:id/sso/domains/:domainId {requireSso}
  *   DELETE /api/workspaces/:id/sso/domains/:domainId
+ *   POST /api/workspaces/:id/sso/saml/refresh                reads the IdP metadata address again
+ *   GET /api/workspaces/:id/scim, POST|DELETE .../scim/token  SCIM token (owner; shown once)
+ *   GET /api/auth/sso/saml/:workspaceId/metadata             SP metadata (public)
+ *   POST /api/auth/sso/saml/:workspaceId/acs                 the IdP's response -> redirect to /sso/callback
  */
 
 const me = (req: Request): string => String(req.user?.userId);
@@ -59,7 +66,33 @@ const admin = (what: string, write: boolean, action: Action) => async (req: Requ
 };
 
 export const getSso = admin('read', false, (ctx) => ssoView(ctx));
-export const putSso = admin('save', true, (ctx, req) => saveConnection(ctx, me(req), req.body));
+export const putSso = admin('save', true, (ctx, req) => ((req.body as { protocol?: unknown } | undefined)?.protocol === 'saml' ? saveSamlConnection(ctx, me(req), req.body) : saveConnection(ctx, me(req), req.body)));
+export const postSamlRefresh = admin('refresh metadata', true, (ctx, req) => refreshSamlMetadata(ctx, me(req)));
+
+/** SCIM token: owners and admins see whether one exists; only the owner makes, rotates or revokes it. */
+const scimAdmin = (what: string, write: boolean, action: Action) => async (req: Request, res: Response): Promise<void> => {
+  try {
+    const ctx = await ssoContext(req.params.id, me(req), write);
+    res.json({ success: true, scim: await action(ctx, req) });
+  } catch (error) { failed(res, error, what); }
+};
+
+export const getScim = scimAdmin('scim read', false, (ctx) => scimView(ctx));
+export const postScimToken = scimAdmin('scim token', true, (ctx, req) => rotateScimToken(ctx, me(req)));
+export const deleteScimToken = scimAdmin('scim revoke', true, (ctx, req) => revokeScimToken(ctx, me(req)));
+
+export const getSamlMetadata = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const xml = await spMetadata(String(req.params.workspaceId));
+    if (!xml) { res.status(404).type('text/plain').send('No SAML connection here.'); return; }
+    res.type('application/samlmetadata+xml').send(xml);
+  } catch (error) { failed(res, error, 'metadata'); }
+};
+
+export const postSamlAcs = async (req: Request, res: Response): Promise<void> => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.redirect(303, await consumeAcs(req, res, String(req.params.workspaceId)));
+};
 export const deleteSso = admin('remove', true, (ctx, req) => removeConnection(ctx, me(req)));
 export const postSsoEnabled = admin('switch', true, (ctx, req) => setEnabled(ctx, me(req), (req.body as { on?: unknown } | undefined)?.on));
 export const postSsoDomain = admin('add domain', true, (ctx, req) => addDomain(ctx, me(req), (req.body as { domain?: unknown } | undefined)?.domain));

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isOneMailbox } from './authRules';
 
 /**
  * Workspace single sign-on (adv-sso), the rules only (no database, no
@@ -143,7 +144,7 @@ export function checkClaims(c: Claims, want: { issuer: string; clientId: string;
   if (typeof c.nbf === 'number' && c.nbf - CLOCK_SKEW_S > nowS) return { ok: false, reason: 'nbf' };
   if (typeof c.nonce !== 'string' || !eqConst(c.nonce, want.nonce)) return { ok: false, reason: 'nonce' };
   if (typeof c.sub !== 'string' || !c.sub || c.sub.length > 255) return { ok: false, reason: 'sub' };
-  if (typeof c.email !== 'string' || !emailDomain(c.email)) return { ok: false, reason: 'email' };
+  if (typeof c.email !== 'string' || !emailDomain(c.email) || !isOneMailbox(c.email.trim())) return { ok: false, reason: 'email' };
   if (c.email_verified === false || c.email_verified === 'false') return { ok: false, reason: 'email-unverified' };
   const name = typeof c.name === 'string' ? c.name.slice(0, 80) : '';
   return { ok: true, sub: c.sub, email: c.email.trim().toLowerCase(), name };
@@ -154,23 +155,52 @@ export function checkClaims(c: Claims, want: { issuer: string; clientId: string;
  * consumer Google account on a work address. Only a Workspace account carries
  * `hd`, so it must be there and be the email's domain.
  */
-export function googleHostedDomainOk(provider: SsoProvider, c: Claims, email: string): boolean {
+export function googleHostedDomainOk(provider: string, c: Claims, email: string): boolean {
   if (provider !== 'google') return true;
   return typeof c.hd === 'string' && c.hd.toLowerCase() === emailDomain(email);
 }
 
-const MFA_AMR = new Set(['mfa', 'otp', 'hwk', 'swk', 'sms', 'fpt', 'face', 'iris', 'retina', 'vbm', 'sc', 'pop']);
+/** Values that say multi-factor on their own (RFC 8176 `mfa`, Entra's multipleauthn, the REFEDS MFA profile, phishing-resistant). */
+const MFA_ON_ITS_OWN = new Set(['mfa', 'multipleauthn', 'multifactor', 'multi-factor', 'mobiletwofactorcontract', 'phishing-resistant', 'phr', 'phrh']);
+/** RFC 8176 factors by kind: one of them alone is a single factor (an OTP, a key, a fingerprint). */
+/** A Map, not an object: values come from the IdP, and "constructor" or "__proto__" must not read as a factor. */
+const FACTOR_KIND = new Map<string, 'know' | 'have' | 'are'>(Object.entries({
+  pwd: 'know', password: 'know', pin: 'know', kba: 'know',
+  otp: 'have', hwk: 'have', swk: 'have', sms: 'have', tel: 'have', sc: 'have', pop: 'have', fido: 'have', smartcard: 'have',
+  fpt: 'are', face: 'are', iris: 'are', retina: 'are', vbm: 'are', bio: 'are',
+} as const));
+
+/** The last segment of a URI-like value (".../profile/mfa" -> "mfa"), lower case; "no-mfa" stays "no-mfa". */
+const lastSegment = (v: string): string => v.toLowerCase().split(/[/:#]/).filter(Boolean).pop() ?? '';
 
 /**
- * Did the provider do MFA for this sign-in? RFC 8176 `amr` values that are a
- * second factor or "mfa" itself, or an `acr` naming MFA (Okta, Entra and
- * others use "...mfa..." or the phishing-resistant profile). Google Workspace
- * sends neither, so a Google connection never counts as MFA here.
+ * Was this sign-in multi-factor, from `amr`-style values (OIDC `amr`, SAML
+ * AuthnContextClassRef and Entra's authnmethodsreferences)? Yes when one
+ * value says so on its own, or when the values hold factors of two different
+ * kinds (`pwd` + `otp`). A lone `otp`, `hwk`, `swk` or `fido` is one factor
+ * and is NOT MFA (security review 2026-12-17: it let a single-factor sign-in
+ * skip Cue's code under "trust the provider's MFA").
+ */
+export function valuesSayMfa(values: string[]): boolean {
+  const segs = values.map(lastSegment);
+  if (segs.some((s) => MFA_ON_ITS_OWN.has(s))) return true;
+  return new Set(segs.map((s) => FACTOR_KIND.get(s)).filter(Boolean)).size >= 2;
+}
+
+/**
+ * Did the provider do MFA for this sign-in? `amr` by the rule above, or an
+ * `acr` naming MFA on its own (Okta's and Entra's MFA contexts, the
+ * phishing-resistant profile). Google Workspace sends neither, so a Google
+ * connection never counts as MFA here.
  */
 export function idpDidMfa(c: Claims): boolean {
   const amr = Array.isArray(c.amr) ? c.amr.filter((x): x is string => typeof x === 'string') : [];
-  if (amr.some((m) => MFA_AMR.has(m.toLowerCase()))) return true;
-  return typeof c.acr === 'string' && /mfa|multi|phr|phishing-resistant/i.test(c.acr);
+  if (valuesSayMfa(amr)) return true;
+  if (typeof c.acr !== 'string') return false;
+  // Okta's "urn:okta:loa:2fa:any" is MFA; "...:2fa:any:ifpossible" only maybe, so it does not count.
+  const parts = c.acr.toLowerCase().split(/[/:#]/).filter(Boolean);
+  if (parts.includes('ifpossible')) return false;
+  return parts.includes('2fa') || valuesSayMfa([c.acr]);
 }
 
 // ---- Which account --------------------------------------------------------

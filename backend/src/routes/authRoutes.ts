@@ -31,7 +31,7 @@ import {
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { optionalAuth } from '../middleware/authMiddleware';
 import { ssoCallbackLimiter, ssoStartLimiter } from '../middleware/teamTrustLimits';
-import { postSsoCallback, postSsoStart } from '../controllers/ssoController';
+import { getSamlMetadata, postSamlAcs, postSsoCallback, postSsoStart } from '../controllers/ssoController';
 import { requireSudo } from '../middleware/requireSudo';
 import {
   deleteDevices, deleteSignIn, getPending, getSignIns, getTwoStep, patchTwoStep, postDisable, postEnable, postRecoveryCodes, postSetup, postVerify,
@@ -78,5 +78,8 @@ router.delete('/sign-ins/:id', protect, fullAccountOnly, accountSecurityLimiter,
 // Workspace single sign-on (adv-sso, services/sso/). The callback reads the signed-in person only for an owner's test sign-in.
 router.post('/sso/start', ssoStartLimiter, postSsoStart);
 router.post('/sso/callback', ssoCallbackLimiter, optionalAuth, postSsoCallback);
+// SAML (services/sso/saml.ts): the SP metadata the IdP imports, and the ACS it posts the response to (cross-site, no sign-in cookie read).
+router.get('/sso/saml/:workspaceId/metadata', ssoStartLimiter, getSamlMetadata);
+router.post('/sso/saml/:workspaceId/acs', ssoCallbackLimiter, postSamlAcs);
 
 export default router;

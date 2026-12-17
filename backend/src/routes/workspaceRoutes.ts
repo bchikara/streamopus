@@ -13,7 +13,9 @@ import { auditExportLimiter, ssoAdminLimiter, ssoVerifyLimiter } from '../middle
 import { requireSudo } from '../middleware/requireSudo';
 import {
   deleteSso, deleteSsoDomain, getSso, patchSsoDomain, postSsoDomain, postSsoEnabled, postSsoTest, postSsoVerify, putSso,
+  postSamlRefresh, getScim, postScimToken, deleteScimToken,
 } from '../controllers/ssoController';
+import { scimTokenLimiter } from '../middleware/scimLimits';
 
 const router = Router();
 
@@ -47,6 +49,11 @@ router.post('/:id/sso/domains', protect, fullAccountOnly, ssoAdminLimiter, ...re
 router.post('/:id/sso/domains/:domainId/verify', protect, fullAccountOnly, ssoVerifyLimiter, ...requireSudo, postSsoVerify);
 router.patch('/:id/sso/domains/:domainId', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, patchSsoDomain);
 router.delete('/:id/sso/domains/:domainId', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, deleteSsoDomain);
+router.post('/:id/sso/saml/refresh', protect, fullAccountOnly, ssoAdminLimiter, ...requireSudo, postSamlRefresh);
+// SCIM provisioning token (adv-sso): made, rotated and revoked by the owner after confirming their password.
+router.get('/:id/scim', protect, fullAccountOnly, getScim);
+router.post('/:id/scim/token', protect, fullAccountOnly, scimTokenLimiter, ...requireSudo, postScimToken);
+router.delete('/:id/scim/token', protect, fullAccountOnly, scimTokenLimiter, ...requireSudo, deleteScimToken);
 router.post('/:id/invites', protect, fullAccountOnly, workspaceInviteLimiter, createInvite);
 router.delete('/:id/invites/:inviteId', protect, deleteInvite);
 router.patch('/:id/members/:userId', protect, patchMember);
