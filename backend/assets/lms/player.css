@@ -1,0 +1,28 @@
+/* Cue course player (adv-scorm-lms): Cue's light look, readable inside any LMS frame. */
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #ffffff; color: #000000; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+h1 { margin: 0 0 12px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.cue-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 860px) { .cue-layout { grid-template-columns: minmax(0, 1fr) 300px; } }
+video { display: block; width: 100%; max-height: 70vh; background: #0a0a0a; border-radius: 16px; }
+.cue-progress { margin-top: 10px; }
+.cue-bar { height: 10px; overflow: hidden; border: 1.5px solid #000; border-radius: 999px; background: #fff; }
+#cue-bar-fill { height: 100%; width: 0; background: #c7f000; transition: width 0.4s ease-out; }
+#cue-status { margin: 6px 0 0; color: #4a4e55; font-size: 13px; }
+.cue-panel { border-radius: 20px; background: #f6f7f8; padding: 12px; }
+.cue-panel h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+#cue-chapters { list-style: none; margin: 0; padding: 0; }
+#cue-chapters button { display: flex; width: 100%; gap: 10px; align-items: baseline; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; color: #000; font: inherit; text-align: left; cursor: pointer; }
+#cue-chapters button:hover { background: #ebedf0; }
+#cue-chapters button[aria-current="true"] { background: #000; color: #fff; }
+.cue-time { min-width: 3.2em; font-variant-numeric: tabular-nums; color: inherit; opacity: 0.75; }
+button:focus-visible, input:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+.cue-main-btn { margin-top: 12px; padding: 8px 18px; border: 2px solid #000; border-radius: 999px; background: #c7f000; color: #000; font: inherit; font-weight: 600; box-shadow: 0 3px 0 0 #000; cursor: pointer; }
+#cue-quiz { margin-top: 12px; }
+#cue-quiz fieldset { margin: 0 0 12px; padding: 10px 12px; border: 1.5px solid #000; border-radius: 14px; background: #fff; }
+#cue-quiz legend { padding: 0 4px; font-weight: 600; }
+#cue-quiz label { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+#cue-quiz-result { margin: 8px 0 0; font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { #cue-bar-fill { transition: none; } }

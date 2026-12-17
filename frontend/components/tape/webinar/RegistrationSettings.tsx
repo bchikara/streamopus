@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { BTN_PRIMARY, INPUT, LIST_CARD } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD } from '../ui';
+import { LmsPanel } from '../lms/LmsPanel';
 import { RemindersEditor } from './RemindersEditor';
 import { AudienceSettingsRow, audienceDraftOf, audiencePatchOf, type AudienceDraft } from './AudienceSettingsRow';
 import { RecordingPolicyRow, policyDraftOf, policyPatchOf, type PolicyDraft } from './RecordingPolicyRow';
@@ -51,7 +52,8 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
   );
 }
 
-function ReplayRow({ d, set, choices }: { d: Draft; set: (p: Partial<Draft>) => void; choices: Choices }) {
+function ReplayRow({ d, set, choices, sessionId, saved }: { d: Draft; set: (p: Partial<Draft>) => void; choices: Choices; sessionId: string; saved: boolean }) {
+  const [lms, setLms] = useState(false);
   return (
     <Row title="Replay" hint="After the show, registrants watch the replay on their page and get a Replay is ready email.">
       <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replayEnabled} onChange={(e) => set({ replayEnabled: e.target.checked })} className="h-4 w-4 accent-black" /> Share a replay</label>
@@ -68,6 +70,12 @@ function ReplayRow({ d, set, choices }: { d: Draft; set: (p: Partial<Draft>) => 
           </label>
         </div>
       )}
+      {/* Export for LMS (adv-scorm-lms): the replay as a SCORM course; reads the saved replay choice. */}
+      <div className="pt-1">
+        <button type="button" data-testid="webinar-lms-toggle" aria-expanded={lms} onClick={() => setLms((v) => !v)} className={`${BTN_SECONDARY} px-3 py-1.5 text-[13px]`}>Export for LMS</button>
+        {lms && !saved && <p className="mt-1.5 text-[13px] text-[#4A4E55]">Save settings first: the package uses the saved replay.</p>}
+        {lms && <LmsPanel source={{ webinar: sessionId }} className="mt-2" />}
+      </div>
     </Row>
   );
 }
@@ -101,7 +109,7 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
         </Row>
         <AudienceSettingsRow d={d} set={set} />
         <WaitingRoomRow d={d} set={set} audienceChat={d.audienceOn && d.audienceChat} />
-        <ReplayRow d={d} set={set} choices={choices} />
+        <ReplayRow d={d} set={set} choices={choices} sessionId={sessionId} saved={d.exportId === (settings.replay.exportId ?? '')} />
         <RecordingPolicyRow d={d} onChange={set} />
         <Row title="Keep registrants for" hint="Days after the show, then names, emails and answers are deleted. Exporting the CSV keeps them until you delete the booking.">
           <input type="number" min={1} max={365} aria-label="Days to keep registrants" value={d.retentionDays} onChange={(e) => set({ retentionDays: e.target.value })} className={`${INPUT} max-w-[180px]`} />

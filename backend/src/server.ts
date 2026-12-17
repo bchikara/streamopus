@@ -117,6 +117,7 @@ import developerRoutes from './routes/developerRoutes';
 import v1Routes from './routes/v1Routes';
 import trashRoutes from './routes/trashRoutes';
 import contentExportRoutes from './routes/contentExportRoutes';
+import lmsRoutes from './routes/lmsRoutes';
 import trashDevRouter from './routes/trashDevRoutes';
 import editAssistDevRouter from './routes/editAssistDevRoutes';
 import billingStubRouter from './routes/billingStubRoutes';
@@ -289,6 +290,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/trash', trashRoutes);
   // Download all my content: a background zip of every file, emailed when ready (services/contentExport/).
   app.use('/api/content-exports', contentExportRoutes);
+  // Export for LMS: SCORM packages of an export or a webinar replay; the stream link is public (services/lms/).
+  app.use('/api/lms', lmsRoutes);
   // Time hooks for browser tests: run the trash purge and export expiry as if days had passed; never in production.
   if (env.NODE_ENV !== 'production') app.use('/api/dev/time', trashDevRouter);
   // A fixed model answer for one person's "Ask the editor" requests in browser tests; never in production.

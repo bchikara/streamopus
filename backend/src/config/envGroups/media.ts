@@ -45,6 +45,8 @@ export interface MediaEnv {
   STREAM_DELAY_MAX_RELAYS: number;
   /** Test only, ignored in production: a stand-in for LiveKit Egress that pushes a test picture with ffmpeg (services/egressStub.ts). */
   EGRESS_STUB: boolean;
+  /** Largest video an Export for LMS package carries inside its zip (services/lms/); larger ones stream from Cue instead. At most 3800 (zip without zip64). */
+  LMS_PACKAGE_MAX_MB: number;
 }
 
 export const mediaEnv: MediaEnv = {
@@ -72,4 +74,5 @@ export const mediaEnv: MediaEnv = {
   STREAM_DELAY_FFMPEG: optional('STREAM_DELAY_FFMPEG', 'ffmpeg'),
   STREAM_DELAY_MAX_RELAYS: Math.max(0, num('STREAM_DELAY_MAX_RELAYS', 20)),
   EGRESS_STUB: !IS_PROD && bool('EGRESS_STUB', false),
+  LMS_PACKAGE_MAX_MB: Math.min(3800, Math.max(1, num('LMS_PACKAGE_MAX_MB', 2048))),
 };

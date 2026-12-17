@@ -28,6 +28,7 @@ import { logger } from '../utils/logger';
 import { badgeForHome } from './whiteLabel/badge';
 import { publicWhiteLabel, whiteLabelOfHome } from './whiteLabel/whiteLabel';
 import { hostServes, publicBaseOf, type HostMatch } from './customDomains/resolve';
+import { purgePackages } from './lms/store';
 
 /**
  * Webinar registration: the public page's data, registering (capacity counted
@@ -255,5 +256,7 @@ export async function deleteWebinarsOf(filter: { sessionId?: unknown; userId?: u
   // Their registration pages' version history goes with them (services/docVersions.ts).
   const ids = await Webinar.find(filter).distinct('_id');
   if (ids.length) await DocVersion.deleteMany({ kind: 'webinar-page', docId: { $in: ids } });
+  // Export for LMS packages of their replays: zips deleted, streamed links stop (services/lms/).
+  if (ids.length) await purgePackages({ source: 'webinar', webinarId: { $in: ids } });
   await Promise.all([Registrant.deleteMany(filter), Webinar.deleteMany(filter), Certificate.deleteMany(filter), AudienceMessage.deleteMany(filter), CrmSync.deleteMany(filter)]);
 }

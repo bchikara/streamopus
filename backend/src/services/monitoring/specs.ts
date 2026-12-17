@@ -27,6 +27,8 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   // One repeatable pass an hour: items in the Trash for 30 days are deleted forever (services/trash/purge.ts).
   // One build at a time (each copies every file of an account) plus an hourly expiry pass.
   'content-export': { feature: 'content-export', label: 'Download all my content (archives)', maxWaitMin: 120, maxFailed15m: 2 },
+  // Export for LMS (services/lms/): a SCORM zip per package, two at a time, plus an hourly expiry pass.
+  'lms-package': { feature: 'lms-export', label: 'Export for LMS (SCORM packages)', maxWaitMin: 60, maxFailed15m: 2 },
   // One job per "Mute computer sound here" (services/musicFilter.ts): a re-encode of a take's computer sound.
   'music-mute': { feature: 'rec-music-filter', label: 'Muting computer sound in a take', maxWaitMin: 15, maxFailed15m: 3 },
   'trash-purge': { feature: 'trash', label: 'Trash: delete forever after 30 days', maxWaitMin: 120, maxFailed15m: 2 },

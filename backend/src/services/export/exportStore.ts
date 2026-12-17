@@ -13,6 +13,7 @@ import { ownCover } from '../thumbnails/coverKey';
 import { deleteObject } from '../r2Service';
 import { notifyExportEnded } from '../notifyEvents';
 import { purgeLinksOfExports } from '../review/reviewCleanup';
+import { purgePackages } from '../lms/store';
 
 /**
  * The Export rows: what the API shows of one, the moves between states, and
@@ -195,6 +196,8 @@ export async function purgeExports(filter: Record<string, unknown>): Promise<num
   if (rows.length === 0) return 0;
   const ids = rows.map((r) => r._id);
   await purgeLinksOfExports(ids);
+  // Export for LMS packages made from them: zips deleted, streamed links stop (services/lms/).
+  await purgePackages({ source: 'export', exportId: { $in: ids } });
   await Export.deleteMany({ _id: { $in: ids } });
   await Project.updateMany({ exports: { $in: ids } }, { $pull: { exports: { $in: ids } } });
   return rows.length;
