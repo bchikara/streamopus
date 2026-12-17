@@ -98,6 +98,7 @@ function person(): void {
   t('mfa: pwd + otp is MFA (SAML)', samlDidMfa({ amr: ['pwd', 'otp'] }, '<a/>'));
   t('mfa: pwd + hwk is MFA (OIDC)', idpDidMfa({ amr: ['pwd', 'hwk'] }));
   t('mfa: otp + swk (two of one kind) is not MFA', !idpDidMfa({ amr: ['otp', 'swk'] }));
+  t('mfa: "constructor" / "__proto__" are not factors', !idpDidMfa({ amr: ['pwd', 'constructor'] }) && !idpDidMfa({ amr: ['constructor', '__proto__'] }));
   t('mfa: "mfa" on its own is MFA (OIDC)', idpDidMfa({ amr: ['mfa'] }));
   t('mfa: Entra multipleauthn is MFA', samlDidMfa({ 'http://schemas.microsoft.com/claims/authnmethodsreferences': ['http://schemas.microsoft.com/ws/2008/06/identity/authenticationmethod/password', 'http://schemas.microsoft.com/claims/multipleauthn'] }, '<a/>'));
   t('mfa: phishing-resistant is MFA', idpDidMfa({ acr: 'phr' }) && samlDidMfa({ amr: 'phishing-resistant' }, '<a/>'));

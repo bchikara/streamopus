@@ -163,11 +163,12 @@ export function googleHostedDomainOk(provider: string, c: Claims, email: string)
 /** Values that say multi-factor on their own (RFC 8176 `mfa`, Entra's multipleauthn, the REFEDS MFA profile, phishing-resistant). */
 const MFA_ON_ITS_OWN = new Set(['mfa', 'multipleauthn', 'multifactor', 'multi-factor', 'mobiletwofactorcontract', 'phishing-resistant', 'phr', 'phrh']);
 /** RFC 8176 factors by kind: one of them alone is a single factor (an OTP, a key, a fingerprint). */
-const FACTOR_KIND: Record<string, 'know' | 'have' | 'are'> = {
+/** A Map, not an object: values come from the IdP, and "constructor" or "__proto__" must not read as a factor. */
+const FACTOR_KIND = new Map<string, 'know' | 'have' | 'are'>(Object.entries({
   pwd: 'know', password: 'know', pin: 'know', kba: 'know',
   otp: 'have', hwk: 'have', swk: 'have', sms: 'have', tel: 'have', sc: 'have', pop: 'have', fido: 'have', smartcard: 'have',
   fpt: 'are', face: 'are', iris: 'are', retina: 'are', vbm: 'are', bio: 'are',
-};
+} as const));
 
 /** The last segment of a URI-like value (".../profile/mfa" -> "mfa"), lower case; "no-mfa" stays "no-mfa". */
 const lastSegment = (v: string): string => v.toLowerCase().split(/[/:#]/).filter(Boolean).pop() ?? '';
@@ -183,7 +184,7 @@ const lastSegment = (v: string): string => v.toLowerCase().split(/[/:#]/).filter
 export function valuesSayMfa(values: string[]): boolean {
   const segs = values.map(lastSegment);
   if (segs.some((s) => MFA_ON_ITS_OWN.has(s))) return true;
-  return new Set(segs.map((s) => FACTOR_KIND[s]).filter(Boolean)).size >= 2;
+  return new Set(segs.map((s) => FACTOR_KIND.get(s)).filter(Boolean)).size >= 2;
 }
 
 /**
