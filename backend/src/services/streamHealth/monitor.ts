@@ -7,7 +7,11 @@ import { formatOfLayout, platformOf, targetHost } from '../liveView';
 import { matchResults, readResult } from '../../utils/streamHealth/destStatus';
 import { onFailed, onLive, onManualRetry, onTried, retryDue } from '../../utils/streamHealth/retry';
 import { buildReport } from '../../utils/streamHealth/report';
-import type { EgressReading, HealthSample, StreamFormat } from '../../utils/streamHealth/types';
+import type { DestReading, EgressReading, HealthSample, ResultReading, StreamFormat } from '../../utils/streamHealth/types';
+import { relayView, retryAddress, stepRecovery } from '../../utils/streamHealth/recovery';
+import { adoptRelays, relayStatus, retryRelay } from '../streamDelay';
+import type { DeliveryMeta } from '../streamDelivery';
+import { loadDelivery, saveDelivery, stoppedOnPurpose } from './persist';
 import { StreamReport } from '../../models/StreamReport';
 import { noteWorker, noteWorkerIdle } from '../monitoring/jobs';
 import { bump } from '../monitoring/signals';
@@ -15,7 +19,7 @@ import { runInContext } from '../monitoring/context';
 import { hashed } from '../monitoring/tags';
 import {
   addReading, allRooms, dropRoom, getRoom, newDest, roomAlerts, roomFor, setDestState, snapshotOf, trackEpisodes,
-  type DestRuntime, type EgressRuntime, type RoomRuntime, type StreamHealthSnapshot,
+  type DestDelivery, type DestRuntime, type EgressRuntime, type RoomRuntime, type StreamHealthSnapshot,
 } from './store';
 
 /**
@@ -40,18 +44,32 @@ function readingOf(e: Info): EgressReading {
   };
 }
 
-/** Start watching an egress this process just started (or changed). `urls` are its push addresses, kept for retries only. */
-export function watchStream(room: string, egressId: string, format: StreamFormat, urls: string[] | null, quality?: '720p' | '1080p'): void {
+/** A destination's runtime from its delivery plan (services/streamDelivery.ts); `base` is its output index offset. */
+function destFor(egressId: string, i: number, url: string | null, format: StreamFormat, meta: DeliveryMeta | undefined, base: number, now: number): DestRuntime {
+  if (!meta) return newDest(egressId, i, url, format, url ? platformOf(url) : 'Custom', url ? targetHost(url) : '', now);
+  const delivery: DestDelivery = {
+    delaySec: meta.delaySec, relayId: meta.relayId, mainUrl: meta.relayId ? null : url, backupUrl: meta.relayId ? null : meta.backupUrl, backupMode: meta.backupMode,
+    role: meta.role, pairId: meta.pair === null ? null : `${egressId}:${base + meta.pair}`, onBackup: false,
+  };
+  return newDest(egressId, i, url, format, meta.platform, meta.host, now, delivery);
+}
+
+/**
+ * Start watching an egress this process just started (or changed). `urls` are its push addresses, kept for retries only;
+ * `metas` say how each is delivered (delay relay, backup server), saved so another instance reads it the same way.
+ */
+export function watchStream(room: string, egressId: string, format: StreamFormat, urls: string[] | null, quality?: '720p' | '1080p', metas?: DeliveryMeta[]): void {
   const now = Date.now();
   const r = roomFor(room, now);
   r.egresses.set(egressId, { egressId, format, urls, done: false, reachable: true, checkedAt: now, ...(quality ? { quality } : {}) });
-  urls?.forEach((u, i) => r.dests.set(`${egressId}:${i}`, newDest(egressId, i, u, format, platformOf(u), targetHost(u), now)));
+  urls?.forEach((u, i) => r.dests.set(`${egressId}:${i}`, destFor(egressId, i, u, format, metas?.[i], 0, now)));
+  if (urls && metas) void saveDelivery(egressId, { urls, metas }).catch((e: Error) => logger.warn('Stream delivery not saved', { error: e.message }));
   if (!r.timer) r.timer = setInterval(() => void tick(room), TICK_MS);
   noteWorkerIdle('stream-health', false);
 }
 
 /** The host added or removed addresses on a running egress (Go live panel). */
-export function noteStreamUpdate(egressId: string, addUrls: string[], removeUrls: string[]): void {
+export function noteStreamUpdate(egressId: string, addUrls: string[], removeUrls: string[], metas?: DeliveryMeta[]): void {
   const r = allRooms().find((x) => x.egresses.has(egressId));
   const e = r?.egresses.get(egressId);
   if (!r || !e?.urls) return;
@@ -60,10 +78,11 @@ export function noteStreamUpdate(egressId: string, addUrls: string[], removeUrls
     const d = [...r.dests.values()].find((x) => x.egressId === egressId && x.url === u);
     if (d) { setDestState(d, 'ended', now); d.removed = true; d.url = null; }
   });
-  addUrls.forEach((u) => {
+  const base = e.urls.length;
+  addUrls.forEach((u, n) => {
     const i = e.urls!.length;
     e.urls!.push(u);
-    r.dests.set(`${egressId}:${i}`, newDest(egressId, i, u, e.format, platformOf(u), targetHost(u), now));
+    r.dests.set(`${egressId}:${i}`, destFor(egressId, i, u, e.format, metas?.[n], base, now));
   });
 }
 
@@ -76,17 +95,21 @@ export async function ensureWatching(room: string): Promise<void> {
   if (!streams.length || getRoom(room)) return;
   for (const e of streams) {
     const format = formatOfLayout(e.request.case === 'roomComposite' ? e.request.value.layout : undefined);
+    // Saved when it started: its addresses and delivery, so retries, failover and delayed rows still work here.
+    const saved = await loadDelivery(e.egressId).catch(() => null);
+    if (saved) { watchStream(room, e.egressId, format, saved.urls, undefined, saved.metas); continue; }
     watchStream(room, e.egressId, format, null);
     const r = getRoom(room)!;
     e.streamResults.forEach((x, i) => r.dests.set(`${e.egressId}:${i}`, newDest(e.egressId, i, null, format, platformOf(x.url), targetHost(x.url), Date.now())));
   }
+  void adoptRelays().catch(() => undefined);
 }
 
-async function retryOnEgress(egressId: string, url: string): Promise<boolean> {
+async function retryOnEgress(egressId: string, url: string, next = url): Promise<boolean> {
   const client = await egressClient();
   await client.updateStream(egressId, [], [url]).catch(() => undefined);
   try {
-    await client.updateStream(egressId, [url], []);
+    await client.updateStream(egressId, [next], []);
     return true;
   } catch (error) {
     logger.warn('Stream destination retry failed', { egressId, error: (error as Error).message });
@@ -94,28 +117,65 @@ async function retryOnEgress(egressId: string, url: string): Promise<boolean> {
   }
 }
 
+/** Move a destination to what it reads now, and keep the reconnect line ("Reconnected to YouTube after 4 s"). */
+function show(d: DestRuntime, read: DestReading, now: number, upAt?: number): void {
+  const prev = d.state;
+  setDestState(d, read.state, now, read.reason, read.text);
+  const next = stepRecovery({ downSince: d.downSince, lastLiveAt: d.lastLiveAt, notice: d.notice }, prev, d.state, d.platform, now, upAt);
+  d.downSince = next.downSince;
+  d.lastLiveAt = next.lastLiveAt;
+  d.notice = next.notice;
+}
+
+/** A stream that ended without anyone stopping it is a failure the host sees (never silently stop). */
+async function endedRead(eg: EgressRuntime, d: DestRuntime): Promise<DestReading> {
+  eg.onPurpose ??= await stoppedOnPurpose(eg.egressId).catch(() => true);
+  if (eg.onPurpose || d.state === 'connecting' || d.state === 'ended') return { state: 'ended' };
+  return { state: 'failed', reason: 'worker', text: 'The stream stopped on our side without anyone stopping it. Retry starts it again.' };
+}
+
+/** The egress leg's reading, with a delayed destination's relay on top. */
+async function readDest(d: DestRuntime, e: EgressReading, eg: EgressRuntime, result: ResultReading | undefined, now: number): Promise<{ egress: DestReading; shown: DestReading }> {
+  let egress: DestReading = result ? readResult(e, result, now, eg.reachable) : { state: 'ended' };
+  if (egress.state === 'ended' && !d.delivery.relayId) egress = await endedRead(eg, d);
+  if (!d.delivery.relayId) return { egress, shown: egress };
+  const relay = await relayStatus(d.delivery.relayId).catch(() => null);
+  const playingOut = egress.state === 'ended' && relay?.state === 'live';
+  d.delivery.onBackup = Boolean(relay?.onBackup);
+  return { egress, shown: relayView(egress, relay, d.delivery.delaySec, now, playingOut) };
+}
+
 /** Apply one reading of a destination: state, events, and the automatic retry. */
 async function applyDest(d: DestRuntime, e: EgressReading, eg: EgressRuntime, resultIndex: number, now: number): Promise<void> {
   const result = e.results[resultIndex];
   // Just added and not reported yet: keep what it shows (connecting).
   if (!result && e.status === 1) return;
-  const read = result ? readResult(e, result, now, eg.reachable) : { state: 'ended' as const };
+  const { egress: read, shown } = await readDest(d, e, eg, result, now);
   // A destination newly failed: the egress-failure rate in /health/ready and docs/OPS_MONITORING.md.
-  if (read.state === 'failed' && d.state !== 'failed' && d.state !== 'reconnecting') bump('egress-failure');
+  if (shown.state === 'failed' && d.state !== 'failed' && d.state !== 'reconnecting') bump('egress-failure');
   if (d.retry.nextAt !== null && read.state === 'failed') {
-    setDestState(d, 'reconnecting', now, undefined, `Trying again in ${Math.max(1, Math.ceil((d.retry.nextAt - now) / 1000))} s.`);
+    show(d, { state: 'reconnecting', text: `Trying again in ${Math.max(1, Math.ceil((d.retry.nextAt - now) / 1000))} s.` }, now);
   } else {
-    setDestState(d, read.state, now, read.reason, read.text);
+    show(d, shown, now, result?.retries && result.lastRetryAt ? result.lastRetryAt : undefined);
   }
   if (read.state === 'live') d.retry = onLive(d.retry, now);
   // Only a running egress can take an address back; a stopped one waits for the host's Retry.
   if (read.state === 'failed' && e.status === 1) d.retry = onFailed(d.retry, read.reason, now);
-  if (retryDue(d.retry, now) && d.url && e.status === 1) {
-    d.retry = onTried(d.retry);
-    setDestState(d, 'reconnecting', now, undefined, 'Trying again now.');
-    await retryOnEgress(d.egressId, d.url);
-  } else if (retryDue(d.retry, now)) {
-    d.retry = { ...d.retry, nextAt: null };
+  if (retryDue(d.retry, now) && d.url && e.status === 1) await retryNow(d, eg, now);
+  else if (retryDue(d.retry, now)) d.retry = { ...d.retry, nextAt: null };
+}
+
+/** The automatic try: the same address, or (failing over) the platform's other server. */
+async function retryNow(d: DestRuntime, eg: EgressRuntime, now: number): Promise<void> {
+  d.retry = onTried(d.retry);
+  const from = d.url as string;
+  const dl = d.delivery;
+  const to = retryAddress(from, dl.mainUrl, dl.backupUrl, dl.role === 'main' && !dl.pairId ? dl.backupMode : 'off');
+  setDestState(d, 'reconnecting', now, undefined, to.onBackup ? 'Trying the backup server now.' : 'Trying again now.');
+  if (await retryOnEgress(d.egressId, from, to.url)) {
+    d.url = to.url;
+    dl.onBackup = to.onBackup;
+    if (eg.urls) eg.urls[d.index] = to.url;
   }
 }
 
@@ -131,7 +191,9 @@ async function readRoom(r: RoomRuntime, now: number): Promise<void> {
     const info = list.find((x) => x.egressId === eg.egressId);
     if (!info) {
       eg.done = true;
-      [...r.dests.values()].filter((d) => d.egressId === eg.egressId && d.state !== 'failed').forEach((d) => setDestState(d, 'ended', now));
+      for (const d of [...r.dests.values()].filter((x) => x.egressId === eg.egressId && x.state !== 'failed' && !x.removed)) {
+        show(d, d.delivery.relayId ? { state: 'ended' } : await endedRead(eg, d), now);
+      }
       continue;
     }
     const e = readingOf(info);
@@ -156,7 +218,7 @@ async function finish(r: RoomRuntime, now: number): Promise<void> {
   if (!allRooms().length) noteWorkerIdle('stream-health', true);
   const dests = [...r.dests.values()];
   if (!dests.some((d) => d.events.some((ev) => ev.state === 'live' || ev.state === 'failed'))) return;
-  const report = buildReport({ startedAt: r.startedAt, endedAt: now, dests: dests.map((d) => ({ platform: d.platform, host: d.host, format: d.format, events: d.events })), episodes: r.episodes, stats: r.stats });
+  const report = buildReport({ startedAt: r.startedAt, endedAt: now, dests: dests.filter((d) => d.delivery.role === 'main').map((d) => ({ platform: d.platform, host: d.host, format: d.format, events: d.events })), episodes: r.episodes, stats: r.stats });
   try {
     await StreamReport.create({ sessionId: r.room, ...report, startedAt: new Date(report.startedAt), endedAt: new Date(report.endedAt) });
     logger.info('Stream report saved', { sessionId: r.room, destinations: report.destinations.length });
@@ -173,6 +235,8 @@ function canFinish(r: RoomRuntime, now: number): boolean {
   if (![...r.egresses.values()].every((e) => e.done)) return false;
   const dests = [...r.dests.values()];
   if (dests.some((d) => d.retry.nextAt !== null)) return false;
+  // A delayed destination still playing out its last seconds.
+  if (dests.some((d) => d.delivery.relayId && d.state === 'live')) return false;
   return !dests.some((d) => d.state === 'failed' && d.url && now - d.since < RETRY_GRACE_MS);
 }
 
@@ -211,7 +275,14 @@ export function healthSnapshot(room: string): StreamHealthSnapshot {
   return snapshotOf(getRoom(room), room, Date.now());
 }
 
-export type RetryOutcome = { ok: true } | { ok: false; status: number; message: string } | { ok: 'restart'; url: string; fromEgressId: string; format: StreamFormat; quality?: '720p' | '1080p' };
+export type RetryOutcome = { ok: true } | { ok: false; status: number; message: string }
+  | { ok: 'restart'; url: string; fromEgressId: string; format: StreamFormat; quality?: '720p' | '1080p'; meta: DeliveryMeta };
+
+/** A destination's delivery as the plan named it, for a restart on a new egress (Retry after its stream stopped). */
+function metaOf(d: DestRuntime): DeliveryMeta {
+  const dl = d.delivery;
+  return { platform: d.platform, host: d.host, delaySec: dl.delaySec, relayId: dl.relayId, backupUrl: dl.backupUrl, backupMode: dl.backupMode, role: 'main', pair: null };
+}
 
 /** The host pressed "Retry this destination". A stopped egress needs a new one, which the caller starts. */
 export async function retryDestination(room: string, destId: string): Promise<RetryOutcome> {
@@ -222,9 +293,22 @@ export async function retryDestination(room: string, destId: string): Promise<Re
   const now = Date.now();
   d.retry = onManualRetry();
   const eg = r.egresses.get(d.egressId);
+  // A delayed destination whose relay gave up: the relay tries again (the egress leg to it is fine).
+  if (d.delivery.relayId && !eg?.done && (await relayStatus(d.delivery.relayId))?.state === 'failed') {
+    await retryRelay(d.delivery.relayId);
+    setDestState(d, 'reconnecting', now, undefined, 'Trying again now.');
+    push(room, healthSnapshot(room));
+    return { ok: true };
+  }
   if (eg?.done) {
     setDestState(d, 'ended', now);
-    return { ok: 'restart', url: d.url, fromEgressId: d.egressId, format: d.format, ...(eg.quality ? { quality: eg.quality } : {}) };
+    // A delayed destination restarts only while its relay is still there (it waits 30 s for the stream to come back).
+    if (d.delivery.relayId && !(await relayStatus(d.delivery.relayId))) {
+      return { ok: false, status: 409, message: 'The delay for this destination has ended. Go live again to bring it back.' };
+    }
+    // Restarted on the main server: the backup stays the next try.
+    const url = d.delivery.mainUrl ?? d.url;
+    return { ok: 'restart', url, fromEgressId: d.egressId, format: d.format, meta: metaOf(d), ...(eg.quality ? { quality: eg.quality } : {}) };
   }
   setDestState(d, 'reconnecting', now, undefined, 'Trying again now.');
   const ok = await retryOnEgress(d.egressId, d.url);

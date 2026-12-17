@@ -9,6 +9,8 @@ import { accountForPublish } from './social/accounts';
 import { grants } from './social/oauth';
 import { isLivePlatform, PLATFORM_NAME, type SocialPlatform } from './social/types';
 import { isPresetId, type PresetId } from '../utils/streamPresets';
+import { clampDelay } from '../utils/streamDelay';
+import { backupModeOf } from '../utils/streamHealth/backup';
 
 /**
  * A setup's destinations: validating what the editor sends and what the
@@ -36,6 +38,7 @@ export const KNOWN_INGEST: Partial<Record<Platform, string>> = {
 
 export interface DestinationInput {
   id?: string; platform?: string; label?: string; rtmpUrl?: string; streamKey?: string; format?: string; preset?: unknown;
+  delaySec?: unknown; backupMode?: unknown;
   accountId?: string | null; live?: { privacy?: unknown; madeForKids?: unknown; categoryId?: unknown; categoryName?: unknown };
 }
 
@@ -50,6 +53,13 @@ function presetAndFormat(raw: DestinationInput, platform: Platform): { preset?: 
   if (preset === 'square') return { preset, format: 'square' };
   if (preset) return { preset, format: 'landscape' };
   return { format: formatOf(raw.format, platform) };
+}
+
+/** Stream delay and backup server choices (tracker stream-abr-delay-failover); the defaults are not stored. */
+function deliveryOf(raw: DestinationInput): { delaySec?: number; backupMode?: 'both' | 'off' } {
+  const delaySec = clampDelay(raw.delaySec);
+  const mode = backupModeOf(raw.backupMode);
+  return { ...(delaySec ? { delaySec } : {}), ...(mode !== 'failover' ? { backupMode: mode } : {}) };
 }
 
 function liveSettings(platform: Platform, raw: DestinationInput['live'], prior?: IDestinationLive): IDestinationLive {
@@ -72,7 +82,7 @@ async function signedIn(raw: DestinationInput, platform: Platform, userId: strin
   const sameAccount = prior?.accountId && String(prior.accountId) === String(acc._id);
   return {
     platform, label: raw.label?.trim() || undefined, rtmpUrl: '', keyCipher: '', keyLast4: '', accountId: acc._id as mongoose.Types.ObjectId,
-    live: liveSettings(platform, raw.live, sameAccount ? prior?.live : undefined), ...presetAndFormat(raw, platform),
+    live: liveSettings(platform, raw.live, sameAccount ? prior?.live : undefined), ...presetAndFormat(raw, platform), ...deliveryOf(raw),
   };
 }
 
@@ -104,7 +114,7 @@ export async function buildDestinations(input: unknown, userId: string, home: st
       platform, label: raw.label?.trim() || undefined, rtmpUrl,
       keyCipher: key ? seal(key) : priorKey!.keyCipher,
       keyLast4: key ? key.slice(-4) : priorKey!.keyLast4,
-      ...presetAndFormat(raw, platform),
+      ...presetAndFormat(raw, platform), ...deliveryOf(raw),
     });
   }
   return out;
@@ -127,7 +137,7 @@ export async function accountsOf(setups: ISetup[]): Promise<Map<string, AccountB
  * custom service can carry a secret in its URL); others see the host.
  */
 export function destinationView(d: ISetupDestination, accounts: Map<string, AccountBrief>, canEdit = true) {
-  const base = { id: idOf(d), platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform), preset: d.preset ?? 'auto' };
+  const base = { id: idOf(d), platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform), preset: d.preset ?? 'auto', delaySec: d.delaySec ?? 0, backupMode: d.backupMode ?? 'failover' };
   if (d.accountId) {
     const live = d.live ?? {};
     return {

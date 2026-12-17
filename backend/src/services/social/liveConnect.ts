@@ -35,7 +35,7 @@ import { takeListing } from './scheduledStreams';
 export interface LiveMeta { title: string; description: string }
 
 export type PrepareResult =
-  | { destinationId: string; ok: true; url: string; streamKey: string; watchUrl?: string; note?: string }
+  | { destinationId: string; ok: true; url: string; streamKey: string; watchUrl?: string; note?: string; backupServer?: string }
   | { destinationId: string; ok: false; message: string; help?: string; reconnect?: boolean };
 
 export interface LiveDeps { http: Http; cfg: SocialConfig; quota: QuotaStore; now: () => number }
@@ -97,7 +97,7 @@ async function prepareYoutube(ctx: Ctx, d: Dest, acc: NonNullable<Awaited<Return
       sessionId: ctx.sessionId, accountId: acc._id, userId: ctx.userId, platform: 'youtube', broadcastId: made.b.broadcastId,
       title: made.title.slice(0, 100), watchUrl: made.b.watchUrl, purgeAt: new Date(deps.now() + 30 * DAY),
     });
-    return { destinationId: id, ok: true, url: made.ingest.url, streamKey: made.ingest.key, watchUrl: made.b.watchUrl };
+    return { destinationId: id, ok: true, url: made.ingest.url, streamKey: made.ingest.key, watchUrl: made.b.watchUrl, ...(made.ingest.backup ? { backupServer: made.ingest.backup } : {}) };
   } catch (error) {
     if (error instanceof SocialError && error.kind === 'quota') await deps.quota.exhaust(day, deps.cfg.youtube.dailyQuota);
     return failed(id, error, 'YouTube');

@@ -19,7 +19,7 @@ import type { TargetRef } from '@/lib/studio/liveTargets';
  */
 
 /** A setup destination at go-live: `ref` to stream it by, the ingest host and a masked key hint to show. */
-export interface SetupDestinationFull { ref: Extract<TargetRef, { setupId: string }>; platform: string; label: string | null; host: string; keyHint: string; format?: 'landscape' | 'portrait' | 'square'; signedIn?: SignedInRef }
+export interface SetupDestinationFull { ref: Extract<TargetRef, { setupId: string }>; platform: string; label: string | null; host: string; keyHint: string; format?: 'landscape' | 'portrait' | 'square'; signedIn?: SignedInRef; delaySec?: number }
 /** `mine` false: a teammate's setup, which goes live only from its owner's studio (backend setupController brief). */
 export interface SetupSummary { id: string; name: string; isDefault: boolean; mine?: boolean; scenes?: number; destinations: Array<{ platform: string }> }
 

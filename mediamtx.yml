@@ -34,3 +34,7 @@ paths:
     source: publisher
     runOnReady: ""
     runOnDemand: ""
+
+  # Stream delay (backend services/streamDelay): egress pushes a delayed destination here, the relay reads it back.
+  ~^delay/d-.*:
+    source: publisher

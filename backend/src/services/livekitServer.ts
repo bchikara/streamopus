@@ -1,5 +1,7 @@
 import { env } from '../config/env';
+import type { EgressClient } from 'livekit-server-sdk';
 import { mirrorStageToRoom, readStageState } from './stageState';
+import { egressStubOn, fakeEgress } from './egressStub';
 
 /** LiveKit connection details shared by the token, stream and recording code. */
 export function livekitConfig() {
@@ -12,10 +14,12 @@ export function livekitConfig() {
   };
 }
 
-export async function egressClient() {
-  const { EgressClient } = await import('livekit-server-sdk');
+/** LiveKit's egress API; with EGRESS_STUB (tests, never production) the stand-in in services/egressStub.ts. */
+export async function egressClient(): Promise<EgressClient> {
+  const { EgressClient: Client } = await import('livekit-server-sdk');
+  if (egressStubOn()) return fakeEgress() as unknown as EgressClient;
   const { apiKey, apiSecret, host } = livekitConfig();
-  return new EgressClient(host, apiKey, apiSecret);
+  return new Client(host, apiKey, apiSecret);
 }
 
 /**

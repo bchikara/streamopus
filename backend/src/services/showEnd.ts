@@ -2,7 +2,9 @@ import type { Server } from 'socket.io';
 import mongoose from 'mongoose';
 import Session from '../models/Session';
 import { logger } from '../utils/logger';
-import { livekitConfig } from './livekitServer';
+import { egressClient } from './livekitServer';
+import { noteStoppedOnPurpose } from './streamHealth/persist';
+import { stopRelaysOf } from './streamDelay';
 import { listLiveStreams, pushLiveState } from './liveStreams';
 import { settleStreams } from './usage';
 import { endBroadcastsOf } from './social/liveConnect';
@@ -25,9 +27,11 @@ export interface EgressOps {
 }
 
 async function stopWithLiveKit(egressId: string): Promise<unknown> {
-  const { EgressClient } = await import('livekit-server-sdk');
-  const { apiKey, apiSecret, host } = livekitConfig();
-  return new EgressClient(host, apiKey, apiSecret).stopEgress(egressId);
+  // Stopped on purpose: stream health reads it as ended, and delayed destinations play out their delay.
+  await noteStoppedOnPurpose(egressId);
+  const info = await (await egressClient()).stopEgress(egressId);
+  void stopRelaysOf(egressId).catch(() => undefined);
+  return info;
 }
 
 export const liveKitEgress: EgressOps = { list: listLiveStreams, stop: stopWithLiveKit };

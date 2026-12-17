@@ -131,6 +131,7 @@ import './queues';
 import { runsJobs } from './config/processRole';
 import { startBackgroundWork } from './startup/background';
 import { installShutdown, isDraining } from './startup/shutdown';
+import { releaseRelays, startRelayAdoption } from './services/streamDelay';
 
 const USE_HTTPS = env.USE_HTTPS;
 const PORT = env.PORT;
@@ -384,9 +385,12 @@ startServer()
     // Stream alert sources stop within a minute of a stream that ended without End (services/alerts/sources/wiring.ts).
     // Per instance: it sweeps the sessions this instance's sockets started.
     startAlertSourceSweep();
-    installShutdown([{ name: 'sockets and HTTP', run: closeSocket }]);
+    // Delay relays of this instance end and let go of their leases, so another instance takes them over at once.
+    installShutdown([{ name: 'sockets and HTTP', run: closeSocket }, { name: 'stream delay relays', run: releaseRelays }]);
     // Dev and single-host runs: imported show pack files on their own origin (PACK_CONTENT_PORT; production runs dist/packOrigin.js).
     startPackOrigin();
+    // Delayed destinations whose instance stopped are run again here (services/streamDelay).
+    startRelayAdoption();
     // Limits count in Redis from the first request; until it answers they count in this process (middleware/rateLimitStore.ts).
     if (!(await rateLimitStoreReady())) logger.warn('Rate limits count in this process until Redis answers');
     server.listen(PORT, () => {

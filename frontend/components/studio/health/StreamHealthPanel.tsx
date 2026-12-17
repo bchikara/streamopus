@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { RotateCw } from 'lucide-react';
+import { RotateCw, Timer } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { BTN_SECONDARY, LIST_CARD } from '@/components/tape/ui';
 import { STATE_LABEL, guestSummary, spoken, type DestinationHealth, type GuestRow, type Quality, type StreamHealth } from '@/lib/studio/streamHealth';
@@ -16,6 +16,13 @@ import { Sparkline } from './Sparkline';
  * weak instead of showing raw numbers. Pattern kept: one calm status line on
  * top, a row per destination, trend lines rather than tables, and red only
  * for a destination that really failed.
+ * Stream delay and backup ingest (tracker stream-abr-delay-failover):
+ * Twitch's dashboard and OBS name a delay right on the stream it applies to,
+ * so a delayed destination carries a quiet "Delayed by 30 s" chip on its own
+ * row, never a banner. A drop and its recovery stay on the row too, the way
+ * YouTube Live Control Room's stream health lists "Stream reconnected": the
+ * row reads Reconnecting while it is down and "Reconnected to YouTube after
+ * 4 s" for a minute after, with no retry counter as the main text.
  */
 
 const TONE_TEXT = { idle: 'text-[#4A4E55]', ok: 'text-black', warn: 'text-black', fail: 'text-[#C42A14]' } as const;
@@ -38,6 +45,8 @@ function DestinationRow({ d, several, onRetry, busy }: { d: DestinationHealth; s
           <span className="font-medium">{name}</span>
           {several && <span className="text-[12px] text-[#4A4E55]">{FORMAT[d.format]}</span>}
           <span className={`text-[13px] ${tone === 'fail' ? 'text-[#C42A14]' : 'text-[#4A4E55]'}`}>{STATE_LABEL[d.state]}</span>
+          {d.delayText && <span data-testid="delay-chip" className="inline-flex items-center gap-1 rounded-full bg-[#F6F7F8] px-2 py-0.5 text-[12px] text-black ring-1 ring-[#E3E5E8]"><Timer size={12} aria-hidden />{d.delayText}</span>}
+          {d.onBackup && <span className="text-[12px] text-[#4A4E55]">Backup server</span>}
         </p>
         {d.text && <p className="text-[13px] text-[#4A4E55]">{d.text}</p>}
         <p className="text-[12px] text-[#6B6F76]">Live {spoken(d.liveSec)}{d.reconnects ? ` · came back ${d.reconnects} time${d.reconnects === 1 ? '' : 's'}` : ''}</p>

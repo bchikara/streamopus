@@ -5,7 +5,7 @@ import { bump } from '../services/monitoring/signals';
 import { recordActivity } from '../services/activity';
 import { env } from '../config/env';
 import { findSessionRole } from '../services/sessionAccess';
-import { livekitConfig, syncStageToRoom } from '../services/livekitServer';
+import { egressClient, livekitConfig, syncStageToRoom } from '../services/livekitServer';
 import { openStreamRun, refuseStream, settleStreams } from '../services/usage';
 import { getIOSafe } from '../services/socketService';
 import { broadcastStage } from '../services/stageState';
@@ -22,6 +22,7 @@ import { alertSourcesCheck, alertSourcesLive } from '../services/alerts/sources/
 import User from '../models/User';
 import { participantMetadata } from '../utils/tilePhoto';
 import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor';
+import { noteStoppedOnPurpose } from '../services/streamHealth/persist';
 import { ensureViewerRun } from '../services/viewers/collector';
 import { tokenRoom } from '../services/breakouts';
 import { parseBreakoutRoomName } from '../utils/breakouts';
@@ -34,6 +35,9 @@ import { endBroadcastsOf } from '../services/social/liveConnect';
 import { forgetTargets, parseRefs, rememberTargets, resolveTargets, targetsOnEgress } from '../services/liveTargets';
 import { encodingForGroup, planLimitsFor } from '../services/streamEncoding';
 import type { SharedEncoding } from '../utils/streamPresets';
+import type { BackupMode } from '../utils/streamHealth/backup';
+import { dropRelays, plainMetas, planDelivery, type Delivery } from '../services/streamDelivery';
+import { attachRelays, relayIdOfUrl, stopRelay, stopRelaysOf } from '../services/streamDelay';
 
 export const generateToken = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -92,10 +96,9 @@ type Canvas = StreamCanvas;
 /** One egress for one canvas. Cue's own renderer (stage only, branded) when configured; LiveKit's grid otherwise.
  * Every canvas, landscape included, gets explicit encoding: the setup's 720p/1080p for landscape, 1080 lines for the others. */
 export async function startCanvasEgress(room: string, format: Canvas, streamUrls: string[], hostId: string, quality?: StreamQuality, preset?: SharedEncoding): Promise<{ egressId: string; status: unknown }> {
-  const { EgressClient, StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
+  const { StreamOutput, EncodingOptions } = await import('livekit-server-sdk');
   const enc = canvasEncoding(format, quality, preset);
-  const { apiKey, apiSecret, host } = livekitConfig();
-  const info = await new EgressClient(host, apiKey, apiSecret).startRoomCompositeEgress(room, new StreamOutput({ urls: streamUrls }), {
+  const info = await (await egressClient()).startRoomCompositeEgress(room, new StreamOutput({ urls: streamUrls }), {
     layout: enc.layout,
     ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
     encodingOptions: new EncodingOptions({ width: enc.width, height: enc.height, framerate: enc.framerate, videoBitrate: enc.videoBitrate, audioBitrate: enc.audioBitrate, audioFrequency: enc.audioFrequency, keyFrameInterval: enc.keyFrameInterval }),
@@ -132,6 +135,7 @@ async function canvasGroups(body: StartBody, hostId: string, live: GoLiveWith): 
   const encoding = encodingForGroup(format, resolved.map((r) => ({ platform: r.platform ?? 'custom', preset: r.preset })), body.quality, await planLimitsFor(live.userId));
   return [{
     format, destinations: resolved.map((r) => ({ url: r.url, streamKey: '' })), refs: resolved.map((r) => r.ref),
+    extras: resolved.map((r) => ({ delaySec: r.delaySec, backupUrl: r.backupUrl, backupMode: r.backupMode })),
     ...(isStreamQuality(body.quality) ? { quality: body.quality } : {}), ...(encoding ? { encoding } : {}),
   }];
 }
@@ -140,6 +144,20 @@ async function canvasGroups(body: StartBody, hostId: string, live: GoLiveWith): 
 function logLive(userId: string | undefined, action: 'live.started' | 'live.ended', session: { _id: unknown; name?: string; userId?: unknown; projectId?: unknown }, detail?: string): void {
   const where = session.projectId ? { projectId: session.projectId } : { doc: { userId: session.userId } };
   void recordActivity({ actorId: userId ?? null, action, target: { kind: 'session', id: session._id, name: session.name ?? 'Session' }, where, ...(detail ? { detail } : {}) });
+}
+
+type PlanTarget = { urls: string[] | null; extras?: Array<{ delaySec?: number; backupUrl?: string | null; backupMode?: BackupMode }> };
+
+/** Each canvas's outputs; a plain reason (and no relay left open) when a delayed destination cannot be relayed. */
+async function planCanvases(room: string, targets: ReadonlyArray<PlanTarget>): Promise<Delivery[] | string> {
+  const plans: Delivery[] = [];
+  for (const t of targets) {
+    const urls = t.urls ?? [];
+    const plan = t.extras ? await planDelivery(room, urls.map((url, i) => ({ url, ...t.extras?.[i] }))) : { urls, metas: plainMetas(urls), perInput: urls.map((u) => [u]), relays: [] };
+    if (typeof plan === 'string') { await dropRelays(plans.flatMap((p) => p.relays)); return plan; }
+    plans.push(plan);
+  }
+  return plans;
 }
 
 export const startEgress = async (req: Request, res: Response): Promise<void> => {
@@ -162,26 +180,37 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 
     const groups = await canvasGroups(body, hostId, { sessionId: room, userId: String(req.user?.userId), title: access.session.name });
     if (typeof groups === 'string') { res.status(400).json({ error: groups }); return; }
-    const typed = groups.map((g) => ({ format: g.format, quality: g.quality, encoding: g.encoding, refs: g.refs, urls: streamTargets(g.destinations) }));
+    const typed = groups.map((g) => ({ format: g.format, quality: g.quality, encoding: g.encoding, refs: g.refs, urls: streamTargets(g.destinations), extras: g.extras }));
     if (typed.some((t) => !t.urls)) {
       res.status(400).json({ error: 'Each destination needs an rtmp, rtmps or srt address on the internet (up to 10).' });
       return;
     }
     // A webinar's view-only audience watches the same program on its watch page (Cue's own media server).
-    const targets = withAudienceTarget(typed, await audiencePushFor(room), (url) => ({ format: 'landscape' as Canvas, quality: undefined, encoding: undefined, refs: [] as string[], urls: [url] }));
+    const targets = withAudienceTarget(typed, await audiencePushFor(room), (url) => ({ format: 'landscape' as Canvas, quality: undefined, encoding: undefined, refs: [] as string[], urls: [url], extras: undefined }));
     if (!targets.length) { res.status(400).json({ error: 'The watch page feed is off for this session.' }); return; }
+
+    // Delay relays and backup servers (services/streamDelivery.ts), planned for every canvas before any starts.
+    const plans = await planCanvases(room, targets);
+    if (typeof plans === 'string') { res.status(400).json({ error: plans }); return; }
 
     await syncStageToRoom(room);
     const started: Array<{ format: Canvas; egressId: string; status: unknown }> = [];
-    for (const t of targets) {
-      const one = await startCanvasEgress(room, t.format, t.urls as string[], hostId, t.quality, t.encoding);
-      started.push({ format: t.format, ...one });
-      await rememberTargets(one.egressId, t.refs.map((ref, i) => ({ ref, url: (t.urls as string[])[i] })));
+    try {
+      for (const [n, t] of targets.entries()) {
+        const one = await startCanvasEgress(room, t.format, plans[n].urls, hostId, t.quality, t.encoding);
+        started.push({ format: t.format, ...one });
+        attachRelays(plans[n].relays, one.egressId);
+        await rememberTargets(one.egressId, t.refs.map((ref, i) => ({ ref, urls: plans[n].perInput[i] ?? [] })));
+      }
+    } catch (error) {
+      await dropRelays(plans.slice(started.length).flatMap((p) => p.relays));
+      if (!started.length) throw error;
+      logger.warn('A stream canvas did not start', { error: (error as Error).message });
     }
     // Go live from a rehearsal: the run-through ends and the real show starts in the same room (utils/rehearsal.ts).
     await endRehearsalFor(room);
     // Stream health watches each destination from here on (services/streamHealth/monitor.ts).
-    targets.forEach((t, i) => watchStream(room, started[i].egressId, t.format, t.urls as string[], t.quality));
+    started.forEach((one, i) => watchStream(room, one.egressId, targets[i].format, plans[i].urls, targets[i].quality, plans[i].metas));
     // Viewer numbers per destination from here on (services/viewers/collector.ts).
     void ensureViewerRun(room, hostId).catch((e: Error) => logger.warn('Viewer count not started', { error: e.message }));
     // Now on air: pin the scene viewers see, so edits in the editor wait for Send to air.
@@ -213,9 +242,7 @@ export const startEgress = async (req: Request, res: Response): Promise<void> =>
 /** The session (room) the egress streams, when the caller runs it; null otherwise. */
 async function egressYouRun(egressId: unknown, userId: string | undefined): Promise<string | null> {
   if (typeof egressId !== 'string' || !egressId) return null;
-  const { EgressClient } = await import('livekit-server-sdk');
-  const { apiKey, apiSecret, host } = livekitConfig();
-  const [info] = await new EgressClient(host, apiKey, apiSecret).listEgress({ egressId }).catch(() => []);
+  const [info] = await (await egressClient()).listEgress({ egressId }).catch(() => []);
   if (!info?.roomName) return null;
   const access = await findSessionRole(info.roomName, userId);
   return access?.role === 'host' || access?.role === 'producer' ? info.roomName : null;
@@ -244,7 +271,6 @@ async function endBroadcastsWhenOff(room: string): Promise<void> {
 
 export const stopEgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { EgressClient } = await import('livekit-server-sdk');
     const { egressId } = req.body as { egressId: string };
     const room = await egressYouRun(egressId, req.user?.userId);
     if (!room) {
@@ -252,10 +278,12 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
-    const { apiKey, apiSecret, host } = livekitConfig();
-    const egressClient = new EgressClient(host, apiKey, apiSecret);
+    const client = await egressClient();
 
-    const info = await egressClient.stopEgress(egressId);
+    // Stopped on purpose: stream health reads its end as ended, not failed; delayed destinations play out their delay.
+    await noteStoppedOnPurpose(egressId);
+    const info = await client.stopEgress(egressId);
+    void stopRelaysOf(egressId).catch((e: Error) => logger.warn('Stream delay relays not stopped', { error: e.message }));
     // Once the run is closed, a "since we went live" timer stops in every renderer (utils/showClock.ts).
     void settleStreams().then(() => { const io = getIOSafe(); return io ? broadcastStage(io, room) : undefined; }).catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
@@ -296,16 +324,19 @@ export const updateEgress = async (req: Request, res: Response): Promise<void> =
     const added = await resolveTargets(userId, room, addRefs);
     const removed = typeof added === 'string' ? added : await targetsOnEgress(egressId, userId, room, removeRefs);
     if (typeof added === 'string' || typeof removed === 'string') { res.status(400).json({ error: typeof added === 'string' ? added : removed }); return; }
-    const addUrls = added.map((r) => r.url);
-    const removeUrls = removed.map((r) => r.url);
-    if (!addUrls.every((u) => acceptableStreamUrl(u))) { res.status(400).json({ error: 'Stream addresses must be rtmp, rtmps or srt links' }); return; }
+    if (!added.every((r) => acceptableStreamUrl(r.url))) { res.status(400).json({ error: 'Stream addresses must be rtmp, rtmps or srt links' }); return; }
+    // An added destination keeps its delay and backup server (services/streamDelivery.ts); a removed one takes all its outputs off.
+    const plan = await planDelivery(room, added.map((r) => ({ url: r.url, delaySec: r.delaySec, backupUrl: r.backupUrl, backupMode: r.backupMode })));
+    if (typeof plan === 'string') { res.status(400).json({ error: plan }); return; }
+    const removeUrls = removed.flatMap((r) => r.egressUrls ?? [r.url]);
 
-    const { EgressClient } = await import('livekit-server-sdk');
-    const { apiKey, apiSecret, host } = livekitConfig();
-    const info = await new EgressClient(host, apiKey, apiSecret).updateStream(egressId, addUrls, removeUrls);
-    logger.info('LiveKit egress updated', { egressId, added: addUrls.length, removed: removeUrls.length });
-    noteStreamUpdate(egressId, addUrls, removeUrls);
-    await rememberTargets(egressId, added);
+    const info = await (await egressClient()).updateStream(egressId, plan.urls, removeUrls)
+      .catch(async (error: unknown) => { await dropRelays(plan.relays); throw error; });
+    logger.info('LiveKit egress updated', { egressId, added: plan.urls.length, removed: removeUrls.length });
+    noteStreamUpdate(egressId, plan.urls, removeUrls, plan.metas);
+    attachRelays(plan.relays, egressId);
+    for (const u of removeUrls) { const relay = relayIdOfUrl(u); if (relay) await stopRelay(relay); }
+    await rememberTargets(egressId, added.map((r, i) => ({ ref: r.ref, urls: plan.perInput[i] ?? [] })));
     await forgetTargets(egressId, removed.map((r) => r.ref));
     pushLive(room);
     res.json({ egressId: info.egressId, status: info.status });

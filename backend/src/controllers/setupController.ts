@@ -212,7 +212,7 @@ export const makeDefault = async (req: Request, res: Response): Promise<void> =>
  */
 function useView(setup: ISetup, d: ISetupDestination, accounts: Map<string, AccountBrief>) {
   const ref = { setupId: String(setup._id), destinationId: String((d as ISetupDestination & { _id: mongoose.Types.ObjectId })._id) };
-  const base = { ref, platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform) };
+  const base = { ref, platform: d.platform, label: d.label ?? null, format: d.format ?? defaultFormat(d.platform), delaySec: d.delaySec ?? 0 };
   if (!d.accountId) return { ...base, host: targetHost(d.rtmpUrl), keyHint: d.keyLast4 ? `••••${d.keyLast4}` : '' };
   // This server has no app keys for the platform: said up front, not only when Go live fails.
   const live = d.platform === 'youtube' || d.platform === 'twitch' ? d.platform : null;

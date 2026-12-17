@@ -84,6 +84,11 @@ export interface DestinationHealth {
   retryAt?: number;
   /** The server can try it again (it still knows the address). */
   canRetry: boolean;
+  /** Stream delay (tracker stream-abr-delay-failover): seconds, and "Delayed by 30 s". */
+  delaySec?: number;
+  delayText?: string;
+  /** The platform's backup server carries the stream now. */
+  onBackup?: boolean;
 }
 
 export interface StatusLine {

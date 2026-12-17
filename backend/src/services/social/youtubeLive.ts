@@ -65,13 +65,15 @@ async function call(http: Http, url: string, init: RequestInit = {}): Promise<{ 
 
 const auth = (token: string, json = false): Record<string, string> => ({ authorization: `Bearer ${token}`, ...(json ? { 'content-type': 'application/json' } : {}) });
 
-export interface Ingest { streamId: string; url: string; key: string }
+/** `backup`: the backup server YouTube names for the stream (same key), when it gives one. */
+export interface Ingest { streamId: string; url: string; key: string; backup?: string }
 
 function ingestOf(item: Record<string, unknown>): Ingest | null {
   const info = asRecord(asRecord(item.cdn).ingestionInfo);
   const url = asString(info.ingestionAddress);
   const key = asString(info.streamName);
-  return asString(item.id) && url && key ? { streamId: asString(item.id), url, key } : null;
+  const backup = asString(info.backupIngestionAddress);
+  return asString(item.id) && url && key ? { streamId: asString(item.id), url, key, ...(backup ? { backup } : {}) } : null;
 }
 
 /** The reusable stream Cue made before (liveStreams.list), or a new one (liveStreams.insert). */

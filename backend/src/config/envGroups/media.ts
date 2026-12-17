@@ -1,4 +1,4 @@
-import './mode';
+import { IS_PROD } from './mode';
 import { bool, num, optional } from '../envReaders';
 
 /** LiveKit, exports, auto-frame. One part of config/env.ts (the DEPLOY.md table group of the same name). */
@@ -33,6 +33,18 @@ export interface MediaEnv {
   EXPORT_LAYER_URL: string;
   /** Time an export waits for a layer page to load. */
   EXPORT_OVERLAY_LOAD_MS: number;
+  /** Stream delay: where LiveKit egress pushes a delayed destination (Cue's MediaMTX, e.g. rtmp://cue-rtmp:1935/delay). Empty = stream delay off (a delayed destination cannot go live). */
+  STREAM_DELAY_INGEST_URL: string;
+  /** Where the delay relay reads that path back (the same MediaMTX as seen from the API host, e.g. rtmp://127.0.0.1:1935/delay). Empty = STREAM_DELAY_INGEST_URL. */
+  STREAM_DELAY_PULL_URL: string;
+  /** Folder for the delay buffers (about delay x bitrate per delayed destination). Empty = the system temp folder. */
+  STREAM_DELAY_DIR: string;
+  /** The ffmpeg the delay relay runs. */
+  STREAM_DELAY_FFMPEG: string;
+  /** Delayed destinations one API process relays at once; more are refused with a plain reason. */
+  STREAM_DELAY_MAX_RELAYS: number;
+  /** Test only, ignored in production: a stand-in for LiveKit Egress that pushes a test picture with ffmpeg (services/egressStub.ts). */
+  EGRESS_STUB: boolean;
 }
 
 export const mediaEnv: MediaEnv = {
@@ -53,4 +65,11 @@ export const mediaEnv: MediaEnv = {
   // Where the export's layer page is served (frontend app/export-layer); empty: FRONTEND_URL.
   EXPORT_LAYER_URL: optional('EXPORT_LAYER_URL', ''),
   EXPORT_OVERLAY_LOAD_MS: Math.max(2000, num('EXPORT_OVERLAY_LOAD_MS', 15000)),
+  // Stream delay relay (services/streamDelay): off until the ingest address is set.
+  STREAM_DELAY_INGEST_URL: optional('STREAM_DELAY_INGEST_URL', ''),
+  STREAM_DELAY_PULL_URL: optional('STREAM_DELAY_PULL_URL', ''),
+  STREAM_DELAY_DIR: optional('STREAM_DELAY_DIR', ''),
+  STREAM_DELAY_FFMPEG: optional('STREAM_DELAY_FFMPEG', 'ffmpeg'),
+  STREAM_DELAY_MAX_RELAYS: Math.max(0, num('STREAM_DELAY_MAX_RELAYS', 20)),
+  EGRESS_STUB: !IS_PROD && bool('EGRESS_STUB', false),
 };

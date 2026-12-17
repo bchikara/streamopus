@@ -40,7 +40,7 @@ const controller = fs.readFileSync(path.resolve(__dirname, '../../controllers/li
 const body = controller.slice(controller.indexOf('export async function startCanvasEgress'), controller.indexOf('/** Typed destinations'));
 check(/canvasEncoding\(format, quality, preset\)/.test(body), 'startCanvasEgress reads the encoding for its canvas and quality');
 check(/\n\s+encodingOptions: new EncodingOptions/.test(body) && !/canvas \?/.test(body), 'encoding options are passed unconditionally');
-check(/startCanvasEgress\(room, t\.format, t\.urls as string\[\], hostId, t\.quality, t\.encoding\)/.test(controller), 'Go live passes the setup quality');
+check(/startCanvasEgress\(room, t\.format, plans\[n\]\.urls, hostId, t\.quality, t\.encoding\)/.test(controller), 'Go live passes the setup quality');
 const setups = fs.readFileSync(path.resolve(__dirname, '../../services/hostSetups.ts'), 'utf8');
 check(/quality: setup\.quality/.test(setups), 'a saved setup carries its quality into each canvas group');
 

@@ -1,6 +1,6 @@
 import type { Server } from 'socket.io';
 import { logger } from '../utils/logger';
-import { livekitConfig } from './livekitServer';
+import { egressClient } from './livekitServer';
 import { isTestStreamUrl } from '../controllers/testStreamController';
 import { egressUnavailable, formatOfLayout, livePushes, platformOf, targetHost, type StreamState } from './liveView';
 
@@ -55,9 +55,8 @@ export async function liveStreamsOf(roomName: string): Promise<{ streams: Stream
 
 /** The streams going out; throws when LiveKit cannot be asked (callers that act on "nothing is live" must not mistake an outage for it). */
 export async function listLiveStreams(roomName: string): Promise<StreamState[]> {
-  const { EgressClient, EgressStatus } = await import('livekit-server-sdk');
-  const { apiKey, apiSecret, host } = livekitConfig();
-  const client = new EgressClient(host, apiKey, apiSecret);
+  const { EgressStatus } = await import('livekit-server-sdk');
+  const client = await egressClient();
   // A private test (testStreamController) is not going out to anyone: never count it as live.
   const list = (await client.listEgress({ roomName, active: true }))
     .filter((e) => e.streamResults.length > 0 && !e.streamResults.every((r) => isTestStreamUrl(r.url)));

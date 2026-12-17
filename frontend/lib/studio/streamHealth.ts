@@ -12,6 +12,10 @@ export interface HealthSample { at: number; fps: number; kbps: number; levelDb: 
 export interface DestinationHealth {
   id: string; format: StreamFormat; platform: string; host: string; state: DestState; text?: string;
   since: number; liveSec: number; reconnects: number; retryAt?: number; canRetry: boolean;
+  /** Stream delay: "Delayed by 30 s" (tracker stream-abr-delay-failover). */
+  delayText?: string;
+  /** The platform's backup server carries it now. */
+  onBackup?: boolean;
 }
 export interface HealthAlert { kind: 'bitrate' | 'fps' | 'silence' | 'destination'; severity: 'warn' | 'fail'; text: string; since: number }
 export interface StreamHealth {
@@ -39,6 +43,8 @@ function dest(v: unknown): DestinationHealth | null {
     ...(typeof v.text === 'string' ? { text: v.text } : {}),
     since: n(v.since), liveSec: n(v.liveSec), reconnects: n(v.reconnects),
     ...(typeof v.retryAt === 'number' ? { retryAt: v.retryAt } : {}),
+    ...(typeof v.delayText === 'string' && v.delayText ? { delayText: v.delayText } : {}),
+    ...(v.onBackup === true ? { onBackup: true } : {}),
     canRetry: v.canRetry === true,
   };
 }
