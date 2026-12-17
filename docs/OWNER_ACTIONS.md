@@ -230,6 +230,7 @@ Each line shows what is built today. "Yes" needs no build work.
 **Team trust (adv-audit-logs, adv-sso)**
 - [ ] **3.29 Audit log history per plan.** Built (draft numbers in `backend/src/utils/auditRules.ts AUDIT_DAYS`): Free 7 days, Creator 30, Pro 90, Business 365. Every line is stored a year on every plan (the activity log's TTL), so upgrading shows older lines at once. Owner to set; Slack and Notion keep audit logs for their top plans only.
 - [ ] **3.30 Who gets single sign-on.** Built: every team workspace, no plan gate. Decide whether SSO is a Business-only feature (most tools sell it on the top plan) and whether "Require SSO" is too. The default role for people SSO adds is the owner's choice per workspace (Viewer by default).
+- [ ] **3.31 Export for LMS: Business only? (OWNER DECISION, adv-scorm-lms).** Built (backend/CLAUDE.md "Export for LMS"): SCORM 1.2 / 2004 packages of an edit's export or a webinar replay are on the **Business** plan only (`backend/src/utils/lmsRules.ts LMS_PLANS`), refused only when `USAGE_ENFORCE` is on. Also decide: zips kept 7 days; streamed links last 30, 90 or 365 days (default 365) and are refused for private videos; embedded packages capped at `LMS_PACKAGE_MAX_MB` (2048), with a warning above 100 MB; quiz pass mark 70%. Before launch, import one package of each version into a real LMS (SCORM Cloud free tier, Moodle) and check completion and score arrive (never done: only the in-house runtime stub).
 
 ---
 

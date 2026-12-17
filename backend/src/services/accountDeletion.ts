@@ -82,6 +82,7 @@ import { deleteProviderAvatarsOf, forgetAvatarsOf } from './aiAvatar/cleanup';
 import { forgetDeveloperOf } from './developer/privacy';
 import { forgetGrowthOf } from './growth/privacy';
 import { deleteExportsOf } from './contentExport/store';
+import { purgePackages } from './lms/store';
 import { forgetMoneyOf } from './money/privacy';
 import { forgetBookingsOf } from './guestBooking/privacy';
 
@@ -241,6 +242,8 @@ export async function deleteAccountWithContents(userId: string): Promise<Deletio
   await deleteUserPodcasts(uid);
   // "Download all my content" archives: their stored parts and rows, at once.
   await deleteExportsOf(uid);
+  // Export for LMS packages they made: zips deleted, streamed links stop (services/lms/).
+  await purgePackages({ userId: uid });
   await deleteOwnRows(uid, sessionIds, own.slideSrcs);
 
   // Their place in other people's sessions (crew lists) goes too.

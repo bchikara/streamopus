@@ -2,11 +2,15 @@
 
 Living continuity doc. **Read this after `CLAUDE.md`.** Update it whenever you finish meaningful work, change direction, or make a decision the next session shouldn't re-litigate. Keep it short and current — prune stale items.
 
-_Last updated: 2026-12-12 (edit-mask-chroma-stabilize, see START HERE); 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-02: production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
+_Last updated: 2026-12-17 (adv-scorm-lms, see START HERE); 2026-12-12 (edit-mask-chroma-stabilize); 2026-12-03 (show packs phase 2c import, see START HERE; 2026-12-02: production hosting prepared in code, see START HERE; earlier: merge queue: yt-chat-shared, CI hardening, take sync, per-run check DBs, creator-stack and the UX/IA pass merged into redesign-foundation, verified, not pushed; see START HERE)_
 
 ---
 
 ## START HERE
+
+**2026-12-17: Export for LMS (tracker adv-scorm-lms, P3; branch `worktree-agent-acdb855b97f380b1c`, not merged).** Research: Articulate's publish-to-LMS dialog (SCORM 1.2 default, "percentage viewed" completion), Vimeo/Wistia LMS exports (video hosted, revocable link), Loom for education. Details backend/CLAUDE.md "Export for LMS".
+- A ready H.264 MP4 export (export row > Export for LMS) or a webinar replay (Registration > Replay > Export for LMS) becomes a SCORM 1.2 or 2004 (4th ed.) zip: manifest, self-contained player (video, captions track, chapter menu), completion when the creator's percent of seconds was actually played, resume, webinar quiz polls scored. Video inside (cap `LMS_PACKAGE_MAX_MB`, warning over 100 MB) or streamed from a revocable, expiring Cue link (refused for meeting/rehearsal takes, paid, members-only or watermarked webinars; approval pending blocks both).
+- Business plan only (owner decision OWNER_ACTIONS 3.31). Not done: xAPI, testing in a real LMS (only the in-house runtime stub).
 
 **2026-12-12: masks, chroma key on added videos, steady jobs (tracker edit-mask-chroma-stabilize, P3; branch `worktree-agent-abb1f36821b4e2aa3`, not merged).** Research: CapCut Mask (shape row, Feather, Round corners, Invert, geometry dragged on the viewer) and Chroma key (picker on the viewer + two sliders), DaVinci Resolve Power Windows / 3D keyer, Premiere effect masks and Ultra Key, Descript's one-switch green screen. Details backend/CLAUDE.md "Masks, chroma key on added videos, steady jobs".
 - Masks: Rectangle / Rounded / Ellipse on a camera or screen (People > picture > Mask) and on an added image or video (its inspector), with Feather, Corners, Invert and "Place on the preview" handles (drag to move, corners to size, Shift keeps proportions, arrows nudge). One undo step per change.

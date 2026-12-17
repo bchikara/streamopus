@@ -33,6 +33,8 @@ export interface MediaEnv {
   EXPORT_LAYER_URL: string;
   /** Time an export waits for a layer page to load. */
   EXPORT_OVERLAY_LOAD_MS: number;
+  /** Largest video an Export for LMS package carries inside its zip (services/lms/); larger ones stream from Cue instead. At most 3800 (zip without zip64). */
+  LMS_PACKAGE_MAX_MB: number;
 }
 
 export const mediaEnv: MediaEnv = {
@@ -53,4 +55,5 @@ export const mediaEnv: MediaEnv = {
   // Where the export's layer page is served (frontend app/export-layer); empty: FRONTEND_URL.
   EXPORT_LAYER_URL: optional('EXPORT_LAYER_URL', ''),
   EXPORT_OVERLAY_LOAD_MS: Math.max(2000, num('EXPORT_OVERLAY_LOAD_MS', 15000)),
+  LMS_PACKAGE_MAX_MB: Math.min(3800, Math.max(1, num('LMS_PACKAGE_MAX_MB', 2048))),
 };

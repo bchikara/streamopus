@@ -38,6 +38,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/enhance/__checks__/enhance-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/avatars/__checks__/avatar-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/trash/__checks__/trash-view.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/lms/__checks__/lms-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/billing/__checks__/pricing-view.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/embed/__checks__/embed.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/social/__checks__/scheduler.check.mjs']],
@@ -267,6 +268,8 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/end-card-render.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-upload-length.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/content-export-rules.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/utils/__checks__/lms-rules.check.ts']],
+  ['backend', 'npx', ['tsx', 'src/services/lms/__checks__/scorm-runtime.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/pack-files.check.ts']],
   ['backend', 'npx', ['tsx', 'src/utils/__checks__/custom-widget.check.ts']],
   ['backend', 'npx', ['tsx', 'src/services/packs/__checks__/pack-takedown-db.check.ts'], 'db'],
@@ -577,6 +580,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/trash/__checks__/purge-files-r2.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/audioEnhance/__checks__/enhance-store.check.ts'], 'r2'],
   ['backend', 'npx', ['tsx', 'src/services/contentExport/__checks__/content-export-r2.check.ts'], 'r2'],
+  ['backend', 'npx', ['tsx', 'src/services/lms/__checks__/lms-r2.check.ts'], 'r2'],
   // Needs the export browser, which CI installs only in the API checks job (the one running --only=r2).
   ['backend', 'npx', ['tsx', 'src/services/export/__checks__/export-layer-colour.check.ts'], 'r2'],
 ];

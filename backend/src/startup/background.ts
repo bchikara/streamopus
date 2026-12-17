@@ -17,6 +17,7 @@ import { recoverCrmSyncs } from '../queues/crmSyncQueue';
 import { startPackSweep } from '../queues/packSweepQueue';
 import { startTrashSweep } from '../queues/trashQueue';
 import { startContentExportExpiry } from '../queues/contentExportQueue';
+import { startLmsPackageExpiry } from '../queues/lmsPackageQueue';
 import { startMetricsSweep } from '../queues/socialMetricsQueue';
 import { startSeriesFill } from '../queues/seriesQueue';
 import { startLifecycleEmail } from '../queues/lifecycleQueue';
@@ -68,6 +69,8 @@ function startLoops(): void {
   void startTrashSweep().catch(failed('Trash purge schedule'));
   // Download all my content: stored parts removed 7 days after they were ready (services/contentExport/store.ts).
   void startContentExportExpiry().catch(failed('Content export expiry schedule'));
+  // Export for LMS: package zips removed 7 days after they were ready (services/lms/store.ts).
+  void startLmsPackageExpiry().catch(failed('LMS package expiry schedule'));
   // Renewal and trial reminders, welcome and activation, usage alerts, weekly digest, win-back (services/lifecycle/tick.ts).
   void startLifecycleEmail().catch(failed('Lifecycle email schedule'));
 }

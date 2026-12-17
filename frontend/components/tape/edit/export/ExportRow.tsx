@@ -12,6 +12,7 @@ import { TimelineFiles } from './TimelineFiles';
 import { ApprovalBadge } from '../../approvals/ApprovalBadge';
 import { ApprovalPanel } from '../../approvals/ApprovalPanel';
 import type { ApprovalStatus } from '@/lib/approvals/api';
+import { LmsPanel } from '../../lms/LmsPanel';
 
 /**
  * One export. GitHub Actions' and Vercel's job rows: the state lives on the
@@ -126,6 +127,9 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
   const [problem, setProblem] = useState('');
   const [approval, setApproval] = useState<ApprovalStatus>(e.approval ?? 'draft');
   const [reviewing, setReviewing] = useState(false);
+  const [lms, setLms] = useState(false);
+  // Export for LMS takes a finished H.264 MP4 (backend services/lms/source.ts).
+  const lmsReady = e.status === 'ready' && e.kind === 'video' && e.format === 'mp4' && (e.codec ?? 'h264') === 'h264';
   const locked = approval === 'approved';
   const Icon = ICONS[e.kind];
   const active = isActive(e.status);
@@ -172,6 +176,13 @@ export function ExportRow({ e, saved, people, exports }: RowProps) {
       </div>
       {active && <Bar e={e} />}
       {e.status === 'ready' && reviewing && <ApprovalPanel kind="export" id={e.id} onStatus={setApproval} className="mt-2" />}
+      {lmsReady && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-[12px] leading-snug text-[#4A4E55]">
+          <span className="mr-auto min-w-0">A course for your LMS (SCORM 1.2 or 2004).</span>
+          <button type="button" onClick={() => setLms((v) => !v)} aria-expanded={lms} data-testid="export-lms-toggle" className={SMALL}>Export for LMS</button>
+        </p>
+      )}
+      {lmsReady && lms && <LmsPanel source={{ export: e.id }} className="mt-2" />}
       {e.status === 'ready' && e.kind === 'tracks' && <Files e={e} people={people} busy={saving} onSave={(i) => void download(i)} />}
       {e.status === 'ready' && e.kind === 'timeline' && <TimelineFiles e={e} busy={saving} onSave={(i) => void download(i)} />}
       {e.status === 'ready' && e.kind !== 'tracks' && e.kind !== 'timeline' && (e.files?.length ?? 0) > 1 && <SideFiles e={e} busy={saving} onSave={(i) => void download(i)} />}

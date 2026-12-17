@@ -16,6 +16,7 @@ import { AlertSourceConnection } from '../models/AlertSourceConnection';
 import { ApiKey } from '../models/ApiKey';
 import { WebhookDelivery, WebhookEndpoint } from '../models/Webhook';
 import { ContentExport } from '../models/ContentExport';
+import { LmsPackage } from '../models/LmsPackage';
 import mongoose from 'mongoose';
 import { growthExportQueries } from './growth/privacy';
 import { bookingExportQueries } from './guestBooking/privacy';
@@ -267,6 +268,8 @@ const MORE: ExportSection[] = [
   { name: 'webhookDeliveries', rows: async (c) => cursor(WebhookDelivery.find({ endpointId: { $in: await WebhookEndpoint.find({ createdBy: c.uid }).distinct('_id') } }).sort({ createdAt: 1 })) },
   // "Download all my content" requests (no storage keys; the archives themselves are downloaded from Settings).
   { name: 'contentExports', rows: (c) => cursor(ContentExport.find({ userId: c.uid }).select('scope workspaceName status totals error readyAt expiresAt createdAt')) },
+  // Export for LMS packages they made (no storage key, no link hash).
+  { name: 'lmsPackages', rows: (c) => cursor(LmsPackage.find({ userId: c.uid }).select('source exportId sessionId title version mode passPercent quiz status readyAt zipExpiresAt streamUntil revokedAt createdAt')) },
   // Referral code, badge choice, referrals made and the one they came through, embeds (no card keys).
   ...(['growthProfile', 'referrals', 'referredBy', 'embeds'] as const).map((name) => ({ name, rows: (c: ExportCtx) => cursor(growthExportQueries(c.uid)[name] as mongoose.Query<unknown, unknown>) })),
   // Guest booking: pages, releases (every version), guests' bookings (no link secret, no storage key) and signed releases.
