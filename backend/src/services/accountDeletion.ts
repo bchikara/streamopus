@@ -36,6 +36,8 @@ import { logger } from '../utils/logger';
 import { MediaFolder } from '../models/MediaFolder';
 import { ownAvatarKey } from '../controllers/avatarController';
 import Marker from '../models/Marker';
+import { LiveTranscriptLine } from '../models/LiveTranscriptLine';
+import { AlertLog } from '../models/AlertLog';
 import { ChapterSet } from '../models/Chapter';
 import { deleteNotifications } from './notifications';
 import { MetadataDraft } from '../models/MetadataDraft';
@@ -81,6 +83,7 @@ import { forgetDeveloperOf } from './developer/privacy';
 import { forgetGrowthOf } from './growth/privacy';
 import { deleteExportsOf } from './contentExport/store';
 import { forgetMoneyOf } from './money/privacy';
+import { forgetBookingsOf } from './guestBooking/privacy';
 
 /**
  * Deleting an account removes everything the person made, not just their
@@ -143,6 +146,16 @@ async function removeOwnFiles(uid: Id, picture?: string): Promise<OwnFiles> {
   return { count: assets.length + clips.length + uploads.length, failed, slideSrcs };
 }
 
+/**
+ * What the person said in other hosts' live transcripts (services/liveTranscript/): their lines, and the
+ * highlights made of them (a highlight's label is the line's words).
+ */
+export async function deleteSpokenLines(userId: string): Promise<void> {
+  const spoken = await LiveTranscriptLine.find({ speakerId: userId }).select('sessionId lineId').lean<Array<{ sessionId: Id; lineId: string }>>();
+  if (spoken.length) await Marker.deleteMany({ $or: spoken.map((l) => ({ sessionId: l.sessionId, lineId: l.lineId })) });
+  await LiveTranscriptLine.deleteMany({ speakerId: userId });
+}
+
 /** Rows the account owns (by maker), and the sessions it hosts with everything in them. */
 async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Promise<void> {
   const mine = { userId: uid };
@@ -150,7 +163,7 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
   await purgeSessionData(sessionIds);
   await Promise.all([
     // Rows they made in other people's sessions.
-    ChatMessage.deleteMany(mine), StreamChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine),
+    ChatMessage.deleteMany(mine), StreamChatMessage.deleteMany(mine), Participant.deleteMany(mine), UserSessionScript.deleteMany(mine), Marker.deleteMany(mine), LiveTranscriptLine.deleteMany(mine), deleteSpokenLines(userId), AlertLog.deleteMany(mine),
     Session.deleteMany(mine), SessionSeries.deleteMany(mine), Meeting.deleteMany(mine), MeetingAsk.deleteMany(mine), MeetingMemory.deleteMany(mine), deleteWebinarsOf(mine),
     // The meeting agent: actions they approved and their audit log (connections are revoked before this).
     AgentAction.deleteMany(mine), AgentActionLog.deleteMany(mine),
@@ -186,6 +199,8 @@ async function deleteOwnRows(uid: Id, sessionIds: Id[], slideSrcs: string[]): Pr
     forgetDeveloperOf(uid),
     // Referral code, referrals either way, badge choice and embeds.
     forgetGrowthOf(uid),
+    // Guest booking pages, releases, guests' bookings, signed releases and headshots.
+    forgetBookingsOf(uid),
   ]);
 }
 

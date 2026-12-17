@@ -136,7 +136,7 @@ function fakeIo(sockets: FakeSock[]): Server {
     return sockets.filter((s) => want.some((r) => s.rooms.has(r)));
   };
   const chain = { emit: () => true, except: () => chain, to: () => chain };
-  return { in: (r: string | string[]) => ({ fetchSockets: async () => inRooms(r) }), to: () => chain } as unknown as Server;
+  return { in: (r: string | string[]) => ({ fetchSockets: async () => inRooms(r) }), to: () => chain, of: () => ({ sockets: new Map(), adapter: {} }), serverSideEmit: () => true } as unknown as Server;
 }
 
 function sock(id: string, userId: string, rooms: string[]): FakeSock {
@@ -169,7 +169,7 @@ async function roles(): Promise<void> {
   } as unknown as StageState;
   t('presenter tab opened as producer gets the guest view once no longer a producer', presenterView(state, { userId: UID, presenterOf: { [SID]: 'producer' } }) !== state);
   t('presenter tab of a current producer keeps the full state', presenterView({ ...state, producers: [UID] } as StageState, { userId: UID, presenterOf: { [SID]: 'producer' } }).sessionId === SID);
-  t('roleChange moves sockets found through the studio room, not only user:<id>', /`studio:\$\{sessionId\}`, presenterRoom\(sessionId\), `user:\$\{userId\}`/.test(src('services/roleChange.ts')));
+  t('roleChange moves sockets found through the crew, studio and presenter rooms, not only user:<id>', /sessionSocketsOf\(io, sessionId, userId\)/.test(src('services/roleChange.ts')) && /crewRoomOf\(sessionId\), `studio:\$\{sessionId\}`, presenterRoomOf\(sessionId\), `user:\$\{userId\}`/.test(src('services/crewRoom.ts')));
 }
 
 function posters(): void {

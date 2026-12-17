@@ -77,6 +77,13 @@ function subMeta(f: URLSearchParams): Record<string, string> {
   return out;
 }
 
+/** A paid invoice of a subscription: its monthly price, as Stripe reports amount_paid (revenue reports read it). */
+function invoiceOf(s: Obj): Obj {
+  const price = obj0((s.items as { data: Obj[] }).data[0]?.price);
+  return { id: `in_stub_${hex()}`, object: 'invoice', subscription: s.id, amount_paid: Number(price.unit_amount ?? 0), currency: String(price.currency ?? 'usd'), status_transitions: { paid_at: nowSec() } };
+}
+const obj0 = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
+
 const pub = (s: Obj & { account: string; email: string }): Obj => {
   const { account: _a, email: _e, ...rest } = s;
   return { ...rest };
@@ -93,6 +100,7 @@ export function completeConnectCheckout(id: string): string | null {
     c.subscription = String(sub.id);
     emitConnect('checkout.session.completed', sessionObj(c), c.account);
     emitConnect('customer.subscription.created', pub(sub), c.account);
+    emitConnect('invoice.paid', invoiceOf(sub), c.account);
   } else {
     c.paymentIntent = `pi_stub_${hex()}`;
     emitConnect('checkout.session.completed', sessionObj(c), c.account);
@@ -115,7 +123,7 @@ export function endPeriod(email: string): boolean {
     emitConnect('customer.subscription.deleted', pub(s), s.account);
   } else {
     s.current_period_end = Number(s.current_period_end) + MONTH;
-    emitConnect('invoice.paid', { id: `in_stub_${hex()}`, object: 'invoice', subscription: s.id }, s.account);
+    emitConnect('invoice.paid', invoiceOf(s), s.account);
   }
   return true;
 }

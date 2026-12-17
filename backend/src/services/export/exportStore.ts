@@ -9,6 +9,8 @@ import { logger } from '../../utils/logger';
 import { track } from '../analytics/track';
 import { noteActivation } from '../onboarding/activation';
 import { deleteExportFiles } from './storage';
+import { ownCover } from '../thumbnails/coverKey';
+import { deleteObject } from '../r2Service';
 import { notifyExportEnded } from '../notifyEvents';
 import { purgeLinksOfExports } from '../review/reviewCleanup';
 
@@ -180,11 +182,14 @@ export async function cancelExport(exportId: string): Promise<ExportRow | null> 
  * recording or the account is deleted. Returns how many rows went.
  */
 export async function purgeExports(filter: Record<string, unknown>): Promise<number> {
-  const rows = await Export.find(filter).select('files url status projectId').lean<ExportRow[]>();
+  const rows = await Export.find(filter).select('files url status projectId thumbnail').lean<Array<ExportRow & { thumbnail?: string }>>();
   for (const row of rows) {
     const id = String(row._id);
     if ((ACTIVE_STATUSES as readonly string[]).includes(row.status)) await cancelExport(id);
     await deleteExportFiles((row.files ?? []).map((f) => f.key));
+    // A cover made for it in the thumbnail designer is its own file too.
+    const cover = ownCover(row.thumbnail);
+    if (cover && !(await deleteObject(cover))) logger.warn('Export cover not deleted', { key: cover });
     if (!running.has(id)) removeWorkDir(id);
   }
   if (rows.length === 0) return 0;

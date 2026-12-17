@@ -21,6 +21,8 @@ export interface LookIntent {
   fonts?: Partial<Brand['fonts']>;
   fields?: Record<string, string>;
   logo?: string;
+  /** The kit name typed when using a pack from the gallery (the server makes the kit). */
+  brandName?: string;
 }
 
 type Body = { success?: boolean; status?: number; message?: string; setup?: Setup; brand?: Brand & { id: string }; needsConfirm?: boolean; switched?: boolean };

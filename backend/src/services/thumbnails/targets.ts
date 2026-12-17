@@ -33,8 +33,8 @@ export const THUMB_KINDS = ['take', 'edit', 'export', 'episode', 'clip'] as cons
 export type ThumbKind = (typeof THUMB_KINDS)[number];
 export const isThumbKind = (v: unknown): v is ThumbKind => typeof v === 'string' && (THUMB_KINDS as readonly string[]).includes(v);
 
-/** Covers made here are stored under this prefix with a random name, served by GET /api/thumbnails/file/:name. */
-export const CUSTOM_PREFIX = 'thumbnails/custom/';
+import { CUSTOM_PREFIX } from './coverKey';
+export { CUSTOM_PREFIX };
 export const CUSTOM_NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/;
 export const fileUrl = (key: string | null | undefined): string | null =>
   key && key.startsWith(CUSTOM_PREFIX) ? `/api/thumbnails/file/${key.slice(CUSTOM_PREFIX.length)}` : null;

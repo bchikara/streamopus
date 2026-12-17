@@ -144,5 +144,7 @@ export function readIntent(body: unknown, find: FindPack = builtinOnly): { inten
     intent.fields = Object.fromEntries(pack.fields.filter((f) => typeof fields[f.key] === 'string').map((f) => [f.key, String(fields[f.key]).replace(/[\u0000-\u001f]/g, ' ').slice(0, f.max)]));
   }
   if (typeof b.logo === 'string') intent.logo = b.logo;
+  const brandName = typeof b.brandName === 'string' ? b.brandName.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60) : '';
+  if (brandName) intent.brandName = brandName;
   return { intent, pack };
 }

@@ -141,5 +141,5 @@ export function learnedNotes(m: LearnedModel): string[] {
 
 const NOTE_NAMES: Record<ScoreFeature, string> = {
   hook: 'Strong openings', energy: 'High energy', specifics: 'Concrete specifics', length: 'Lengths near 30 seconds',
-  exchange: 'Back-and-forth', questions: 'Questions', clarity: 'Clear audio', ai: 'The AI read',
+  exchange: 'Back-and-forth', questions: 'Questions', clarity: 'Clear audio', ai: 'The AI read', chat: 'Chat peaks',
 };

@@ -25,6 +25,7 @@ import { logger } from '../utils/logger';
 import { bump } from './monitoring/signals';
 import { assertWritable } from '../startup/readOnlyGuard';
 import { isInUse, pathsInUse, sweepJobFolders } from './tempOwners';
+import { attemptSignal } from './jobAttempt';
 
 export type { DirectUploadParams, InitiateUploadParams } from '../types/services';
 
@@ -379,10 +380,12 @@ export async function downloadFromR2(r2Key: string): Promise<string> {
   await ensureTempDir();
   const localPath = path.join(TEMP_DIR, `${uuidv4()}.${safeExt(r2Key)}`);
 
-  const response = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: r2Key }));
+  // A job run that timed out (services/jobAttempt.ts) cancels its download instead of finishing it in the background.
+  const signal = attemptSignal();
+  const response = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: r2Key }), signal ? { abortSignal: signal } : {});
   if (!response.Body) throw new Error('Empty response from R2');
 
-  await pipeline(response.Body as Readable, createWriteStream(localPath));
+  await pipeline(response.Body as Readable, createWriteStream(localPath), signal ? { signal } : {});
   return localPath;
 }
 

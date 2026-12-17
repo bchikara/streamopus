@@ -5,6 +5,7 @@ import { startEngager } from '../services/engage/engine';
 import { startExpiryWatch } from '../services/social/expiryWatch';
 import { startStreamUsage } from '../services/usage';
 import { pushLiveState } from '../services/liveStreams';
+import { broadcastStage } from '../services/stageState';
 import { getIOSafe } from '../services/socketService';
 import { recoverTranscripts } from '../services/transcriptRecovery';
 import { startDailyBackup } from '../queues/backupQueue';
@@ -53,7 +54,8 @@ function startLoops(): void {
   startExpiryWatch();
   // A stream that fails or drops between polls reaches every studio's live chip and Go live panel
   // (on a worker the emit goes through the Redis adapter to the API instances).
-  startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => void pushLiveState(io, id)); });
+  // A stream that ended also stops "since we went live" timers (utils/showClock.ts) through the stage state.
+  startStreamUsage((ids) => { const io = getIOSafe(); if (io) ids.forEach((id) => { void pushLiveState(io, id); void broadcastStage(io, id).catch(() => undefined); }); });
   startExportRecovery();
   void startDailyBackup().catch(failed('Backup schedule'));
   // Results of published posts, read on a schedule by their age (services/social/metrics).

@@ -14,6 +14,7 @@ import { AngleRow, angleRows } from '../multicam/AngleRow';
 import { SOUND_H, soundLanes, SoundRows, soundsHeight } from './SoundRows';
 import { CutCard, CutPoints, cutsOf, Playhead } from './Marks';
 import { MarkerStrip } from '../marks/MarkerStrip';
+import { ChatPeaks } from '../marks/ChatPeaks';
 import { AssistMarks } from '../assist/AssistMarks';
 import { CommentPins } from '../comments/CommentPins';
 import { SelectionChip } from '../selection/SelectionChip';
@@ -188,6 +189,7 @@ export function Timeline({ editor, viewRef }: { editor: Editor; /** Filled with 
             {zoomRow > 0 && <PunchRow editor={editor} pps={view.pps} top={TRACK_TOP + trackH + ROWS_PAD + camRow * (ROW_H + ROW_GAP)} from={shownFrom} to={shownTo} />}
             <Rows editor={editor} view={view} top={rowsTop} height={height} from={shownFrom} to={shownTo} />
             <SoundRows editor={editor} view={view} top={TRACK_TOP + trackH + rowsHeight(upper + 1 + added) + ROWS_PAD} height={height} from={shownFrom} to={shownTo} />
+            <ChatPeaks editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
             <MarkerStrip editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
             <CommentPins editor={editor} pps={view.pps} from={shownFrom} to={shownTo} />
             <ShotTicks ticks={shotTimes} pps={view.pps} from={shownFrom} to={shownTo} />

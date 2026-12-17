@@ -38,5 +38,10 @@ t('basis: learned says how many of your clips', M.basisLine(learned) === 'Scores
 t('basis: not yet says how many more', /after 5 more posted clips/.test(M.basisLine(M.readBasis({ clips: 3, learned: false, needed: 8, notes: [] }))));
 t('basis: none yet, and junk read as none', /learn from your results after 8/.test(M.basisLine(M.readBasis({ clips: 0, learned: false, needed: 8 }))) && M.readBasis({ clips: 'x' }) === null && M.basisLine(null) === '');
 
+// Chat peaks (viral-chat-peaks): read when well formed, lead the chips, one plain line.
+const chatRead = M.readMoments({ a: { ...moments.a, chat: { atSec: 40, ratio: 9.3, count: 14 } }, b: { ...moments.b, chat: { atSec: 'x' } } });
+t('chat spike read; malformed dropped', chatRead.a.chat?.count === 14 && chatRead.b.chat === undefined);
+t('"chat spiked here" leads the chips, once', JSON.stringify(M.whyChips({ why: ['chat spiked here', 'strong opening'], chat: chatRead.a.chat }, [], 4)) === JSON.stringify(['chat spiked here', 'strong opening']));
+t('chat line', M.chatLine({ atSec: 40.6, ratio: 9.34, count: 14 }) === 'Chat spiked here: 9.3x its usual rate at 0:40 (14 messages in 10 seconds).');
 console.log(fail ? `${fail} failed` : 'ALL PASS');
 process.exit(fail ? 1 : 0);

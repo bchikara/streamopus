@@ -38,7 +38,10 @@ function levelMeter(track: MediaStreamTrack): { read: () => number; close: () =>
   }
 }
 
-function sender(sessionId: string, onTrouble: (t: CaptureTrouble) => void) {
+/** Where a window goes: the meeting transcript by default, the studio's live transcript (lib/studio/liveTranscript.ts) otherwise. */
+export type ChunkPost = (sessionId: string, audio: Blob, query: string) => Promise<{ ok: boolean; status: number; body: unknown }>;
+
+function sender(sessionId: string, onTrouble: (t: CaptureTrouble) => void, post: ChunkPost) {
   const queue: Array<{ blob: Blob; query: string }> = [];
   let sending = false;
   let restUntil = 0;
@@ -49,7 +52,7 @@ function sender(sessionId: string, onTrouble: (t: CaptureTrouble) => void) {
     sending = true;
     try {
       if (Date.now() < restUntil) return;
-      const r = await sendChunk(sessionId, item.blob, item.query);
+      const r = await post(sessionId, item.blob, item.query);
       if (r.status === 503) { restUntil = Date.now() + BACKOFF_MS; onTrouble((r.body as { code?: string } | null)?.code === 'transcriber-busy' ? 'busy' : 'down'); }
       // The workspace's meeting rules do not transcribe this person (backend utils/meetingPolicy.ts): stop sending for this capture.
       else if (r.status === 403) restUntil = Number.POSITIVE_INFINITY;
@@ -66,11 +69,11 @@ function sender(sessionId: string, onTrouble: (t: CaptureTrouble) => void) {
   };
 }
 
-export function startCapture(sessionId: string, track: MediaStreamTrack, onTrouble: (t: CaptureTrouble) => void): () => void {
+export function startCapture(sessionId: string, track: MediaStreamTrack, onTrouble: (t: CaptureTrouble) => void, post: ChunkPost = sendChunk): () => void {
   const mime = pickMime((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t));
   if (!mime) { logger.warn('Meeting transcript: this browser cannot record audio'); return () => undefined; }
   const meter = levelMeter(track);
-  const send = sender(sessionId, onTrouble);
+  const send = sender(sessionId, onTrouble, post);
   const open = new Set<Window>();
   const sample = window.setInterval(() => { const p = meter.read(); for (const w of open) w.peak = Math.max(w.peak, p); }, 100);
 

@@ -14,11 +14,11 @@
  */
 
 export const KEPT_COLLECTIONS: Record<string, readonly string[]> = {
-  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
+  accounts: ['users', 'twofactors', 'signinevents', 'usages', 'streamruns', 'llmusages', 'consents', 'notifications', 'supportthreads', 'billingevents', 'payoutaccounts', 'creatormoneys', 'tips', 'membertiers', 'memberships', 'memberpayments', 'products', 'purchases', 'sponsordeals', 'emailsuppressions', 'lifecyclesends', 'userprefs', 'growthprofiles', 'referrals'],
   support: ['supportaudits', 'statusnotices', 'whatsnewentries'],
   trust: ['trustreports', 'dmcacases', 'staffaudits'],
   workspaces: ['workspaces', 'workspaceinvites', 'activities', 'approvals', 'comments', 'sharelinks', 'ssoconnections', 'ssodomains', 'ssoidentities'],
-  shows: ['projects', 'showbookends', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats'],
+  shows: ['projects', 'showbookends', 'sessions', 'sessionseries', 'participants', 'chatmessages', 'streamchatmessages', 'markers', 'livetranscriptlines', 'alertlogs', 'usersessionscripts', 'slidenotes', 'whiteboards', 'interactions', 'meetings', 'meetingasks', 'meetingmemories', 'streamreports', 'viewerstats', 'bookingpages', 'guestbookings', 'releaseforms', 'releasesignatures'],
   recordings: ['recordings', 'tracks', 'transcripts', 'chaptersets', 'chunks', 'waveformchunks', 'multipartuploads', 'processingjobs', 'metadatadrafts', 'repurposedrafts'],
   editing: ['edits', 'exports', 'editversions', 'edittemplates', 'captionstyles', 'lookfiles', 'soundfiles', 'mediafolders', 'cleansounds', 'audioenhances', 'footagejobs', 'aiavatars', 'avatarvideos', 'avatarusages', 'voiceclones', 'editassistruns'],
   repurpose: ['clips', 'clippresets', 'quotecards'],
@@ -46,6 +46,7 @@ export const LEFT_OUT_COLLECTIONS: Record<string, string> = {
   apikeys: 'sign-ins: API keys; restoring could revive API keys revoked since the backup; owners make new keys after a restore (Settings > Developer)',
   contentexports: 'short-lived: "Download all my content" requests whose archives are deleted after 7 days; a restored row would point at parts already gone',
   apiidempotencies: 'short-lived: 24-hour replay answers for retried API requests, worthless after a restore',
+  bookinglocks: 'short-lived: 20-second per-host leases while a guest booking is written, worthless after a restore',
   webhookdeliveries: 'short-lived: 30-day webhook delivery log; its bodies are copies of data kept in other collections',
 };
 

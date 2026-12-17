@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { Edit, Project, Recording } from '../../models/Project';
 import { PodcastEpisode } from '../../models/Podcast';
 import { purgeExports } from '../export/exportStore';
+import { ownCover } from '../thumbnails/coverKey';
+import { deleteObject } from '../r2Service';
 import { deleteVersions } from '../editVersions';
 import { purgeReviewOf } from '../review/reviewCleanup';
 import { removeRecording } from '../recordingDelete';
@@ -41,6 +43,9 @@ export async function purgeTake(recordingId: unknown): Promise<boolean> {
 /** Everything an edit owns goes with it: exports (stopped when rendering, files removed), versions, review comments and links. */
 export async function purgeEditRows(editId: Id): Promise<void> {
   await purgeExports({ editId });
+  // The edit's own cover from the thumbnail designer.
+  const cover = ownCover((await Edit.findById(editId).select('thumbnail').lean<{ thumbnail?: string }>())?.thumbnail);
+  if (cover && !(await deleteObject(cover))) logger.warn('Edit cover not deleted', { key: cover });
   await deleteVersions({ editId });
   await purgeReviewOf({ editId });
   await Edit.deleteOne({ _id: editId });

@@ -3,6 +3,7 @@ import { bookingSlot } from './inviteEmail';
 import { sendSessionInvites } from './sessionInvites';
 import { sendDueWebinarEmails } from './webinarReminders';
 import { runTick } from './monitoring/jobs';
+import { sendDueBookingReminders } from './guestBooking/reminders';
 
 /**
  * Reminder emails to invited guests and producers: the day before and an
@@ -11,7 +12,7 @@ import { runTick } from './monitoring/jobs';
  * Each reminder is claimed with an atomic update first, so two servers never
  * send it twice. Runs every minute; the same tick sends webinar registrants'
  * reminders, "We're live" and "Replay is ready" (services/webinarReminders.ts),
- * claimed the same way.
+ * claimed the same way, and guest booking reminders (services/guestBooking/reminders.ts).
  */
 
 const HOUR = 3600000;
@@ -42,7 +43,7 @@ export async function sendDueReminders(now = Date.now()): Promise<number> {
 export function startInviteReminders(): void {
   // Heartbeat and error tags for /health/ready (services/monitoring): a failing pass is reported, the loop keeps going.
   const tick = () => void runTick('invite-reminders', async () => {
-    const results = await Promise.allSettled([sendDueReminders(), sendDueWebinarEmails()]);
+    const results = await Promise.allSettled([sendDueReminders(), sendDueWebinarEmails(), sendDueBookingReminders()]);
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   });

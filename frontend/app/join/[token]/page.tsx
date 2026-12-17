@@ -108,7 +108,9 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       if (body.accessToken) rememberToken(body.accessToken);
       try { localStorage.setItem(GUEST_SESSION_KEY, JSON.stringify({ id: body.sessionId, name: session.name })); } catch { /* the guest page just has no link back */ }
       if (!user) await refetchUser();
-      router.push(`/studio/${body.sessionId}`);
+      // A guest from their booking email: the booking key goes on to the green room, which offers the release (components/studio/greenroom/BookedRelease.tsx).
+      const booking = new URLSearchParams(window.location.search).get('b');
+      router.push(`/studio/${body.sessionId}${booking ? `?b=${encodeURIComponent(booking)}` : ''}`);
     } catch (e) {
       logger.error('Join enter failed', e);
       // A network failure reads "Failed to fetch" in the browser: say what it means instead.

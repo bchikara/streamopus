@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { endCardSec, signIn } from './support/helpers';
 import { api, editorUp, saved, selectRange } from './support/editor';
 
 /**
@@ -15,7 +15,10 @@ import { api, editorUp, saved, selectRange } from './support/editor';
  * - the Layout panel explains instead of offering layouts (one person, no screen);
  * - the transcript starts by itself;
  * - cut in the editor, export (720p MP4 / MP3) and check the file with ffprobe:
- *   the edited length, and for the video the picture size of the edit.
+ *   the edited length (a video export adds the 2 s "Made with Cue" end card on
+ *   Free, endCardSec(); an audio export never does), and for the video the
+ *   picture size of the edit. The cut itself is pinned frame by frame in
+ *   backend services/export/__checks__/export-upload-length.check.ts.
  * Everything goes into a new show "E2E upload ..." that is deleted at the end
  * (the show's deletion removes its recordings, browser copies and stored files).
  */
@@ -138,8 +141,9 @@ test('upload: a video and an audio file are prepared, editable, transcribed by t
     await expect(page.getByRole('radiogroup', { name: 'Layout' })).toHaveCount(0);
     const v = await cutAndExport(page, 'video');
     const pv = probe(v.file);
-    process.stdout.write(`\n[video] edited ${v.length.toFixed(3)} s, file ${pv.duration.toFixed(3)} s, ${pv.width}x${pv.height}\n`);
-    expect(Math.abs(pv.duration - v.length)).toBeLessThan(0.15);
+    const card = endCardSec();
+    process.stdout.write(`\n[video] edited ${v.length.toFixed(3)} s, end card ${card} s, file ${pv.duration.toFixed(3)} s, ${pv.width}x${pv.height}\n`);
+    expect(Math.abs(pv.duration - v.length - card)).toBeLessThan(0.15);
     expect(Math.abs(v.length - (40 - (CUT.to - CUT.from)))).toBeLessThan(0.5);
     expect([pv.width, pv.height]).toEqual([720, 1280]);
     expect(pv.audio).toBe(true);

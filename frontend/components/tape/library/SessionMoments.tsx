@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { Moment, SessionTake } from './data';
 import { AudiogramStart } from './MomentAudiogram';
-import { arrange, whyChips, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
+import { arrange, chatLine, whyChips, type MomentFilter, type MomentSort } from '@/lib/clips/moments';
 import { groupRuns, type DirectedMoment, type DirectRun } from '@/lib/clips/directView';
 import { MomentBar, MomentChip, MomentReason, ScorePill, useMoments } from '../clips/MomentScoring';
 import { FindClips } from '../clips/FindClips';
@@ -86,7 +86,7 @@ export function SessionMoments({ clips, takes, onChange, onAdd }: { clips: Momen
               {mv?.label && <MomentChip view={mv} />}
             </span>
           );
-          return <MomentCard key={m.id} m={m} a={a} takeNo={takeNo(m.takeId)} others={othersOf(m)} onAdd={onAdd ? added : undefined} label={label} why={<><ReasonPills reasons={whyChips(mv, m.reasons)} /><MomentReason view={mv} /></>} />;
+          return <MomentCard key={m.id} m={m} a={a} takeNo={takeNo(m.takeId)} others={othersOf(m)} onAdd={onAdd ? added : undefined} label={label} why={<><ReasonPills reasons={whyChips(mv, m.reasons)} /><MomentReason view={mv} />{mv?.chat && <p className="mt-1 text-[13px] text-[#4A4E55]" data-testid="moment-chat">{chatLine(mv.chat)}</p>}</>} />;
         })}
       </ul>
     </div>

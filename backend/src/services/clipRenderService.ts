@@ -12,6 +12,7 @@ import { logoFilter, musicGraph, zoomFilter } from './clipExtrasGraph';
 import type { FrameKey } from '../utils/autoFrame';
 import { frameCropOffsets } from './clipAutoFrame/filter';
 import { ffArgs } from '../utils/ffmpegInput';
+import { attemptKillOptions, attemptSignal } from './jobAttempt';
 import { colourArgs, colourFilter, colourMovflags, probeColour, withColour, type VideoColour } from './media/colourTags';
 
 // No shell: paths and file names are arguments, never parsed as commands.
@@ -185,11 +186,14 @@ export function followExpression(keys: ReadonlyArray<CropKey>): string | null {
 
 /**
  * Runs ffmpeg with `-progress` so a long cut can report how far it is.
- * Kills it at `timeoutMs`; rejects with the last lines it printed.
+ * Kills it at `timeoutMs`, or when the job run it belongs to times out
+ * (services/jobAttempt.ts); rejects with the last lines it printed.
  */
 export function runFfmpeg(args: string[], durationSec: number, timeoutMs: number, onProgress?: (f: number) => void, cwd?: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn('ffmpeg', ffArgs('ffmpeg', ['-progress', 'pipe:1', '-nostats', ...args]), { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
+    const signal = attemptSignal();
+    if (signal?.aborted) { reject(signal.reason instanceof Error ? signal.reason : new Error('cancelled')); return; }
+    const child = spawn('ffmpeg', ffArgs('ffmpeg', ['-progress', 'pipe:1', '-nostats', ...args]), { stdio: ['ignore', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}), ...attemptKillOptions() });
     let err = '';
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
@@ -198,10 +202,11 @@ export function runFfmpeg(args: string[], durationSec: number, timeoutMs: number
       const m = /out_time_(?:us|ms)=(\d+)/.exec(d.toString().split('\n').reverse().join('\n'));
       if (m && onProgress && durationSec > 0) onProgress(Math.min(1, Number(m[1]) / 1e6 / durationSec));
     });
-    child.once('error', (e) => { clearTimeout(timer); reject(e); });
+    child.once('error', (e) => { clearTimeout(timer); reject(signal?.aborted && signal.reason instanceof Error ? signal.reason : e); });
     child.once('close', (code) => {
       clearTimeout(timer);
       if (code === 0) resolve();
+      else if (signal?.aborted) reject(signal.reason instanceof Error ? signal.reason : new Error('cancelled'));
       else reject(new Error(timedOut ? `timed out after ${Math.round(timeoutMs / 1000)}s` : `exit ${code}: ${err.trim().split('\n').slice(-3).join(' | ')}`));
     });
   });

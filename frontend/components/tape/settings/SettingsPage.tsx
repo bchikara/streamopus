@@ -22,6 +22,10 @@ import { Group, Kbd, Row, Toggle } from './parts';
 import { PlanSection } from './PlanSection';
 import { PayoutsSection } from './PayoutsSection';
 import { MoneySection } from './MoneySection';
+import { ProductsSection } from './ProductsSection';
+import { RevenueSection } from './RevenueSection';
+import { SponsorsSection } from './SponsorsSection';
+import { GuestBookingSection } from './booking/GuestBookingSection';
 import { ReferralsSection } from './ReferralsSection';
 import { ConnectedAccounts } from '../publish/ConnectedAccounts';
 import { ConnectedTools } from './ConnectedTools';
@@ -106,6 +110,10 @@ function Section({ id }: { id: SectionId }) {
     case 'plan': return <PlanSection />;
     case 'payouts': return <PayoutsSection />;
     case 'money': return <MoneySection />;
+    case 'products': return <ProductsSection />;
+    case 'revenue': return <RevenueSection />;
+    case 'sponsors': return <SponsorsSection />;
+    case 'guests': return <GuestBookingSection />;
     case 'referrals': return <ReferralsSection />;
     case 'security': return (
       <div className="space-y-8">

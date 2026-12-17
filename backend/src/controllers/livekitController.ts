@@ -256,7 +256,8 @@ export const stopEgress = async (req: Request, res: Response): Promise<void> => 
     const egressClient = new EgressClient(host, apiKey, apiSecret);
 
     const info = await egressClient.stopEgress(egressId);
-    void settleStreams().catch(() => undefined);
+    // Once the run is closed, a "since we went live" timer stops in every renderer (utils/showClock.ts).
+    void settleStreams().then(() => { const io = getIOSafe(); return io ? broadcastStage(io, room) : undefined; }).catch(() => undefined);
     logger.info('LiveKit egress stopped', { egressId });
     pushLive(room);
     pushRefresh(getIOSafe(), room);

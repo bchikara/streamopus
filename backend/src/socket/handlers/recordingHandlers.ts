@@ -1,3 +1,4 @@
+import { endLiveTake } from '../../services/liveTranscript/live';
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import { track } from '../../services/analytics/track';
@@ -17,6 +18,7 @@ import { mayRecord, readRehearsal } from '../../utils/rehearsal';
 import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
 import { newTakeId, stampTakeStart } from '../../services/takeSelection';
+import { unsignedOnStage } from '../../services/guestBooking/takeWarning';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -160,6 +162,10 @@ async function startTake(io: Server, socket: Socket, data: StartData, answer: An
     guestLocal: (await policyForSession(sessionId)).guestLocal,
   });
   track(session.userId, 'recording_started', { audio_only: audioOnly, rehearsal: rehearsalTake }, { dedupeKey: recordingId });
+  // A booked guest on stage without the release signed: tell whoever pressed Record; never blocks (services/guestBooking/takeWarning.ts).
+  void unsignedOnStage(sessionId, String(session.userId), ready.stage)
+    .then((w) => { if (w) socket.emit('release:unsigned', { sessionId, names: w.names, message: w.message }); })
+    .catch((e: Error) => logger.warn('Release check at take start failed', { error: e.message }));
   await startServerCopies(io, sessionId, recordingId);
 }
 
@@ -194,7 +200,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       if (!session) return;
 
       // An open pause closes here: ending while paused keeps everything before the pause.
-      await endTakeOnSession(session);
+      const endedTake = await endTakeOnSession(session);
 
       // The room stops first: every recorder ends now, in line with the host's. Stopping the
       // server-side copies waits on LiveKit egress (seconds when it is slow or has failed), and
@@ -206,6 +212,10 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
       });
       await stopProgramRecording(sessionId);
       await stopBackupCopies(sessionId);
+      // The live transcript's last waiting words (services/liveTranscript/live.ts).
+      if (endedTake) void endLiveTake(sessionId, endedTake);
+      // Timer sources counting the take stop with it (utils/showClock.ts).
+      await broadcastStage(io, sessionId);
     } catch (error) {
       logger.error('Error stopping recording', { sessionId, error: (error as Error).message });
     }

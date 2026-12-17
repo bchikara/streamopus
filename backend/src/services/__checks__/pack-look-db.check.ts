@@ -12,6 +12,7 @@
  * - a kit shared with another setup gets a new kit on a pack switch
  * - an update brings the pack scenes to the manifest version
  * - a stale scenes revision from the Setups tab is 409
+ * - a setup made in the gallery with no kit gets its tagged pack kit from a tune
  *
  *   run:   npx tsx src/services/__checks__/pack-look-db.check.ts
  *   needs: a local mongod (CHECK_MONGO_URI's server). Uses its own database
@@ -149,6 +150,18 @@ async function main(): Promise<void> {
     await cur2!.save();
     const up = await applyLook(cur2!, { mode: 'update', packId: 'neon-vice', scenesRev: cur2!.scenesRev });
     check(up.ok && (await scenesOf()).every((s) => !s.pack || (s.pack as unknown as { version: string }).version === NV.version), 'update brings every pack scene to the manifest version', up);
+
+    // 7. "Use" a pack from the gallery (regression 2026-12-11): the browser makes the setup with no kit, the server
+    //    makes the tagged pack kit from the choice; a later tune (the look file's own colours) keeps the palette.
+    const UV = NV.palettes.find((p) => p.id === 'ultraviolet')!;
+    const bare = await Setup.create({ userId, name: 'Fresh', isDefault: false, scenes: built });
+    const made = await applyLook(bare, { mode: 'tune', packId: 'neon-vice', palette: 'ultraviolet', brandName: 'My \u0007show', logo, scenesRev: 0 });
+    const madeKit = made.ok ? await Brand.findById(made.brand.id).lean() : null;
+    check(made.ok && madeKit?.pack === 'neon-vice' && madeKit.name === 'My  show' && madeKit.logo === logo && madeKit.colors.accent === UV.colors.accent, 'use: the server makes the tagged kit with the palette, name and logo', madeKit);
+    const again = await Setup.findById(bare._id);
+    const tuned = await applyLook(again!, { mode: 'tune', packId: 'neon-vice', fonts: { heading: 'Oswald' }, scenesRev: again!.scenesRev });
+    const tunedKit = tuned.ok ? await Brand.findById(tuned.brand.id).lean() : null;
+    check(tuned.ok && made.ok && tuned.brand.id === made.brand.id && tunedKit?.colors.accent === UV.colors.accent && tunedKit?.fonts.heading === 'Oswald' && tunedKit?.name === 'My  show', 'a later tune keeps the creator\'s palette and name', tunedKit);
   } finally {
     await closeCheckDb();
     redis.kill();

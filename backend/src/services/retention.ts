@@ -14,9 +14,11 @@ import { purgeOldRegistrants } from './webinarRetention';
 import { expireStaleCheckouts } from './payments/ticketSales';
 import { expireStaleTips } from './money/tips';
 import { expireStaleJoins } from './money/memberships';
+import { expireStalePurchases } from './money/purchases';
 import { sweepMeetingRetention } from './meetingPolicyAdmin';
 import { sweepBillingGrace } from './billing/webhookStore';
 import { grantDueRewards } from './growth/conversion';
+import { purgeCancelledBookings } from './guestBooking/privacy';
 import { logger } from '../utils/logger';
 import { runTick } from './monitoring/jobs';
 
@@ -90,7 +92,7 @@ export async function clearOldGuestPhotos(now = Date.now()): Promise<number> {
 
 export function startRetentionSweeps(): void {
   const tick = () => void runTick('retention', async () => {
-    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), expireStaleCheckouts(), expireStaleTips(), expireStaleJoins(), sweepBillingGrace(), sweepMeetingRetention(), grantDueRewards(), sweepOrphanSegments(), sweepEmptyTakes()]);
+    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), expireStaleCheckouts(), expireStaleTips(), expireStaleJoins(), expireStalePurchases(), sweepBillingGrace(), sweepMeetingRetention(), grantDueRewards(), purgeCancelledBookings(), sweepOrphanSegments(), sweepEmptyTakes()]);
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   });

@@ -57,10 +57,25 @@ const MEMBERS = {
   member_cancel_scheduled: member('Membership cancelled: access until the period end, no more charges, keep it'),
   member_ended: member('Membership ended: no more charges'),
   member_link: member('"Email me my member link" (asked for on a members-only page)'),
+  purchase_access: member('Bought a creator\'s product or pay-per-view: the buyer\'s own link'),
+  purchase_links: member('"Email me my links" (asked for on a product page)'),
+  purchase_refunded: member('A purchase was refunded: access ended'),
+} as const satisfies Record<string, EmailKindInfo>;
+
+const booking = (label: string): EmailKindInfo => ({ group: 'sessions', label, required: true, unsubscribe: 'none', automated: true });
+
+/** Guest booking pages (services/guestBooking/): about a booking the guest made or a guest on the host's own page, so required. */
+const BOOKINGS = {
+  booking_confirmed: booking('Guest booked a time on a booking page: time, studio link, reschedule/cancel link, calendar invite (to the guest)'),
+  booking_host_new: booking('A guest booked your show: who, when, their topics, calendar invite (to the host)'),
+  booking_moved: booking('A booking moved to a new time, with the updated calendar invite (guest and host)'),
+  booking_cancelled: booking('A booking was cancelled, with the calendar cancel (guest and host)'),
+  booking_reminder: booking('Booking reminder, a day and an hour before (guest and host)'),
 } as const satisfies Record<string, EmailKindInfo>;
 
 const BASE = {
   ...MEMBERS,
+  ...BOOKINGS,
   verify_email: account('Verify your email (sign-up, resend)'),
   password_reset: account('Reset your password'),
   password_changed: account('Your password was changed'),

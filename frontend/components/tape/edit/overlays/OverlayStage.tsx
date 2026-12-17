@@ -37,7 +37,7 @@ import { useOverlayClock } from './useOverlayClock';
  * overlay's real start and end through cuts.
  */
 
-const TIMED_WIDGETS = ['countdown', 'clock'];
+const TIMED_WIDGETS = ['countdown', 'clock', 'timer'];
 export const usesClock = (l: Layer) => l.type === 'slideshow' || l.type === 'scene' || (l.type === 'widget' && TIMED_WIDGETS.includes(String(l.props.kind)));
 
 /** The layer as drawn after `shown` seconds on screen. */
@@ -48,8 +48,11 @@ export function drawn(layer: Layer, shown: number): Layer {
   return { ...layer, type: 'image', props: { src: srcs.length ? srcs[Math.floor(shown / each) % srcs.length] : '', fit: layer.props.fit } };
 }
 
-/** What a widget reads as "now", ms: a clock starts from the moment kept in `until`, a countdown counts `until` ms down from zero. */
-export const widgetNow = (layer: Layer, shown: number) => Math.round((layer.type === 'widget' && layer.props.kind === 'clock' ? Number(layer.props.until) || 0 : 0) + shown * 1000);
+/**
+ * What a widget reads as "now", ms: a clock starts from the moment kept in `until`, a timer from `until` ms on the take clock
+ * (its time on screen in the edit), a countdown counts `until` ms down from zero.
+ */
+export const widgetNow = (layer: Layer, shown: number) => Math.round((layer.type === 'widget' && (layer.props.kind === 'clock' || layer.props.kind === 'timer') ? Number(layer.props.until) || 0 : 0) + shown * 1000);
 
 /**
  * What an edit adds to one overlay's layer: its shape mask on the layer's box (lib/edit/maskImage.ts, the image

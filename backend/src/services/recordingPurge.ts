@@ -8,9 +8,11 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { deleteObject, r2MultipartService } from './r2Service';
 import { logger } from '../utils/logger';
 import { Project, Recording, Edit } from '../models/Project';
+import { ownCover } from './thumbnails/coverKey';
 import { Transcript } from '../models/Transcript';
 import Session from '../models/Session';
 import Marker from '../models/Marker';
+import { LiveTranscriptLine } from '../models/LiveTranscriptLine';
 import { StreamChatMessage } from '../models/StreamChatMessage';
 import { ChapterSet } from '../models/Chapter';
 import { MetadataDraft } from '../models/MetadataDraft';
@@ -79,17 +81,19 @@ function storageKey(raw: string | undefined | null): string | null {
   if (/^https?:\/\//.test(key)) {
     try { key = new URL(key).pathname.replace(/^\/+/, ''); } catch { return null; }
   }
-  return key.startsWith('uploads/') ? key : null;
+  // Covers made in the thumbnail designer (take, clip, edit) live under thumbnails/custom/ and are Cue's too.
+  return key.startsWith('uploads/') || ownCover(key) ? key : null;
 }
 
 async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget, scope: TakeScope) {
-  const [tracks, clips, cleaned, steadied, multi, enhanced] = await Promise.all([
+  const [tracks, clips, cleaned, steadied, multi, enhanced, edits] = await Promise.all([
     Track.find({ recordingId }).select('s3Key url proxy.key').lean<{ s3Key?: string; url?: string; proxy?: { key?: string } }[]>(),
     Clip.find({ recordingId }).select('s3Key thumbnail').lean<{ s3Key?: string; thumbnail?: string }[]>(),
     CleanSound.find({ recordingId }).select('key previewKey').lean<{ key?: string; previewKey?: string }[]>(),
     FootageJob.find({ recordingId, key: { $exists: true } }).select('key').lean<{ key?: string }[]>(),
     Recording.findById(recordingId).select('multitrack.files.r2Key multitrack.files.alignedKey backupCopy.pieces.key').lean<{ multitrack?: { files?: Array<{ r2Key?: string; alignedKey?: string }> }; backupCopy?: { pieces?: Array<{ key?: string }> } }>(),
     AudioEnhance.find({ recordingId }).select('masterKey afterKey beforeKey').lean<{ masterKey?: string; afterKey?: string; beforeKey?: string }[]>(),
+    Edit.find({ recordingId }).select('thumbnail').lean<{ thumbnail?: string }[]>(),
   ]);
   // Files imported together: the originals as they were added, besides the copies placed on the take (services/multitrack/).
   const multiKeys = (multi?.multitrack?.files ?? []).flatMap((f) => [storageKey(f.r2Key), storageKey(f.alignedKey)]);
@@ -104,6 +108,8 @@ async function collect(recordingId: mongoose.Types.ObjectId, target: PurgeTarget
   cleanKeys.push(...enhanced.flatMap((e) => [storageKey(e.masterKey), storageKey(e.afterKey), storageKey(e.beforeKey)]));
   // Steadied copies (uploads/steady/).
   cleanKeys.push(...steadied.map((c) => storageKey(c.key)));
+  // The edits' covers (their exports' files and covers go in purgeExports).
+  cleanKeys.push(...edits.map((e) => storageKey(e.thumbnail)));
   const uploadQuery = scope.uploads
     ? { $or: [scope.uploads, { key: { $in: trackKeys.filter(Boolean) } }] }
     : { key: { $in: trackKeys.filter(Boolean) } };
@@ -161,8 +167,8 @@ export async function purgeRecordingData(target: PurgeTarget): Promise<PurgeResu
     Chunk.deleteMany({ recordingId }),
     WaveformChunk.deleteMany({ recordingId }),
     ProcessingJob.deleteMany({ recordingId }),
-    // Markers and viewer stream chat saved with this take (services/streamChat/persist.ts), in its own session only.
-    ...(takeRows ? [Marker.deleteMany(takeRows), StreamChatMessage.deleteMany(takeRows)] : []),
+    // Markers, live transcript lines and viewer stream chat saved with this take (services/streamChat/persist.ts), in its own session only.
+    ...(takeRows ? [Marker.deleteMany(takeRows), LiveTranscriptLine.deleteMany(takeRows), StreamChatMessage.deleteMany(takeRows)] : []),
     MultipartUpload.deleteMany({ _id: { $in: uploads.map((u) => u._id) } }),
     // Review comments and links on this take and its edits.
     purgeReviewOf({ recordingId }),

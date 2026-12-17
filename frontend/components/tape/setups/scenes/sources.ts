@@ -1,6 +1,6 @@
 import {
   AlarmClock, AtSign, Bell, Heading, Camera, Clock, Code, Disc3, Eye, Gamepad2, Globe, Goal, Grid2x2, Heart, Image as ImageIcon, Images, ListOrdered, MessageSquare,
-  Layers, Mic, Monitor, MonitorPlay, MonitorUp, Music, Palette, PenLine, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Type, User, Vote, Wallet, type LucideIcon,
+  Layers, Mic, Monitor, MonitorPlay, MonitorUp, Music, Palette, PenLine, Play, Shapes, Rows3, ScrollText, Smile, Sparkles, Swords, Timer, Type, User, Vote, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { MAX_SLIDES, type Layer, type LayerType } from '@/lib/stage/scene';
 import { DESIGNS } from './designs';
@@ -51,6 +51,7 @@ const W = (kind: string, label: string, hint: string, Icon: LucideIcon, descript
 const cueWidgets: SourceKind[] = [
   W('countdown', 'Countdown', 'Starting soon timer', AlarmClock, 'Counts down to the time you set, then shows your message.', ['Any date and time', 'Message when it ends']),
   W('clock', 'Clock', 'Local time on screen', Clock, 'The current time in your time zone.', ['12 or 24 hour']),
+  W('timer', 'Timer', 'Time since you went live', Timer, 'Counts up from when the show went live or the take started. Holds while a take is paused. The studio and the stream show the same time.', ['Since going live or since the take started', 'Same time in the studio and the stream']),
   W('lowerThird', 'Lower third', 'Name and title', Rows3, 'A name and a line under it, for guests, topics or links.', ['Accent colour', 'Two lines']),
   W('ticker', 'Ticker', 'Scrolling banner', ScrollText, 'A line of text that scrolls across the screen.', ['Speed', 'Colours']),
   W('goal', 'Goal bar', 'Progress to a goal', Goal, 'A progress bar towards a goal you update yourself, like a charity drive.', ['Title, current and target', 'Bar colour']),
@@ -123,6 +124,7 @@ export function widgetStart(kind: string): Partial<Layer> {
   switch (kind) {
     case 'countdown': return { x: 25, y: 35, w: 50, h: 30, props: { title: 'Starting in', until: Date.now() + 10 * 60_000, size: 7, text: 'Starting now' } };
     case 'clock': return { x: 82, y: 3, w: 15, h: 8, props: { tz, size: 2.4 } };
+    case 'timer': return { x: 80, y: 3, w: 17, h: 12, props: { title: 'Live for', from: 'live', size: 3 } };
     case 'lowerThird': return { x: 4, y: 76, w: 40, h: 14, props: { title: 'Your name', subtitle: 'What you do or where to find you', size: 2.6 } };
     case 'ticker': return { x: 0, y: 92, w: 100, h: 8, props: { text: 'Follow for more. New episodes every week.', size: 2.2, speed: 25, background: '#0A0A0Add' } };
     case 'goal': return { x: 60, y: 4, w: 36, h: 12, props: { title: 'Charity goal', current: 0, target: 500, size: 2.6 } };

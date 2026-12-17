@@ -7,6 +7,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger';
 import { countedFps, outputFps, streamFps } from './media/frameRate';
 import { ffArgs } from '../utils/ffmpegInput';
+// ffmpeg runs of a take assembly that passed its time limit are killed (services/jobAttempt.ts).
+import { attemptKillOptions } from './jobAttempt';
 import { colourArgs as colourOutArgs, colourFilter as colourStep, colourMovflags, colourOf as colourOfStream, fullColour, type VideoColour } from './media/colourTags';
 
 const execFileAsync = promisify(execFile);
@@ -115,7 +117,7 @@ async function measureDurationSec(filePath: string): Promise<number> {
   const { stderr } = await execFileAsync(
     'ffmpeg',
     ffArgs('ffmpeg', ['-hide_banner', '-nostats', '-progress', 'pipe:2', '-i', filePath, '-map', '0', '-c', 'copy', '-f', 'null', '-']),
-    { maxBuffer: FFMPEG_MAX_BUFFER },
+    { maxBuffer: FFMPEG_MAX_BUFFER, ...attemptKillOptions() },
   );
   const matches = [...stderr.matchAll(/out_time_us=(\d+)/g)];
   const last = matches.length ? Number(matches[matches.length - 1][1]) : 0;
@@ -206,7 +208,7 @@ async function inOneStreamOrder(probes: SegmentProbe[], workDir: string, ext: st
     await execFileAsync(
       'ffmpeg',
       ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', p.path, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', out]),
-      { maxBuffer: FFMPEG_MAX_BUFFER },
+      { maxBuffer: FFMPEG_MAX_BUFFER, ...attemptKillOptions() },
     );
     return out;
   });
@@ -222,7 +224,7 @@ async function stitchByCopy(probes: SegmentProbe[], workDir: string, soundOnly =
   await execFileAsync(
     'ffmpeg',
     ffArgs('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-map', soundOnly ? '0:a' : pictureOnly ? '0:v' : '0', '-c', 'copy', outputPath]),
-    { maxBuffer: FFMPEG_MAX_BUFFER },
+    { maxBuffer: FFMPEG_MAX_BUFFER, ...attemptKillOptions() },
   );
   return { outputPath, mimeType };
 }
@@ -327,7 +329,7 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
     const args = ['-hide_banner', '-loglevel', 'error', '-y'];
     probes.forEach((p) => args.push('-i', p.path));
     args.push('-filter_complex', filter, '-map', '[a]', '-c:a', 'pcm_s16le', outputPath);
-    await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
+    await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER, ...attemptKillOptions() });
     return { outputPath, mimeType: 'audio/wav' };
   }
   const ext = hasVideo ? 'mp4' : 'm4a';
@@ -340,7 +342,7 @@ async function stitchByReencode(probes: SegmentProbe[], gaps: number[], workDir:
   if (hasVideo) args.push('-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-force_key_frames', 'expr:gte(t,n_forced*1)', ...colourArgs(probes));
   if (hasAudio) args.push('-map', '[a]', '-c:a', 'aac', '-b:a', '160k');
   args.push('-movflags', hasVideo ? colourMovflags(takeColour(probes)) : '+faststart', outputPath);
-  await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER });
+  await execFileAsync('ffmpeg', ffArgs('ffmpeg', args), { maxBuffer: FFMPEG_MAX_BUFFER, ...attemptKillOptions() });
   return { outputPath, mimeType: hasVideo ? 'video/mp4' : 'audio/mp4' };
 }
 

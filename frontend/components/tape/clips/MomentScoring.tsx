@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { api } from '@/lib/api';
 import {
-  LABEL_NAMES, basisLine, labelsIn, readBasis, readMoments, whyChips,
+  LABEL_NAMES, basisLine, chatLine, labelsIn, readBasis, readMoments, whyChips,
   type MomentAi, type MomentFilter, type MomentLabel, type MomentSort, type MomentView, type ScoreBasis,
 } from '@/lib/clips/moments';
 import { NotSetUp } from '../states/NotSetUp';
@@ -134,7 +134,7 @@ export function MomentWhy({ view, reasons, basis, ai, fallback }: {
 }) {
   const chips = whyChips(view, reasons, 6);
   const head = chips.length ? chips.slice(0, 2).join(', ') : fallback ?? '';
-  const more = chips.length > 2 || Boolean(view?.reason || view?.hook) || Boolean(basis) || ai?.state === 'not-set-up';
+  const more = chips.length > 2 || Boolean(view?.reason || view?.hook || view?.chat) || Boolean(basis) || ai?.state === 'not-set-up';
   if (!head && !more) return null;
   return (
     <details data-testid="moment-why" className="group mt-1 text-[13px] text-[#6B6F76]" onClick={(e) => e.stopPropagation()}>
@@ -149,6 +149,7 @@ export function MomentWhy({ view, reasons, basis, ai, fallback }: {
           </span>
         )}
         <MomentReason view={view} />
+        {view?.chat && <p data-testid="moment-chat">{chatLine(view.chat)}</p>}
         {basis && <p data-testid="score-basis" data-learned={basis.learned ? 'yes' : 'no'}>{basisLine(basis)}{basis.notes.length > 0 && ` ${basis.notes.join('. ')}.`}</p>}
         {ai?.state === 'not-set-up' && <NotSetUp testId="moments-ai-off" what="AI moment scoring" fallback="Labels come from the transcript and the order is Cue's own pick." className="text-[13px] text-[#4A4E55]" />}
       </div>

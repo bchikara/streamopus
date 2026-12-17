@@ -9,6 +9,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { useDistributedRecording } from '@/hooks/useDistributedRecording';
 import { useConsentGate } from '@/hooks/useConsentGate';
+import { useReleaseWarning } from '@/hooks/useReleaseWarning';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { connectionStateManager } from '@/lib/connection/ConnectionStateManager';
 import { RecordingErrorHandler, type RecordingError } from '@/lib/errors/RecordingErrorHandler';
@@ -219,6 +220,9 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const takeMustWait = useConsentGate({
     socket, participants, notify: (m) => showToast('info', m, 5000),
   });
+
+  // A booked guest on stage has not signed the release: warn, never block (hooks/useReleaseWarning.ts).
+  useReleaseWarning(socket, (m) => showToast('warning', m, 8000));
 
   // The room's current recording id, so a producer can stop what the host started,
   // and when it began, so a producer's timer shows the room's time.

@@ -1,7 +1,7 @@
 'use client';
 
-import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal, Tv, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Users, MessageCircle, Music, MonitorPlay, Clapperboard, Vote, PenLine, Activity, MoreHorizontal, Tv, SlidersHorizontal, FileText } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useMenu } from '@/lib/a11y/useMenu';
 import { MENU, MENU_ITEM } from '@/components/tape/ui';
 
@@ -21,7 +21,7 @@ import { MENU, MENU_ITEM } from '@/components/tape/ui';
  * while one of them is open.
  */
 
-export type StudioPanel = 'people' | 'chat' | 'media' | 'mixer' | 'stream' | 'show' | 'interact' | 'audience' | 'board' | 'health';
+export type StudioPanel = 'people' | 'chat' | 'media' | 'mixer' | 'stream' | 'show' | 'interact' | 'audience' | 'board' | 'health' | 'transcript';
 
 interface SidebarIconRailProps {
   /** Host or producer: may play media into the room. */
@@ -53,6 +53,8 @@ const MORE: ReadonlyArray<Tab> = [
   { id: 'audience', label: 'Attendees', Icon: Tv, runOnly: true },
   // The shared whiteboard's controls (components/studio/whiteboard); the board itself opens on the stage.
   { id: 'board', label: 'Whiteboard', Icon: PenLine, runOnly: true },
+  // Search and highlight what is said while a take records (components/studio/liveTranscript); crew only.
+  { id: 'transcript', label: 'Live transcript', Icon: FileText, runOnly: true },
   // Destinations, output and guests' connections (components/studio/health).
   { id: 'health', label: 'Stream health', Icon: Activity, runOnly: true },
 ];
@@ -82,13 +84,56 @@ function MoreTab({ m, on }: { m: Menu; on: boolean }) {
   );
 }
 
+/** Room kept between the menu and the window's edge. */
+const EDGE_PX = 12;
+/** Never smaller than this, however little room there is: it scrolls instead. */
+const MIN_MENU_PX = 96;
+
+/**
+ * Where the More menu opens (Linear's and Discord's overflow menus): beside
+ * the rail, level with the More tab and running down; when the list does not
+ * fit below and there is more room above (a short window), it runs up from
+ * More instead, but never past the top of the rail, so never under the top
+ * bar. On phones it opens under the tab row. Its height is capped to the room
+ * on its side and it scrolls inside when the list is longer, so every item
+ * stays reachable at 1280x720 and on a phone in landscape.
+ */
+function useMenuPlacement(m: Menu): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties>();
+  useLayoutEffect(() => {
+    if (!m.open) return undefined;
+    const place = () => {
+      const btn = m.button.current;
+      const rail = btn?.closest<HTMLElement>('[data-rail]');
+      if (!btn || !rail) return;
+      const phone = window.matchMedia('(max-width: 639px)').matches;
+      const railBox = rail.getBoundingClientRect();
+      if (phone) {
+        setStyle({ top: railBox.height, bottom: 'auto', maxHeight: Math.max(MIN_MENU_PX, window.innerHeight - railBox.bottom - 8 - EDGE_PX) });
+        return;
+      }
+      const btnBox = btn.getBoundingClientRect();
+      const need = m.box.current?.scrollHeight ?? 0;
+      const below = window.innerHeight - btnBox.top - EDGE_PX;
+      const above = btnBox.bottom - railBox.top;
+      if (need > below && above > below) setStyle({ top: 'auto', bottom: railBox.bottom - btnBox.bottom, maxHeight: Math.max(MIN_MENU_PX, above) });
+      else setStyle({ top: btnBox.top - railBox.top, bottom: 'auto', maxHeight: Math.max(MIN_MENU_PX, below) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [m.open, m.button, m.box]);
+  return style;
+}
+
 /** Rendered beside the tab list, not inside it: a tab list holds only tabs, and the phone row scrolls (it would clip the menu). */
 function MoreMenu({ m, items, active, onToggle }: { m: Menu; items: ReadonlyArray<Tab>; active: StudioPanel | null; onToggle: (panel: StudioPanel) => void }) {
+  const placed = useMenuPlacement(m);
   if (!m.open) return null;
   const pick = (id: StudioPanel) => { m.setOpen(false); onToggle(id); };
   return (
-    <div ref={m.box} role="menu" aria-label="More panels" onKeyDown={m.onKeyDown}
-      className={`absolute bottom-0 right-full z-30 mr-2 w-[200px] max-sm:bottom-auto max-sm:right-0 max-sm:top-full max-sm:mr-0 max-sm:mt-2 ${MENU}`}>
+    <div ref={m.box} role="menu" aria-label="More panels" onKeyDown={m.onKeyDown} style={placed} data-testid="more-panels-menu"
+      className={`absolute right-full top-0 z-30 mr-2 w-[200px] overflow-y-auto overscroll-contain max-sm:right-0 max-sm:top-full max-sm:mr-0 max-sm:mt-2 ${MENU}`}>
       {items.map(({ id, label, Icon }) => (
         <button key={id} type="button" role="menuitem" aria-current={active === id ? 'true' : undefined} onClick={() => pick(id)}
           className={`${MENU_ITEM} ${active === id ? 'font-semibold' : ''}`}>
@@ -127,7 +172,7 @@ export function SidebarIconRail({ canRun, active, onToggle, showScenes = true }:
   const m = useMenu();
   const edge = useRailEdge();
   return (
-    <div ref={edge} className="relative shrink-0 self-start max-sm:z-50 max-sm:order-first max-sm:max-w-full max-sm:self-end">
+    <div ref={edge} data-rail className="relative shrink-0 self-start max-sm:z-50 max-sm:order-first max-sm:max-w-full max-sm:self-end">
       <div
         role="tablist"
         aria-label="Studio panels"

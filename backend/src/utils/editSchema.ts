@@ -128,7 +128,8 @@ export interface EditDoc {
 /** The export sheet's one-click presets (frontend lib/edit/exportOptions.ts PRESETS). */
 export const EXPORT_PRESETS = ['youtube', 'vertical', 'square', 'podcast'] as const;
 export const MARKER_COLORS = ['lime', 'red', 'orange', 'blue', 'purple', 'grey'] as const;
-export interface EditMarker { id: string; at: number; label: string; color?: (typeof MARKER_COLORS)[number] }
+/** `sponsor`: this marker is where a sponsor read sits; posts of an export carrying one get the paid partnership line (services/money/sponsors.ts). */
+export interface EditMarker { id: string; at: number; label: string; color?: (typeof MARKER_COLORS)[number]; sponsor?: true }
 export const MAX_MARKERS = 500;
 export interface EditSourceRef { id: string; at: number; dur: number }
 
@@ -435,7 +436,7 @@ function withMarkers(raw: unknown, extent: number): { markers?: EditMarker[] } {
     if (!isObject(item) || !finite(item.at)) continue;
     const label = typeof item.label === 'string' ? item.label.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
     const color = oneOf(item.color, MARKER_COLORS, 'lime');
-    out.push({ id: id(item.id), at: clamp(item.at, 0, extent), label: label || 'Marker', ...(color !== 'lime' ? { color } : {}) });
+    out.push({ id: id(item.id), at: clamp(item.at, 0, extent), label: label || 'Marker', ...(color !== 'lime' ? { color } : {}), ...(item.sponsor === true ? { sponsor: true as const } : {}) });
   }
   out.sort((a, b) => a.at - b.at);
   return { markers: out };

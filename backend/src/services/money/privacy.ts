@@ -3,6 +3,11 @@ import CreatorMoney from '../../models/CreatorMoney';
 import MemberTier from '../../models/MemberTier';
 import Membership from '../../models/Membership';
 import Tip from '../../models/Tip';
+import Product from '../../models/Product';
+import Purchase from '../../models/Purchase';
+import MemberPayment from '../../models/MemberPayment';
+import SponsorDeal from '../../models/SponsorDeal';
+import { deleteObject } from '../r2Service';
 import { logger } from '../../utils/logger';
 import { connectClient } from '../payments/payoutAccounts';
 import { sendMemberMail } from './memberState';
@@ -19,7 +24,8 @@ const REAL_CHECKOUT = /^cs_/;
 async function closeOpenCheckouts(uid: mongoose.Types.ObjectId): Promise<void> {
   const joins = await Membership.find({ userId: uid, status: 'pending', subscriptionId: { $exists: false } }).select('accountId checkoutSessionId').lean<Array<{ accountId: string; checkoutSessionId: string }>>();
   const tips = await Tip.find({ userId: uid, status: 'pending' }).select('accountId checkoutSessionId').lean<Array<{ accountId: string; checkoutSessionId: string }>>();
-  const open = [...joins, ...tips].filter((r) => REAL_CHECKOUT.test(r.checkoutSessionId));
+  const buys = await Purchase.find({ userId: uid, status: 'pending' }).select('accountId checkoutSessionId').lean<Array<{ accountId: string; checkoutSessionId: string }>>();
+  const open = [...joins, ...tips, ...buys].filter((r) => REAL_CHECKOUT.test(r.checkoutSessionId));
   if (!open.length) return;
   const client = await connectClient();
   for (const r of open) await closeCheckout(client, r.accountId, r.checkoutSessionId);
@@ -44,5 +50,11 @@ export async function forgetMoneyOf(userId: string): Promise<void> {
       await sendMemberMail(m, 'ended').catch((e: Error) => logger.warn('Member ended email failed', { error: e.message }));
     }
   }
-  await Promise.all([CreatorMoney.deleteMany({ userId: uid }), MemberTier.deleteMany({ userId: uid }), Membership.deleteMany({ userId: uid }), Tip.deleteMany({ userId: uid })]);
+  // Products: the stored files go from R2 (a file that will not delete is logged; the rows still go, so nothing can hand it out).
+  const files = await Product.find({ userId: uid, 'file.key': { $exists: true } }).select('file.key').lean<Array<{ file?: { key?: string } | null }>>();
+  for (const f of files) if (f.file?.key && !(await deleteObject(f.file.key))) logger.warn('Product file not deleted', { key: f.file.key });
+  await Promise.all([
+    CreatorMoney.deleteMany({ userId: uid }), MemberTier.deleteMany({ userId: uid }), Membership.deleteMany({ userId: uid }), Tip.deleteMany({ userId: uid }),
+    Product.deleteMany({ userId: uid }), Purchase.deleteMany({ userId: uid }), MemberPayment.deleteMany({ userId: uid }), SponsorDeal.deleteMany({ userId: uid }),
+  ]);
 }

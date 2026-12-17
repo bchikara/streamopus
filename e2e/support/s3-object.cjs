@@ -15,7 +15,12 @@ const { S3Client, PutObjectCommand, HeadObjectCommand } = require(require.resolv
   if (!/^uploads\/e2e-[A-Za-z0-9/_.-]+$/.test(key || '')) throw new Error('key must be under uploads/e2e-');
   const s3 = new S3Client({ region: 'auto', endpoint: process.env.R2_ENDPOINT, forcePathStyle: true, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY } });
   const Bucket = process.env.R2_BUCKET_NAME;
-  if (cmd === 'put') {
+  if (cmd === 'putfile') {
+    // node e2e/support/s3-object.cjs putfile <key> <local file>: a real file (e2e/money-products.spec.ts plays it).
+    const body = require('node:fs').readFileSync(process.argv[4]);
+    await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: 'video/mp4' }));
+    process.stdout.write('ok');
+  } else if (cmd === 'put') {
     await s3.send(new PutObjectCommand({ Bucket, Key: key, Body: Buffer.alloc(Number(size) || 1024, 7), ContentType: 'video/webm' }));
     process.stdout.write('ok');
   } else {

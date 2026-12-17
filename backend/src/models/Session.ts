@@ -63,6 +63,8 @@ export interface ISession extends Document {
   /** The running take is paused since this moment; its earlier pauses are in recordingPauses. */
   recordingPausedAt?: Date;
   recordingPauses?: Array<{ from: Date; to: Date }>;
+  /** The crew turned on the live transcript: on-stage mics are transcribed while a take records (services/liveTranscript/). */
+  liveTranscript?: boolean;
   /** Finished takes' pauses as cuts on their timeline, kept until the take is assembled (bounded). */
   takePauses?: Array<{ takeId: string; cuts: Array<{ atSec: number; durationSec: number }> }>;
   /** The server recording of the program for the take being recorded (services/programRecording.ts). */
@@ -316,6 +318,7 @@ const SessionSchema = new Schema<ISession>(
     recordingCountdown: { endsAt: Date, seconds: Number },
     recordingPausedAt: { type: Date },
     recordingPauses: { type: [{ _id: false, from: Date, to: Date }], default: undefined },
+    liveTranscript: { type: Boolean, default: undefined },
     takePauses: { type: [{ _id: false, takeId: String, cuts: [{ _id: false, atSec: Number, durationSec: Number }] }], default: undefined },
     backupCopies: { type: [{ _id: false, id: String, userId: String, takeId: String, state: String, egressId: String, key: String, startedAt: Date }], default: undefined },
     programRecording: {
