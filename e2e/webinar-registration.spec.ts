@@ -66,7 +66,7 @@ test('register signed out, confirmation, watch link before and after, CSV, close
     // Host turns registration on from the booking, then adds questions and a capacity.
     await page.goto(`/dashboard/schedule/${sessionId}/registration`);
     await page.getByRole('button', { name: 'Turn on registration' }).click();
-    await expect(page.getByText('Registration', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Registration page' })).toBeVisible();
     const saved = await api(page, 'PUT', `/api/webinars/session/${sessionId}`, {
       capacity: 5,
       fields: [
