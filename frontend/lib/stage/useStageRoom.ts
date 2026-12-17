@@ -12,7 +12,7 @@ import { useAlertCue, useMomentCue } from './useShow';
 import type { AlertCue } from './alerts';
 import { screenAudioPubs, screenVideoPubs } from '@/lib/streaming/extraScreens';
 import { rendererMaySubscribe, roleOfMetadata } from './rendererAudio';
-import { BOARD_TRACK_NAME, rendererWantsBoard, rendererWantsTrack } from './playback';
+import { BOARD_TRACK_NAME, TTS_TRACK_NAME, rendererWantsBoard, rendererWantsTrack } from './playback';
 import { readPhoto } from '@/lib/studio/participantMeta';
 import { spotlightOrder } from '@/lib/studio/attendeeControls';
 import { useAnnotationFeed } from '@/components/stage/useAnnotationFeed';
@@ -71,6 +71,8 @@ export interface StageRoomView {
   hostOffAir: boolean;
   /** Soundboard tracks (host or producer), already faded and ducked where they were played. */
   board?: MediaStream[];
+  /** Live TTS lines (host or producer, TTS_TRACK_NAME), at the soundboard's level. */
+  tts?: MediaStream[];
   /** The session ended: nothing is drawn or played. */
   ended?: boolean;
   /** The same voices as `audio`, each with whose it is, for the program mix. */
@@ -108,7 +110,7 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
       const onStage = (p: RemoteParticipant) => rendererMaySubscribe(stage, p.identity, p.metadata);
       room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => {
         // The clip's room track is never taken: this page plays the file itself (lib/stage/playback.ts).
-        const want = pub.trackName === BOARD_TRACK_NAME ? rendererWantsBoard(pub.trackName, p.identity === host, roleOfMetadata(p.metadata)) : rendererWantsTrack(onStage(p), pub.trackName);
+        const want = pub.trackName === BOARD_TRACK_NAME || pub.trackName === TTS_TRACK_NAME ? rendererWantsBoard(pub.trackName, p.identity === host, roleOfMetadata(p.metadata)) : rendererWantsTrack(onStage(p), pub.trackName);
         if (pub.isDesired !== want) pub.setSubscribed(want);
       }));
       const people = order.map((id) => room.remoteParticipants.get(id)).filter((p): p is RemoteParticipant => Boolean(p));
@@ -131,8 +133,10 @@ export function useStageRoom(url: string | null, token: string | null): StageRoo
         return stream ? [{ who: p.identity, stream }] : [];
       }));
       const audio = voices.map((v) => v.stream);
-      const board = [...room.remoteParticipants.values()].map((p) => streamOf(p.getTrackPublicationByName(BOARD_TRACK_NAME) as RemoteTrackPublication | undefined)).filter((s): s is MediaStream => Boolean(s));
-      setView({ tiles, screen, screens, audio, board, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, show, connected: true, failed: false, hostOffAir: Boolean(host) && !heardOnAir({ stage, talks }, host), ended: Boolean(ended), voices, mix });
+      const named = (name: string) => [...room.remoteParticipants.values()].map((p) => streamOf(p.getTrackPublicationByName(name) as RemoteTrackPublication | undefined)).filter((s): s is MediaStream => Boolean(s));
+      const board = named(BOARD_TRACK_NAME);
+      const tts = named(TTS_TRACK_NAME);
+      setView({ tiles, screen, screens, audio, board, tts, sources: hostSources(room.remoteParticipants.get(host)), scene, brand, show, connected: true, failed: false, hostOffAir: Boolean(host) && !heardOnAir({ stage, talks }, host), ended: Boolean(ended), voices, mix });
     };
 
     [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackPublished, RoomEvent.TrackUnpublished,

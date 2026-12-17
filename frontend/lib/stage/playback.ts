@@ -31,6 +31,12 @@ export const isMediaTrackName = (name: string | undefined): boolean => typeof na
  * browser that plays it, so unlike the clip's track the stream renderer takes it as it is, from the host or a producer.
  */
 export const BOARD_TRACK_NAME = 'media:board';
+/**
+ * A producer's typed line read by an AI voice (components/studio/voice/useLiveTts.ts): sent like the
+ * soundboard, by the host or a producer only, and taken by the stream renderer at the soundboard's level.
+ * Speech, not music, so a finished show with "Keep music out" still has it.
+ */
+export const TTS_TRACK_NAME = 'media:tts';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
@@ -134,5 +140,5 @@ export function rendererWantsTrack(onStage: boolean, trackName: string | undefin
 
 /** The soundboard track reaches the stream only from the host or a producer (both run the board; guests have none). */
 export function rendererWantsBoard(trackName: string | undefined, isHost: boolean, role: string | null): boolean {
-  return trackName === BOARD_TRACK_NAME && (isHost || role === 'producer');
+  return (trackName === BOARD_TRACK_NAME || trackName === TTS_TRACK_NAME) && (isHost || role === 'producer');
 }

@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { liveAudioView, readReports, type LiveAudioView } from '../utils/liveAudio';
 import { RoomServiceClient } from 'livekit-server-sdk';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
@@ -113,6 +114,8 @@ export interface StageState {
   recordSkip: RecordSkip;
   /** Mix-minus: guests hear the program mix without themselves. */
   mixMinus: boolean;
+  /** Live mic processing and voice effects (utils/liveAudio.ts): the crew's copy has every report, a guest's only the labels. */
+  liveAudio?: LiveAudioView;
 }
 
 export interface GuestCan { screen: boolean; chat: boolean; unmute: boolean }
@@ -121,7 +124,7 @@ export const guestCanOf = (s: { guestCan?: Partial<GuestCan> | null }): GuestCan
 
 export async function readStageState(sessionId: string): Promise<StageState | null> {
   if (!mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordingStartTime recordingPausedAt recordingPauses recordProgram audioOnly guestCan mayUnmute slides show mix recordSkip mixMinus ' + ATTENDEE_FIELDS);
+  const s = await Session.findById(sessionId).select('userId status stage stageAsk crew live sceneOverlay seats recordingActive recordingStartTime recordingPausedAt recordingPauses recordProgram audioOnly guestCan mayUnmute slides show mix recordSkip mixMinus audioReports voiceFx ' + ATTENDEE_FIELDS);
   if (!s) return null;
   const hostId = String(s.userId);
   // An ended session shows no setup (not even the host's default one).
@@ -179,6 +182,7 @@ export async function readStageState(sessionId: string): Promise<StageState | nu
     mix: normalizeMix(s.mix),
     recordSkip: skipOf(s.recordSkip),
     mixMinus: s.mixMinus === true,
+    liveAudio: liveAudioView(readReports(s.audioReports), s.voiceFx?.guests === true, true),
     ...attendeeViewOf(s, hostId, stage),
     scene: live && active ? { setupId: String(live._id), setupName: live.name, sceneId: active.id, scenes: scenes.map((x) => withNested(x, scenes)), active, brand, pending, held, chosen: Boolean(s.live?.setupId), banners: normalizeBanners(live.banners) } : null,
   };

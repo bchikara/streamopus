@@ -98,6 +98,8 @@ export function guestStageView(state: StageState, me: string): GuestStageState {
     // What is left out of this guest's own recording, never anyone else's; and whether they hear the mix-minus.
     recordSkip: skipFor(state.recordSkip, me),
     mixMinus: state.mixMinus,
+    // Voice-effect labels and whether guests may use one; never anyone's processing report.
+    liveAudio: { guestsFx: state.liveAudio?.guestsFx === true, fx: state.liveAudio?.fx ?? {} },
     // With mix-minus on, the levels of the people on stage (the same as the room metadata, which every participant can read).
     ...(state.mixMinus ? { mix: mirrorMix(state.mix ?? DEFAULT_MIX, state.stage) } : {}),
   };

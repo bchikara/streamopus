@@ -27,6 +27,8 @@ import type { PersonAction } from '@/lib/studio/attendeeControls';
 import type { ProgramInput } from '@/components/stage/programTiles';
 import type { Scene } from '@/lib/stage/scene';
 import { AudiencePane } from '@/components/studio/streamChat/AudiencePane';
+import { VoicePanel } from '@/components/studio/voice/VoicePanel';
+import { useLiveSoundReporter } from '@/components/studio/voice/useLiveSound';
 import { AudiencePanel, InteractPanel, LiveTranscriptPanel, MixerPanel, ShowPanel, WhiteboardPanel } from './lazyPanels';
 import type { StudioRole } from './hostViewParts';
 
@@ -153,6 +155,8 @@ export const HostPanels = memo(function HostPanels(p: HostPanelsProps) {
   const { panel, setPanel, script, sessionId, socket, cue } = p;
   const canRun = p.role !== 'guest';
   const interact = useInteract(socket, sessionId);
+  // Tells the crew what this browser's mic chain runs, and follows the voice-effect permission (components/studio/voice).
+  useLiveSoundReporter(socket, sessionId, p.role);
   // One panel slot on the right: opening one closes the other.
   const closePanel = useCallback(() => setPanel(null), [setPanel]);
   const { setOpen: setScriptOpen } = script;
@@ -176,6 +180,7 @@ export const HostPanels = memo(function HostPanels(p: HostPanelsProps) {
       {canRun && <WhiteboardPanel isOpen={panel === 'board'} onClose={closePanel} handle={p.board} title={p.sessionName} />}
       {canRun && <HealthPanel isOpen={panel === 'health'} onClose={closePanel} state={p.streamHealth} />}
       {canRun && <LiveTranscriptPanel isOpen={panel === 'transcript'} onClose={closePanel} socket={socket} sessionId={sessionId} recording={p.isRecording} />}
+      {panel === 'sound' && <VoicePanel isOpen onClose={closePanel} socket={socket} sessionId={sessionId} role={p.role === 'guest' ? 'guest' : p.role === 'producer' ? 'producer' : 'host'} me={{ id: resolveUserId(p.user) || '', name: resolveUserName(p.user, 'You') }} recording={p.isRecording} />}
       {canRun && panel === 'mixer' && <MixerPanel isOpen onClose={closePanel} socket={socket} sessionId={sessionId} me={{ id: resolveUserId(p.user) || '', name: resolveUserName(p.user, 'You') }} />}
       <InteractPanel isOpen={panel === 'interact'} onClose={closePanel} interact={interact} crew={canRun} sessionId={sessionId} />
       {canRun && <AudiencePanel isOpen={panel === 'audience'} onClose={closePanel} socket={socket} sessionId={sessionId} live={p.liveNow} />}

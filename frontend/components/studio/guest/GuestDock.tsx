@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Socket } from 'socket.io-client';
-import { BadgeInfo, Eye, EyeOff, Hand, RefreshCw, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video, Vote } from 'lucide-react';
+import { AudioLines, BadgeInfo, Eye, EyeOff, Hand, RefreshCw, Keyboard, MessageCircle, Mic, Monitor, MonitorOff, MoreHorizontal, Settings, Smile, Users, Video, Vote } from 'lucide-react';
 import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { SHORTCUTS_EVENT } from '@/components/studio/StudioShortcuts';
 import {
@@ -20,7 +20,7 @@ import { useFlipCamera } from '@/components/studio/useFlipCamera';
  * scenes. The look matches the host's dock so the studio reads as one product.
  */
 
-export type GuestPanel = 'people' | 'chat' | 'interact';
+export type GuestPanel = 'people' | 'chat' | 'interact' | 'sound';
 
 interface GuestDockProps {
   sessionId: string;
@@ -53,6 +53,8 @@ const TABS: ReadonlyArray<{ id: GuestPanel; label: string; Icon: typeof Users }>
   { id: 'people', label: 'People', Icon: Users },
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
   { id: 'interact', label: 'Q&A', Icon: Vote },
+  // Your mic processing and voice effect (components/studio/voice).
+  { id: 'sound', label: 'Voice', Icon: AudioLines },
 ];
 
 /** People and Chat. `compact` is the phone version, a small row over the stage's corner (Meet's mobile call screen). */

@@ -22,6 +22,8 @@ export const SOCKET_LIMITS = {
   crew: { max: 40, windowMs: 10_000, message: 'Too many changes at once. Try again in a few seconds.' },
   // The Mixer's faders send a few changes a second while dragged.
   mix: { max: 80, windowMs: 10_000, message: 'The mixer is changing very fast. Let go of the fader for a moment.' },
+  // Live mic processing reports (one per settings change) and the voice-effects switch.
+  audio: { max: 20, windowMs: 10_000, message: 'Your sound settings are changing very fast. Wait a moment.' },
 } satisfies Record<string, SocketLimit>;
 
 export type SocketLimitKind = keyof typeof SOCKET_LIMITS;

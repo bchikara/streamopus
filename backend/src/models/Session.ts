@@ -161,6 +161,10 @@ export interface ISession extends Document {
   recordingTakes?: Array<{ takeId: string; skip?: Array<{ userId: unknown; sources: string[] }>; /** Changes during the take, on its clock (utils/recordSelection.ts). */ changes?: Array<{ atMs: number; userId: unknown; source: string; recorded: boolean }> }>;
   /** Mix-minus: guests hear the program mix (the Mixer's levels) without themselves (socket mix:minus). */
   mixMinus?: boolean;
+  /** Each person's live mic processing as their browser reports it (utils/liveAudio.ts, socket audio:state), by user id. */
+  audioReports?: unknown;
+  /** Voice effects: guests may use them while `guests` (socket voicefx:allow; host and producers always may). */
+  voiceFx?: { guests?: boolean };
   /**
    * A producer's scene edits for this session only (utils/sceneOverlay.ts): a
    * patch laid over the setup `setupId` while it is the session's setup.
@@ -394,6 +398,8 @@ const SessionSchema = new Schema<ISession>(
     recordSkip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, sources: [String] }], default: undefined },
     recordingSkip: { takeId: { type: String }, skip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId }, sources: [String] }], default: undefined } },
     mixMinus: { type: Boolean },
+    audioReports: { type: Schema.Types.Mixed },
+    voiceFx: { guests: { type: Boolean } },
     recordingTakes: { type: [{ _id: false, takeId: { type: String }, changes: { type: [{ _id: false, atMs: Number, userId: { type: Schema.Types.ObjectId }, source: String, recorded: Boolean }], default: undefined }, skip: { type: [{ _id: false, userId: { type: Schema.Types.ObjectId }, sources: [String] }], default: undefined } }], default: undefined },
     sceneOverlay: { type: Schema.Types.Mixed },
     show: { type: Schema.Types.Mixed },

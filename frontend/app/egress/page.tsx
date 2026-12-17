@@ -32,13 +32,15 @@ const NO_MUSIC_LAYOUT = 'stage-nomusic';
  * their level, the host's scene sound at the scene mixer's volume, the soundboard at its level
  * (left out with `music` off, the "Keep music out" finished show); the master on all of them.
  */
-function programChannels(view: Pick<StageRoomView, 'voices' | 'board' | 'mix'>, heard: Array<{ key: string; stream: MediaStream; volume: number }>, music: boolean): ProgramChannel[] {
+function programChannels(view: Pick<StageRoomView, 'voices' | 'board' | 'tts' | 'mix'>, heard: Array<{ key: string; stream: MediaStream; volume: number }>, music: boolean): ProgramChannel[] {
   const mix = view.mix ?? DEFAULT_MIX;
   const master = levelOf(mix.master);
   return [
     ...(view.voices ?? []).map((v) => ({ key: `voice:${v.who}:${v.stream.id}`, stream: v.stream, level: personLevel(mix, v.who) })),
     ...heard.map((a) => ({ key: `scene:${a.key}`, stream: a.stream, level: a.volume * master })),
     ...(music ? (view.board ?? []) : []).map((s, i) => ({ key: `board:${s.getAudioTracks()[0]?.id ?? i}`, stream: s, level: busLevel(mix, 'board') })),
+    // Live TTS lines are speech: kept with music off too.
+    ...(view.tts ?? []).map((s, i) => ({ key: `tts:${s.getAudioTracks()[0]?.id ?? i}`, stream: s, level: busLevel(mix, 'board') })),
   ];
 }
 

@@ -22,6 +22,7 @@ import phoneUploadRoutes from './routes/phoneUploadRoutes';
 import phoneCameraRoutes from './routes/phoneCameraRoutes';
 import urlImportRoutes from './routes/urlImportRoutes';
 import uploadsFiles from './routes/uploadsFiles';
+import liveTtsRoutes from './routes/liveTtsRoutes';
 import { secretWarnings } from './config/secrets';
 import { migrateWatchTokens } from './services/watchTokenMigration';
 import { settleDuplicateLiveMeetings } from './services/meetingLiveDedupe';
@@ -270,6 +271,8 @@ async function startServer(): Promise<http.Server | https.Server> {
   app.use('/api/voices/clones', voiceCloneRoutes);
   app.use('/api/voice-consent', voiceConsentRouter);
   app.use('/api/voices', voiceRoutes);
+  // A producer's typed line read on stream by a stock voice (services/liveTts.ts).
+  app.use('/api/live-tts', liveTtsRoutes);
   // Settings > AI activity: every AI action in the workspace, with undo (services/aiActivity/).
   app.use('/api/ai-activity', aiActivityRoutes);
   // What transcription, translation and AI voices can do here, per language (utils/languages/).

@@ -43,6 +43,8 @@ import { CueCardLayer } from '@/components/studio/cue/CueCardLayer';
 import { GuestPrompter } from '@/components/studio/prompter/GuestPrompter';
 import { useInteract } from '@/components/studio/interact/useInteract';
 import { InteractPanel } from '@/components/studio/interact/InteractPanel';
+import { VoicePanel } from '@/components/studio/voice/VoicePanel';
+import { useLiveSoundReporter } from '@/components/studio/voice/useLiveSound';
 import { needsMe } from '@/lib/studio/interact';
 import { useAttendee, useHandSync } from '@/components/studio/attendee/useAttendee';
 import { RehearsalBar } from '@/components/studio/attendee/Rehearsal';
@@ -234,6 +236,8 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
 
 function GuestPanels({ session: s, room: r, sessionId }: { session: Session; room: Room; sessionId: string }) {
   const close = () => r.setPanel(null);
+  // Tells the host what this guest's mic chain runs, and drops a voice effect the host no longer allows.
+  useLiveSoundReporter(s.socket, sessionId, 'guest');
   // An account-free guest's address is made up (guest-…@guest.cue.invalid): never show it.
   const me = s.user ? { name: s.user.name, email: s.user.provider === 'guest' ? undefined : s.user.email } : null;
   return (
@@ -249,6 +253,7 @@ function GuestPanels({ session: s, room: r, sessionId }: { session: Session; roo
         canSend={r.rules.can.chat} quick={GUEST_QUICK}
       />
       <InteractPanel isOpen={r.panel === 'interact'} onClose={close} interact={r.interact} crew={false} sessionId={sessionId} />
+      {r.panel === 'sound' && <VoicePanel isOpen onClose={close} socket={s.socket} sessionId={sessionId} role="guest" me={{ id: r.myId, name: resolveUserName(s.user, 'Guest') }} recording={s.isRecording} />}
     </>
   );
 }

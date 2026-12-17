@@ -1,6 +1,7 @@
 'use client';
 
 import { memo, type ReactNode } from 'react';
+import { VoiceFxLabel } from '@/components/studio/voice/VoiceFxLabel';
 import VideoPlayer from '@/components/studio/VideoPlayer';
 import { InviteCard } from '@/components/studio/InviteCard';
 import { FloatingEmojiContainer } from '@/components/studio/FloatingEmoji';
@@ -176,6 +177,7 @@ export const VideoTile = memo(function VideoTile({
         )}
         <span data-testid="tile-name" className="truncate text-[13px] font-medium text-white sm:text-[14px]">{participant.name}</span>
         {!isScreenShareTile && participant.isMicOn && <TileLevel stream={participant.stream} />}
+        {!isScreenShareTile && <VoiceFxLabel userId={participant.userId} local={isLocal} />}
       </div>
 
       {reactions.length > 0 && (
