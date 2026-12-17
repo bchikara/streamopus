@@ -2,6 +2,7 @@ import { viewingAs } from '../startup/readOnlyGuard';
 import { hashPassword } from './passwordHash';
 import User, { IUser } from '../models/User';
 import { reauthenticate, REAUTH_MESSAGES } from './accountLookup';
+import { addressIsManaged, MANAGED_ADDRESS_MESSAGE } from './sso/managedAddress';
 import { sendPasswordAddedEmail, sendSignInMethodRemovedEmail } from './authEmails';
 import { identitiesOf, needsMigration, unlinkVerdict, type LinkedIdentity } from '../utils/identityRules';
 import type { SocialProvider } from '../utils/authRules';
@@ -100,6 +101,8 @@ export async function addPassword(userId: string, password: string, authAt: numb
   const user = await User.findById(userId).select('+password');
   if (!user || user.provider === 'guest') throw new AccountRefusal(404, 'User not found');
   if (user.password) throw new AccountRefusal(409, 'Your account already has a password. Change it with an emailed link.');
+  // A password is a way in that skips the workspace's single sign-on (security review 2026-12-17).
+  if (await addressIsManaged(user)) throw new AccountRefusal(409, MANAGED_ADDRESS_MESSAGE, { code: 'managed' });
   await requireReauth(userId, undefined, authAt);
   const hash = await hashPassword(password);
   const done = await User.updateOne(

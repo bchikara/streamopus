@@ -392,6 +392,26 @@ async function requireSso(w: World): Promise<void> {
   check(Boolean(await Activity.exists({ workspaceId: w.ws, action: 'account.signed_in', detail: /break-glass/ })), 'require: the break-glass sign-in is audited');
   check(Boolean(await Activity.exists({ workspaceId: w.ws, action: 'sso.required' })), 'require: turning it on is audited');
   await sweepMissed(dom.id);
+  await managedAccount(tokenOf(sso), w.ownerToken);
+}
+
+/** A managed account cannot leave the rule by moving its address off the domain or adding a password; the owner can. */
+async function managedAccount(edToken: string, ownerToken: string): Promise<void> {
+  const User = (await import('../../../models/User')).default;
+  const { hashOneTimeToken } = await import('../../../utils/oneTimeToken');
+  const b = new Browser();
+  const move = await b.call('POST', '/api/auth/email-change', { token: edToken, body: { email: 'ed@gmail.example', password: PASSWORD } });
+  check(move.status === 409 && move.body.code === 'managed', 'managed: a member cannot move the address off the domain', move.body);
+  const raw = 'link-asked-before-the-rule-0001';
+  await User.updateOne({ email: 'ed@acme.io' }, { $set: { pendingEmail: 'ed@gmail.example', emailChangeToken: hashOneTimeToken(raw), emailChangeExpires: new Date(Date.now() + 600_000) } });
+  const confirm = await b.call('POST', '/api/auth/email-change/confirm', { body: { token: raw } });
+  check(confirm.status === 409 && Boolean(await User.exists({ email: 'ed@acme.io' })), 'managed: a link asked for before the rule does not move it either', confirm.body);
+  const newbie = await ssoSignIn(new Browser(), 'newbie@acme.io');
+  const pw = await b.call('POST', '/api/auth/password', { token: tokenOf(newbie), body: { password: 'Another-Pass123!' } });
+  const row = await User.findOne({ email: 'newbie@acme.io' }).select('+password').lean<{ password?: string }>();
+  check(pw.status === 409 && !row?.password, 'managed: an account made by SSO cannot add a password', pw.body);
+  const own = await b.call('POST', '/api/auth/email-change', { token: ownerToken, body: { email: 'olive@elsewhere.example', password: PASSWORD } });
+  check(own.status === 200, "managed: the owner's break-glass account can still change its address", own.body);
 }
 
 async function app(): Promise<Server> {
