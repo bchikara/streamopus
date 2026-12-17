@@ -17,7 +17,7 @@
  */
 import type { Server } from 'node:http';
 import mongoose from 'mongoose';
-import { check, finish, freePort, request, throwawayRedis, type Answer } from './harness';
+import { check, finish, freePort, request, throwawayRedis, until, type Answer } from './harness';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 
 process.env.JWT_SECRET ??= 'check-only-secret';
@@ -338,7 +338,6 @@ async function rollingKeys(ctx: Ctx): Promise<void> {
   check(await status(() => rollKey(ctx.editor, k.id)) === 409, 'roll: a revoked key cannot be rolled');
   await revokeKey(ctx.editor, rolled.key.id);
   const ok = async () => (await Activity.countDocuments({ workspaceId: ctx.a.ws, action: { $in: ['api_key.created', 'api_key.rolled', 'api_key.revoked'] } })) >= 3;
-  const { until } = await import('./harness');
   check(await until(ok), 'activity: key made, rolled and revoked are logged');
   const lines = JSON.stringify(await Activity.find({ workspaceId: ctx.a.ws, action: /^api_key\./ }).lean());
   const material = [k.secret, rolled.secret].flatMap((x) => [x, x.slice(9), x.slice(0, 13)]);
@@ -403,6 +402,8 @@ async function audit(ctx: Ctx): Promise<void> {
   const { listKeys } = await import('../../developer/apiKeys');
   const k = await newKey(ctx.a.owner, ['shows:read']);
   await call(k.secret, 'GET', '/me', undefined, { 'CF-IPCountry': 'de' });
+  // The key's last use is written after the answer (middleware/apiKeyAuth.ts touch, not awaited): wait for that write.
+  await until(async () => Boolean((await ApiKey.findById(k.id).select('lastUsedAt').lean<{ lastUsedAt?: Date | null }>())?.lastUsedAt), 5000);
   const row = await ApiKey.findById(k.id).lean<Record<string, unknown>>();
   check(row?.lastUsedCountry === 'DE' && row.lastUsedAt instanceof Date && !JSON.stringify(row).includes('127.0.0.1'), 'audit: last use and country, never the address', row);
   const mine = await listKeys(ctx.viewer);
