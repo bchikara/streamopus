@@ -101,7 +101,7 @@ export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, screen
   const shown = scene ?? (other ? FALLBACK[other] : null);
   if (shown) {
     return (
-      <div className={`relative w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: transparent ? 'transparent' : brand?.colors.background ?? look.background, containerType: 'size' }}>
+      <div className={`relative isolate w-full overflow-hidden ${ASPECT_CLASS[format]}`} style={{ background: transparent ? 'transparent' : brand?.colors.background ?? look.background, containerType: 'size' }}>
         {brand && <link rel="stylesheet" href={BRAND_FONTS_CSS} />}
         {brand?.fontFiles?.length ? <style>{fontFacesCss(brand, asset)}</style> : null}
         <SceneTransition scene={shown} animate={mode === 'live'} asset={asset} brand={brand} output={output}
@@ -111,7 +111,7 @@ export const SceneRenderer = memo(function SceneRenderer({ tiles, screen, screen
   }
   const layout = autoLayout(tiles.length, Boolean(screen));
   return (
-    <div className="relative aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>
+    <div className="relative isolate aspect-video w-full overflow-hidden" style={{ background: look.background, containerType: 'size' }}>
       {screen && layout.screen && (
         <div className="absolute overflow-hidden bg-black" style={{ ...box(layout.screen), borderRadius: '1cqw' }}>
           <Video stream={screen.stream} fit="contain" />
