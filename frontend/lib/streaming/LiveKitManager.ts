@@ -5,7 +5,7 @@
  */
 
 import { apiOrigin } from '@/lib/api-config';
-import { readStudioSound } from '@/lib/prefs/studioSound';
+import { attachMicProcessing, micCapture } from '@/lib/audio/liveDsp/micProcessing';
 import { IdentityChangedError } from '@/lib/studio/identityGuard';
 import { readPhoto, readRole } from '@/lib/studio/participantMeta';
 import { CALL_PUBLISH, captureResolution, type CaptureFps, type CaptureQuality } from './captureSize';
@@ -213,20 +213,19 @@ export class LiveKitManager {
     const resolution = captureResolution(videoQuality, this.capture.fps);
     // Turning the camera back on later (setCameraEnabled) reuses these.
     this.room.options.videoCaptureDefaults = { ...this.room.options.videoCaptureDefaults, resolution, ...(cameraId ? { deviceId: cameraId } : {}) };
-    // Mic processing follows the person's Studio sound settings (Settings > Audio).
-    this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...readStudioSound(), ...(micId ? { deviceId: micId } : {}) };
+    // Capture follows Studio sound (Settings > Audio) and the live chain's rules (lib/audio/liveDsp/settings.ts).
+    this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, ...micCapture(micId) };
     this.room.options.publishDefaults = { ...this.room.options.publishDefaults, ...CALL_PUBLISH };
-
-    // Publish mic first so it can be added to the camera MediaStream below.
+    // Publish mic first so it can be added to the camera MediaStream below; live processing goes on it before the recorder reads it.
     if (enableMicrophone) {
-      const audioTrack = await createLocalAudioTrack({ ...readStudioSound(), ...(micId ? { deviceId: micId } : {}) });
+      const audioTrack = await createLocalAudioTrack(micCapture(micId));
       await this.room.localParticipant.publishTrack(audioTrack);
+      await attachMicProcessing(audioTrack, () => this.refreshLocalStreams());
     }
 
     if (enableCamera) await this.publishCamera(resolution, cameraId);
 
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    this.refreshLocalStreams();
   }
 
   /**
@@ -265,10 +264,7 @@ export class LiveKitManager {
     return this.room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
   }
 
-  private refreshLocalStreams(): void {
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
-  }
+  private refreshLocalStreams(): void { this.rebuildLocalStreamsFromPublications(); this.callbacks.onLocalStreamsReady(this.localStreams); }
 
   /** Open the camera, put the effect on it, then publish: nobody ever sees the raw picture first. */
   private async publishCamera(resolution = captureResolution(this.capture.quality, this.capture.fps), cameraId = this.capture.cameraId): Promise<void> {
@@ -336,8 +332,7 @@ export class LiveKitManager {
     if (track && !track.isMuted) {
       await track.restartTrack({ resolution, ...(this.capture.cameraId ? { deviceId: this.capture.cameraId } : {}) });
     }
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    this.refreshLocalStreams();
   }
 
   /** Switch to another camera or mic (not during a take, for the same reason). */
@@ -351,8 +346,7 @@ export class LiveKitManager {
       this.room.options.audioCaptureDefaults = { ...this.room.options.audioCaptureDefaults, deviceId };
       await this.room.switchActiveDevice('audioinput', deviceId);
     }
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    this.refreshLocalStreams();
   }
 
   /** Safe before join: the effect is then applied to the camera before it is first published. */
@@ -378,8 +372,9 @@ export class LiveKitManager {
 
   async toggleMicrophone(enabled: boolean): Promise<void> {
     await this.room.localParticipant.setMicrophoneEnabled(enabled);
-    this.rebuildLocalStreamsFromPublications();
-    this.callbacks.onLocalStreamsReady(this.localStreams);
+    const mic = this.room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
+    if (enabled && mic instanceof LocalAudioTrack) await attachMicProcessing(mic, () => this.refreshLocalStreams());
+    this.refreshLocalStreams();
   }
 
   getLocalStreams() {
