@@ -63,7 +63,7 @@ async function load() {
   return {
     P, User: (await import('../../../models/User')).default, Session: (await import('../../../models/Session')).default,
     Webinar: (await import('../../../models/Webinar')).default, Interaction: (await import('../../../models/Interaction')).default,
-    Lms: (await import('../../../models/LmsPackage')).LmsPackage, r2: await import('../../r2Service'), jwt: await import('../../../utils/jwt'),
+    Track: (await import('../../../models/Track')).Track, Lms: (await import('../../../models/LmsPackage')).LmsPackage, r2: await import('../../r2Service'), jwt: await import('../../../utils/jwt'),
     store: await import('../store'), exportStore: await import('../../export/exportStore'),
   };
 }
@@ -232,6 +232,25 @@ async function webinarStep(m: M, w: World): Promise<void> {
   check((await call(w.strangerToken, 'GET', `/api/lms/packages?webinar=${w.sessionId}`)).status === 404, 'stranger cannot list the webinar packages');
 }
 
+/**
+ * A webinar's replay belongs to the show its take is filed under, not the one its session names
+ * (Session.projectId is the host's to change): a host pointing their session at a show of their own
+ * cannot package a recording filed in someone else's show.
+ */
+async function movedSessionStep(seed: Seeder, m: M, w: World): Promise<void> {
+  const ownerShow = await seed.put(m.P.Project, { userId: w.owner, name: 'Owner team show', recordings: [], edits: [], exports: [] });
+  const host = await m.User.create({ email: `host-${String(id())}@example.test`, name: 'Former member', password: 'CheckPass123!', provider: 'local', emailVerified: true, plan: 'business' });
+  const own = await seed.put(m.P.Project, { userId: host._id, name: 'Host own show', recordings: [], edits: [], exports: [] });
+  const session = await seed.put(m.Session, { shareToken: String(id()), userId: host._id, projectId: own, name: 'Moved class', kind: 'show', status: 'ended', endedAt: new Date() });
+  await seed.put(m.Webinar, { userId: host._id, sessionId: session, publicId: String(id()), replay: { enabled: true, exportId: null, expiresDays: null } });
+  const take = await seed.put(m.P.Recording, { projectId: ownerShow, sessionId: session, name: 'Owner take', duration: 6, status: 'ready', tracks: [], participants: [], trackIds: [] });
+  await seed.put(m.Track, { recordingId: take, participantId: host._id, sourceId: 'program', sourceType: 'program', sourceName: 'Program', type: 'video', s3Bucket: 'b', s3Key: `${BASE}/v.mp4`, url: '', name: 'replay.mp4', status: 'ready' });
+  const token = m.jwt.generateAccessToken(host);
+  const opts = await call(token, 'GET', `/api/lms/options?webinar=${String(session)}`);
+  const made = await call(token, 'POST', '/api/lms/packages', { webinar: String(session), mode: 'embedded' });
+  check(opts.status === 404 && made.status === 404, "a session pointed at the host's own show cannot package a take filed in another show", { opts: opts.status, made: made.status });
+}
+
 async function lifecycleStep(m: M, w: World, embeddedId: string): Promise<void> {
   const keyOf = async (pid: string) => (await m.Lms.findById(pid).select('key').lean<{ key?: string }>())?.key;
   const key = await keyOf(embeddedId);
@@ -271,6 +290,7 @@ async function main(): Promise<void> {
     const embedded = await embeddedStep(m, w);
     await streamedStep(m, w);
     await webinarStep(m, w);
+    await movedSessionStep(seed, m, w);
     await lifecycleStep(m, w, embedded);
   } finally {
     server?.close();
