@@ -30,6 +30,8 @@ export interface MoneyRow {
   refundedAt?: number | null;
   /** The show (session id) it belongs to, if any. */
   show?: string | null;
+  /** The product (Product id) of a product or pay-per-view sale. */
+  product?: string | null;
   /** What was sold, for the CSV (a show, a product title, a tier). */
   item: string;
   status: string;
@@ -82,7 +84,26 @@ export interface CurrencyReport {
   bySource: Breakdown[];
   /** key = show id, or '' for money not tied to a show (memberships, tips on the creator page). */
   byShow: Breakdown[];
-  byMonth: Array<{ month: string; gross: number; net: number }>;
+  /** key = Product id; product and pay-per-view sales only (units = count). */
+  byProduct: Breakdown[];
+  /** Net per source in each month (refunds can make one negative), for the chart. */
+  byMonth: MonthTotals[];
+}
+
+export interface MonthTotals { month: string; gross: number; net: number; sources: Record<RevenueSource, number> }
+
+function monthOf(mine: MoneyRow[], month: string, r: Range): MonthTotals {
+  const from = Date.parse(`${month}-01T00:00:00Z`);
+  const sub = { from: Math.max(from, r.from), to: Math.min(nextMonth(from), r.to) };
+  const t = zero();
+  const by = Object.fromEntries(REVENUE_SOURCES.map((s) => [s, zero()])) as Record<RevenueSource, Totals>;
+  for (const row of mine) {
+    if (!touches(row, sub)) continue;
+    add(t, row, sub);
+    add(by[row.source], row, sub);
+  }
+  const sources = Object.fromEntries(REVENUE_SOURCES.map((s) => [s, by[s].net])) as Record<RevenueSource, number>;
+  return { month, gross: t.gross, net: t.net, sources };
 }
 
 export function report(rows: MoneyRow[], r: Range): CurrencyReport[] {
@@ -91,14 +112,12 @@ export function report(rows: MoneyRow[], r: Range): CurrencyReport[] {
     const mine = rows.filter((x) => x.currency === currency);
     const totals = zero();
     for (const row of mine) if (touches(row, r)) add(totals, row, r);
-    const byMonth = monthsOf(r).map((month) => {
-      const from = Date.parse(`${month}-01T00:00:00Z`);
-      const sub = { from: Math.max(from, r.from), to: Math.min(nextMonth(from), r.to) };
-      const t = zero();
-      for (const row of mine) if (touches(row, sub)) add(t, row, sub);
-      return { month, gross: t.gross, net: t.net };
-    });
-    return { currency, totals, bySource: groupBy(mine, r, (x) => x.source), byShow: groupBy(mine, r, (x) => x.show ?? ''), byMonth };
+    const byMonth = monthsOf(r).map((month) => monthOf(mine, month, r));
+    const sold = mine.filter((x) => x.source === 'products' && x.product);
+    return {
+      currency, totals, bySource: groupBy(mine, r, (x) => x.source), byShow: groupBy(mine, r, (x) => x.show ?? ''),
+      byProduct: groupBy(sold, r, (x) => x.product as string), byMonth,
+    };
   });
 }
 

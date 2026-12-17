@@ -31,9 +31,12 @@ export interface PurchaseView {
 
 export interface Totals { count: number; gross: number; fees: number; refunds: number; net: number }
 export interface Breakdown { key: string; totals: Totals }
-export interface CurrencyReport { currency: string; totals: Totals; bySource: Breakdown[]; byShow: Breakdown[]; byMonth: Array<{ month: string; gross: number; net: number }> }
+export type RevenueSource = 'tickets' | 'tips' | 'memberships' | 'products';
+/** One month's gross and net, and the net of each source (a refund can make one negative). */
+export interface MonthTotals { month: string; gross: number; net: number; sources: Record<RevenueSource, number> }
+export interface CurrencyReport { currency: string; totals: Totals; bySource: Breakdown[]; byShow: Breakdown[]; byProduct: Breakdown[]; byMonth: MonthTotals[] }
 export interface MemberStats { currency: string; mrr: number; active: number; joined: number; ended: number; churnRate: number | null }
-export interface RevenueView { range: { from: number; to: number }; currencies: CurrencyReport[]; members: MemberStats[]; shows: Record<string, string>; everSold: boolean }
+export interface RevenueView { range: { from: number; to: number }; currencies: CurrencyReport[]; members: MemberStats[]; shows: Record<string, string>; products: Record<string, string>; everSold: boolean }
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 

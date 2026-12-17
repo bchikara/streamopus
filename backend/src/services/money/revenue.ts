@@ -55,7 +55,7 @@ async function productRows(uid: Id, r: Range): Promise<MoneyRow[]> {
   const titles = new Map((await Product.find({ userId: uid }).select('title').lean<Array<{ _id: Id; title: string }>>()).map((p) => [String(p._id), p.title]));
   return rows.filter((x) => x.paidAt).map((x) => ({
     source: 'products', at: (x.paidAt as Date).getTime(), amount: x.amount, fee: x.fee, currency: x.currency,
-    refundedAt: x.status === 'refunded' ? ms(x.endedAt) : null, show: sid(x.sessionId), item: titles.get(String(x.productId)) ?? 'Product', status: x.status,
+    refundedAt: x.status === 'refunded' ? ms(x.endedAt) : null, show: sid(x.sessionId), product: String(x.productId), item: titles.get(String(x.productId)) ?? 'Product', status: x.status,
   }));
 }
 
@@ -87,6 +87,8 @@ export interface RevenueView {
   currencies: CurrencyReport[];
   members: MemberStats[];
   shows: Record<string, string>;
+  /** Product titles for the per-product table (archived ones included; a sold product is never deleted). */
+  products: Record<string, string>;
   /** Anything at all was ever sold (the empty state differs from "nothing in this range"). */
   everSold: boolean;
 }
@@ -97,6 +99,8 @@ export async function revenueOf(userId: string, r: Range, now = Date.now()): Pro
   const members = await Membership.find({ userId: uid, startedAt: { $exists: true } }).select('status amount currency startedAt endedAt')
     .lean<Array<{ status: string; amount: number; currency: string; startedAt?: Date; endedAt?: Date }>>();
   const names = await showNames(uid, rows);
+  const productIds = [...new Set(rows.map((x) => x.product).filter((x): x is string => Boolean(x)))];
+  const titles = await Product.find({ _id: { $in: productIds }, userId: uid }).select('title').lean<Array<{ _id: Id; title: string }>>();
   const everSold = rows.length > 0 || members.length > 0 || Boolean(
     await Tip.exists({ userId: uid, status: { $in: COUNTED } }) ?? await Purchase.exists({ userId: uid, status: { $in: COUNTED } })
     ?? await Registrant.exists({ userId: uid, 'payment.status': { $in: COUNTED } }),
@@ -106,6 +110,7 @@ export async function revenueOf(userId: string, r: Range, now = Date.now()): Pro
     currencies: report(rows, r),
     members: memberStats(members.map((m) => ({ status: m.status, amount: m.amount, currency: m.currency, startedAt: ms(m.startedAt), endedAt: ms(m.endedAt) })), r, now),
     shows: Object.fromEntries(names),
+    products: Object.fromEntries(titles.map((p) => [String(p._id), p.title])),
     everSold,
   };
 }

@@ -86,7 +86,7 @@ const T0 = Date.UTC(2026, 9, 1);
 const rows: MoneyRow[] = [
   { source: 'tickets', at: T0 + 1 * D, amount: 1000, fee: 50, currency: 'usd', show: 's1', item: 'Ticket', status: 'paid' },
   { source: 'tips', at: T0 + 2 * D, amount: 500, fee: 25, currency: 'usd', show: 's1', item: 'Tip', status: 'refunded', refundedAt: T0 + 40 * D },
-  { source: 'products', at: T0 + 35 * D, amount: 1200, fee: 60, currency: 'usd', show: null, item: '=HYPERLINK("x")', status: 'paid' },
+  { source: 'products', at: T0 + 35 * D, amount: 1200, fee: 60, currency: 'usd', show: null, product: 'p0', item: '=HYPERLINK("x")', status: 'paid' },
   { source: 'memberships', at: T0 + 36 * D, amount: 800, fee: 80, currency: 'eur', show: null, item: 'Gold membership', status: 'paid' },
   { source: 'tickets', at: T0 - 10 * D, amount: 9999, fee: 0, currency: 'usd', show: 's2', item: 'Ticket', status: 'paid' },
 ];
@@ -100,6 +100,21 @@ function sums(): void {
   check(tips?.totals.gross === 500 && tips.totals.refunds === 500 && tips.totals.net === 0, 'refunded tip nets to zero', tips);
   check(usd?.byShow.find((b) => b.key === 's1')?.totals.gross === 1500 && usd.byShow.some((b) => b.key === ''), 'by show, with no-show money apart');
   check(usd?.byMonth.map((m) => m.month).join() === '2026-10,2026-11' && usd.byMonth[0].gross === 1500 && usd.byMonth[1].net === 1140 - 500 + 25, 'by month', usd?.byMonth);
+  const nov = usd?.byMonth[1].sources;
+  check(nov?.tips === -475 && nov.products === 1140 && nov.tickets === 0 && nov.memberships === 0, 'by month and source: net per source, a refund makes one negative', nov);
+  const oct = usd?.byMonth[0];
+  check(Boolean(oct) && oct !== undefined && Object.values(oct.sources).reduce((a, b) => a + b, 0) === oct.net, 'the sources of a month add up to its net', oct);
+  const sales: MoneyRow[] = [
+    { source: 'products', at: T0 + 5 * D, amount: 1200, fee: 60, currency: 'gbp', product: 'p1', item: 'Preset pack', status: 'paid' },
+    { source: 'products', at: T0 + 6 * D, amount: 1200, fee: 60, currency: 'gbp', product: 'p1', item: 'Preset pack', status: 'refunded', refundedAt: T0 + 8 * D },
+    { source: 'products', at: T0 + 7 * D, amount: 300, fee: 15, currency: 'gbp', product: 'p2', item: 'Replay', status: 'paid' },
+    { source: 'tips', at: T0 + 7 * D, amount: 300, fee: 15, currency: 'gbp', item: 'Tip', status: 'paid' },
+  ];
+  const gbp = report(sales, { from: T0, to: T0 + 30 * D })[0];
+  const p1 = gbp?.byProduct.find((b) => b.key === 'p1')?.totals;
+  check(p1?.count === 2 && p1.gross === 2400 && p1.refunds === 1200 && p1.net === 2400 - 1200 - 60, 'by product: units, gross, refunds, net', p1);
+  check(gbp?.byProduct.map((b) => b.key).join() === 'p1,p2', 'by product: product sales only, biggest first', gbp?.byProduct);
+  check(all.find((c) => c.currency === 'eur')?.byProduct.length === 0, 'no product sales: an empty product table');
   const firstMonth = report(rows, { from: T0, to: T0 + 30 * D }).find((c) => c.currency === 'usd');
   check(firstMonth?.totals.gross === 1500 && firstMonth.totals.refunds === 0, 'a refund after the range is not counted in it');
   const later = report(rows, { from: T0 + 38 * D, to: T0 + 45 * D }).find((c) => c.currency === 'usd');
