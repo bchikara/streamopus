@@ -4,9 +4,8 @@ import { MetadataDraft, type IMetadataDraft } from '../../models/MetadataDraft';
 import { Recording } from '../../models/Project';
 import Transcript from '../../models/Transcript';
 import type { LlmClient } from '../llm/client';
-import { chunkSummaryPrompt, metadataPrompt, type ChunkSummary, type MetadataOutput } from '../llm/prompts';
-import { fitTranscript } from '../llm/transcriptBudget';
 import { buildDraft } from './metadataDraft';
+import { writeMetadataWithAi } from './metadataAi';
 import { checkMetadataEdits } from './metadataEdits';
 import { starterMetadata } from './metadataStarter';
 import { toSentences } from '../repurpose/transcriptFacts';
@@ -21,9 +20,6 @@ import { namedFullText } from '../speakerNamesEverywhere';
  * for a person (or their autopilot rules) to use. Chapters already made for
  * the take become the YouTube timestamps, within YouTube's rules.
  */
-
-const METADATA_MAX_TOKENS = 4000;
-const SUMMARY_MAX_TOKENS = 1000;
 
 export interface MetadataView {
   titles: string[];
@@ -100,21 +96,10 @@ export async function generateMetadata(
     return saveDraft(recordingId, userId, buildDraft(out, chapters, durationSec), { transcriptMode: 'full', llmModel: '', source: 'starter' });
   }
 
-  const prepared = await fitTranscript(text, async (chunk, index, total) => {
-    const p = chunkSummaryPrompt({ chunk, index, total });
-    const r = await llm.generateJson<ChunkSummary>({ userId, feature: 'metadata-chunk', tier: 'cheap', effort: 'low', maxTokens: SUMMARY_MAX_TOKENS, ...p });
-    return r.value.summary;
+  const result = await writeMetadataWithAi(llm, userId, {
+    takeName: recording?.name ?? 'Untitled', language: transcript.language ?? '', text, chapterTitles: chapters.map((c) => c.title),
   });
-  const prompt = metadataPrompt({
-    takeName: recording?.name ?? 'Untitled', language: transcript.language ?? '', transcript: prepared.text,
-    mode: prepared.mode, chapterTitles: chapters.map((c) => c.title),
-  });
-  const result = await llm.generateJson<MetadataOutput>({
-    userId, feature: 'metadata', maxTokens: METADATA_MAX_TOKENS, ...prompt,
-    check: (v) => (v.titles.some((t) => t.trim()) ? null : 'no title options'),
-  });
-
-  return saveDraft(recordingId, userId, buildDraft(result.value, chapters, durationSec), { transcriptMode: prepared.mode, llmModel: result.model, source: 'ai' });
+  return saveDraft(recordingId, userId, buildDraft(result.value, chapters, durationSec), { transcriptMode: result.transcriptMode, llmModel: result.model, source: 'ai' });
 }
 
 async function saveDraft(
