@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, FileText, Hand, MessageCircle, Monitor, MonitorOff, PhoneOff, Sparkles, Users } from 'lucide-react';
+import { ArrowLeft, FileText, Hand, MessageCircle, Monitor, MonitorOff, PhoneOff, Smile, Sparkles, Users } from 'lucide-react';
+import EmojiReactionPicker from '@/components/studio/EmojiReactionPicker';
 import { useConfirm } from '@/components/cue/ConfirmDialog';
 import { CameraControl, DockButton, ITEM, MicControl, Popover, Signal, useCanShareScreen } from '@/components/studio/StudioControlBar';
 import { FOCUS } from '@/components/tape/ui';
@@ -81,11 +82,14 @@ export interface MeetingDockProps {
   unread: number;
   onLeave: () => void;
   onEnd: () => void;
+  /** Reactions (large meetings float them up the side, components/studio/meeting/large/ReactionsLayer.tsx). */
+  onReact?: (emoji: string) => void;
 }
 
 export function MeetingDock(p: MeetingDockProps) {
   const canShare = useCanShareScreen();
   const [camMenu, setCamMenu] = useState(false);
+  const [reacting, setReacting] = useState(false);
   return (
     <footer className="relative z-20 flex items-end justify-center gap-3 px-2 pb-[max(env(safe-area-inset-bottom),12px)] pt-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:px-5 sm:pb-4">
       <div className="hidden min-w-0 items-center gap-3 self-center lg:flex">
@@ -101,6 +105,11 @@ export function MeetingDock(p: MeetingDockProps) {
             icon={p.share.on ? <MonitorOff size={19} /> : <Monitor size={19} />} />
         )}
         <DockButton label={p.hand.up ? 'Lower hand' : 'Raise hand'} active={p.hand.up} pressed={p.hand.up} onClick={p.hand.toggle} icon={<Hand size={19} />} />
+        {p.onReact && (
+          <DockButton label="React" icon={<Smile size={19} />} onClick={() => setReacting((v) => !v)} active={reacting} pressed={reacting}>
+            <EmojiReactionPicker isOpen={reacting} onClose={() => setReacting(false)} onSelectEmoji={(e) => { p.onReact?.(e); setReacting(false); }} />
+          </DockButton>
+        )}
         <DockButton label={p.transcribed.on ? 'Transcribed' : 'Not transcribed'} active={p.transcribed.on} pressed={p.transcribed.on} onClick={p.transcribed.toggle}
           title={p.transcribed.on ? 'Stop transcribing my mic' : 'Transcribe my mic again'}
           name={p.transcribed.on ? 'Transcribed, stop transcribing my mic' : 'Not transcribed, transcribe my mic again'} icon={<FileText size={19} />} />

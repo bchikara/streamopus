@@ -64,8 +64,10 @@ interface CreateSessionInput {
   liveStreamDestinations?: boolean;
   preRecordedMediaIds?: string[];
   streamDestinations?: string[];
-  /** 'meeting': a team meeting with a live transcript and no recording. */
+  /** 'meeting': a team meeting with a live transcript (recorded only when the host presses Record). */
   kind?: 'show' | 'meeting';
+  /** A meeting's waiting room from the start: each new person knocks (backend utils/meetingRoom.ts). */
+  waitingRoom?: boolean;
 }
 
 interface UpdateSessionInput {

@@ -23,13 +23,15 @@ import { chipText, selfLine, type LivePolicy } from '@/lib/meeting/policy';
 export const NOTICE_TEXT = 'Transcribing this meeting — no audio or video is saved';
 
 /** The lasting chip in the top bar, with the assistant's pill while anyone may ask it. */
-export function TranscribingChip({ paused, optedOut, policy, assistantOn }: { paused: boolean; optedOut: boolean; policy: LivePolicy | null; assistantOn: boolean }) {
+/** `recording`: the host is recording the meeting (live-large-meetings), so "no audio or video is saved" no longer holds and the chip says so in red. */
+export function TranscribingChip({ paused, optedOut, policy, assistantOn, recording = false }: { paused: boolean; optedOut: boolean; policy: LivePolicy | null; assistantOn: boolean; recording?: boolean }) {
   const off = paused || (policy !== null && !policy.transcribe);
   const self = selfLine({ optedOut, live: policy });
+  const look = recording ? 'border-[#FF3B1F] bg-white text-[#C42A14]' : off ? 'bg-white text-[#4A4E55]' : 'bg-[#C7F000] text-black';
   return (
-    <span role="status" data-testid="meeting-chip" className={`inline-flex min-w-0 items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium ${off ? 'bg-white text-[#4A4E55]' : 'bg-[#C7F000] text-black'}`}>
-      {off ? <Pause size={13} aria-hidden /> : <span className="h-2 w-2 shrink-0 rounded-full bg-black" aria-hidden />}
-      <span className="truncate">{chipText({ paused, live: policy })}</span>
+    <span role="status" data-testid="meeting-chip" className={`inline-flex min-w-0 items-center gap-2 rounded-full border-[1.5px] border-black px-3 py-1 text-[13px] font-medium ${look}`}>
+      {recording ? <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden /> : off ? <Pause size={13} aria-hidden /> : <span className="h-2 w-2 shrink-0 rounded-full bg-black" aria-hidden />}
+      <span className="truncate">{recording ? 'Recording this meeting (the speaker and shared screen)' : chipText({ paused, live: policy })}</span>
       {self && <span className="hidden shrink-0 rounded-full bg-black px-2 py-0.5 text-[11px] text-white sm:inline">{self}</span>}
       {assistantOn && <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-black bg-white px-2 py-0.5 text-[11px] text-black" data-testid="meeting-chip-assistant"><Sparkles size={11} aria-hidden />Assistant on</span>}
     </span>

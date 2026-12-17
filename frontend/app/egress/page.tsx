@@ -15,6 +15,7 @@ import { ProgramDuck, useProgramDuck } from '@/components/stage/programDuck';
 import { BoardContext } from '@/components/stage/BoardView';
 import { useBoardFeed } from '@/components/stage/useBoardFeed';
 import { useRendererHealth } from '@/lib/stage/useRendererHealth';
+import { MeetingComposite } from '@/components/stage/MeetingComposite';
 
 /**
  * Cue's stream renderer: the page LiveKit Egress opens in headless Chrome
@@ -126,6 +127,13 @@ function Template() {
   );
 }
 
+/** A large meeting's recording has its own composite (backend services/meetingRecording.ts MEETING_LAYOUT). */
+function ByLayout() {
+  const params = useSearchParams();
+  if (params.get('layout') === 'meeting') return <MeetingComposite url={params.get('url')} token={params.get('token')} />;
+  return <Template />;
+}
+
 export default function EgressTemplatePage() {
-  return <Suspense fallback={null}><Template /></Suspense>;
+  return <Suspense fallback={null}><ByLayout /></Suspense>;
 }

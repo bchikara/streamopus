@@ -399,6 +399,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             {isMeeting && (
               <p role="note" data-testid="green-room-meeting" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
                 <span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host. You can turn off transcription of your mic once you are in.
+                {serverRole !== 'host' && <> You join with your mic and camera off; turn them on when you want to talk.</>}
               </p>
             )}
             {serverRole === 'guest' && !isMeeting && <BookedRelease sessionId={sessionId} fromUrl={searchParams.get('b')} isGuest />}

@@ -42,7 +42,9 @@ function backToGreenRoom(sessionId: string): void {
   window.location.assign(`/studio/${sessionId}`);
 }
 
-export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer') {
+/** joinMuted: a large meeting seats people with the mic and camera off (Zoom's "Mute participants upon entry"). */
+export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'producer', opts: { joinMuted?: boolean } = {}) {
+  const joinMuted = opts.joinMuted === true;
   const router = useRouter();
   const { user, loading: userLoading } = useUserProfile();
   const { socket, isConnected } = useSocket();
@@ -116,7 +118,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
         await withTimeout(
           // Camera and mic as the person left them in the green room (it used to always open both).
           // Producers publish no camera, and their mic only as a muted push-to-talk track (components/studio/producer/useTalkback.ts).
-          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role, role === 'producer' ? { isCameraOn: false, isMicOn: false } : { isCameraOn: mediaSettingsRef.current.cameraEnabled !== false, isMicOn: mediaSettingsRef.current.microphoneEnabled !== false }),
+          joinSession(sessionId, resolveUserId(user) || 'test-user', userName, role, role === 'producer' || joinMuted ? { isCameraOn: false, isMicOn: false } : { isCameraOn: mediaSettingsRef.current.cameraEnabled !== false, isMicOn: mediaSettingsRef.current.microphoneEnabled !== false }),
           30000,
           'joinSession'
         );
@@ -142,7 +144,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
     };
 
     autoJoin();
-  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, startRecordingSession, sessionId, role, router, showToast]);
+  }, [user, userLoading, isConnected, isAutoRejoining, joinSession, startRecordingSession, sessionId, role, joinMuted, router, showToast]);
 
   // Detect stuck join state (stale ConnectionStateManager) and redirect to setup
   useEffect(() => {

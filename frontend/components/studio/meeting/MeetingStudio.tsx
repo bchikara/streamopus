@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useScreenShare } from '@/hooks/useScreenShare';
@@ -12,31 +12,41 @@ import ReconnectingOverlay from '@/components/studio/ReconnectingOverlay';
 import { HostPresence } from '@/components/studio/HostPresence';
 import { DeviceNotice } from '@/components/studio/DeviceNotice';
 import { StudioLoading } from '@/components/studio/StudioLoading';
-import { ParticipantGrid } from '@/components/studio/ParticipantGrid';
 import { useChatUnread, useReactions, useSpeakers } from '@/components/studio/guest/useGuestRoom';
+import { useGuestRules } from '@/components/studio/GuestRules';
+import { useLargeRoom } from './large/useLargeRoom';
+import { MeetingGallery } from './large/MeetingGallery';
+import { LobbyBanner } from './large/LobbyBanner';
+import { ReactionsLayer } from './large/ReactionsLayer';
+import { PeoplePanel as RawPeople } from './large/PeoplePanel';
 import { useMeeting } from './useMeeting';
 import { useMeetingCapture } from './useMeetingCapture';
 import { JoinNotice, PauseTranscript, TranscribingChip } from './MeetingNotice';
 import { MeetingDock, type MeetingPanel } from './MeetingDock';
 // Each side panel in its own error boundary (components/studio/PanelBoundary.tsx).
 import RawChatSidebar from '@/components/studio/ChatSidebar';
-import { ParticipantsSidebar as RawParticipants } from '@/components/studio/ParticipantsSidebar';
 import { withPanelBoundary } from '@/components/studio/PanelBoundary';
 import { TranscriptPanel as RawTranscript } from './TranscriptPanel';
 import { AssistantPanel as RawAssistant } from './AssistantPanel';
 import { useAssistant } from './useAssistant';
 
 const ChatSidebar = withPanelBoundary(RawChatSidebar, 'chat');
-const ParticipantsSidebar = withPanelBoundary(RawParticipants, 'people');
+const PeoplePanel = withPanelBoundary(RawPeople, 'people');
 const TranscriptPanel = withPanelBoundary(RawTranscript, 'transcript');
 const AssistantPanel = withPanelBoundary(RawAssistant, 'assistant');
 
 /**
- * A meeting (session kind 'meeting', tracker mtg-conversation-mode): the
- * studio's people tiles and chat with a live transcript, modelled on Google
- * Meet's transcript and Claude Meetings. Built apart from HostView and
- * GuestStudio so no Record button, local recorder, egress or scene is ever
- * mounted; the server refuses all of them for a meeting as well.
+ * A meeting (session kind 'meeting', tracker mtg-conversation-mode): people
+ * and chat with a live transcript, modelled on Google Meet's transcript and
+ * Claude Meetings. Built apart from HostView and GuestStudio so no local
+ * recorder, egress or scene is ever mounted.
+ *
+ * Built for hundreds on video (live-large-meetings, docs/LARGE_MEETINGS.md):
+ * everyone is a participant (no stage), people join muted with the camera
+ * off, the gallery is paged and only what is on screen is received
+ * (components/studio/meeting/large). The host's Record makes one composite
+ * of the active speaker and the shared screen on the server, never a file
+ * per camera.
  */
 
 type Session = ReturnType<typeof useHostSession>;
@@ -45,7 +55,8 @@ export type MeetingSeat = 'host' | 'producer' | 'guest';
 const END_WAIT_MS = 5000;
 
 export function MeetingStudio({ sessionId, role, title }: { sessionId: string; role: MeetingSeat; title: string }) {
-  const session = useHostSession(sessionId, role);
+  // Everyone but the host comes in muted with the camera off (Zoom's "Mute participants upon entry").
+  const session = useHostSession(sessionId, role, { joinMuted: role !== 'host' });
   if (session.error) return <StudioLoading label="Could not join the meeting" detail={session.error} />;
   if (!session.isJoined) return <StudioLoading label="Joining the meeting" detail="Setting up your camera and mic" />;
   return <MeetingRoom sessionId={sessionId} role={role} title={title} session={session} />;
@@ -60,12 +71,9 @@ function RoomAudio() {
   );
 }
 
-function SidePanels({ sessionId, role, session: s, panel, onClose, myId }: { sessionId: string; role: MeetingSeat; session: Session; panel: MeetingPanel | null; onClose: () => void; myId: string }) {
+function SidePanels({ sessionId, session: s, panel, onClose, myId }: { sessionId: string; session: Session; panel: MeetingPanel | null; onClose: () => void; myId: string }) {
   return (
     <>
-      <ParticipantsSidebar isOpen={panel === 'people'} onClose={onClose} isHost={role === 'host'} role={role}
-        user={s.user ? { name: s.user.name, email: s.user.provider === 'guest' ? undefined : s.user.email } : null}
-        isMicOn={s.isMicOn} isCameraOn={s.isCameraOn} onInvite={() => undefined} />
       <ChatSidebar isOpen={panel === 'chat'} onClose={onClose} sessionId={sessionId} currentUserId={myId} currentUserName={resolveUserName(s.user, 'Guest')} socket={s.socket} />
     </>
   );
@@ -95,66 +103,90 @@ function useEndMeeting(sessionId: string, s: Session, meetingId: string, endedId
   return () => { setEnding(true); s.socket?.emit('end-session', sessionId); };
 }
 
-function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string; role: MeetingSeat; title: string; session: Session }) {
-  const myId = resolveUserId(s.user) || '';
+
+/** The live transcript's state for this person: their opt-outs, what the workspace allows, the capture. */
+function useTranscript(sessionId: string, s: Session, myId: string) {
   const meeting = useMeeting(sessionId, s.socket);
   const optedOut = meeting.optedOut.includes(myId);
   // The workspace's meeting rules may not transcribe this person or this meeting at all: the mic is then never sent.
   const allowed = meeting.policy ? meeting.policy.you.transcribed : true;
   const active = shouldTranscribe({ joined: meeting.loaded && meeting.policy !== null, ended: meeting.endedId !== null, paused: meeting.paused, optedOut: optedOut || !allowed, micOn: s.isMicOn, hasMic: Boolean(s.localMicStream ?? s.localStream) });
   const trouble = useMeetingCapture(sessionId, s.localMicStream ?? s.localStream, active);
-  const [panel, setPanel] = useState<MeetingPanel | null>('transcript');
-  const unread = useChatUnread(s.socket, panel === 'chat', myId);
-  const reactions = useReactions(s.socket);
-  const speakers = useSpeakers(s.localStream);
-  const share = useScreenShare({ socket: s.socket, contextStartScreenShare: s.contextStartScreenShare, contextStopScreenShare: s.contextStopScreenShare, showToast: s.showToast });
-  const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId);
-  const runs = role === 'host' || role === 'producer';
-  const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
   const people = useMemo(() => [
     { userId: myId, name: resolveUserName(s.user, 'You'), optedOut },
     ...Array.from(s.participants.values()).map((p) => ({ userId: p.userId, name: p.userName, optedOut: meeting.optedOut.includes(p.userId) })),
   ], [myId, s.user, s.participants, optedOut, meeting.optedOut]);
-  const toggleOptOut = (v: boolean) => { void meeting.setOptOut(v).then((ok) => { if (!ok) s.showToast('error', 'Could not save that. Try again.'); }); };
-  const unremembered = meeting.unremembered.includes(myId);
-  const toggleRemember = (remember: boolean) => { void meeting.setRemembered(remember).then((ok) => { if (!ok) s.showToast('error', 'Could not save that. Try again.'); }); };
-  const close = () => setPanel(null);
+  const save = (p: Promise<boolean>) => { void p.then((ok) => { if (!ok) s.showToast('error', 'Could not save that. Try again.'); }); };
+  return {
+    meeting, optedOut, allowed, trouble, people,
+    unremembered: meeting.unremembered.includes(myId),
+    setOptOut: (v: boolean) => save(meeting.setOptOut(v)),
+    setRemembered: (v: boolean) => save(meeting.setRemembered(v)),
+  };
+}
 
+function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId: string) {
+  const { showToast } = s;
+  const notify = useCallback((m: string) => showToast('info', m, 5000), [showToast]);
+  const share = useScreenShare({ socket: s.socket, contextStartScreenShare: s.contextStartScreenShare, contextStopScreenShare: s.contextStopScreenShare, showToast: s.showToast });
+  // Guests follow the host's rules for unmuting and sharing (components/studio/GuestRules.tsx).
+  const rules = useGuestRules({
+    role, socket: s.socket, sessionId, me: myId, isMicOn: s.isMicOn, isScreenSharing: s.contextIsScreenSharing,
+    toggleMic: s.toggleMic, startScreenShare: share.startScreenShare, stopScreenShare: share.stopScreenShare, notify,
+  });
+  const large = useLargeRoom({
+    sessionId, socket: s.socket, participants: s.participants, localScreen: s.localScreenStream ?? null, notify,
+    me: { id: myId, name: resolveUserName(s.user, 'You'), stream: s.localStream, cameraOn: s.isCameraOn, micOn: s.isMicOn, role },
+  });
+  return { notify, share, rules, large };
+}
+
+function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string; role: MeetingSeat; title: string; session: Session }) {
+  const myId = resolveUserId(s.user) || '';
+  const t = useTranscript(sessionId, s, myId);
+  const { meeting } = t;
+  const [panel, setPanel] = useState<MeetingPanel | null>('transcript');
+  const unread = useChatUnread(s.socket, panel === 'chat', myId);
+  const reactions = useReactions(s.socket);
+  const speakers = useSpeakers(s.localStream);
+  const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId);
+  const runs = role === 'host' || role === 'producer';
+  const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
+  const { notify, share, rules, large: L } = useRoomControls(sessionId, role, s, myId);
+  const close = () => setPanel(null);
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio />
       <header className="relative z-20 flex flex-wrap items-center gap-3 px-3 pb-2 pt-3 sm:px-5">
         <h1 className="min-w-0 truncate font-tape-display text-[20px] font-medium">{title || 'Meeting'}</h1>
-        <TranscribingChip paused={meeting.paused} optedOut={optedOut} policy={meeting.policy} assistantOn={assistant.loaded && assistant.settings.enabled} />
+        <TranscribingChip paused={meeting.paused} optedOut={t.optedOut} policy={meeting.policy} assistantOn={assistant.loaded && assistant.settings.enabled} recording={L.room.room.recording} />
         {runs && (meeting.policy?.transcribe ?? true) && <PauseTranscript paused={meeting.paused} onToggle={() => void meeting.setPaused(!meeting.paused)} />}
+        {L.room.room.locked && <span className="rounded-full border-[1.5px] border-black px-2.5 py-0.5 text-[12px] font-medium" data-testid="meeting-locked">Locked</span>}
       </header>
+      {runs && <div className="relative z-30 px-3"><LobbyBanner room={L.room} onView={() => setPanel('people')} notify={notify} /></div>}
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <section aria-label="People" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
-          <JoinNotice meetingId={meeting.id} optedOut={optedOut} onOptOut={toggleOptOut} policy={meeting.policy} unremembered={unremembered} onRemember={toggleRemember} />
-          <ParticipantGrid
-            participants={s.participants} localStream={s.localStream} localScreenStream={s.localScreenStream} user={{ name: resolveUserName(s.user, 'You') }}
-            isHost={role === 'host'} isScreenSharing={s.contextIsScreenSharing} isCameraOn={s.isCameraOn} isMicOn={s.isMicOn} hasRaisedHand={s.hasRaisedHand}
-            showInviteCard={false} onHideInviteCard={() => undefined} sessionId={sessionId}
-            participantReactions={reactions.reactions} onReactionComplete={reactions.remove}
-            renderTileActions={(userId) => meeting.optedOut.includes(userId)
-              ? <span className="absolute bottom-2 right-2 rounded-full bg-black/75 px-2.5 py-1 text-[12px] font-medium text-white sm:bottom-3 sm:right-3">Not transcribed</span>
-              : null}
-          />
+          <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} />
+          <MeetingGallery media={L.media} person={L.person} me={myId} handOf={L.handOf} screenStream={L.screenStream} screenName={L.screenName}
+            noteOf={(id) => (meeting.optedOut.includes(id) ? 'Not transcribed' : null)} />
+          <ReactionsLayer reactions={reactions.reactions} nameOf={L.nameOfSocket} />
         </section>
-        <TranscriptPanel isOpen={panel === 'transcript'} onClose={close} lines={meeting.lines} paused={meeting.paused} people={people} trouble={trouble} failed={meeting.failed} />
+        <TranscriptPanel isOpen={panel === 'transcript'} onClose={close} lines={meeting.lines} paused={meeting.paused} people={t.people} trouble={t.trouble} failed={meeting.failed} />
         <AssistantPanel isOpen={panel === 'assistant'} onClose={close} runs={runs} assistant={assistant} meetingId={meeting.id} sessionId={sessionId} />
-        <SidePanels sessionId={sessionId} role={role} session={s} panel={panel} onClose={close} myId={myId} />
+        <PeoplePanel isOpen={panel === 'people'} onClose={close} me={myId} runs={runs} people={L.people} hands={L.hands} spotlight={L.spotlight} room={L.room} actions={L.actions}
+          guestRules={{ rules: rules.rules, onChange: rules.setRule }} />
+        <SidePanels sessionId={sessionId} session={s} panel={panel} onClose={close} myId={myId} />
       </div>
       <MeetingDock
         isHost={role === 'host'}
-        mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: s.toggleMic }}
+        mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: rules.toggleMic }}
         camera={{ on: s.isCameraOn, toggle: s.toggleCamera }}
-        share={{ on: s.contextIsScreenSharing, start: () => void share.startScreenShare(), stop: share.stopScreenShare }}
+        share={{ on: s.contextIsScreenSharing, start: () => void rules.startScreenShare(), stop: share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
-        speakers={speakers} transcribed={{ on: !optedOut && allowed, toggle: () => { if (allowed) toggleOptOut(!optedOut); } }}
+        speakers={speakers} transcribed={{ on: !t.optedOut && t.allowed, toggle: () => { if (t.allowed) t.setOptOut(!t.optedOut); } }}
         connection={{ quality: s.connectionQuality, state: s.connectionState, rtt: s.connectionMetrics?.rtt, loss: s.connectionMetrics?.packetLoss }}
-        panel={panel} onPanel={(p) => setPanel((cur) => (cur === p ? null : p))} peopleCount={s.participants.size + 1} unread={unread}
-        onLeave={s.leaveSession} onEnd={end}
+        panel={panel} onPanel={(p) => setPanel((cur) => (cur === p ? null : p))} peopleCount={L.people.length} unread={unread}
+        onLeave={s.leaveSession} onEnd={end} onReact={s.sendReaction}
       />
       <RoomOverlays sessionId={sessionId} role={role} session={s} />
     </div>
