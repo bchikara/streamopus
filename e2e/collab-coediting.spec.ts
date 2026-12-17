@@ -47,6 +47,8 @@ function seed(): void {
 async function signInAs(browser: Browser, email: string): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ storageState: SIGNED_OUT });
   const page = await ctx.newPage();
+  // A production build exposes window.__cueSocket only with this flag set before the page loads (contexts/SocketContext.tsx).
+  await page.addInitScript(() => { try { localStorage.setItem('cue:e2e-hooks', '1'); } catch { /* no storage */ } });
   await page.goto('/signin');
   await page.getByPlaceholder('you@example.com').fill(email);
   await page.getByPlaceholder('Enter your password').fill(email === E2E.email ? E2E.password : 'TestPass123');
