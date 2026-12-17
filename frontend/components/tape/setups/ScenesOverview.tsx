@@ -10,6 +10,7 @@ import { saveScenes, type Setup } from './api';
 import { TemplateDialog } from './scenes/TemplateDialog';
 import { blankScene } from './scenes/templates';
 import type { Brand } from '@/lib/stage/brand';
+import { ICON_BTN_SM } from '@/components/tape/ui';
 
 /**
  * A setup's scenes at a glance, managed in place (Streamlabs scene list, as
@@ -20,7 +21,13 @@ import type { Brand } from '@/lib/stage/brand';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
 const TILES: StageTile[] = [{ key: 'h', name: 'Host', stream: null, cameraOn: false, host: true }, { key: 'g', name: 'Guest 1', stream: null, cameraOn: false }];
-const ICON = `grid h-8 w-8 place-items-center rounded-full bg-white/90 text-black shadow hover:bg-white ${FOCUS}`;
+/**
+ * Hover actions sit on their own layer above an inert, isolated preview
+ * (Canva page thumbnails, Google Slides filmstrip, Figma frame previews): a
+ * pack's alert or art never covers them, and solid white outlined buttons
+ * read over any picture.
+ */
+const ICON = `${ICON_BTN_SM} shadow-[0_2px_0_0_#000]`;
 const T_LABEL = { cut: 'Cut', fade: 'Fade', slide: 'Slide', stinger: 'Stinger' } as const;
 
 function SceneCard({ s, all, edit, onRename, onDuplicate, onDelete, only, drag, brand, onMove }: {
@@ -37,13 +44,13 @@ function SceneCard({ s, all, edit, onRename, onDuplicate, onDelete, only, drag, 
     <li draggable={!renaming} onDragStart={drag.onDragStart} onDragOver={drag.onDragOver} onDrop={drag.onDrop}
       className={`group relative cursor-grab rounded-[16px] border bg-white p-2 active:cursor-grabbing ${drag.over ? 'border-black ring-2 ring-[#C7F000]' : 'border-[#E3E5E8] hover:border-[#9AA0A8]'}`}>
       <Link href={`${edit}?scene=${s.id}`} draggable={false} className={`block overflow-hidden rounded-[10px] ${FOCUS}`} aria-label={`Edit ${s.name}`}>
-        <span className="pointer-events-none block" aria-hidden><SceneRenderer tiles={TILES} scene={s} scenes={all} mode="edit" asset={assetUrl} brand={brand} /></span>
+        <span className="pointer-events-none relative isolate z-0 block" aria-hidden><SceneRenderer tiles={TILES} scene={s} scenes={all} mode="edit" asset={assetUrl} brand={brand} /></span>
       </Link>
-      <div className="absolute right-4 top-4 hidden gap-1 group-hover:flex group-focus-within:flex">
+      <div className="absolute right-4 top-4 z-10 hidden gap-1.5 group-hover:flex group-focus-within:flex">
         {onMove.earlier && <button type="button" aria-label={`Move ${s.name} earlier`} onClick={onMove.earlier} className={ICON}><ArrowLeft size={14} aria-hidden /></button>}
         {onMove.later && <button type="button" aria-label={`Move ${s.name} later`} onClick={onMove.later} className={ICON}><ArrowRight size={14} aria-hidden /></button>}
         <button type="button" aria-label={`Duplicate ${s.name}`} onClick={onDuplicate} className={ICON}><Copy size={14} aria-hidden /></button>
-        <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={() => setConfirm(true)} className={`${ICON} disabled:opacity-40`}><Trash2 size={14} aria-hidden /></button>
+        <button type="button" aria-label={`Delete ${s.name}`} disabled={only} onClick={() => setConfirm(true)} className={ICON}><Trash2 size={14} aria-hidden /></button>
       </div>
       <div className="flex items-center gap-2 px-1 pb-1 pt-2">
         {renaming ? (
@@ -55,7 +62,7 @@ function SceneCard({ s, all, edit, onRename, onDuplicate, onDelete, only, drag, 
         <span className="text-[12px] text-[#6B6F76]">{T_LABEL[t.type]} · {s.layers.length} source{s.layers.length === 1 ? '' : 's'}</span>
       </div>
       {confirm && (
-        <div role="alertdialog" aria-label={`Delete ${s.name}?`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setConfirm(false); } }} className="absolute inset-x-2 bottom-2 flex items-center gap-2 rounded-[12px] border border-[#E3E5E8] bg-white p-2 text-[13px] shadow-lg">
+        <div role="alertdialog" aria-label={`Delete ${s.name}?`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setConfirm(false); } }} className="absolute inset-x-2 bottom-2 z-20 flex items-center gap-2 rounded-[12px] border border-[#E3E5E8] bg-white p-2 text-[13px] shadow-lg">
           <span className="flex-1">Delete <b>{s.name}</b>?</span>
           <button type="button" autoFocus onClick={() => { setConfirm(false); onDelete(); }} className={`rounded-full bg-[#C42A14] px-3 py-1 font-semibold text-white ${FOCUS}`}>Delete</button>
           <button type="button" onClick={() => setConfirm(false)} className={`rounded-full px-2 py-1 hover:bg-[#F1F2F4] ${FOCUS}`}>Keep</button>

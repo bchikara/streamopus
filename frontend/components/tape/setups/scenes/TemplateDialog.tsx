@@ -7,6 +7,7 @@ import { SCENE_TEMPLATES, type SceneTemplate } from './templates';
 import { assetUrl } from '@/lib/stage/assets';
 import type { Brand } from '@/lib/stage/brand';
 import { useBrand } from './ColorField';
+import { ICON_BTN_SM } from '@/components/tape/ui';
 
 
 const TILES: StageTile[] = [
@@ -21,12 +22,12 @@ function Card({ t, onPick, onDelete, brand }: { t: SceneTemplate; onPick: () => 
   return (
     <li className="relative">
       <button type="button" onClick={onPick} className={`w-full rounded-[16px] border border-[#E3E5E8] p-2 text-left hover:border-black ${FOCUS}`}>
-        <div className="pointer-events-none overflow-hidden rounded-[10px]" aria-hidden>{hero && <SceneRenderer tiles={TILES} scene={hero} scenes={scenes} mode="edit" asset={assetUrl} brand={brand} />}</div>
+        <div className="pointer-events-none relative isolate z-0 overflow-hidden rounded-[10px]" aria-hidden>{hero && <SceneRenderer tiles={TILES} scene={hero} scenes={scenes} mode="edit" asset={assetUrl} brand={brand} />}</div>
         <p className="mt-2 px-1 text-[15px] font-semibold">{t.name}</p>
         <p className="px-1 text-[13px] text-[#4A4E55]">{t.forWho}</p>
         <p className="mt-1 px-1 pb-1 text-[12px] text-[#6B6F76]">{scenes.map((s) => s.name).join(', ')}</p>
       </button>
-      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${t.name}`} title="Delete this template" className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-white/90 text-[#6B6F76] shadow hover:text-[#C42A14] ${FOCUS}`}><Trash2 size={15} aria-hidden /></button>}
+      {onDelete && <button type="button" onClick={onDelete} aria-label={`Delete ${t.name}`} title="Delete this template" className={`absolute right-3 top-3 z-10 ${ICON_BTN_SM} hover:text-[#C42A14]`}><Trash2 size={15} aria-hidden /></button>}
     </li>
   );
 }
