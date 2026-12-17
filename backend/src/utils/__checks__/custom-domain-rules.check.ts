@@ -51,7 +51,7 @@ t('no target: nothing proves', !cnamePoints([''], ''));
 for (const p of ['/api/webinars/public/abc', '/api/webinars/watch/tok/heartbeat', '/api/embed/AAAAAAAAAAAAAAAA', '/api/money/public/x', '/api/money/member/k', '/api/setups/assets/a.png', '/health/live']) {
   t(`allowed: ${p}`, customPathAllowed(p));
 }
-for (const p of ['/api/money/public/products/abc', '/api/money/public/products/abc/buy', '/api/guest-booking/public/my-show', '/api/guest-booking/manage/tok', '/api/auth/signin', '/api/auth/refresh', '/api/user/profile', '/api/workspaces/1/branding', '/api/v1/me', '/api/developer/keys', '/api/sso/start', '/api/dev/fake-dns', '/api/billing/webhook', '/admin/queues', '/api/embed/session/123', '/api/custom-domains/tls-ask', '/health/ready', '/uploads/x']) {
+for (const p of ['/api/money/public/products/abc', '/api/money/public/products/abc/buy', '/api/money/public/PRODUCTS/abc', '/api/money/public/Products/abc/buy', '/api/MONEY/public/products/abc/links', '/api/money/public/products', '/api/guest-booking/public/my-show', '/api/guest-booking/manage/tok', '/api/auth/signin', '/api/auth/refresh', '/api/user/profile', '/api/workspaces/1/branding', '/api/v1/me', '/api/developer/keys', '/api/sso/start', '/api/dev/fake-dns', '/api/billing/webhook', '/admin/queues', '/api/embed/session/123', '/api/custom-domains/tls-ask', '/health/ready', '/uploads/x']) {
   t(`refused: ${p}`, !customPathAllowed(p));
 }
 

@@ -109,12 +109,14 @@ const READ = new Set(['GET', 'HEAD']);
 export function customPathAllowed(path: string, method = 'GET'): boolean {
   if (path === '/health/live') return READ.has(method);
   if (!path.startsWith('/api/')) return false;
-  const rest = path.slice(4);
+  // Express matches routes without regard to case, so the lists are read on the lower-cased path:
+  // '/money/public/PRODUCTS/x' reaches the products route and must meet its refusal.
+  const rest = path.slice(4).toLowerCase();
   // Stored pictures are only read here; their upload routes share the prefix.
   if (/^\/setups\/assets\//.test(rest)) return READ.has(method) && PUBLIC_API.some((re) => re.test(rest));
   // Products and pay-per-view are not scoped to the domain's workspace yet, so they are never served on a
   // custom host (their pages /p and /buy are not in CUSTOM_PAGE_PREFIXES either). Guest booking is not listed at all.
-  if (/^\/money\/public\/products\//.test(rest)) return false;
+  if (/^\/money\/public\/products(\/|$)/.test(rest)) return false;
   return PUBLIC_API.some((re) => re.test(rest));
 }
 
