@@ -1,6 +1,6 @@
 # "We never train AI models on your content": what it rests on
 
-Written 2026-12-06 (tracker ux-ai-trust). The public line "We never train AI models on your content." appears in Settings > Privacy & data, Settings > AI services and on the pricing page (`frontend/components/tape/settings/NoTrainingNote.tsx`). **The wording is not final: owner and lawyer to confirm** (`docs/OWNER_ACTIONS.md` 4.17). This file lists every path by which Cue sends a creator's content to an AI system, and the provider setting that keeps it out of training. Nothing here has been confirmed with a vendor in writing yet; the "Confirm" column is the owner's to tick.
+Written 2026-12-06 (tracker ux-ai-trust). The public line "We never train AI models on your content." appears in Settings > Privacy & data, Settings > AI services and on the pricing page (`frontend/components/tape/settings/NoTrainingNote.tsx`). **The wording is not final: owner and lawyer to confirm** (`docs/OWNER_ACTIONS.md` 4.24). This file lists every path by which Cue sends a creator's content to an AI system, and the provider setting that keeps it out of training. Nothing here has been confirmed with a vendor in writing yet; the "Confirm" column is the owner's to tick.
 
 Why it matters: 69% of creators fear their content will be used to train AI without permission (Adobe, 2025; `reports/Creator tool user needs.md`). Zoom's 2023 terms change shows that vague training language alone forces public reversals.
 
