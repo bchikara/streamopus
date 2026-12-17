@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from './support/test';
 import type { Page } from '@playwright/test';
-import { signIn } from './support/helpers';
+import { endCardSec, signIn } from './support/helpers';
 import { API, api, editorUp, saved, seek, storedDoc } from './support/editor';
 import { eased, imageView, placement, type ImageLook } from '../frontend/lib/edit/keyframes';
 
@@ -209,7 +209,8 @@ test('images and keyframes: picture from Media, Ken Burns boxes, keyframes on th
     const out = path.join(WORK, 'images.mp4');
     fs.writeFileSync(out, await (await page.request.get(links.files[0].url)).body());
     const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', out]).toString());
-    expect(Math.abs(dur - 11)).toBeLessThan(0.1);
+    // A video export on Free ends with the 2 s "Made with Cue" card (endCardSec()).
+    expect(Math.abs(dur - 11 - endCardSec())).toBeLessThan(0.1);
     // The preview's maths for the marker, from the stored look (the same numbers as frontend lib/edit/keyframes.ts).
     const want = (frame: number) => { const p = placement(imageView({ w: 1600, h: 1200 }, { w: 1280, h: 720 }, look as ImageLook, frame / 30 - 2, 5)); return { x: (p.x + 0.25 * p.w) * 1280, y: (p.y + 0.25 * p.h) * 720 }; };
     for (const f of [60, 135, 209]) {
