@@ -81,6 +81,80 @@ async function call(handler: Handler, i: { userId?: string; params?: Record<stri
   return out;
 }
 
+type Models = { Session: typeof import('../../models/Session').default; User: typeof import('../../models/User').default };
+type Ctl = { entry: typeof import('../../controllers/sessionEntryController'); room: typeof import('../../controllers/meetingRoomController') };
+
+/**
+ * Security review 2026-12-17: (1) a producer seat asked for while knocking is
+ * re-checked at admit (link reset -> guest; same link -> producer); (2) denied
+ * people leave the list, so denials never fill its cap, and Deny all clears it;
+ * (3) the join link's per-connection limits on guest identities and knocks.
+ */
+async function reviewFixes(i: Models & Ctl & { hostId: string; mk: (name: string, kind: 'meeting' | 'show') => Promise<{ _id: unknown; shareToken: string }> }): Promise<void> {
+  const { Session, User, entry, room, hostId } = i;
+  const m = await i.mk('Review meeting', 'meeting');
+  const sid = String(m._id);
+  await Session.updateOne({ _id: sid }, { $set: { producerToken: 'producer-link-1', meetingRoom: { locked: false, waitingRoom: true } } });
+  const person = async (name: string) => String((await User.create({ name, email: `${name.replace(/\W/g, '').toLowerCase()}-${Date.now()}@example.test`, provider: 'local', emailVerified: true, password: 'Check-only-1' }))._id);
+  const roleOf = async (id: string) => (await Session.findById(sid).lean())?.crew?.find((c) => String(c.userId) === id)?.role;
+
+  const p1 = await person('Pat One');
+  const k1 = await call(entry.enterSession, { userId: p1, params: { token: 'producer-link-1' }, body: {} });
+  check(k1.status === 202, 'producer link in a waiting room knocks', k1);
+  const view = await call(room.getMeetingRoom, { userId: hostId, params: { id: sid } });
+  check((view.body.waiting as Array<{ userId: string; role: string }>).find((w) => w.userId === p1)?.role === 'producer', 'the host sees the knock would take a co-host seat');
+  await Session.updateOne({ _id: sid }, { $set: { producerToken: 'producer-link-2' } });
+  await call(room.postAdmit, { userId: hostId, params: { id: sid }, body: { userIds: [p1] } });
+  check((await roleOf(p1)) === 'guest', 'producer link reset before admit: seated as a guest');
+  const p2 = await person('Pat Two');
+  await call(entry.enterSession, { userId: p2, params: { token: 'producer-link-2' }, body: {} });
+  await call(room.postAdmit, { userId: hostId, params: { id: sid }, body: { userIds: [p2] } });
+  check((await roleOf(p2)) === 'producer', 'same producer link at admit: seated as a co-host');
+
+  // Fill the list to one under its cap with stand-ins, deny some, and knock: denials no longer count.
+  const { MAX_WAITING } = await import('../../utils/meetingRoom');
+  const fillers = Array.from({ length: MAX_WAITING - 1 }, (_, n) => ({ userId: new mongoose.Types.ObjectId(), name: `F${n}`, at: new Date(Date.now() + n), role: 'guest' }));
+  await Session.updateOne({ _id: sid }, { $set: { waiting: fillers } });
+  const last = await person('Last In');
+  check((await call(entry.enterSession, { userId: last, params: { token: m.shareToken }, body: {} })).body.status === 'waiting', 'the 500th knock waits');
+  const over = await person('Over Cap');
+  check((await call(entry.enterSession, { userId: over, params: { token: m.shareToken }, body: {} })).status === 503, 'past the cap the lobby is full');
+  await call(room.postDeny, { userId: hostId, params: { id: sid }, body: { userId: String(fillers[0].userId) } });
+  check((await call(entry.enterSession, { userId: over, params: { token: m.shareToken }, body: {} })).body.status === 'waiting', 'a denial frees its place in the list');
+  const cleared = await call(room.postDeny, { userId: hostId, params: { id: sid }, body: { all: true } });
+  const after = await Session.findById(sid).lean();
+  check(cleared.body.denied === MAX_WAITING && (after?.waiting ?? []).length === 0, 'Deny all clears the waiting room', cleared.body);
+  check((after?.lobbyDenied ?? []).some((x) => String(x) === over), 'cleared knocks are denied for good');
+  check((await call(room.getKnock, { userId: over, params: { id: sid } })).body.status === 'denied', 'a cleared knocker is told');
+  check((await call(entry.enterSession, { userId: over, params: { token: m.shareToken }, body: {} })).body.status === 'denied', 'a cleared knocker cannot knock again');
+  check((await call(room.postDeny, { userId: String(p2), params: { id: sid }, body: { all: true } })).status === 200, 'a co-host may clear the lobby');
+  await limiterChecks();
+}
+
+/** The join link's limits (middleware/meetingLimits.ts) through a real express server and the throwaway Redis. */
+async function limiterChecks(): Promise<void> {
+  const express = (await import('express')).default;
+  const { guestCreateIpLimiter, knockIpLimiter, GUEST_CREATE_PER_HOUR, KNOCKS_PER_15_MIN } = await import('../../middleware/meetingLimits');
+  const app = express();
+  app.use(express.json());
+  app.post('/guest', guestCreateIpLimiter, (_req, res) => { res.status(200).json({}); });
+  app.post('/knock', knockIpLimiter, (req, res) => { res.status(req.body?.kind === 'knock' ? 202 : 200).json({}); });
+  const server = app.listen(0);
+  const port = (server.address() as net.AddressInfo).port;
+  const post = async (path: string, body: unknown) => (await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
+  try {
+    for (let n = 0; n < GUEST_CREATE_PER_HOUR; n++) await post('/guest', { name: `G${n}` });
+    check((await post('/guest', { name: 'one more' })) === 429, 'guest identities are limited per connection');
+    check((await post('/guest', {})) === 200, 'a request that makes no guest (no name) is not limited by it');
+    for (let n = 0; n < KNOCKS_PER_15_MIN + 5; n++) await post('/knock', { kind: 'seat' });
+    check((await post('/knock', { kind: 'knock' })) === 202, 'entries that seat or refuse do not count as knocks');
+    for (let n = 1; n < KNOCKS_PER_15_MIN; n++) await post('/knock', { kind: 'knock' });
+    check((await post('/knock', { kind: 'knock' })) === 429, 'knocks are limited per connection');
+  } finally {
+    server.close();
+  }
+}
+
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
   await openCheckDb('meeting-lobby');
@@ -146,7 +220,7 @@ async function main(): Promise<void> {
     await enter('Turned Away');
     const tId = String((await User.findOne({ name: 'Turned Away' }))?._id);
     check((await call(room.postDeny, { userId: earlyId, params: { id: sid }, body: { userId: tId } })).status === 403, 'a guest cannot deny');
-    check((await call(room.postDeny, { userId: hostId, params: { id: sid }, body: { userId: tId } })).status === 200, 'the host denies');
+    check((await call(room.postDeny, { userId: hostId, params: { id: sid }, body: { userId: tId } })).status === 200, "the host denies");
     check((await call(room.getKnock, { userId: tId, params: { id: sid } })).body.status === 'denied', 'denied: their page is told');
     const back = await enter('Turned Away', tId);
     check(back.body.status === 'denied' && !(await seatOf(tId)), 'denied: knocking again does not help', back);
@@ -168,6 +242,8 @@ async function main(): Promise<void> {
     await call(room.patchMeetingRoom, { userId: hostId, params: { id: sid }, body: { waitingRoom: false } });
     check(Boolean((await seatOf(ids[0])) && (await seatOf(ids[1]))), 'turning the waiting room off seats everyone waiting');
     check(!(await seatOf(tId)), '...but never the denied');
+
+    await reviewFixes({ Session, User, entry, room, hostId, mk });
 
     // A show ignores the switches (and its room controls are 404).
     const show = await mk('A show', 'show');

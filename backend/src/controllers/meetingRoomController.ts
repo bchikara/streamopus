@@ -72,14 +72,17 @@ export const postAdmit = async (req: Request, res: Response): Promise<void> => {
   } catch (error) { fail(res, 'admit', error); }
 };
 
+/** Turn one knock away (`{userId}`), or clear the whole waiting room (`{all: true}`, Deny all). */
 export const postDeny = async (req: Request, res: Response): Promise<void> => {
   try {
+    const all = req.body?.all === true;
     const userId = typeof req.body?.userId === 'string' ? req.body.userId : '';
-    if (!mongoose.Types.ObjectId.isValid(userId)) { res.status(400).json({ success: false, message: 'Say who to turn away' }); return; }
+    if (!all && !mongoose.Types.ObjectId.isValid(userId)) { res.status(400).json({ success: false, message: 'Say who to turn away' }); return; }
     const session = await hostOf(req, res);
     if (!session) return;
-    const done = await deny(String(session._id), userId);
-    res.status(done ? 200 : 404).json({ success: done, ...(done ? {} : { message: 'They are no longer waiting' }) });
+    const count = await deny(String(session._id), all ? { all: true } : { userId });
+    if (all) { res.json({ success: true, denied: count }); return; }
+    res.status(count ? 200 : 404).json({ success: count > 0, ...(count ? {} : { message: 'They are no longer waiting' }) });
   } catch (error) { fail(res, 'deny', error); }
 };
 

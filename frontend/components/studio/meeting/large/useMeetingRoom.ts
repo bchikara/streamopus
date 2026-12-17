@@ -19,7 +19,8 @@ export interface MeetingRoomView {
   setLocked: (on: boolean) => Promise<string | null>;
   setWaitingRoom: (on: boolean) => Promise<string | null>;
   admit: (userIds: string[] | 'all') => Promise<string | null>;
-  deny: (userId: string) => Promise<string | null>;
+  /** One person, or 'all' (Deny all: clears the waiting room). */
+  deny: (userId: string | 'all') => Promise<string | null>;
   record: (on: boolean) => Promise<string | null>;
 }
 
@@ -63,9 +64,9 @@ export function useMeetingRoom(sessionId: string, socket: Socket | null): Meetin
     if (r.ok && r.body?.admitted) { const gone = new Set(r.body.admitted); setWaiting((w) => w.filter((k) => !gone.has(k.userId))); }
     return failure(r);
   }, [sessionId]);
-  const deny = useCallback(async (userId: string) => {
-    const r = await denyPerson(sessionId, userId);
-    if (r.ok) setWaiting((w) => w.filter((k) => k.userId !== userId));
+  const deny = useCallback(async (userId: string | 'all') => {
+    const r = await denyPerson(sessionId, userId === 'all' ? { all: true } : { userId });
+    if (r.ok) setWaiting((w) => (userId === 'all' ? [] : w.filter((k) => k.userId !== userId)));
     return failure(r);
   }, [sessionId]);
   const record = useCallback(async (on: boolean) => {

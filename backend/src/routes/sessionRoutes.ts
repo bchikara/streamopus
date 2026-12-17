@@ -33,6 +33,7 @@ import { getWhiteboard, getWhiteboardFeed } from '../controllers/whiteboardContr
 import { getRecap } from '../controllers/recapController';
 import { deleteHighlight, getLiveTranscript, postHighlight, postLiveChunk, putLiveTranscript } from '../controllers/liveTranscriptController';
 import { liveActionLimiter, liveChunkLimiter } from '../middleware/liveInsightLimits';
+import { guestCreateIpLimiter, knockIpLimiter } from '../middleware/meetingLimits';
 import { getKnock, getMeetingRoom, patchMeetingRoom, postAdmit, postDeny, postRecord } from '../controllers/meetingRoomController';
 
 const router = express.Router();
@@ -41,7 +42,7 @@ const router = express.Router();
 // its seat). Declared before the protected '/:id' routes so 'join' isn't captured as a session id.
 router.get('/join/:token', optionalAuth, joinByToken);
 // Enter by link: signed-in visitors join the crew, others become a named guest.
-router.post('/join/:token/enter', sessionEntryIpLimiter, sessionEntryLimiter, optionalAuth, enterSession);
+router.post('/join/:token/enter', sessionEntryIpLimiter, sessionEntryLimiter, optionalAuth, guestCreateIpLimiter, knockIpLimiter, enterSession);
 // Who is in the caller's sessions right now (live sockets only). Before '/:id'.
 router.get('/presence', protect, listPresence);
 

@@ -13,7 +13,8 @@ export interface MeetingRoomState {
   topSpeakers: number;
 }
 
-export interface Knocker { userId: string; name: string; at: number }
+/** Someone waiting; `role` is the seat they would take (a co-host only if the server confirms it again at admit). */
+export interface Knocker { userId: string; name: string; at: number; role?: 'producer' | 'guest' }
 
 export type KnockStatus = 'admitted' | 'waiting' | 'denied' | 'locked' | 'none';
 
@@ -23,6 +24,6 @@ const base = (id: string) => `/api/sessions/${encodeURIComponent(id)}/meeting-ro
 export const readRoom = (id: string) => call<{ room?: MeetingRoomState; waiting?: Knocker[]; message?: string }>(base(id));
 export const changeRoom = (id: string, patch: Partial<Pick<MeetingRoomState, 'locked' | 'waitingRoom'>>) => call<{ room?: MeetingRoomState; message?: string }>(base(id), send('PATCH', patch));
 export const admitPeople = (id: string, who: { all: true } | { userIds: string[] }) => call<{ admitted?: string[]; message?: string }>(`${base(id)}/admit`, send('POST', who));
-export const denyPerson = (id: string, userId: string) => call<{ message?: string }>(`${base(id)}/deny`, send('POST', { userId }));
+export const denyPerson = (id: string, who: { userId: string } | { all: true }) => call<{ denied?: number; message?: string }>(`${base(id)}/deny`, send('POST', who));
 export const recordMeeting = (id: string, on: boolean) => call<{ recording?: boolean; message?: string }>(`${base(id)}/record`, send('POST', { on }));
 export const knockStatus = (id: string) => call<{ status?: KnockStatus }>(`${base(id)}/knock`);

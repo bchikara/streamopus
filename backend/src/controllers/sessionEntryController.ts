@@ -239,7 +239,9 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
     if (seatProducer === null) return;
     // A meeting's waiting room: they knock instead of taking a seat (services/meetingLobby.ts).
     if (entryVerdict({ kind: session.kind, room: meetingRoomOf(session.meetingRoom), seated: roleInSession(session, String(userId)) !== null }) === 'wait') {
-      const status = await knock(String(session._id), { userId: String(userId), name: name ?? 'Guest', role: seatProducer ? 'producer' : 'guest' });
+      // A producer seat is only asked for here; admitting checks the link (by hash) or the invite again (services/meetingLobby.ts).
+      const via = viaProducerLink ? 'link' as const : invitedProducer ? 'invite' as const : undefined;
+      const status = await knock(String(session._id), { userId: String(userId), name: name ?? 'Guest', role: seatProducer && via ? 'producer' : 'guest', via, linkToken: viaProducerLink ? token : undefined });
       res.status(status === 'full' ? 503 : 202).json({ success: status !== 'full', waiting: true, status, sessionId: String(session._id), name, ...(status === 'full' ? { message: 'The waiting room is full. Try again in a few minutes.' } : {}), ...(accessToken ? { accessToken } : {}) });
       return;
     }

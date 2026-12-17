@@ -56,18 +56,31 @@ export function RoomSwitches({ room, actions }: { room: MeetingRoomView; actions
 }
 
 export function WaitingList({ waiting, room, notify }: { waiting: Knocker[]; room: MeetingRoomView; notify: (m: string) => void }) {
+  const { confirm, dialog } = useConfirm();
   if (waiting.length === 0) return null;
   const say = (p: Promise<string | null>) => { void p.then((m) => { if (m) notify(m); }); };
+  // Clearing turns everyone away for good in this meeting, so it asks first.
+  const clear = async () => {
+    const ok = await confirm({ title: `Deny all ${waiting.length} waiting?`, body: 'They are told the host did not let them in, and cannot knock again in this meeting.', confirmLabel: 'Deny all' });
+    if (ok) say(room.deny('all'));
+  };
   return (
     <section aria-label="Waiting to join" data-testid="meeting-waiting" className="rounded-[16px] border-[1.5px] border-black bg-[#F6F7F8]">
+      {dialog}
       <div className="flex items-center justify-between px-3 pt-2.5">
         <p className="text-[13px] font-semibold">Waiting ({waiting.length})</p>
-        <button type="button" className={`${BTN_SECONDARY} !py-0.5 !text-[12px]`} onClick={() => say(room.admit('all'))}>Admit all</button>
+        <span className="flex gap-1.5">
+          <button type="button" className={`${BTN_SECONDARY} !py-0.5 !text-[12px]`} onClick={() => void clear()}>Deny all</button>
+          <button type="button" className={`${BTN_SECONDARY} !py-0.5 !text-[12px]`} onClick={() => say(room.admit('all'))}>Admit all</button>
+        </span>
       </div>
       <ul className="divide-y divide-black/10">
         {waiting.slice(0, 50).map((k) => (
           <li key={k.userId} className="flex items-center gap-2 px-3 py-2">
-            <span className="min-w-0 flex-1 truncate text-[14px]">{k.name}</span>
+            <span className="min-w-0 flex-1 truncate text-[14px]">
+              {k.name}
+              {k.role === 'producer' && <span className="ml-1.5 rounded-full border-[1.5px] border-black px-1.5 py-px text-[11px] font-semibold" title="Came by the co-host link or a co-host invite">Co-host</span>}
+            </span>
             <button type="button" className={ICON} aria-label={`Admit ${k.name}`} onClick={() => say(room.admit([k.userId]))}><Check size={16} aria-hidden /></button>
             <button type="button" className={ICON} aria-label={`Deny ${k.name}`} onClick={() => say(room.deny(k.userId))}><X size={16} aria-hidden /></button>
           </li>

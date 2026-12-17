@@ -119,7 +119,9 @@ export interface ISession extends Document {
   /** A meeting's lock and waiting room (utils/meetingRoom.ts, live-large-meetings). */
   meetingRoom?: { locked?: boolean; waitingRoom?: boolean };
   /** People knocking at a meeting's waiting room; they hold no seat until admitted (services/meetingLobby.ts). */
-  waiting?: Array<{ userId: mongoose.Types.ObjectId; name: string; at: Date; role: 'producer' | 'guest'; denied?: boolean }>;
+  waiting?: Array<{ userId: mongoose.Types.ObjectId; name: string; at: Date; role: 'producer' | 'guest'; via?: 'link' | 'invite'; linkHash?: string }>;
+  /** People the host turned away from the waiting room; they may not knock again (kept apart so they never fill the list's cap). */
+  lobbyDenied?: mongoose.Types.ObjectId[];
   presenters?: mongoose.Types.ObjectId[];
   crew: Array<{
     userId: mongoose.Types.ObjectId;
@@ -421,7 +423,8 @@ const SessionSchema = new Schema<ISession>(
     hands: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, at: { type: Date } }],
     spotlight: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     meetingRoom: { _id: false, locked: { type: Boolean, default: false }, waitingRoom: { type: Boolean, default: false } },
-    waiting: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, name: String, at: Date, role: { type: String, enum: ['producer', 'guest'], default: 'guest' }, denied: Boolean }],
+    waiting: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, name: String, at: Date, role: { type: String, enum: ['producer', 'guest'], default: 'guest' }, via: { type: String, enum: ['link', 'invite'] }, linkHash: String }],
+    lobbyDenied: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     presenters: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {
