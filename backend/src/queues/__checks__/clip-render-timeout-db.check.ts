@@ -54,7 +54,7 @@ async function until(fn: () => Promise<boolean>, ms = 15_000): Promise<boolean> 
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const srv = net.createServer();
-    srv.listen(0, () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); });
+    srv.listen(0, '127.0.0.1', () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); });
   });
 }
 
