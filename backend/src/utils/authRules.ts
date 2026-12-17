@@ -30,6 +30,22 @@ export function canonicalEmail(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
+/**
+ * Exactly one mailbox, nothing a mailer would read as a list or a display
+ * name (security review 2026-12-17: an identity provider's "email" of
+ * `ceo@victim.example,x@own.example` passed the domain test, and nodemailer
+ * splits on `,` and `;`): one `@` with text on both sides, at most 254
+ * characters, no whitespace, control or invisible formatting characters and
+ * none of , ; : < > ( ) [ ] " \. For addresses an identity provider or SCIM
+ * asserts; the domain is still checked separately.
+ */
+export function isOneMailbox(value: unknown): value is string {
+  if (typeof value !== 'string' || !value || value.length > 254) return false;
+  if (/[\s\p{Cc}\p{Cf},;:<>()[\]"\\]/u.test(value)) return false;
+  const at = value.indexOf('@');
+  return at > 0 && at === value.lastIndexOf('@') && at < value.length - 1;
+}
+
 /** Lookup keys for an address: the canonical form, then the legacy normalised form accounts made before were stored under. */
 export function emailLookupKeys(raw: string): string[] {
   const exact = canonicalEmail(raw);

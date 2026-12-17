@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { SAML_MAX_CERTS, SAML_MAX_METADATA_BYTES } from '../config/ssoLimits';
 import { emailDomain, type SsoRole } from './ssoRules';
+import { isOneMailbox } from './authRules';
 import { parseXml, type XDocument, type XElement, type XNode } from './xmlDom';
 
 export { parseXml };
@@ -108,7 +109,7 @@ export function samlPerson(p: Record<string, unknown>, assertionXml: string): Sa
   if (!sub || sub.length > 255) return { ok: false, reason: 'name-id' };
   const raw = pick(p, EMAIL_KEYS) || (p.nameIDFormat === EMAIL_FORMAT ? sub : '');
   const email = raw.toLowerCase();
-  if (!emailDomain(email) || email.length > 320) return { ok: false, reason: 'email' };
+  if (!emailDomain(email) || !isOneMailbox(email)) return { ok: false, reason: 'email' };
   const given = pick(p, GIVEN_KEYS); const family = pick(p, FAMILY_KEYS);
   const name = (pick(p, NAME_KEYS) || [given, family].filter(Boolean).join(' ')).slice(0, 80);
   return { ok: true, sub, email, name: name.includes('@') ? '' : name, mfa: samlDidMfa(p, assertionXml) };
@@ -117,13 +118,16 @@ export function samlPerson(p: Record<string, unknown>, assertionXml: string): Sa
 /**
  * Did the IdP do MFA? An AuthnContextClassRef naming it (Okta's and the
  * REFEDS profiles, Entra's multipleauthn) or Entra's authnmethodsreferences
- * attribute. Plain password contexts never count.
+ * attribute. Plain password contexts never count. The last segment of the
+ * value must be one of the names below, so `.../no-mfa` is not MFA.
  */
+const MFA_NAMES = new Set(['mfa', 'multipleauthn', 'multifactor', 'mobiletwofactorcontract', 'phishing-resistant', 'phr', 'otp', 'hwk', 'swk', 'fido']);
+
 export function samlDidMfa(p: Record<string, unknown>, assertionXml: string): boolean {
   const doc = parseXml(assertionXml);
   const refs = doc ? all(doc, SAML_NS.assertion, 'AuthnContextClassRef').map((e) => text(e)) : [];
   const amr = AMR_KEYS.flatMap((k) => list(p[k]));
-  return [...refs, ...amr].some((v) => /multipleauthn|mfa|multifactor|MultiFactor|refeds\.org\/profile\/mfa|phishing/i.test(v));
+  return [...refs, ...amr].some((v) => MFA_NAMES.has((v.toLowerCase().split(/[/:#]/).filter(Boolean).pop() ?? '')));
 }
 
 /** SsoIdentity issuer for a SAML IdP: kept per workspace, since an entity ID proves nothing across workspaces. */

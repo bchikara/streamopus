@@ -19,7 +19,7 @@
  *   needs: a mongod (CHECK_MONGO_URI's server) and redis-server (a throwaway one).
  */
 import mongoose from 'mongoose';
-import { check, finish, freePort, throwawayRedis } from '../../publicApi/__checks__/harness';
+import { check, finish, freePort, throwawayRedis, type Answer } from '../../publicApi/__checks__/harness';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
 import { Browser, PASSWORD, acsError, app, clearLimits, samlConnection, samlSignIn, signIn, state, team, tokenOf, type Team } from './ssoHarness';
 
@@ -117,6 +117,8 @@ async function domains(t: Team): Promise<void> {
   check(glass.status === 200 && Boolean(tokenOf(glass)), 'require: the owner\'s break-glass password works', glass.body);
   const sso = await samlSignIn(new Browser(), 'admin@acme.io');
   check(sso.callback?.status === 200 && Boolean(tokenOf(sso.callback)), 'require: SAML still signs the member in', sso.callback?.body ?? sso.acs);
+  const move = await new Browser().call('POST', '/api/auth/email-change', { token: tokenOf(sso.callback as Answer), body: { email: 'admin@personal.io', password: PASSWORD } });
+  check(move.status === 409 && move.body.code === 'managed', 'require: a member cannot move their email off the required domain', move.body);
 }
 
 async function main(): Promise<void> {

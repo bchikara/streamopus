@@ -6,6 +6,7 @@ import { emailInUse, reauthenticate, REAUTH_MESSAGES } from '../services/account
 import { sendEmailChangeConfirmEmail, sendEmailChangeRequestedEmail, sendEmailChangeTakenEmail, sendEmailChangedEmail } from '../services/authEmails';
 import { bumpTokenVersion } from '../services/tokenVersion';
 import { endAllSignIns, clearSignInCookies } from '../services/signInSession';
+import { addressIsManaged, MANAGED_ADDRESS_MESSAGE } from '../services/sso/managedAddress';
 import { EMAIL_CHANGE_SENT, EMAIL_CHANGE_TTL_MS, canonicalEmail, isReservedEmail } from '../utils/authRules';
 
 /**
@@ -18,6 +19,9 @@ import { EMAIL_CHANGE_SENT, EMAIL_CHANGE_TTL_MS, canonicalEmail, isReservedEmail
  * 2. POST /api/auth/email-change/confirm {token}: the new address is set and
  *    verified, every device is signed out, the old address is told.
  * Google/GitHub accounts without a password keep the address their provider vouches for.
+ * An address a workspace's identity provider manages (SCIM, or Require SSO;
+ * services/sso/managedAddress.ts) changes only at the provider: both steps
+ * refuse it with 409 `managed`, the second one also for a link asked for earlier.
  */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -33,6 +37,7 @@ export const requestEmailChange = async (req: Request, res: Response) => {
 
     const user = await User.findById(userId).select('+password');
     if (!user || user.provider === 'guest') return res.status(404).json({ success: false, message: 'User not found' });
+    if (await addressIsManaged(user)) return res.status(409).json({ success: false, code: 'managed', message: MANAGED_ADDRESS_MESSAGE });
     if (!user.password) {
       return res.status(409).json({ success: false, message: 'Your email comes from your Google or GitHub sign-in, so it changes there.' });
     }
@@ -72,6 +77,10 @@ export const confirmEmailChange = async (req: Request, res: Response) => {
     ).select('+pendingEmail');
     if (!user || !user.pendingEmail) {
       return res.status(400).json({ success: false, code: 'expired', message: 'This link has expired or was already used.' });
+    }
+    if (await addressIsManaged(user)) {
+      await User.updateOne({ _id: user._id }, { $unset: { pendingEmail: 1 } });
+      return res.status(409).json({ success: false, code: 'managed', message: MANAGED_ADDRESS_MESSAGE });
     }
     const oldEmail = user.email;
     const next = user.pendingEmail;

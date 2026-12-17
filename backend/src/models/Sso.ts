@@ -130,7 +130,7 @@ export interface ISsoIdentity extends Document {
 }
 
 const IdentitySchema = new Schema<ISsoIdentity>({
-  issuer: { type: String, required: true, maxlength: 300 },
+  issuer: { type: String, required: true, maxlength: 1100 },
   sub: { type: String, required: true, maxlength: 255 },
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   workspaceId: { type: Schema.Types.ObjectId, ref: 'Workspace', required: true, index: true },

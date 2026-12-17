@@ -1,10 +1,10 @@
 import mongoose from 'mongoose';
 import { SAML_MAX_METADATA_BYTES } from '../../config/ssoLimits';
-import { SsoConnection } from '../../models/Sso';
-import { readIdpMetadata, readSamlConnection, samlNeedsRetest, type CertInfo, type SamlInput } from '../../utils/samlRules';
+import { SsoAttempt, SsoConnection } from '../../models/Sso';
+import { readHttpsUrl, readIdpMetadata, readSamlConnection, samlNeedsRetest, type CertInfo, type SamlInput } from '../../utils/samlRules';
 import { auditInWorkspace } from '../audit/auditLog';
 import { WorkspaceError } from '../workspaceMembers';
-import { idpCall, IdpError } from './idpHttp';
+import { idpCall } from './idpHttp';
 import { fakeSamlAllowed } from './fake/fakeSaml';
 import { forgetSsoRequirements } from './policy';
 import { samlAvailable } from './saml';
@@ -22,11 +22,19 @@ import { ssoView, type SsoCtx } from './admin';
 
 const fail = (status: number, message: string, code?: string): never => { throw new WorkspaceError(status, message, code); };
 
-/** Reads the IdP metadata from its https address (services/sso/idpHttp.ts: public addresses only, no redirects, 10 s, 256 KB). */
-async function fetchMetadata(url: string): Promise<string> {
+/**
+ * Reads the IdP metadata from its https address (services/sso/idpHttp.ts:
+ * public addresses only, no redirects, 10 s, 256 KB). The address is checked
+ * first, and every network failure is one message, so the answer never says
+ * whether an internal name exists (security review 2026-12-17).
+ */
+async function fetchMetadata(raw: string): Promise<string> {
+  const fake = fakeSamlAllowed();
+  const url = readHttpsUrl(raw, fake ? `${fake.entityId}/metadata` : null);
+  if (!url) return fail(400, 'The metadata URL must be an https address.', 'metadata');
   let a;
-  try { a = await idpCall({ method: 'GET', url, headers: { Accept: 'application/samlmetadata+xml, application/xml, text/xml' } }); } catch (e) {
-    return fail(422, e instanceof IdpError ? e.message : 'The metadata address could not be read.', 'metadata');
+  try { a = await idpCall({ method: 'GET', url, headers: { Accept: 'application/samlmetadata+xml, application/xml, text/xml' } }); } catch {
+    return fail(422, 'The metadata address could not be read.', 'metadata');
   }
   if (a.status !== 200 || !a.text || a.text.length > SAML_MAX_METADATA_BYTES) return fail(422, 'The metadata address did not answer with metadata.', 'metadata');
   return a.text;
@@ -60,6 +68,8 @@ async function store(ctx: SsoCtx, userId: string, v: SamlInput, metadataAt: Date
     $unset: { clientId: 1, clientSecret: 1 },
     $setOnInsert: { createdBy: new mongoose.Types.ObjectId(userId) },
   }, { upsert: true });
+  // Sign-ins and tests verified against the old setup must not finish under the new one (security review 2026-12-17).
+  await SsoAttempt.deleteMany({ workspaceId: ctx.ws._id });
   if (retest) forgetSsoRequirements();
   const certNote = added.length || removed ? `; certificates added ${fingerprints(added).join(', ') || 'none'}, ${removed} removed` : '';
   auditInWorkspace(userId, ctx.ws._id, 'sso.configured', { kind: 'sso', id: String(ctx.ws._id), name: 'Single sign-on' },

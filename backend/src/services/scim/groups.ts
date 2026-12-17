@@ -92,7 +92,7 @@ export async function patchGroup(ctx: ScimCtx, id: string, body: unknown) {
   }
   for (const sid of p.add) await setRole(ctx, sid, g.role, domains);
   for (const sid of p.remove) {
-    const row = mongoose.Types.ObjectId.isValid(sid) ? await ScimUser.findOne({ _id: sid, workspaceId: ctx.workspaceId }).select('role roleFromGroup').lean<{ role: string; roleFromGroup: boolean }>() : null;
+    const row = mongoose.Types.ObjectId.isValid(sid) ? await ScimUser.findOne({ _id: sid, workspaceId: ctx.workspaceId, deletedAt: null }).select('role roleFromGroup').lean<{ role: string; roleFromGroup: boolean }>() : null;
     if (row?.roleFromGroup && row.role === g.role) await setRole(ctx, sid, null, domains);
   }
   return groupResource(ctx, g);

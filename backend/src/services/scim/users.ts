@@ -4,6 +4,9 @@ import { SsoConnection, SsoDomain } from '../../models/Sso';
 import User, { type IUser } from '../../models/User';
 import { SCHEMA, readFilter, readPage, readUserBody, readUserPatch, SCIM_GROUPS, type UserFields } from '../../utils/scimRules';
 import { emailDomain } from '../../utils/ssoRules';
+import { isOneMailbox } from '../../utils/authRules';
+import { seatVerdict } from '../../utils/workspaceRoles';
+import { seatState } from '../workspaceMembers';
 import { findAccountByEmail } from '../accountLookup';
 import { auditInWorkspace } from '../audit/auditLog';
 import { loadWorkspace, roleIn } from '../workspaceAccess';
@@ -95,7 +98,7 @@ async function accountFor(email: string, f: UserFields): Promise<IUser> {
 
 export async function createUser(ctx: ScimCtx, body: unknown) {
   const f = readUserBody(body);
-  if (!f.userName || !emailDomain(f.userName)) throw new ScimFault(400, 'userName must be the person\'s work email address.', 'invalidValue');
+  if (!f.userName || !emailDomain(f.userName) || !isOneMailbox(f.userName)) throw new ScimFault(400, 'userName must be the person\'s work email address.', 'invalidValue');
   const domains = await verifiedDomains(ctx.workspaceId);
   if (!inDomains(f.userName, domains)) throw new ScimFault(400, 'userName must be an address on one of this workspace\'s verified domains.', 'invalidValue');
   const user = await accountFor(f.userName, f);
@@ -103,6 +106,11 @@ export async function createUser(ctx: ScimCtx, body: unknown) {
   if (old && !old.deletedAt) throw new ScimFault(409, 'A user with this userName already exists.', 'uniqueness');
   const ws = await loadWorkspace(ctx.workspaceId);
   const memberRole = ws ? roleIn(ws, String(user._id)) : null;
+  // A full workspace refuses before any row or audit line exists, so the IdP's retry is a fresh create.
+  if (ws && !memberRole && f.active !== false) {
+    const seats = await seatState(ws);
+    if (!seatVerdict(seats, seats.planName).ok) throw new ScimFault(409, 'The workspace has no free seats.', 'tooMany');
+  }
   const role: ScimRole = memberRole && memberRole !== 'owner' ? memberRole : await defaultRole(ctx.workspaceId);
   const fields = { externalId: f.externalId ?? null, givenName: f.givenName, familyName: f.familyName, active: true, deletedAt: null };
   const row = old

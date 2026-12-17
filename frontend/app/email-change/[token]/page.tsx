@@ -14,13 +14,14 @@ import { TalkToPerson } from '@/components/support';
  * single use. Server: controllers/emailChangeController.ts confirmEmailChange.
  */
 
-type Status = 'ready' | 'working' | 'done' | 'expired' | 'taken' | 'unreachable';
+type Status = 'ready' | 'working' | 'done' | 'expired' | 'taken' | 'managed' | 'unreachable';
 
 const COPY: Record<Status, { title: string; detail: string }> = {
   ready: { title: 'Confirm your new email', detail: 'Your Cue account will use this address from now on. Every device is signed out, so you sign in again with it.' },
   working: { title: 'Confirming', detail: 'This takes a second.' },
   done: { title: 'Email changed', detail: 'Sign in with your new address. We told your old address too.' },
   expired: { title: 'This link did not work', detail: 'Each link works once, for 1 hour. Start the change again from Settings.' },
+  managed: { title: 'Your organization manages this address', detail: 'Your organization manages this email address; change it in your identity provider. Your email was not changed.' },
   taken: { title: 'That address is taken', detail: 'Another account started using this address. Your email was not changed.' },
   unreachable: { title: 'Can’t confirm right now', detail: 'Cue can’t be reached at the moment. Your link is probably fine, so try again in a moment.' },
 };
@@ -37,11 +38,11 @@ export default function EmailChangePage() {
       try { localStorage.removeItem('token'); } catch { /* private mode */ }
       setStatus('done');
     } else if (!r.status || r.status >= 500 || r.status === 429) setStatus('unreachable');
-    else setStatus(r.code === 'taken' ? 'taken' : 'expired');
+    else setStatus(r.code === 'taken' ? 'taken' : r.code === 'managed' ? 'managed' : 'expired');
   };
 
   const copy = COPY[status];
-  const bad = status === 'expired' || status === 'taken' || status === 'unreachable';
+  const bad = status === 'expired' || status === 'taken' || status === 'managed' || status === 'unreachable';
   return (
     <AuthShell visual={{ art: bad ? 'letter' : 'verified', line: bad ? 'A fresh link is a click away.' : 'Same account, new address.' }}>
       <div className="text-center" aria-live="polite">

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isOneMailbox } from './authRules';
 
 /**
  * Workspace single sign-on (adv-sso), the rules only (no database, no
@@ -143,7 +144,7 @@ export function checkClaims(c: Claims, want: { issuer: string; clientId: string;
   if (typeof c.nbf === 'number' && c.nbf - CLOCK_SKEW_S > nowS) return { ok: false, reason: 'nbf' };
   if (typeof c.nonce !== 'string' || !eqConst(c.nonce, want.nonce)) return { ok: false, reason: 'nonce' };
   if (typeof c.sub !== 'string' || !c.sub || c.sub.length > 255) return { ok: false, reason: 'sub' };
-  if (typeof c.email !== 'string' || !emailDomain(c.email)) return { ok: false, reason: 'email' };
+  if (typeof c.email !== 'string' || !emailDomain(c.email) || !isOneMailbox(c.email.trim())) return { ok: false, reason: 'email' };
   if (c.email_verified === false || c.email_verified === 'false') return { ok: false, reason: 'email-unverified' };
   const name = typeof c.name === 'string' ? c.name.slice(0, 80) : '';
   return { ok: true, sub: c.sub, email: c.email.trim().toLowerCase(), name };

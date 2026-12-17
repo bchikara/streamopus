@@ -15,6 +15,8 @@ import { SAML, ValidateInResponseTo } from '@node-saml/node-saml';
 import { makeTestCert } from '../../services/sso/fake/testCert';
 import { confirmationRefusal, readCert, readIdpMetadata, readSamlConnection, responseRefusal, samlDidMfa, samlPerson } from '../samlRules';
 import { boolish, looksLikeScimToken, newScimToken, readFilter, readGroupPatch, readPage, readUserBody, readUserPatch } from '../scimRules';
+import { isOneMailbox } from '../authRules';
+import { checkClaims } from '../ssoRules';
 
 process.env.MONGODB_URI ??= 'mongodb://localhost:27017/never-used';
 process.env.JWT_SECRET ??= 'check-only-secret';
@@ -77,7 +79,18 @@ function person(): void {
   t('person: Entra claim names and MFA', entra.ok && entra.email === 'bo@acme.io' && entra.mfa);
   t('person: email NameID when no attribute', samlPerson({ nameID: 'c@acme.io', nameIDFormat: 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress' }, '<a/>').ok);
   t('person: no email refused', !samlPerson({ nameID: 'x' }, '<a/>').ok);
-  t('mfa: password context is not MFA', !samlDidMfa({}, '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:Assertion>'));
+  // Security review 2026-12-17: one mailbox only, everywhere an identity provider or SCIM asserts an address.
+  t('mailbox: one address passes', isOneMailbox('ann.lee+x@acme.io'));
+  t('mailbox: lists, display names and invisible characters refused', ['a@b.io,c@d.io', 'a@b.io;c@d.io', 'Ann <a@b.io>', 'a b@c.io', 'a@b@c.io', 'a​@b.io', '@b.io', 'a@'].every((v) => !isOneMailbox(v)));
+  t('person: a list as the email refused', !samlPerson({ nameID: 'x', email: 'ceo@victim.example,x@acme.io' }, '<a/>').ok);
+  const now = Math.floor(Date.now() / 1000);
+  const claims = { iss: 'https://i', aud: 'c', exp: now + 60, iat: now, nonce: 'n', sub: 's', email: 'ceo@victim.example,x@acme.io' };
+  const oidc = checkClaims(claims, { issuer: 'https://i', clientId: 'c', nonce: 'n' }, now);
+  t('oidc: a list as the email refused', !oidc.ok && oidc.reason === 'email');
+  t('oidc: one address still passes', checkClaims({ ...claims, email: 'x@acme.io' }, { issuer: 'https://i', clientId: 'c', nonce: 'n' }, now).ok);
+  t('mfa: "no-mfa" is not MFA', !samlDidMfa({ amr: 'urn:example:no-mfa' }, '<a/>'));
+  t('mfa: REFEDS MFA profile is MFA', samlDidMfa({}, '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:AuthnContextClassRef>https://refeds.org/profile/mfa</saml:AuthnContextClassRef></saml:Assertion>'));
+  t('mfa: password context is not MFA',!samlDidMfa({}, '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:Assertion>'));
 }
 
 function scimShapes(): void {

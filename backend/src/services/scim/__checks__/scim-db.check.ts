@@ -13,7 +13,10 @@
  *   - the owner cannot be deactivated;
  *   - groups: adding to Cue Admins makes them admin, removing puts them back;
  *   - scope: a token cannot read or change another workspace's people, nor
- *     create or reach anyone on a domain its workspace has not verified.
+ *     create or reach anyone on a domain its workspace has not verified;
+ *   - managed address: a provisioned member cannot change their email (asked
+ *     now, or by a link asked for earlier); the owner and an unmanaged account
+ *     can; a userName that is a list of addresses makes nothing.
  *
  *   run:   npx tsx src/services/scim/__checks__/scim-db.check.ts
  *   needs: a mongod (CHECK_MONGO_URI's server) and redis-server (a throwaway one).
@@ -146,6 +149,35 @@ async function scope(t: Team, token: string, samId: string): Promise<void> {
   check(!JSON.stringify(listed.body).includes('beta.io'), 'scope: the list shows only this workspace\'s domains');
 }
 
+/**
+ * Security review 2026-12-17: a provisioned member cannot move their email out of the IdP's
+ * domain (request or an earlier link); the owner and an unmanaged account still can; an
+ * asserted userName that is a list of addresses makes nothing.
+ */
+async function managedAddress(t: Team, token: string): Promise<void> {
+  await clearLimits();
+  const User = (await import('../../../models/User')).default;
+  const { hashOneTimeToken } = await import('../../../utils/oneTimeToken');
+  await User.create({ email: 'kim@acme.io', name: 'Kim', password: PASSWORD, provider: 'local', emailVerified: true });
+  check((await scim(token, 'POST', '/Users', { userName: 'kim@acme.io' })).status === 201, 'managed: Kim provisioned');
+  const kim = new Browser();
+  const kimToken = tokenOf(await signIn(kim, 'kim@acme.io'));
+  const asked = await kim.call('POST', '/api/auth/email-change', { token: kimToken, body: { email: 'kim@personal.io', password: PASSWORD } });
+  check(asked.status === 409 && asked.body.code === 'managed' && /identity provider/.test(String(asked.body.message)), 'managed: a provisioned member cannot ask to change their email', asked.body);
+  await User.updateOne({ email: 'kim@acme.io' }, { $set: { pendingEmail: 'kim@personal.io', emailChangeToken: hashOneTimeToken('link-asked-earlier-1234'), emailChangeExpires: new Date(Date.now() + 3_600_000) } });
+  const confirm = await new Browser().call('POST', '/api/auth/email-change/confirm', { body: { token: 'link-asked-earlier-1234' } });
+  const after = await User.findOne({ _id: (await User.findOne({ email: 'kim@acme.io' }))?._id }).select('+pendingEmail').lean<{ email: string; pendingEmail?: string }>();
+  check(confirm.status === 409 && confirm.body.code === 'managed' && after?.email === 'kim@acme.io' && !after.pendingEmail, 'managed: a link asked for earlier cannot change it either', confirm.body);
+  const owner = await new Browser().call('POST', '/api/auth/email-change', { token: t.ownerToken, body: { email: 'owner@personal.io', password: PASSWORD } });
+  check(owner.status === 200, 'managed: the owner can still change theirs (break-glass)', owner.body);
+  await User.create({ email: 'free@nobody.io', name: 'Free', password: PASSWORD, provider: 'local', emailVerified: true });
+  const free = new Browser();
+  const freeAsk = await free.call('POST', '/api/auth/email-change', { token: tokenOf(await signIn(free, 'free@nobody.io')), body: { email: 'free@other.io', password: PASSWORD } });
+  check(freeAsk.status === 200, 'managed: an account on a domain nobody holds can change', freeAsk.body);
+  const list = await scim(token, 'POST', '/Users', { userName: 'ceo@victim.example,x@acme.io' });
+  check(list.status === 400 && !(await User.exists({ email: /victim\.example/ })), 'mailbox: a userName that is a list makes nothing', list.body);
+}
+
 async function lifecycle(t: Team, token: string, samId: string): Promise<void> {
   const del = await scim(token, 'DELETE', `/Users/${samId}`);
   check(del.status === 204, 'delete: 204', del.body);
@@ -171,6 +203,7 @@ async function main(): Promise<void> {
     await deactivation(t, token, samId);
     await groups(t, token, samId);
     await scope(t, token, samId);
+    await managedAddress(t, token);
     await lifecycle(t, token, samId);
   } catch (e) {
     check(false, 'crashed', (e as Error).stack);

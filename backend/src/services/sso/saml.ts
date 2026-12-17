@@ -100,11 +100,18 @@ export async function beginSamlAttempt(res: Response, conn: ISsoConnection, a: S
 
 const refuse = (reason: string): never => { throw new SsoError(401, 'The sign-in from your identity provider could not be verified. Try again.', `saml-${reason}`); };
 
-function decodeResponse(raw: unknown): string {
+/**
+ * The posted response as base64 and as XML. Only ASCII line breaks, tabs and
+ * spaces are stripped (JavaScript's \s also takes Unicode spaces, which Node's
+ * base64 decoder reads as data: U+202F as "/"), anything else is refused, and
+ * the library is given this same cleaned text, so the structure check and the
+ * signature check read one document (security review 2026-12-17).
+ */
+function decodeResponse(raw: unknown): { b64: string; xml: string } {
   if (typeof raw !== 'string' || !raw || raw.length > SAML_MAX_RESPONSE_BYTES) return refuse('size');
-  const b64 = raw.replace(/\s+/g, '');
+  const b64 = raw.replace(/[ \t\r\n]+/g, '');
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return refuse('encoding');
-  return Buffer.from(b64, 'base64').toString('utf8');
+  return { b64, xml: Buffer.from(b64, 'base64').toString('utf8') };
 }
 
 /** Claims the browser's waiting attempt for this workspace, once. */
@@ -122,15 +129,16 @@ async function claimAttempt(req: Request, workspaceId: string): Promise<ISsoAtte
 async function verifyResponse(conn: SamlConn, a: ISsoAttempt, raw: unknown): Promise<{ sub: string; email: string; name: string; mfa: boolean }> {
   const requestId = String(a.requestId);
   const acs = samlSpUrls(String(conn.workspaceId)).acsUrl;
-  const xml = decodeResponse(raw);
+  const { b64, xml } = decodeResponse(raw);
   const shape = responseRefusal(xml, acs);
   if (!shape.ok) return refuse(shape.reason);
   let profile: Profile | null;
   try {
-    ({ profile } = await samlFor(conn, requestCache(requestId)).validatePostResponseAsync({ SAMLResponse: String(raw) }));
+    ({ profile } = await samlFor(conn, requestCache(requestId)).validatePostResponseAsync({ SAMLResponse: b64 }));
   } catch (e) {
     const msg = (e as Error).message ?? '';
-    logger.warn('SAML response refused', { workspaceId: String(conn.workspaceId), reason: msg.slice(0, 160) });
+    // The library's words only up to the first quote or colon: they can carry issuer or audience values from the message.
+    logger.warn('SAML response refused', { workspaceId: String(conn.workspaceId), reason: msg.split(/[:"]/)[0].slice(0, 80) });
     return refuse(/already been received/.test(msg) ? 'replay' : /audience/i.test(msg) ? 'audience' : /expired|NotBefore|NotOnOrAfter|too old/i.test(msg) ? 'time' : 'signature');
   }
   const assertionXml = profile?.getAssertionXml?.() ?? '';
