@@ -118,14 +118,19 @@ export interface DirectPost {
   disableStitch: boolean;
   /** post_info.is_aigc: TikTok shows "Creator labeled as AI-generated" (aiDisclosure.ts). */
   aiGenerated?: boolean;
+  /** post_info.brand_content_toggle: TikTok's "Paid partnership" label (paidPartnership.ts); never with SELF_ONLY. */
+  paidPartnership?: boolean;
 }
+
+/** Direct Post requires both brand switches; Cue never marks a post as promoting the creator's own business. */
+const brandToggles = (direct: DirectPost) => ({ brand_content_toggle: direct.paidPartnership === true && direct.privacy !== 'SELF_ONLY', brand_organic_toggle: false });
 
 export async function initUpload(http: Http, token: string, size: number, direct: DirectPost | null): Promise<{ publishId: string; uploadUrl: string }> {
   const { chunkSize, count } = chunkPlan(size);
   const source_info = { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunkSize, total_chunk_count: count };
   const d = direct
     ? await post(http, token, '/post/publish/video/init/', {
-      post_info: { title: direct.caption, privacy_level: direct.privacy, disable_comment: direct.disableComment, disable_duet: direct.disableDuet, disable_stitch: direct.disableStitch, ...(direct.aiGenerated ? { is_aigc: true } : {}) },
+      post_info: { title: direct.caption, privacy_level: direct.privacy, disable_comment: direct.disableComment, disable_duet: direct.disableDuet, disable_stitch: direct.disableStitch, ...(direct.aiGenerated ? { is_aigc: true } : {}), ...brandToggles(direct) },
       source_info,
     })
     : await post(http, token, '/post/publish/inbox/video/init/', { source_info });

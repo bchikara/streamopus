@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import { Recording, IRecording } from '../models/Project';
-import Session from '../models/Session';
 import { noteActivationForShow } from './onboarding/activation';
 import type { TakeAssemblyJob } from '../types/jobs';
 import type { TakeGap } from './takeGaps';
@@ -51,8 +50,10 @@ const DERIVED_STATUS = {
 /** The take part for the server recording of the finished show (services/programRecording.ts). */
 export const PROGRAM_PART = 'program';
 
+const PERSON_KEY = /^(phone-)?[0-9a-f]{24}$/i;
+
 const partPath = (userId: string) => {
-  if (userId !== PROGRAM_PART && !/^(phone-)?[0-9a-f]{24}$/i.test(userId)) throw new Error(`Invalid participant id for a take: ${userId}`);
+  if (userId !== PROGRAM_PART && !PERSON_KEY.test(userId)) throw new Error(`Invalid participant id for a take: ${userId}`);
   return `takeParts.${userId}`;
 };
 
@@ -65,60 +66,79 @@ export const takePartKey = (userId: string, part?: 'phone'): string => (part ===
  * the unique (projectId, tempRecordingId) index makes the loser of an insert
  * race fail with E11000, and it simply reads the winner's document.
  */
-/** The take's music facts as the studio stamped them at its start (utils/musicFilter.ts); null for any other take. */
-async function takeMusicOf(sessionId: string | undefined, takeId: string): Promise<{ out: boolean; computerSound: boolean } | null> {
-  if (!sessionId || !mongoose.Types.ObjectId.isValid(sessionId)) return null;
-  const s = await Session.findById(sessionId).select('recordingMusic').lean<{ recordingMusic?: { takeId?: string; out?: boolean; computerSound?: boolean } }>();
-  const m = s?.recordingMusic;
-  return m && m.takeId === takeId ? { out: Boolean(m.out), computerSound: Boolean(m.computerSound) } : null;
-}
-
 /** A take's Recording belongs to one session for good (rec-selective-mixminus): its selection stamp is read from it. */
 export class TakeSessionMismatch extends Error {}
 
 const sameSession = (rec: { sessionId?: unknown } | null, sessionId: string | undefined) => String(rec?.sessionId ?? '') === String(sessionId ?? '');
 
+/**
+ * The take's Recording wherever it is now. A take moved to another show (controllers/libraryMoveController.ts) keeps
+ * its Recording, so it is never looked up by the show it was made in (the job's `projectId`, read from its uploads):
+ * a session take by its session, a take with no session by its people (a part of this person's or of their phone).
+ */
+async function findTake(data: TakeAssemblyJob): Promise<{ _id: mongoose.Types.ObjectId } | null> {
+  if (data.sessionId) {
+    return Recording.findOne({ tempRecordingId: data.recordingClientId, sessionId: data.sessionId }).select('_id').lean<{ _id: mongoose.Types.ObjectId }>();
+  }
+  const people = [data.userId, `phone-${data.userId}`].filter((k) => PERSON_KEY.test(k)).map((k) => ({ [`takeParts.${k}`]: { $exists: true } }));
+  if (!people.length) return null;
+  return Recording.findOne({ tempRecordingId: data.recordingClientId, sessionId: null, $or: people }).select('_id').lean<{ _id: mongoose.Types.ObjectId }>();
+}
+
+const takeSettings = (data: TakeAssemblyJob): Record<string, unknown> => ({
+  ...(data.audioOnly ? { audioOnly: true } : {}),
+  ...(data.pauses?.length ? { pauses: data.pauses } : {}),
+});
+
+function noteTake(data: TakeAssemblyJob, recording: IRecording): void {
+  const projectId = String(recording.projectId);
+  void recordActivity({ actorId: data.userId, action: 'take.created', target: { kind: 'take', id: recording._id, name: recording.name }, where: { projectId }, detail: 'recorded in the studio' });
+  noteActivationForShow(projectId, 'firstTakeAt');
+}
+
 export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording> {
-  const filter = { tempRecordingId: data.recordingClientId, projectId: data.projectId };
   // A session take's Recording is made by the server at the take's start, bound to its session
-  // (services/takeSelection.ts stampTakeStart): here it is only ever joined, never made, and a caller naming another
-  // session (or none) never joins or changes it.
-  const existing = await Recording.findOne(filter).select('sessionId').lean<{ sessionId?: unknown }>();
-  if (data.sessionId && !existing) throw new TakeSessionMismatch(`Take ${data.recordingClientId} was not started by this session`);
-  if (existing && !sameSession(existing, data.sessionId)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to another session`);
+  // (services/takeSelection.ts stampTakeStart, which also copies the take's music facts): here it is only ever
+  // joined, never made, and a caller naming another session (or none) never joins or changes it.
+  const found = await findTake(data);
+  if (data.sessionId && !found) throw new TakeSessionMismatch(`Take ${data.recordingClientId} was not started by this session`);
+  if (!found) return createLooseTake(data);
   // The first part to arrive names a take made at its start.
-  if (existing && data.name) await Recording.updateOne({ ...filter, name: TAKE_PLACEHOLDER_NAME }, { $set: { name: data.name } });
-  const music = await takeMusicOf(data.sessionId, data.recordingClientId);
+  if (data.name) await Recording.updateOne({ _id: found._id, name: TAKE_PLACEHOLDER_NAME }, { $set: { name: data.name } });
+  const settings = takeSettings(data);
+  const recording = Object.keys(settings).length
+    ? await Recording.findOneAndUpdate({ _id: found._id }, { $set: settings }, { new: true })
+    : await Recording.findById(found._id);
+  if (!recording) throw new Error(`Take ${data.recordingClientId} was removed`);
+  noteTake(data, recording);
+  return recording;
+}
+
+/** A take with no session, made by its first completion in the show its uploads name. */
+async function createLooseTake(data: TakeAssemblyJob): Promise<IRecording> {
+  const filter = { tempRecordingId: data.recordingClientId, projectId: data.projectId };
+  const settings = takeSettings(data);
   try {
+    // Never matches a session take: one with this id in the show lands on the unique index and is refused below.
     const recording = await Recording.findOneAndUpdate(
-      filter,
+      { ...filter, sessionId: null },
       {
         $setOnInsert: {
-          projectId: data.projectId,
-          sessionId: data.sessionId,
-          tempRecordingId: data.recordingClientId,
-          name: data.name,
-          duration: 0,
-          status: 'processing',
-          trackIds: [],
-          tracks: [],
-          participants: [],
-          recordingStartedAt: data.startedAt ? new Date(data.startedAt) : new Date(),
-          ...(music ? { music } : {}),
+          projectId: data.projectId, tempRecordingId: data.recordingClientId, name: data.name, duration: 0, status: 'processing',
+          trackIds: [], tracks: [], participants: [], recordingStartedAt: data.startedAt ? new Date(data.startedAt) : new Date(),
         },
-        ...(data.audioOnly || data.pauses?.length ? { $set: { ...(data.audioOnly ? { audioOnly: true } : {}), ...(data.pauses?.length ? { pauses: data.pauses } : {}) } } : {}),
+        ...(Object.keys(settings).length ? { $set: settings } : {}),
       },
       { upsert: true, new: true },
     );
     if (!recording) throw new Error(`Could not create recording for take ${data.recordingClientId}`);
-    void recordActivity({ actorId: data.userId, action: 'take.created', target: { kind: 'take', id: recording._id, name: recording.name }, where: { projectId: data.projectId }, detail: 'recorded in the studio' });
-    noteActivationForShow(data.projectId, 'firstTakeAt');
+    noteTake(data, recording);
     return recording;
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
     const winner = await Recording.findOne(filter);
     if (!winner) throw error;
-    if (!sameSession(winner, data.sessionId)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to another session`);
+    if (!sameSession(winner, undefined)) throw new TakeSessionMismatch(`Take ${data.recordingClientId} belongs to a session`);
     return winner;
   }
 }

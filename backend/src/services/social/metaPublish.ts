@@ -29,12 +29,14 @@ import { asNumber, asRecord, asString, SocialError, type Http } from './types';
 const ig = (id: string, path = ''): string => `${GRAPH}/${encodeURIComponent(id)}${path}`;
 
 /** `aiGenerated`: is_ai_generated on the container, Instagram's "AI info" label (aiDisclosure.ts). */
-export interface IgReel { videoUrl: string; caption: string; shareToFeed: boolean; thumbOffsetMs?: number; aiGenerated?: boolean }
+/** `paidPartnership`: is_paid_partnership, Instagram's "Paid partnership" label with no brand named (paidPartnership.ts). */
+export interface IgReel { videoUrl: string; caption: string; shareToFeed: boolean; thumbOffsetMs?: number; aiGenerated?: boolean; paidPartnership?: boolean }
 
 export async function igCreateContainer(http: Http, token: string, igUserId: string, x: IgReel): Promise<string> {
   const form: Record<string, string> = { media_type: 'REELS', video_url: x.videoUrl, caption: x.caption, share_to_feed: String(x.shareToFeed) };
   if (x.thumbOffsetMs !== undefined && x.thumbOffsetMs >= 0) form.thumb_offset = String(Math.round(x.thumbOffsetMs));
   if (x.aiGenerated) form.is_ai_generated = 'true';
+  if (x.paidPartnership) form.is_paid_partnership = 'true';
   const r = await graph(http, ig(igUserId, '/media'), { token, form });
   const id = asString(r.body.id);
   if (!id) throw new SocialError('transient', 'Instagram did not start the upload. Cue will try again.');

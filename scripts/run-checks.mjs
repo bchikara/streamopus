@@ -568,6 +568,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/show-end-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/aiAvatar/__checks__/ai-avatar-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/social/__checks__/ai-disclosure-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/social/__checks__/sponsor-flags-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/publicApi/__checks__/public-api-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/webhooks/__checks__/webhooks-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/trash/__checks__/trash-db.check.ts'], 'db'],

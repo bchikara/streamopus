@@ -62,8 +62,20 @@ async function main(): Promise<void> {
     await initUpload(s.http, 'tok', 105 * MB, { caption: 'New episode #podcast', privacy: 'SELF_ONLY', disableComment: false, disableDuet: true, disableStitch: false });
     assert.equal(s.sent[0].url, `${TT_API}/post/publish/video/init/`);
     const body = JSON.parse(s.sent[0].body) as { post_info: Record<string, unknown>; source_info: Record<string, unknown> };
-    assert.deepEqual(body.post_info, { title: 'New episode #podcast', privacy_level: 'SELF_ONLY', disable_comment: false, disable_duet: true, disable_stitch: false });
+    // Direct Post requires both brand switches: sent off for an ordinary post.
+    assert.deepEqual(body.post_info, { title: 'New episode #podcast', privacy_level: 'SELF_ONLY', disable_comment: false, disable_duet: true, disable_stitch: false, brand_content_toggle: false, brand_organic_toggle: false });
     assert.equal(body.source_info.total_chunk_count, 10);
+  });
+
+  await check('direct post init: a sponsored post is branded content, never when Only me', async () => {
+    const s = stubHttp([ok({ publish_id: 'v_pub~3', upload_url: 'https://up/3' }), ok({ publish_id: 'v_pub~4', upload_url: 'https://up/4' })]);
+    const base = { caption: '#ad Paid partnership with Acme', disableComment: false, disableDuet: false, disableStitch: false, paidPartnership: true };
+    await initUpload(s.http, 'tok', MB, { ...base, privacy: 'PUBLIC_TO_EVERYONE' });
+    await initUpload(s.http, 'tok', MB, { ...base, privacy: 'SELF_ONLY' });
+    const info = (i: number) => (JSON.parse(s.sent[i].body) as { post_info: Record<string, unknown> }).post_info;
+    assert.equal(info(0).brand_content_toggle, true);
+    assert.equal(info(0).brand_organic_toggle, false);
+    assert.equal(info(1).brand_content_toggle, false);
   });
 
   await check('chunked upload with Content-Range', async () => {

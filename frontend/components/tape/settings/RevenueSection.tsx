@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Download, Loader2 } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
@@ -11,13 +11,14 @@ import { BTN_SECONDARY, SEGMENT, SEGMENTED, SELECTED } from '../ui';
 import { Group } from './parts';
 import { money } from '@/lib/money/api';
 import { loadRevenue, revenueCsvPath, type Breakdown, type CurrencyReport, type MemberStats, type RevenueView } from '@/lib/money/products';
+import { RevenueChart } from './RevenueChart';
 
 /**
  * Settings > Revenue (YouTube Studio's Revenue tab, Patreon's earnings,
  * Gumroad's sales analytics): one range picker, four totals (gross, refunds,
  * Cue's fee, net), then where it came from (tickets, tips, memberships,
- * products) and which show earned it, month by month, plus membership MRR
- * and churn. Only payments Stripe confirmed; nothing estimated. Each
+ * products) and which show and product earned it, net by month as a chart
+ * stacked by source (RevenueChart.tsx), plus membership MRR and churn. Only payments Stripe confirmed; nothing estimated. Each
  * currency is its own report, never converted. CSV for the accountant.
  */
 
@@ -40,13 +41,13 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-function Table({ title, rows, name, cur }: { title: string; rows: Breakdown[]; name: (k: string) => string; cur: string }) {
-  if (!rows.length) return null;
+function Table({ title, rows, name, cur, unit = 'Sales', empty }: { title: string; rows: Breakdown[]; name: (k: string) => string; cur: string; unit?: string; empty?: ReactNode }) {
+  if (!rows.length) return empty ? <Group title={title}><p className="px-5 py-4 text-[14px] text-[#4A4E55]" data-revenue-empty-table>{empty}</p></Group> : null;
   return (
     <Group title={title}>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[480px] text-left text-[14px]">
-          <thead className="text-[13px] text-[#4A4E55]"><tr><th className="px-5 py-2 font-medium">Name</th><th className="px-3 py-2 text-right font-medium">Sales</th><th className="px-3 py-2 text-right font-medium">Gross</th><th className="px-3 py-2 text-right font-medium">Refunds</th><th className="px-5 py-2 text-right font-medium">Net</th></tr></thead>
+          <thead className="text-[13px] text-[#4A4E55]"><tr><th className="px-5 py-2 font-medium">Name</th><th className="px-3 py-2 text-right font-medium">{unit}</th><th className="px-3 py-2 text-right font-medium">Gross</th><th className="px-3 py-2 text-right font-medium">Refunds</th><th className="px-5 py-2 text-right font-medium">Net</th></tr></thead>
           <tbody className="divide-y divide-[#E3E5E8]">
             {rows.map((r) => (
               <tr key={r.key} data-revenue-row={r.key || 'none'}>
@@ -58,19 +59,6 @@ function Table({ title, rows, name, cur }: { title: string; rows: Breakdown[]; n
           </tbody>
         </table>
       </div>
-    </Group>
-  );
-}
-
-function Months({ c }: { c: CurrencyReport }) {
-  if (c.byMonth.length < 2) return null;
-  return (
-    <Group title="By month">
-      <ul className="divide-y divide-[#E3E5E8]">
-        {c.byMonth.map((m) => (
-          <li key={m.month} className="flex justify-between px-5 py-2 text-[14px]"><span>{new Date(`${m.month}-01T00:00:00Z`).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })}</span><span className="tabular-nums">{money(m.net, c.currency)} net <span className="text-[#4A4E55]">of {money(m.gross, c.currency)}</span></span></li>
-        ))}
-      </ul>
     </Group>
   );
 }
@@ -96,9 +84,13 @@ function Report({ c, v, members }: { c: CurrencyReport; v: RevenueView; members?
         <Tile label="Net to you" value={money(c.totals.net, c.currency)} hint="Before Stripe's card fees" />
       </div>
       {members && <Members m={members} />}
+      <RevenueChart c={c} />
       <Table title="By source" rows={c.bySource} name={(k) => SOURCE[k] ?? k} cur={c.currency} />
       <Table title="By show" rows={c.byShow} name={show} cur={c.currency} />
-      <Months c={c} />
+      <Table
+        title="By product" rows={c.byProduct} name={(k) => v.products[k] ?? 'Removed product'} cur={c.currency} unit="Units"
+        empty={<>No products or pay-per-view sold in {c.currency.toUpperCase()} in this range. <Link href="/dashboard/settings?s=products" className="font-medium text-black underline underline-offset-2">Products</Link></>}
+      />
     </div>
   );
 }

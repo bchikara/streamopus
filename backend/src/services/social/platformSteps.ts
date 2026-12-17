@@ -73,7 +73,8 @@ export async function uploadYoutube(post: Post, acc: Account, src: PublishSource
   }
   const description = fields.chapters ? withChapters(fields.description, chapterLines(src)) : fields.description;
   const videoId = await resumableUpload(uploadDeps(post, acc, src, deps), {
-    meta: { title: fields.title, description, tags: fields.tags, categoryId: fields.categoryId, privacy: fields.privacy, madeForKids: fields.madeForKids, publishAt: fields.publishAt, aiGenerated: fields.aiGenerated === true },
+    meta: { title: fields.title, description, tags: fields.tags, categoryId: fields.categoryId, privacy: fields.privacy, madeForKids: fields.madeForKids, publishAt: fields.publishAt, aiGenerated: fields.aiGenerated === true,
+      paidPartnership: fields.paidPartnership === true },
     total: src.size, contentType: src.contentType, session: sealed ? open(sealed, 'platform-tokens') : undefined,
     saveSession: async (uri) => {
       if (uri) await mongoQuotaStore.add(pacificDay(Date.now()), cfg.uploadUnits);
@@ -103,7 +104,8 @@ export async function uploadTiktok(post: Post, acc: Account, src: PublishSource,
     const checked = checkTiktok(fields, audited, info.privacyOptions);
     if (!checked.ok) throw new SocialError('fatal', checked.errors[0]);
     if (info.maxDurationSec && (src.durationSec ?? 0) > info.maxDurationSec) throw new SocialError('fatal', `TikTok lets this account post videos up to ${Math.floor(info.maxDurationSec / 60)} minutes.`);
-    direct = { caption: fields.caption, privacy: checked.value.privacy, disableComment: fields.disableComment || info.commentDisabled, disableDuet: fields.disableDuet || info.duetDisabled, disableStitch: fields.disableStitch || info.stitchDisabled, aiGenerated: fields.aiGenerated === true };
+    direct = { caption: fields.caption, privacy: checked.value.privacy, disableComment: fields.disableComment || info.commentDisabled, disableDuet: fields.disableDuet || info.duetDisabled, disableStitch: fields.disableStitch || info.stitchDisabled, aiGenerated: fields.aiGenerated === true,
+      paidPartnership: fields.paidPartnership === true };
   }
   const started = await withToken(acc, deps.tokens, (t) => initUpload(deps.http, t, src.size, direct));
   await SocialPost.updateOne({ _id: post._id }, { $set: { remoteId: started.publishId } });

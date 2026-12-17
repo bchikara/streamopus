@@ -42,6 +42,8 @@ export interface YoutubeFields {
   captions?: string[];
   /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
   aiGenerated?: boolean;
+  /** Set by posts.ts only (paidPartnership.ts): the platform's paid-partnership switch is sent. */
+  paidPartnership?: boolean;
 }
 
 export type TiktokMode = 'direct' | 'inbox';
@@ -55,6 +57,8 @@ export interface TiktokFields {
   disableStitch: boolean;
   /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
   aiGenerated?: boolean;
+  /** Set by posts.ts only (paidPartnership.ts): the platform's paid-partnership switch is sent. */
+  paidPartnership?: boolean;
 }
 
 export type Checked<T> = { ok: true; value: T; notes: string[] } | { ok: false; errors: string[] };

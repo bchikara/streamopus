@@ -11,7 +11,8 @@
  * (a take the server never started is refused), never joins a caller naming another session, or none, and the
  * first part names the take; the backup copy of a session take with no stamp keeps nobody's pieces, host
  * included, and one with no session keeps none; the orphan sweep reaches an orphan behind more than a batch of
- * assembled rows.
+ * assembled rows; a take moved to another show and completed again stays one Recording (session take and take with
+ * no session).
  */
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
@@ -61,6 +62,25 @@ async function main(): Promise<void> {
   t('a caller naming another session of the show never joins it', (await threw(() => ensureRecording(job(b)))) === 'TakeSessionMismatch');
   t('nor one naming no session', (await threw(() => ensureRecording(job(null)))) === 'TakeSessionMismatch');
   t('the right session still reaches it', String((await ensureRecording(job(a)))._id) === String(rec._id));
+
+  // bug-moved-take-second-recording: a take moved to another show (libraryMoveController, one take: its session keeps
+  // its show) and completed again stays one Recording, in its new show.
+  const other = id();
+  const moveTo = async (take: string, show2: unknown) => db.collection('recordings').updateOne({ tempRecordingId: take }, { $set: { projectId: show2 } });
+  await moveTo('take-1', other);
+  const again = await ensureRecording(job(a));
+  const copies = await db.collection('recordings').find({ tempRecordingId: 'take-1' }).toArray();
+  t('a moved session take completed again: exactly one Recording, in its new show', String(again._id) === String(rec._id) && copies.length === 1
+    && String(copies[0].projectId) === String(other), `${copies.length} ${copies.map((c) => String(c.projectId)).join(',')}`);
+  const loose = (take: string, user = host) => ({ recordingClientId: take, userId: String(user), projectId: String(show), name: 'Solo', streams: { camera: 1 } });
+  const solo = await ensureRecording(loose('take-solo'));
+  await db.collection('recordings').updateOne({ _id: solo._id as InstanceType<typeof mongoose.Types.ObjectId> }, { $set: { [`takeParts.${String(host)}`]: { status: 'ready' } } });
+  await moveTo('take-solo', other);
+  const soloAgain = await ensureRecording(loose('take-solo'));
+  const soloCopies = await db.collection('recordings').find({ tempRecordingId: 'take-solo' }).toArray();
+  t('a moved take with no session completed again: exactly one Recording, in its new show', String(soloAgain._id) === String(solo._id) && soloCopies.length === 1
+    && String(soloCopies[0].projectId) === String(other), `${soloCopies.length}`);
+  await moveTo('take-1', show);
 
   const pieces = [host, guest].map((u, i) => ({ userId: String(u), egressId: `e${i}`, key: `k${i}`, startMs: 0, status: 'saved', durationSec: 5 }));
   const noStamp = await db.collection('recordings').insertOne({ projectId: show, sessionId: a, tempRecordingId: 'take-unstamped', name: 'x', backupCopy: { takeStartMs: 0, pieces } });

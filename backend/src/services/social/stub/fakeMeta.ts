@@ -1,7 +1,7 @@
 import { asString, type MetaPlatform, type PublishPlatform } from '../types';
 import { apiDenied, refreshDenied } from './fakeFaults';
 import { guard, startGuard } from './fakeTokens';
-import { authFault, clearAuthFault, CODE_PREFIX, mint, nextNumber, notFound, onReset, platformOfToken, reply, tokenOk, useCode, type Req } from './fakeState';
+import { authFault, clearAuthFault, CODE_PREFIX, mint, nextNumber, notePartnership, notFound, onReset, platformOfToken, reply, tokenOk, useCode, type Req } from './fakeState';
 
 /**
  * Fake Meta Graph API for Instagram and Facebook Pages: the code -> short ->
@@ -62,6 +62,7 @@ function igContainer(req: Req, igId: string): Response {
   if (stop) return stop;
   if (igId !== STUB_META.igId) return oauthError('Unsupported post request. Object does not exist.');
   if (!req.form.get('video_url')) return oauthError('The parameter video_url is required.');
+  notePartnership({ platform: 'instagram', paidPartnership: req.form.get('is_paid_partnership') === 'true' });
   const id = `1790000000${nextNumber()}`;
   containers.set(id, { published: false });
   return reply(200, { id });

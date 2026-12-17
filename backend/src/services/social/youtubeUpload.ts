@@ -29,6 +29,8 @@ export interface VideoMeta {
   publishAt?: string;
   /** Realistic altered or synthetic content (status.containsSyntheticMedia): set for AI-made videos (aiDisclosure.ts). */
   aiGenerated?: boolean;
+  /** YouTube's "Includes paid promotion" (paidProductPlacementDetails): set for sponsored videos (paidPartnership.ts). */
+  paidPartnership?: boolean;
 }
 
 export interface UploadDeps {
@@ -50,12 +52,13 @@ export function insertBody(meta: VideoMeta): Record<string, unknown> {
   if (meta.aiGenerated) status.containsSyntheticMedia = true;
   const snippet: Record<string, unknown> = { title: meta.title, description: meta.description, categoryId: meta.categoryId };
   if (meta.tags.length) snippet.tags = meta.tags;
-  return { snippet, status };
+  return { snippet, status, ...(meta.paidPartnership ? { paidProductPlacementDetails: { hasPaidProductPlacement: true } } : {}) };
 }
 
 /** Step 1: the session address. */
 export async function startSession(deps: UploadDeps, meta: VideoMeta, total: number, contentType: string): Promise<string> {
-  const url = `${YT_UPLOAD}/videos?uploadType=resumable&part=snippet,status`;
+  // A part YouTube is not told about in `part=` is ignored, so the paid promotion part is named when it is sent.
+  const url = `${YT_UPLOAD}/videos?uploadType=resumable&part=snippet,status${meta.paidPartnership ? ',paidProductPlacementDetails' : ''}`;
   // The token first, outside the try: a sign-in Cue lost is a reconnect, never "YouTube did not answer".
   const token = await deps.token();
   let res: Response;

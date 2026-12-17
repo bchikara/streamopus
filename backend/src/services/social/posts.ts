@@ -20,6 +20,7 @@ import { startDelayMs, type BuildContext, type Built } from './adapters';
 import { platforms } from './platformRegistry';
 import { nextQueueTime } from './postingSchedule';
 import { applyDisclosure, markBuilt, type PostDisclosure } from './aiDisclosure';
+import { markSponsored } from './paidPartnership';
 import { applySponsor } from '../../utils/payments/sponsorRules';
 
 /**
@@ -116,7 +117,9 @@ function buildFields(platform: string, t: Target, src: PublishSource, at: Date |
   const d = applyDisclosure(adapter.disclosure, applySponsor(platform, t[platform], src.sponsor), src.aiGenerated);
   const c = adapter.build(d.input, { src, at, cfg: socialConfig(), account });
   if (!c.ok) throw new PostError(400, c.errors.join(' '));
-  return { doc: markBuilt(c.value.doc, platform, d.disclosure), notes: [...c.value.notes, ...d.notes], disclosure: d.disclosure };
+  // A sponsored source also turns on the platform's own paid-partnership switch where its API has one (paidPartnership.ts).
+  const s = markSponsored(markBuilt(c.value.doc, platform, d.disclosure), platform, src.sponsor);
+  return { doc: s.doc, notes: [...c.value.notes, ...d.notes, ...s.notes], disclosure: d.disclosure };
 }
 
 async function buildPost(userId: string, src: PublishSource, wsId: Id, t: Target, when: When, requestKey?: string): Promise<Record<string, unknown>> {

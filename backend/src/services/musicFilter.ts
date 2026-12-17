@@ -17,7 +17,7 @@ import {
 /**
  * Keep music out of recordings and clips (rules and the reasoning: utils/musicFilter.ts).
  * The take's facts are fixed when it starts (the setup can change later; the take keeps what it was
- * recorded with), copied from Session.recordingMusic to Recording.music by takeParts.ensureRecording.
+ * recorded with), copied to Recording.music by takeSelection.stampTakeStart when the take starts.
  */
 
 const run = promisify(execFile);

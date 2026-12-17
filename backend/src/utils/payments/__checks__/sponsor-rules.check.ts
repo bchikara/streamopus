@@ -3,11 +3,13 @@
  * http(s) links without credentials, own show ids only by shape), the deal
  * state (paid, overdue, due soon), and the disclosure line: added first,
  * never doubled when the words already disclose, the sponsor's link kept,
- * one text field per platform.
+ * one text field per platform; the platforms' paid-partnership switches
+ * (services/social/paidPartnership.ts).
  *
  *   run: npx tsx src/utils/payments/__checks__/sponsor-rules.check.ts
  */
 import { applySponsor, cleanLink, dealState, sanitizeDeal, saysSponsored, sponsorLine, withSponsorLine, SPONSOR_TEXT_KEY } from '../sponsorRules';
+import { markSponsored, partnershipApplies, PAID_PARTNERSHIP, TIKTOK_BRANDED_NOTE } from '../../../services/social/paidPartnership';
 
 let failed = 0;
 let passed = 0;
@@ -49,6 +51,21 @@ const yt = applySponsor('youtube', { title: 'T', description: 'D' }, s);
 check(typeof yt.description === 'string' && (yt.description as string).startsWith('#ad') && yt.title === 'T', 'YouTube description');
 check(Object.keys(SPONSOR_TEXT_KEY).sort().join() === 'facebook,instagram,linkedin,tiktok,x,youtube', 'every publish platform has a text field');
 check((applySponsor('x', { text: 'hi' }, null).text as string) === 'hi', 'not sponsored: unchanged');
+
+// The platforms' paid-partnership switches (services/social/paidPartnership.ts).
+const on = (platform: string, fields: Record<string, unknown>, sp: typeof s | null = s) => markSponsored({ [platform]: fields }, platform, sp);
+check(on('youtube', { title: 'T' }).doc.youtube !== undefined && (on('youtube', { title: 'T' }).doc.youtube as Record<string, unknown>).paidPartnership === true, 'YouTube: switch on');
+check((on('instagram', { caption: 'c' }).doc.instagram as Record<string, unknown>).paidPartnership === true, 'Instagram: switch on');
+const ttDirect = on('tiktok', { mode: 'direct', privacy: 'PUBLIC_TO_EVERYONE' });
+check((ttDirect.doc.tiktok as Record<string, unknown>).paidPartnership === true && ttDirect.notes.length === 0, 'TikTok direct public: switch on');
+const ttInbox = on('tiktok', { mode: 'inbox', privacy: '' });
+check((ttInbox.doc.tiktok as Record<string, unknown>).paidPartnership === undefined && ttInbox.notes[0] === TIKTOK_BRANDED_NOTE, 'TikTok inbox draft: no switch, a note');
+const ttPrivate = on('tiktok', { mode: 'direct', privacy: 'SELF_ONLY' });
+check((ttPrivate.doc.tiktok as Record<string, unknown>).paidPartnership === undefined && ttPrivate.notes.length === 1, 'TikTok "Only me": no switch, a note');
+for (const p of ['facebook', 'linkedin', 'x']) check(!('paidPartnership' in (on(p, { text: 'x' }).doc[p] as Record<string, unknown>)) && on(p, { text: 'x' }).notes.length === 0, `${p}: no API switch, the line is the disclosure`);
+check(!('paidPartnership' in (on('youtube', { title: 'T', paidPartnership: true }, null).doc.youtube as Record<string, unknown>)), 'not sponsored: a switch sent by the client is dropped');
+check(Object.keys(PAID_PARTNERSHIP).sort().join() === Object.keys(SPONSOR_TEXT_KEY).sort().join(), 'every publish platform says how it takes the switch');
+check(partnershipApplies(PAID_PARTNERSHIP.youtube, {}) && !partnershipApplies(PAID_PARTNERSHIP.facebook, {}), 'applies: by field');
 
 process.stdout.write(`${failed ? 'FAILED' : 'ALL PASS'}: ${passed} passed, ${failed} failed\n`);
 process.exit(failed ? 1 : 0);
