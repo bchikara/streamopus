@@ -129,6 +129,7 @@ async function main(): Promise<void> {
   await manageChecks(ctx, booked.value.token, after);
   await releaseAndWarning(ctx, booked.value.token, race.find((r) => r.ok));
   await accessChecks(ctx, after);
+  await suspendedHost(ctx, after, booked.value.token);
   await lifecycle(ctx);
   await closeCheckDb();
   fs.rmSync(OUTBOX, { recursive: true, force: true });
@@ -142,6 +143,32 @@ function fakeRes(): { res: Response; out: Res } {
   const out: Res = { code: 200, body: {} };
   const res = { status(c: number) { out.code = c; return res; }, json(b: Record<string, unknown>) { out.body = b; return res; }, setHeader() { return res; } };
   return { res: res as unknown as Response, out };
+}
+
+/** While the host is suspended the page and the manage link answer 410 (like every public page); a guest can still cancel. */
+async function suspendedHost(ctx: Awaited<ReturnType<typeof setup>>, after: number[], token: string): Promise<void> {
+  const { default: User } = await import('../../../models/User');
+  const { forgetSuspension } = await import('../../trust/holds');
+  const { bookSlot } = await import('../book');
+  const ctl = await import('../../../controllers/guestBookingPublicController');
+  const spare = await bookSlot(ctx.page, guestBody(after[18], 'sus', ctx.qid));
+  if (!spare.ok) throw new Error('spare booking failed');
+  const call = async (fn: (req: Request, res: Response) => Promise<void>, params: Record<string, string>, body: unknown = {}): Promise<number> => {
+    const { res, out } = fakeRes();
+    await fn({ params, body, headers: {} } as unknown as Request, res);
+    return out.code;
+  };
+  const slug = { slug: ctx.page.slug };
+  check(await call(ctl.getBookingPage, slug) === 200 && await call(ctl.getManaged, { token }) === 200, 'page and manage link open before the suspension');
+  await User.updateOne({ _id: ctx.host._id }, { $set: { 'suspension.at': new Date() } });
+  forgetSuspension(String(ctx.host._id));
+  check(await call(ctl.getBookingPage, slug) === 410 && await call(ctl.getBookingSlots, slug) === 410, 'a suspended host\'s booking page is held');
+  check(await call(ctl.postBooking, slug, guestBody(after[19], 'held', ctx.qid)) === 410, 'no new booking while the host is suspended');
+  check(await call(ctl.getManaged, { token }) === 410 && await call(ctl.postSign, { token }, { agree: true, signedName: 'X' }) === 410, 'manage link and signing held');
+  check(await call(ctl.postGuestCancel, { token: spare.value.token }) === 200, 'a guest can still cancel');
+  await User.updateOne({ _id: ctx.host._id }, { $unset: { suspension: 1 } });
+  forgetSuspension(String(ctx.host._id));
+  check(await call(ctl.getBookingPage, slug) === 200, 'lifting the suspension opens the page again');
 }
 
 /** Security review 2026-12-11: no manage token in the booking answer; booking-form signatures unverified until the emailed link is used; one limiter key per page. */

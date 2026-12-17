@@ -9,6 +9,7 @@ import { HostBusyError } from '../services/guestBooking/hostLock';
 import { openSlots } from '../utils/guestBookingRules';
 import { countryFrom } from '../utils/recordingConsent';
 import { logger } from '../utils/logger';
+import { holdOf } from '../services/trust/holds';
 
 /**
  * Guest booking, the public side: the show's page /book/<slug> (its words,
@@ -37,16 +38,29 @@ const body = (req: Request): Record<string, unknown> => (req.body && typeof req.
 const missing = (res: Response, message = 'This page does not exist.') => res.status(404).json({ success: false, message });
 const fail = (res: Response, r: { status: number; message: string; code?: string }) => res.status(r.status).json({ success: false, message: r.message, ...(r.code ? { code: r.code } : {}) });
 
-export const getBookingPage = handle('page', async (req, res) => {
+/**
+ * The show's booking page, or null after answering: 404 when there is none, 410 with the REMOVED
+ * words while its host is suspended (like every other public page), so a suspended account cannot
+ * keep collecting guests' names, answers, photos and signatures under Cue's name.
+ */
+async function openPage(req: Request, res: Response): Promise<Awaited<ReturnType<typeof pageBySlug>>> {
   const page = await pageBySlug(req.params.slug);
-  if (!page) return void missing(res);
+  if (!page) { missing(res); return null; }
+  const hold = await holdOf({ ownerId: page.userId });
+  if (hold) { res.status(hold.status).json({ success: false, message: hold.message }); return null; }
+  return page;
+}
+
+export const getBookingPage = handle('page', async (req, res) => {
+  const page = await openPage(req, res);
+  if (!page) return;
   res.setHeader('Cache-Control', 'no-store');
   res.json({ success: true, page: await publicView(page) });
 });
 
 export const getBookingSlots = handle('slots', async (req, res) => {
-  const page = await pageBySlug(req.params.slug);
-  if (!page) return void missing(res);
+  const page = await openPage(req, res);
+  if (!page) return;
   if (!(await pageTakesBookings(page))) return void res.json({ success: true, slots: [] });
   const now = Date.now();
   const busy = await hostBusy(page.userId, now - DAY, now + (page.horizonDays + 2) * DAY);
@@ -55,8 +69,8 @@ export const getBookingSlots = handle('slots', async (req, res) => {
 });
 
 export const postBooking = handle('book', async (req, res) => {
-  const page = await pageBySlug(req.params.slug);
-  if (!page) return void missing(res);
+  const page = await openPage(req, res);
+  if (!page) return;
   // Honeypot: the form's hidden `website` field is only ever filled by bots.
   const trap = body(req).website;
   if (typeof trap === 'string' && trap.trim()) return void res.status(400).json({ success: false, message: 'That did not go through.' });
@@ -67,12 +81,17 @@ export const postBooking = handle('book', async (req, res) => {
   res.status(201).json({ success: true, signed: r.value.signed, photoKey: r.value.photoKey });
 });
 
-/** Every /booking/<token> call starts here: the booking, or a 404. */
-function withBooking(what: string, fn: (req: Request, res: Response, b: NonNullable<Awaited<ReturnType<typeof bookingByToken>>>) => Promise<void>) {
+/**
+ * Every /booking/<token> call starts here: the booking, or a 404. While the host is suspended only
+ * cancelling stays open (a guest can always back out); seeing, moving, signing and photos answer 410.
+ */
+function withBooking(what: string, fn: (req: Request, res: Response, b: NonNullable<Awaited<ReturnType<typeof bookingByToken>>>) => Promise<void>, opts: { whileHeld?: boolean } = {}) {
   return handle(what, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const b = await bookingByToken(req.params.token);
     if (!b) return void missing(res, 'This booking link does not work. Check the latest email about your booking.');
+    const hold = opts.whileHeld ? null : await holdOf({ ownerId: b.hostId });
+    if (hold) return void res.status(hold.status).json({ success: false, message: hold.message });
     await fn(req, res, b);
   });
 }
@@ -94,7 +113,7 @@ export const postGuestCancel = withBooking('cancel', async (_req, res, b) => {
   const r = await cancelBooking(b, 'guest');
   if (!r.ok) return void fail(res, r);
   res.json({ success: true });
-});
+}, { whileHeld: true });
 
 /** Signing on the booking link or in the green room (signed-in studio guests are noted on the record). */
 export const postSign = withBooking('sign', async (req, res, b) => {
@@ -126,6 +145,8 @@ export const putBookingPhoto = handle('booking photo', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const b = await bookingByPhotoKey(req.params.photoKey);
   if (!b) return void missing(res, 'Add your photo from the link in your booking email.');
+  const hold = await holdOf({ ownerId: b.hostId });
+  if (hold) return void res.status(hold.status).json({ success: false, message: hold.message });
   const r = await storeHeadshot(b, req.body);
   if (!r.ok) return void fail(res, r);
   res.json({ success: true });
