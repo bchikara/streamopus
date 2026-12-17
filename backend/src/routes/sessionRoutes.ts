@@ -33,6 +33,7 @@ import { getWhiteboard, getWhiteboardFeed } from '../controllers/whiteboardContr
 import { getRecap } from '../controllers/recapController';
 import { deleteHighlight, getLiveTranscript, postHighlight, postLiveChunk, putLiveTranscript } from '../controllers/liveTranscriptController';
 import { liveActionLimiter, liveChunkLimiter } from '../middleware/liveInsightLimits';
+import { getKnock, getMeetingRoom, patchMeetingRoom, postAdmit, postDeny, postRecord } from '../controllers/meetingRoomController';
 
 const router = express.Router();
 
@@ -63,6 +64,13 @@ router.post('/:id/live-transcript/chunks', protect, liveChunkLimiter, express.ra
 router.post('/:id/live-transcript/lines/:lineId/highlight', protect, liveActionLimiter, postHighlight);
 router.delete('/:id/live-transcript/lines/:lineId/highlight', protect, liveActionLimiter, deleteHighlight);
 // The host changes someone's seat, guest <-> producer, never while recording.
+// A large meeting's lock, waiting room and recording (controllers/meetingRoomController.ts).
+router.get('/:id/meeting-room', protect, getMeetingRoom);
+router.patch('/:id/meeting-room', protect, liveActionLimiter, patchMeetingRoom);
+router.post('/:id/meeting-room/admit', protect, liveActionLimiter, postAdmit);
+router.post('/:id/meeting-room/deny', protect, liveActionLimiter, postDeny);
+router.post('/:id/meeting-room/record', protect, liveActionLimiter, postRecord);
+router.get('/:id/meeting-room/knock', protect, getKnock);
 router.get('/:id/roles', protect, getRoles);
 router.post('/:id/roles', protect, postRole);
 router.get('/:id/script', protect, getSessionScript);

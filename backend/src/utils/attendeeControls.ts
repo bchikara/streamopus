@@ -90,7 +90,7 @@ export function mayShareScreen(i: { role: Role; guestsMayShare: boolean; present
   return i.guestsMayShare || i.presenter;
 }
 
-export type Control = 'mute-all' | 'spotlight' | 'clear-spotlight' | 'presenter' | 'bring-on' | 'backstage' | 'lower-hand' | 'raise-hand' | 'rehearsal';
+export type Control = 'mute-all' | 'video-off-all' | 'spotlight' | 'clear-spotlight' | 'presenter' | 'bring-on' | 'backstage' | 'lower-hand' | 'raise-hand' | 'rehearsal';
 
 /**
  * The permission rule for one control. `target` is the role of the person it is
@@ -105,6 +105,7 @@ export function mayUse(i: { control: Control; actor: Role | null; target: Role |
   if (!runs) return false;
   switch (control) {
     case 'mute-all':
+    case 'video-off-all':
     case 'rehearsal':
     case 'clear-spotlight':
       return target === null;

@@ -29,7 +29,14 @@ export function programKey(sessionId: string, recordingId: string): string {
   return `program/${sessionId}/${recordingId.replace(/[^\w.-]/g, '_')}.mp4`;
 }
 
-async function startEgress(sessionId: string, key: string, musicOut: boolean): Promise<string> {
+/**
+ * How a file egress draws the room. The show: Cue's /egress page (when configured) at 1080p.
+ * A meeting (services/meetingRecording.ts): the page's 'meeting' layout, or LiveKit's own
+ * single-speaker template where no Cue page is configured, at 720p.
+ */
+export interface FileEgressLook { layout: string; meeting?: boolean }
+
+export async function startEgress(sessionId: string, key: string, look: FileEgressLook): Promise<string> {
   const { EncodedFileOutput, EncodedFileType, S3Upload, EncodingOptionsPreset } = await import('livekit-server-sdk');
   const file = new EncodedFileOutput({
     fileType: EncodedFileType.MP4,
@@ -47,12 +54,11 @@ async function startEgress(sessionId: string, key: string, musicOut: boolean): P
     },
   });
   const client = await egressClient();
+  const custom = Boolean(env.EGRESS_TEMPLATE_URL);
   const info = await client.startRoomCompositeEgress(sessionId, file, {
-    // 'stage-nomusic': the /egress page leaves Cue's music out of the saved show (Keep music out,
-    // utils/musicFilter.ts). The live stream is its own egress and keeps the music.
-    layout: programLayout(musicOut),
-    ...(env.EGRESS_TEMPLATE_URL ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
-    encodingOptions: EncodingOptionsPreset.H264_1080P_30,
+    layout: look.meeting && !custom ? 'single-speaker-light' : look.layout,
+    ...(custom ? { customBaseUrl: env.EGRESS_TEMPLATE_URL } : {}),
+    encodingOptions: look.meeting ? EncodingOptionsPreset.H264_720P_30 : EncodingOptionsPreset.H264_1080P_30,
   });
   return info.egressId;
 }
@@ -62,7 +68,7 @@ async function startEgress(sessionId: string, key: string, musicOut: boolean): P
  * is one more part of it, so the Recording stays "processing" until the show
  * file is attached too. Idempotent. Returns the Recording's id.
  */
-async function markAssembling(t: { sessionId: string; recordingId: string; startedAt?: Date; projectId: string; userId: string; name?: string }): Promise<string> {
+export async function markAssembling(t: { sessionId: string; recordingId: string; startedAt?: Date; projectId: string; userId: string; name?: string }): Promise<string> {
   const recording = await ensureRecording({
     recordingClientId: t.recordingId,
     userId: t.userId,
@@ -91,7 +97,9 @@ export async function startProgramRecording(sessionId: string, recordingId: stri
     const key = programKey(sessionId, recordingId);
     await syncStageToRoom(sessionId);
     const music = session.recordingMusic;
-    const egressId = await startEgress(sessionId, key, Boolean(music?.out && music.takeId === recordingId));
+    // 'stage-nomusic': the /egress page leaves Cue's music out of the saved show (Keep music out,
+    // utils/musicFilter.ts). The live stream is its own egress and keeps the music.
+    const egressId = await startEgress(sessionId, key, { layout: programLayout(Boolean(music?.out && music.takeId === recordingId)) });
     const startedAt = new Date();
     await Session.updateOne({ _id: sessionId }, { $set: { programRecording: { egressId, recordingId, key, startedAt } } });
     // Registered now, not at stop: the host's own tracks often finish assembling before the show file

@@ -75,7 +75,9 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
     });
     // A guest's grant leaves out the screen while the host has screen sharing off for guests, unless they were made a presenter.
     // Producers publish only the push-to-talk mic: never a camera or a screen (owner decision 2026-11-24).
-    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session), (access.session.presenters ?? []).map(String).includes(String(resolvedIdentity))) : access.role === 'producer' ? [TrackSource.MICROPHONE] : [];
+    // In a meeting a producer is a co-host who takes part on camera like anyone else (live-large-meetings).
+    const showProducer = access.role === 'producer' && access.session.kind !== 'meeting';
+    const canPublishSources = access.role === 'guest' ? guestSources(guestCanOf(access.session), (access.session.presenters ?? []).map(String).includes(String(resolvedIdentity))) : showProducer ? [TrackSource.MICROPHONE] : [];
     at.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(canPublishSources.length ? { canPublishSources } : {}) });
     const token = await at.toJwt();
 
