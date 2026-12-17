@@ -75,6 +75,7 @@ async function call(handler: Handler, i: { userId?: string; params?: Record<stri
     clearCookie() { return res; },
     setHeader() { return res; },
     getHeader() { return undefined; },
+    locals: {} as Record<string, unknown>,
   };
   const req = { params: i.params ?? {}, body: i.body ?? {}, headers: {}, cookies: {}, ip: '127.0.0.1', get: () => undefined, user: i.userId ? { userId: i.userId } : undefined };
   await handler(req as unknown as Request, res as unknown as Response);
@@ -137,15 +138,21 @@ async function limiterChecks(): Promise<void> {
   const { guestCreateIpLimiter, knockIpLimiter, GUEST_CREATE_PER_HOUR, KNOCKS_PER_15_MIN } = await import('../../middleware/meetingLimits');
   const app = express();
   app.use(express.json());
-  app.post('/guest', guestCreateIpLimiter, (_req, res) => { res.status(200).json({}); });
+  // Like enterSession: an identity is made (locals.guestCreated) unless `made` is false; `status` is the answer.
+  app.post('/guest', guestCreateIpLimiter, (req, res) => {
+    if (req.body?.made !== false) res.locals.guestCreated = true;
+    res.status(typeof req.body?.status === 'number' ? req.body.status : 200).json({});
+  });
   app.post('/knock', knockIpLimiter, (req, res) => { res.status(req.body?.kind === 'knock' ? 202 : 200).json({}); });
   const server = app.listen(0);
   const port = (server.address() as net.AddressInfo).port;
   const post = async (path: string, body: unknown) => (await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
   try {
-    for (let n = 0; n < GUEST_CREATE_PER_HOUR; n++) await post('/guest', { name: `G${n}` });
-    check((await post('/guest', { name: 'one more' })) === 429, 'guest identities are limited per connection');
-    check((await post('/guest', {})) === 200, 'a request that makes no guest (no name) is not limited by it');
+    for (let n = 0; n < 10; n++) await post('/guest', { name: `R${n}`, made: false, status: 403 });
+    // Identities made but then refused (a full waiting room answers 503 after createGuest) still count.
+    for (let n = 0; n < GUEST_CREATE_PER_HOUR; n++) await post('/guest', { name: `G${n}`, status: n % 2 ? 503 : 202 });
+    check((await post('/guest', { name: 'one more' })) === 429, 'guest identities are limited per connection, refusals after creation included');
+    check((await post('/guest', { made: false })) === 200, 'a request that makes no guest (no name) is not limited by it');
     for (let n = 0; n < KNOCKS_PER_15_MIN + 5; n++) await post('/knock', { kind: 'seat' });
     check((await post('/knock', { kind: 'knock' })) === 202, 'entries that seat or refuse do not count as knocks');
     for (let n = 1; n < KNOCKS_PER_15_MIN; n++) await post('/knock', { kind: 'knock' });

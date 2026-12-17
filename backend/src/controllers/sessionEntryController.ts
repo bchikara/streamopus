@@ -222,6 +222,8 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
         return;
       }
       const guest = await createGuest(typedName);
+      // Counted by the per-connection guest limit whatever the answer turns out to be (middleware/meetingLimits.ts).
+      res.locals.guestCreated = true;
       // Their own invite link names them (?i=): kept only to pre-fill their own sign-up on the end screen.
       await rememberGuestContact(guest._id, invitedAddress(session._id, req.body?.invite, session.invitees)).catch(() => undefined);
       accessToken = await startSignIn(res, guest);

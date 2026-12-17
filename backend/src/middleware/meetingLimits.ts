@@ -30,8 +30,14 @@ export const guestCreateRules: Partial<Options> = {
   limit: GUEST_CREATE_PER_HOUR,
   /** Only a signed-out visitor who sent a name can be made a guest identity. */
   skip: (req: Request) => Boolean(req.user?.userId) || typeof req.body?.name !== 'string',
-  /** A refusal made no identity: it does not count. */
-  skipFailedRequests: true,
+  /**
+   * Counted by what happened, not by the answer: enterSession sets
+   * res.locals.guestCreated when it made an identity, and only those requests
+   * stay counted (a refusal after the identity was made, e.g. a full waiting
+   * room, still counts; security review 2026-12-17).
+   */
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req: Request, res: Response) => res.locals?.guestCreated !== true,
   keyGenerator: (req: Request) => `guest-create:${ipKeyGenerator(req.ip ?? 'unknown')}`,
   message: { success: false, message: 'Too many new guests from this connection. Try again in an hour, or sign in.' },
 };
