@@ -296,7 +296,14 @@ export const updateSession = async (req: Request, res: Response): Promise<void> 
     // detail Schedule flows attach a session — without it the session was
     // orphaned and never appeared in the studio's Sessions tab.
     // Only one of the host's own shows: uploads trust session.projectId.
+    // Moving it out of a show needs edit rights there too: the creator of a workspace session must not
+    // take it into a show of their own after losing access (or without having it).
     if (projectId && mongoose.Types.ObjectId.isValid(projectId)) {
+      const leaving = session.projectId && String(session.projectId) !== String(projectId) ? session.projectId : null;
+      if (leaving && !(await canInProject(String(req.user?.userId), leaving, 'edit'))) {
+        res.status(403).json({ success: false, message: 'You cannot move this session out of its show' });
+        return;
+      }
       if (!(await canInProject(String(req.user?.userId), projectId, actionFor(req)))) {
         res.status(404).json({ success: false, message: 'Show not found' });
         return;
