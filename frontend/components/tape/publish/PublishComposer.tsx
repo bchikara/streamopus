@@ -14,6 +14,8 @@ import { PlatformMark } from './PlatformMark';
 import { PostRow } from './PostRow';
 import { startDraft, toWhen, WhenPicker, type WhenDraft } from './WhenPicker';
 import { AiLabelRow } from './AiLabelRow';
+import { SeoHints } from './SeoHints';
+import { isSeoPlatform, type PlatformInput } from '@/lib/seo/seo';
 import { aiHow } from '@/lib/social/aiLabel';
 import { ConnectPrompt } from '../states/Availability';
 import { comingSoonLine } from '@/lib/availability';
@@ -43,6 +45,8 @@ interface Inputs {
 }
 type InputKey = keyof Inputs;
 const NO_INPUTS: Inputs = { yt: {}, tt: {}, ig: {}, fb: {}, li: {}, xx: {} };
+/** Where each platform's fields live, for the search and reach hints. */
+const SEO_KEY: Partial<Record<string, InputKey>> = { youtube: 'yt', tiktok: 'tt', instagram: 'ig', facebook: 'fb', linkedin: 'li', x: 'xx' };
 
 function fieldsOf(id: string, i: Inputs): Record<string, unknown> | undefined {
   const f = i.yt[id] ?? i.tt[id] ?? i.ig[id] ?? i.fb[id] ?? i.li[id] ?? i.xx[id];
@@ -254,6 +258,8 @@ function ComposerBody(b: BodyProps) {
           const set = <K extends InputKey>(k: K) => (v: Inputs[K][string]) => b.setInputs((i) => ({ ...i, [k]: { ...i[k], [id]: v } }));
           const { yt, tt, ig, fb, li, xx } = b.inputs;
           const limits = b.pub.metaLimits ?? META_DEFAULTS;
+          const sk = SEO_KEY[a.platform];
+          const seoInput: PlatformInput | undefined = sk ? b.inputs[sk][id] : undefined;
           return (
             <section key={id} aria-label={`${PLATFORM_NAME[a.platform]}: ${a.name}`} className="rounded-[16px] border-[1.5px] border-black p-4">
               <h3 className="mb-3 flex items-center gap-2 text-[15px] font-semibold"><PlatformMark platform={a.platform} size={24} />{a.name}</h3>
@@ -263,6 +269,9 @@ function ComposerBody(b: BodyProps) {
               {a.platform === 'linkedin' && li[id] && <LinkedinFields value={li[id]} onChange={set('li')} account={a} orgPosting={b.pub.platforms?.linkedin?.orgPosting ?? false} />}
               {a.platform === 'x' && xx[id] && <XFields value={xx[id]} onChange={set('xx')} account={a} source={source} />}
               {a.platform === 'tiktok' && tt[id] && <TiktokFields value={tt[id]} onChange={set('tt')} audited={b.pub.platforms?.tiktok.audited ?? false} account={a} />}
+              {sk && seoInput && isSeoPlatform(a.platform) && (
+                <SeoHints platform={a.platform} input={seoInput} source={source} onApply={(v) => b.setInputs((i) => ({ ...i, [sk]: { ...i[sk], [id]: v } }) as Inputs)} />
+              )}
               <AiLabelRow how={aiHow(info?.disclosure, fieldsOf(id, b.inputs))} aiMade={Boolean(source.aiGenerated)} asked={fieldsOf(id, b.inputs)?.aiGenerated === true}
                 platform={PLATFORM_NAME[a.platform]} onAsk={(on) => b.setInputs((i) => withAsk(i, id, on))} />
               <TargetChecks errors={checks.errors} notes={checks.notes} />

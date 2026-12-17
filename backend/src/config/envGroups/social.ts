@@ -99,6 +99,10 @@ export interface SocialEnv {
   ALERT_YOUTUBE_DAILY_UNITS: number;
   /** Shortest wait between two live-chat reads per stream, ms (YouTube's own pollingIntervalMillis wins when longer). */
   ALERT_YOUTUBE_POLL_MS: number;
+  /** Share of YouTube's daily quota the daily competitor read may spend (0..1); it also keeps ENGAGE_RESERVE_UPLOADS uploads' worth free. */
+  COMPETITOR_YT_SHARE: number;
+  /** Optional YouTube Data API key for reading public channel numbers when a workspace has no connected YouTube channel (competitors). */
+  YOUTUBE_PUBLIC_API_KEY: string;
 }
 
 export const socialEnv: SocialEnv = {
@@ -156,4 +160,6 @@ export const socialEnv: SocialEnv = {
   ENGAGE_POLL_MIN: num('ENGAGE_POLL_MIN', 15),
   ALERT_YOUTUBE_DAILY_UNITS: num('ALERT_YOUTUBE_DAILY_UNITS', 3000),
   ALERT_YOUTUBE_POLL_MS: num('ALERT_YOUTUBE_POLL_MS', 30_000),
+  COMPETITOR_YT_SHARE: Math.min(1, Math.max(0, num('COMPETITOR_YT_SHARE', 0.05))),
+  YOUTUBE_PUBLIC_API_KEY: optional('YOUTUBE_PUBLIC_API_KEY', ''),
 };

@@ -55,6 +55,9 @@ export interface IEngageComment extends Document {
   sendError?: string;
   /** True when hidden on the platform too (held for review), not only in Cue. */
   hiddenOnPlatform?: boolean;
+  /** Its mood for the sentiment summary (utils/sentimentRules.ts): read by the rules on arrival, by the model when someone asks. */
+  sentiment?: 'positive' | 'neutral' | 'negative' | 'question';
+  sentimentBy?: 'rules' | 'ai';
   purgeAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -81,6 +84,8 @@ const EngageCommentSchema = new Schema<IEngageComment>(
     claimedAt: { type: Date },
     sendError: { type: String },
     hiddenOnPlatform: { type: Boolean },
+    sentiment: { type: String, enum: ['positive', 'neutral', 'negative', 'question'] },
+    sentimentBy: { type: String, enum: ['rules', 'ai'] },
     purgeAt: { type: Date, required: true },
   },
   { timestamps: true },
@@ -89,6 +94,8 @@ const EngageCommentSchema = new Schema<IEngageComment>(
 EngageCommentSchema.index({ accountId: 1, externalId: 1 }, { unique: true });
 EngageCommentSchema.index({ workspaceId: 1, status: 1, writtenAt: -1 });
 EngageCommentSchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });
+// The sentiment summary per post (services/engage/sentiment.ts).
+EngageCommentSchema.index({ workspaceId: 1, postId: 1 });
 
 export const EngageComment = mongoose.model<IEngageComment>('EngageComment', EngageCommentSchema);
 

@@ -7,6 +7,8 @@ import { workspaceIdOfDoc } from '../activity';
 import { Project } from '../../models/Project';
 import { rankScoreOf } from '../momentScore/rankScore';
 import { deleteMetricsOf } from './metrics/cleanup';
+import { deleteAudienceOf } from './audience/audience';
+import { deleteCompetitorsOf } from './competitors/competitors';
 import { can } from '../../utils/workspaceRoles';
 import { accountById, accountForPublish } from './accounts';
 import { isSetUp, notSetUpMessage, socialConfig } from './config';
@@ -265,5 +267,8 @@ export async function deletePostsOf(userId: Id): Promise<void> {
   const ids = await SocialPost.find({ userId }).distinct('_id');
   await SocialPost.deleteMany({ userId });
   await deleteMetricsOf({ userId });
+  // Audience rows of accounts they connected; competitors they added stay with the workspace without their name.
+  await deleteAudienceOf({ userId });
+  await deleteCompetitorsOf({ userId });
   if (ids.length) await DocVersion.deleteMany({ kind: 'post', docId: { $in: ids } });
 }

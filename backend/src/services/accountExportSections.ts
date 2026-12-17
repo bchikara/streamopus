@@ -12,6 +12,8 @@ import { AvatarUsage } from '../models/AvatarUsage';
 import { PublisherLog } from '../models/PublisherLog';
 import { PublisherSettings } from '../models/PublisherSettings';
 import { ClipOutcome, PostMetricSnapshot } from '../models/PostMetrics';
+import { AudienceSnapshot } from '../models/AudienceSnapshot';
+import { Competitor } from '../models/Competitor';
 import { AlertSourceConnection } from '../models/AlertSourceConnection';
 import { ApiKey } from '../models/ApiKey';
 import { WebhookDelivery, WebhookEndpoint } from '../models/Webhook';
@@ -259,6 +261,9 @@ const MORE: ExportSection[] = [
   // Results read from the platforms for those posts: daily readings, and clip score vs results.
   { name: 'postResults', rows: (c) => cursor(PostMetricSnapshot.find({ userId: c.uid }).sort({ postId: 1, day: 1 })) },
   { name: 'clipResults', rows: (c) => cursor(ClipOutcome.find({ userId: c.uid })) },
+  // Audience details read for accounts they connected (aggregate shares only), and channels they chose to follow.
+  { name: 'audience', rows: (c) => cursor(AudienceSnapshot.find({ userId: c.uid }).sort({ accountId: 1, day: 1 })) },
+  { name: 'competitorsAdded', rows: (c) => cursor(Competitor.find({ addedBy: c.uid }).select('workspaceId platform channelId title handle createdAt')) },
   // Stream alert sources without their tokens or webhook id.
   { name: 'alertSources', rows: (c) => cursor(AlertSourceConnection.find({ userId: c.uid }).select('platform name enabled status connectedAt')) },
   // API keys they made (never the key or its hash), webhook endpoints they added (no signing secret) and those endpoints' delivery log.
