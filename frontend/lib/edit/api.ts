@@ -31,11 +31,23 @@ export const mediaUrl = (ref: MediaRef) => `${API_BASE_URL}${ref.url}`;
 /** Another take or file of the show the edit plays from, with its place on the source axis (doc.ts SOURCE_STRIDE). */
 export type PlacedSource = EditSource & { at: number };
 
+/** What the caller may do with an edit: viewers open it read only (collab-coediting). */
+export interface EditAccess { canEdit: boolean; role: string }
+
 /** `sources`: the added sources the document plays from (backend services/editSources.ts). */
-export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSource; sources: PlacedSource[] } | 'missing' | 'failed'> {
-  const r = (await api.get(`/api/edits/${id}`)) as Reply<{ edit: Edit; source: EditSource; sources: PlacedSource[] }>;
-  if (r.success && r.edit && r.source) return { edit: r.edit, source: r.source, sources: Array.isArray(r.sources) ? r.sources : [] };
+export async function loadEdit(id: string): Promise<{ edit: Edit; source: EditSource; sources: PlacedSource[]; access: EditAccess } | 'missing' | 'failed'> {
+  const r = (await api.get(`/api/edits/${id}`)) as Reply<{ edit: Edit; source: EditSource; sources: PlacedSource[]; access: EditAccess }>;
+  if (r.success && r.edit && r.source) {
+    const access = r.access && typeof r.access.canEdit === 'boolean' ? r.access : { canEdit: true, role: 'editor' };
+    return { edit: r.edit, source: r.source, sources: Array.isArray(r.sources) ? r.sources : [], access };
+  }
   return r.status === 404 || r.status === 400 ? 'missing' : 'failed';
+}
+
+/** The edit as stored now (after someone else saved), or null when it could not be read. */
+export async function loadEditDoc(id: string): Promise<Edit | null> {
+  const r = (await api.get(`/api/edits/${id}/doc`)) as Reply<{ edit: Edit }>;
+  return r.success && r.edit && typeof r.edit.rev === 'number' ? r.edit : null;
 }
 
 /** One take or added file of the show, as the media bin lists it. `own`: the take this edit was made from. */
@@ -100,10 +112,10 @@ export async function deleteEdit(id: string): Promise<boolean> {
   return Boolean(((await api.delete(`/api/edits/${id}`)) as Reply<object>).success);
 }
 
-/** `doc`: the document as the server stored it (it drops what it cannot keep). `refused`: the server will not take this document as it is (too many clips, too large); sending it again will not help. `unanswered`: no answer came, so the save may or may not have been stored. */
-export type SaveReply = { ok: true; rev: number; docHash: string; name: string; doc?: EditDoc } | { ok: false; conflict: boolean; refused: boolean; unanswered: boolean; message?: string };
+/** `doc`: the document as the server stored it (it drops what it cannot keep). `refused`: the server will not take this document as it is (too many clips, too large); sending it again will not help. `unanswered`: no answer came, so the save may or may not have been stored. `theirs`: on a conflict, the edit as stored now (someone else saved first). */
+export type SaveReply = { ok: true; rev: number; docHash: string; name: string; doc?: EditDoc } | { ok: false; conflict: boolean; refused: boolean; unanswered: boolean; message?: string; theirs?: Edit };
 /** `saveId` names this save; `after` lists this editor's earlier saves whose answers were never seen (the server then accepts the save on top of any of them). */
-export interface SaveBody { name?: string; doc?: EditDoc; rev: number; force?: boolean; saveId?: string; after?: string[] }
+export interface SaveBody { name?: string; doc?: EditDoc; rev: number; saveId?: string; after?: string[] }
 
 /** Browsers let a request outlive its page only while its body is small (64 KiB for all such requests together). */
 const KEEPALIVE_MAX_BYTES = 60_000;
@@ -112,7 +124,7 @@ export const outlivesPage = (bodyText: string): boolean => new Blob([bodyText]).
 
 /**
  * Saves the name, the document or both. `conflict`: the stored edit is newer
- * than `rev` and `force` was not set. Sent so the browser finishes it even
+ * than `rev`; `theirs` is that edit, to merge onto. Sent so the browser finishes it even
  * if the tab closes mid-save, when the body is small enough to allow that
  * (`outlivesPage`); a larger one is an ordinary request that dies with the page.
  */
@@ -120,9 +132,10 @@ export async function saveEdit(id: string, body: SaveBody, signal?: AbortSignal)
   const text = JSON.stringify(body);
   try {
     const res = await fetch(`${API_BASE_URL}/api/edits/${id}`, { method: 'PUT', keepalive: outlivesPage(text), credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: text, signal });
-    const r = (await res.json().catch(() => ({}))) as Reply<{ rev: number; docHash: string; name: string; doc: EditDoc }>;
+    const r = (await res.json().catch(() => ({}))) as Reply<{ rev: number; docHash: string; name: string; doc: EditDoc; edit: Edit }>;
     if (res.ok && r.success && typeof r.rev === 'number') return { ok: true, rev: r.rev, docHash: r.docHash ?? '', name: r.name ?? '', doc: r.doc };
-    return { ok: false, conflict: res.status === 409, refused: res.status === 400 || res.status === 413, unanswered: false, message: r.message };
+    const theirs = res.status === 409 && r.edit && typeof r.edit.rev === 'number' ? r.edit : undefined;
+    return { ok: false, conflict: res.status === 409, refused: res.status === 400 || res.status === 413, unanswered: false, message: r.message, ...(theirs ? { theirs } : {}) };
   } catch {
     return { ok: false, conflict: false, refused: false, unanswered: true };
   }

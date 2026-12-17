@@ -28,6 +28,7 @@ import { registerWhiteboardHandlers } from './handlers/whiteboardHandlers';
 import { registerBreakoutHandlers } from './handlers/breakoutHandlers';
 import { registerAssistantHandlers } from './handlers/assistantHandlers';
 import { registerStreamChatHandlers } from './handlers/streamChatHandlers';
+import { registerEditRoomHandlers } from './handlers/editRoomHandlers';
 import { listenForCrewChanges } from '../services/crewRoom';
 
 export function initializeStudioSignaling(io: Server): void {
@@ -63,6 +64,7 @@ export function initializeStudioSignaling(io: Server): void {
     registerBreakoutHandlers(io, socket);
     registerAssistantHandlers(io, socket);
     registerStreamChatHandlers(io, socket);
+    registerEditRoomHandlers(io, socket);
   });
 
   logger.info('Studio signaling handlers initialized');

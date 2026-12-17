@@ -8,6 +8,7 @@ import type { SourceSet } from './sources/useSources';
 import type { Item } from '@/lib/edit/selection';
 import type { Marks } from './marks/useMarks';
 import type { Keymap } from './keys/useKeymap';
+import type { Peer } from '@/lib/edit/collab';
 
 /**
  * What is picked: one clip, a stretch of EDITED time, something added on top (doc.overlays), a layout section (doc.layouts), a camera switch (doc.angles, multicam/AngleRow.tsx), an added sound (doc.sounds), or a cut between two clips (`id`: the clip after it; its transition is in doc.transitions).
@@ -46,6 +47,8 @@ export interface Editor {
   sources: SourceSet;
   /** Where the words of the take and of each added source sit, for the transcript and captions (captions/takeWords.ts). */
   wordSources: WordSource[];
+  /** Everyone else with this edit open, with their playhead and selection (collab/useEditRoom.ts). */
+  peers: Peer[];
 }
 
 /** A panel in the right-hand area. Add one to SIDE_PANELS in panels.ts. */

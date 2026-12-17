@@ -2,7 +2,7 @@ import express from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { editorLimiter } from '../middleware/rateLimit';
 import { createExport, getExportSharpness, listExports } from '../controllers/editExportController';
-import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, listEdits, saveEdit } from '../controllers/editController';
+import { createEdit, deleteEdit, duplicateEdit, editBodyLimit, getEdit, getEditDoc, listEdits, saveEdit } from '../controllers/editController';
 import { getEditCleanup, getEditShots } from '../controllers/editCleanupController';
 import { getEditRetakes, refineEditRetakes } from '../controllers/editRetakesController';
 import { syncAngles } from '../controllers/angleSyncController';
@@ -21,6 +21,7 @@ router.get('/', listEdits);
 // Before '/:id', so 'all' is never read as an edit id.
 router.get('/all', listAllEdits);
 router.get('/:id', getEdit);
+router.get('/:id/doc', getEditDoc);
 router.get('/:id/cleanup', getEditCleanup);
 router.get('/:id/shots', getEditShots);
 router.get('/:id/retakes', getEditRetakes);

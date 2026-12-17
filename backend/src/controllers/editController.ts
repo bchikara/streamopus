@@ -16,6 +16,7 @@ import { editFor } from '../services/workspaceAccess';
 import type { WorkspaceAction } from '../utils/workspaceRoles';
 import { trashEdit } from '../services/trash/moves';
 import { NOT_TRASHED } from '../utils/trashRules';
+import { announceSave, changedParts, editAccess } from '../services/editRoom';
 
 /**
  * The video editor's saved edits over REST (owner only). An edit belongs to
@@ -125,11 +126,28 @@ export const getEdit = async (req: Request, res: Response): Promise<void> => {
     const edit = await ownedEdit(req.params.id, userIdOf(req), 'view');
     const recording = edit && await ownedRecording(String(edit.recordingId), userIdOf(req), 'view');
     if (!edit || !recording) { notFound(res); return; }
-    const [source, sources] = await Promise.all([buildEditSource(recording), addedSources(docOf(edit), recording)]);
-    res.json({ success: true, edit: view(edit), source, sources });
+    const [source, sources, access] = await Promise.all([buildEditSource(recording), addedSources(docOf(edit), recording), editAccess(req.params.id, userIdOf(req))]);
+    // `access`: whether the caller may change it (viewers see the editor read only; collab-coediting).
+    res.json({ success: true, edit: view(edit), source, sources, access: { canEdit: access?.canEdit ?? false, role: access?.role ?? 'viewer' } });
   } catch (error) {
     logger.error('getEdit failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not open the edit' });
+  }
+};
+
+/**
+ * GET /api/edits/:id/doc: the document as stored now and its rev, for an
+ * editor that was told someone else saved (`edit:saved`, services/editRoom.ts)
+ * and merges it in. Anyone who may view the edit.
+ */
+export const getEditDoc = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const edit = await ownedEdit(req.params.id, userIdOf(req), 'view');
+    if (!edit) { notFound(res); return; }
+    res.json({ success: true, edit: view(edit) });
+  } catch (error) {
+    logger.error('getEditDoc failed', error as Error);
+    res.status(500).json({ success: false, message: 'Could not load the edit' });
   }
 };
 
@@ -167,17 +185,18 @@ const MAX_AFTER = 8;
  * stored edit's last save is one of those, which means nobody else has saved
  * in between.
  */
-function revFilter(body: { rev?: unknown; force?: unknown; after?: unknown }): Record<string, unknown> {
-  if (body.force === true) return {};
+function revFilter(body: { rev?: unknown; after?: unknown }): Record<string, unknown> {
   const rev = body.rev as number;
   const after = (Array.isArray(body.after) ? body.after : []).slice(0, MAX_AFTER).map(saveIdOf).filter(Boolean);
   return after.length ? { $or: [{ rev }, { lastSave: { $in: after } }] } : { rev };
 }
 
 /**
- * PUT /api/edits/:id {name?, doc?, rev, force?, saveId?, after?}: save. `rev`
+ * PUT /api/edits/:id {name?, doc?, rev, saveId?, after?}: save. `rev`
  * is the version the editor loaded; when someone else saved since, the answer
- * is 409 with the stored rev, unless `force` is true. The compare and the
+ * is 409 with the stored edit, and the editor merges onto it and saves again.
+ * There is no way to overwrite a newer save blind (collab-coediting: a
+ * `force` flag used to allow it and is now ignored). The compare and the
  * write are one query. `saveId` names this save (kept as `lastSave`) and
  * `after` lists the caller's earlier saves whose answers were never seen.
  * `docHash` in the answer changes only when the document does.
@@ -185,11 +204,10 @@ function revFilter(body: { rev?: unknown; force?: unknown; after?: unknown }): R
 export const saveEdit = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = userIdOf(req);
-    const body = (req.body ?? {}) as { name?: unknown; doc?: unknown; rev?: unknown; force?: unknown; saveId?: unknown; after?: unknown };
-    const force = body.force === true;
+    const body = (req.body ?? {}) as { name?: unknown; doc?: unknown; rev?: unknown; saveId?: unknown; after?: unknown };
     const edit = await ownedEdit(req.params.id, userId);
     if (!edit) { notFound(res); return; }
-    if (!force && !(typeof body.rev === 'number' && Number.isInteger(body.rev))) { res.status(400).json({ success: false, message: 'Send the rev you loaded.' }); return; }
+    if (!(typeof body.rev === 'number' && Number.isInteger(body.rev))) { res.status(400).json({ success: false, message: 'Send the rev you loaded.' }); return; }
     const changes = await changesFrom(body, edit, userId);
     if ('status' in changes) { res.status(changes.status).json({ success: false, message: changes.message }); return; }
 
@@ -199,15 +217,19 @@ export const saveEdit = async (req: Request, res: Response): Promise<void> => {
       { new: true },
     ).lean<EditLean>();
     if (!saved) {
-      const now = await Edit.findOne({ _id: edit._id }).select('rev').lean<{ rev?: number }>();
+      // Someone saved in between: the answer carries what is stored now, so the editor merges its changes onto it (lib/edit/merge.ts) and saves again.
+      const now = await Edit.findOne({ _id: edit._id }).lean<EditLean>();
       if (!now) { notFound(res); return; }
-      res.status(409).json({ success: false, code: 'conflict', rev: now.rev ?? 1 });
+      res.status(409).json({ success: false, code: 'conflict', rev: now.rev ?? 1, edit: view(now) });
       return;
     }
     if (changes.set.timeline) await versionAfterSave(edit, userId, docOf(edit), docOf(saved));
     if (changes.set.timeline) logEdit(userId, 'edit.saved', { id: edit._id, name: saved.name, projectId: edit.projectId });
     if (changes.set.name && changes.set.name !== edit.name) logEdit(userId, 'edit.renamed', { id: edit._id, name: saved.name, projectId: edit.projectId }, `from ${edit.name}`);
     res.json({ success: true, rev: saved.rev ?? 1, docHash: docHashOf(docOf(saved)), doc: docOf(saved), name: saved.name, updatedAt: saved.updatedAt.toISOString() });
+    // Everyone else with the edit open hears of it (names of the parts only; they fetch the document over REST).
+    const parts = changes.set.timeline ? changedParts(docOf(edit) as unknown as Record<string, unknown>, docOf(saved) as unknown as Record<string, unknown>) : [];
+    void announceSave(edit, { editId: String(edit._id), rev: saved.rev ?? 1, parts, renamed: saved.name !== edit.name, byId: userId });
   } catch (error) {
     logger.error('saveEdit failed', error as Error);
     res.status(500).json({ success: false, message: 'Could not save the edit' });

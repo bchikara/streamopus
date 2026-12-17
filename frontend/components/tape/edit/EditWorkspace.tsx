@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MusicNotice } from '../music/MusicNotice';
-import type { Edit, EditSource, PlacedSource } from '@/lib/edit/api';
+import type { Edit, EditAccess, EditSource, PlacedSource } from '@/lib/edit/api';
 import { totalLength } from '@/lib/edit/doc';
 import { pickedRange } from '@/lib/edit/exportOptions';
 import type { ExportWhere } from './export/ExportForm';
@@ -39,6 +39,10 @@ import { useSources, useWordSources } from './sources/useSources';
 import { useTemplateOnOpen } from './templates/useTemplateOnOpen';
 import { SELECTED, FOCUS } from '../ui';
 import { rovingKeyDown } from '@/lib/a11y/roving';
+import { doingOf } from '@/lib/edit/collab';
+import { useEditRoom } from './collab/useEditRoom';
+import { PeopleHere } from './collab/PeopleHere';
+import { ClashBar } from './collab/ClashBar';
 
 /**
  * The video and podcast editor's workspace.
@@ -77,8 +81,8 @@ import { rovingKeyDown } from '@/lib/a11y/roving';
  *   belong there and in the layer's own data; nothing is shown for them yet.
  */
 
-function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added: PlacedSource[] }) {
-  const store = useEditDoc(edit);
+function Ready({ edit, source, added, access }: { edit: Edit; source: EditSource; added: PlacedSource[]; access: EditAccess }) {
+  const store = useEditDoc(edit, access.canEdit);
   // Sound clean-up: the preview plays each voice's cleaned copy once the server has made it (sound/useCleanSound.ts).
   // Added sources are known once loaded (useSources); their voices are cleaned the same way.
   const [loaded, setLoaded] = useState<EditSource[]>([]);
@@ -106,6 +110,8 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   const view = useRef<TimelineView | null>(null);
   const { marks, pins } = useMarks(source.recordingId, store.doc, store);
   const keys = useKeymap();
+  // Others in this edit (collab-coediting): presence, live merges of their saves, access re-checked by the server.
+  const room = useEditRoom(edit.id, { store, player, selection, panel });
 
   // A selection that no longer fits the document (after an undo, a delete) is dropped.
   const total = totalLength(store.doc);
@@ -128,8 +134,8 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
   useEffect(() => { if (!notice) return; const t = window.setTimeout(clearNotice, 2400); return () => window.clearTimeout(t); }, [notice, clearNotice]);
 
   const editor: Editor | null = useMemo(
-    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, marks, keys, show: setPanel, addSource, sources, wordSources } : null),
-    [edit.id, source, store, player, state, selection, select, ops, pins, marks, keys, addSource, sources, wordSources],
+    () => (player ? { editId: edit.id, source, store, player, playing: state, selection, select, ops, pins, marks, keys, show: setPanel, addSource, sources, wordSources, peers: room.peers } : null),
+    [edit.id, source, store, player, state, selection, select, ops, pins, marks, keys, addSource, sources, wordSources, room.peers],
   );
   // A new edit started from a template in the Library (?template=): applied once, one undo step.
   useTemplateOnOpen(editor);
@@ -150,8 +156,10 @@ function Ready({ edit, source, added }: { edit: Edit; source: EditSource; added:
 
   return (
     <main aria-label="Editor" className="fixed inset-0 flex flex-col overflow-hidden bg-[#ECEDEF] text-black">
-      <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} keyHint={keys.hint} />
-      {store.save === 'conflict' && <ConflictBar onKeep={store.keepMine} />}
+      <TopBar source={sources.combined} store={store} onHelp={toggleHelp} exportWhere={exportWhere} keyHint={keys.hint}
+        people={<PeopleHere peers={room.peers} readOnly={store.readOnly} mine={doingOf(panel, selection?.kind ?? null, !store.readOnly)} />} />
+      {store.save === 'conflict' && <ConflictBar />}
+      {store.clash && <ClashBar clash={store.clash} onMine={store.keepMyVersion} onDismiss={store.dismissClash} />}
       {/* Music may be in this take's computer sound (rec-music-filter): one calm line, mute a stretch. */}
       <MusicNotice recordingId={source.recordingId} className="mx-3 mt-2" />
       {editor && (
@@ -194,7 +202,7 @@ function useWideEnough(): boolean | null {
   return wide;
 }
 
-export function EditWorkspace({ edit, source, sources = [] }: { edit: Edit; source: EditSource; /** Added sources the edit plays from. */ sources?: PlacedSource[] }) {
+export function EditWorkspace({ edit, source, sources = [], access = { canEdit: true, role: 'editor' } }: { edit: Edit; source: EditSource; /** Added sources the edit plays from. */ sources?: PlacedSource[]; /** Viewers get the editor read only. */ access?: EditAccess }) {
   const wide = useWideEnough();
   if (wide === null) return null;
   if (!wide) {
@@ -207,5 +215,5 @@ export function EditWorkspace({ edit, source, sources = [] }: { edit: Edit; sour
       </div>
     );
   }
-  return <Ready edit={edit} source={source} added={sources} />;
+  return <Ready edit={edit} source={source} added={sources} access={access} />;
 }
