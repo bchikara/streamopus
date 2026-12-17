@@ -25,6 +25,22 @@ export class CaptureHung extends Error {
   constructor() { super('The layer page stopped painting'); this.name = 'CaptureHung'; }
 }
 
+/**
+ * A transparent PNG of `clip` on the page, in sRGB values (the browser runs with --force-color-profile=srgb,
+ * overlayBrowser.ts): what the chunk's ffmpeg command lays over the people (export-layer-colour.check.ts).
+ */
+export async function capturePng(cdp: CDPSession, clip: Rect): Promise<Buffer> {
+  let timer: NodeJS.Timeout | undefined;
+  const hung = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CAPTURE_MS); });
+  const shot = await Promise.race([
+    cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false, clip: { x: clip.x, y: clip.y, width: clip.w, height: clip.h, scale: 1 } }),
+    hung,
+  ]);
+  clearTimeout(timer);
+  if (!shot) throw new CaptureHung();
+  return Buffer.from(shot.data, 'base64');
+}
+
 type ExportGlobal = { __cueExport: { load: (p: unknown) => void; show: (items: unknown, caption: { at: number; fadeMs: number } | null) => void; pending: () => string[]; captionKeys: (from: number, count: number) => string[] } };
 type ShimGlobal = { __cueTimeTo?: (ms: number) => number };
 const raf2 = () => new Promise<void>((r) => { const g = globalThis as unknown as { requestAnimationFrame: (f: () => void) => void }; g.requestAnimationFrame(() => g.requestAnimationFrame(() => r())); });
@@ -118,23 +134,11 @@ export class LayerPage {
     await this.page.evaluate(raf2);
   }
 
-  private async capture(clip: Rect): Promise<Buffer> {
-    let timer: NodeJS.Timeout | undefined;
-    const hung = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CAPTURE_MS); });
-    const shot = await Promise.race([
-      this.cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false, clip: { x: clip.x, y: clip.y, width: clip.w, height: clip.h, scale: 1 } }),
-      hung,
-    ]);
-    clearTimeout(timer);
-    if (!shot) throw new CaptureHung();
-    return Buffer.from(shot.data, 'base64');
-  }
-
   /** Draws one frame: the items as given, web pages and widgets moved to their own time, and the caption as it is then. */
   async draw(items: PageItem[], clip: Rect, caption: CaptionAt | null = null): Promise<Drawn> {
     await this.show(items, caption);
     const late = await this.settle();
     await this.runLive(items);
-    return { png: await this.capture(clip), late };
+    return { png: await capturePng(this.cdp, clip), late };
   }
 }

@@ -91,7 +91,9 @@ function oldGraph(): void {
   const args = planChunks(plan.segments).map((c) => chunkArgs(c, plan.canvas, (id) => `/in/${id}.mp4`, '/out.mp4').join(' ')).join('\n');
   const hash = createHash('sha256').update(args).digest('hex');
   // Re-pinned 2026-11-26 after the export codec work: it only reorders '-g 60' before '-frames:v' (same arguments).
-  check(hash === 'ee5ddc3a0812a0116c97de244865f8e61ff4566b9714a34aa4802759fb0ab0f5', 'an edit without the new settings: the same ffmpeg graph as before them', hash);
+  // Re-pinned 2026-12-12 for planChunks.ts PICTURE_INPUT: only '-colorspace bt709' before each picture input
+  // (without it the hash is the earlier ee5ddc3a...f0ab0f5).
+  check(hash === '5c64811b17a4b62d6d16741e82ad774a20f2c8fa4e7eaa60f5e6d9f544df0c47', 'an edit without the new settings: the same ffmpeg graph as before them', hash);
 }
 
 function ffmpeg(args: string[], input: Buffer): Buffer {

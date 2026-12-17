@@ -84,12 +84,12 @@ test('mask: an ellipse on a camera, placed on the preview, undo, export 720p mat
     const e = read(pixels(file, 1), m);
     process.stdout.write(`[export] inside ${round(e.inside)} outside ${round(e.outside)} edge ${round(e.edge)}\n`);
     expect(near(e.inside, WARM, 10)).toBe(true);
-    expect(near(p.inside, e.inside, 12)).toBe(true);
-    expect(near(p.outside, e.outside, 12)).toBe(true);
+    expect(near(p.inside, e.inside, 3)).toBe(true);
+    expect(near(p.outside, e.outside, 3)).toBe(true);
     // Half way through the soft edge in both, and the same there.
     for (const c of [p.edge, e.edge]) expect(c[0]).toBeGreaterThan(e.outside[0] + 20);
     for (const c of [p.edge, e.edge]) expect(c[0]).toBeLessThan(e.inside[0] - 20);
-    expect(near(p.edge, e.edge, 24)).toBe(true);
+    expect(near(p.edge, e.edge, 12)).toBe(true);
 
     // Invert: the outside shows the picture, the middle the canvas.
     await page.getByRole('tab', { name: 'People' }).click();

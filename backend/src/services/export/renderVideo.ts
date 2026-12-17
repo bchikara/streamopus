@@ -23,6 +23,8 @@ export interface VideoJob {
   chunks: Chunk[];
   canvas: Canvas;
   inputFor: (trackId: string) => string;
+  /** Each track's picture height (its probe), for the colour matrix of a file that names none (planChunks.ts untaggedMatrix). */
+  heightOf?: (trackId: string) => number | undefined;
   concurrency: number;
   /** Another encoder setting than the export's (a still frame is made near-lossless). */
   encoder?: Encoder;
@@ -50,7 +52,7 @@ async function renderChunk(job: VideoJob, chunk: Chunk, ctx: RenderContext, onFr
       if (job.overlay) layer = await job.overlay.prepare(chunk, (n) => onFrame(Math.floor(n * half)));
       const overlay = layer ? { list: layer.list, x: layer.rect.x, y: layer.rect.y } : undefined;
       bg = job.background ? await job.background.prepare(chunk) : null;
-      await runFfmpeg(chunkArgs(bg?.chunk ?? chunk, job.canvas, job.inputFor, part, job.encoder, overlay), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, Math.floor(chunk.frames * half + f * (1 - half)))) });
+      await runFfmpeg(chunkArgs(bg?.chunk ?? chunk, job.canvas, job.inputFor, part, job.encoder, overlay, job.heightOf), { ...ctx, onFrame: (f) => onFrame(Math.min(chunk.frames, Math.floor(chunk.frames * half + f * (1 - half)))) });
       job.overlay?.drop(layer);
       if (bg) job.background?.drop(bg.files);
       const probe = await probeMedia(part, true);
