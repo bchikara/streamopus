@@ -14,6 +14,8 @@
  *   needs: a local mongod (a database of its own, utils/__checks__/checkDb).
  */
 import dotenv from 'dotenv';
+// Never the real Anthropic API, even from a checkout whose backend/.env holds a key (dotenv keeps a set value).
+process.env.ANTHROPIC_API_KEY = '';
 dotenv.config();
 import mongoose from 'mongoose';
 import { closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
