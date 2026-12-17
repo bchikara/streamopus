@@ -95,7 +95,9 @@ export function fakeSamlResponse(req: AuthnRequest, user: FakeSamlUser): string 
 
 function page(res: Response, acs: string, samlResponse: string): void {
   const nonce = crypto.randomBytes(16).toString('base64');
-  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; form-action ${new URL(acs).origin}`);
+  // form-action also covers where the ACS redirects (the app's /sso/callback), or the browser stops the post.
+  const front = new URL(env.FRONTEND_URL.split(',')[0].trim()).origin;
+  res.setHeader('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${nonce}'; form-action ${new URL(acs).origin} ${front}`);
   res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>Fake SAML IdP</title></head><body>`
     + `<form id="f" method="post" action="${acs}"><input type="hidden" name="SAMLResponse" value="${samlResponse}"><button type="submit">Continue to Cue</button></form>`
     + `<script nonce="${nonce}">document.getElementById('f').submit();</script></body></html>`);

@@ -130,7 +130,7 @@ function SsoPage({ ws }: { ws: WorkspaceSummary }) {
       <section className="space-y-3">
         <h3 className="text-[15px] font-semibold">Automatic provisioning (SCIM)</h3>
         <p className="text-[14px] text-[#4A4E55]">Let Okta or Microsoft Entra ID add, update and turn off people for you.</p>
-        <ScimSection ws={ws.id} />
+        <ScimSection ws={ws.id} verified={state.domains.filter((d) => d.verified).length} />
       </section>
       {c && <p className="text-[13px] text-[#6B6F76]"><span className={CHIP}>{c.enabled ? 'On' : 'Off'}</span> Every change here is in the audit log.</p>}
     </div>

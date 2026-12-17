@@ -82,9 +82,10 @@ function Panel({ initial, ws }: { initial: ScimState; ws: string }) {
   );
 }
 
-export function ScimSection({ ws }: { ws: string }) {
-  const data = useApiData(`scim:${ws}`, async () => { const r = await getScim(ws); if (!r.ok) throw new Error(r.message); return r.value; });
+/** `verified`: how many domains are verified now, so verifying one reloads this section (the token needs one). */
+export function ScimSection({ ws, verified }: { ws: string; verified: number }) {
+  const data = useApiData(`scim:${ws}:${verified}`, async () => { const r = await getScim(ws); if (!r.ok) throw new Error(r.message); return r.value; });
   if (data.error && !data.data) return <LoadFailed error={data.error} what="SCIM provisioning" onRetry={data.retry} />;
   if (!data.data) return <div className="rounded-[20px] border-[1.5px] border-[#E3E5E8] p-5"><LinesSkeleton label="Loading SCIM provisioning" lines={3} /></div>;
-  return <Panel initial={data.data} ws={ws} />;
+  return <Panel key={verified} initial={data.data} ws={ws} />;
 }

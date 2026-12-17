@@ -35,6 +35,8 @@ async function signInAs(page: Page, email: string): Promise<void> {
 }
 
 async function ssoSignIn(page: Page, email: string): Promise<void> {
+  // The fake IdP signs in whoever it is told to next (a real IdP asks the person).
+  expect((await page.request.post(`${API}/api/dev/fake-saml/next`, { data: { email } })).ok()).toBe(true);
   await page.goto('/signin');
   await page.getByTestId('signin-sso').click();
   await page.getByTestId('sso-email').fill(email);
