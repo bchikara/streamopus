@@ -160,18 +160,46 @@ export function googleHostedDomainOk(provider: string, c: Claims, email: string)
   return typeof c.hd === 'string' && c.hd.toLowerCase() === emailDomain(email);
 }
 
-const MFA_AMR = new Set(['mfa', 'otp', 'hwk', 'swk', 'sms', 'fpt', 'face', 'iris', 'retina', 'vbm', 'sc', 'pop']);
+/** Values that say multi-factor on their own (RFC 8176 `mfa`, Entra's multipleauthn, the REFEDS MFA profile, phishing-resistant). */
+const MFA_ON_ITS_OWN = new Set(['mfa', 'multipleauthn', 'multifactor', 'multi-factor', 'mobiletwofactorcontract', 'phishing-resistant', 'phr', 'phrh']);
+/** RFC 8176 factors by kind: one of them alone is a single factor (an OTP, a key, a fingerprint). */
+const FACTOR_KIND: Record<string, 'know' | 'have' | 'are'> = {
+  pwd: 'know', password: 'know', pin: 'know', kba: 'know',
+  otp: 'have', hwk: 'have', swk: 'have', sms: 'have', tel: 'have', sc: 'have', pop: 'have', fido: 'have', smartcard: 'have',
+  fpt: 'are', face: 'are', iris: 'are', retina: 'are', vbm: 'are', bio: 'are',
+};
+
+/** The last segment of a URI-like value (".../profile/mfa" -> "mfa"), lower case; "no-mfa" stays "no-mfa". */
+const lastSegment = (v: string): string => v.toLowerCase().split(/[/:#]/).filter(Boolean).pop() ?? '';
 
 /**
- * Did the provider do MFA for this sign-in? RFC 8176 `amr` values that are a
- * second factor or "mfa" itself, or an `acr` naming MFA (Okta, Entra and
- * others use "...mfa..." or the phishing-resistant profile). Google Workspace
- * sends neither, so a Google connection never counts as MFA here.
+ * Was this sign-in multi-factor, from `amr`-style values (OIDC `amr`, SAML
+ * AuthnContextClassRef and Entra's authnmethodsreferences)? Yes when one
+ * value says so on its own, or when the values hold factors of two different
+ * kinds (`pwd` + `otp`). A lone `otp`, `hwk`, `swk` or `fido` is one factor
+ * and is NOT MFA (security review 2026-12-17: it let a single-factor sign-in
+ * skip Cue's code under "trust the provider's MFA").
+ */
+export function valuesSayMfa(values: string[]): boolean {
+  const segs = values.map(lastSegment);
+  if (segs.some((s) => MFA_ON_ITS_OWN.has(s))) return true;
+  return new Set(segs.map((s) => FACTOR_KIND[s]).filter(Boolean)).size >= 2;
+}
+
+/**
+ * Did the provider do MFA for this sign-in? `amr` by the rule above, or an
+ * `acr` naming MFA on its own (Okta's and Entra's MFA contexts, the
+ * phishing-resistant profile). Google Workspace sends neither, so a Google
+ * connection never counts as MFA here.
  */
 export function idpDidMfa(c: Claims): boolean {
   const amr = Array.isArray(c.amr) ? c.amr.filter((x): x is string => typeof x === 'string') : [];
-  if (amr.some((m) => MFA_AMR.has(m.toLowerCase()))) return true;
-  return typeof c.acr === 'string' && /mfa|multi|phr|phishing-resistant/i.test(c.acr);
+  if (valuesSayMfa(amr)) return true;
+  if (typeof c.acr !== 'string') return false;
+  // Okta's "urn:okta:loa:2fa:any" is MFA; "...:2fa:any:ifpossible" only maybe, so it does not count.
+  const parts = c.acr.toLowerCase().split(/[/:#]/).filter(Boolean);
+  if (parts.includes('ifpossible')) return false;
+  return parts.includes('2fa') || valuesSayMfa([c.acr]);
 }
 
 // ---- Which account --------------------------------------------------------

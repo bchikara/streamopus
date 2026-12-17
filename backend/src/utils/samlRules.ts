@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { SAML_MAX_CERTS, SAML_MAX_METADATA_BYTES } from '../config/ssoLimits';
-import { emailDomain, type SsoRole } from './ssoRules';
+import { emailDomain, valuesSayMfa, type SsoRole } from './ssoRules';
 import { isOneMailbox } from './authRules';
 import { parseXml, type XDocument, type XElement, type XNode } from './xmlDom';
 
@@ -118,16 +118,16 @@ export function samlPerson(p: Record<string, unknown>, assertionXml: string): Sa
 /**
  * Did the IdP do MFA? An AuthnContextClassRef naming it (Okta's and the
  * REFEDS profiles, Entra's multipleauthn) or Entra's authnmethodsreferences
- * attribute. Plain password contexts never count. The last segment of the
- * value must be one of the names below, so `.../no-mfa` is not MFA.
+ * attribute, read by the same rule as OIDC `amr` (utils/ssoRules.ts
+ * valuesSayMfa): a value that says multi-factor on its own, or factors of two
+ * kinds together. A lone `otp`, `hwk`, `swk` or `fido` is one factor, and
+ * `.../no-mfa` is not MFA. Plain password contexts never count.
  */
-const MFA_NAMES = new Set(['mfa', 'multipleauthn', 'multifactor', 'mobiletwofactorcontract', 'phishing-resistant', 'phr', 'otp', 'hwk', 'swk', 'fido']);
-
 export function samlDidMfa(p: Record<string, unknown>, assertionXml: string): boolean {
   const doc = parseXml(assertionXml);
   const refs = doc ? all(doc, SAML_NS.assertion, 'AuthnContextClassRef').map((e) => text(e)) : [];
   const amr = AMR_KEYS.flatMap((k) => list(p[k]));
-  return [...refs, ...amr].some((v) => MFA_NAMES.has((v.toLowerCase().split(/[/:#]/).filter(Boolean).pop() ?? '')));
+  return valuesSayMfa([...refs, ...amr]);
 }
 
 /** SsoIdentity issuer for a SAML IdP: kept per workspace, since an entity ID proves nothing across workspaces. */

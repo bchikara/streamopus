@@ -59,7 +59,8 @@ t('claims: nonce', reason({ ...base, nonce: 'n2' }) === 'nonce' && reason({ ...b
 t('claims: subject and email', reason({ ...base, sub: '' }) === 'sub' && reason({ ...base, email: 'nope' }) === 'email');
 t('claims: unverified email refused', reason({ ...base, email_verified: false }) === 'email-unverified' && reason({ ...base, email_verified: undefined }) === 'ok');
 t('Google needs hd = the domain', !googleHostedDomainOk('google', {}, 'a@acme.com') && !googleHostedDomainOk('google', { hd: 'other.com' }, 'a@acme.com') && googleHostedDomainOk('google', { hd: 'acme.com' }, 'a@acme.com') && googleHostedDomainOk('okta', {}, 'a@acme.com'));
-t('MFA from amr', idpDidMfa({ amr: ['pwd', 'mfa'] }) && idpDidMfa({ amr: ['otp'] }) && !idpDidMfa({ amr: ['pwd'] }) && !idpDidMfa({}));
+// A lone second factor (otp) is one factor; with a password it is MFA (security review 2026-12-17).
+t('MFA from amr', idpDidMfa({ amr: ['pwd', 'mfa'] }) && idpDidMfa({ amr: ['pwd', 'otp'] }) && !idpDidMfa({ amr: ['otp'] }) && !idpDidMfa({ amr: ['pwd'] }) && !idpDidMfa({}));
 t('MFA from acr', idpDidMfa({ acr: 'http://schemas.openid.net/pape/policies/2007/06/multi-factor' }) && !idpDidMfa({ acr: '1' }));
 t('PKCE S256 (RFC 7636 appendix B)', pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk') === 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
 

@@ -16,7 +16,7 @@ import { makeTestCert } from '../../services/sso/fake/testCert';
 import { confirmationRefusal, readCert, readIdpMetadata, readSamlConnection, responseRefusal, samlDidMfa, samlPerson } from '../samlRules';
 import { boolish, looksLikeScimToken, newScimToken, readFilter, readGroupPatch, readPage, readUserBody, readUserPatch } from '../scimRules';
 import { isOneMailbox } from '../authRules';
-import { checkClaims } from '../ssoRules';
+import { checkClaims, idpDidMfa } from '../ssoRules';
 
 process.env.MONGODB_URI ??= 'mongodb://localhost:27017/never-used';
 process.env.JWT_SECRET ??= 'check-only-secret';
@@ -90,7 +90,19 @@ function person(): void {
   t('oidc: one address still passes', checkClaims({ ...claims, email: 'x@acme.io' }, { issuer: 'https://i', clientId: 'c', nonce: 'n' }, now).ok);
   t('mfa: "no-mfa" is not MFA', !samlDidMfa({ amr: 'urn:example:no-mfa' }, '<a/>'));
   t('mfa: REFEDS MFA profile is MFA', samlDidMfa({}, '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:AuthnContextClassRef>https://refeds.org/profile/mfa</saml:AuthnContextClassRef></saml:Assertion>'));
-  t('mfa: password context is not MFA',!samlDidMfa({}, '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:Assertion>'));
+  // Security review 2026-12-17: one factor alone is not MFA, two kinds together are (SAML and OIDC share the rule).
+  for (const one of ['otp', 'hwk', 'swk', 'fido', 'sms', 'fpt']) {
+    t(`mfa: a lone "${one}" is one factor (SAML)`, !samlDidMfa({ amr: one }, '<a/>'));
+    t(`mfa: a lone "${one}" is one factor (OIDC)`, !idpDidMfa({ amr: [one] }));
+  }
+  t('mfa: pwd + otp is MFA (SAML)', samlDidMfa({ amr: ['pwd', 'otp'] }, '<a/>'));
+  t('mfa: pwd + hwk is MFA (OIDC)', idpDidMfa({ amr: ['pwd', 'hwk'] }));
+  t('mfa: otp + swk (two of one kind) is not MFA', !idpDidMfa({ amr: ['otp', 'swk'] }));
+  t('mfa: "mfa" on its own is MFA (OIDC)', idpDidMfa({ amr: ['mfa'] }));
+  t('mfa: Entra multipleauthn is MFA', samlDidMfa({ 'http://schemas.microsoft.com/claims/authnmethodsreferences': ['http://schemas.microsoft.com/ws/2008/06/identity/authenticationmethod/password', 'http://schemas.microsoft.com/claims/multipleauthn'] }, '<a/>'));
+  t('mfa: phishing-resistant is MFA', idpDidMfa({ acr: 'phr' }) && samlDidMfa({ amr: 'phishing-resistant' }, '<a/>'));
+  t('mfa: Okta 2fa acr is MFA, "ifpossible" is not', idpDidMfa({ acr: 'urn:okta:loa:2fa:any' }) && !idpDidMfa({ acr: 'urn:okta:loa:2fa:any:ifpossible' }));
+  t('mfa: password context is not MFA', !samlDidMfa({}, '<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:PasswordProtectedTransport</saml:AuthnContextClassRef></saml:Assertion>'));
 }
 
 function scimShapes(): void {
