@@ -150,3 +150,15 @@ export function reply(status: number, body?: unknown, headers: Record<string, st
 }
 
 export const notFound = (req: Req): Response => reply(404, { error: { code: 404, message: `The stub has no ${req.method} ${req.url.host}${req.path}` } });
+
+/**
+ * The paid-partnership switches each fake platform received on a publish start
+ * (YouTube paidProductPlacementDetails when named in part=, TikTok
+ * brand_content_toggle / brand_organic_toggle, Instagram is_paid_partnership),
+ * so checks and e2e can read what the platform would show.
+ */
+export interface StubPartnership { platform: 'youtube' | 'tiktok' | 'instagram'; paidPartnership: boolean; brandOrganic?: boolean }
+const partnerships: StubPartnership[] = [];
+onReset(() => { partnerships.length = 0; });
+export const notePartnership = (p: StubPartnership): void => { partnerships.push(p); };
+export const stubPartnerships = (): StubPartnership[] => partnerships.map((p) => ({ ...p }));

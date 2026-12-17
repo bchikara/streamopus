@@ -42,6 +42,7 @@ export async function uploadInstagram(post: Post, acc: Account, src: PublishSour
   const videoUrl = await (deps.mediaUrl ?? signedMediaUrl)(src.key);
   const containerId = await withToken(acc, deps.tokens, (t) => igCreateContainer(deps.http, t, acc.externalId, {
     videoUrl, caption: f.caption, shareToFeed: f.placement === 'reels_and_feed', thumbOffsetMs: f.coverAtSec === null ? undefined : f.coverAtSec * 1000, aiGenerated: post.instagram?.aiGenerated === true,
+    paidPartnership: post.instagram?.paidPartnership === true,
   }));
   await handedOver(post, containerId);
 }

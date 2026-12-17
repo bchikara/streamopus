@@ -1,6 +1,6 @@
 import { asNumber, asRecord, asString } from '../types';
 import { guard, revokeEndpoint, startGuard, TIKTOK_OPEN_ID, tokenEndpoint } from './fakeTokens';
-import { nextNumber, notFound, onReset, reply, type Req } from './fakeState';
+import { nextNumber, notePartnership, notFound, onReset, reply, type Req } from './fakeState';
 import { markThumbnail, youtubeLive } from './fakeYoutubeLive';
 
 /**
@@ -53,6 +53,10 @@ function startResumable(req: Req): Response {
   if (stop) return stop;
   const sid = `stub-upload-${nextNumber()}`;
   const status = asRecord(req.json.status);
+  // Like YouTube, a part not named in part= is ignored.
+  const parts = (req.url.searchParams.get('part') ?? '').split(',');
+  const paid = parts.includes('paidProductPlacementDetails') && asRecord(req.json.paidProductPlacementDetails).hasPaidProductPlacement === true;
+  notePartnership({ platform: 'youtube', paidPartnership: paid });
   ytSessions.set(sid, {
     total: Number(req.headers.get('x-upload-content-length') ?? '0'), got: 0, videoId: '',
     privacy: asString(status.privacyStatus) || 'private', title: asString(asRecord(req.json.snippet).title),
@@ -134,6 +138,14 @@ const ttOk = (data: unknown): Response => reply(200, { data, error: { code: 'ok'
 function ttInit(req: Req, direct: boolean): Response {
   const stop = startGuard('tiktok');
   if (stop) return stop;
+  if (direct) {
+    // Direct Post requires both brand switches (Content Posting API reference).
+    const info = asRecord(req.json.post_info);
+    if (typeof info.brand_content_toggle !== 'boolean' || typeof info.brand_organic_toggle !== 'boolean') {
+      return reply(400, { data: {}, error: { code: 'invalid_params', message: 'brand_content_toggle and brand_organic_toggle are required.', log_id: 'stub-log' } });
+    }
+    notePartnership({ platform: 'tiktok', paidPartnership: info.brand_content_toggle, brandOrganic: info.brand_organic_toggle });
+  }
   const n = nextNumber();
   const publishId = `v_pub_file~v2-1.stub${n}`;
   const uploadId = `stub${n}`;

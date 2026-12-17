@@ -36,6 +36,7 @@ export { STUB_YOUTUBE, STUB_TIKTOK, stubCaptions, type StubCaption } from './fak
 export { STUB_META } from './fakeMeta';
 export { STUB_LINKEDIN, STUB_X } from './fakeLx';
 export { fakeBroadcasts, type FakeBroadcast } from './fakeYoutubeLive';
+export { stubPartnerships, type StubPartnership } from './fakeState';
 
 type Route = (req: Req) => Response;
 

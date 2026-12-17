@@ -49,6 +49,8 @@ export interface InstagramFields {
   coverAtSec: number | null;
   /** Set by posts.ts only (aiDisclosure.ts): the platform's AI label field is sent. */
   aiGenerated?: boolean;
+  /** Set by posts.ts only (paidPartnership.ts): is_paid_partnership is sent. */
+  paidPartnership?: boolean;
 }
 
 export type FbFormat = 'reel' | 'video';
