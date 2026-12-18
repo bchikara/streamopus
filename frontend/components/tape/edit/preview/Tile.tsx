@@ -14,6 +14,10 @@ import { PictureFrame, type PictureLook } from '../picture/PictureFrame';
  * the person's initial when they have no picture at this moment, one line
  * when their file would not play. Sizes follow the canvas width (cqw), so
  * the tile looks the same at any preview size, like the stage renderer.
+ *
+ * No name is drawn on the picture: the export never draws one, and in Riverside and Descript a name shows on
+ * the video only when the person adds it (Titles > name title, an overlay the export draws too). The tile
+ * still carries the name for screen readers.
  */
 
 export interface TileSeat { id: string; name: string; /** The file drawn in the tile; none for a voice-only person. */ visual?: string; /** The file whose loading state the tile reports. */ watch: string; screen: boolean }
@@ -59,10 +63,7 @@ export function Tile({ seat, rect, status, player, look = null, motion = null }:
           <Loader2 size={14} className="animate-spin" aria-hidden />
         </span>
       )}
-      <span className="absolute flex items-center font-semibold text-white" style={{ left: '3%', bottom: '5%', gap: '0.4cqw', padding: '0.35cqw 0.8cqw', borderRadius: '0.5cqw', background: 'rgba(11,10,10,0.72)', fontSize: `max(10px, ${Math.max(1, rect.w * 0.028)}cqw)` }}>
-        <span style={{ width: '0.3cqw', alignSelf: 'stretch', background: '#C7F000', borderRadius: '0.2cqw' }} />
-        {seat.screen ? `${seat.name}’s screen` : seat.name}
-      </span>
+      <span className="sr-only">{seat.screen ? `${seat.name}’s screen` : seat.name}</span>
     </div>
   );
 }
