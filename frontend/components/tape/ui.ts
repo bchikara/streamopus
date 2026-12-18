@@ -73,6 +73,11 @@ export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white 
  */
 export const SEGMENTED = 'flex gap-1 rounded-full border-[1.5px] border-black bg-white p-1';
 export const SEGMENT = `rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
+/**
+ * A slider: the browser's own, black (thumb and filled part), one look for every slider in a panel. A slider
+ * whose track shows a scale (a hue) keeps this thumb and draws the scale as a strip under it.
+ */
+export const RANGE = `h-1 min-w-0 cursor-pointer accent-black disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
 /** White card for a list or setting rows. */
 export const LIST_CARD = 'divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white';
 export const KBD = 'inline-block whitespace-nowrap rounded-md border border-[#C9CDD2] bg-white px-1.5 py-0.5 text-[12px] font-medium text-[#4A4E55]';

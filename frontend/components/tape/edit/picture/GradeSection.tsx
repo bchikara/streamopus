@@ -4,10 +4,10 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Pipette } from 'lucide-react';
 import { CURVE_CHANNELS, curveTable, DEFAULT_SECONDARY, SECONDARY_LIMITS, WHEELS, type CurveChannel, type CurvePoint, type Grade, type Secondary, type Wheel, type WheelKey } from '@/lib/edit/grade';
 import type { Picture } from '@/lib/edit/picture';
-import { FOCUS } from '@/components/tape/ui';
+import { FOCUS, RANGE } from '@/components/tape/ui';
 import { Segments } from '@/components/tape/Segments';
 import type { Editor } from '../editor';
-import { Section, SliderRow, TOOL_BTN, signed, type PictureTarget } from './controls';
+import { ROW, ROW_LABEL, ROW_VALUE, Section, SliderRow, TOOL_BTN, signed, type PictureTarget } from './controls';
 import { pictureUi, usePictureUi } from './pictureUi';
 
 /**
@@ -22,6 +22,8 @@ import { pictureUi, usePictureUi } from './pictureUi';
 
 const withGrade = (p: Picture, patch: Partial<Grade>): Picture => ({ ...p, grade: { ...p.grade, ...patch } });
 const WHEEL_LABEL: Record<WheelKey, string> = { lift: 'Lift (shadows)', gamma: 'Gamma (midtones)', gain: 'Gain (highlights)' };
+const WHEEL_NAME: Record<WheelKey, string> = { lift: 'Lift', gamma: 'Gamma', gain: 'Gain' };
+const WHEEL_RANGE: Record<WheelKey, string> = { lift: 'shadows', gamma: 'midtones', gain: 'highlights' };
 const NO_WHEEL: Wheel = { h: 0, a: 0, l: 0 };
 const PAD = 76;
 
@@ -57,11 +59,15 @@ function Wheels({ target }: { target: PictureTarget }) {
         const w = p.grade?.[k] ?? NO_WHEEL;
         return (
           <div key={k} className="flex flex-col items-center gap-1.5">
-            <span className="text-center text-[11px] leading-tight text-[#4A4E55]">{WHEEL_LABEL[k]}</span>
+            <span className="text-center text-[12px] leading-tight text-[#4A4E55]">{WHEEL_NAME[k]}<br />({WHEEL_RANGE[k]})</span>
             <WheelPad label={WHEEL_LABEL[k]} wheel={w} testId={`grade-wheel-${k}`} onMove={(next) => move(k, next)} onDone={() => target.settle(`Changed ${target.name}’s ${k}`)} />
-            <input type="range" min={-1} max={1} step={0.02} value={w.l} aria-label={`${WHEEL_LABEL[k]} level`} aria-valuetext={signed(w.l)} data-testid={`grade-level-${k}`}
-              onChange={(e) => move(k, { ...w, l: Number(e.target.value) })} onPointerUp={() => target.settle(`Changed ${target.name}’s ${k}`)} onKeyUp={() => target.settle(`Changed ${target.name}’s ${k}`)}
-              onDoubleClick={() => target.set(withGrade(p, { [k]: { ...w, l: 0 } }), `Reset ${target.name}’s ${k}`)} className={`h-1 w-full accent-black ${FOCUS}`} />
+            {/* Resolve's master wheel: the level sits under its wheel, as wide as it, named, with its value. */}
+            <div className="flex flex-col items-stretch gap-1" style={{ width: PAD }}>
+              <span className="flex justify-between text-[12px] text-[#4A4E55]"><span>Level</span><span className="tabular-nums text-black">{signed(w.l)}</span></span>
+              <input type="range" min={-1} max={1} step={0.02} value={w.l} aria-label={`${WHEEL_LABEL[k]} level`} aria-valuetext={signed(w.l)} data-testid={`grade-level-${k}`}
+                onChange={(e) => move(k, { ...w, l: Number(e.target.value) })} onPointerUp={() => target.settle(`Changed ${target.name}’s ${k}`)} onKeyUp={() => target.settle(`Changed ${target.name}’s ${k}`)}
+                onDoubleClick={() => target.set(withGrade(p, { [k]: { ...w, l: 0 } }), `Reset ${target.name}’s ${k}`)} className={`${RANGE} w-full`} />
+            </div>
           </div>
         );
       })}
@@ -170,12 +176,16 @@ function SecondaryControls({ editor, target }: { editor: Editor; target: Picture
         <span aria-hidden className="h-6 w-6 rounded-full border-[1.5px] border-black" style={{ background: `hsl(${s.hue} 80% 50%)` }} />
       </div>
       {picking && <p role="status" className="rounded-[10px] bg-[#F4FBD0] px-2.5 py-1.5 text-[12px] text-black">Click the colour to change in {target.name}’s picture. Esc to stop.</p>}
-      <label className="flex items-center gap-2.5 text-[12px] text-[#4A4E55]">
-        <span className="w-[74px] shrink-0">Hue</span>
-        <input type="range" min={SECONDARY_LIMITS.hue[0]} max={359} step={1} value={s.hue} aria-label="Hue range middle" aria-valuetext={`${s.hue} degrees`} data-testid="grade-hsl-hue"
-          onChange={(e) => change({ ...s, hue: Number(e.target.value) })} onPointerUp={() => target.settle('Changed the colour range')}
-          className={`h-2 min-w-0 flex-1 appearance-none rounded-full ${FOCUS}`} style={{ background: 'linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red)' }} />
-        <span className="w-11 shrink-0 text-right tabular-nums">{s.hue}°</span>
+      <label className={ROW}>
+        <span className={ROW_LABEL}>Hue</span>
+        {/* The same slider as every row; the hue scale is a strip under it (Lumetri draws its hue bar beside the control, not as the thumb's track). */}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <input type="range" min={SECONDARY_LIMITS.hue[0]} max={359} step={1} value={s.hue} aria-label="Hue range middle" aria-valuetext={`${s.hue} degrees`} data-testid="grade-hsl-hue"
+            onChange={(e) => change({ ...s, hue: Number(e.target.value) })} onPointerUp={() => target.settle('Changed the colour range')} onKeyUp={() => target.settle('Changed the colour range')}
+            className={`${RANGE} w-full`} />
+          <span aria-hidden className="mx-[7px] h-1 rounded-full" style={{ background: 'linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red)' }} />
+        </span>
+        <span className={ROW_VALUE}>{s.hue}°</span>
       </label>
       {SECONDARY_ROWS.map((r) => (
         <SliderRow key={r.key} label={r.label} testId={`grade-hsl-${r.key}`} value={s[r.key]} min={SECONDARY_LIMITS[r.key][0]} max={SECONDARY_LIMITS[r.key][1]} step={r.step} show={r.show}

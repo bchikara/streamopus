@@ -5,7 +5,7 @@ import { editedToSource } from '@/lib/edit/doc';
 import type { Picture } from '@/lib/edit/picture';
 import { hasOwnFor, pictureOf, setPicture, type PictureKind } from '@/lib/edit/pictureOps';
 import { channelId } from '@/lib/edit/player/channel';
-import { FOCUS } from '@/components/tape/ui';
+import { FOCUS, RANGE } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { useEditedTime } from '../usePlayer';
 
@@ -56,6 +56,9 @@ export function Section({ title, children, aside }: { title: string; children: R
 /**
  * One adjustment: label, slider, value. Dragging is seen live and becomes one undo step on release
  * (the People panel's volume works the same); double-click puts it back to its middle.
+ * Lumetri's and Resolve's panels: every row the same, labels in one column (one weight, one colour), the
+ * slider, the value right-aligned in one column. A changed value is not shown by a bolder label (that made
+ * rows look different for no reason the eye could read); the value says it.
  */
 export function SliderRow({ label, value, min, max, step, show, onChange, onDone, onReset, testId }: {
   label: string; value: number; min: number; max: number; step: number; show: (v: number) => string;
@@ -63,15 +66,20 @@ export function SliderRow({ label, value, min, max, step, show, onChange, onDone
 }) {
   const [focus, setFocus] = useState(false);
   return (
-    <label className="flex items-center gap-2.5 text-[12px] text-[#4A4E55]">
-      <span className={`w-[74px] shrink-0 ${value !== (min < 0 ? 0 : min) ? 'font-semibold text-black' : ''}`}>{label}</span>
+    <label className={ROW}>
+      <span className={ROW_LABEL}>{label}</span>
       <input type="range" min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={show(value)} data-testid={testId}
         onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onDone} onKeyUp={onDone} onBlur={() => { if (focus) onDone(); setFocus(false); }} onFocus={() => setFocus(true)}
-        onDoubleClick={onReset} className={`h-1 min-w-0 flex-1 accent-black ${FOCUS}`} />
-      <span className="w-11 shrink-0 text-right tabular-nums">{show(value)}</span>
+        onDoubleClick={onReset} className={`${RANGE} flex-1`} />
+      <span className={ROW_VALUE}>{show(value)}</span>
     </label>
   );
 }
+
+/** A slider row's parts (SliderRow), for rows built by hand that must line up with it. */
+export const ROW = 'flex items-center gap-2.5 text-[12px] text-[#4A4E55]';
+export const ROW_LABEL = 'w-[74px] shrink-0';
+export const ROW_VALUE = 'w-11 shrink-0 text-right tabular-nums text-black';
 
 export const TOOL_BTN = `inline-flex items-center justify-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
 export const ICON_BTN = `grid h-8 w-8 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
