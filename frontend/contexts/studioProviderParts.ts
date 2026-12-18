@@ -152,6 +152,20 @@ export function managerCallbacks(d: ManagerDeps): LiveKitCallbacks {
   };
 }
 
+/**
+ * A manager's callbacks that go quiet once a newer manager has taken over this tab. A join that ran
+ * past its time limit (hooks/useHostSession.ts) kept connecting in the background; the next join used
+ * the same LiveKit identity, LiveKit dropped the older connection with DUPLICATE_IDENTITY, and that old
+ * manager stopped the whole tab ("You opened the studio in another window") although the window was this one.
+ */
+export function whileCurrent(cb: LiveKitCallbacks, current: () => boolean): LiveKitCallbacks {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(cb)) {
+    out[key] = typeof value === 'function' ? (...args: unknown[]) => (current() ? (value as (...a: unknown[]) => unknown)(...args) : undefined) : value;
+  }
+  return out as unknown as LiveKitCallbacks;
+}
+
 /** Per-source volume and mute (into the audio store) and the in-session media audio stream. */
 export function useStudioAudio(audio: KeyedStore<GlobalAudioSetting>) {
   const [audioStream, setAudioStream] = useState<MediaStream | null>(null);

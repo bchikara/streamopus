@@ -30,7 +30,7 @@ import { useAutoRejoin } from '@/hooks/useAutoRejoin';
 import { useStageRouting } from '@/hooks/useStageRouting';
 import { identityDecision, IdentityChangedError, userIdOfToken, type StudioRemoval } from '@/lib/studio/identityGuard';
 import { cookieSessionUser } from '@/lib/auth/session';
-import { asCaptureQuality, defaultMetrics, deriveConnectionState, managerCallbacks, useManagerControls, useStudioAudio } from './studioProviderParts';
+import { asCaptureQuality, defaultMetrics, deriveConnectionState, managerCallbacks, useManagerControls, useStudioAudio, whileCurrent } from './studioProviderParts';
 import {
   StudioActionsContext, StudioStateContext, StudioStoresContext, useStableActions, useStudioActions, useStudioState,
   useParticipants, useAudioSettings, type StudioStores,
@@ -113,6 +113,8 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
   const maxRetries = 10;
 
   const studioManagerRef = useRef<LiveKitManager | null>(null);
+  /** The newest manager made by joinSession, set before its join finishes (studioManagerRef is set after). */
+  const latestManagerRef = useRef<LiveKitManager | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const { toggleCamera, toggleMic, onDeviceLost, deviceNotice, retryDevice, dismissDeviceNotice, wantedDevices } = useLocalDevices({
     managerRef: studioManagerRef, sessionIdRef, socket, isCameraOn, isMicOn, setIsCameraOn, setIsMicOn,
@@ -162,7 +164,11 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
     wantedDevices.current = { camera: camOn, microphone: micOn };
 
     try {
-      const manager = new LiveKitManager(managerCallbacks({
+      // This join's manager is the tab's one from here; an older one (a join still running, or one left
+      // connected) is left, and its callbacks no longer speak for the tab (studioProviderParts.whileCurrent).
+      const previous = latestManagerRef.current;
+      let self: LiveKitManager | null = null;
+      const manager = new LiveKitManager(whileCurrent(managerCallbacks({
         participants: participantsStore, userInfoRef, sessionIdRef, socket, showToast, setLivekitState, setConnectionQuality,
         setLocal: (l) => {
           setLocalStream(l.camera);
@@ -173,7 +179,10 @@ export function ResilientStudioProvider({ children }: ProviderProps) {
         setFlags: (camOn, micOn) => { setIsCameraOn(camOn); setIsMicOn(micOn); },
         onScreenShareEnded: () => { setLocalScreenStream(null); setIsScreenSharing(false); },
         onDeviceLost, stopStudio,
-      }));
+      }), () => latestManagerRef.current === self));
+      self = manager;
+      latestManagerRef.current = manager;
+      if (previous) void previous.leave().catch((err) => logger.warn('[ResilientStudio] leaving the older connection failed', { error: String(err) }));
 
       // The saved effect goes on before join, so the camera is processed before it is first published (no raw flash).
       await manager.setBackgroundEffect(toBackgroundEffect(mediaSettings.videoEffect));
