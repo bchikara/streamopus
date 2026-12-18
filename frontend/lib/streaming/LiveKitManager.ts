@@ -33,8 +33,8 @@ import {
 import { CameraEffectController } from '@/lib/video/CameraEffectController';
 import { pickRecordedCameraTrack, type BackgroundEffect } from '@/lib/video/cameraEffects';
 import type { CameraLook } from '@/lib/video/cameraLook';
-import { isMediaTrackName } from '@/lib/stage/playback';
 import { sameParticipantView, streamForTrack } from './trackStream';
+import { SubscriptionControl, type SubscriptionPolicy } from './subscriptions';
 import { ownerOfPhone } from '@/lib/phoneCamera/identity';
 import { extraScreenNumber, primaryScreenPub, screenVideoPubs } from './extraScreens';
 
@@ -61,8 +61,7 @@ export interface ParticipantStream {
   photo: string | null;
 }
 
-/** Should this client receive `identity`'s audio or video? */
-export type SubscriptionPolicy = (identity: string, kind: 'audio' | 'video') => boolean;
+export type { SubscriptionPolicy, VideoLayer } from './subscriptions';
 
 export interface LiveKitCallbacks {
   onParticipantJoined: (participant: ParticipantStream) => void;
@@ -119,13 +118,8 @@ export class LiveKitManager {
   private recordOriginal = false;
   // Retained for token refresh on long reconnects (token TTL can expire mid-outage).
   private joinContext: { roomName: string; identity: string; participantName: string; wsUrl: string } | null = null;
-  /**
-   * Which remote tracks to receive (backstage, lib/studio/routing.ts). Nothing
-   * is received until a policy is set, so a backstage guest is never heard by
-   * accident while the stage state is still arriving.
-   */
-  private policy: SubscriptionPolicy | null = null;
-  private sourceFeed: string | null = null;
+  /** Which remote tracks to receive (backstage rules, or a large meeting's plan): lib/streaming/subscriptions.ts. */
+  private readonly subs: SubscriptionControl;
 
   /** What the camera and mic were opened with, for re-enables and rejoins. */
   private capture: { quality: CaptureQuality; fps: CaptureFps; cameraId: string | null; micId: string | null } = { quality: '1080p', fps: 30, cameraId: null, micId: null };
@@ -149,6 +143,7 @@ export class LiveKitManager {
       },
     });
 
+    this.subs = new SubscriptionControl(this.room, () => this.joinContext?.identity);
     this.attachRoomEvents();
   }
 
@@ -192,7 +187,7 @@ export class LiveKitManager {
     };
 
     await this.room.connect(wsUrl, token, connectOptions);
-    this.applySubscriptionPolicy();
+    this.subs.applyAll();
 
     if (enableCamera || enableMicrophone) {
       await this.publishCameraAndMic({ enableCamera, enableMicrophone, videoQuality, cameraId, micId });
@@ -387,34 +382,12 @@ export class LiveKitManager {
 
   /** Replace the receive policy and apply it to every remote track now. */
   setSubscriptionPolicy(policy: SubscriptionPolicy): void {
-    this.policy = policy;
-    this.applySubscriptionPolicy();
-  }
-
-  private applySubscriptionPolicy(): void {
-    this.room.remoteParticipants.forEach((p) => p.trackPublications.forEach((pub) => this.applyPolicyTo(p, pub)));
+    this.subs.setPolicy(policy);
   }
 
   /** Scene sources (`src:` tracks): only their pictures, only from this person, only while a program view needs them. */
   setSceneSourceFeed(identity: string | null): void {
-    if (this.sourceFeed !== identity) { this.sourceFeed = identity; this.applySubscriptionPolicy(); }
-  }
-
-  private applyPolicyTo(participant: RemoteParticipant, pub: RemoteTrackPublication): void {
-    const kind = pub.kind === Track.Kind.Audio ? 'audio' : 'video';
-    // A phone camera (lib/phoneCamera): its picture, when this client may see its owner's (or it is my own phone).
-    const phoneOf = ownerOfPhone(participant.identity);
-    if (phoneOf) {
-      const mine = phoneOf === this.joinContext?.identity;
-      const wantPhone = kind === 'video' && (mine || (this.policy ? this.policy(phoneOf, 'video') : false));
-      if (pub.isDesired !== wantPhone) pub.setSubscribed(wantPhone);
-      return;
-    }
-    // A clip's room track (lib/stage/playback.ts) is for everyone in the studio, whatever the talk rules say about its sender.
-    const want = isMediaTrackName(pub.trackName) ? true : pub.trackName.startsWith('src:')
-      ? kind === 'video' && this.sourceFeed === participant.identity
-      : (this.policy ? this.policy(participant.identity, kind) : false);
-    if (pub.isDesired !== want) pub.setSubscribed(want);
+    this.subs.setSceneSourceFeed(identity);
   }
 
   getRoom(): Room {
@@ -456,7 +429,7 @@ export class LiveKitManager {
     });
 
     room.on(RoomEvent.TrackPublished, (pub: RemoteTrackPublication, participant: RemoteParticipant) => {
-      this.applyPolicyTo(participant, pub);
+      this.subs.applyTo(participant, pub);
     });
 
     room.on(RoomEvent.TrackSubscriptionStatusChanged, (_pub: RemoteTrackPublication, _status: unknown, participant: RemoteParticipant) => {

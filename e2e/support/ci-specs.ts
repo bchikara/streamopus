@@ -34,4 +34,4 @@ export const OTHER_BROWSER_TESTS = ['a guest can join without camera or mic'];
  * macOS WebKit has mock devices. Checked 2026-12-04 on Playwright 1.56.1
  * (webkit-2215) in mcr.microsoft.com/playwright:v1.56.1-noble; docs/CI.md.
  */
-export const CI_SKIP_TAGS = /@needs-(transcription|egress|macos|tts|llm|gpu|webkit-camera)\b/;
+export const CI_SKIP_TAGS = /@needs-(transcription|egress|macos|tts|llm|gpu|webkit-camera|lk-cli)\b/;

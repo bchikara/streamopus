@@ -5,6 +5,7 @@ import { canHear, canSee, type NextScene, type StageState, type Talkback } from 
 import { stageStore, type GuestStatus } from '@/lib/studio/stageStore';
 import { parseReport } from '@/lib/recording/uploadProgress';
 import { inBreakout, subscribeRoomTarget } from '@/lib/streaming/roomSwitch';
+import { meetingPolicy } from '@/lib/meeting/large/meetingPolicy';
 
 /**
  * Keeps this client's LiveKit subscriptions in line with the backstage rules.
@@ -27,12 +28,16 @@ export function useStageRouting(options: {
     const state = stageStore.get().state;
     // In a breakout room there is no stage: everyone in the room hears and sees everyone.
     if (inBreakout(sessionIdRef.current)) { manager.setSubscriptionPolicy(() => true); return; }
+    // A large meeting decides by what is on screen and who speaks (lib/meeting/large/plan.ts), not by a stage.
+    const meeting = meetingPolicy.get();
+    if (meeting) { manager.setSubscriptionPolicy(meeting); return; }
     const current = state && state.sessionId === sessionIdRef.current ? state : null;
     manager.setSubscriptionPolicy((id, kind) => (current ? (kind === 'audio' ? canHear(current, me, id) : canSee(current, me, id)) : false));
   }, [managerRef, myIdRef, sessionIdRef]);
 
   useEffect(() => stageStore.subscribe(apply), [apply]);
   useEffect(() => subscribeRoomTarget(apply), [apply]);
+  useEffect(() => meetingPolicy.subscribe(apply), [apply]);
 
   useEffect(() => {
     if (!socket) return;

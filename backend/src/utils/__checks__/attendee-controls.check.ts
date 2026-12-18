@@ -8,7 +8,7 @@
 // and who may use each control.
 
 import {
-  activeSpotlight, handOrder, lowerHand, mayShareScreen, mayUnmuteSelf, mayUse, muteAllTargets, raiseHand, readHands,
+  activeSpotlight, spotlightCandidates, handOrder, lowerHand, mayShareScreen, mayUnmuteSelf, mayUse, muteAllTargets, raiseHand, readHands,
   spotlightOrder, visibleHands, type Control, type Role,
 } from '../attendeeControls';
 
@@ -46,6 +46,11 @@ t('spotlight forces the layout to one person', spotlightOrder(order, A).join(','
 t('no spotlight: everyone in their seats', spotlightOrder(order, null).join(',') === order.join(','));
 t('spotlight on someone not on stage is ignored', spotlightOrder(order, C).join(',') === order.join(','));
 t('spotlight clears when they leave the stage', activeSpotlight(A, [H, B]) === null && activeSpotlight(A, [H, A]) === A);
+// A meeting has no stage (live-large-meetings, merge test 2026-12-18): anyone seated may hold the spotlight.
+const inMeeting = spotlightCandidates({ meeting: true, stage: [H], hostId: H, crew: [A, B] });
+t('meeting: a seated guest keeps the spotlight with an empty stage', activeSpotlight(A, inMeeting) === A);
+t('meeting: someone no longer seated loses it', activeSpotlight(C, inMeeting) === null);
+t('show: the stage still decides', activeSpotlight(A, spotlightCandidates({ meeting: false, stage: [H], hostId: H, crew: [A, B] })) === null);
 
 t('presenter may share while guests may not', mayShareScreen({ role: 'guest', guestsMayShare: false, presenter: true }));
 t('plain guest may not share when off', !mayShareScreen({ role: 'guest', guestsMayShare: false, presenter: false }));

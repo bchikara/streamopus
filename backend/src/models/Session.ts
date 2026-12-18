@@ -116,6 +116,12 @@ export interface ISession extends Document {
   /** Raised hands in the order they went up; who is spotlit in the stream; presenters: guests who may share a screen, advance slides and draw on them (utils/attendeeControls.ts, utils/presenter.ts). */
   hands?: Array<{ userId: mongoose.Types.ObjectId; at: Date }>;
   spotlight?: mongoose.Types.ObjectId | null;
+  /** A meeting's lock and waiting room (utils/meetingRoom.ts, live-large-meetings). */
+  meetingRoom?: { locked?: boolean; waitingRoom?: boolean };
+  /** People knocking at a meeting's waiting room; they hold no seat until admitted (services/meetingLobby.ts). */
+  waiting?: Array<{ userId: mongoose.Types.ObjectId; name: string; at: Date; role: 'producer' | 'guest'; via?: 'link' | 'invite'; linkHash?: string }>;
+  /** People the host turned away from the waiting room; they may not knock again (kept apart so they never fill the list's cap). */
+  lobbyDenied?: mongoose.Types.ObjectId[];
   presenters?: mongoose.Types.ObjectId[];
   crew: Array<{
     userId: mongoose.Types.ObjectId;
@@ -416,6 +422,9 @@ const SessionSchema = new Schema<ISession>(
     rehearsalTakeIds: [{ type: String }],
     hands: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, at: { type: Date } }],
     spotlight: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    meetingRoom: { _id: false, locked: { type: Boolean, default: false }, waitingRoom: { type: Boolean, default: false } },
+    waiting: [{ _id: false, userId: { type: Schema.Types.ObjectId, ref: 'User' }, name: String, at: Date, role: { type: String, enum: ['producer', 'guest'], default: 'guest' }, via: { type: String, enum: ['link', 'invite'] }, linkHash: String }],
+    lobbyDenied: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     presenters: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     crew: [
       {

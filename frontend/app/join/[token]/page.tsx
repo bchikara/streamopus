@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE_URL } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
@@ -11,6 +11,7 @@ import { tapeFontVars } from '@/components/tape/fonts';
 import { Wordmark } from '@/components/tape/SiteChrome';
 import { AlreadyOnShow, ProducerSignIn } from '@/components/tape/invite/JoinNotices';
 import { joinMode, type JoinViewer } from '@/lib/studio/joinMode';
+import { WaitingRoomCard } from '@/components/tape/invite/WaitingRoomCard';
 
 interface JoinSession {
   id: string;
@@ -86,6 +87,9 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
 
   const [entering, setEntering] = useState(false);
   const [enterError, setEnterError] = useState<string | null>(null);
+  /** A meeting's waiting room: the session they knocked at, until the host decides (components/tape/invite/WaitingRoomCard.tsx). */
+  const [waitingFor, setWaitingFor] = useState<string | null>(null);
+  const admitted = useCallback(() => { if (waitingFor) router.push(`/studio/${waitingFor}`); }, [waitingFor, router]);
 
   // Entering puts the visitor on the session's crew (and makes an
   // account-free guest identity when nobody is signed in). The server
@@ -106,6 +110,12 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.message || body.error || 'Could not join this session.');
       if (body.accessToken) rememberToken(body.accessToken);
+      if (r.status === 202 && body.waiting) {
+        if (!user) await refetchUser();
+        setWaitingFor(String(body.sessionId));
+        setEntering(false);
+        return;
+      }
       try { localStorage.setItem(GUEST_SESSION_KEY, JSON.stringify({ id: body.sessionId, name: session.name })); } catch { /* the guest page just has no link back */ }
       if (!user) await refetchUser();
       // A guest from their booking email: the booking key goes on to the green room, which offers the release (components/studio/greenroom/BookedRelease.tsx).
@@ -145,6 +155,8 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
             <div className="flex items-center justify-center py-12" role="status" aria-label="Loading">
               <span className="h-7 w-7 animate-spin rounded-full border-2 border-black/15 border-t-black" />
             </div>
+          ) : waitingFor ? (
+            <WaitingRoomCard sessionId={waitingFor} meetingName={session?.name ?? ''} onAdmitted={admitted} />
           ) : offline ? (
             <div className="py-4 text-center">
               <h1 className="font-tape-display text-[24px] font-medium leading-tight">{offline === 'server' ? 'Cue is having trouble right now' : <>Can&apos;t reach Cue right now</>}</h1>

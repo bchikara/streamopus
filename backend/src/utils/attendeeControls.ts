@@ -70,7 +70,16 @@ export function mayUnmuteSelf(i: { role: Role; guestsMayUnmute: boolean; askedTo
   return i.guestsMayUnmute || i.askedToUnmute;
 }
 
-/** The spotlight in force: only someone who is on stage. Anyone else clears it. */
+/**
+ * Who can hold the spotlight. A show: the people on stage. A meeting has no
+ * stage (live-large-meetings): anyone seated, the host and the crew, which is
+ * what spotlight:set already allows for a meeting (socket/handlers/attendeeHandlers.ts).
+ */
+export function spotlightCandidates(i: { meeting: boolean; stage: readonly string[]; hostId: string; crew: readonly string[] }): string[] {
+  return i.meeting ? [i.hostId, ...i.crew] : [...i.stage];
+}
+
+/** The spotlight in force: only someone who may hold it (spotlightCandidates). Anyone else clears it. */
 export function activeSpotlight(spotlight: string | null | undefined, stage: readonly string[]): string | null {
   return spotlight && stage.includes(spotlight) ? spotlight : null;
 }
@@ -90,7 +99,7 @@ export function mayShareScreen(i: { role: Role; guestsMayShare: boolean; present
   return i.guestsMayShare || i.presenter;
 }
 
-export type Control = 'mute-all' | 'spotlight' | 'clear-spotlight' | 'presenter' | 'bring-on' | 'backstage' | 'lower-hand' | 'raise-hand' | 'rehearsal';
+export type Control = 'mute-all' | 'video-off-all' | 'spotlight' | 'clear-spotlight' | 'presenter' | 'bring-on' | 'backstage' | 'lower-hand' | 'raise-hand' | 'rehearsal';
 
 /**
  * The permission rule for one control. `target` is the role of the person it is
@@ -105,6 +114,7 @@ export function mayUse(i: { control: Control; actor: Role | null; target: Role |
   if (!runs) return false;
   switch (control) {
     case 'mute-all':
+    case 'video-off-all':
     case 'rehearsal':
     case 'clear-spotlight':
       return target === null;
