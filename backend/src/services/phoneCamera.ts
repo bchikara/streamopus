@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { PhoneCamera, type IPhoneCamera } from '../models/PhoneCamera';
 import type { ISession } from '../models/Session';
 import { findSessionRole } from './sessionAccess';
+import { holdOf } from './trust/holds';
 import { wasRemoved, keepOutOfRooms } from './livekitKick';
 import { policyForSession } from './recordingPolicy';
 import { isAudioOnlyTake } from './recordingMode';
@@ -39,10 +40,11 @@ export interface CameraGrant {
 
 const live = (s: ISession): boolean => s.status !== 'ended' && s.status !== 'cancelled' && s.kind !== 'meeting';
 
-/** Is `userId` on this running show (not removed)? Their role when so. */
+/** Is `userId` on this running show (not removed, its host not suspended)? Their role when so. */
 async function ownerAccess(sessionId: string, userId: string): Promise<{ session: ISession; role: CameraRole } | null> {
   const access = await findSessionRole(sessionId, userId);
   if (!access || !live(access.session) || wasRemoved(access.session, userId)) return null;
+  if (await holdOf({ ownerId: access.session.userId })) return null;
   return { session: access.session, role: access.role as CameraRole };
 }
 

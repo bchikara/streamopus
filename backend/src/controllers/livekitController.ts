@@ -25,6 +25,7 @@ import { noteStreamUpdate, watchStream } from '../services/streamHealth/monitor'
 import { noteStoppedOnPurpose } from '../services/streamHealth/persist';
 import { ensureViewerRun } from '../services/viewers/collector';
 import { tokenRoom } from '../services/breakouts';
+import { holdOf } from '../services/trust/holds';
 import { parseBreakoutRoomName } from '../utils/breakouts';
 import { canvasEncoding, isStreamQuality, type StreamCanvas, type StreamQuality } from '../utils/egressEncoding';
 import { audiencePushFor } from '../services/audience/feed';
@@ -57,6 +58,9 @@ export const generateToken = async (req: Request, res: Response): Promise<void> 
       res.status(403).json({ error: 'You are not on this session' });
       return;
     }
+    // The host suspended: nobody gets into the room, crew included (services/trust/holds.ts).
+    const hold = await holdOf({ ownerId: access.session.userId });
+    if (hold) { res.status(hold.status).json({ error: hold.message, code: 'removed' }); return; }
     const resolvedIdentity = String(req.user?.userId);
     const given = typeof name === 'string' && name.trim() ? name : typeof participantName === 'string' ? participantName : '';
     const resolvedName = given.trim().slice(0, 80) || resolvedIdentity;

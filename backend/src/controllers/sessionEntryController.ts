@@ -16,6 +16,7 @@ import { isProducerLink } from '../utils/sessionVisibility';
 import { producerSeatFree } from '../services/roleChange';
 import { entryVerdict, meetingRoomOf } from '../utils/meetingRoom';
 import { knock } from '../services/meetingLobby';
+import { holdOf } from '../services/trust/holds';
 
 /**
  * Entering a session through its join link (Riverside / StreamYard pattern:
@@ -199,6 +200,9 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
       res.status(410).json({ success: false, message: 'This session was cancelled' });
       return;
     }
+    // The host suspended: nobody enters and no guest is made (as joinByToken, services/trust/holds.ts).
+    const hold = await holdOf({ ownerId: session.userId });
+    if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
 
     const typedName = cleanName(req.body?.name);
     const caller = await signedInCaller(req);

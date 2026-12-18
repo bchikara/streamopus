@@ -4,6 +4,7 @@ import SessionStateService from '../../services/SessionStateService';
 import Participant from '../../models/Participant';
 import Session from '../../models/Session';
 import { findSessionRole } from '../../services/sessionAccess';
+import { holdOf } from '../../services/trust/holds';
 import { broadcastStage, endTalksOf, mirrorStageToRoom, readStageState } from '../../services/stageState';
 import { emitStage, sendStage } from '../../services/stageView';
 import mongoose from 'mongoose';
@@ -63,6 +64,9 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
         socket.emit('join-error', { sessionId, error: 'You are not on this session' });
         return;
       }
+      // The host suspended: the studio stays shut, as the LiveKit token (services/trust/holds.ts).
+      const hold = await holdOf({ ownerId: access.session.userId });
+      if (hold) { socket.emit('join-error', { sessionId, error: hold.message }); return; }
       const userId = String((socket as Socket & { userId?: string }).userId);
       const role = access.role;
       // Cancel any pending reconnection timeout for this user
