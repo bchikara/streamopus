@@ -122,6 +122,9 @@ test('review: take comments, share link, reviewer without account, mentions, res
     // ---- view only, then turned off
     await page.getByTestId('share-open').click();
     await page.getByRole('button', { name: 'Make view only' }).first().click();
+    // The change is a request: reloading the reviewer before it lands showed the comment page again.
+    // The row reads "Can view" (and offers "Allow comments") only after the server answered.
+    await expect(page.getByTestId('share-link').filter({ has: page.getByRole('button', { name: 'Allow comments' }) }).first()).toBeVisible();
     await rp.reload();
     await expect(rp.getByText('This link is for watching')).toBeVisible();
     await expect(rp.getByTestId('comment-box')).toHaveCount(0);
