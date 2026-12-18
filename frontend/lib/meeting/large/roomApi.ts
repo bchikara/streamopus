@@ -27,4 +27,5 @@ export const changeRoom = (id: string, patch: Partial<Pick<MeetingRoomState, 'lo
 export const admitPeople = (id: string, who: { all: true } | { userIds: string[] }) => call<{ admitted?: string[]; message?: string }>(`${base(id)}/admit`, send('POST', who));
 export const denyPerson = (id: string, who: { userId: string } | { all: true }) => call<{ denied?: number; message?: string }>(`${base(id)}/deny`, send('POST', who));
 export const recordMeeting = (id: string, on: boolean) => call<{ recording?: boolean; message?: string }>(`${base(id)}/record`, send('POST', { on }));
-export const knockStatus = (id: string) => call<{ status?: KnockStatus }>(`${base(id)}/knock`);
+/** `recording`: while waiting, whether the meeting is being recorded (said before they come in). */
+export const knockStatus = (id: string) => call<{ status?: KnockStatus; recording?: boolean }>(`${base(id)}/knock`);

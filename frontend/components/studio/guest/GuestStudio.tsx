@@ -8,7 +8,9 @@ import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { useBackstage } from '@/components/studio/backstage/useBackstage';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
-import { RecordingStartsNotice, useRecordingStartShown } from '@/components/studio/backstage/RecordingStartsNotice';
+import { RecordingNotice } from '@/components/studio/notice/RecordingNotice';
+import { useShowRecordingNotice } from '@/components/studio/notice/useShowRecordingNotice';
+import { useAudioOnly } from '@/lib/studio/recordingModeStore';
 import { ConsentPrompt } from '@/components/studio/backstage/ConsentPrompt';
 import { useStageState } from '@/lib/studio/stageStore';
 import { askedToJoin, showConsentPrompt } from '@/lib/studio/consentRules';
@@ -140,7 +142,7 @@ function GuestRoom({ sessionId, session: s }: { sessionId: string; session: Sess
       <PlaybackAudio sessionId={sessionId} role="guest" />
       {/* Same 3-2-1 as the host's, at the same moment; guests cannot cancel it. */}
       <RecordCountdown />
-      <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} readDurationMs={s.readRecordingMs} place={r.backstage.place} />
+      <GuestTopBar sessionId={sessionId} title={r.backstage.sessionName || 'Studio'} recording={r.recorded} roomRecording={s.isRecording} readDurationMs={s.readRecordingMs} place={r.backstage.place} />
       <RecordedAboutYou meId={r.myId || null} />
       <RehearsalBar rehearsal={attendee.rehearsal} role="guest" />
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] sm:pl-[max(env(safe-area-inset-left),20px)] sm:pr-[max(env(safe-area-inset-right),20px)]">
@@ -187,7 +189,8 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
   const { getRoom, watchSceneSources } = useStudioActions();
   const feed = useViewerFeed({ sessionId, room: getRoom(), recording: s.isRecording });
   const viewer = useViewerToggle(feed);
-  const recShown = useRecordingStartShown(s.isRecording);
+  const rec = useShowRecordingNotice(s.socket, sessionId, s.isRecording);
+  const audioOnly = useAudioOnly();
   // Recording consent: asked onto the stage (still backstage), or on stage without a record (backend utils/recordingConsent.ts).
   const state = useStageState();
   const consent = showConsentPrompt(state, r.myId) ? <ConsentPrompt sessionId={sessionId} asked={askedToJoin(state, r.myId)} /> : null;
@@ -196,8 +199,8 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
       <StageNotices />
       <GuestBackstage place={backstage.place} hostName={backstage.hostName} talkingWith={backstage.talk?.name ?? null} localStream={s.localStream} isCameraOn={s.isCameraOn} notice={consent} />
       {backstage.place === 'stage' && consent}
-      {/* One notice at a time at the top of the stage (studio leftovers #8): the recording notice first, then "Viewers see". */}
-      <RecordingStartsNotice isRecording={s.isRecording} place={backstage.place} shown={recShown} />
+      {/* One notice at a time at the top of the stage (studio leftovers #8): the consent prompt, then the recording notice, then "Viewers see". */}
+      <RecordingNotice notice={rec} who={{ role: 'guest', place: backstage.place, kind: 'show', audioOnly }} hidden={consent !== null && backstage.place === 'stage'} />
       <WhiteboardStage handle={r.board} colors={boardColors(backstage.liveScene?.brand?.colors)} title={backstage.sessionName || 'Studio'} />
       {/* Named presenter by the host ("Can advance slides"): one button to the presenter window while a deck is on air.
           Phones: the panel tabs hold the top right corner, so it sits in their row, just left of them. */}
@@ -226,7 +229,7 @@ function GuestStage({ session: s, room: r, sessionId }: { session: Session; room
           participantReactions={r.reactions.reactions} onReactionComplete={r.reactions.remove}
         />
       )}
-      {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} quiet={recShown} />}
+      {backstage.place === 'stage' && !viewer.on && <ViewersSeeLine feed={feed} quiet={rec.showing} />}
       <div className="absolute right-2 top-2 z-30 sm:hidden">
         <GuestPanelTabs compact panel={r.panel} onPanel={r.togglePanel} peopleCount={s.participants.size + 1} unread={r.unread} pollWaiting={needsMe(r.interact.view)} />
       </div>

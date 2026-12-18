@@ -50,7 +50,7 @@ function useJustOnStage(place: Place | null): boolean {
   return on;
 }
 
-function RecordingStatus({ recording, live, place, readDurationMs }: { recording: boolean; live: boolean; place: Place | null; readDurationMs: () => number }) {
+function RecordingStatus({ recording, roomRecording, live, place, readDurationMs }: { recording: boolean; roomRecording: boolean; live: boolean; place: Place | null; readDurationMs: () => number }) {
   const health = useCaptureHealth();
   const upload = useMyUpload();
   const audioOnly = useAudioOnly();
@@ -63,7 +63,7 @@ function RecordingStatus({ recording, live, place, readDurationMs }: { recording
   }
   // After a take, their own upload replaces the line until it is safe to close (backstage says it there instead).
   if (!recording && place !== 'backstage' && selfUploadLine(upload)) return <MyUploadLine />;
-  const st = guestStatus({ place, recording, live, audioOnly, paused });
+  const st = guestStatus({ place, recording, live, audioOnly, paused, roomRecording });
   if (justOn && st.tone === 'idle') {
     return (
       <span role="status" aria-live="polite" data-testid="guest-on-stage-line" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-[#C7F000] px-3 py-1 text-[13px] font-semibold">
@@ -112,13 +112,15 @@ interface GuestTopBarProps {
   sessionId: string;
   title: string;
   recording: boolean;
+  /** The stage is recording, even when this guest is backstage and not in it. */
+  roomRecording?: boolean;
   /** The recording clock in ms (useHostSession readRecordingMs). */
   readDurationMs: () => number;
   /** On stage or backstage: backstage a guest is in neither the recording nor the stream. */
   place: Place | null;
 }
 
-export function GuestTopBar({ sessionId, title, recording, readDurationMs, place }: GuestTopBarProps) {
+export function GuestTopBar({ sessionId, title, recording, roomRecording = false, readDurationMs, place }: GuestTopBarProps) {
   const live = useLiveStatus(sessionId, true);
   const audioOnly = useAudioOnly();
   return (
@@ -135,7 +137,7 @@ export function GuestTopBar({ sessionId, title, recording, readDurationMs, place
         )}
       </div>
 
-      <div className="flex justify-center"><RecordingStatus recording={recording} live={live.live} place={place} readDurationMs={readDurationMs} /></div>
+      <div className="flex justify-center"><RecordingStatus recording={recording} roomRecording={roomRecording} live={live.live} place={place} readDurationMs={readDurationMs} /></div>
 
       <div className="flex items-center justify-end gap-2">
         <SupportChat page="studio" sessionId={sessionId} role="guest" trigger="icon" />

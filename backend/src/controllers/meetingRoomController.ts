@@ -3,10 +3,13 @@ import mongoose from 'mongoose';
 import { findSessionRole, type SessionRole } from '../services/sessionAccess';
 import { admit, deny, lobbyView, roomStateOf, setMeetingRoom, statusOf } from '../services/meetingLobby';
 import { startMeetingRecording, stopMeetingRecording } from '../services/meetingRecording';
+import { announceRecording } from '../services/recordingAnnounce';
 import { readMeetingRoomPatch } from '../utils/meetingRoom';
 import { presentUserIds } from '../services/stageState';
 import { getIOSafe } from '../services/socketService';
 import { logger } from '../utils/logger';
+import { recordingNow } from '../utils/recordingAnnounce';
+import Session from '../models/Session';
 import type { ISession } from '../models/Session';
 
 /**
@@ -97,9 +100,19 @@ export const postRecord = async (req: Request, res: Response): Promise<void> => 
     const session = await hostOf(req, res);
     if (!session) return;
     const sessionId = String(session._id);
-    if (!req.body.on) { await stopMeetingRecording(sessionId); res.json({ success: true, recording: false }); return; }
+    const byUserId = req.user?.userId ? String(req.user.userId) : null;
+    if (!req.body.on) {
+      const was = Boolean(session.programRecording?.egressId);
+      await stopMeetingRecording(sessionId);
+      if (was) await announceRecording(sessionId, { on: false, byUserId });
+      res.json({ success: true, recording: false });
+      return;
+    }
+    const already = Boolean(session.programRecording?.egressId);
     const started = await startMeetingRecording(sessionId);
     if (!started.ok) { res.status(started.status).json({ success: false, message: started.message }); return; }
+    // The room's chip and banner follow the meeting room state; the chat line is the written record (services/recordingAnnounce.ts).
+    if (!already) await announceRecording(sessionId, { on: true, byUserId });
     logger.info('Meeting recording asked', { sessionId, by: req.user?.userId });
     res.json({ success: true, recording: true });
   } catch (error) { fail(res, 'record', error); }
@@ -114,6 +127,9 @@ export const getKnock = async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id);
     const userId = req.user?.userId;
     if (!userId || !mongoose.Types.ObjectId.isValid(id)) { res.status(404).json({ success: false, message: 'Meeting not found' }); return; }
-    res.json({ success: true, status: await statusOf(id, userId) });
+    const status = await statusOf(id, userId);
+    // Someone waiting is told before they come in that the meeting records (Teams tells the lobby too).
+    const recording = status === 'waiting' ? recordingNow(await Session.findById(id).select('kind recordingActive programRecording').lean()) : undefined;
+    res.json({ success: true, status, ...(recording === undefined ? {} : { recording }) });
   } catch (error) { fail(res, 'knock status', error); }
 };

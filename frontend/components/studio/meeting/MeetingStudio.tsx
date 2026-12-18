@@ -25,6 +25,7 @@ import { PeoplePanel as RawPeople } from './large/PeoplePanel';
 import { useMeeting } from './useMeeting';
 import { useMeetingCapture } from './useMeetingCapture';
 import { JoinNotice, PauseTranscript, TranscribingChip } from './MeetingNotice';
+import { RecordingNotice, useRecordingNotice } from '@/components/studio/notice/RecordingNotice';
 import { MeetingDock, type MeetingPanel } from './MeetingDock';
 // Each side panel in its own error boundary (components/studio/PanelBoundary.tsx).
 import RawChatSidebar from '@/components/studio/ChatSidebar';
@@ -55,6 +56,8 @@ const AssistantPanel = withPanelBoundary(RawAssistant, 'assistant');
 
 type Session = ReturnType<typeof useHostSession>;
 export type MeetingSeat = 'host' | 'producer' | 'guest';
+const RECORDING = ['recording'] as const;
+const NOTHING = [] as const;
 
 const END_WAIT_MS = 5000;
 /** A meeting has no scene hotkeys. */
@@ -204,6 +207,9 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
   const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
   const { notify, share, rules, large: L, pressMic, pressCamera } = useRoomControls(sessionId, role, s, myId);
   const close = () => setPanel(null);
+  // Recording the meeting: everyone, late joiners included, gets the banner from the room's state (the server's), after the join card.
+  const rec = useRecordingNotice(L.room.room.recording ? RECORDING : NOTHING);
+  const [joinOpen, setJoinOpen] = useState(false);
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio />
@@ -217,7 +223,8 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
       {runs && <div className="relative z-30 px-3"><LobbyBanner room={L.room} onView={() => setPanel('people')} notify={notify} /></div>}
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <section aria-label="People" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
-          <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} />
+          <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} onOpenChange={setJoinOpen} />
+          <RecordingNotice notice={rec} who={{ role, place: null, kind: 'meeting' }} hidden={joinOpen} />
           <MeetingGallery media={L.media} person={L.person} me={myId} handOf={L.handOf} screenStream={L.screenStream} screenName={L.screenName}
             noteOf={(id) => (meeting.optedOut.includes(id) ? 'Not transcribed' : null)} />
           <ReactionsLayer reactions={reactions.reactions} nameOf={L.nameOfSocket} />

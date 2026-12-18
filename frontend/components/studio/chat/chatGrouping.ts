@@ -41,11 +41,14 @@ export function groupMessagesByDay(messages: ChatMessage[]): Record<string, Chat
   return dayGroups;
 }
 
+/** A line from the room itself (recording started or stopped), never grouped with anyone's messages. */
+export const isSystemLine = (m: ChatMessage): boolean => m.type === 'system' || m.isSystemMessage === true;
+
 export function groupMessages(messages: ChatMessage[]): MessageGroup[] {
   const groups: MessageGroup[] = [];
   messages.forEach((msg) => {
     const lastGroup = groups[groups.length - 1];
-    if (lastGroup && lastGroup.userId === msg.userId && msg.timestamp - lastGroup.messages[lastGroup.messages.length - 1].timestamp < MAX_GROUP_TIME) {
+    if (lastGroup && !isSystemLine(msg) && !isSystemLine(lastGroup.messages[0]) && lastGroup.userId === msg.userId && msg.timestamp - lastGroup.messages[lastGroup.messages.length - 1].timestamp < MAX_GROUP_TIME) {
       lastGroup.messages.push(msg);
     } else {
       groups.push({ userId: msg.userId, userName: msg.userName, messages: [msg], startTime: msg.timestamp });

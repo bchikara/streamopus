@@ -24,6 +24,8 @@ export type Admission = { ok: true; player: { src: string; script: string } } | 
 
 export interface Audience {
   connected: boolean;
+  /** The show is recording (hello on every (re)connect, then audience:recording from the server). */
+  recording: boolean;
   chatOn: boolean;
   chat: ChatLine[];
   view: InteractView | null;
@@ -52,6 +54,7 @@ interface Mine { votes: Record<string, string[]>; upvoted: Set<string>; asked: S
 function useSocketFeed(token: string, sessionId: string, onRefresh: () => void) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [connected, setConnected] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [chatOn, setChatOn] = useState(true);
   const [chat, setChat] = useState<ChatLine[]>([]);
   const [raw, setRaw] = useState<AudienceInteract | null>(null);
@@ -65,6 +68,7 @@ function useSocketFeed(token: string, sessionId: string, onRefresh: () => void) 
       void ask(s, 'audience:hello').then((a) => {
         if (!a.ok) return;
         setChatOn(a.chatOn !== false);
+        setRecording(a.recording === true);
         setChat((cur) => mergeChat(cur, Array.isArray(a.chat) ? a.chat as ChatLine[] : []));
         const view = readAudienceInteract(a.interact);
         if (view) setRaw(view);
@@ -79,11 +83,12 @@ function useSocketFeed(token: string, sessionId: string, onRefresh: () => void) 
     s.on('audience:interact', (v: unknown) => { const view = readAudienceInteract(v); if (view) setRaw(view); });
     s.on('audience:me', (m: AudienceMe) => setMe(m));
     s.on('audience:refresh', () => refresh.current());
+    s.on('audience:recording', (p: { on?: unknown }) => setRecording(p?.on === true));
     setSocket(s);
     return () => { s.removeAllListeners(); s.close(); setSocket(null); };
   }, [token, sessionId]);
 
-  return { socket, connected, chatOn, chat, raw, me, setMe };
+  return { socket, connected, recording, chatOn, chat, raw, me, setMe };
 }
 
 export function useAudience(token: string, sessionId: string, onRefresh: () => void): Audience {
@@ -118,5 +123,5 @@ export function useAudience(token: string, sessionId: string, onRefresh: () => v
   const unwatch = useCallback(() => { socket?.emit('audience:unwatch'); }, [socket]);
 
   const view = useMemo(() => (feed.raw ? personalView(feed.raw, mine, sessionId) : null), [feed.raw, mine, sessionId]);
-  return { connected: feed.connected, chatOn: feed.chatOn, chat: feed.chat, view, me: feed.me, sendChat, act, setHand, watch, unwatch };
+  return { connected: feed.connected, recording: feed.recording, chatOn: feed.chatOn, chat: feed.chat, view, me: feed.me, sendChat, act, setHand, watch, unwatch };
 }

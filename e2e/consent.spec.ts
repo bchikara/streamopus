@@ -94,3 +94,70 @@ test('both data exports list the agreement', async ({ page: host, browser }) => 
     expect(row && 'country' in row).toBeFalsy();
   } finally { await ctx.close(); }
 });
+
+/**
+ * Everyone is told when recording starts (owner: "like Teams does"): a banner that stays until
+ * closed, worded per place, the chat's "<host> started recording" line, the same banner and line
+ * for someone arriving mid-take, and a short "Recording stopped" at the end. A guest who chose to
+ * stay backstage is told the stage records, and is not recorded (never on stage, no agreement).
+ */
+test('everyone is told when recording starts, late joiners on arrival, and a guest who declined is not recorded', async ({ page: host, browser }) => {
+  test.setTimeout(420_000);
+  await hostEntersStudio(host);
+  const a = await newPerson(browser);
+  const b = await newPerson(browser);
+  const c = await newPerson(browser);
+  const line = (p: typeof host, text: string) => p.getByTestId('chat-system-line').filter({ hasText: text }).first();
+  try {
+    await guestJoins(a.page, 'Notice Ana');
+    await bringOn(host, 'Notice Ana');
+    await expect.poll(() => mongo(`print(db.sessions.findOne({_id:${SESSION}}).stage.length)`), { timeout: 30_000 }).toBe('1');
+    // Ben is asked onto the stage without an agreement and says no.
+    await guestJoins(b.page, 'Notice Ben');
+    forget('Notice Ben');
+    await bringOn(host, 'Notice Ben');
+    const prompt = b.page.getByTestId('recording-consent');
+    await prompt.getByRole('button', { name: 'Stay backstage' }).click({ timeout: 30_000 });
+    await expect(prompt).toBeHidden({ timeout: 30_000 });
+
+    await host.getByRole('button', { name: /^Record$/ }).click();
+    await expect.poll(() => mongo(`print(db.sessions.findOne({_id:${SESSION}}).recordingActive === true)`), { timeout: 30_000 }).toBe('true');
+
+    const onStage = a.page.getByTestId('recording-notice');
+    await expect(onStage).toContainText('You’re being recorded', { timeout: 30_000 });
+    await expect(onStage).toContainText('By staying on stage, you agree to being included.');
+    await expect(onStage.getByRole('link', { name: 'Learn more' })).toHaveAttribute('href', '/privacy#consent');
+    await expect(host.getByTestId('recording-notice')).toContainText('You’re recording', { timeout: 30_000 });
+    const backstage = b.page.getByTestId('recording-notice');
+    await expect(backstage).toContainText('Recording has started on stage', { timeout: 30_000 });
+    await expect(backstage).toContainText('You’re backstage, so you’re not recorded.');
+    await expect(b.page.getByText('Recording on stage · you’re not recorded')).toBeVisible();
+
+    // Not a 4-second toast: still there until closed.
+    await a.page.waitForTimeout(6_000);
+    await expect(onStage).toBeVisible();
+    await a.page.getByRole('tab', { name: 'Chat' }).click();
+    await expect(line(a.page, 'started recording')).toBeVisible({ timeout: 30_000 });
+
+    // Someone arriving mid-take is told on arrival, and reads the line in the chat's history.
+    await guestJoins(c.page, 'Notice Cy');
+    await expect(c.page.getByTestId('recording-notice')).toContainText('Recording has started', { timeout: 60_000 });
+    await c.page.getByRole('tab', { name: 'Chat' }).click();
+    await expect(line(c.page, 'started recording')).toBeVisible({ timeout: 30_000 });
+
+    // Closed from the keyboard.
+    await onStage.getByRole('button', { name: 'Close the recording notice' }).focus();
+    await a.page.keyboard.press('Escape');
+    await expect(onStage).toBeHidden();
+
+    // The declining guest stayed off the recording: never on stage, no agreement on record.
+    const ben = mongo(`print(String((db.sessions.findOne({_id:${SESSION}}).crew||[]).find(m=>m.name==="Notice Ben").userId))`);
+    expect(mongo(`print((db.sessions.findOne({_id:${SESSION}}).stage||[]).map(String).includes("${ben}"))`)).toBe('false');
+    expect(consents('Notice Ben')).toBe('0');
+
+    await host.getByRole('button', { name: /Stop/ }).first().click();
+    await expect(a.page.getByTestId('recording-stopped-notice')).toContainText('Recording stopped', { timeout: 30_000 });
+    await expect(line(a.page, 'stopped recording')).toBeVisible({ timeout: 30_000 });
+    await expect(a.page.getByTestId('recording-notice')).toBeHidden();
+  } finally { await a.ctx.close(); await b.ctx.close(); await c.ctx.close(); }
+});

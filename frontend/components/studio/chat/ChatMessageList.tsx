@@ -3,7 +3,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import type { ChatMessage } from '@/types/chat';
 import { ChatBubble } from './ChatBubble';
-import { getDateLabel, groupMessages, groupMessagesByDay } from './chatGrouping';
+import { getDateLabel, groupMessages, groupMessagesByDay, isSystemLine } from './chatGrouping';
 
 /** The day-grouped, person-grouped messages and the typing line (ChatSidebar's scroll area). */
 export function ChatMessageList({ messages, currentUserId, showDateBadges, canModerate = false, onDelete }: {
@@ -27,7 +27,16 @@ export function ChatMessageList({ messages, currentUserId, showDateBadges, canMo
                 </div>
               </div>
             )}
-            {messageGroups.map((group) => (
+            {messageGroups.map((group) => isSystemLine(group.messages[0]) ? (
+              // Teams' "X started recording" line: centred, quiet, part of the conversation's record. Never faded:
+              // secondary text #4A4E55 (8.4:1 on white), the time #676B72 (5.3:1), both over WCAG AA.
+              <motion.p key={`system-${group.messages[0].id}`} initial={{ y: 6 }} animate={{ y: 0 }} data-testid="chat-system-line"
+                className="mb-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center text-[13px] font-medium text-[#4A4E55]">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-[#FF3B1F]" aria-hidden="true" />
+                <span className="min-w-0">{group.messages[0].message}</span>
+                <span className="shrink-0 tabular-nums font-normal text-[#676B72]">{new Date(group.messages[0].timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+              </motion.p>
+            ) : (
               <motion.div
                 key={`group-${group.userId}-${group.startTime}`}
                 initial={{ opacity: 0, y: 20 }}

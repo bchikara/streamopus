@@ -17,12 +17,14 @@ const EVERY_MS = 3000;
 
 export function WaitingRoomCard({ sessionId, meetingName, onAdmitted }: { sessionId: string; meetingName: string; onAdmitted: () => void }) {
   const [status, setStatus] = useState<KnockStatus>('waiting');
+  const [recording, setRecording] = useState(false);
   useEffect(() => {
     let stop = false;
     const ask = async () => {
       const r = await knockStatus(sessionId);
       if (stop) return;
       const s = r.body?.status;
+      setRecording(r.body?.recording === true);
       if (s === 'admitted') { stop = true; onAdmitted(); return; }
       if (s === 'denied' || s === 'none') { setStatus(s === 'none' ? 'denied' : s); stop = true; return; }
     };
@@ -44,6 +46,12 @@ export function WaitingRoomCard({ sessionId, meetingName, onAdmitted }: { sessio
       <span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full border-2 border-black bg-[#C7F000]"><Hourglass size={20} aria-hidden /></span>
       <h1 className="font-tape-display text-[24px] font-semibold tracking-tight">Waiting for the host to let you in</h1>
       <p className="mt-2 text-[15px] text-[#4A4E55]">{meetingName ? `${meetingName}. ` : ''}Keep this page open. You check your mic and camera before you go in.</p>
+      {/* Teams tells the lobby too: nobody walks into a recording they were not told about. */}
+      {recording && (
+        <p className="mx-auto mt-3 inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-semibold" data-testid="waiting-recording">
+          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />This meeting is being recorded
+        </p>
+      )}
     </div>
   );
 }

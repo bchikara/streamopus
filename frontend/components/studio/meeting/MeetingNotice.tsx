@@ -53,15 +53,18 @@ const seenKey = (id: string) => `cue:meeting-notice:${id}`;
 interface NoticeProps {
   meetingId: string; optedOut: boolean; onOptOut: (v: boolean) => void;
   policy: LivePolicy | null; unremembered: boolean; onRemember: (remember: boolean) => void;
+  /** Told whether the card is up, so the recording notice waits its turn in the same slot (one card at a time). */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Shown once per meeting per tab, until "Got it". The opt-outs are right here, not hidden in a menu. */
-export function JoinNotice({ meetingId, optedOut, onOptOut, policy, unremembered, onRemember }: NoticeProps) {
+export function JoinNotice({ meetingId, optedOut, onOptOut, policy, unremembered, onRemember, onOpenChange }: NoticeProps) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!meetingId) return;
     try { setOpen(sessionStorage.getItem(seenKey(meetingId)) !== '1'); } catch { setOpen(true); }
   }, [meetingId]);
+  useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
   if (!open) return null;
   const close = () => { setOpen(false); try { sessionStorage.setItem(seenKey(meetingId), '1'); } catch { /* shown again next time */ } };
   return (

@@ -80,8 +80,9 @@ export function useChatUnread(socket: Socket | null, chatOpen: boolean, myId: st
   useEffect(() => { if (chatOpen) setUnread(0); }, [chatOpen]);
   useEffect(() => {
     if (!socket) return;
-    const onMessage = (m: { userId?: string }) => {
-      if (!open.current && m.userId !== myId) setUnread((n) => n + 1);
+    // The room's own lines ("Sam started recording") are already said by the recording notice: not counted as unread.
+    const onMessage = (m: { userId?: string; type?: string }) => {
+      if (!open.current && m.userId !== myId && m.type !== 'system') setUnread((n) => n + 1);
     };
     socket.on('chat-message-received', onMessage);
     return () => { socket.off('chat-message-received', onMessage); };
