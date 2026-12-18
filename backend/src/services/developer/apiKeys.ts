@@ -6,6 +6,7 @@ import { can, type WorkspaceRole } from '../../utils/workspaceRoles';
 import { keyRoleCeiling, keyState, makeKey, readCreate, type KeyState } from '../../utils/apiKeyRules';
 import { logger } from '../../utils/logger';
 import { recordActivity } from '../activity';
+import { keyCreateVerdict, SSO_KEY_MESSAGE } from '../sso/apiKeyPolicy';
 
 /**
  * Settings > Developer: the API keys of the caller's current workspace.
@@ -60,18 +61,26 @@ export async function listKeys(userId: string, now = Date.now()): Promise<KeyLis
   };
 }
 
+/** Under "Require SSO" a key is made only from an SSO sign-in; the mark stored on the key (services/sso/apiKeyPolicy.ts). */
+async function ssoMark(userId: string): Promise<{ sso?: true }> {
+  const v = await keyCreateVerdict(userId);
+  if (!v.ok) throw new DeveloperError(403, SSO_KEY_MESSAGE, 'sso-required');
+  return v.sso ? { sso: true } : {};
+}
+
 /** Makes a key in the current workspace; returns it once, with its view. */
 export async function createKey(userId: string, body: unknown, now = Date.now()): Promise<{ key: KeyView; secret: string }> {
   const { ws, role } = await currentWorkspace(userId);
   const v = readCreate(body, role, now);
   if (!v.ok) throw new DeveloperError(v.status, v.message);
+  const mark = await ssoMark(userId);
   const active = await ApiKey.countDocuments({ workspaceId: ws._id, revokedAt: null, $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date(now) } }] });
   if (active >= MAX_ACTIVE_KEYS) throw new DeveloperError(409, `A workspace can have ${MAX_ACTIVE_KEYS} active keys. Revoke one you no longer use.`);
   const m = makeKey();
   const row = await ApiKey.create({
     workspaceId: ws._id, createdBy: oid(userId), kind: v.value.kind, name: v.value.name, hash: m.hash, prefix: m.prefix, last4: m.last4,
     scopes: v.value.scopes, role: v.value.role, expiresAt: v.value.expiresAt,
-    purgeAt: v.value.expiresAt ? new Date(v.value.expiresAt.getTime() + KEEP_AFTER_END_MS) : null,
+    purgeAt: v.value.expiresAt ? new Date(v.value.expiresAt.getTime() + KEEP_AFTER_END_MS) : null, ...mark,
   });
   logger.info('API key created', { keyId: String(row._id), workspaceId: String(ws._id), kind: v.value.kind });
   logKey(userId, 'api_key.created', row);
@@ -112,10 +121,11 @@ export async function rollKey(userId: string, keyId: string, now = Date.now()): 
   if (keyState(k, now) !== 'active') throw new DeveloperError(409, 'Only an active key can be rolled. Make a new key instead.');
   const v = readCreate({ name: k.name, kind: k.kind, scopes: k.scopes, expiresInDays: 'never' }, role, now);
   if (!v.ok) throw new DeveloperError(v.status, v.message);
+  const mark = await ssoMark(userId);
   const m = makeKey();
   const row = await ApiKey.create({
     workspaceId: k.workspaceId, createdBy: k.createdBy, kind: k.kind, name: k.name, hash: m.hash, prefix: m.prefix, last4: m.last4,
-    scopes: v.value.scopes, role: v.value.role, expiresAt: k.expiresAt ?? null, purgeAt: k.expiresAt ? new Date(k.expiresAt.getTime() + KEEP_AFTER_END_MS) : null,
+    scopes: v.value.scopes, role: v.value.role, expiresAt: k.expiresAt ?? null, purgeAt: k.expiresAt ? new Date(k.expiresAt.getTime() + KEEP_AFTER_END_MS) : null, ...mark,
   });
   const done = await ApiKey.updateOne({ _id: k._id, revokedAt: null }, { $set: { revokedAt: new Date(now), revokedBy: oid(userId), purgeAt: new Date(now + KEEP_AFTER_END_MS) } });
   if (!done.modifiedCount) {

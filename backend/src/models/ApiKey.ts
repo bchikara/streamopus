@@ -26,6 +26,8 @@ export interface IApiKey extends Document {
   lastUsedAt?: Date | null;
   lastUsedCountry?: string | null;
   purgeAt?: Date | null;
+  /** Made while the maker had a live SSO sign-in (services/sso/apiKeyPolicy.ts): only such keys work under "Require SSO". */
+  sso?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +48,7 @@ const ApiKeySchema = new Schema<IApiKey>({
   lastUsedAt: { type: Date, default: null },
   lastUsedCountry: { type: String, default: null },
   purgeAt: { type: Date, default: null },
+  sso: { type: Boolean },
 }, { timestamps: true });
 
 ApiKeySchema.index({ purgeAt: 1 }, { expireAfterSeconds: 0 });

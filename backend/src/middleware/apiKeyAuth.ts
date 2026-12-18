@@ -9,6 +9,7 @@ import { sendError } from '../services/publicApi/errors';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
 import { ownerSuspended } from '../services/trust/holds';
+import { keyRefusedBySso, SSO_KEY_MESSAGE } from '../services/sso/apiKeyPolicy';
 
 /**
  * Sign-in for the public API (/api/v1): `Authorization: Bearer cue_live_...`
@@ -79,7 +80,7 @@ function touch(keyId: Id, lastAt: Date | null | undefined, lastCountry: string |
     .catch((e: Error) => logger.warn('API key last use not saved', { error: e.message }));
 }
 
-interface KeyRow { _id: Id; workspaceId: Id; createdBy: Id; scopes: string[]; role: KeyRole; revokedAt?: Date | null; expiresAt?: Date | null; lastUsedAt?: Date | null; lastUsedCountry?: string | null }
+interface KeyRow { _id: Id; workspaceId: Id; createdBy: Id; scopes: string[]; role: KeyRole; revokedAt?: Date | null; expiresAt?: Date | null; lastUsedAt?: Date | null; lastUsedCountry?: string | null; sso?: boolean }
 
 export async function apiKeyAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -87,7 +88,7 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
     if (!header) { sendError(req, res, 401, 'missing_api_key', 'Send your API key as "Authorization: Bearer cue_live_...". Make one in Settings > Developer.'); return; }
     const key = keyFromHeader(header);
     if (!key) { await refuseBadKey(req, res, 'invalid_api_key', 'That is not a Cue API key.'); return; }
-    const row = await ApiKey.findOne({ hash: hashKey(key) }).select('workspaceId createdBy scopes role revokedAt expiresAt lastUsedAt lastUsedCountry').lean<KeyRow>();
+    const row = await ApiKey.findOne({ hash: hashKey(key) }).select('workspaceId createdBy scopes role revokedAt expiresAt lastUsedAt lastUsedCountry sso').lean<KeyRow>();
     if (!row) { await refuseBadKey(req, res, 'invalid_api_key', 'That API key is not valid.'); return; }
     const state = keyState(row, Date.now());
     if (state !== 'active') { sendError(req, res, 401, `${state}_api_key`, `That API key was ${state}. Make a new one in Settings > Developer.`); return; }
@@ -98,6 +99,8 @@ export async function apiKeyAuth(req: Request, res: Response, next: NextFunction
     if (!ws || !makerRole || !role) { sendError(req, res, 401, 'inactive_api_key', 'The person who made this key is no longer in its workspace.'); return; }
     // A suspended maker's keys stop with the account (services/trust/suspension.ts); unsuspending brings them back.
     if (await ownerSuspended(row.createdBy)) { sendError(req, res, 403, 'account_suspended', 'The account that made this key is suspended.'); return; }
+    // The maker's domain requires SSO and the key was not made from an SSO sign-in (services/sso/apiKeyPolicy.ts).
+    if (await keyRefusedBySso(row.createdBy, row.sso)) { sendError(req, res, 403, 'sso_required', SSO_KEY_MESSAGE); return; }
     if (!(await withinLimit(req, res, String(row._id)))) return;
     touch(row._id, row.lastUsedAt, row.lastUsedCountry, req);
     res.locals.api = { keyId: row._id, workspaceId: ws._id, makerId: String(row.createdBy), makerRole, role, scopes: row.scopes } satisfies ApiContext;

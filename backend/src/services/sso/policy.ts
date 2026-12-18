@@ -98,8 +98,8 @@ const notRequired = new Map<string, number>();
 /** A requirement changed on this process (services/sso/admin.ts): forget the "not required" answers. */
 export function forgetSsoRequirements(): void { notRequired.clear(); }
 
-/** ssoRequirementFor for the refresh path: a recent "not required" answer for the domain is reused. */
-async function requirementForRefresh(email: string): Promise<DomainRule | null> {
+/** ssoRequirementFor for hot paths (refresh, API keys): a recent "not required" answer for the domain is reused. */
+export async function cachedSsoRequirement(email: string): Promise<DomainRule | null> {
   const domain = emailDomain(email);
   if (!domain) return null;
   const seen = notRequired.get(domain);
@@ -121,7 +121,7 @@ async function requirementForRefresh(email: string): Promise<DomainRule | null> 
  */
 export async function refreshAllowed(user: { _id: unknown; email: string }, token: { family: string; sso?: boolean }): Promise<boolean> {
   if (token.sso === true) return true;
-  const rule = await requirementForRefresh(user.email);
+  const rule = await cachedSsoRequirement(user.email);
   if (!rule || rule.ownerId === String(user._id)) return true;
   if (await SignInEvent.exists({ userId: user._id, family: token.family, method: 'sso' })) return true;
   logger.warn('Refresh refused: single sign-on is required for this domain', { userId: String(user._id) });
