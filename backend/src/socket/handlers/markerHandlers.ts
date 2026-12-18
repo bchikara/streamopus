@@ -3,15 +3,16 @@ import { Server, Socket } from 'socket.io';
 import Marker from '../../models/Marker';
 import Session from '../../models/Session';
 import { logger } from '../../utils/logger';
-import { runsSession } from './access';
+import { roleIn, runsSession, socketUserId } from './access';
+import { mayRemoveMarker } from '../../utils/markerRules';
 import { closedPauses } from '../../services/takeControl';
 import { activeTakeMs, normalizePauses } from '../../utils/takePauses';
 
 /**
  * Marking moments during a take (models/Marker.ts). Host and producers. The
  * time is taken here, on the server, from the take's start, so it does not
- * depend on anyone's clock. Everyone running the session sees the mark, and
- * the person who made it can take it back.
+ * depend on anyone's clock. Everyone running the session sees the mark; the
+ * person who made it, or the host, can take it back (utils/markerRules.ts).
  */
 
 const MAX_PER_TAKE = 500;
@@ -50,8 +51,11 @@ export function registerMarkerHandlers(io: Server, socket: Socket): void {
   socket.on('marker:remove', async (data: { sessionId: string; id: string }) => {
     const sessionId = data?.sessionId;
     try {
-      if (!mongoose.Types.ObjectId.isValid(data?.id) || !(await runsSession(socket, sessionId))) return;
-      const removed = await Marker.findOneAndDelete({ _id: data.id, sessionId });
+      if (!mongoose.Types.ObjectId.isValid(data?.id)) return;
+      const role = await roleIn(socket, sessionId);
+      const mark = await Marker.findOne({ _id: data.id, sessionId }).select('userId').lean<{ userId: unknown }>();
+      if (!mark || !mayRemoveMarker(role, socketUserId(socket), mark.userId)) return;
+      const removed = await Marker.findOneAndDelete({ _id: data.id, sessionId, userId: mark.userId });
       if (!removed) return;
       const count = await Marker.countDocuments({ takeId: removed.takeId, sessionId: removed.sessionId });
       io.to(`studio:${sessionId}`).emit('marker-removed', { sessionId, id: data.id, count });
