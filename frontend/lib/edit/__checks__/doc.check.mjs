@@ -109,6 +109,9 @@ t('steer: keeps going until settled, then holds', P.steer(0.02, true).action ===
 t('steer: speed change stays gentle', P.steer(0.3, false).speed >= 0.92 && P.steer(-0.3, false).speed <= 1.08);
 t('steer: a silent picture is held tighter and pulled faster', P.steer(-0.03, false, true).action === 'steer' && P.steer(-0.03, false).action === 'hold' && P.steer(-0.04, false, true).speed > P.steer(-0.05, false).speed && P.steer(-0.3, false, true).speed <= 1.12);
 t('steer: a big slip is re-seeked', P.steer(0.5, false).action === 'seek' && P.steer(-2, true).action === 'seek');
+t('steer: a clip at 2x is judged in the viewer\'s time (one frame step is not a slip; a seek needs twice the source slip)', P.steer(-0.03, false, true, 2).action === 'hold' && P.steer(-0.03, false, true).action === 'steer' && P.steer(0.5, false, false, 2).action === 'steer' && P.steer(0.8, false, false, 2).action === 'seek');
+t('steer: a clip at 0.5x is held tighter in source time', P.steer(-0.03, false, false, 0.5).action === 'steer' && P.steer(-0.03, false).action === 'hold');
+t('steer: speed 1 is unchanged', P.steer(0.1, false, false, 1).speed === P.steer(0.1, false).speed && P.steer(-0.03, false, true, 1).action === P.steer(-0.03, false, true).action);
 
 t('snap: lands on the nearest point in reach', snapTo(10.2, [5, 10, 10.5], 0.4).value === 10 && snapTo(10.3, [5, 10, 10.5], 0.4).value === 10.5);
 t('snap: left alone out of reach', snapTo(7, [5, 10], 0.4).value === 7 && snapTo(7, [5, 10], 0.4).to === null);

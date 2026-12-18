@@ -114,8 +114,10 @@ export class TransitionDriver {
       void el.play().catch(() => undefined);
       return;
     }
-    if (Math.abs(error) > 0.3) { c.seek(d, at); return; }
-    const speed = rate * (Math.abs(error) > 0.03 ? (error > 0 ? 0.92 : 1.08) : 1);
+    // In the viewer's seconds, as the engine's steering (lib/edit/playback.ts steer): a clip at 2x slips twice the source time per frame.
+    const slip = Math.abs(error) / Math.max(0.25, Math.abs(rate));
+    if (slip > 0.3) { c.seek(d, at); return; }
+    const speed = rate * (slip > 0.03 ? (error > 0 ? 0.92 : 1.08) : 1);
     if (Math.abs(el.playbackRate - speed) > 0.001) el.playbackRate = speed;
   }
 

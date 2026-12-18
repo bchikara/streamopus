@@ -446,15 +446,17 @@ export class PlayerEngine {
     const el = c.deck.el;
     if (el.paused) { c.seek(c.deck, source); this.start(c); return; }
     let error = el.currentTime - source;
+    // The element's own speed (a clip at 2x): its frames step that much further, and slips are judged in the viewer's time (playback.ts steer).
+    const rate = this.clipRate();
     if (c.spec.visual) {
       // A picture's reported time can step with its frames; a short average keeps those steps from being chased.
-      c.slip = Math.abs(error - c.slip) > 0.1 ? error : c.slip * 0.7 + error * 0.3;
+      c.slip = Math.abs(error - c.slip) > 0.1 * Math.max(1, Math.abs(rate)) ? error : c.slip * 0.7 + error * 0.3;
       error = c.slip;
     }
-    const s = steer(error, c.steering, !c.spec.audible);
+    const s = steer(error, c.steering, !c.spec.audible, rate);
     c.steering = s.action === 'steer';
     if (s.action === 'seek') { c.seek(c.deck, source); c.slip = 0; return; }
-    const speed = this.clipRate() * s.speed;
+    const speed = rate * s.speed;
     if (Math.abs(el.playbackRate - speed) > 0.001) el.playbackRate = speed;
   }
 

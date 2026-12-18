@@ -6,7 +6,7 @@ import { filterSpec, type FilterSpec } from '@/lib/edit/pictureDisplay';
 import { useVideoTurn } from '@/lib/edit/useVideoTurn';
 import type { TurnPoints } from '@/lib/edit/videoTurn';
 import { usePictureUi, type PictureTool } from './pictureUi';
-import { colourAt, grab, tileToFrame } from './sample';
+import { colourAt, grab, shownVideo, tileToFrame } from './sample';
 import { BackgroundLayer } from '../background/BackgroundLayer';
 import { drawnByCompositor } from '../background/render';
 import { maskStyle } from '@/lib/edit/maskImage';
@@ -35,7 +35,7 @@ function useSourceSize(host: HTMLDivElement | null): Size | null {
   const [size, setSize] = useState<Size | null>(null);
   useEffect(() => {
     if (!host) return;
-    const read = () => { const v = host.querySelector('video'); if (v && v.videoWidth && v.videoHeight) setSize((s) => (s && s.w === v.videoWidth && s.h === v.videoHeight ? s : { w: v.videoWidth, h: v.videoHeight })); };
+    const read = () => { const v = shownVideo(host); if (v && v.videoWidth && v.videoHeight) setSize((s) => (s && s.w === v.videoWidth && s.h === v.videoHeight ? s : { w: v.videoWidth, h: v.videoHeight })); };
     read();
     host.addEventListener('loadedmetadata', read, true);
     host.addEventListener('resize', read, true);
@@ -51,7 +51,7 @@ function useVideoSrc(host: HTMLDivElement | null): string | null {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!host) return;
-    const read = () => setSrc(host.querySelector('video')?.currentSrc || null);
+    const read = () => setSrc(shownVideo(host)?.currentSrc || null);
     read();
     host.addEventListener('loadedmetadata', read, true);
     const mo = new MutationObserver(read);
@@ -119,7 +119,7 @@ function useToolPointer(tool: PictureTool | null, look: PictureLook, place: Plac
     const px = e.clientX - box.left;
     const py = e.clientY - box.top;
     if (tool.kind === 'white' || tool.kind === 'key' || tool.kind === 'hue') {
-      const v = host?.querySelector('video');
+      const v = shownVideo(host);
       const f = v ? grab(v, 640) : null;
       if (!f) return;
       const at = tileToFrame(place, look.picture, src, px, py);

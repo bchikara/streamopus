@@ -9,11 +9,19 @@ import { applyColor, gainsOf, LIMITS, LUMA, linearToSrgb, orientedSize, srgbToLi
 
 export interface Frame { data: Uint8ClampedArray; w: number; h: number }
 
-/** The video element showing a seat right now (the player keeps a second, hidden one for cuts). */
-export function videoOf(seatId: string): HTMLVideoElement | null {
-  const all = [...document.querySelectorAll<HTMLVideoElement>(`[data-seat="${CSS.escape(seatId)}"] video`)];
+/**
+ * The video element shown inside `root` right now. The player keeps a second, hidden element per file, already
+ * seeked to the far side of the next cut (lib/edit/player/channel.ts); after a cut that one comes first in the
+ * tile, so anything that reads or draws "the" picture must take the shown one, never the first.
+ */
+export function shownVideo(root: ParentNode | null | undefined): HTMLVideoElement | null {
+  if (!root) return null;
+  const all = [...root.querySelectorAll<HTMLVideoElement>('video')];
   return all.find((v) => v.style.opacity !== '0') ?? all[0] ?? null;
 }
+
+/** The video element showing a seat right now. */
+export const videoOf = (seatId: string): HTMLVideoElement | null => shownVideo(document.querySelector(`[data-seat="${CSS.escape(seatId)}"]`));
 
 /** The current frame, at most `maxW` wide, or null when it cannot be read yet. */
 export function grab(v: HTMLVideoElement, maxW = 320): Frame | null {

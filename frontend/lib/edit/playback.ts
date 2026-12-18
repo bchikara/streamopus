@@ -29,6 +29,7 @@ export const STEER_OVER_SEC = 0.04;
 const SETTLED_SEC = 0.012;
 const SILENT_OVER_SEC = 0.015;
 const SILENT_SETTLED_SEC = 0.005;
+const MIN_STEER_SPEED = 0.25;
 
 export interface Steer { action: 'seek' | 'steer' | 'hold'; /** Playback speed to use, as a multiple of the clock's speed. */ speed: number }
 
@@ -39,9 +40,13 @@ export interface Steer { action: 'seek' | 'steer' | 'hold'; /** Playback speed t
  * `silent`: a file that is seen and not heard is held closer and pulled back
  * faster, because changing its speed cannot be heard (a newly started video
  * is typically 40 ms late; this closes that in under half a second).
+ * `speed`: how fast the element plays its file (a clip at 2x: 2). The limits are what a viewer sees and hears,
+ * so they are in the viewer's seconds: a slip of `error` SOURCE seconds is `error / speed` of them. Without
+ * this a clip at 2x was steered and re-seeked at half the slip, so its picture changed speed nearly every
+ * frame and was re-seeked often (each seek of a playing picture can show a blank frame).
  */
-export function steer(error: number, steering: boolean, silent = false): Steer {
-  const size = Math.abs(error);
+export function steer(error: number, steering: boolean, silent = false, speed = 1): Steer {
+  const size = Math.abs(error) / Math.max(MIN_STEER_SPEED, Math.abs(speed));
   if (size > SEEK_OVER_SEC) return { action: 'seek', speed: 1 };
   if (size > (silent ? SILENT_OVER_SEC : STEER_OVER_SEC) || (steering && size > (silent ? SILENT_SETTLED_SEC : SETTLED_SEC))) {
     const push = silent ? Math.min(0.12, Math.max(0.04, size * 2)) : Math.min(0.08, Math.max(0.02, size * 0.5));
