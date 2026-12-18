@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Meeting, { type IMeeting, type IMeetingNotes } from '../models/Meeting';
 import User from '../models/User';
 import { keepDone, writeNotes, type WrittenNotes } from '../utils/meetingNotes';
+import { withRooms } from '../utils/meetingNotesRooms';
 
 /**
  * Where a meeting's notes and share link are kept (controllers/
@@ -16,7 +17,7 @@ export type MeetingDoc = Pick<IMeeting, '_id' | 'lines' | 'people' | 'startedAt'
 export interface NotesView { notes: IMeetingNotes; saved: boolean }
 
 export function autoNotes(m: MeetingDoc, now = new Date()): IMeetingNotes {
-  const written = writeNotes(m.lines, m.people, new Date(m.startedAt));
+  const written = withRooms(writeNotes(m.lines, m.people, new Date(m.startedAt)), m.lines, { summary: true });
   return { ...written, source: 'auto', writtenAt: now };
 }
 
@@ -25,7 +26,9 @@ export function notesOf(m: MeetingDoc): NotesView {
 }
 
 /** Stores written notes, keeping the ticks of items that are still there. */
-export async function storeNotes(m: MeetingDoc, written: WrittenNotes, source: IMeetingNotes['source']): Promise<IMeetingNotes> {
+export async function storeNotes(m: MeetingDoc, raw: WrittenNotes, source: IMeetingNotes['source']): Promise<IMeetingNotes> {
+  // Which breakout room each item came from; written notes also name the rooms in the summary, edited ones keep the owner's words.
+  const written = withRooms(raw, m.lines, { summary: source !== 'edited' });
   const prev = m.notes?.actions;
   const now = new Date();
   const notes: IMeetingNotes = {

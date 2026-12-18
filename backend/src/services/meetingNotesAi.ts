@@ -43,10 +43,11 @@ const notesSchema: JsonSchema = {
 
 const NOTES_SYSTEM = 'You write meeting notes from a transcript. Only use what was said; never invent a task, a name or a date. '
   + 'Decisions are things the group settled. Action items are things someone committed to or was asked to do. '
-  + 'The owner must be one of the participants listed, the person who will do it, or empty. Cite the line number each item came from.';
+  + 'The owner must be one of the participants listed, the person who will do it, or empty. Cite the line number each item came from. '
+  + 'A room name in parentheses before a speaker means the line was said in that breakout room; the summary says what each room discussed.';
 
 export function notesPrompt(lines: ReadonlyArray<NoteLine>, people: ReadonlyArray<NotePerson>): string {
-  const numbered = lines.map((l, i) => `[${i}] ${clockOf(l.startMs)} ${l.name}: ${l.text}`);
+  const numbered = lines.map((l, i) => `[${i}] ${clockOf(l.startMs)} ${l.room ? `(${l.room}) ` : ''}${l.name}: ${l.text}`);
   let body = numbered.join('\n');
   if (body.length > NOTES_BUDGET) {
     const half = Math.floor(NOTES_BUDGET / 2);

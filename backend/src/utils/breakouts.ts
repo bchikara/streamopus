@@ -232,6 +232,26 @@ export function peopleIn(state: BreakoutState, roomId: string): string[] {
   return [...guests, ...crew];
 }
 
+/**
+ * The breakout room someone is in now, whatever their role (a guest assigned
+ * there or crew visiting), with its name; null in the main room or while the
+ * rooms are a draft. Used to attribute a meeting's transcript lines to a room.
+ */
+export function roomOfPerson(state: BreakoutState | null, userId: string): BreakoutRoom | null {
+  if (!state || state.phase === 'draft') return null;
+  const roomId = state.visiting[userId] ?? state.assign[userId];
+  return state.rooms.find((r) => r.id === roomId) ?? null;
+}
+
+/** Everyone away from the main room (guests in a room, crew visiting one); empty in a draft. */
+export function awayIds(state: BreakoutState): string[] {
+  if (state.phase === 'draft') return [];
+  const ids = new Set<string>();
+  for (const [u, r] of Object.entries(state.assign)) if (hasRoom(state, r)) ids.add(u);
+  for (const [u, r] of Object.entries(state.visiting)) if (hasRoom(state, r)) ids.add(u);
+  return [...ids];
+}
+
 export interface PresentGuest { userId: string; name: string }
 
 interface ViewBase {
@@ -249,6 +269,11 @@ interface ViewBase {
   myLivekitRoom: string | null;
   /** Everyone in my room (user ids), me included. */
   myRoomPeople: string[];
+  /**
+   * Everyone away in some breakout room (ids only, never which room), so the
+   * main room's gallery leaves them out; a meeting shows only who is here.
+   */
+  away: string[];
 }
 
 export interface CrewView extends ViewBase { crew: true; assign: Record<string, string>; visiting: Record<string, string>; guests: PresentGuest[]; mainLive: boolean }
@@ -263,6 +288,7 @@ export function viewFor(state: BreakoutState, userId: string, role: Role, ctx: {
     endsAt: state.endsAt, closingEndsAt: state.closingEndsAt, broadcast: state.broadcast, myRoomId,
     myLivekitRoom: myRoomId ? breakoutRoomName(state.sessionId, myRoomId) : null,
     myRoomPeople: myRoomId ? peopleIn(state, myRoomId) : [],
+    away: awayIds(state),
   };
   if (!isCrew(role)) return { ...base, crew: false };
   return { ...base, crew: true, assign: state.assign, visiting: state.visiting, guests: ctx.guests, mainLive: ctx.mainLive };

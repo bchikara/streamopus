@@ -1,5 +1,6 @@
 import { Server } from 'socket.io';
 import { logger } from '../utils/logger';
+import Session from '../models/Session';
 import { readJson, updateJson } from './studioStore';
 import { findSessionRole, type SessionRole } from './sessionAccess';
 import {
@@ -45,6 +46,12 @@ export async function changeBreakouts(sessionId: string, change: Change, now = D
 export async function breakoutsOpen(sessionId: string, now = Date.now()): Promise<boolean> {
   const s = await readBreakouts(sessionId, now).catch(() => null);
   return Boolean(s && s.phase !== 'draft');
+}
+
+/** A take runs, or a meeting's composite recording runs (services/meetingRecording.ts): rooms stay shut either way. */
+export async function recordingBlocksRooms(sessionId: string): Promise<boolean> {
+  const s = await Session.findById(sessionId).select('recordingActive kind programRecording').lean<{ recordingActive?: boolean; kind?: string; programRecording?: { egressId?: string } }>();
+  return Boolean(s?.recordingActive || (s?.kind === 'meeting' && s.programRecording?.egressId));
 }
 
 export type RoleLookup = (sessionId: string, userId: string | undefined) => Promise<{ role: SessionRole } | null>;

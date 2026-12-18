@@ -16,9 +16,12 @@ export interface IMeetingLine {
   startMs: number;
   endMs: number;
   text: string;
+  /** Said in a breakout room (utils/breakouts.ts roomOfPerson): its id and name. Unset = the main room. */
+  roomId?: string;
+  room?: string;
 }
 
-export interface IMeetingNoteItem { id: string; text: string; lineId?: string; startMs?: number }
+export interface IMeetingNoteItem { id: string; text: string; lineId?: string; startMs?: number; /** The breakout room its line was said in. */ room?: string }
 export interface IMeetingAction extends IMeetingNoteItem {
   owner?: string;
   ownerUserId?: string;
@@ -120,15 +123,15 @@ const MeetingSchema = new Schema<IMeeting>(
     optedOut: { type: [String], default: [] },
     people: { type: [{ _id: false, userId: String, name: String }], default: [] },
     lines: {
-      type: [{ _id: false, id: String, userId: String, name: String, startMs: Number, endMs: Number, text: String }],
+      type: [{ _id: false, id: String, userId: String, name: String, startMs: Number, endMs: Number, text: String, roomId: String, room: String }],
       default: [],
     },
     notes: {
       type: {
         _id: false,
         summary: String,
-        decisions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number }],
-        actions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number, owner: String, ownerUserId: String, due: String, dueText: String, done: Boolean }],
+        decisions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number, room: String }],
+        actions: [{ _id: false, id: String, text: String, lineId: String, startMs: Number, room: String, owner: String, ownerUserId: String, due: String, dueText: String, done: Boolean }],
         source: { type: String, enum: ['auto', 'ai', 'edited'] },
         writtenAt: Date,
         editedAt: Date,

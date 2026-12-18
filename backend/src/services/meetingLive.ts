@@ -12,6 +12,8 @@ import { rememberLater } from './meetingMemory';
 import { autopilotLater } from './connectors/autopilot';
 import { workspaceIdOfSession } from './meetingPolicy';
 import MeetingMemory from '../models/MeetingMemory';
+import { readBreakouts } from './breakouts';
+import { roomOfPerson } from '../utils/breakouts';
 
 /**
  * A meeting's live transcript (sessions of kind 'meeting'). Each browser sends
@@ -83,10 +85,17 @@ export async function createLiveMeeting(M: Model<IMeeting>, f: LiveMeetingFields
   }
 }
 
+/** In a breakout room a line says which one, live and in the notes after the call; null in the main room. */
+export async function lineRoom(sessionId: string, userId: string): Promise<{ id: string; name: string } | null> {
+  const state = await readBreakouts(sessionId).catch(() => null);
+  return roomOfPerson(state, userId);
+}
+
 async function saveLines(meeting: IMeeting, userId: string, name: string, words: MeetWord[]): Promise<void> {
   const line = lineOf(words);
   if (!line) return;
-  const full: IMeetingLine = { id: crypto.randomBytes(6).toString('hex'), userId, name, ...line };
+  const where = await lineRoom(String(meeting.sessionId), userId);
+  const full: IMeetingLine = { id: crypto.randomBytes(6).toString('hex'), userId, name, ...line, ...(where ? { roomId: where.id, room: where.name } : {}) };
   const known = meeting.people.some((p) => p.userId === userId);
   await Meeting.updateOne(
     { _id: meeting._id, [`lines.${MAX_MEETING_LINES}`]: { $exists: false } },

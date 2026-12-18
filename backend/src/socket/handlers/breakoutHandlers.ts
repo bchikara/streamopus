@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
-import Session from '../../models/Session';
 import SessionStateService from '../../services/SessionStateService';
 import { listLiveStreams } from '../../services/liveStreams';
-import { changeBreakouts, emitBreakouts, presentGuests, readBreakouts, type EmitContext } from '../../services/breakouts';
+import { changeBreakouts, emitBreakouts, presentGuests, readBreakouts, recordingBlocksRooms, type EmitContext } from '../../services/breakouts';
 import {
   autoAssign, bringBack, chooseRoom, createDraft, mayAct, movePerson, openRooms, setBroadcast, updateDraft, viewFor, visitRoom,
   type BreakoutAction, type BreakoutState, type Outcome,
@@ -42,10 +41,7 @@ async function context(io: Server, sessionId: string): Promise<EmitContext> {
 
 const refuse = (socket: Socket, sessionId: string, message: string) => socket.emit('breakout:error', { sessionId, message });
 
-async function isRecording(sessionId: string): Promise<boolean> {
-  const s = await Session.findById(sessionId).select('recordingActive').lean<{ recordingActive?: boolean }>();
-  return Boolean(s?.recordingActive);
-}
+
 
 /** One step: what it does to the state, given who asked and who is in the studio. */
 interface StepInput { p: Payload; me: string; ctx: EmitContext; sessionId: string; recording: boolean }
@@ -83,7 +79,7 @@ async function onAction(io: Server, socket: Socket, action: BreakoutAction, p: P
     return;
   }
   // The recording check reads Mongo first; the change itself is one atomic read-modify-write.
-  const recording = action === 'open' ? await isRecording(sessionId) : false;
+  const recording = action === 'open' ? await recordingBlocksRooms(sessionId) : false;
   const out = await changeBreakouts(sessionId, (cur, now) => step(action, cur, now, { p, me, ctx, sessionId, recording }));
   if (!out.ok) { refuse(socket, sessionId, out.message); return; }
   if (action === 'open') logger.info('Breakout rooms opened', { sessionId, rooms: out.state?.rooms.length ?? 0 });

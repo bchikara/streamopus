@@ -14,9 +14,9 @@
  * - Summary: the few sentences that carry the meeting's most repeated words.
  */
 
-export interface NoteLine { id: string; userId: string; name: string; startMs: number; text: string }
+export interface NoteLine { id: string; userId: string; name: string; startMs: number; text: string; /** The breakout room it was said in; unset = the main room. */ room?: string }
 export interface NotePerson { userId: string; name: string }
-export interface NoteItem { id: string; text: string; lineId?: string; startMs?: number }
+export interface NoteItem { id: string; text: string; lineId?: string; startMs?: number; room?: string }
 export interface ActionItem extends NoteItem { owner?: string; ownerUserId?: string; due?: string; dueText?: string; done: boolean }
 export interface WrittenNotes { summary: string; decisions: NoteItem[]; actions: ActionItem[] }
 
