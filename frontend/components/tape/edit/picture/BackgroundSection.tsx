@@ -4,7 +4,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Pipette } from 'lucide-react';
 import { BG_LIMITS, DEFAULT_BLUR, DEFAULT_COLOR, DEFAULT_KEY, cleanBackground, type BackgroundMode, type PictureBackground } from '@/lib/edit/background';
 import { assetUrl } from '@/lib/stage/assets';
-import { SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { Segments } from '@/components/tape/Segments';
 import { FilePick } from '@/components/tape/setups/scenes/SourceFields';
 import type { Editor } from '../editor';
 import { loadSegmenter, onSegmenter, segmenterSlow, segmenterState } from '../background/segmenter';
@@ -23,6 +23,7 @@ import { pictureUi, usePictureUi } from './pictureUi';
  * calm line when the preview cannot keep up. Everything is one undo step and saves itself.
  */
 
+const METHODS: Array<{ id: 'ai' | 'key'; label: string }> = [{ id: 'ai', label: 'Auto (AI)' }, { id: 'key', label: 'Green screen' }];
 const MODES: Array<{ id: BackgroundMode | 'off'; label: string }> = [
   { id: 'off', label: 'Off' }, { id: 'blur', label: 'Blur' }, { id: 'color', label: 'Colour' }, { id: 'image', label: 'Image' }, { id: 'canvas', label: 'Canvas' },
 ];
@@ -102,15 +103,11 @@ export function BackgroundSection({ editor, target }: { editor: Editor; target: 
   const current = bg?.mode ?? 'off';
   return (
     <Section title="Background">
-      <div role="radiogroup" aria-label="Background" className={`${SEGMENTED} flex-wrap`} data-testid="bg-mode">
-        {MODES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={current === m.id} className={`${SEGMENT} !px-2.5 !py-1 !text-[12px]`} onClick={() => choose(m.id)}>{m.label}</button>)}
-      </div>
+      <Segments label="Background" testId="bg-mode" value={current} options={MODES} onPick={choose} />
       {bg && (
         <>
-          <div role="radiogroup" aria-label="Find the person by" className={SEGMENTED} data-testid="bg-method">
-            <button type="button" role="radio" aria-checked={bg.method !== 'key'} className={`${SEGMENT} !px-3 !py-1 !text-[12px]`} onClick={() => set({ ...bg, method: undefined }, `${target.name}: background by AI`)}>Auto (AI)</button>
-            <button type="button" role="radio" aria-checked={bg.method === 'key'} className={`${SEGMENT} !px-3 !py-1 !text-[12px]`} onClick={() => set({ ...bg, method: 'key', key: bg.key ?? DEFAULT_KEY }, `${target.name}: green screen`)}>Green screen</button>
-          </div>
+          <Segments label="Find the person by" testId="bg-method" value={bg.method === 'key' ? 'key' : 'ai'} options={METHODS}
+            onPick={(m) => (m === 'key' ? set({ ...bg, method: 'key', key: bg.key ?? DEFAULT_KEY }, `${target.name}: green screen`) : set({ ...bg, method: undefined }, `${target.name}: background by AI`))} />
           {bg.mode === 'blur' && (
             <SliderRow label="Strength" value={bg.blur ?? DEFAULT_BLUR} min={BG_LIMITS.blur[0]} max={BG_LIMITS.blur[1]} step={0.05} show={percent} testId="bg-blur"
               onChange={(v) => preview({ ...bg, blur: v })} onDone={() => target.settle(`${target.name}: background blur`)} onReset={() => set({ ...bg, blur: DEFAULT_BLUR }, `${target.name}: background blur`)} />

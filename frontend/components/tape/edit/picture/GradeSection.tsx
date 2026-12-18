@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Pipette } from 'lucide-react';
 import { CURVE_CHANNELS, curveTable, DEFAULT_SECONDARY, SECONDARY_LIMITS, WHEELS, type CurveChannel, type CurvePoint, type Grade, type Secondary, type Wheel, type WheelKey } from '@/lib/edit/grade';
 import type { Picture } from '@/lib/edit/picture';
-import { FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { FOCUS } from '@/components/tape/ui';
+import { Segments } from '@/components/tape/Segments';
 import type { Editor } from '../editor';
 import { Section, SliderRow, TOOL_BTN, signed, type PictureTarget } from './controls';
 import { pictureUi, usePictureUi } from './pictureUi';
@@ -108,9 +109,7 @@ function CurveEditor({ target }: { target: PictureTarget }) {
   const path = table.map((v, i) => `${i === 0 ? 'M' : 'L'}${((i / 255) * CURVE_SIZE).toFixed(1)},${(CURVE_SIZE - (v / 255) * CURVE_SIZE).toFixed(1)}`).join(' ');
   return (
     <div className="space-y-2" data-testid="grade-curves">
-      <div role="radiogroup" aria-label="Curve" className={SEGMENTED}>
-        {CURVE_CHANNELS.map((c) => <button key={c} type="button" role="radio" aria-checked={ch === c} className={`${SEGMENT} !px-2.5 !py-0.5 !text-[12px]`} onClick={() => setCh(c)} data-testid={`grade-curve-${c}`}>{CURVE_NAME[c]}</button>)}
-      </div>
+      <Segments label="Curve" value={ch} options={CURVE_CHANNELS.map((c) => ({ id: c, label: CURVE_NAME[c], testId: `grade-curve-${c}` }))} onPick={setCh} />
       <svg width={CURVE_SIZE} height={CURVE_SIZE} viewBox={`0 0 ${CURVE_SIZE} ${CURVE_SIZE}`} role="img" aria-label={`${CURVE_NAME[ch]} curve: click to add a point, drag to move, double-click a point to remove it`} data-testid="grade-curve-pad"
         className="touch-none rounded-[10px] border-[1.5px] border-black bg-[#F6F7F8]" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {[0.25, 0.5, 0.75].map((g) => <g key={g} stroke="#D5D8DC" strokeWidth="1"><line x1={g * CURVE_SIZE} y1="0" x2={g * CURVE_SIZE} y2={CURVE_SIZE} /><line x1="0" y1={g * CURVE_SIZE} x2={CURVE_SIZE} y2={g * CURVE_SIZE} /></g>)}

@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { Play } from 'lucide-react';
 import { clearJl, jlBlocked, jlLimit, jlOf, setJl, type JlKind, type JlResult } from '@/lib/edit/jlCut';
-import { BTN_SECONDARY, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { BTN_SECONDARY } from '@/components/tape/ui';
+import { Segments } from '@/components/tape/Segments';
 import type { Editor } from '../editor';
 import { playAround } from './ops';
 
@@ -42,12 +43,8 @@ export function SoundAcross({ editor, clip, at, title = 'Sound across the cut' }
   return (
     <section aria-label="Sound across the cut" className="space-y-2 border-t border-[#E3E5E8] pt-3">
       <h3 className="text-[12px] font-semibold">{title}</h3>
-      <div role="radiogroup" aria-label="Sound across the cut" className={`${SEGMENTED} w-fit`}>
-        {KINDS.map((k) => (
-          <button key={k.label} type="button" role="radio" aria-checked={now.kind === k.id} data-testid={`edit-jl-${k.id ?? 'plain'}`} disabled={k.id !== null && blocked !== null}
-            onClick={() => pick(k.id)} className={`${SEGMENT} !px-3 !py-1 !text-[13px] disabled:opacity-40`}>{k.label}</button>
-        ))}
-      </div>
+      <Segments label="Sound across the cut" value={now.kind ?? 'plain'} onPick={(id) => pick(id === 'plain' ? null : id)}
+        options={KINDS.map((k) => ({ id: (k.id ?? 'plain') as JlKind | 'plain', label: k.label, testId: `edit-jl-${k.id ?? 'plain'}`, disabled: k.id !== null && blocked !== null }))} />
       {blocked && <p className={NOTE}>{blocked}</p>}
       {!blocked && now.kind && (
         <label className="block text-[12px] font-medium">

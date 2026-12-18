@@ -8,7 +8,8 @@ import {
   type CompPreset, type MixBand, type MixEqPreset, type PersonMix,
 } from '@/lib/edit/mix';
 import type { PlayerEngine } from '@/lib/edit/player/engine';
-import { FOCUS, SEGMENT } from '@/components/tape/ui';
+import { FOCUS } from '@/components/tape/ui';
+import { Segments } from '@/components/tape/Segments';
 import type { Editor } from '../editor';
 
 /**
@@ -23,7 +24,6 @@ import type { Editor } from '../editor';
 
 const SELECT = `mt-0.5 w-full rounded-[10px] border-[1.5px] border-black bg-white px-2 py-1.5 text-[13px] outline-none focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black`;
 const SLIDER = `h-1 min-w-0 flex-1 accent-black ${FOCUS}`;
-const COMP_SEGMENT = SEGMENT.replace('px-4 py-1.5 text-[14px]', 'flex-1 px-2 py-1 text-[12px]');
 
 let soloed: string[] = [];
 const soloListeners = new Set<() => void>();
@@ -112,12 +112,8 @@ function CompPicker({ editor, personId, name, mix }: { editor: Editor; personId:
   return (
     <div className="space-y-1">
       <span id={`comp-${personId}`} className="block text-[12px] text-[#4A4E55]">Compression <span className="text-[#6B6F76]">evens out loud and quiet words</span></span>
-      <div role="radiogroup" aria-labelledby={`comp-${personId}`} data-testid="edit-mix-comp" className="flex gap-1 rounded-full border-[1.5px] border-black bg-white p-1">
-        {([undefined, ...COMP_PRESETS] as Array<CompPreset | undefined>).map((c) => (
-          <button key={c ?? 'off'} type="button" role="radio" aria-checked={mix.comp === c} aria-label={`${name}’s compression ${c ? COMP[c].label : 'off'}`}
-            onClick={() => pick(c)} className={COMP_SEGMENT}>{c ? COMP[c].label : 'Off'}</button>
-        ))}
-      </div>
+      <Segments labelledBy={`comp-${personId}`} testId="edit-mix-comp" value={mix.comp ?? 'off'} onPick={(c) => pick(c === 'off' ? undefined : c)}
+        options={(['off', ...COMP_PRESETS] as Array<CompPreset | 'off'>).map((c) => ({ id: c, label: c === 'off' ? 'Off' : COMP[c].label, ariaLabel: `${name}’s compression ${c === 'off' ? 'off' : COMP[c].label}` }))} />
     </div>
   );
 }

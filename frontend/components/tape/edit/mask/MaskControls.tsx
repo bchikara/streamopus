@@ -1,7 +1,7 @@
 'use client';
 
 import { SquareDashed } from 'lucide-react';
-import { SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { Segments } from '@/components/tape/Segments';
 import { Switch } from '@/components/tape/settings/parts';
 import { DEFAULT_MASK, DEFAULT_RADIUS, MASK_LIMITS, cleanMask, type MaskShape, type ShapeMask } from '@/lib/edit/shapeMask';
 import { SliderRow, TOOL_BTN, percent } from '../picture/controls';
@@ -40,9 +40,7 @@ export function MaskControls({ mask, set, preview, settle, editing, onEdit, name
   };
   return (
     <div className="space-y-2.5" data-testid="mask-controls" data-shape={mask?.shape ?? 'off'}>
-      <div role="radiogroup" aria-label="Mask shape" className={`${SEGMENTED} flex-wrap`} data-testid="mask-shape-choice">
-        {SHAPES.map((s) => <button key={s.id} type="button" role="radio" aria-checked={(mask?.shape ?? 'off') === s.id} className={`${SEGMENT} !px-2.5 !py-1 !text-[12px]`} onClick={() => choose(s.id)}>{s.label}</button>)}
-      </div>
+      <Segments label="Mask shape" testId="mask-shape-choice" value={mask?.shape ?? 'off'} options={SHAPES} onPick={choose} />
       {mask && (
         <>
           <SliderRow label="Feather" value={mask.feather} min={MASK_LIMITS.feather[0]} max={MASK_LIMITS.feather[1]} step={0.01} show={percent} testId="mask-feather"

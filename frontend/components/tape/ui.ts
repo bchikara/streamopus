@@ -67,7 +67,10 @@ export const ICON_BTN_SM = `grid h-9 w-9 shrink-0 place-items-center rounded-ful
 export const SELECTED = 'bg-black font-medium text-white';
 /** Text field. 16 px on phones: iOS Safari zooms the page into any field set smaller. */
 export const INPUT ='w-full rounded-[12px] border-[1.5px] border-black bg-white px-3 py-2.5 text-[15px] text-black outline-none placeholder:text-[#6B6F76] max-sm:text-[16px] focus-visible:shadow-[0_0_0_3px_#C7F000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-black';
-/** A row of choices (720p / 1080p / 4K): outlined track, the chosen one filled black. */
+/**
+ * A row of choices (720p / 1080p / 4K): outlined track, the chosen one filled black. In a narrow column (side
+ * panels) use components/tape/Segments.tsx, which keeps equal cells and stacks them into a grid when they do not fit.
+ */
 export const SEGMENTED = 'flex gap-1 rounded-full border-[1.5px] border-black bg-white p-1';
 export const SEGMENT = `rounded-full px-4 py-1.5 text-[14px] font-medium hover:bg-[#F6F7F8] aria-checked:bg-black aria-checked:text-white aria-pressed:bg-black aria-pressed:text-white ${FOCUS}`;
 /** White card for a list or setting rows. */

@@ -3,7 +3,8 @@
 import { useId, type ReactNode } from 'react';
 import { CAPTION_ANIMATIONS, yOf, type CaptionAnimation, type CaptionFormat, type CaptionLook } from '@/lib/edit/captionLook';
 import { COLOR_TOKENS, FONTS, TOKEN_LABEL, brandColor, type Brand } from '@/lib/stage/brand';
-import { FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { FOCUS } from '@/components/tape/ui';
+import { Segments } from '@/components/tape/Segments';
 
 /**
  * Every setting of the caption look, in the order Riverside's caption
@@ -54,9 +55,7 @@ function Slider({ e, k, label, min, max, step, value, onValue, text }: { e: Look
 function Choice<T extends string | number>({ label, options, value, onPick }: { label: string; options: Array<[T, string]>; value: T; onPick: (v: T) => void }) {
   return (
     <Row label={label}>
-      <div role="radiogroup" aria-label={label} className={`${SEGMENTED} !p-0.5`}>
-        {options.map(([v, text]) => <button key={String(v)} type="button" role="radio" aria-checked={value === v} onClick={() => onPick(v)} className={`${SEGMENT} flex-1 !px-1.5 !py-1 !text-[12px]`}>{text}</button>)}
-      </div>
+      <Segments label={label} value={value} options={options.map(([id, text]) => ({ id, label: text }))} onPick={onPick} />
     </Row>
   );
 }
