@@ -4,6 +4,7 @@ import Session from '../models/Session';
 import SessionStateService from './SessionStateService';
 import { closeIdleSession } from './sessionIdle';
 import { stopProgramRecording } from './programRecording';
+import { endMeetingRecording } from './meetingRecording';
 import { stopBackupCopies } from './backupCopy';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
@@ -165,6 +166,8 @@ async function graceOver(io: Server, sessionId: string): Promise<void> {
     }
     forget(sessionId);
     await stopTakeForEveryone(io, sessionId);
+    // A meeting records no take: its composite recording stops here (services/meetingRecording.ts).
+    await endMeetingRecording(sessionId, io);
     await endMeetingOf(sessionId);
     const { setupId } = await endOnAir(io, sessionId);
     // Everyone still in the room is sent out either way; a visit before the booked start that never went on air stays booked.

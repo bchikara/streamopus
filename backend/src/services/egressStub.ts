@@ -11,14 +11,23 @@ import { logger } from '../utils/logger';
  * stream delay relay) works for real; a push that cannot connect is reported
  * failed with ffmpeg's reason, as LiveKit reports one. Answers have the shape
  * of the SDK's EgressInfo for the fields Cue reads.
+ *
+ * A file output (the program and meeting recordings, `EncodedFileOutput`)
+ * is written at stop: the egress reads "ending" while `fileWriter` stores a
+ * short test video at its key (ffmpeg, then storage), then "complete" with
+ * the file's size and length, or "failed" with the reason, as LiveKit does.
+ * Checks replace `fileWriter` to stay off storage.
  */
 
-const EGRESS = { starting: 0, active: 1, complete: 3 } as const;
+const EGRESS = { starting: 0, active: 1, ending: 2, complete: 3, failed: 4 } as const;
+const FILE_SECONDS = 3;
 const STREAM = { active: 0, finished: 1, failed: 2 } as const;
 const SETTLE_MS = 1500;
 
 interface FakeStream { url: string; child: ChildProcess | null; status: number; error: string; startedAt: number; retries: number; lastRetryAt: number; stopping: boolean }
-interface FakeEgress { egressId: string; roomName: string; layout: string; status: number; startedAt: number; streams: FakeStream[] }
+interface FakeFile { key: string; size?: number; durationMs?: number }
+interface FakeEgress { egressId: string; roomName: string; layout: string; status: number; error: string; startedAt: number; streams: FakeStream[]; file?: FakeFile }
+export type StubFileWriter = (key: string) => Promise<{ size: number; durationMs: number }>;
 
 const egresses = new Map<string, FakeEgress>();
 const ns = (ms: number): bigint => BigInt(ms) * BigInt(1_000_000);
@@ -47,15 +56,47 @@ function push(url: string): FakeStream {
 
 function infoOf(e: FakeEgress) {
   return {
-    egressId: e.egressId, roomName: e.roomName, status: e.status, error: '', startedAt: ns(e.startedAt),
+    egressId: e.egressId, roomName: e.roomName, status: e.status, error: e.error, startedAt: ns(e.startedAt),
+    fileResults: e.file?.size !== undefined ? [{ filename: e.file.key, size: BigInt(e.file.size), duration: ns(e.file.durationMs ?? 0) }] : [],
     request: { case: 'roomComposite' as const, value: { layout: e.layout } },
     streamResults: e.streams.map((s) => ({ url: s.url, status: s.status, error: s.error, startedAt: s.startedAt ? ns(s.startedAt) : BigInt(0), retries: s.retries, lastRetryAt: s.lastRetryAt ? ns(s.lastRetryAt) : BigInt(0) })),
   };
 }
 
+/** A short test picture and tone as an MP4, stored at the key. */
+async function writeTestFile(key: string): Promise<{ size: number; durationMs: number }> {
+  const [{ default: os }, { default: path }, { promises: fs }, { putFile }] = await Promise.all([import('node:os'), import('node:path'), import('node:fs'), import('./r2Service')]);
+  const out = path.join(os.tmpdir(), `cue-egress-stub-${crypto.randomBytes(6).toString('hex')}.mp4`);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(env.STREAM_DELAY_FFMPEG || 'ffmpeg', [
+        '-hide_banner', '-nostdin', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=30:duration=${FILE_SECONDS}`, '-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=48000:duration=${FILE_SECONDS}`,
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', out,
+      ], { stdio: 'ignore' });
+      child.on('error', reject);
+      child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}`))));
+    });
+    const { size } = await fs.stat(out);
+    await putFile(key, out, 'video/mp4');
+    return { size, durationMs: FILE_SECONDS * 1000 };
+  } finally {
+    await fs.unlink(out).catch(() => undefined);
+  }
+}
+
+const fileKeyOf = (output: unknown): string | null => {
+  const key = (output as { filepath?: unknown } | null)?.filepath;
+  return typeof key === 'string' && key ? key : null;
+};
+
 export class FakeEgressClient {
-  async startRoomCompositeEgress(roomName: string, output: { urls?: string[] }, opts: { layout?: string } = {}) {
-    const e: FakeEgress = { egressId: `EG_stub_${crypto.randomBytes(6).toString('hex')}`, roomName, layout: opts.layout ?? 'stage', status: EGRESS.active, startedAt: Date.now(), streams: (output.urls ?? []).map(push) };
+  /** Writes a file output's video at stop; replaceable in checks. */
+  fileWriter: StubFileWriter = writeTestFile;
+
+  async startRoomCompositeEgress(roomName: string, output: { urls?: string[]; filepath?: string }, opts: { layout?: string } = {}) {
+    const key = fileKeyOf(output);
+    const e: FakeEgress = { egressId: `EG_stub_${crypto.randomBytes(6).toString('hex')}`, roomName, layout: opts.layout ?? 'stage', status: EGRESS.active, error: '', startedAt: Date.now(), streams: (output.urls ?? []).map(push), ...(key ? { file: { key } } : {}) };
     egresses.set(e.egressId, e);
     logger.info('Egress stub started', { egressId: e.egressId, outputs: e.streams.length });
     return infoOf(e);
@@ -80,8 +121,16 @@ export class FakeEgressClient {
   async stopEgress(egressId: string) {
     const e = egresses.get(egressId);
     if (!e) throw Object.assign(new Error('egress not found'), { status: 404 });
-    e.status = EGRESS.complete;
+    // Stopping again changes nothing (a file still being written keeps going).
+    if (e.status !== EGRESS.active) return infoOf(e);
     e.streams.forEach((s) => { s.stopping = true; s.child?.kill('SIGKILL'); if (s.status === STREAM.active) s.status = STREAM.finished; });
+    if (!e.file) { e.status = EGRESS.complete; return infoOf(e); }
+    e.status = EGRESS.ending;
+    const file = e.file;
+    void this.fileWriter(file.key).then(
+      (r) => { file.size = r.size; file.durationMs = r.durationMs; e.status = EGRESS.complete; },
+      (error: unknown) => { e.status = EGRESS.failed; e.error = `file not written: ${(error as Error).message}`.slice(0, 160); logger.warn('Egress stub file failed', { egressId, error: e.error }); },
+    );
     return infoOf(e);
   }
 }

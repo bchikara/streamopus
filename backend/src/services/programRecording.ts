@@ -117,9 +117,10 @@ export async function startProgramRecording(sessionId: string, recordingId: stri
  * Called whenever a take ends. Claims the running program recording in one
  * write (so two stop paths never both handle it), stops the egress, and hands
  * the file to the program-recording queue, which attaches it to the take's
- * Recording once LiveKit has finished writing it. Never throws.
+ * Recording once LiveKit has finished writing it. True when this call stopped
+ * one (false: nothing was running, or another stop path claimed it). Never throws.
  */
-export async function stopProgramRecording(sessionId: string): Promise<void> {
+export async function stopProgramRecording(sessionId: string): Promise<boolean> {
   try {
     const prior = await Session.findOneAndUpdate(
       { _id: sessionId, 'programRecording.egressId': { $type: 'string' } },
@@ -127,7 +128,7 @@ export async function stopProgramRecording(sessionId: string): Promise<void> {
       { new: false, projection: { programRecording: 1, projectId: 1, userId: 1, name: 1 } },
     );
     const program = prior?.programRecording;
-    if (!prior || !program?.egressId) return;
+    if (!prior || !program?.egressId) return false;
 
     try {
       await (await egressClient()).stopEgress(program.egressId);
@@ -137,7 +138,7 @@ export async function stopProgramRecording(sessionId: string): Promise<void> {
     }
     if (!prior.projectId) {
       logger.warn('Program recording has no project to save into', { sessionId, egressId: program.egressId });
-      return;
+      return true;
     }
 
     const recordingId = await markAssembling({
@@ -152,7 +153,9 @@ export async function stopProgramRecording(sessionId: string): Promise<void> {
       name: prior.name || 'Recording',
     });
     logger.info('Program recording stopped', { sessionId, egressId: program.egressId });
+    return true;
   } catch (error) {
     logger.error('Program recording failed to stop', { sessionId, error: (error as Error).message });
+    return false;
   }
 }
