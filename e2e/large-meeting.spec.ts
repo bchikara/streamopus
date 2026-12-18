@@ -262,6 +262,12 @@ test('large meeting: each guest joins with the mic and camera they chose, spotli
   await expect(off.page.getByText('Ready when you are')).toHaveCount(0);
   await expect(off.page.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 60_000 });
   await expect(myTile(off.page)).toHaveAttribute('data-video', 'off');
+
+  // The keyboard shortcut (components/studio/StudioShortcuts.tsx): M mutes, M again unmutes.
+  await off.page.locator('body').press('m');
+  await expect(off.page.getByTitle(/^Unmute your mic/)).toBeVisible({ timeout: 15_000 });
+  await off.page.locator('body').press('m');
+  await expect(off.page.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 15_000 });
   await on.ctx.close();
   await off.ctx.close();
 });
