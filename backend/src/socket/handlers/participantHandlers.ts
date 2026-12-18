@@ -107,9 +107,10 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       // Joined or came back mid-take: their backup copy starts (or restarts) once their video has had time to connect.
       if (role !== 'producer') setTimeout(() => { void ensureBackupCopy(sessionId, userId); }, BACKUP_JOIN_DELAY_MS).unref();
 
+      // Who is connected, read once per join (it was read twice for a host): a big meeting has hundreds of sockets.
+      const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
       if (role === 'host') {
         const allParticipants = await SessionStateService.getActiveParticipants(sessionId);
-        const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
         for (const p of allParticipants) {
           if (p.socketId && !connectedSocketIds.has(p.socketId)) {
             await SessionStateService.updateParticipantStatus(String(p._id), 'left');
@@ -122,7 +123,6 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       }
 
       const activeParticipants = await SessionStateService.getActiveParticipants(sessionId);
-      const connectedSocketIds = new Set((await io.in(`studio:${sessionId}`).fetchSockets()).map(s => s.id));
 
       const existingParticipants = activeParticipants
         .filter(p => p.socketId && p.socketId !== socket.id && p.userId?.toString() !== userId && connectedSocketIds.has(p.socketId!))
