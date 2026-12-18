@@ -121,9 +121,23 @@ Goal: know where the meeting breaks on real infrastructure before anyone books a
 - Server-side loudest-N audio: if the first-syllable delay fails, ask LiveKit whether Cloud can select audio by level per subscriber. Otherwise, cap open mics with the host's "Unmute themselves" rule.
 - Beyond about 500 with everyone on camera: offer a webinar split (a few presenters on video, the rest watch the HLS feed), which Cue already has (view-only audience).
 
-## 7. Not in phase 1
+## 7. Phase 2, local part (built 2026-12-18; the LiveKit Cloud runs above still need the owner's account)
 
-- Breakout rooms in meeting mode: the studio's breakouts exist but are not wired into the meeting room.
+**Breakout rooms in meetings** (`components/studio/meeting/MeetingBreakouts.tsx`, on the webinar breakouts' rules in `backend/src/utils/breakouts.ts`). References: Zoom and Teams (a room is a full meeting with the same gallery and controls, labelled with its name and time left), Zoom's moving transition, broadcast banner and 60 s closing bar, Meet's side panel with the timer.
+- The host and co-hosts open "Breakout rooms" in the header: make N rooms, assign automatically or by hand, or let people choose; a timer; a message to every room; visit a room and come back; move a person; Bring everyone back (60 s countdown) or close now.
+- Each room is its own LiveKit room (`<session>--breakout-rN`) and the same meeting room moves into it: paged gallery, top-N voices (the meeting's receive plan runs in rooms too), dock, transcript. A calm chip says "Design · 4:05 left · Not recorded"; the gallery count says "in this room". The main room's gallery leaves out the people away (views carry `away`, ids only).
+- Rules that still apply: the waiting room and lock (a knocker has no seat, so no breakout token either); the recording: Record is refused while rooms are open and rooms refuse to open while the meeting records (`services/breakouts.ts recordingBlocksRooms`).
+- Transcript per room: a line said in a room carries the room and who was in it then (`audience`, never sent). It is pushed only to those people and the crew room; the live and after-call transcript, notes, action export, live assistant, search, follow-up email, agent items and memory give a guest only the main room and the rooms they were in (`utils/meetingRoomLines.ts`). Someone moved into a room reads it from then on, never earlier (Zoom). A reader not in every room gets notes read by rules from their own lines (fail closed: written notes may draw on any room); the host and co-hosts get the notes as written, with each item's room and a "Breakout rooms: Design (Ana, Ben); Ops (Cara)." sentence.
+
+**25+ quiet start, tested for real**: `e2e/large-meeting-quiet.spec.ts` seats 24 people by the meeting link with a studio socket each (`e2e/support/presence.ts`), so the server's own count sees 25; nothing in production counting changed.
+
+**Signalling at 300+** (section 6's list):
+- Stage state as numbered copies and patches (`utils/stagePatch.ts`, `services/stagePatches.ts`, client `lib/studio/stagePatch.ts`): in a meeting each socket gets one whole numbered copy, then only the fields that changed in its own copy (a hand raise sends the hand list and the clock). The last copy lives in the studio store, so every server patches from the same one; a client whose number does not match asks for the whole state again. Shows still get the whole state.
+- The client's participants: one entry is written per change (`KeyedStore.setKey`), the whole map is built lazily once per read, and the joiner's list of everyone is one change (`lib/studio/participantMerge.ts mergeAll`), not one copy per person. join-studio reads the connected sockets once.
+- Still O(N) and left for the Cloud run to size: the joiner's `existing-participants` list itself (one message per join), the server's per-guest projection on each stage change, and readers that take the whole participants map (the meeting room's people list) at render.
+
+## 8. Not done yet
+
 - A meeting's recording is not yet linked from the meeting's own Library page: the file goes to the show as a recording, and the meeting page still says "Transcript only. No audio or video was saved." even when the host recorded.
 - A repeating series does not carry the booking form's waiting-room choice yet.
-- Hands, mute and spotlight reuse the studio's stage state, which is sent whole to everyone (see the signalling item above).
+- The LiveKit Cloud runs at 100/300/500 (section 6).
