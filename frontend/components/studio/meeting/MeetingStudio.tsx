@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
 import { useMediaSettings } from '@/contexts/MediaSettingsContext';
+import { StudioShortcuts } from '@/components/studio/StudioShortcuts';
+import { savesChoice } from '@/lib/meeting/large/deviceChoice';
 import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { shouldTranscribe } from '@/lib/meeting/capture';
@@ -55,6 +57,8 @@ type Session = ReturnType<typeof useHostSession>;
 export type MeetingSeat = 'host' | 'producer' | 'guest';
 
 const END_WAIT_MS = 5000;
+/** A meeting has no scene hotkeys. */
+const NO_SCENE_KEYS: string[] = [];
 
 export function MeetingStudio({ sessionId, role, title }: { sessionId: string; role: MeetingSeat; title: string }) {
   // Everyone joins with the mic and camera they left in the green room (owner decision 2026-12-18;
@@ -128,13 +132,11 @@ function useTranscript(sessionId: string, s: Session, myId: string) {
   };
 }
 
-/** How long after a press (or a host's mute) the mic or camera may take to change and still count as that choice. */
-const CHOICE_MS = 15_000;
-
 /**
  * A refresh or a rejoin skips the green room (the tab remembers it went in), so it joins with the saved
- * mic and camera choice. Saved only for a choice: the person's own press in the dock (`chose`) or the
- * host's mute (`host-mute-request`), once the device really changed. Leaving, a reload or a dropped
+ * mic and camera choice. Saved only for a choice (lib/meeting/large/deviceChoice.ts): the person's own
+ * press of the dock button or its shortcut (`chose`), or the host's mute (`host-mute-request`), once the
+ * device really changed. Leaving, a reload or a dropped
  * connection unpublishes everything and flips the flags off; those changes are never a choice, so they
  * are never saved (merge test 2026-12-18: saving every change made a reload come back muted).
  */
@@ -158,7 +160,7 @@ function useKeepDeviceChoice(s: Session, sessionId: string) {
     return () => { socket.off('host-mute-request', onMute); };
   }, [s.socket, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps -- only the socket matters
   const save = (key: 'mic' | 'camera', on: boolean) => {
-    if (leaving.current || Date.now() - intent.current[key] > CHOICE_MS) return;
+    if (!savesChoice({ choseAt: intent.current[key], now: Date.now(), leaving: leaving.current })) return;
     intent.current[key] = 0;
     update.current(key === 'mic' ? { microphoneEnabled: on } : { cameraEnabled: on });
   };
@@ -183,7 +185,10 @@ function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId:
     sessionId, socket: s.socket, participants: s.participants, localScreen: s.localScreenStream ?? null, notify,
     me: { id: myId, name: resolveUserName(s.user, 'You'), stream: s.localStream, cameraOn: s.isCameraOn, micOn: s.isMicOn, role },
   });
-  return { notify, share, rules, large, chose };
+  // The dock and the keyboard shortcuts (M, V, Space to talk) press the same way, so both count as a choice.
+  const pressMic = () => { chose('mic'); rules.toggleMic(); };
+  const pressCamera = () => { chose('camera'); s.toggleCamera(); };
+  return { notify, share, rules, large, pressMic, pressCamera };
 }
 
 function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string; role: MeetingSeat; title: string; session: Session }) {
@@ -197,11 +202,12 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
   const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId);
   const runs = role === 'host' || role === 'producer';
   const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
-  const { notify, share, rules, large: L, chose } = useRoomControls(sessionId, role, s, myId);
+  const { notify, share, rules, large: L, pressMic, pressCamera } = useRoomControls(sessionId, role, s, myId);
   const close = () => setPanel(null);
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio />
+      <StudioShortcuts isMicOn={s.isMicOn} toggleMic={pressMic} toggleCamera={pressCamera} toggleRaiseHand={s.toggleRaiseHand} sceneKeys={NO_SCENE_KEYS} />
       <header className="relative z-20 flex flex-wrap items-center gap-3 px-3 pb-2 pt-3 sm:px-5">
         <h1 className="min-w-0 truncate font-tape-display text-[20px] font-medium">{title || 'Meeting'}</h1>
         <TranscribingChip paused={meeting.paused} optedOut={t.optedOut} policy={meeting.policy} assistantOn={assistant.loaded && assistant.settings.enabled} recording={L.room.room.recording} />
@@ -224,8 +230,8 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
       </div>
       <MeetingDock
         isHost={role === 'host'}
-        mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: () => { chose('mic'); rules.toggleMic(); } }}
-        camera={{ on: s.isCameraOn, toggle: () => { chose('camera'); s.toggleCamera(); } }}
+        mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: pressMic }}
+        camera={{ on: s.isCameraOn, toggle: pressCamera }}
         share={{ on: s.contextIsScreenSharing, start: () => void rules.startScreenShare(), stop: share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
         speakers={speakers} transcribed={{ on: !t.optedOut && t.allowed, toggle: () => { if (t.allowed) t.setOptOut(!t.optedOut); } }}

@@ -8,6 +8,7 @@ import { NO_SLOTS, currentSpeaker, nextSlots, sameHolders } from '../speakers.ts
 import { gridShape, pageOf, pageSizeFor, stripOf, tileOrder } from '../gallery.ts';
 import { decide, layerForTiles, planKey, planOf } from '../plan.ts';
 import { QUIET_ENTRY_AT, startsQuiet } from '../joinDefaults.ts';
+import { CHOICE_MS, savesChoice } from '../deviceChoice.ts';
 
 let pass = 0;
 let fail = 0;
@@ -77,6 +78,12 @@ ok('the host always starts on', !startsQuiet({ meeting: true, role: 'host', pres
 ok('a show never starts quiet', !startsQuiet({ meeting: false, role: 'guest', present: 500 }));
 ok('unknown size: no change', !startsQuiet({ meeting: true, role: 'guest', present: null }));
 ok('unknown role (still loading): no change', !startsQuiet({ meeting: true, role: null, present: 500 }));
+
+// What a refresh rejoins with: only a change that follows a press (dock or shortcut) or a host's mute.
+ok('a change right after a press is saved', savesChoice({ choseAt: 1000, now: 1500, leaving: false }));
+ok('a change with no press behind it is not', !savesChoice({ choseAt: 0, now: 1500, leaving: false }));
+ok('a press long ago does not cover a later change', !savesChoice({ choseAt: 1000, now: 1001 + CHOICE_MS, leaving: false }));
+ok('nothing is saved while the page unloads', !savesChoice({ choseAt: 1000, now: 1500, leaving: true }));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
