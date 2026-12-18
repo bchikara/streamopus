@@ -1,0 +1,53 @@
+/**
+ * The words for a take whose upload has not finished, the same on Today, the
+ * Library and Needs you. The state comes from the server (backend
+ * utils/uploadNotice.ts takeUploadState, sent as `upload` on each take).
+ *
+ * Pattern (Google Drive / Dropbox upload panels, Riverside, Loom): a spinner
+ * only while bytes are really moving; a paused upload says where it can be
+ * finished, with Resume only on the device that holds the copy; an upload
+ * that will not finish offers Keep what arrived or Remove. Never "keep it
+ * open" weeks later.
+ */
+
+export type TakeUploadState = 'uploading' | 'stalled' | 'abandoned';
+export interface TakeUpload { state: TakeUploadState; lastActivityAt: string; clientId: string | null; arrived: boolean }
+
+export interface UploadLine {
+  text: string;
+  tone: 'busy' | 'paused' | 'failed';
+  spinner: boolean;
+  /** Actions to offer on the take's row. */
+  resume: boolean;
+  keep: boolean;
+  remove: boolean;
+}
+
+/** One take's line. `here`: this browser holds the take's local copy (crash journal); `running`: it is finishing here now. */
+export function takeUploadLine(u: TakeUpload, here = false, running = false): UploadLine {
+  if (u.state === 'uploading' || running) return { text: 'Uploading…', tone: 'busy', spinner: true, resume: false, keep: false, remove: false };
+  if (u.state === 'stalled') {
+    return { text: here ? 'Upload paused on this device' : 'Upload paused · open Cue on the device that recorded it', tone: 'paused', spinner: false, resume: here, keep: false, remove: false };
+  }
+  return { text: 'Upload didn’t finish', tone: 'failed', spinner: false, resume: here, keep: u.arrived, remove: true };
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('#', String(n)));
+
+/** A group's summary ("2 uploads paused"), the worst state first; null when none of the takes is unfinished. */
+export function groupUploadLine(states: Array<TakeUploadState | null | undefined>): { text: string; tone: UploadLine['tone']; spinner: boolean } | null {
+  const failed = states.filter((s) => s === 'abandoned').length;
+  const paused = states.filter((s) => s === 'stalled').length;
+  const busy = states.filter((s) => s === 'uploading').length;
+  if (failed) return { text: plural(failed, '1 upload didn’t finish', '# didn’t finish'), tone: 'failed', spinner: false };
+  if (paused) return { text: plural(paused, '1 upload paused', '# uploads paused'), tone: 'paused', spinner: false };
+  if (busy) return { text: plural(busy, 'Uploading 1 take…', 'Uploading # takes…'), tone: 'busy', spinner: true };
+  return null;
+}
+
+/** The "Needs you" line for a take that did not finish uploading; null for one still moving. */
+export function uploadNeed(u: TakeUpload, showName: string): { text: string; tone: 'red' | 'grey'; action: string } | null {
+  if (u.state === 'stalled') return { text: `An upload in ${showName} is paused`, tone: 'grey', action: 'See' };
+  if (u.state === 'abandoned') return { text: `An upload in ${showName} didn’t finish`, tone: 'red', action: 'Fix' };
+  return null;
+}

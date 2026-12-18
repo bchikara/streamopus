@@ -6,6 +6,7 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { useSession } from '@/contexts/SessionContext';
 import { getData } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
+import { uploadNeed, type TakeUpload } from '@/lib/recording/takeUploadView';
 
 /**
  * Everything the call sheet needs, from APIs that exist today: shows with
@@ -15,7 +16,8 @@ import { useApiData } from '@/lib/net/useApiData';
  */
 
 export interface Track { id: string; type: string; status: 'processing' | 'ready' | 'error' }
-export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: boolean | null; poster?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string }
+/** `upload`: where a still-processing take really stands (backend services/takeUploadState.ts); absent once ready. */
+export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: boolean | null; poster?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string; upload?: TakeUpload }
 export interface Show { id: string; name: string; thumbnail?: string | null; recordingCount: number; lastViewedAt?: string | null; recordings: Omit<Take, 'showId' | 'showName'>[] }
 export interface Booking { planned?: boolean; id: string; name: string; at: number; status: string; invitees: number; started?: boolean; showId?: string; shareToken?: string; people: Readiness[] }
 /**
@@ -158,6 +160,9 @@ export function useHome() {
     const n = byTake.get(t.id);
     if (n) needs.push({ key: `m-${t.id}`, tone: 'lime', text: `${n} moment${n === 1 ? '' : 's'} to review from ${t.showName}`, action: 'Review', href: `/dashboard/library?show=${t.showId}`, review: { takeId: t.id, title: t.showName } });
     if (t.tracks.some((k) => k.status === 'error')) needs.push({ key: `e-${t.id}`, tone: 'red', text: `A track in ${t.showName} did not finish`, action: 'Check', href: `/dashboard/library?show=${t.showId}` });
+    // A paused or unfinished upload is never "safe": it is listed until it finishes, is kept or removed.
+    const up = t.upload && uploadNeed(t.upload, t.showName);
+    if (up) needs.push({ key: `p-${t.id}`, ...up, href: `/dashboard/library?show=${t.showId}` });
   });
   // Only a failed upload needs the host. One waiting on someone's computer finishes when they open Cue
   // again (crash journal), and the calm "Saving" line on the timeline already shows it.

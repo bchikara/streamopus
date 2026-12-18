@@ -6,7 +6,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AudioLines, LayoutGrid, List, PenLine, Search, Upload } from 'lucide-react';
+import { AlertTriangle, AudioLines, LayoutGrid, List, Loader2, PauseCircle, PenLine, Search, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
@@ -28,6 +28,7 @@ import { useMeetings } from './meetings/data';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { libraryToPublish } from '@/lib/nav/oldRoutes';
+import { groupUploadLine } from '@/lib/recording/takeUploadView';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -58,6 +59,12 @@ function Frame({ item, className }: { item: LibraryItem; className: string }) {
 /** Whether every file is safe; a session with only a whiteboard says that instead of "Nothing recorded". */
 function ItemNote({ item }: { item: LibraryItem }) {
   if (!item.takes.length && item.board) return <span className="text-[#4A4E55]">Whiteboard · {item.board} {item.board === 1 ? 'page' : 'pages'}</span>;
+  // An unfinished upload says where it stands (same words as Today); its actions are on the session page.
+  const upload = groupUploadLine(item.takes.map((t) => t.upload?.state));
+  if (upload) {
+    const icon = upload.spinner ? <Loader2 size={15} className="animate-spin" aria-hidden /> : upload.tone === 'failed' ? <AlertTriangle size={15} aria-hidden /> : <PauseCircle size={15} aria-hidden />;
+    return <span className={`flex items-center gap-1.5 ${upload.tone === 'failed' ? 'font-medium' : 'text-[#4A4E55]'}`} data-upload-line>{icon} {upload.text}</span>;
+  }
   return <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />;
 }
 

@@ -6,6 +6,7 @@ import {
   generateTranscript,
   translateAudioTrack,
   deleteRecording,
+  keepArrivedTracks,
 } from '../controllers/recordingController';
 import { completeTake, getTakeStatus } from '../controllers/takeController';
 import { generateRecordingChapters, getRecordingChapters, saveRecordingChapters } from '../controllers/chapterController';
@@ -112,6 +113,9 @@ router.post('/:id/translate', protect, heavyWorkLimiter, translateAudioTrack);
 router.get('/:id/enhance-audio', protect, getEnhanceAudio);
 router.post('/:id/enhance-audio', protect, heavyWorkLimiter, startEnhanceAudio);
 router.get('/:id/enhance-audio/:target/:file', protect, getEnhancedFile);
+
+// A take whose upload did not finish keeps the tracks that arrived.
+router.post('/:id/keep-arrived', protect, editorLimiter, keepArrivedTracks);
 
 router.patch('/:id', protect, renameRecording);
 

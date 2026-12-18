@@ -9,7 +9,7 @@ import { GUEST_INACTIVE_DAYS, GUEST_PHOTO_HOURS, SWEEP_BATCH, SWEEP_EVERY_MS, cu
 import { ownAvatarKey } from '../controllers/avatarController';
 import { deleteObject } from './r2Service';
 import { sweepBackupCopies } from './backupCopy/retention';
-import { sweepEmptyTakes, sweepOrphanSegments } from './takeOrphans';
+import { sweepEmptyTakes, sweepOrphanSegments, sweepUnfinishedEmptyTakes } from './takeOrphans';
 import { purgeOldRegistrants } from './webinarRetention';
 import { expireStaleCheckouts } from './payments/ticketSales';
 import { expireStaleTips } from './money/tips';
@@ -92,7 +92,7 @@ export async function clearOldGuestPhotos(now = Date.now()): Promise<number> {
 
 export function startRetentionSweeps(): void {
   const tick = () => void runTick('retention', async () => {
-    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), expireStaleCheckouts(), expireStaleTips(), expireStaleJoins(), expireStalePurchases(), sweepBillingGrace(), sweepMeetingRetention(), grantDueRewards(), purgeCancelledBookings(), sweepOrphanSegments(), sweepEmptyTakes()]);
+    const results = await Promise.allSettled([sweepInactiveGuests(), clearOldGuestPhotos(), sweepBackupCopies(), purgeOldRegistrants(), expireStaleCheckouts(), expireStaleTips(), expireStaleJoins(), expireStalePurchases(), sweepBillingGrace(), sweepMeetingRetention(), grantDueRewards(), purgeCancelledBookings(), sweepOrphanSegments(), sweepEmptyTakes(), sweepUnfinishedEmptyTakes()]);
     const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failed) throw failed.reason;
   });

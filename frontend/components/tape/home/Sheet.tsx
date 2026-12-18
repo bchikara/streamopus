@@ -2,13 +2,15 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { AlertTriangle, CalendarPlus, Check, Circle, Loader2, UserPlus } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, Check, Circle, Loader2, PauseCircle, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { takeFrame, type Booking, type InFlight, type Readiness, type Take, type TakeGroup } from './data';
 import { Editable } from './Editable';
 import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import { InviteSheet } from '../invite/InviteSheet';
+import { TakeUploadNote } from './TakeUploadNote';
+import { groupUploadLine } from '@/lib/recording/takeUploadView';
 import { useSession } from '@/contexts/SessionContext';
 
 export interface Renames { show: (id: string, name: string) => Promise<boolean>; take: (id: string, name: string) => Promise<boolean> }
@@ -141,10 +143,12 @@ function NothingBooked() {
   );
 }
 
+/** A take's condition. An unfinished upload says where it stands (TakeUploadNote), never "keep it open" weeks later. */
 function Safety({ t }: { t: Take }) {
   const n = t.tracks.length;
+  if (t.upload) return <TakeUploadNote takeId={t.id} upload={t.upload} />;
   if (t.tracks.some((k) => k.status === 'error')) return <span className="flex items-center gap-1.5 font-medium text-[#C42A14]"><AlertTriangle size={15} /> A track did not finish</span>;
-  if (t.status === 'processing' || t.tracks.some((k) => k.status === 'processing')) return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Loader2 size={15} className="animate-spin" /> Still uploading, keep it open</span>;
+  if (t.status === 'processing' || t.tracks.some((k) => k.status === 'processing')) return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Loader2 size={15} className="animate-spin" /> Uploading…</span>;
   return <span className="flex items-center gap-1.5 font-medium"><span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} /></span> {n ? `All ${n} track${n === 1 ? '' : 's'} safe` : 'Saved'}</span>;
 }
 
@@ -214,9 +218,11 @@ function GroupLine({ g, momentsByTake, onReview, renames }: { g: TakeGroup; mome
 function GroupSafety({ takes }: { takes: Take[] }) {
   if (takes.length === 1) return <Safety t={takes[0]} />;
   const bad = takes.filter((t) => t.tracks.some((k) => k.status === 'error')).length;
-  const busy = takes.filter((t) => t.status === 'processing' || t.tracks.some((k) => k.status === 'processing')).length;
+  const upload = groupUploadLine(takes.map((t) => t.upload?.state));
+  const busy = takes.filter((t) => !t.upload && (t.status === 'processing' || t.tracks.some((k) => k.status === 'processing'))).length;
   if (bad) return <span className="flex items-center gap-1.5 font-medium text-[#C42A14]"><AlertTriangle size={15} /> {bad} take{bad === 1 ? '' : 's'} need attention</span>;
-  if (busy) return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Loader2 size={15} className="animate-spin" /> {busy} still uploading</span>;
+  if (upload) return <span className={`flex items-center gap-1.5 ${upload.tone === 'failed' ? 'font-medium' : 'text-[#4A4E55]'}`}>{upload.spinner ? <Loader2 size={15} className="animate-spin" /> : upload.tone === 'failed' ? <AlertTriangle size={15} /> : <PauseCircle size={15} />} {upload.text}</span>;
+  if (busy) return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Loader2 size={15} className="animate-spin" /> Uploading {busy === 1 ? '1 take' : `${busy} takes`}…</span>;
   return <span className="flex items-center gap-1.5 font-medium"><span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} /></span> Every track safe</span>;
 }
 

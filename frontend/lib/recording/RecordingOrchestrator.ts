@@ -2,6 +2,7 @@
 
 import { TakeRun } from './TakeRun';
 import { takeJournal } from './takeJournal';
+import { claimTake, releaseTake } from './takeLock';
 import { logger } from '@/lib/logger';
 import type { RecordingQualitySettings, StreamType, UploadStats } from '@/types/recording';
 
@@ -99,6 +100,8 @@ class RecordingOrchestratorImpl {
       logger.debug('[RecordingOrchestrator] start ignored — already recording this recordingId', { recordingId: options.recordingId });
       return;
     }
+    // Best effort: recording never waits for the lock, it only tells other tabs this take is being handled here.
+    void claimTake(options.recordingId);
     const previous = this.current;
     const run = new TakeRun(options, { onChange: () => this.emitProgress(), onSettled: (r) => this.settle(r) });
     this.current = run;
@@ -119,19 +122,37 @@ class RecordingOrchestratorImpl {
    * take, if any, is running (a running take recovers inside its own run).
    */
   async recoverAbandoned(participantId: string, runningTakeId: string | null, qualitySettings: RecordingQualitySettings): Promise<void> {
-    const busy = new Set(Array.from(this.runs).map((r) => r.id));
     for (const takeId of await takeJournal.pendingTakes(participantId)) {
-      if (takeId === runningTakeId || busy.has(takeId)) continue;
-      const first = (await takeJournal.segmentsOf(takeId, participantId))[0];
-      if (!first) continue;
-      logger.info('[RecordingOrchestrator] recovering a take left by a crash', { takeId });
-      const run = new TakeRun(
-        { recordingId: takeId, sessionId: first.sessionId, projectId: first.projectId, participantId, streams: {}, qualitySettings, title: first.title },
-        { onChange: () => this.emitProgress(), onSettled: (r) => this.settle(r) },
-      );
-      this.runs.add(run);
-      await run.start();
+      if (takeId === runningTakeId) continue;
+      await this.recoverTake(participantId, takeId, qualitySettings);
     }
+  }
+
+  /**
+   * Upload what this device kept of one take and declare it (the same path a
+   * studio rejoin takes). Skipped when the take is busy here or in another tab
+   * (lib/recording/takeLock.ts). 'started' resolves once the run is going; it
+   * settles through onComplete like any other take.
+   */
+  async recoverTake(participantId: string, takeId: string, qualitySettings: RecordingQualitySettings): Promise<'started' | 'busy' | 'none'> {
+    if (Array.from(this.runs).some((r) => r.id === takeId)) return 'busy';
+    const first = (await takeJournal.segmentsOf(takeId, participantId))[0];
+    if (!first) return 'none';
+    if (!(await claimTake(takeId))) return 'busy';
+    logger.info('[RecordingOrchestrator] recovering a take left by a crash', { takeId });
+    const run = new TakeRun(
+      { recordingId: takeId, sessionId: first.sessionId, projectId: first.projectId, participantId, streams: {}, qualitySettings, title: first.title },
+      { onChange: () => this.emitProgress(), onSettled: (r) => this.settle(r) },
+    );
+    this.runs.add(run);
+    try {
+      await run.start();
+    } catch (err) {
+      this.runs.delete(run);
+      releaseTake(takeId);
+      throw err;
+    }
+    return 'started';
   }
 
   /** Feed the current local streams (call whenever LiveKit reports them); safe to call on every republish. */
@@ -181,13 +202,14 @@ class RecordingOrchestratorImpl {
   }
 
   abort(): void {
-    this.runs.forEach((run) => run.abort());
+    this.runs.forEach((run) => { run.abort(); releaseTake(run.id); });
     this.runs.clear();
     this.current = null;
     this.emitProgress();
   }
 
   private settle(run: TakeRun): void {
+    releaseTake(run.id);
     this.completeListeners.forEach((listener) => {
       try {
         listener(run.id);

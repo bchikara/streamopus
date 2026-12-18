@@ -7,7 +7,7 @@ import User from '../models/User';
 import { notify } from './notify';
 import { socketRef } from './socketRef';
 import {
-  isNoticeStage, isStalled, uploadNoticeAction, uploadNoticeKey, uploadNoticeText,
+  isNoticeStage, isStalled, uploadNoticeAction, uploadNoticeKey, uploadNoticeText, uploaderNoticeKey, uploaderNoticeText,
   UPLOAD_STALL_MS, UPLOAD_WATCH_WINDOW_MS, type UploadNoticeEvent,
 } from '../utils/uploadNotice';
 import { logger } from '../utils/logger';
@@ -26,31 +26,49 @@ import { runTick } from './monitoring/jobs';
  *   complete their part was assembled whole: the line goes
  */
 
-interface Where { ownerId: string; who: string | null; link: string }
+interface Where { ownerId: string; who: string | null; link: string; showName: string }
 
 /** The show's owner, the uploader's name (null when it is the owner) and the page that opens the take. */
 async function whereOf(clientId: string, userId: string): Promise<Where | null> {
   const upload = await MultipartUpload.findOne({ recordingClientId: clientId, userId }).select('projectId sessionId')
     .lean<{ projectId?: unknown; sessionId?: unknown }>();
   if (!upload?.projectId) return null;
-  const project = await Project.findById(upload.projectId).select('userId').lean<{ userId?: unknown }>();
+  const project = await Project.findById(upload.projectId).select('userId name').lean<{ userId?: unknown; name?: string }>();
   if (!project?.userId) return null;
   const ownerId = String(project.userId);
   const rec = await Recording.findOne({ projectId: upload.projectId, tempRecordingId: clientId }).select('_id').lean<{ _id: unknown }>();
   const sessionKey = upload.sessionId ? String(upload.sessionId) : rec ? `rec-${String(rec._id)}` : null;
   const link = sessionKey ? `/dashboard/library/${sessionKey}${rec ? `?take=${String(rec._id)}` : ''}` : '/dashboard/library';
-  if (ownerId === userId) return { ownerId, who: null, link };
+  const showName = project.name?.trim() || 'your show';
+  if (ownerId === userId) return { ownerId, who: null, link, showName };
   const person = await User.findById(userId).select('name').lean<{ name?: string }>();
-  return { ownerId, who: person?.name?.trim() || 'a guest', link };
+  return { ownerId, who: person?.name?.trim() || 'a guest', link, showName };
 }
 
 const changed = (ownerId: string) => socketRef()?.to(`user:${ownerId}`).emit('notifications-changed', {});
+
+/**
+ * The person who recorded it (a guest with an account or email too) gets their own line while it is
+ * stalled: only their device holds the rest. It opens Cue, which resumes the upload from that device's
+ * local copy (frontend lib/recording/backgroundResume.ts). Any later event takes the line back.
+ */
+async function uploaderLine(clientId: string, userId: string, event: UploadNoticeEvent, where: Where): Promise<void> {
+  if (!where.who || !mongoose.Types.ObjectId.isValid(userId)) return;
+  const dedupeKey = uploaderNoticeKey(clientId, userId);
+  if (event !== 'stalled') {
+    const gone = await Notification.deleteOne({ userId, dedupeKey });
+    if (gone.deletedCount) changed(userId);
+    return;
+  }
+  await notify(userId, 'upload_unfinished', { ...uploaderNoticeText(where.showName), link: `/dashboard?resume=${encodeURIComponent(clientId)}`, dedupeKey, stage: 'stalled' }, { mustEmail: true });
+}
 
 /** Moves the host's line for this person's take on by one event. Never throws. */
 export async function applyUploadNotice(clientId: string, userId: string, event: UploadNoticeEvent, gaps = 0): Promise<void> {
   try {
     const where = await whereOf(clientId, userId);
     if (!where || !mongoose.Types.ObjectId.isValid(where.ownerId)) return;
+    await uploaderLine(clientId, userId, event, where);
     const dedupeKey = uploadNoticeKey(clientId, userId);
     const existing = await Notification.findOne({ userId: where.ownerId, dedupeKey }).select('_id stage').lean<{ _id: unknown; stage?: string }>();
     const prev = existing ? (isNoticeStage(existing.stage) ? existing.stage : 'stalled') : null;

@@ -65,6 +65,8 @@ export function NeedsYou({ needs, onReview }: { needs: Need[]; onReview: (takeId
   const [snoozed, setSnoozed] = useState<Record<string, number>>({});
   useEffect(() => { setSnoozed(loadSnoozed()); }, []);
   const visible = needs.filter((n) => !(snoozed[n.key] > Date.now()));
+  // "Every take is safe" only when it is true: a snoozed unfinished upload or failed track still is not.
+  const unsafe = needs.some((n) => /^(p|u|e)-/.test(n.key));
   const snooze = (key: string) => {
     const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(9, 0, 0, 0);
     const next = { ...snoozed, [key]: t.getTime() };
@@ -103,7 +105,7 @@ export function NeedsYou({ needs, onReview }: { needs: Need[]; onReview: (takeId
             );
           })}
         </ul>
-      ) : <p className="mt-3 rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">Nothing is waiting on you. Every take is safe.</p>}
+      ) : <p className="mt-3 rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] text-[#4A4E55]">{unsafe ? 'Nothing is waiting on you right now.' : 'Nothing is waiting on you. Every take is safe.'}</p>}
     </section>
   );
 }

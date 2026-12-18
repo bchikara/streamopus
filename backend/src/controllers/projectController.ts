@@ -10,6 +10,7 @@ import { recordActivity, workspaceIdOfDoc } from '../services/activity';
 import { projectAccess, workspaceScope } from '../services/workspaceAccess';
 import { posterPaths } from '../services/posterUrl';
 import { NOT_TRASHED } from '../utils/trashRules';
+import { takeUploadStates, type TakeRow } from '../services/takeUploadState';
 
 export const deleteProject = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -101,7 +102,7 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
     const countOf = new Map(counts.map((c) => [String(c._id), c.n]));
     // Bounded like the Library (load test 2026-12-10): Today reads the newest takes; older ones are in the Library.
     const recs = await Recording.find(takeFilter).sort({ createdAt: -1 }).limit(MAX_LISTED_TAKES)
-      .select('projectId name duration status thumbnail posterKey createdAt tracks').lean<Array<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; createdAt: Date; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
+      .select('projectId sessionId tempRecordingId takeParts name duration status thumbnail posterKey createdAt tracks').lean<Array<TakeRow & { projectId: mongoose.Types.ObjectId; name: string; thumbnail?: string; posterKey?: string; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
     const tracks = await Track.find({ recordingId: { $in: recs.map((r) => r._id) } }).select('recordingId type status')
       .lean<Array<{ _id: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; type: string; status: string }>>();
     const tracksOf = new Map<string, Array<{ id: string; type: string; status: string }>>();
@@ -111,6 +112,7 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
       tracksOf.get(k)!.push({ id: String(t._id), type: t.type, status: t.status });
     }
     const posters = await posterPaths(recs);
+    const uploads = await takeUploadStates(recs);
     const takesOf = new Map<string, typeof recs>();
     for (const r of recs) { const k = String(r.projectId); const list = takesOf.get(k); if (list) list.push(r); else takesOf.set(k, [r]); }
     const shows = projects.map((p) => {
@@ -121,6 +123,8 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
           id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: r.thumbnail ? true : null, poster: posters.get(String(r._id)) ?? null, createdAt: r.createdAt,
           // Older uploads keep their tracks on the recording itself.
           tracks: tracksOf.get(String(r._id)) ?? (r.tracks ?? []).map((t, i) => ({ id: t.id ?? String(i), type: t.type ?? 'video', status: t.status ?? 'ready' })),
+          // Where a still-processing take really stands (services/takeUploadState.ts).
+          ...(uploads.has(String(r._id)) ? { upload: uploads.get(String(r._id)) } : {}),
         })),
       };
     });

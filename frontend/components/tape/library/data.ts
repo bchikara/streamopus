@@ -5,6 +5,7 @@ import { getData } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { ClipDirection } from '@/lib/clips/directView';
+import type { TakeUpload } from '@/lib/recording/takeUploadView';
 
 /** Library data over REST (/api/library). Shapes mirror controllers/libraryController.ts. */
 
@@ -18,7 +19,8 @@ export interface TakePrep { state: 'preparing' | 'ready' | 'error'; editable: bo
 export interface BackupUsed { person: string; whole: boolean; stretches: Array<{ fromSec: number; toSec: number }> }
 /** Read from an added file by the server (backend services/media/importTags.ts). */
 export interface ImportTags { fileDate?: string; type: 'video' | 'audio'; duration: number; resolution?: string; quality?: string; orientation?: 'landscape' | 'portrait' | 'square'; origin: 'upload' | 'phone' | 'link' | 'drive' | 'dropbox' | 'avatar' }
-export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; poster?: string | null; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[]; tags?: ImportTags }
+/** `upload`: where a take still processing really stands (backend services/takeUploadState.ts); absent once it is ready. */
+export interface LibraryTake { id: string; name: string; duration: number; status: string; thumbnail: boolean; poster?: string | null; audioOnly?: boolean; createdAt: string; prep?: TakePrep; backupUsed?: BackupUsed[]; tags?: ImportTags; upload?: TakeUpload }
 /** Whether the editor can open this take: it has a length, and an added file has been read and can play. */
 export const canEdit = (t: LibraryTake): boolean => t.duration > 0 && (!t.prep || t.prep.editable);
 export interface LibraryItem {
@@ -75,7 +77,8 @@ export function useSessionDetail(key: string) {
   const load = q.retry;
   // Right after a take or upload the server is still processing it (length, tracks):
   // look again every few seconds until everything is ready, so "Still saving" clears itself.
-  const busy = Boolean(item?.takes.some((t) => !t.duration || t.prep?.state === 'preparing' || t.tracks.some((tr) => tr.status === 'processing')));
+  // A paused or unfinished upload is not looked at again every few seconds: nothing arrives until its device is back.
+  const busy = Boolean(item?.takes.some((t) => (t.upload ? t.upload.state === 'uploading' : !t.duration || t.prep?.state === 'preparing' || t.tracks.some((tr) => tr.status === 'processing'))));
   useEffect(() => {
     if (!busy) return;
     const id = window.setInterval(load, 4000);

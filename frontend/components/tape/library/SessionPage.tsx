@@ -9,6 +9,7 @@ import { ArrowLeft, BarChart3, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
+import { TakeUploadNote } from '../home/TakeUploadNote';
 import { BackupNote } from './BackupNote';
 import { TakeTags } from './TakeTags';
 import { SessionWhiteboard } from './SessionWhiteboard';
@@ -82,7 +83,7 @@ function Overview({ item, takeId, onTake, onMode, onMake, onSynced }: { item: Se
           <div><dt className="text-[13px] text-[#6B6F76]">{item.takes.every((t) => t.prep) ? 'Added' : 'Recorded'}</dt><dd>{when(item.at)}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Length</dt><dd>{length(total)}{item.takes.length > 1 ? ` across ${item.takes.length} takes` : ''}</dd></div>
           <div><dt className="text-[13px] text-[#6B6F76]">Who was there</dt><dd>{people.join(', ') || 'Nobody recorded'}</dd></div>
-          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd><SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount /><BackupNote used={take.backupUsed} /><TakeTags tags={take.tags} /></dd></div>
+          <div><dt className="text-[13px] text-[#6B6F76]">Files</dt><dd>{take.upload ? <TakeUploadNote takeId={take.id} upload={take.upload} onChanged={onSynced} /> : <SafetyNote tracks={tracks.length} ready={tracks.filter((t) => t.status === 'ready').length} failed={tracks.filter((t) => t.status === 'error' || t.status === 'failed').length} showCount />}<BackupNote used={take.backupUsed} /><TakeTags tags={take.tags} /></dd></div>
         </dl>
         {/* One main action (Review moments when some wait, else Edit); the share graphics sit behind Make. The files have their own tab. */}
         <div className="space-y-2">
