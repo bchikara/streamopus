@@ -85,9 +85,16 @@ export function MeetingComposite({ url, token }: { url: string | null; token: st
   const started = useRef(false);
   useEffect(() => {
     if (started.current || !feed.ready) return;
-    started.current = true;
-    // eslint-disable-next-line no-console -- LiveKit Egress listens for this exact console line to begin recording
-    requestAnimationFrame(() => requestAnimationFrame(() => console.log('START_RECORDING')));
+    // Marked started only when the line is printed, so a cleanup that cancels the frames lets the next run print it.
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        started.current = true;
+        // eslint-disable-next-line no-console -- LiveKit Egress listens for this exact console line to begin recording
+        console.log('START_RECORDING');
+      });
+    });
+    return () => { cancelAnimationFrame(outer); cancelAnimationFrame(inner); };
   }, [feed.ready]);
   const big = feed.screen ?? feed.speaker;
   return (
