@@ -15,6 +15,7 @@ declare global {
         userId: string; email: string;
         /** ms; when this sign-in last proved who the person is. */ authAt?: number;
         /** A staff member viewing as this person (read only, middleware/viewAsGuard.ts). */ viewAs?: string;
+        /** The refresh family of this sign-in (utils/jwt.ts `fam`); absent on older and view-as tokens. */ family?: string;
       };
     }
   }
@@ -56,7 +57,7 @@ export const protect = async (req: Request, res: Response, next: NextFunction): 
     try {
       const decoded = verifyAccessToken(token);
       if (!(await signInHolds(decoded, req.method, req.originalUrl))) throw new Error('Signed out');
-      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}), ...(decoded.va ? { viewAs: decoded.va } : {}) };
+      req.user = { userId: decoded.userId, email: decoded.email, ...(typeof decoded.at === 'number' ? { authAt: decoded.at * 1000 } : {}), ...(decoded.va ? { viewAs: decoded.va } : {}), ...(decoded.fam ? { family: decoded.fam } : {}) };
     } catch {
       res.status(401).json({ success: false, code: 'token-expired', message: 'Invalid or expired token. Please sign in again.' });
       return;

@@ -83,8 +83,8 @@ export async function startSignInFamily(res: Response, user: IUser, opts: { reme
   if (user.suspension?.at) throw new Error('Account suspended');
   const authAt = new Date();
   const persist = opts.remember !== false;
-  const accessToken = generateAccessToken(user, authAt);
   const family = crypto.randomUUID();
+  const accessToken = generateAccessToken(user, authAt, family);
   setAccessCookie(res, accessToken, persist);
   await issueRefresh(res, { userId: String(user._id), tv: user.tokenVersion ?? 0, family, authAt, persist, sso: opts.sso === true });
   noteActive(user._id);
@@ -144,7 +144,7 @@ export async function refreshSignIn(req: Request, res: Response): Promise<Refres
   // Tokens from before authAt existed count as an old sign-in (createdAt is the rotation, not the sign-in).
   const authAt = doc.authAt ?? new Date(0);
   const persist = doc.persist !== false;
-  const accessToken = generateAccessToken(user, authAt);
+  const accessToken = generateAccessToken(user, authAt, doc.family);
   setAccessCookie(res, accessToken, persist);
   await issueRefresh(res, { userId: String(user._id), tv: doc.tv, family: doc.family, authAt, persist, sso: doc.sso === true });
   noteActive(user._id);
@@ -162,7 +162,7 @@ async function reuseOrMissing(token: string, res: Response): Promise<RefreshResu
       await RefreshToken.deleteMany({ family: used.family });
       return { ok: false };
     }
-    const accessToken = generateAccessToken(user, used.authAt ?? new Date(0));
+    const accessToken = generateAccessToken(user, used.authAt ?? new Date(0), used.family);
     setAccessCookie(res, accessToken, used.persist !== false);
     return { ok: true, accessToken };
   }

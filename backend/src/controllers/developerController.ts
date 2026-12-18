@@ -48,8 +48,8 @@ async function actor(req: Request): Promise<Actor> {
 }
 
 export const getKeys = handle('load API keys', async (req) => ({ ...(await listKeys(userIdOf(req))), scopes: API_SCOPES, expiryDays: EXPIRY_DAYS, defaultExpiryDays: DEFAULT_EXPIRY_DAYS }));
-export const postKey = handle('make the key', async (req) => createKey(userIdOf(req), req.body), 201);
-export const postRollKey = handle('roll the key', async (req) => rollKey(userIdOf(req), req.params.id), 201);
+export const postKey = handle('make the key', async (req) => createKey(userIdOf(req), req.body, Date.now(), { family: req.user?.family }), 201);
+export const postRollKey = handle('roll the key', async (req) => rollKey(userIdOf(req), req.params.id, Date.now(), { family: req.user?.family }), 201);
 export const deleteKey = handle('revoke the key', async (req) => { await revokeKey(userIdOf(req), req.params.id); return {}; });
 
 export const getWebhooks = handle('load webhooks', async (req) => {

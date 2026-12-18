@@ -1,14 +1,17 @@
 import mongoose from 'mongoose';
 import User from '../../models/User';
 import RefreshToken from '../../models/RefreshToken';
+import { SignInEvent } from '../../models/TwoFactor';
 import { cachedSsoRequirement, type DomainRule } from './policy';
 
 /**
  * API keys under "Require SSO" (security sweep 2026-12-17 follow-up). A key
  * is a password that never meets the identity provider, so on a domain that
  * requires single sign-on (GitHub's "authorize the token for SSO"):
- *   - a key is made only while the maker has a live SSO sign-in, and is
- *     marked `sso` (services/developer/apiKeys.ts create and roll);
+ *   - a key is made only from a sign-in that itself came through SSO (the
+ *     request's own refresh family, carried in the access token as `fam`;
+ *     another SSO session of the same person lends nothing), and is marked
+ *     `sso` (services/developer/apiKeys.ts create and roll);
  *   - a key without that mark stops working for a maker under the rule
  *     (middleware/apiKeyAuth.ts), so keys made before the rule was turned on,
  *     or by a password sign-in, are refused at once without a sweep.
@@ -28,18 +31,25 @@ export async function ssoRuleFor(userId: unknown): Promise<DomainRule | null> {
   return rule && rule.ownerId !== id ? rule : null;
 }
 
-/** Whether the person holds a live sign-in that came through SSO. */
-export async function hasSsoSignIn(userId: unknown): Promise<boolean> {
+/**
+ * Whether THIS sign-in (its refresh family) came through SSO and is still
+ * live: its refresh token carries the `sso` mark, or, for a family from
+ * before the mark, its Recent sign-ins row says SSO (as policy.ts refreshAllowed).
+ */
+export async function sessionIsSso(userId: unknown, family: unknown): Promise<boolean> {
   const id = String(userId ?? '');
-  if (!mongoose.Types.ObjectId.isValid(id)) return false;
-  return Boolean(await RefreshToken.exists({ userId: id, sso: true, expiresAt: { $gt: new Date() } }));
+  if (!mongoose.Types.ObjectId.isValid(id) || typeof family !== 'string' || !family) return false;
+  const live = await RefreshToken.findOne({ userId: id, family, expiresAt: { $gt: new Date() } }).sort({ _id: -1 }).select('sso').lean<{ sso?: boolean }>();
+  if (!live) return false;
+  if (live.sso === true) return true;
+  return Boolean(await SignInEvent.exists({ userId: id, family, method: 'sso' }));
 }
 
 export type KeySsoVerdict = { ok: true; sso: boolean } | { ok: false };
 
-/** At create or roll: refused for a maker under the rule without an SSO sign-in; otherwise the mark to store. */
-export async function keyCreateVerdict(userId: string): Promise<KeySsoVerdict> {
-  const sso = await hasSsoSignIn(userId);
+/** At create or roll, for the request's own sign-in: refused for a maker under the rule unless it came through SSO; otherwise the mark to store. */
+export async function keyCreateVerdict(userId: string, family: string | undefined): Promise<KeySsoVerdict> {
+  const sso = await sessionIsSso(userId, family);
   if (!(await ssoRuleFor(userId))) return { ok: true, sso };
   return sso ? { ok: true, sso: true } : { ok: false };
 }
