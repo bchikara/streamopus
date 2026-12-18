@@ -14,7 +14,13 @@ const { FX_WORKLET_SOURCE } = await import('../player/fxWorklet.ts');
 let fail = 0;
 const t = (name, ok, extra = '') => { if (!ok) fail++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (extra ? '  ' + extra : '')); };
 const SR = 48000;
-const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', ...args], { maxBuffer: 1 << 28 });
+// Each render takes well under a second; a stuck ffmpeg fails the check with its graph instead of holding the run
+// (reported to hang under load; not reproduced with 80 of these graphs run 10 at a time).
+// -nostdin: ffmpeg never waits on a terminal or an open pipe for keys.
+const ff = (args) => {
+  try { return execFileSync('ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', ...args], { maxBuffer: 1 << 28, timeout: 120_000, stdio: ['ignore', 'pipe', 'pipe'] }); }
+  catch (e) { throw new Error(`ffmpeg ${e.signal ? `stopped after 120 s (${e.signal})` : 'failed'}: ${args.join(' ').slice(0, 300)}`); }
+};
 const f64 = (b) => new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 
 // ---- the backend's copy is the same code (below its header comment)
