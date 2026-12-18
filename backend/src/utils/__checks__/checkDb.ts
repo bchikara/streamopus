@@ -7,8 +7,8 @@
  * run's posts). Every 'db' check in scripts/run-checks.mjs connects through
  * here instead, so parallel runs, worktrees and CI never meet.
  *
- * The server is CHECK_MONGO_URI's (as before; any database named in it is
- * replaced) or localhost:27017. The database is opus-check-<name>-<pid>,
+ * The server is CHECK_MONGO_URI's (any database named in it is replaced);
+ * unset is refused, never localhost:27017. The database is opus-check-<name>-<pid>,
  * dropped at the end after Mongoose's index builds finish (dropping during a
  * build lets the build bring the database back). A run that crashed before
  * its drop is swept by the next run on the same machine once its pid is gone.
@@ -24,7 +24,9 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** This run's database for a check called `name` (letters, digits and dashes). */
 export function checkDbUri(name: string): string {
   if (!/^[a-z0-9-]+$/.test(name)) throw new Error(`check database name "${name}" must be lowercase letters, digits and dashes`);
-  const url = new URL(process.env.CHECK_MONGO_URI || 'mongodb://localhost:27017');
+  // Never a default: localhost:27017 is the owner's dev Mongo. Refused unless this run names its server.
+  if (!process.env.CHECK_MONGO_URI) throw new Error('CHECK_MONGO_URI is not set. A db check never falls back to mongodb://localhost:27017 (the shared dev server). Set CHECK_MONGO_URI=mongodb://localhost:<your mongod port>.');
+  const url = new URL(process.env.CHECK_MONGO_URI);
   url.pathname = `/${PREFIX}${name}-${process.pid}`;
   return url.toString();
 }

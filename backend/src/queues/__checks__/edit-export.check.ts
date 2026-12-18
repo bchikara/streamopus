@@ -29,6 +29,8 @@
  * every stored file, the exports' and the edit's covers included.
  */
 import dotenv from 'dotenv';
+// The running API's database, named in the shell for this run: backend/.env's MONGODB_URI is the shared dev database.
+const RUN_MONGO = process.env.MONGODB_URI ?? '';
 dotenv.config();
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 import { execFileSync, spawnSync } from 'child_process';
@@ -39,7 +41,16 @@ import path from 'path';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 
-const API = process.env.CHECK_API ?? 'https://localhost:8000';
+// Never a default: https://localhost:8000 is the owner's dev API. Refused unless this run names its own.
+const API = process.env.CHECK_API ?? '';
+if (!API) {
+  process.stdout.write('FAIL CHECK_API is not set. This check talks to a running API and never falls back to https://localhost:8000 (the shared dev server). Set CHECK_API=https://localhost:<your API port>.\n');
+  process.exit(1);
+}
+if (!RUN_MONGO) {
+  process.stdout.write('FAIL MONGODB_URI is not set in the environment. This check writes to the running API\'s database and never takes the one in backend/.env (the shared dev database). Set MONGODB_URI to your stack\'s.\n');
+  process.exit(1);
+}
 const HOST_EMAIL = 'e2e-host@test.local';
 const SR = 48000;
 const FPS = 30;
@@ -447,7 +458,7 @@ async function deleteForever(w: World, editId: string, brokenEdit: string, keys:
 }
 
 async function main() {
-  await mongoose.connect(process.env.MONGODB_URI as string);
+  await mongoose.connect(RUN_MONGO);
   const { default: User } = await import('../../models/User');
   const { Recording, Project, Edit, Export } = await import('../../models/Project');
   const { Track } = await import('../../models/Track');
