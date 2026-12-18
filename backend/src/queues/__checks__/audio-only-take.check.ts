@@ -190,7 +190,7 @@ async function main() {
     ok('the green room payload tells a guest it is audio only', seen.audioOnly === true && !('audioOnlyTakeIds' in seen), Object.keys(seen));
 
     process.stdout.write('\n1b. what the room hears over the socket\n');
-    type Mode = { sessionId: string; audioOnly?: boolean; recordingId?: string | null };
+    type Mode = { sessionId: string; audioOnly?: boolean; recordingId?: string | null; changed?: boolean };
     const hostSock = await socketFor(hostToken);
     const guestSock = await socketFor(guestToken);
     sockets.push(hostSock, guestSock);
@@ -203,7 +203,11 @@ async function main() {
     ok('the guest is told when the host turns it off', (await flipped)?.audioOnly === false);
     const flippedBack = next<Mode>(guestSock, 'recording-mode');
     await http('PUT', url, hostToken, { audioOnly: true });
-    ok('and when it is turned back on', (await flippedBack)?.audioOnly === true);
+    const back = await flippedBack;
+    ok('and when it is turned back on, as a real change', back?.audioOnly === true && back.changed === true, back);
+    const same = next<Mode>(guestSock, 'recording-mode');
+    await http('PUT', url, hostToken, { audioOnly: true });
+    ok('turning on what is already on says nothing changed', (await same)?.changed === false);
     const started = next<Mode>(guestSock, 'recording-started');
     // The server makes the take id and answers it in the acknowledgement (services/takeSelection.ts newTakeId).
     const ack = await new Promise<{ ok?: boolean; recordingId?: string }>((resolve) => {

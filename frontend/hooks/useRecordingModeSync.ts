@@ -4,10 +4,10 @@ import { useEffect } from 'react';
 import type { Socket } from 'socket.io-client';
 
 import { api } from '@/lib/api';
-import { recordingModeStore } from '@/lib/studio/recordingModeStore';
+import { isModeNews, recordingModeStore } from '@/lib/studio/recordingModeStore';
 
 type ModeResponse = { success?: boolean; audioOnly?: boolean };
-type ModeEvent = { sessionId?: string; audioOnly?: boolean; recordingInProgress?: boolean };
+type ModeEvent = { sessionId?: string; audioOnly?: boolean; recordingInProgress?: boolean; changed?: boolean };
 type Toast = (type: 'success' | 'error' | 'info' | 'warning', message: string, duration?: number) => void;
 
 /**
@@ -38,12 +38,10 @@ export function useRecordingModeSync(socket: Socket | null, sessionId: string | 
     };
     const onMode = (e: ModeEvent) => {
       if (e.sessionId !== sessionId || typeof e.audioOnly !== 'boolean') return;
-      const before = recordingModeStore.get();
+      const own = recordingModeStore.takeMine(e.audioOnly);
+      const knownBefore = recordingModeStore.get().known;
       recordingModeStore.set(e.audioOnly);
-      // This event is only sent when someone flips the switch, and the flipper's own store already holds the new
-      // value. So a change, or "on" before the entry read has answered (it can lose the race with the event),
-      // is news to this person; "off" while unknown is not (they never heard it was on).
-      if (before.known ? before.audioOnly !== e.audioOnly : e.audioOnly) {
+      if (isModeNews({ audioOnly: e.audioOnly, changed: e.changed }, own, knownBefore)) {
         onShowToast?.('info', e.audioOnly ? 'Audio only is on. Cameras are not recorded.' : 'Audio only is off. Cameras are recorded again.', 5000);
       }
     };

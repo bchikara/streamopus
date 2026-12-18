@@ -50,7 +50,8 @@ export const putRecordingMode = async (req: Request, res: Response): Promise<voi
       return;
     }
     const sessionId = String(access.session._id);
-    getIOSafe()?.to(`studio:${sessionId}`).emit('recording-mode', { sessionId, audioOnly: on });
+    // `changed`: false when it already was in this mode, so nobody is told about a change that did not happen.
+    getIOSafe()?.to(`studio:${sessionId}`).emit('recording-mode', { sessionId, audioOnly: on, changed: changed.modifiedCount > 0 });
     res.json({ success: true, audioOnly: on });
   } catch (error) {
     logger.error('PUT /api/sessions/:id/recording-mode failed', { error: (error as Error).message });

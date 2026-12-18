@@ -190,6 +190,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/socket-rejoin.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/live-state.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/join-mode.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/recording-mode-notice.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/scene-visibility.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/end-session.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/placeholder-handle.check.mjs']],
