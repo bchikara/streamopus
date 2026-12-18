@@ -202,7 +202,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <section aria-label="People" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
           <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} />
-          <MeetingGallery media={L.media} person={L.person} me={myId} handOf={L.handOf} screenStream={L.screenStream} screenName={L.screenName}
+          <MeetingGallery inRoom={Boolean(rooms.b.view?.myRoomId)} media={L.media} person={L.person} me={myId} handOf={L.handOf} screenStream={L.screenStream} screenName={L.screenName}
             noteOf={(id) => (meeting.optedOut.includes(id) ? 'Not transcribed' : null)} />
           <ReactionsLayer reactions={reactions.reactions} nameOf={L.nameOfSocket} />
         </section>
