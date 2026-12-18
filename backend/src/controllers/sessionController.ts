@@ -13,6 +13,7 @@ import { purgeSessionData } from '../services/sessionPurge';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
 import { resolveJoinToken } from '../services/series/seriesLink';
+import { holdOf } from '../services/trust/holds';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -113,6 +114,9 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
       return;
     }
+    // The host suspended: the join page says so and shows nothing of the session (services/trust/holds.ts).
+    const hold = await holdOf({ ownerId: session.userId });
+    if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
     res.status(200).json({
       success: true,
       session: {

@@ -4,6 +4,7 @@ import { logger } from '../utils/logger';
 import { clientAddress } from '../utils/clientIp';
 import { isOverlayTokenShape, overlayRoom } from '../utils/overlayToken';
 import { setupByOverlayToken } from '../services/overlayLink';
+import { holdOf } from '../services/trust/holds';
 
 /**
  * Overlay link pages (OBS browser sources) connect with the link's secret
@@ -42,6 +43,8 @@ export async function authOverlaySocket(socket: Socket, token: string): Promise<
   if (tooMany(ip, now)) return new Error('Too many overlay attempts');
   const setup = isOverlayTokenShape(token) ? await setupByOverlayToken(token) : null;
   if (!setup?.overlayHash) { countFail(ip, now); return new Error('Overlay link not found'); }
+  // The owner suspended: no live updates either (the REST read answers 410).
+  if (await holdOf({ ownerId: setup.userId })) return new Error('Overlay link not available');
   socket.data.overlayRoom = overlayRoom(setup.overlayHash);
   return null;
 }

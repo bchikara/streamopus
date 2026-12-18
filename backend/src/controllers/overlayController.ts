@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Setup, { type ISetup } from '../models/Setup';
 import { logger } from '../utils/logger';
+import { holdOf } from '../services/trust/holds';
 import { createOverlayLink, currentOverlay, overlayLinkOf, revokeOverlayLink, setupByOverlayToken } from '../services/overlayLink';
 
 /**
@@ -52,6 +53,9 @@ export const readOverlay = async (req: Request, res: Response): Promise<void> =>
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     if (!setup) { res.status(404).json({ success: false, message: 'This overlay link is off or was replaced.' }); return; }
+    // The setup's owner suspended: the overlay draws nothing (services/trust/holds.ts).
+    const hold = await holdOf({ ownerId: setup.userId });
+    if (hold) { res.status(hold.status).json({ success: false, code: 'removed', message: hold.message }); return; }
     res.json({ success: true, overlay: await currentOverlay(setup) });
   } catch (error) {
     logger.error('Overlay read failed', error as Error);
