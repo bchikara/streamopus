@@ -22,7 +22,27 @@ const MUST_HOLD = [
   'podcasts', 'podcastEpisodes', 'quoteCards', 'assetLibrary', 'assetFolders', 'backgrounds', 'looks', 'workspaceMemberships',
   'pollsAndQa', 'whiteboards', 'supportThreads', 'markers', 'participants', 'sessionScripts', 'streamReports', 'viewerStats', 'usage', 'streamRuns',
   'slideNotes', 'captionStyles', 'clipPresets', 'editTemplates', 'mediaBins', 'setups', 'sessions', 'chatMessages', 'streamChat',
+  // Security sweep 2026-12-17 follow-up: money, intro/outro, preferences and SSO links were missing.
+  'tips', 'memberTiers', 'members', 'memberPayments', 'products', 'purchases', 'sponsorDeals', 'showIntroOutro', 'preferences', 'ssoIdentities',
 ];
+
+/** Values that must never appear in the file: member and buyer keys (hash and sealed copy). */
+const NEVER = ['MEMBER-KEY-HASH', 'MEMBER-KEY-SEALED', 'BUYER-KEY-HASH', 'BUYER-KEY-SEALED'];
+
+async function seedMoney(seed: Seeder, u: Id, show: Id): Promise<void> {
+  const m = (name: string) => import(`../../models/${name}`) as Promise<{ default: Parameters<Seeder['put']>[0] }>;
+  const money = { accountId: 'acct_check', currency: 'usd', amount: 500 };
+  await seed.put((await m('Tip')).default, { userId: u, ...money, checkoutSessionId: `cs_tip_${String(id())}`, status: 'paid', fee: 25, name: 'Fan', message: 'Great show', expiresAt: new Date() });
+  const tier = await seed.put((await m('MemberTier')).default, { userId: u, name: 'Gold', price: 500, currency: 'usd' });
+  const member = await seed.put((await m('Membership')).default, { userId: u, tierId: tier, email: 'fan@example.invalid', ...money, checkoutSessionId: `cs_m_${String(id())}`, status: 'active', keyHash: 'MEMBER-KEY-HASH', keySealed: 'MEMBER-KEY-SEALED', expiresAt: new Date() });
+  await seed.put((await m('MemberPayment')).default, { userId: u, membershipId: member, invoiceId: `in_${String(id())}`, ...money, fee: 25, paidAt: new Date() });
+  const product = await seed.put((await m('Product')).default, { userId: u, publicId: `p${String(id())}`, kind: 'file', title: 'Preset', price: 900, currency: 'usd', downloadCap: 5, files: [{ key: 'money/products/secret-key.pdf', name: 'preset', ext: 'pdf', size: 10, contentType: 'application/pdf', label: 'File' }] });
+  await seed.put((await m('Purchase')).default, { productId: product, userId: u, email: 'buyer@example.invalid', ...money, checkoutSessionId: `cs_p_${String(id())}`, status: 'paid', fee: 45, downloadCap: 5, keyHash: 'BUYER-KEY-HASH', keySealed: 'BUYER-KEY-SEALED', expiresAt: new Date() });
+  await seed.put((await m('SponsorDeal')).default, { userId: u, brand: 'Acme', amount: 1000 });
+  await seed.put((await import('../../models/ShowBookends')).ShowBookends, { projectId: show, userId: u, intro: { assetId: 'a1', src: '/api/setups/assets/x.mp3', name: 'Intro', kind: 'audio', durationSec: 4 } });
+  await seed.put((await import('../../models/UserPrefs')).UserPrefs, { userId: u, shortcuts: { mark: 'K' } });
+  await seed.put((await import('../../models/Sso')).SsoIdentity, { issuer: 'https://idp.example.invalid', sub: `sub-${String(id())}`, userId: u, workspaceId: id(), email: 'me@example.invalid' });
+}
 
 async function seedAll(seed: Seeder, u: Id): Promise<void> {
   const P = await import('../../models/Podcast');
@@ -59,6 +79,7 @@ async function seedAll(seed: Seeder, u: Id): Promise<void> {
   await seed.put((await import('../../models/Setup')).default, { userId: u, name: 'Kit', destinations: [{ platform: 'youtube', keyCipher: 'SECRET-CIPHER', keyLast4: 'abcd' }] });
   await seed.put((await import('../../models/ChatMessage')).default, { sessionId: s, userId: u, message: 'hi' });
   await seed.put((await import('../../models/StreamChatMessage')).StreamChatMessage, { sessionId: s, userId: u, takeId: 't', takeMs: 1, mid: `m-${String(id())}`, platform: 'youtube', author: 'Viewer', text: 'hi', at: new Date() });
+  await seedMoney(seed, u, show);
 }
 
 async function run(userId: string): Promise<{ text: string; chunks: number; found: boolean }> {
@@ -90,6 +111,9 @@ async function main(): Promise<void> {
     check(lib.length > 0 && 'download' in lib[0], 'library file carries a download field');
     check(!text.includes('HASHED-SECRET') && !text.includes('SECRET-CIPHER'), 'password hash and stream key left out');
     check(!text.includes('"levels"') && !text.includes('teamNotifiedAt'), 'binary look data and support internals left out');
+    for (const v of NEVER) check(!text.includes(v), `left out: ${v}`);
+    const product = (data.products as Array<{ files?: Array<Record<string, unknown>> }> | undefined)?.[0];
+    check(Boolean(product?.files?.[0] && 'download' in product.files[0] && !('key' in product.files[0])), 'product file carries a download field, not its key', product);
     const limits = data.limits as { truncated?: unknown[]; skipped?: unknown[] } | undefined;
     check(Array.isArray(limits?.truncated) && limits?.truncated.length === 0 && limits?.skipped?.length === 0, 'within limits', limits);
     const membership = (data.workspaceMemberships as Array<Record<string, unknown>>)?.[0];

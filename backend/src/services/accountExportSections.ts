@@ -19,6 +19,16 @@ import { ApiKey } from '../models/ApiKey';
 import { WebhookDelivery, WebhookEndpoint } from '../models/Webhook';
 import { ContentExport } from '../models/ContentExport';
 import { LmsPackage } from '../models/LmsPackage';
+import Tip from '../models/Tip';
+import MemberTier from '../models/MemberTier';
+import Membership from '../models/Membership';
+import MemberPayment from '../models/MemberPayment';
+import Product from '../models/Product';
+import Purchase from '../models/Purchase';
+import SponsorDeal from '../models/SponsorDeal';
+import { ShowBookends } from '../models/ShowBookends';
+import { UserPrefs } from '../models/UserPrefs';
+import { SsoIdentity } from '../models/Sso';
 import mongoose from 'mongoose';
 import { growthExportQueries } from './growth/privacy';
 import { bookingExportQueries } from './guestBooking/privacy';
@@ -215,6 +225,41 @@ const CORE: ExportSection[] = [
   { name: 'aiWritingUsage', rows: (c) => cursor(LlmUsage.find({ userId: c.uid }).sort({ createdAt: -1 })) },
 ];
 
+/** A signed link for a product file (stored under money/products/, outside uploads/), or null. */
+async function linkAny(key?: string): Promise<string | null> {
+  if (!key || !/^money\/products\/[A-Za-z0-9._/-]+$/.test(key)) return null;
+  try { return await getPresignedDownloadUrl(key, LINK_SECONDS); } catch (e) {
+    logger.warn('Export link failed', { error: e instanceof Error ? e.message : String(e) });
+    return null;
+  }
+}
+
+/** A product's files with a download link each, never the storage key. */
+const productFiles = async (r: Row): Promise<Row> => {
+  const files = Array.isArray(r.files) ? (r.files as Row[]) : [];
+  return { ...r, files: await Promise.all(files.map(async ({ key, ...f }) => ({ ...f, download: await linkAny(str(key)) }))) };
+};
+
+/**
+ * Money, show intro/outro, preferences and SSO links (security sweep
+ * 2026-12-17 follow-up: these were missing). Tips, members, products and
+ * purchases are the ones sold BY this account; member and buyer keys (hash
+ * and sealed copy) are never included, nor any storage key.
+ */
+const MONEY_AND_PREFS: ExportSection[] = [
+  { name: 'tips', rows: (c) => cursor(Tip.find({ userId: c.uid }).sort({ createdAt: 1 })) },
+  { name: 'memberTiers', rows: (c) => cursor(MemberTier.find({ userId: c.uid })) },
+  { name: 'members', rows: (c) => cursor(Membership.find({ userId: c.uid }).select('-keyHash -keySealed').sort({ createdAt: 1 })) },
+  { name: 'memberPayments', rows: (c) => cursor(MemberPayment.find({ userId: c.uid }).sort({ paidAt: 1 })) },
+  { name: 'products', rows: (c) => mapRows(cursor(Product.find({ userId: c.uid })), productFiles) },
+  { name: 'purchases', rows: (c) => cursor(Purchase.find({ userId: c.uid }).select('-keyHash -keySealed').sort({ createdAt: 1 })) },
+  { name: 'sponsorDeals', rows: (c) => cursor(SponsorDeal.find({ userId: c.uid })) },
+  { name: 'showIntroOutro', rows: (c) => cursor(ShowBookends.find({ userId: c.uid })) },
+  { name: 'preferences', rows: (c) => cursor(UserPrefs.find({ userId: c.uid })) },
+  // Identity provider links (issuer, subject, address): who their organization says they are. No secrets exist on these rows.
+  { name: 'ssoIdentities', rows: (c) => cursor(SsoIdentity.find({ userId: c.uid }).select('issuer sub workspaceId email linkedAt lastAt')) },
+];
+
 const MORE: ExportSection[] = [
   { name: 'podcasts', rows: (c) => mapRows(cursor(Podcast.find({ userId: c.uid })), withLinks(['coverKey'])) },
   { name: 'podcastEpisodes', rows: (c) => mapRows(cursor(PodcastEpisode.find({ userId: c.uid })), withLinks(['transcript.srtKey', 'transcript.vttKey'])) },
@@ -275,6 +320,7 @@ const MORE: ExportSection[] = [
   { name: 'contentExports', rows: (c) => cursor(ContentExport.find({ userId: c.uid }).select('scope workspaceName status totals error readyAt expiresAt createdAt')) },
   // Export for LMS packages they made (no storage key, no link hash).
   { name: 'lmsPackages', rows: (c) => cursor(LmsPackage.find({ userId: c.uid }).select('source exportId sessionId title version mode passPercent quiz status readyAt zipExpiresAt streamUntil revokedAt createdAt')) },
+  ...MONEY_AND_PREFS,
   // Referral code, badge choice, referrals made and the one they came through, embeds (no card keys).
   ...(['growthProfile', 'referrals', 'referredBy', 'embeds'] as const).map((name) => ({ name, rows: (c: ExportCtx) => cursor(growthExportQueries(c.uid)[name] as mongoose.Query<unknown, unknown>) })),
   // Guest booking: pages, releases (every version), guests' bookings (no link secret, no storage key) and signed releases.
