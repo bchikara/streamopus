@@ -138,7 +138,7 @@ async function domainRecheck(): Promise<void> {
   const { recheckDomains } = await import('../domainRecheck');
   const { ssoRequirementFor, forgetSsoRequirements } = await import('../sso/policy');
   const { TXT_NAME, txtValue } = await import('../../utils/ssoRules');
-  const { RECHECK_EVERY_MS, MIN_FAILING_MS } = await import('../../utils/domainRecheckRules');
+  const { RECHECK_EVERY_MS, MIN_FAILING_MS, MAX_UNPROVED_MS } = await import('../../utils/domainRecheckRules');
   const { Notification } = await import('../../models/Notification');
   const { Activity } = await import('../../models/Activity');
   const t0 = Date.now();
@@ -163,25 +163,43 @@ async function domainRecheck(): Promise<void> {
   check(Boolean(await ssoRequirementFor('a@recheck.test')), 'recheck: SSO still required while the TXT proves the domain');
 
   // Resolver failures (SERVFAIL) are not misses, and the attempt is still recorded so the row moves to the back.
+  // Last proof: at(0). Under 7 days of failures the domain keeps its status; at 4 days owners and admins are warned.
   setFakeDnsFailure(TXT_NAME('recheck.test'), true);
-  for (let i = 1; i <= 20; i++) await pass(i);
+  for (let i = 1; i <= 15; i++) await pass(i);
   let s = await SsoDomain.findById(sd._id).lean();
-  check(Boolean(s?.verifiedAt) && s?.failedChecks === 0 && !s?.firstFailedAt, 'recheck: 20 resolver failures over 5 days never unverify or count', s);
-  check(s?.lastAttemptAt?.getTime() === at(20).getTime(), 'recheck: an erroring row records its attempt (no starvation)', s?.lastAttemptAt);
-  check((await Notification.countDocuments(mine)) === 0, 'recheck: resolver failures alert nobody');
+  check(Boolean(s?.verifiedAt) && s?.failedChecks === 0 && !s?.firstFailedAt, 'recheck: resolver failures over ~3.8 days neither unverify nor count', s);
+  check(s?.lastAttemptAt?.getTime() === at(15).getTime() && s?.lastProvedAt?.getTime() === at(0).getTime(), 'recheck: an erroring row records its attempt (no starvation), the last proof stays put', s);
+  check((await Notification.countDocuments(mine)) === 0, 'recheck: resolver failures under 4 days alert nobody');
+  let i = 16;
+  while (at(i).getTime() - at(0).getTime() < MAX_UNPROVED_MS) { await pass(i); i++; }
+  s = await SsoDomain.findById(sd._id).lean();
+  check(Boolean(s?.verifiedAt) && Boolean(await ssoRequirementFor('a@recheck.test')), 'recheck: SERVFAIL just under 7 days keeps the domain verified and enforced', s);
+  const unproved = await Notification.find({ ...mine, title: /has not been able to check/ }).lean();
+  check(unproved.length === 2, 'recheck: owner and admin warned once at 4 days without a proof', unproved.map((n) => n.title));
+  await pass(i);
+  s = await SsoDomain.findById(sd._id).lean();
+  forgetSsoRequirements();
+  check(!s?.verifiedAt && !(await ssoRequirementFor('a@recheck.test')), 'recheck: SERVFAIL for 7 days unverifies: no proof for 7 days, whatever the answers', s);
+  c = await CustomDomain.findById(cd._id).lean();
+  check(Boolean(c?.verifiedAt), 'recheck: the custom domain kept proving itself and stays verified', c);
   setFakeDnsFailure(TXT_NAME('recheck.test'), false);
+  // The owner verifies it again; the miss rules below start from there.
+  i++;
+  await SsoDomain.updateOne({ _id: sd._id }, { $set: { verifiedAt: at(i), lastProvedAt: at(i), lastAttemptAt: null, failedChecks: 0, firstFailedAt: null } });
+  await Notification.deleteMany(mine);
+  await Activity.deleteMany({ workspaceId: ws._id });
 
   // Authoritative misses: unverified only once they span MIN_FAILING_MS (72 h), with notices.
   setFakeTxt(TXT_NAME(host), null);
   setFakeTxt(TXT_NAME('recheck.test'), null);
-  const first = 21;
+  const first = i + 1;
   for (let i = first; i < first + 4; i++) await pass(i);
   s = await SsoDomain.findById(sd._id).lean();
   c = await CustomDomain.findById(cd._id).lean();
   check(Boolean(s?.verifiedAt) && s?.failedChecks === 4 && Boolean(c?.verifiedAt), 'recheck: 4 misses within a day do not unverify yet', s);
   const warned = await Notification.find(mine).lean();
   check(warned.length === 4 && new Set(warned.map((n) => String(n.userId))).size === 2, 'recheck: owner and admin told once per domain when misses start', warned.map((n) => n.title));
-  let i = first + 4;
+  i = first + 4;
   while (at(i).getTime() - at(first).getTime() < MIN_FAILING_MS) { await pass(i); i++; }
   s = await SsoDomain.findById(sd._id).lean();
   check(Boolean(s?.verifiedAt) && Boolean(await ssoRequirementFor('a@recheck.test')), 'recheck: still verified and enforced just short of 72 hours of misses', s);

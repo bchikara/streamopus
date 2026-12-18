@@ -105,7 +105,7 @@ export async function verifyCustomDomain(ctx: BrandingCtx, userId: string, id: s
     return fail(409, `We could not find ${missing} yet. DNS changes can take up to an hour to show.`, 'not-found');
   }
   try {
-    await CustomDomain.updateOne({ _id: d._id, verifiedAt: null }, { $set: { verifiedAt: new Date(), failedChecks: 0, firstFailedAt: null } });
+    await CustomDomain.updateOne({ _id: d._id, verifiedAt: null }, { $set: { verifiedAt: new Date(), lastProvedAt: new Date(), failedChecks: 0, firstFailedAt: null } });
   } catch (e) {
     if ((e as { code?: number }).code === 11000) return fail(409, 'Another workspace has already verified this domain.', 'taken');
     throw e;

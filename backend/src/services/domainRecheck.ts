@@ -29,7 +29,7 @@ import { logger } from '../utils/logger';
 type Id = mongoose.Types.ObjectId;
 const SYSTEM = 'Cue (domain re-check)';
 
-interface Row { _id: Id; workspaceId: Id; token: string; failedChecks?: number; firstFailedAt?: Date | null }
+interface Row { _id: Id; workspaceId: Id; token: string; failedChecks?: number; firstFailedAt?: Date | null; lastProvedAt?: Date | null; lastAttemptAt?: Date | null }
 interface Target { row: Row; name: string; kind: 'custom' | 'sso'; check: () => Promise<{ ok: boolean; extra?: Record<string, unknown> }> }
 
 async function lookup(t: Target): Promise<{ result: CheckResult; extra: Record<string, unknown> }> {
@@ -42,8 +42,8 @@ async function lookup(t: Target): Promise<{ result: CheckResult; extra: Record<s
 }
 
 function setOf(step: RecheckStep, now: Date, extra: Record<string, unknown>): Record<string, unknown> {
-  const base: Record<string, unknown> = { lastAttemptAt: now, failedChecks: step.failedChecks, firstFailedAt: step.firstFailedAt };
-  if (!step.counted) return { lastAttemptAt: now };
+  const base: Record<string, unknown> = { lastAttemptAt: now, lastProvedAt: step.lastProvedAt, failedChecks: step.failedChecks, firstFailedAt: step.firstFailedAt };
+  if (!step.counted) return { lastAttemptAt: now, lastProvedAt: step.lastProvedAt };
   return { ...base, checkedAt: now, ...extra, ...(step.unverify ? { verifiedAt: null } : {}) };
 }
 
@@ -54,7 +54,7 @@ async function recheckOne(t: Target, now: Date): Promise<boolean> {
   const model = (t.kind === 'custom' ? CustomDomain : SsoDomain) as unknown as mongoose.Model<Row>;
   const done = await model.updateOne({ _id: t.row._id, verifiedAt: { $type: 'date' } }, { $set: setOf(step, now, extra) });
   if (done.modifiedCount !== 1) return false;
-  if (step.warn) await noticeDomainCheck(t.row.workspaceId, t.kind, t.name, 'failing');
+  if (step.warn) await noticeDomainCheck(t.row.workspaceId, t.kind, t.name, step.warn);
   if (!step.unverify) return false;
   if (t.kind === 'custom') await forgetHost(t.name); else forgetSsoRequirements();
   logger.warn('Domain no longer verified', { kind: t.kind, domain: t.name, workspaceId: String(t.row.workspaceId) });
@@ -82,7 +82,7 @@ const due = (now: Date) => ({ verifiedAt: { $type: 'date' }, $or: [{ lastAttempt
 async function customTargets(now: Date): Promise<Target[]> {
   if (!customDomainsOn()) return [];
   const rows = await CustomDomain.find(due(now)).sort({ lastAttemptAt: 1, _id: 1 }).limit(RECHECK_BATCH)
-    .select('workspaceId host token failedChecks firstFailedAt').lean<Array<Row & { host: string }>>();
+    .select('workspaceId host token failedChecks firstFailedAt lastProvedAt lastAttemptAt').lean<Array<Row & { host: string }>>();
   return rows.map((d) => ({
     row: d, name: d.host, kind: 'custom' as const,
     check: async () => {
@@ -95,7 +95,7 @@ async function customTargets(now: Date): Promise<Target[]> {
 
 async function ssoTargets(now: Date): Promise<Target[]> {
   const rows = await SsoDomain.find(due(now)).sort({ lastAttemptAt: 1, _id: 1 }).limit(RECHECK_BATCH)
-    .select('workspaceId domain token failedChecks firstFailedAt').lean<Array<Row & { domain: string }>>();
+    .select('workspaceId domain token failedChecks firstFailedAt lastProvedAt lastAttemptAt').lean<Array<Row & { domain: string }>>();
   return rows.map((d) => ({
     row: d, name: d.domain, kind: 'sso' as const,
     check: async () => ({ ok: txtProves(await resolveTxt(TXT_NAME(d.domain), { strict: true }), d.token) }),

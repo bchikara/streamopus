@@ -106,6 +106,8 @@ export interface ISsoDomain extends Document {
   firstFailedAt?: Date | null;
   /** The last periodic re-check attempt, whatever its outcome (orders the re-check queue). */
   lastAttemptAt?: Date | null;
+  /** The last time the re-check proved it (or the start of a legacy row's window); 7 days without one unverifies. */
+  lastProvedAt?: Date | null;
   requireSso: boolean;
   addedBy: Id;
   createdAt: Date;
@@ -120,6 +122,7 @@ const DomainSchema = new Schema<ISsoDomain>({
   failedChecks: { type: Number, default: 0 },
   firstFailedAt: { type: Date, default: null },
   lastAttemptAt: { type: Date, default: null },
+  lastProvedAt: { type: Date, default: null },
   requireSso: { type: Boolean, default: false },
   addedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: { createdAt: true, updatedAt: false } });

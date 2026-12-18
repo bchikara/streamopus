@@ -116,7 +116,7 @@ export async function verifyDomain(ctx: SsoCtx, userId: string, domainId: string
   await SsoDomain.updateOne({ _id: d._id }, { $set: { checkedAt: new Date() } });
   if (!txtProves(records, d.token)) return fail(409, `No matching TXT record on ${TXT_NAME(d.domain)} yet. DNS changes can take up to an hour to show.`, 'not-found');
   try {
-    await SsoDomain.updateOne({ _id: d._id, verifiedAt: null }, { $set: { verifiedAt: new Date(), failedChecks: 0, firstFailedAt: null } });
+    await SsoDomain.updateOne({ _id: d._id, verifiedAt: null }, { $set: { verifiedAt: new Date(), lastProvedAt: new Date(), failedChecks: 0, firstFailedAt: null } });
   } catch (e) {
     if ((e as { code?: number }).code === 11000) return fail(409, 'Another workspace has already verified this domain.', 'taken');
     throw e;
