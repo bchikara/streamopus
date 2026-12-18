@@ -67,3 +67,53 @@ export function uploadNoticeText(stage: UploadNoticeStage, who: string | null, g
   if (stage === 'failed') return { title, body: `The take could not be put together from ${their} recording.` };
   return { title, body: `Nothing has arrived for ${Math.round(UPLOAD_STALL_MS / 60000)} minutes. It continues if ${who ? 'they open' : 'you open'} Cue again on the same device.` };
 }
+
+/** A take quiet this long is not coming back on its own: say it did not finish. */
+export const UPLOAD_ABANDON_MS = 7 * 24 * 60 * 60 * 1000;
+/** Every upload arrived and the server is putting the take together: longer than this and it is stuck. */
+export const ASSEMBLY_STALL_MS = 60 * 60 * 1000;
+
+/**
+ * Where a take that is still "processing" really stands (Today, the Library, Needs you).
+ *   uploading  parts arrived recently, the studio is recording it, or the server is assembling it
+ *   stalled    nothing for UPLOAD_STALL_MS; the device that recorded it may still hold the rest
+ *   abandoned  quiet past UPLOAD_ABANDON_MS, nothing ever arrived, or assembly never ended
+ */
+export type TakeUploadState = 'uploading' | 'stalled' | 'abandoned';
+
+export interface TakeUploadInput {
+  /** The take is still processing; a ready or failed take has no upload state. */
+  processing: boolean;
+  /** Latest sign of life (ms): a part landing, a part declared, the take starting. */
+  lastActivityMs: number;
+  now: number;
+  /** The studio is still recording this take. */
+  recording: boolean;
+  /** Any upload of the take is still open (the device may send more). */
+  open: boolean;
+  /** Anything arrived: a part, a finished upload, a ready track, a length. */
+  hasMedia: boolean;
+  /** Someone declared their part and the server is assembling it. */
+  assembling: boolean;
+}
+
+export function takeUploadState(s: TakeUploadInput): TakeUploadState | null {
+  if (!s.processing) return null;
+  if (s.recording) return 'uploading';
+  const quiet = s.now - s.lastActivityMs;
+  if (quiet < UPLOAD_STALL_MS) return 'uploading';
+  if (quiet >= UPLOAD_ABANDON_MS) return 'abandoned';
+  if (!s.open && s.assembling) return quiet < ASSEMBLY_STALL_MS ? 'uploading' : 'abandoned';
+  if (!s.open && !s.hasMedia) return 'abandoned';
+  return 'stalled';
+}
+
+/** The uploader's own line (guests included): their recording did not finish, and where to fix it. */
+export function uploaderNoticeText(showName: string): { title: string; body: string } {
+  return {
+    title: `Your recording from ${showName} did not finish uploading`,
+    body: 'Open Cue on the device you recorded on. It finishes uploading from there.',
+  };
+}
+
+export const uploaderNoticeKey = (clientId: string, userId: string): string => `upload_unfinished_self:${clientId}:${userId}`.slice(0, 200);

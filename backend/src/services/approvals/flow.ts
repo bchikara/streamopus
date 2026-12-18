@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Approval, MAX_HISTORY, type ApprovalKind, type IApprovalEvent } from '../../models/Approval';
 import { ShareLink } from '../../models/ShareLink';
 import User from '../../models/User';
+import { Recording } from '../../models/Project';
 import {
   applyDecision, approverVerdict, APPROVER_ROLES, canRequest, cleanNote, decideVerdict, isDecision, isLocked, reopenVerdict,
   requestVerdict, startRound, STATUS_LABEL, withdrawVerdict, type ApprovalState, type ApprovalStatus, type DecideActor, type Verdict,
@@ -59,8 +60,18 @@ const event = (action: IApprovalEvent['action'], by: string | null, name: string
 
 /** Writes only when the row is as it was read. */
 async function saveIf(row: ApprovalRow, update: Record<string, unknown>): Promise<void> {
+  // A take's media lock goes up before its approval is written, so no assembly write can land after the approval.
+  if ((update.$set as { status?: string } | undefined)?.status === 'approved') await setTakeMediaLock(row, true);
   const done = await Approval.updateOne({ _id: row._id, updatedAt: row.updatedAt }, update);
+  const now = await Approval.findById(row._id).select('status').lean<{ status?: string }>();
+  await setTakeMediaLock(row, now?.status === 'approved');
   if (done.matchedCount !== 1) fail(409, 'Someone changed this at the same moment. Look again and try once more.');
+}
+
+/** Recording.mediaLockedAt follows the take's approval (takeParts.ts OPEN_TAKE makes assembly writes conditional on it). */
+async function setTakeMediaLock(row: ApprovalRow, locked: boolean): Promise<void> {
+  if (row.kind !== 'take') return;
+  await Recording.updateOne({ _id: row.targetId }, locked ? { $set: { mediaLockedAt: new Date() } } : { $unset: { mediaLockedAt: 1 } });
 }
 
 const pushEvent = (e: IApprovalEvent) => ({ history: { $each: [e], $slice: -MAX_HISTORY } });

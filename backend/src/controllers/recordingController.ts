@@ -8,6 +8,8 @@ import { LOCKED_MESSAGE } from '../utils/approvalRules';
 import { actionFor, canInProject } from '../services/workspaceAccess';
 import { audioTranslationQueue } from '../queues/audioTranslationQueue';
 import { trashTake } from '../services/trash/moves';
+import { keepWhatArrived } from '../services/keepArrived';
+import { NOT_TRASHED } from '../utils/trashRules';
 import { startTranscription } from '../services/transcriptStart';
 import { currentLanguageMenu } from '../services/languages';
 import { canonicalLanguage, languageName } from '../utils/languages/catalog';
@@ -133,7 +135,8 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
 
     logger.debug('DELETE /api/recordings/:id', { id });
 
-    const recording = await Recording.findById(id);
+    // A take already in the Trash is not found here (its own delete-forever lives under /api/trash).
+    const recording = await Recording.findOne({ _id: id, ...NOT_TRASHED });
     if (!recording) {
       res.status(404).json({ success: false, message: 'Recording not found' });
       return;
@@ -154,5 +157,24 @@ export const deleteRecording = async (req: Request, res: Response): Promise<void
   } catch (error: unknown) {
     logger.error('deleteRecording error', error as Error);
     res.status(500).json({ success: false, message: 'Failed to delete recording' });
+  }
+};
+
+/** POST /api/recordings/:id/keep-arrived: a take whose upload did not finish keeps the tracks that arrived (services/keepArrived.ts). */
+export const keepArrivedTracks = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ success: false, message: 'Invalid id' }); return; }
+    const recording = await Recording.findOne({ _id: id, ...NOT_TRASHED }).select('projectId name').lean<{ _id: mongoose.Types.ObjectId; projectId: mongoose.Types.ObjectId; name: string }>();
+    if (!recording) { res.status(404).json({ success: false, message: 'Take not found' }); return; }
+    if (!(await canInProject(req.user!.userId, recording.projectId, 'edit'))) { res.status(403).json({ success: false, message: 'Unauthorized' }); return; }
+    if (await isApproved('take', recording._id)) { res.status(409).json({ success: false, code: 'approved', message: LOCKED_MESSAGE }); return; }
+    // keepWhatArrived checks the Trash and the approval lock again, so no other caller can skip them.
+    const kept = await keepWhatArrived(id);
+    if (!kept.ok) { res.status(kept.status).json({ success: false, message: kept.message, ...(kept.code ? { code: kept.code } : {}) }); return; }
+    res.json({ success: true, message: 'Kept what arrived.' });
+  } catch (error: unknown) {
+    logger.error('keepArrivedTracks error', error as Error);
+    res.status(500).json({ success: false, message: 'Could not keep what arrived' });
   }
 };

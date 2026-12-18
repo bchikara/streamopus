@@ -132,7 +132,7 @@ export function RecordingSafetyOverlays() {
                   {interrupted.title ? `“${interrupted.title}” from` : 'A recording from'}{' '}
                   {new Date(interrupted.startTime).toLocaleString(undefined, { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' })}{' '}
                   didn’t finish: the page closed while recording. What was recorded up to then is kept
-                  in this browser and is added to the recording when you go back into that session.
+                  in this browser, and Cue finishes uploading it while any Cue page is open here.
                 </p>
               </div>
               <button

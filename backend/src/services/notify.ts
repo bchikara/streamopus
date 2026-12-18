@@ -75,22 +75,28 @@ export async function storeNotification(userId: string, kind: NotificationKind, 
 /** Kinds whose body is words someone wrote (quoted in the email). */
 const QUOTED: ReadonlyArray<NotificationKind> = ['comment_mention', 'comment_reply', 'comment_new', 'approval_request', 'approval_decision'];
 
-async function maybeEmail(userId: string, n: INotification): Promise<void> {
+/**
+ * `must`: the line is the only way this person learns of it (their unfinished upload, only their device can finish):
+ * emailed unless they turned the kind off, guests with a real address included.
+ */
+async function maybeEmail(userId: string, n: INotification, must = false): Promise<void> {
   if (!emailConfigured()) return;
   const user = await User.findById(userId).select('email provider notificationPrefs').lean<{ email?: string; provider?: string; notificationPrefs?: EmailPrefs }>();
-  if (!user?.email || user.provider === 'guest' || !wantsEmail(user.notificationPrefs, n.kind)) return;
+  if (!user?.email || /\.invalid$/i.test(user.email)) return;
+  const wanted = must ? !(user.notificationPrefs?.emailOff ?? []).includes(n.kind) : user.provider !== 'guest' && wantsEmail(user.notificationPrefs, n.kind);
+  if (!wanted) return;
   const mail = notificationMail({
     title: n.title, body: n.body, url: n.link ? appUrl(n.link) : undefined, quoted: QUOTED.includes(n.kind), preferencesUrl: preferencesUrl(),
   });
   await sendEmail({ kind: notifyKind(n.kind), to: user.email, ...mail, unsubscribe: { t: 'notification', userId, kind: n.kind } });
 }
 
-export async function notify(userId: string, kind: NotificationKind, payload: NotifyPayload): Promise<void> {
+export async function notify(userId: string, kind: NotificationKind, payload: NotifyPayload, opts: { mustEmail?: boolean } = {}): Promise<void> {
   try {
     const row = await storeNotification(userId, kind, payload);
     if (!row) return;
     socketRef()?.to(`user:${userId}`).emit('notification', viewOf(row));
-    await maybeEmail(userId, row).catch((e: Error) => logger.warn('Notification email not sent', { kind, error: e.message }));
+    await maybeEmail(userId, row, opts.mustEmail).catch((e: Error) => logger.warn('Notification email not sent', { kind, error: e.message }));
   } catch (error) {
     logger.warn('Notification not stored', { kind, error: (error as Error).message });
   }

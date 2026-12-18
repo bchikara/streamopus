@@ -10,6 +10,7 @@
 
 import {
   isStalled, uploadNoticeAction, uploadNoticeKey, uploadNoticeText, UPLOAD_STALL_MS, UPLOAD_WATCH_WINDOW_MS,
+  takeUploadState, uploaderNoticeKey, uploaderNoticeText, UPLOAD_ABANDON_MS, ASSEMBLY_STALL_MS,
   type UploadNoticeEvent, type UploadNoticeStage,
 } from '../uploadNotice';
 
@@ -72,6 +73,24 @@ t('a guest: "Upload from Sam didn\'t finish"', guest.title === "Upload from Sam 
 const own = uploadNoticeText('failed', null);
 t('the host\'s own: "Your upload didn\'t finish"', own.title === "Your upload didn't finish" && own.body.includes('your'), own);
 t('gaps are counted in the body', uploadNoticeText('gaps', 'Sam', 2).body.includes('2 gaps') && uploadNoticeText('gaps', 'Sam', 1).body.includes('1 gap '));
+
+// Where a processing take stands (Today, Library, Needs you): never "uploading" forever.
+const take = { processing: true, lastActivityMs: now - UPLOAD_STALL_MS, now, recording: false, open: true, hasMedia: true, assembling: false };
+t('a ready take has no upload state', takeUploadState({ ...take, processing: false }) === null);
+t('parts arrived a minute ago: uploading', takeUploadState({ ...take, lastActivityMs: now - 60_000 }) === 'uploading');
+t('the studio is still recording it: uploading, however quiet', takeUploadState({ ...take, recording: true, lastActivityMs: 0 }) === 'uploading');
+t('quiet for the stall time with an open upload: paused (stalled)', takeUploadState(take) === 'stalled');
+t('quiet, nothing open but parts arrived and nothing declared: still waits on the device', takeUploadState({ ...take, open: false }) === 'stalled');
+t('quiet past the cut-off: abandoned', takeUploadState({ ...take, lastActivityMs: now - UPLOAD_ABANDON_MS }) === 'abandoned');
+t('three weeks quiet (the 27 Nov takes): abandoned', takeUploadState({ ...take, lastActivityMs: now - 21 * 24 * 3600_000 }) === 'abandoned');
+t('0 sec, no upload ever opened, quiet: abandoned', takeUploadState({ ...take, open: false, hasMedia: false }) === 'abandoned');
+t('0 sec but an upload is open: the device may still send it', takeUploadState({ ...take, hasMedia: false }) === 'stalled');
+t('0 sec and brand new: uploading', takeUploadState({ ...take, open: false, hasMedia: false, lastActivityMs: now - 5000 }) === 'uploading');
+t('declared and assembling, quiet under an hour: uploading', takeUploadState({ ...take, open: false, assembling: true, lastActivityMs: now - ASSEMBLY_STALL_MS + 1000 }) === 'uploading');
+t('assembling for over an hour: did not finish', takeUploadState({ ...take, open: false, assembling: true, lastActivityMs: now - ASSEMBLY_STALL_MS }) === 'abandoned');
+const mine = uploaderNoticeText('Morning Show');
+t('the uploader is told where to fix it', mine.title === 'Your recording from Morning Show did not finish uploading' && mine.body.startsWith('Open Cue on the device you recorded on'), mine);
+t('the uploader\'s key differs from the host\'s', uploaderNoticeKey('t1', 'u1') !== uploadNoticeKey('t1', 'u1') && uploaderNoticeKey('x'.repeat(300), 'u').length === 200);
 
 process.stdout.write(`\n${n - fail}/${n} passed\n`);
 process.exit(fail ? 1 : 0);

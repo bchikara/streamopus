@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { MultipartUpload } from '../models/MultipartUpload';
 import { Recording } from '../models/Project';
+import { Track } from '../models/Track';
 import Session from '../models/Session';
 import { TAKE_PLACEHOLDER_NAME } from './takeSelection';
 import { deleteObject } from './r2Service';
@@ -71,5 +72,34 @@ export async function sweepEmptyTakes(now = Date.now()): Promise<number> {
     removed += (await Recording.deleteOne({ _id: r._id, ...NOTHING_CAME })).deletedCount;
   }
   if (removed) logger.info('Empty takes removed', { removed });
+  return removed;
+}
+
+/** A renamed take (session name from the program recording, a backup or a declare) that still never got media: given this long. */
+export const UNFINISHED_EMPTY_TAKE_DAYS = 7;
+const NO_PARTS = { status: 'processing', duration: { $in: [0, null] }, backupCopy: { $exists: false }, $or: [{ takeParts: { $exists: false } }, { takeParts: {} }] };
+
+/**
+ * The 27 Nov case: a take still "processing", 0 sec, no part declared, no backup, whatever its name, a week after
+ * its start. Kept when any upload of it got a part or finished, or it has a track: only takes that never received
+ * any media go. A week, not the 24 h watch window, so a device that recorded offline still has time to send it.
+ */
+export async function sweepUnfinishedEmptyTakes(now = Date.now()): Promise<number> {
+  const before = new Date(now - UNFINISHED_EMPTY_TAKE_DAYS * 24 * 3600_000);
+  const rows = await Recording.find({ ...NO_PARTS, createdAt: { $lt: before } })
+    .select('sessionId tempRecordingId').limit(BATCH).lean<Array<{ _id: Id; sessionId?: Id; tempRecordingId?: string }>>();
+  let removed = 0;
+  for (const r of rows) {
+    if (r.sessionId && await Session.exists({ _id: r.sessionId, recordingActive: true, activeRecordingId: r.tempRecordingId })) continue;
+    const media = await MultipartUpload.exists({
+      $and: [
+        { $or: [...(r.tempRecordingId ? [{ recordingClientId: r.tempRecordingId }] : []), { recordingId: r._id }] },
+        { $or: [{ status: 'completed' }, { 'completedParts.0': { $exists: true } }] },
+      ],
+    });
+    if (media || await Track.exists({ recordingId: r._id })) continue;
+    removed += (await Recording.deleteOne({ _id: r._id, ...NO_PARTS })).deletedCount;
+  }
+  if (removed) logger.info('Unfinished empty takes removed', { removed });
   return removed;
 }

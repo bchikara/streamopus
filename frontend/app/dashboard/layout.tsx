@@ -8,7 +8,8 @@ import { useEffect } from 'react';
 
 /**
  * Hosts get their workspace. Someone who joined by link gets the guest page instead.
- * The upload tray lives here so files keep going (and stay in view) while moving between pages.
+ * The upload tray lives here so files keep going (and stay in view) while moving between pages. Take uploads
+ * a closed tab left finish from every route (components/RootProvider.tsx TakeFinishing).
  */
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user } = useUserProfile();

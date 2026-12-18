@@ -91,7 +91,7 @@ export function CallSheetHome() {
         {home.live.map((b) => <LiveNow key={b.id} b={b} people={home.present} me={user?.id} />)}
         <p className="text-[15px] text-[#6B6F76]">{today}</p>
         <h1 className="mt-1 font-tape-display text-[clamp(2.2rem,4.4vw,3.6rem)] font-medium leading-[1] tracking-[-0.03em]">Today in your studio</h1>
-        {!home.loading && home.shows.length > 0 && <Summary safe={home.safeToday} waiting={home.waiting} next={next?.at} />}
+        {!home.loading && home.shows.length > 0 && <Summary safe={home.safeToday} waiting={home.waiting} uploads={home.uploads} next={next?.at} />}
         <div className="mt-8"><RecapNotice /></div>
         <div className="mt-2 grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
           {home.showsQ.error && !home.showsQ.data ? <LoadFailed error={home.showsQ.error} what="your takes and shows" onRetry={home.showsQ.retry} /> : home.loading ? <SheetSkeleton label="Loading your studio" /> : home.takes.length === 0 ? (
@@ -145,13 +145,15 @@ function FirstSteps({ onboarding, loading, name, on }: { onboarding?: Onboarding
 }
 
 /** One sentence that states the studio at a glance, so nobody has to read the whole sheet to know it's fine. */
-function Summary({ safe, waiting, next }: { safe: number; waiting: number; next?: number }) {
+/** `uploads`: unfinished and paused uploads, from the Needs you list (lib/recording/takeUploadView.ts uploadsSummary). */
+function Summary({ safe, waiting, uploads, next }: { safe: number; waiting: number; uploads: string | null; next?: number }) {
   const bits = [
     safe ? `${safe} take${safe === 1 ? '' : 's'} safe today` : 'No takes yet today',
-    waiting ? `${waiting} moment${waiting === 1 ? '' : 's'} waiting for you` : 'nothing waiting for you',
+    ...(uploads ? [uploads] : []),
+    waiting ? `${waiting} moment${waiting === 1 ? '' : 's'} waiting for you` : uploads ? null : 'nothing waiting for you',
     next ? `next session at ${new Date(next).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'nothing booked',
   ];
-  return <p className="mt-3 text-[18px] text-[#4A4E55]">{bits.join(', ')}.</p>;
+  return <p className="mt-3 text-[18px] text-[#4A4E55]">{bits.filter(Boolean).join(', ')}.</p>;
 }
 
 /** A session in progress takes the top of the page. Black, not red, and "in the studio", not "on air": joining is not recording or streaming. */

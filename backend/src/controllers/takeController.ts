@@ -3,7 +3,7 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { stampForSession } from '../services/takeSelection';
 import Session from '../models/Session';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
-import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
+import { assertTakeOpen, ensureRecording, setTakePart, takePartKey, takeStatusFor, TakeLocked } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
 import { isRehearsalTake } from '../services/attendeeState';
 import { rehearsalTakeName } from '../utils/rehearsal';
@@ -96,6 +96,19 @@ export async function takeRefused(anchorSessionId: unknown, clientId: string, us
   return Boolean(await MultipartUpload.exists({ recordingClientId: clientId, userId, segmentIndex: { $exists: true }, sessionId: { $ne: anchorSessionId } }));
 }
 
+/**
+ * The device came back after the server finished its part without it (services/autoDeclare.ts): forget what was
+ * built from the backup or around the gaps, so assembly builds the part again from the device's full recording.
+ */
+async function upgradeAutoPart(recordingId: string, part: string): Promise<void> {
+  // Never on an approved take or one in the Trash: the approved media stays as it is (the upgrade is skipped).
+  await assertTakeOpen(recordingId);
+  const doc = await Recording.findById(recordingId).select(`takeParts.${part}.auto`).lean<{ takeParts?: Record<string, { auto?: unknown }> }>();
+  if (!doc?.takeParts?.[part]?.auto) return;
+  await Recording.updateOne({ _id: recordingId }, { $unset: { [`takeParts.${part}.streams`]: 1, [`takeParts.${part}.auto`]: 1, [`takeParts.${part}.gaps`]: 1 }, $set: { [`takeParts.${part}.upgradedAt`]: new Date() } });
+  logger.info('Take part upgraded: the device came back with its recording', { recordingId });
+}
+
 export const completeTake = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user!.userId;
@@ -170,11 +183,16 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
     // Registered before the job runs, so the Recording stays "processing" until
     // every participant who declared a take has been assembled.
     const recording = await ensureRecording(data);
+    await upgradeAutoPart(String(recording._id), takePartKey(data.userId, data.part));
     await setTakePart(String(recording._id), takePartKey(data.userId, data.part), 'assembling');
     const job = await addTakeAssemblyJob(data);
 
     res.status(202).json({ success: true, jobId: String(job.id), status: 'assembling' });
   } catch (error) {
+    if (error instanceof TakeLocked) {
+      res.status(error.reason === 'approved' ? 409 : 404).json({ success: false, code: error.reason, message: error.message });
+      return;
+    }
     logger.error('POST /api/recordings/takes/:clientId/complete failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not complete the take' });
   }
@@ -196,7 +214,9 @@ export const getTakeStatus = async (req: Request, res: Response): Promise<void> 
     }
     const status = await takeStatusFor(clientId, takePartKey(String(req.user!.userId), req.phoneCamera ? 'phone' : undefined));
     if (!status) {
-      res.status(404).json({ success: false, message: 'No take of yours with this id' });
+      // No take at all (purged, or deleted for good): the device may forget its copy. Otherwise their part was never declared.
+      const gone = !(await Recording.exists({ tempRecordingId: clientId }));
+      res.status(404).json({ success: false, state: gone ? 'gone' : 'none', message: 'No take of yours with this id' });
       return;
     }
     res.json({ success: true, ...status });

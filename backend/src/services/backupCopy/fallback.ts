@@ -3,7 +3,8 @@ import { Project, Recording } from '../../models/Project';
 import { Track } from '../../models/Track';
 import { R2FileManager, deleteObject } from '../r2Service';
 import { probeSegment, type StitchedTake } from '../takeStitchService';
-import { markStreamDone, readTakePart, setTakePart, type TakeStreamDone } from '../takeParts';
+import { markStreamDone, OPEN_TAKE, readTakePart, setTakePart, takeLocked, TakeLocked, type TakeStreamDone } from '../takeParts';
+import { swapTracks } from '../takeTracks';
 import { createAudioTracks, createVideoTracks } from '../uploadRecordingService';
 import { logger } from '../../utils/logger';
 import { decisionFor, noteBackupUse, readBackupCopy, removeRendered, renderWithBackup, scheduleBackupDeletion, type LocalFile, type Rendered } from './apply';
@@ -66,31 +67,37 @@ export async function withBackup(recordingId: string, userId: string, stitched: 
   }
 }
 
-/** Saves `file` as the person's tracks for `stream`, replacing whatever was there. */
-async function replaceStreamTracks(recordingId: string, userId: string, stream: Stream, file: Rendered, label: string): Promise<void> {
+/**
+ * Saves `file` as the person's tracks for `stream`, replacing whatever was there: the new tracks are made first and
+ * swapped in with one write conditional on the take still being open (services/takeTracks.ts). A take approved or
+ * trashed meanwhile keeps its old tracks; the new file is removed and TakeLocked thrown.
+ */
+export async function replaceStreamTracks(recordingId: string, userId: string, stream: Stream, file: Rendered, label: string): Promise<void> {
   const recording = await Recording.findById(recordingId);
   if (!recording) throw new Error(`Recording ${recordingId} no longer exists`);
   const sourceId = `take-${userId}-${stream}`;
   const isVideo = file.mimeType.startsWith('video/');
   const { key } = await R2FileManager.uploadToR2(file.outputPath, isVideo ? 'video' : 'audio');
   const old = await Track.find({ recordingId, sourceId: { $in: [sourceId, `${sourceId}-audio`] } }).select('_id s3Key').lean<Array<{ _id: mongoose.Types.ObjectId; s3Key?: string }>>();
-  if (old.length) {
-    await Track.deleteMany({ _id: { $in: old.map((t) => t._id) } });
-    await Recording.updateOne({ _id: recordingId }, { $pull: { trackIds: { $in: old.map((t) => t._id) } } });
-    await Promise.all(old.map((t) => (t.s3Key?.startsWith('uploads/') ? deleteObject(t.s3Key).catch(() => false) : false)));
-  }
   const source = {
     participantId: userId, name: `${recording.name} (${label})`, size: file.size, mimeType: file.mimeType, sourceId,
     sourceType: (isVideo ? 'camera' : 'mic') as 'camera' | 'mic', durationSec: file.durationSec, hasAudio: file.hasAudio,
     ...(file.width && file.height ? { width: file.width, height: file.height } : {}),
   };
   const ids = isVideo ? await createVideoTracks(source, recording, key) : await createAudioTracks(source, recording, key);
-  await Recording.updateOne({ _id: recordingId }, { $addToSet: { trackIds: { $each: ids } }, $max: { duration: Math.round(file.durationSec * 1000) / 1000 } });
-  await markStreamDone(recordingId, userId, stream, file.durationSec, file.covered);
+  try {
+    await swapTracks(recordingId, old, ids);
+  } catch (error) {
+    if (error instanceof TakeLocked) await deleteObject(key).catch(() => false);
+    throw error;
+  }
+  await Recording.updateOne({ _id: recordingId, ...OPEN_TAKE }, { $max: { duration: Math.round(file.durationSec * 1000) / 1000 } });
+  if (!(await markStreamDone(recordingId, userId, stream, file.durationSec, file.covered))) throw new TakeLocked('approved');
 }
 
 /** A person already assembled from their own file: fill its holes from the saved backup. */
 export async function repairPerson(recordingId: string, userId: string): Promise<FallbackDecision> {
+  if (await takeLocked(recordingId)) return { kind: 'none' };
   const part = await readTakePart(recordingId, userId);
   const stream = primaryStream(part?.streams);
   if (!part || part.status === 'assembling' || !stream) return { kind: 'none' };
@@ -112,7 +119,12 @@ export async function repairPerson(recordingId: string, userId: string): Promise
       hasAudio: Boolean(probe.audio), frame: probe.video ? { width: probe.video.width, height: probe.video.height, fps: probe.fps } : null,
     };
     rendered = await renderWithBackup(copy, userId, decision, local, !probe.video);
-    await replaceStreamTracks(recordingId, userId, stream, rendered, `${stream}, with backup copy`);
+    try {
+      await replaceStreamTracks(recordingId, userId, stream, rendered, `${stream}, with backup copy`);
+    } catch (error) {
+      if (error instanceof TakeLocked) return { kind: 'none' };
+      throw error;
+    }
     await afterDecision(recordingId, userId, copy, decision);
     return decision;
   } finally {
@@ -123,6 +135,8 @@ export async function repairPerson(recordingId: string, userId: string): Promise
 
 /** Nothing of this person's own recording arrived (or it failed): the backup becomes their recording. */
 export async function wholeFromBackup(recordingId: string, userId: string): Promise<FallbackDecision> {
+  // Approved or in the Trash: the backup never replaces what is there.
+  if (await takeLocked(recordingId)) return { kind: 'none' };
   const copy = await readBackupCopy(recordingId);
   const decision = decisionFor(copy, userId, null);
   if (!copy || decision.kind === 'none') return decision;
@@ -131,7 +145,12 @@ export async function wholeFromBackup(recordingId: string, userId: string): Prom
   const rendered = await renderWithBackup(copy, userId, decision, null, Boolean(rec.audioOnly));
   try {
     const stream: Stream = rendered.mimeType.startsWith('video/') ? 'camera' : 'audio';
-    await replaceStreamTracks(recordingId, userId, stream, rendered, 'backup copy');
+    try {
+      await replaceStreamTracks(recordingId, userId, stream, rendered, 'backup copy');
+    } catch (error) {
+      if (error instanceof TakeLocked) return { kind: 'none' };
+      throw error;
+    }
     // Not marked as the person's own stream: if their upload arrives after all, assembly replaces this.
     await Recording.updateOne({ _id: recordingId }, { $unset: { [`takeParts.${userId}.streams.${stream}`]: 1 } });
     await setTakePart(recordingId, userId, 'ready');

@@ -13,6 +13,7 @@ import type { ImportTags } from '../services/media/importTags';
 import { posterPaths } from '../services/posterUrl';
 import { boardOnlyItem, boardOnlyListItems } from '../services/libraryBoards';
 import { NOT_TRASHED } from '../utils/trashRules';
+import { takeSafety, takeUploadStates } from '../services/takeUploadState';
 
 /**
  * The library: everything you have recorded, one item per session (the takes
@@ -24,7 +25,7 @@ import { NOT_TRASHED } from '../utils/trashRules';
  */
 
 type Id = mongoose.Types.ObjectId;
-interface RecLean { _id: Id; projectId: Id; sessionId?: Id; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; audioOnly?: boolean; createdAt: Date; prep?: IRecordingPrep; participants?: Array<{ participantId?: Id; participantName?: string }>; multitrack?: { state?: string }; backupCopy?: { used?: BackupUse[] }; importTags?: ImportTags }
+interface RecLean { _id: Id; projectId: Id; sessionId?: Id; tempRecordingId?: string; takeParts?: Record<string, { status?: string; at?: Date }>; name: string; duration?: number; status?: string; thumbnail?: string; posterKey?: string; audioOnly?: boolean; createdAt: Date; prep?: IRecordingPrep; participants?: Array<{ participantId?: Id; participantName?: string }>; multitrack?: { state?: string }; backupCopy?: { used?: BackupUse[] }; importTags?: ImportTags }
 interface TrackLean { _id: Id; recordingId: Id; participantId?: Id; type: string; sourceType?: string; status: string; duration?: number; size?: number; format?: string; waveformData?: number[]; width?: number; height?: number; proxy?: { status?: string } }
 
 /** An added file on its way to the editor (services/media/prepare.ts); absent on studio takes. */
@@ -108,7 +109,7 @@ async function loadLibrary(userId: string, showId?: string) {
   const projectIds = showId ? projects.filter((p) => String(p._id) === showId).map((p) => p._id) : projects.map((p) => p._id);
   // Pictures added in the editor (Recording.still) are editor media, not takes.
   const recs = await Recording.find({ projectId: { $in: projectIds }, still: { $exists: false }, ...NOT_TRASHED })
-    .select('projectId sessionId name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used')
+    .select('projectId sessionId tempRecordingId takeParts name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used')
     .sort({ createdAt: -1 }).limit(MAX_RECORDINGS).lean<RecLean[]>();
   const recIds = recs.map((r) => r._id);
   const [tracks, clips, sessions] = await Promise.all([
@@ -131,10 +132,11 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
     const tracksBy = new Map<string, TrackLean[]>();
     for (const t of tracks) { const k = String(t.recordingId); const list = tracksBy.get(k); if (list) list.push(t); else tracksBy.set(k, [t]); }
     const posters = await posterPaths(recs);
+    const uploads = await takeUploadStates(recs);
 
     const items = new Map<string, {
       key: string; sessionId: string | null; name: string; showId: string; showName: string; at: string; durationSec: number;
-      takes: Array<{ id: string; name: string; duration: number; status: string; thumbnail: boolean; poster: string | null; audioOnly: boolean; createdAt: string; prep?: ReturnType<typeof prepOf>; backupUsed?: ReturnType<typeof backupUsedOf> }>;
+      takes: Array<{ id: string; name: string; duration: number; status: string; thumbnail: boolean; poster: string | null; audioOnly: boolean; createdAt: string; prep?: ReturnType<typeof prepOf>; backupUsed?: ReturnType<typeof backupUsedOf>; upload?: ReturnType<typeof uploads.get>; safety?: ReturnType<typeof takeSafety> }>;
       people: string[]; tracks: number; tracksReady: number; tracksFailed: number; clipsWaiting: number;
     }>();
     for (const r of recs) {
@@ -150,7 +152,7 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
         };
         items.set(key, item);
       }
-      item.takes.push({ id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r) });
+      item.takes.push({ id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), upload: uploads.get(String(r._id)), safety: takeSafety(r) });
       item.durationSec += r.duration ?? 0;
       item.tracks += own.length;
       item.tracksReady += own.filter((t) => t.status === 'ready').length;
@@ -191,7 +193,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     const projects = await visibleShows(userId, recId, id);
     const owned = new Set(projects.map((p) => String(p._id)));
     const recs = (await Recording.find(recId ? { _id: recId, ...NOT_TRASHED } : { sessionId: id, ...NOT_TRASHED })
-      .select('projectId sessionId name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used importTags').sort({ createdAt: 1 }).lean<RecLean[]>())
+      .select('projectId sessionId tempRecordingId takeParts name duration status thumbnail posterKey audioOnly createdAt prep participants.participantId participants.participantName multitrack.state backupCopy.used importTags').sort({ createdAt: 1 }).lean<RecLean[]>())
       .filter((r) => owned.has(String(r.projectId)));
     if (recs.length === 0) {
       const board = recId ? null : await boardOnlyItem(userId, id);
@@ -209,6 +211,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
     const names = await namesFor(tracks.map((t) => t.participantId).filter((x): x is Id => Boolean(x)), recs);
     const show = projects.find((p) => String(p._id) === String(recs[0].projectId));
     const posters = await posterPaths(recs);
+    const uploads = await takeUploadStates(recs);
 
     res.json({
       success: true,
@@ -221,7 +224,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
         takes: recs.map((r) => {
           const own = tracks.filter((t) => String(t.recordingId) === String(r._id));
           return {
-            id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), tags: tagsOf(r),
+            id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), tags: tagsOf(r), upload: uploads.get(String(r._id)), safety: takeSafety(r),
             tracks: own.map((t) => ({
               id: String(t._id), type: t.type, source: t.sourceType ?? t.type, status: t.status,
               person: names.get(String(t.participantId)) ?? 'Guest', duration: t.duration ?? 0, size: t.size ?? 0,

@@ -14,6 +14,7 @@ import { RecordingProvider } from '@/contexts/RecordingContext';
 import ClientHydrator from './ClientHydrator';
 import { MotionPreference } from './MotionPreference';
 import { ConnectionBanner } from './tape/states/ConnectionBanner';
+import { TakeFinishing } from './tape/uploadTray/TakeFinishing';
 
 interface RootProviderProps {
   children: ReactNode;
@@ -33,6 +34,7 @@ interface RootProviderProps {
  * - MediaSettingsProvider (for media device and background settings)
  * - RecordingProvider (for recording state and upload queue)
  * - ClientHydrator (for preventing hydration mismatches)
+ * - TakeFinishing: take uploads this device still holds finish on every route (lib/recording/backgroundResume.ts)
  */
 export default function RootProvider({ children }: RootProviderProps) {
   return (
@@ -47,7 +49,7 @@ export default function RootProvider({ children }: RootProviderProps) {
                       <MediaSettingsProvider>
                         <RecordingProvider>
                           <ChatProvider>
-                            <MotionPreference>{children}<ConnectionBanner /></MotionPreference>
+                            <MotionPreference>{children}<ConnectionBanner /><TakeFinishing /></MotionPreference>
                           </ChatProvider>
                         </RecordingProvider>
                       </MediaSettingsProvider>

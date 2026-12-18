@@ -64,6 +64,7 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
 export const WORKER_SPECS: Record<string, { label: string; everyMs: number }> = {
   'invite-reminders': { label: 'Invite and webinar reminders tick (also certificates)', everyMs: 60_000 },
   'upload-watch': { label: 'Unfinished upload notice sweep', everyMs: 5 * 60_000 },
+  'take-auto-declare': { label: 'Takes finished without a closed browser', everyMs: 60_000 },
   'stream-health': { label: 'Live stream health monitor', everyMs: 3000 },
   'stream-delay': { label: 'Stream delay relays (delayed destinations)', everyMs: 1000 },
   'stream-usage': { label: 'Stream usage meter', everyMs: 2 * 60_000 },

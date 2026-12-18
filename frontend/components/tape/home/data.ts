@@ -6,6 +6,7 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { useSession } from '@/contexts/SessionContext';
 import { getData } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
+import { inFlightNotOnTakes, uploadNeed, uploadsSummary, type TakeSafety, type TakeUpload } from '@/lib/recording/takeUploadView';
 
 /**
  * Everything the call sheet needs, from APIs that exist today: shows with
@@ -15,7 +16,8 @@ import { useApiData } from '@/lib/net/useApiData';
  */
 
 export interface Track { id: string; type: string; status: 'processing' | 'ready' | 'error' }
-export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: boolean | null; poster?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string }
+/** `upload`: where a still-processing take really stands (backend services/takeUploadState.ts); absent once ready. */
+export interface Take { id: string; name: string; duration: number; status: 'processing' | 'ready' | 'error'; thumbnail?: boolean | null; poster?: string | null; createdAt: string; tracks: Track[]; showId: string; showName: string; upload?: TakeUpload; safety?: TakeSafety }
 export interface Show { id: string; name: string; thumbnail?: string | null; recordingCount: number; lastViewedAt?: string | null; recordings: Omit<Take, 'showId' | 'showName'>[] }
 export interface Booking { planned?: boolean; id: string; name: string; at: number; status: string; invitees: number; started?: boolean; showId?: string; shareToken?: string; people: Readiness[] }
 /**
@@ -112,7 +114,7 @@ export function useHome() {
   const showsQ = useShows();
   const loadedShows = showsQ.data;
   const { sessions, refetchSessions } = useSession();
-  const inFlight = useInFlight();
+  const inFlightRows = useInFlight();
   const present = usePresence();
   const [clips, setClips] = useState<ClipRow[]>([]);
   useEffect(() => {
@@ -126,6 +128,8 @@ export function useHome() {
   const takes: Take[] = shows
     .flatMap((s) => (s.recordings ?? []).map((r) => ({ ...r, showId: s.id, showName: s.name })))
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  // A take the sheet already shows as paused or unfinished is not said again by the per-person upload row.
+  const inFlight = inFlightNotOnTakes(inFlightRows, takes);
   const now = Date.now();
   const hereIn = new Set(present.map((p) => `${p.sessionId}:${p.userId}`));
   const all: Booking[] = sessions.map((s) => ({
@@ -158,6 +162,10 @@ export function useHome() {
     const n = byTake.get(t.id);
     if (n) needs.push({ key: `m-${t.id}`, tone: 'lime', text: `${n} moment${n === 1 ? '' : 's'} to review from ${t.showName}`, action: 'Review', href: `/dashboard/library?show=${t.showId}`, review: { takeId: t.id, title: t.showName } });
     if (t.tracks.some((k) => k.status === 'error')) needs.push({ key: `e-${t.id}`, tone: 'red', text: `A track in ${t.showName} did not finish`, action: 'Check', href: `/dashboard/library?show=${t.showId}` });
+    // A paused or unfinished upload is never "safe": it is listed until it finishes, is kept or removed.
+    const up = t.upload && uploadNeed(t.upload, t.showName);
+    if (up) needs.push({ key: `p-${t.id}`, ...up, href: `/dashboard/library?show=${t.showId}` });
+    if (t.safety?.kind === 'missing') needs.push({ key: `e-m-${t.id}`, tone: 'red', text: `An upload in ${t.showName} didn’t finish`, action: 'See', href: `/dashboard/library?show=${t.showId}` });
   });
   // Only a failed upload needs the host. One waiting on someone's computer finishes when they open Cue
   // again (crash journal), and the calm "Saving" line on the timeline already shows it.
@@ -178,10 +186,12 @@ export function useHome() {
   const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
   const safeToday = takes.filter((t) => +new Date(t.createdAt) >= +dayStart && t.status === 'ready' && !t.tracks.some((k) => k.status !== 'ready')).length;
   const waiting = clips.length;
+  // Counted from Needs you itself, so the subtitle and the list never disagree.
+  const uploads = uploadsSummary(needs);
 
   // The link to hand out when nothing is booked: the newest session that is still open, so repeated
   // "copy guest link" never creates a pile of empty sessions.
   const openLink = all.filter((b) => b.shareToken && (b.status === 'scheduled' || b.status === 'active' || b.status === 'live')).sort((a, b) => b.at - a.at)[0];
 
-  return { present, inFlight, openLink, loading: showsQ.loading, showsQ, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting };
+  return { present, inFlight, openLink, loading: showsQ.loading, showsQ, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting, uploads };
 }
