@@ -19,6 +19,8 @@ import { rememberRehearsalTake } from '../../services/attendeeState';
 import { breakoutsOpen } from '../../services/breakouts';
 import { newTakeId, stampTakeStart } from '../../services/takeSelection';
 import { unsignedOnStage } from '../../services/guestBooking/takeWarning';
+import { announceRecording } from '../../services/recordingAnnounce';
+import { socketUserId } from './access';
 
 /**
  * "A take is running": sent to anyone (re)joining mid-take. Carries the take's
@@ -161,6 +163,8 @@ async function startTake(io: Server, socket: Socket, data: StartData, answer: An
     // Off: guests' and producers' browsers keep no local copy (the upload is refused anyway).
     guestLocal: (await policyForSession(sessionId)).guestLocal,
   });
+  // Everyone is told in writing too: the chat's "Sam started recording" line and the watch pages (services/recordingAnnounce.ts).
+  void announceRecording(sessionId, { on: true, byUserId: socketUserId(socket) }, io);
   track(session.userId, 'recording_started', { audio_only: audioOnly, rehearsal: rehearsalTake }, { dedupeKey: recordingId });
   // A booked guest on stage without the release signed: tell whoever pressed Record; never blocks (services/guestBooking/takeWarning.ts).
   void unsignedOnStage(sessionId, String(session.userId), ready.stage)
@@ -210,6 +214,7 @@ export function registerRecordingHandlers(io: Server, socket: Socket): void {
         recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(),
         recordingId,
       });
+      void announceRecording(sessionId, { on: false, byUserId: socketUserId(socket) }, io);
       await stopProgramRecording(sessionId);
       await stopBackupCopies(sessionId);
       // The live transcript's last waiting words (services/liveTranscript/live.ts).

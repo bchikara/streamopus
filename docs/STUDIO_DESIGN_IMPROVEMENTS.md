@@ -277,6 +277,14 @@ Status-color normalization (cause 2) and purple removal (cause 3) are mechanical
 
 ---
 
+## Recording notice for everyone (2026-12-18, owner: "like Teams does")
+
+- **Reference: Microsoft Teams** (banner "Recording has started. By attending this meeting, you agree to being included." with a privacy link, stays until closed, shown to late joiners, red indicator, "X started recording" in the chat); **Google Meet** for the short "Recording stopped". **Rejected: Zoom's blocking consent dialog** (stops the call for a routine event).
+- One banner (`components/studio/notice/RecordingNotice.tsx`, words per role and place in `lib/studio/recordingNotice.ts`): host, producer, guest on stage, guest backstage, meeting attendee, view-only audience. Driven by the server's state (recording-started / recording-state-sync / recording-stopped, the meeting room's `recording`, the watch page's `audience:recording`), so arrivals and reloads see it. Waits its turn behind the consent prompt and the meeting's join card. Red indicator stays in the top bar (backstage now reads "Recording on stage · you're not recorded"); the waiting room says "This meeting is being recorded".
+- The chat line is saved by the server (`backend/src/services/recordingAnnounce.ts`, ChatMessage type `system`), so it is in the history for late joiners.
+
+---
+
 ## Standards this pass must not break
 
 - No `any`; **no emoji** (D-1/D-15 currently violate this); `logger` not `console`; files ≤600 lines, functions ≤60.

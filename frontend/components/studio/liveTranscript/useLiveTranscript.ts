@@ -17,7 +17,7 @@ import { mergeLive, type LiveLine, type LiveState } from '@/lib/studio/liveTrans
 type Payload = { sessionId?: unknown } & Record<string, unknown>;
 
 /** Whether the crew turned the live transcript on, for everyone in the room. */
-function useLiveOn(socket: Socket | null, sessionId: string): boolean {
+export function useLiveOn(socket: Socket | null, sessionId: string): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
     let alive = true;

@@ -5,7 +5,8 @@ export interface IChatMessage extends Document {
   userId: mongoose.Types.ObjectId | string;
   userName: string;
   message: string;
-  type: 'text' | 'emoji' | 'sticker' | 'link';
+  /** 'system': the room's own line ("Sam started recording", services/recordingAnnounce.ts), never from a person. */
+  type: 'text' | 'emoji' | 'sticker' | 'link' | 'system';
   timestamp: Date;
 
   // Link preview data
@@ -63,7 +64,7 @@ const ChatMessageSchema = new Schema<IChatMessage>(
     },
     type: {
       type: String,
-      enum: ['text', 'emoji', 'sticker', 'link'],
+      enum: ['text', 'emoji', 'sticker', 'link', 'system'],
       default: 'text',
     },
     timestamp: {

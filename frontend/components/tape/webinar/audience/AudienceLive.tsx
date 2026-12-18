@@ -12,6 +12,7 @@ import { AudienceSide } from './AudienceSide';
 import { AudienceStage } from './AudienceStage';
 import { useAudience } from './useAudience';
 import { StartingSoon } from '../waiting/StartingSoon';
+import { RecordingNotice, useRecordingNotice } from '@/components/studio/notice/RecordingNotice';
 import type { WaitingMusicSetting } from '../api';
 
 /**
@@ -27,6 +28,9 @@ import type { WaitingMusicSetting } from '../api';
  * chat before, during and after). The socket and the chat list stay mounted
  * across the switch; only the frame changes.
  */
+
+const RECORDING = ['recording'] as const;
+const NOTHING = [] as const;
 
 export interface WaitingScene { host: string; start: number; accent: string; music: WaitingMusicSetting }
 
@@ -93,6 +97,8 @@ export function AudienceLive({ token, title, name, onRefresh, phase, scene, chat
   // Counted as a live viewer (ana-live-viewers), as on the embedded player.
   useWatchPresence(token, live && visible);
   const [handNote, setHandNote] = useState('');
+  // Teams' webinar notice for attendees: the show records, chat and questions may be in it (server-driven, late arrivals told on connect).
+  const rec = useRecordingNotice(a.recording ? RECORDING : NOTHING);
   const toggleHand = async () => {
     const r = await a.setHand(!a.me.hand);
     setHandNote(r.ok ? '' : r.message ?? 'That did not go through.');
@@ -100,6 +106,7 @@ export function AudienceLive({ token, title, name, onRefresh, phase, scene, chat
   return (
     <div className="space-y-4">
       {a.me.invite === 'open' && <InviteBanner token={token} defaultName={name} />}
+      <RecordingNotice notice={rec} who={{ role: 'audience', place: null, kind: 'webinar' }} place="inline" />
       <div className="grid gap-4 lg:h-[min(70vh,640px)] lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-3">
           {live
@@ -109,6 +116,11 @@ export function AudienceLive({ token, title, name, onRefresh, phase, scene, chat
             <button type="button" aria-pressed={a.me.hand} disabled={!a.connected} onClick={() => void toggleHand()} className={a.me.hand ? `${BTN_SECONDARY} !bg-black !text-white` : BTN_SECONDARY}>
               <Hand size={15} aria-hidden="true" /> {a.me.hand ? 'Lower hand' : 'Raise hand'}
             </button>
+            {a.recording && (
+              <span role="status" data-testid="audience-recording" className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-semibold">
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#FF3B1F]" aria-hidden="true" />Recording
+              </span>
+            )}
             <p role="status" className="text-[14px] text-[#4A4E55]">{handNote || (a.me.hand ? 'The host sees your hand and may invite you to the stage.' : '')}</p>
           </div>}
         </div>

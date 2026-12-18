@@ -11,6 +11,7 @@ import { endTakeOnSession } from './takeControl';
 import { hostDropOutcome } from '../utils/producerControl';
 import { broadcastStage } from './stageState';
 import { endOnAir, overlayAtRest } from './showEnd';
+import { announceRecording } from './recordingAnnounce';
 
 /**
  * What happens when the host drops out mid-show (owner decisions 2026-11-12
@@ -145,6 +146,8 @@ export async function stopTakeForEveryone(io: Server, sessionId: string): Promis
   await stopProgramRecording(sessionId);
   await stopBackupCopies(sessionId);
   io.to(room(sessionId)).emit('recording-stopped', { sessionId, recordingEndTime: session.recordingEndTime?.getTime() ?? Date.now(), recordingId });
+  // Nobody pressed Stop: the chat says "Recording stopped".
+  await announceRecording(sessionId, { on: false }, io);
 }
 
 async function graceOver(io: Server, sessionId: string): Promise<void> {

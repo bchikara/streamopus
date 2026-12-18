@@ -52,11 +52,13 @@ export interface GuestStatusInput {
   live: boolean;
   audioOnly: boolean;
   paused?: boolean;
+  /** The stage is recording (whether or not this guest is on it): backstage still says so, in red, like every other seat. */
+  roomRecording?: boolean;
 }
 
 /** A guest: what happens to them. Backstage they are in neither the recording nor the stream. */
 export function guestStatus(i: GuestStatusInput): StatusText {
-  if (i.place === 'backstage') return { text: 'Backstage · not seen or recorded', tone: 'idle' };
+  if (i.place === 'backstage') return i.roomRecording ? { text: 'Recording on stage · you’re not recorded', tone: 'recording' } : { text: 'Backstage · not seen or recorded', tone: 'idle' };
   const recorded = i.audioOnly ? 'Your mic is being recorded' : 'You’re being recorded';
   if (i.recording && i.paused) return { text: i.live ? 'You’re live · recording paused' : 'Recording paused', tone: 'paused' };
   if (i.recording && i.live) return { text: `You’re live · ${i.audioOnly ? 'your mic is' : 'you’re'} being recorded`, tone: 'recording' };

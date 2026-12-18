@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Server, Socket } from 'socket.io';
 import Registrant from '../../models/Registrant';
 import Webinar from '../../models/Webinar';
+import Session from '../../models/Session';
+import { recordingNow } from '../../utils/recordingAnnounce';
 import { logger } from '../../utils/logger';
 import { applyInteract, parseInteractAction, type Applied } from '../../utils/interactState';
 import { attendeeKey, mayAdmit } from '../../utils/audienceRules';
@@ -45,10 +47,14 @@ async function allowed(kind: SocketLimitKind, who: AudienceIdentity, ack: Ack): 
 
 /** What a watch page needs on (re)connect: chat, polls and Q&A, its own state, whether chat is on. */
 async function onHello(who: AudienceIdentity, ack: Ack): Promise<void> {
-  const [w, r, state] = await Promise.all([Webinar.findById(who.webinarId).select('audience'), Registrant.findById(who.registrantId).select('audience'), loadInteract(who.sessionId)]);
+  const [w, r, state, session] = await Promise.all([
+    Webinar.findById(who.webinarId).select('audience'), Registrant.findById(who.registrantId).select('audience'), loadInteract(who.sessionId),
+    Session.findById(who.sessionId).select('kind recordingActive programRecording').lean(),
+  ]);
   if (!r) { ack({ ok: false, message: 'This watch link no longer works.' }); return; }
   const settings = audienceSettingsOf(w);
-  ack({ ok: true, chatOn: settings.chat, chat: settings.chat ? await chatHistory(who.sessionId, false) : [], interact: audienceInteract(state), me: meOf(r) });
+  // `recording`: arriving while the show records, the watch page says so at once (later changes come as audience:recording).
+  ack({ ok: true, chatOn: settings.chat, chat: settings.chat ? await chatHistory(who.sessionId, false) : [], interact: audienceInteract(state), me: meOf(r), recording: recordingNow(session) });
 }
 
 /** Admission to the player: within the webinar's capacity, counted by distinct registrants watching. */

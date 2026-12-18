@@ -4,7 +4,7 @@ import { memo, useCallback, useMemo, type Dispatch, type ReactNode, type SetStat
 import { BTN_PRIMARY_SM } from '@/components/tape/ui';
 import type { Socket } from 'socket.io-client';
 import { GuestBackstage } from '@/components/studio/backstage/GuestBackstage';
-import { RecordingStartsNotice } from '@/components/studio/backstage/RecordingStartsNotice';
+import { StageRecordingNotice } from '@/components/studio/notice/useShowRecordingNotice';
 import type { Backstage } from '@/components/studio/backstage/useBackstage';
 import { ProgramStage } from '@/components/stage/ProgramStage';
 import { SlideControls } from '@/components/stage/SlideControls';
@@ -210,7 +210,7 @@ export const HostStage = memo(function HostStage(props: HostStageProps) {
           localStream={props.localStream}
           isCameraOn={props.isCameraOn}
         />
-        <RecordingStartsNotice isRecording={props.isRecording} place={b.place} />
+        <StageRecordingNotice socket={props.socket} sessionId={props.sessionId} recording={props.isRecording} role={role} place={b.place} />
         {canRun && props.panel !== 'health' && <HealthNotice alerts={props.healthAlerts ?? NO_ALERTS} onOpen={openHealth} />}
         <RecordCountdown onCancel={canRun ? props.cancelCountdown : undefined} />
         <WhiteboardStage handle={props.board} colors={colors} title={props.sessionName} />
