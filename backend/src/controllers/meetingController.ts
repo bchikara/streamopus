@@ -13,9 +13,8 @@ import { TranscriberBusy, TranscriberDown } from '../services/meetingTranscribe'
 import { llmAvailable } from '../services/llm';
 import { chunkWindow } from '../utils/meetingRules';
 import { logger } from '../utils/logger';
-import { meetingReader } from '../services/meetingReaders';
+import { isMeetingCrew, meetingReader } from '../services/meetingReaders';
 import { linesFor } from '../utils/meetingRoomLines';
-import Session from '../models/Session';
 
 /**
  * Meetings (sessions of kind 'meeting'): the live transcript while it runs
@@ -171,7 +170,7 @@ export async function readable(req: Request, res: Response) {
   const reader = m ? await meetingReader(m, caller(req)) : null;
   if (!m || !reader) { res.status(404).json({ success: false, message: 'Meeting not found' }); return null; }
   // The crew (host, co-hosts) read every breakout room's lines; everyone else only the rooms they were in (utils/meetingRoomLines.ts).
-  const crew = reader.owner || Boolean(await Session.exists({ _id: m.sessionId, crew: { $elemMatch: { userId: caller(req), role: 'producer' } } }));
+  const crew = reader.owner || await isMeetingCrew(m, caller(req));
   return { m, owner: reader.owner, crew };
 }
 

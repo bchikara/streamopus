@@ -82,3 +82,16 @@ export async function meetingReader(
 export function searchableMeetingsFilter(userId: string): Record<string, unknown> {
   return { $or: [{ userId: new mongoose.Types.ObjectId(userId) }, { sharedWith: userId }, { 'people.userId': userId }, { optedOut: userId }] };
 }
+
+/**
+ * The meeting's crew: the host and the session's co-hosts (producers). They
+ * read every breakout room everywhere: the meeting page, notes, agent items and
+ * memory (owner decision 2026-12-18; utils/meetingRoomLines.ts). Everyone else
+ * reads the main room and the rooms they were in.
+ */
+export async function isMeetingCrew(m: { userId: unknown; sessionId: unknown }, userId: string | undefined): Promise<boolean> {
+  if (!userId) return false;
+  if (String(m.userId) === userId) return true;
+  if (!mongoose.Types.ObjectId.isValid(userId)) return false;
+  return Boolean(await Session.exists({ _id: m.sessionId, crew: { $elemMatch: { userId, role: 'producer' } } }));
+}

@@ -112,10 +112,11 @@ async function writtenNotesStayInTheirRooms(c: NotesCtx): Promise<void> {
   const { draftInputOf } = await import('../meetingFollowUp');
   const { notesIn } = await import('../connectors/agentState');
   const { syncMeetingMemory } = await import('../meetingMemory');
+  const { isMeetingCrew } = await import('../meetingReaders');
   const m = await Meeting.findById(c.meetingId);
   if (!m) throw new Error('meeting gone');
   const lineOf = (needle: string) => m.lines.find((l) => l.text.includes(needle))?.id;
-  await Meeting.updateOne({ _id: m._id }, { $set: { memoryOn: [c.ana], notes: {
+  await Meeting.updateOne({ _id: m._id }, { $set: { memoryOn: [c.ana, c.cohost], notes: {
     summary: 'Room B decided the hidden launch.', source: 'ai', writtenAt: new Date(),
     decisions: [{ id: 'd-ai-0', text: 'Ship the hidden launch from room B', lineId: lineOf('main room') }],
     actions: [{ id: 'a-ai-0', text: 'Bea prepares the hidden launch', lineId: lineOf('room B'), done: false }, { id: 'a-ai-1', text: 'Hidden item without a line', done: false }],
@@ -131,8 +132,11 @@ async function writtenNotesStayInTheirRooms(c: NotesCtx): Promise<void> {
   check((await call(c.notesCtl.patchAction, c.ana, { id: c.meetingId, actionId: 'a-ai-0' }, { done: true })).status === 403, 'notes: Ana cannot tick an item she cannot see');
   const draft = JSON.stringify(await draftInputOf(fresh));
   check(!leaks(draft), 'follow-up: the email draft (sent to everyone) holds nothing from a room', draft);
-  check(!leaks(JSON.stringify(notesIn(fresh, c.ana))), 'agent: Ana\'s tools see nothing from room B');
-  check(leaks(JSON.stringify(notesIn(fresh, c.host))), 'agent: the host\'s tools see the notes as written');
+  // The crew (host and co-hosts) read every room everywhere (owner decision 2026-12-18), agent items included.
+  check(!(await isMeetingCrew(fresh, c.ana)) && await isMeetingCrew(fresh, c.cohost) && await isMeetingCrew(fresh, c.host), 'the crew is the host and the co-hosts');
+  check(!leaks(JSON.stringify(notesIn(fresh, c.ana, await isMeetingCrew(fresh, c.ana)))), 'agent: Ana\'s tools see nothing from room B');
+  check(leaks(JSON.stringify(notesIn(fresh, c.host, await isMeetingCrew(fresh, c.host)))), 'agent: the host\'s tools see the notes as written');
+  check(leaks(JSON.stringify(notesIn(fresh, c.cohost, await isMeetingCrew(fresh, c.cohost)))), 'agent: a co-host\'s tools see the notes as written');
   await syncMeetingMemory(c.meetingId, { only: c.ana });
   const kept = await MeetingMemory.find({ userId: new mongoose.Types.ObjectId(c.ana), meetingId: m._id }).lean();
   check(!leaks(JSON.stringify(kept.map((k) => k.text))), 'memory: Ana keeps nothing from room B', kept.map((k) => k.text));
@@ -141,6 +145,10 @@ async function writtenNotesStayInTheirRooms(c: NotesCtx): Promise<void> {
   await syncMeetingMemory(c.meetingId, { only: c.ana });
   const keptQuiet = await MeetingMemory.find({ userId: new mongoose.Types.ObjectId(c.ana), meetingId: m._id }).lean();
   check(!leaks(JSON.stringify(keptQuiet.map((k) => k.text))), 'memory: room B spoken only by quiet people still never reaches Ana', keptQuiet.map((k) => k.text));
+  // A co-host keeps every room in memory, as the host does.
+  await syncMeetingMemory(c.meetingId, { only: c.cohost });
+  const keptCo = await MeetingMemory.find({ userId: new mongoose.Types.ObjectId(c.cohost), meetingId: m._id }).lean();
+  check(leaks(JSON.stringify(keptCo.map((k) => k.text))), 'memory: a co-host keeps what was said in every room', keptCo.map((k) => k.text));
 }
 
 async function main(): Promise<void> {

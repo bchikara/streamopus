@@ -8,7 +8,7 @@ import { factsOf, itemsFor, mergePlan, seriesKey, type Family, type MemoryItem }
 import { getLlm, type LlmClient } from './llm';
 import { memoryFactsAi } from './meetingMemoryAi';
 import { autoNotes, notesFromLines, notesOf } from './meetingNotesStore';
-import { meetingReader, type MeetingFacts } from './meetingReaders';
+import { isMeetingCrew, meetingReader, type MeetingFacts } from './meetingReaders';
 import { hidesAny, mayRead as mayReadLine } from '../utils/meetingRoomLines';
 import { llmUnder, policyFor } from './meetingPolicy';
 
@@ -152,11 +152,12 @@ export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {
   const families: Family[] = ai ? ['notes', 'rules', 'ai'] : ['notes', 'rules'];
   const series = await seriesOf(m);
   for (const owner of owners) {
-    // Someone not in every breakout room keeps only what they may read (utils/meetingRoomLines.ts), fail closed.
+    // The crew (host, co-hosts) keep every room. Anyone else not in every breakout room keeps only what they may
+    // read (utils/meetingRoomLines.ts), fail closed.
     // Whether anything is hidden is read from the whole transcript, before the quiet filter: a room whose only
     // speakers are quiet is still hidden. Then notes read by rules from lines both readable and not quiet,
     // facts from those lines, and no AI facts (those may draw on any room).
-    if (hidesAny(m.lines, owner, owner === String(m.userId))) {
+    if (hidesAny(m.lines, owner, await isMeetingCrew(m, owner))) {
       const mine = m.lines.filter((l) => mayReadLine(l, owner, false) && !quiet.has(l.userId));
       const own = notesFromLines(notesOf(m).notes, mine, m);
       await applyItems(owner, m, series, itemsFor(owner, own, m.people, factsOf(mine).filter(notQuiet)), ['notes', 'rules']);

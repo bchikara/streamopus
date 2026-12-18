@@ -10,6 +10,7 @@ import { connectorConfig, toolState, type ConnectorConfig, type ToolState } from
 import { buildProposals, nextSlot, whenLabel, type ConnIn, type Need, type NextEventIn, type NotesIn, type Proposal, type RecordIn } from './proposals';
 import type { MeetingRef } from './messages';
 import { policyFor, toolAllowed } from '../meetingPolicy';
+import { isMeetingCrew } from '../meetingReaders';
 import type { MeetingPolicy } from '../../utils/meetingPolicy';
 
 /**
@@ -30,9 +31,9 @@ export function toolStates(cfg: ConnectorConfig, policy?: MeetingPolicy): Record
   })) as Record<ConnectorTool, ToolState>;
 }
 
-/** The notes as `userId` may read them: the host's whole; anyone else's without other breakout rooms (meetingNotesStore notesForReader). */
-export function notesIn(m: AgentMeeting, userId: string): NotesIn {
-  const n = notesForReader(notesOf(m).notes, m, userId, userId === String(m.userId));
+/** The notes as `userId` may read them: the crew's whole (host, co-hosts: meetingReaders isMeetingCrew); anyone else's without other breakout rooms. */
+export function notesIn(m: AgentMeeting, userId: string, crew: boolean): NotesIn {
+  const n = notesForReader(notesOf(m).notes, m, userId, crew);
   return { summary: n.summary, decisions: n.decisions.map((d) => ({ text: d.text })), actions: n.actions.map((a) => ({ id: a.id, text: a.text, owner: a.owner, ownerUserId: a.ownerUserId, due: a.due, dueText: a.dueText, done: a.done })) };
 }
 
@@ -74,7 +75,7 @@ export async function agentView(m: AgentMeeting, userId: string, host: boolean, 
   const wantsEvent = host && conns.some((c) => c.tool === 'google-calendar' && c.status === 'connected');
   const nextEvent = wantsEvent ? await nextEventOf(m) : undefined;
   return buildProposals({
-    notes: notesIn(m, userId), host, conns, records, toolStates: toolStates(cfg, ctx.policy),
+    notes: notesIn(m, userId, host || await isMeetingCrew(m, userId)), host, conns, records, toolStates: toolStates(cfg, ctx.policy),
     followUp: { sentAt: m.followUp?.sentAt, recipients: fu?.to.length ?? 0 }, nextEvent,
   });
 }
