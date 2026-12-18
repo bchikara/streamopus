@@ -76,6 +76,8 @@ test('upload: a dropped network, a reload, the same file again: it carries on an
   try {
     const restore = await dropPartsAfter(page, 2);
     await startUpload(page, file);
+    // While a dialog is open the tray is only a pill (UploadTray, 8c09a0d65); closing it shows the rows.
+    await page.getByRole('dialog', { name: 'Add recordings' }).getByRole('button', { name: 'Close' }).click();
     const tray = page.getByTestId('upload-tray');
     await expect(tray).toBeVisible();
     await expect(tray.getByText(/Reconnecting|Upload stopped/).first()).toBeVisible({ timeout: 120_000 });
