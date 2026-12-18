@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Gauge, Pause } from 'lucide-react';
 import { clipLength, spoken } from '@/lib/edit/doc';
 import { clampFreeze, clampSpeed, MAX_FREEZE_SEC, MAX_SPEED, MIN_FREEZE_SEC, MIN_SPEED, speedLabel } from '@/lib/edit/clipTime';
-import { FOCUS, MENU } from '@/components/tape/ui';
+import { CHECKBOX, FOCUS, MENU } from '@/components/tape/ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import type { Editor } from '../editor';
 import { applyReverse, applySpeed, freezeAtPlayhead, setFreezeLength, speedTarget, timingNow } from './ops';
@@ -76,7 +76,7 @@ function Panel({ editor, onClose }: { editor: Editor; onClose: () => void }) {
             className={`mt-2 h-1 w-full accent-black ${FOCUS}`} />
           {sliding !== null && <p className="mt-1 text-[12px] tabular-nums">{speedLabel(sliding)}</p>}
           <label className="mt-2.5 flex items-start gap-2 text-[13px]">
-            <input type="checkbox" checked={now.reverse} onChange={(e) => applyReverse(editor, e.target.checked)} className="mt-0.5 accent-black" data-testid="speed-reverse" />
+            <input type="checkbox" checked={now.reverse} onChange={(e) => applyReverse(editor, e.target.checked)} className={`${CHECKBOX} mt-0.5`} data-testid="speed-reverse" />
             <span><span className="font-medium">Reverse</span><span className="block text-[12px] text-[#4A4E55]">Plays backwards, picture only (no sound or captions).</span></span>
           </label>
           <p className="mt-2 text-[12px] text-[#4A4E55]">Voices keep their pitch at any speed.</p>

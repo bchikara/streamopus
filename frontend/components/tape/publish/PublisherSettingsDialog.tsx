@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { Switch } from '../settings/parts';
 import { PlatformMark } from './PlatformMark';
 import { savePublisher, savePublisherAccount, type Publisher, type PublisherAccount } from '@/lib/social/publisherApi';
@@ -55,7 +55,7 @@ function AccountSettings({ acc, onChange }: { acc: PublisherAccount; onChange: (
       {acc.mode === 'auto' && <p className="text-[13px] text-[#4A4E55]">Clips at or above this score go into the queue without you. Pause all stops them at any time.{acc.platform === 'tiktok' ? ' TikTok posts go to your TikTok inbox to finish in the app.' : ''}</p>}
       {acc.platform === 'youtube' && acc.mode !== 'off' && (
         <label className="flex items-center gap-2 text-[14px]">
-          <input type="checkbox" checked={acc.madeForKids} onChange={(e) => onChange({ ...acc, madeForKids: e.target.checked })} className="h-4 w-4 accent-black" />
+          <input type="checkbox" checked={acc.madeForKids} onChange={(e) => onChange({ ...acc, madeForKids: e.target.checked })} className={CHECKBOX} />
           These videos are made for kids (YouTube asks for every upload)
         </label>
       )}

@@ -1,7 +1,7 @@
 'use client';
 
 import { Captions } from 'lucide-react';
-import { FOCUS } from '../ui';
+import { CHECKBOX } from '../ui';
 import type { CaptionChoice, Quota } from '@/lib/social/socialApi';
 
 /**
@@ -31,7 +31,7 @@ export function CaptionPicker({ choices, value, onChange, quota }: { choices: Ca
         {choices.map((c) => (
           <li key={c.language}>
             <label className="flex items-center gap-2 text-[14px]">
-              <input type="checkbox" data-testid={`yt-caption-${c.language}`} checked={value.includes(c.language)} onChange={(e) => toggle(c.language, e.target.checked)} className={`h-4 w-4 accent-black ${FOCUS}`} />
+              <input type="checkbox" data-testid={`yt-caption-${c.language}`} checked={value.includes(c.language)} onChange={(e) => toggle(c.language, e.target.checked)} className={CHECKBOX} />
               <span>{c.name}</span>
               <span className="text-[13px] text-[#6B6F76]">{c.original ? 'from the transcript' : 'translation'}</span>
             </label>

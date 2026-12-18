@@ -12,7 +12,7 @@ import type { EditOverlay } from '@/lib/edit/doc';
 import { overlayClock } from '@/lib/edit/overlays';
 import { keyedLayer, patchAt } from '@/lib/edit/overlayKeys';
 import type { Layer } from '@/lib/stage/scene';
-import { FOCUS } from '@/components/tape/ui';
+import { CHECKBOX, FOCUS } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import type { EditorKit } from './kit';
 import { deleteOverlay, duplicateOverlay, orderOverlay } from './ops';
@@ -77,7 +77,7 @@ function TimedWidgetFields({ layer, preview, commit }: { layer: Layer; preview: 
       <label className={LABEL}>Reads, when it comes on screen
         <input type="datetime-local" value={d.toISOString().slice(0, 16)} onChange={(e) => e.target.value && set({ until: new Date(e.target.value).getTime() })} className={`${FIELD} mt-0.5`} />
       </label>
-      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={Boolean(p.hour12)} onChange={(e) => set({ hour12: e.target.checked })} /> 12-hour time</label>
+      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className={CHECKBOX} checked={Boolean(p.hour12)} onChange={(e) => set({ hour12: e.target.checked })} /> 12-hour time</label>
       <Txt label="Time zone" k="tz" p={p} preview={preview} commit={commit} />
       <Look p={p} set={set} />
     </>
@@ -89,7 +89,7 @@ function Sound({ layer, preview, commit }: { layer: Layer; preview: Edit; commit
   const percent = Math.round((layer.volume ?? 1) * 100);
   return (
     <Section title="Sound">
-      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={!silent} onChange={(e) => commit({ muted: false, props: { muted: !e.target.checked } })} /> Play its sound</label>
+      <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className={CHECKBOX} checked={!silent} onChange={(e) => commit({ muted: false, props: { muted: !e.target.checked } })} /> Play its sound</label>
       <label className={`flex items-center gap-2.5 text-[12px] text-[#4A4E55] ${silent ? 'opacity-50' : ''}`}>
         <span className="w-12 shrink-0">Volume</span>
         <input type="range" min={0} max={100} step={5} value={percent} disabled={silent} aria-label="Volume of this video" aria-valuetext={`${percent}%`}

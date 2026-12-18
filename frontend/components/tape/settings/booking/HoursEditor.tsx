@@ -1,7 +1,7 @@
 'use client';
 
 import { Plus, X } from 'lucide-react';
-import { ICON_BTN_SM, INPUT } from '../../ui';
+import { CHECKBOX, ICON_BTN_SM, INPUT } from '../../ui';
 import { Switch } from '../parts';
 import { DAYS } from '@/lib/booking/slots';
 import type { Question, WeeklyWindow } from '@/lib/booking/api';
@@ -61,7 +61,7 @@ export function QuestionsEditor({ questions, onChange }: { questions: Question[]
             <select aria-label={`Question ${i + 1} type`} value={q.kind} onChange={(e) => set(i, { kind: e.target.value as Question['kind'], options: e.target.value === 'choice' ? (q.options?.length ? q.options : ['', '']) : undefined })} className={`${INPUT} w-auto`}>
               <option value="text">Short answer</option><option value="long">Paragraph</option><option value="choice">One choice</option>
             </select>
-            <label className="flex items-center gap-1.5 text-[14px]"><input type="checkbox" checked={q.required} onChange={(e) => set(i, { required: e.target.checked })} className="h-4 w-4 accent-black" /> Required</label>
+            <label className="flex items-center gap-1.5 text-[14px]"><input type="checkbox" checked={q.required} onChange={(e) => set(i, { required: e.target.checked })} className={CHECKBOX} /> Required</label>
             <button type="button" aria-label={`Remove question ${i + 1}`} onClick={() => onChange(questions.filter((_, j) => j !== i))} className={ICON_BTN_SM}><X size={14} /></button>
           </div>
           {q.kind === 'choice' && (

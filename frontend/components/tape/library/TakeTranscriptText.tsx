@@ -7,7 +7,7 @@ import { correctWords, saveSpeakers } from '../edit/captions/takeWords';
 import { FixBars, useTextFixes } from '../edit/transcript/TextFixes';
 import type { NoticeAction, SpeakerTools } from '../edit/transcript/fixHistory';
 import { useFillerLookup, useShowFillers } from '../edit/transcript/useFillers';
-import { BTN_SECONDARY, FOCUS } from '../ui';
+import { BTN_SECONDARY, CHECKBOX, FOCUS } from '../ui';
 import { clock, type Line, type Word } from './transcriptText';
 
 /**
@@ -80,7 +80,7 @@ export function TakeTranscriptText(p: Props) {
     <>
       {p.fillers && p.fillers.length > 0 && (
         <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-[13px] text-[#4A4E55]">
-          <input type="checkbox" data-testid="show-fillers" checked={showFillers} onChange={(e) => setShowFillers(e.target.checked)} className="size-4 accent-black" />
+          <input type="checkbox" data-testid="show-fillers" checked={showFillers} onChange={(e) => setShowFillers(e.target.checked)} className={CHECKBOX} />
           Show fillers ({p.fillers.length}). Remove them in the editor.
         </label>
       )}

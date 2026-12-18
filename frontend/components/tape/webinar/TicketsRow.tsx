@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useApiData } from '@/lib/net/useApiData';
-import { INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { CHECKBOX, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import type { RefundPolicy, TicketSettings } from './api';
 import { loadPayouts, money, type PayoutStatus } from './ticketApi';
 import { comingSoonLine } from '@/lib/availability';
@@ -84,7 +84,7 @@ export function TicketsRow({ d, set }: { d: TicketsDraft; set: (p: Partial<Ticke
             </label>
           </div>
           <Breakdown d={d} fee={payouts?.feePercent ?? 5} />
-          <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replaySales} onChange={(e) => set({ replaySales: e.target.checked })} className="h-4 w-4 accent-black" /> Keep selling the replay after the show (same price, while the replay is available)</label>
+          <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replaySales} onChange={(e) => set({ replaySales: e.target.checked })} className={CHECKBOX} /> Keep selling the replay after the show (same price, while the replay is available)</label>
           <p className="text-[13px] text-[#6B6F76]">The refund rule is shown to buyers. You refund from the registrant list or your Stripe Dashboard; a refund ends that person&apos;s access.</p>
         </>
       )}

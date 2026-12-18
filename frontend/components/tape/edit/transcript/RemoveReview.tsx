@@ -7,7 +7,7 @@ import { isOut, type FindMatch } from '@/lib/edit/textFind';
 import { context } from '@/lib/edit/textSearch';
 import { timecode } from '@/lib/edit/timeline';
 import { SOURCE_STRIDE } from '@/lib/edit/doc';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, FOCUS } from '@/components/tape/ui';
 
 /**
  * The review before Remove all: every match in its sentence, each one
@@ -52,7 +52,7 @@ export function RemoveReview({ query, matches, words, map, onPlay, onRemove, onC
           const at = words[m.from].start;
           return (
             <li key={`${m.from}-${m.head}`} data-testid="transcript-remove-item" className="flex items-start gap-2 px-3 py-2.5" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 52px' }}>
-              <input type="checkbox" aria-label={`Remove “${c.text}” at ${timecode(at % SOURCE_STRIDE)}`} checked={!out[i] && !skip.has(i)} disabled={out[i]} onChange={() => toggle(i)} className="mt-1.5 h-4 w-4 shrink-0 accent-black" />
+              <input type="checkbox" aria-label={`Remove “${c.text}” at ${timecode(at % SOURCE_STRIDE)}`} checked={!out[i] && !skip.has(i)} disabled={out[i]} onChange={() => toggle(i)} className={`${CHECKBOX} mt-1.5`} />
               <button type="button" aria-label={`Play from just before ${timecode(at % SOURCE_STRIDE)}`} title="Play from a second before" onClick={() => onPlay(Math.max(0, at - 1))}
                 className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Play size={12} aria-hidden /></button>
               <p className={`min-w-0 flex-1 text-[13px] leading-snug ${out[i] ? 'text-[#6B6F76] line-through' : 'text-[#4A4E55]'}`}>

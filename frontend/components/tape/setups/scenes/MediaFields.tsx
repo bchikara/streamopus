@@ -6,6 +6,7 @@ import { assetUrl } from '@/lib/stage/assets';
 import { MAX_SLIDES, type Layer } from '@/lib/stage/scene';
 import { CAROUSEL_LABEL, CAROUSEL_TRANSITIONS, isVideoSrc, readTransition } from '@/lib/stage/carousel';
 import { BTN, CHECK, FIELD, Fit, FilePick, LABEL, sendFile, type Edit } from './SourceFields';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /**
  * Settings for media files: a video, a Sound file (a media layer with
@@ -30,8 +31,8 @@ export function MediaFields({ layer, set, commit }: { layer: Layer; set: (p: Lay
       <FilePick want={sound ? 'sound' : 'video'} accept={sound ? SOUND_ACCEPT : VIDEO_ACCEPT} label={p.src ? 'Replace file' : sound ? 'Choose a sound file' : 'Choose a video'} onFiles={([u]) => set({ src: u })} />
       {p.src ? <p className="text-[12px] text-[#4A4E55]">{sound ? 'Sound file added.' : 'Video added.'} It starts each time this scene goes on.</p> : null}
       {!sound && <Fit value={p.fit} set={(v) => set({ fit: v })} />}
-      <label className={CHECK}><input type="checkbox" checked={Boolean(p.loop)} onChange={(e) => set({ loop: e.target.checked })} /> Loop (off: plays once)</label>
-      <label className={CHECK}><input type="checkbox" checked={heard} onChange={(e) => commit({ muted: !e.target.checked, props: { muted: !e.target.checked } })} /> {sound ? 'Play it in the stream' : 'Play its sound'}</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.loop)} onChange={(e) => set({ loop: e.target.checked })} /> Loop (off: plays once)</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={heard} onChange={(e) => commit({ muted: !e.target.checked, props: { muted: !e.target.checked } })} /> {sound ? 'Play it in the stream' : 'Play its sound'}</label>
       <p className="text-[12px] text-[#6B6F76]">{sound ? 'Heard in the stream and the studio, not shown on screen. Set its level in the mixer.' : 'MP4 (H.264) or WebM. iPhone videos in HEVC need exporting as MP4 first.'}</p>
     </>
   );

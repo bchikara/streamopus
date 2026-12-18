@@ -9,7 +9,7 @@ import { AppBar } from '../app/AppBar';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
 import { PlatformMark } from '../setups/PlatformMark';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, FOCUS, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, CHIP, FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { loadListings, removeListing, saveListing, uploadThumbnail, type Candidate, type Listing, type ListingFields, type ListingsView, type Privacy } from '@/lib/streamListings/api';
 
 /**
@@ -49,7 +49,7 @@ function YoutubeExtras({ f, set }: { f: ListingFields; set: (f: ListingFields) =
             <button key={p} type="button" role="radio" aria-checked={f.privacy === p} onClick={() => set({ ...f, privacy: p })} className={`${SEGMENT} capitalize`}>{p}</button>
           ))}
         </div>
-        <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={f.madeForKids} onChange={(e) => set({ ...f, madeForKids: e.target.checked })} /> Made for kids</label>
+        <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" className={CHECKBOX} checked={f.madeForKids} onChange={(e) => set({ ...f, madeForKids: e.target.checked })} /> Made for kids</label>
       </div>
     </>
   );

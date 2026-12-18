@@ -7,6 +7,7 @@ import { CHECK, FIELD, FilePick, LABEL, type Edit } from './SourceFields';
 import { ColorField } from './ColorField';
 import { SOUND_ACCEPT } from './MediaFields';
 import { Txt } from './WidgetFields';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /**
  * Settings of an Alerts layer, laid out like Streamlabs' Alert Box: pick a
@@ -28,7 +29,7 @@ function KindFields({ kind, layer, preview, commit }: { kind: AlertKind; layer: 
   const set = (props: Layer['props']) => commit({ props });
   return (
     <>
-      <label className={CHECK}><input type="checkbox" checked={tpl.on} onChange={(e) => set({ [`${kind}On`]: e.target.checked })} />Show {ALERT_KIND_LABEL[kind].toLowerCase()} alerts</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={tpl.on} onChange={(e) => set({ [`${kind}On`]: e.target.checked })} />Show {ALERT_KIND_LABEL[kind].toLowerCase()} alerts</label>
       <Txt label="Message" k={`${kind}Text`} p={p} preview={preview} commit={commit} />
       <p className="text-[12px] leading-snug text-[#6B6F76]">Use {KIND_HINT[kind]}.</p>
       <ColorField label="Colour" value={tpl.color} onChange={(v) => set({ [`${kind}Color`]: v })} />
@@ -63,7 +64,7 @@ export function AlertFields({ layer, preview, commit }: { layer: Layer; preview:
       <label className={LABEL}>Size<input type="number" step={0.2} min={0.5} max={20} value={Number(p.size) || 3} onChange={(e) => e.target.value && set({ size: Number(e.target.value) })} className={`${FIELD} mt-0.5`} /></label>
       <ColorField label="Text" value={String(p.textColor ?? '#ffffff')} onChange={(v) => set({ textColor: v })} />
       <ColorField label="Background" value={String(p.background ?? '#0A0A0Aee')} alpha="ee" onChange={(v) => set({ background: v })} />
-      <label className={CHECK}><input type="checkbox" checked={p.readAloud === true} onChange={(e) => set({ readAloud: e.target.checked })} />Read alerts aloud</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={p.readAloud === true} onChange={(e) => set({ readAloud: e.target.checked })} />Read alerts aloud</label>
       <p className="text-[12px] leading-snug text-[#6B6F76]">Speaks each alert and the viewer&apos;s note on the stream with Cue&apos;s voice. Rude words and links are never read; long notes are cut short.</p>
     </>
   );

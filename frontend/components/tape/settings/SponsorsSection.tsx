@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
 import { LinesSkeleton } from '../states/Skeleton';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, CARD_NEW, CHIP, INPUT, LIST_CARD } from '../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CARD_NEW, CHECKBOX, CHIP, INPUT, LIST_CARD } from '../ui';
 import { Group } from './parts';
 import { createDeal, deleteDeal, loadDeals, updateDeal, type DealFields, type DealsList, type DealView } from '@/lib/money/sponsors';
 
@@ -58,7 +58,7 @@ function DealForm({ deal, shows, onDone }: { deal?: DealView; shows: DealsList['
           <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
             {shows.map((s) => (
               <label key={s.id} className="flex items-center gap-2 text-[14px]">
-                <input type="checkbox" className="h-4 w-4 accent-black" checked={f.sessionIds.includes(s.id)} onChange={(e) => set({ sessionIds: e.target.checked ? [...f.sessionIds, s.id] : f.sessionIds.filter((x) => x !== s.id) })} />
+                <input type="checkbox" className={CHECKBOX} checked={f.sessionIds.includes(s.id)} onChange={(e) => set({ sessionIds: e.target.checked ? [...f.sessionIds, s.id] : f.sessionIds.filter((x) => x !== s.id) })} />
                 {s.name}
               </label>
             ))}

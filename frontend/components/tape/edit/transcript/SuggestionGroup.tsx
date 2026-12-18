@@ -7,7 +7,7 @@ import { SOURCE_STRIDE, spoken, type EditDoc } from '@/lib/edit/doc';
 import { MAX_EDIT_CLIPS, type TextWord, type WordMap } from '@/lib/edit/text';
 import { context } from '@/lib/edit/textSearch';
 import { timecode } from '@/lib/edit/timeline';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, CHIP, FOCUS } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, CHIP, FOCUS } from '@/components/tape/ui';
 
 /**
  * One kind of suggestion (filler words, or silences) with its review list.
@@ -78,7 +78,7 @@ function ReviewList({ title, items, applied, off, words, quietText, sourceOf, on
     <div className="border-t border-[#E3E5E8]">
       {waiting.length > 1 && (
         <label className="flex items-center gap-2 px-3 py-2 text-[12px] font-medium text-[#4A4E55]">
-          <input ref={all} type="checkbox" checked={ticked === waiting.length} onChange={(e) => onTickAll(e.target.checked)} className={`h-4 w-4 accent-black ${FOCUS}`} data-testid="cleanup-select-all" />
+          <input ref={all} type="checkbox" checked={ticked === waiting.length} onChange={(e) => onTickAll(e.target.checked)} className={CHECKBOX} data-testid="cleanup-select-all" />
           Select all ({ticked} of {waiting.length})
         </label>
       )}
@@ -86,7 +86,7 @@ function ReviewList({ title, items, applied, off, words, quietText, sourceOf, on
         {items.map((s, i) => (
           <li key={s.id} data-testid="cleanup-item" data-out={applied[i] || undefined} data-picked={(!applied[i] && !off.has(s.id)) || undefined} className="flex items-start gap-2 px-3 py-2.5" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 58px' }}>
             <input type="checkbox" aria-label={`Remove the one at ${timecode(s.start % SOURCE_STRIDE)}`} checked={!applied[i] && !off.has(s.id)} disabled={applied[i]} onChange={(e) => onTick(s.id, e.target.checked)}
-              className={`mt-1.5 h-4 w-4 shrink-0 accent-black disabled:opacity-30 ${FOCUS}`} data-testid="cleanup-pick" />
+              className={`${CHECKBOX} mt-1.5 disabled:opacity-30`} data-testid="cleanup-pick" />
             <button type="button" aria-label={`Play from just before ${timecode(s.start % SOURCE_STRIDE)}`} title="Play from a second before" onClick={() => onPlay(Math.max(s.start - (s.start % SOURCE_STRIDE), s.start - 1))}
               className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border-[1.5px] border-black bg-white hover:bg-[#F6F7F8] ${FOCUS}`}><Play size={12} aria-hidden /></button>
             <p className={`min-w-0 flex-1 text-[13px] leading-snug ${applied[i] ? 'text-[#6B6F76] line-through' : ''}`}>

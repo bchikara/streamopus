@@ -6,7 +6,7 @@ import { SOURCE_STRIDE, type EditSound } from '@/lib/edit/doc';
 import { isTakeSound } from '@/lib/edit/clipAudio';
 import { isMuted, isParked, kindOfSound, MAX_FADE_SEC, moveSound, setAnchored, setDuck, setFade, setMuted, setVolume, soundLength } from '@/lib/edit/sounds';
 import { timecode } from '@/lib/edit/timeline';
-import { FOCUS } from '@/components/tape/ui';
+import { CHECKBOX, FOCUS } from '@/components/tape/ui';
 import { setReplace } from '@/lib/edit/voiceover';
 import type { Editor } from '../editor';
 import { change, deleteSound, duplicateSound, fileLength, loopToFill, splitSoundAtPlayhead } from './ops';
@@ -66,7 +66,7 @@ function Moment({ editor, sound }: { editor: Editor; sound: EditSound }) {
   return (
     <div className="space-y-1.5">
       <label className="flex items-start gap-2 text-[13px]">
-        <input type="checkbox" data-testid="edit-sound-anchor" className="mt-0.5" checked={anchored} onChange={(e) => change(editor, setAnchored(store.doc, sound.id, e.target.checked), e.target.checked ? `Kept ${sound.name} with its moment` : `Freed ${sound.name} from its moment`)} />
+        <input type="checkbox" data-testid="edit-sound-anchor" className={`${CHECKBOX} mt-0.5`} checked={anchored} onChange={(e) => change(editor, setAnchored(store.doc, sound.id, e.target.checked), e.target.checked ? `Kept ${sound.name} with its moment` : `Freed ${sound.name} from its moment`)} />
         <span>Keep with this moment<span className="block text-[12px] text-[#6B6F76]">{isTakeSound(sound) ? (anchored ? 'It moves with this picture when you cut earlier, so it stays in sync; if this picture is cut it stays where it is.' : 'It stays at this time in the edit when you cut.') : anchored ? 'It moves with what is said here when you cut earlier, and goes quiet if this part is cut.' : 'It stays at this time in the edit when you cut (right for music).'}</span></span>
       </label>
       {isParked(store.doc, sound) && <p role="status" data-testid="edit-sound-parked" className="rounded-[8px] bg-[#F1F2F4] p-2 text-[12px] leading-snug">Silent: the moment it was kept with was cut. Bring the cut back, or untick to place it again.</p>}
@@ -82,7 +82,7 @@ function VoiceRow({ editor, sound }: { editor: Editor; sound: EditSound }) {
   const flip = (next: boolean) => change(editor, setReplace(editor.store.doc, sound.id, next), next ? `${sound.name} replaces the people` : `${sound.name} plays over the people`);
   return (
     <label className="flex items-start gap-2 text-[13px]">
-      <input type="checkbox" data-testid="edit-sound-replace" className="mt-0.5" checked={on} onChange={(e) => flip(e.target.checked)} />
+      <input type="checkbox" data-testid="edit-sound-replace" className={`${CHECKBOX} mt-0.5`} checked={on} onChange={(e) => flip(e.target.checked)} />
       <span>Mute the people under it<span className="block text-[12px] text-[#6B6F76]">{on ? 'What the people say is silent while it plays; move or delete it and their sound comes back.' : 'Plays over what the people say. Music set to lower under speech also lowers under it.'}</span></span>
     </label>
   );
@@ -105,7 +105,7 @@ export function SoundInspector({ editor, sound }: { editor: Editor; sound: EditS
       <VolumeRow editor={editor} sound={sound} />
       <SoundVolumePoints editor={editor} sound={sound} length={soundLength(sound)} />
       {take ? null : sound.kind === 'voice' ? <VoiceRow editor={editor} sound={sound} /> : <label className="flex items-start gap-2 text-[13px]">
-        <input type="checkbox" data-testid="edit-sound-duck" className="mt-0.5" checked={sound.duck === true} onChange={(e) => change(editor, setDuck(doc, sound.id, e.target.checked), e.target.checked ? `Lowered ${sound.name} under speech` : `Stopped lowering ${sound.name}`)} />
+        <input type="checkbox" data-testid="edit-sound-duck" className={`${CHECKBOX} mt-0.5`} checked={sound.duck === true} onChange={(e) => change(editor, setDuck(doc, sound.id, e.target.checked), e.target.checked ? `Lowered ${sound.name} under speech` : `Stopped lowering ${sound.name}`)} />
         <span>Lower under speech<span className="block text-[12px] text-[#6B6F76]">Turns it down while anyone talks, back up in the pauses.</span></span>
       </label>}
       {!take && sound.kind !== 'voice' && sound.duck === true && <DuckDepth editor={editor} />}

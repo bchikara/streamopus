@@ -1,4 +1,5 @@
 import type { RecordingPolicy } from './api';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /**
  * Recording rules for this show (Zoom Webinars' "only the host can record" and
@@ -19,7 +20,7 @@ export const policyPatchOf = (d: PolicyDraft) => ({ recordingPolicy: { hostOnly:
 function Switch({ checked, onChange, label, hint, testId }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint: string; testId: string }) {
   return (
     <label className="flex items-start gap-3 text-[14px]">
-      <input type="checkbox" data-testid={testId} checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-black" />
+      <input type="checkbox" data-testid={testId} checked={checked} onChange={(e) => onChange(e.target.checked)} className={`${CHECKBOX} mt-0.5`} />
       <span><span className="block font-medium">{label}</span><span className="block text-[#4A4E55]">{hint}</span></span>
     </label>
   );

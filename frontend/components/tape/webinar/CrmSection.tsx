@@ -5,7 +5,7 @@ import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { LoadFailed } from '../states/LoadFailed';
 import { RowsSkeleton } from '../states/Skeleton';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LIST_CARD } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, CHIP, INPUT, LIST_CARD } from '../ui';
 import { CrmVendors } from './CrmVendors';
 import { CrmContacts } from './CrmContacts';
 import { loadCrm, loadLists, resendAll, retryContacts, saveCrm, type CrmView, type SyncChoices, type WebinarCrm } from './crmApi';
@@ -110,9 +110,9 @@ export function CrmSection({ sessionId, fields }: { sessionId: string; fields: W
         <div className="space-y-2 p-4 sm:p-5">
           <p className="text-[15px] font-semibold">Send</p>
           {CHOICES.map((c) => (
-            <label key={c.key} className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={draft.sync[c.key]} onChange={(e) => setDraft({ ...draft, sync: { ...draft.sync, [c.key]: e.target.checked } })} className="h-4 w-4 accent-black" /> {c.label}</label>
+            <label key={c.key} className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={draft.sync[c.key]} onChange={(e) => setDraft({ ...draft, sync: { ...draft.sync, [c.key]: e.target.checked } })} className={CHECKBOX} /> {c.label}</label>
           ))}
-          <label className="flex items-center gap-2 pt-2 text-[14px]"><input type="checkbox" checked={draft.webhook} onChange={(e) => setDraft({ ...draft, webhook: e.target.checked })} className="h-4 w-4 accent-black" /> Also send these changes to your webhooks (Settings &gt; Developer, for Zapier, Make or your own tools)</label>
+          <label className="flex items-center gap-2 pt-2 text-[14px]"><input type="checkbox" checked={draft.webhook} onChange={(e) => setDraft({ ...draft, webhook: e.target.checked })} className={CHECKBOX} /> Also send these changes to your webhooks (Settings &gt; Developer, for Zapier, Make or your own tools)</label>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">

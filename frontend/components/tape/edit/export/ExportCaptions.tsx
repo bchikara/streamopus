@@ -8,7 +8,7 @@ import type { EditDoc } from '@/lib/edit/doc';
 import type { ExportKind, SubtitleChoice } from '@/lib/edit/exports';
 import { FileDownloads, useEditCuesFor } from '../captions/FileDownloads';
 import { useEditWords, wordsOf, type WordSource } from '../captions/takeWords';
-import { BTN_SECONDARY, FOCUS } from '../../ui';
+import { BTN_SECONDARY, CHECKBOX } from '../../ui';
 
 /**
  * Captions in the export sheet: burned in, a file next to the video, or a
@@ -54,7 +54,7 @@ type Captions = ReturnType<typeof useExportCaptions>;
 function Check({ on, onChange, id, title, hint }: { on: boolean; onChange: (on: boolean) => void; id: string; title: string; hint: string }) {
   return (
     <label className="flex items-start gap-2.5 text-[13px] leading-snug">
-      <input type="checkbox" data-testid={id} checked={on} onChange={(e) => onChange(e.target.checked)} className={`mt-0.5 h-4 w-4 accent-black ${FOCUS}`} />
+      <input type="checkbox" data-testid={id} checked={on} onChange={(e) => onChange(e.target.checked)} className={`${CHECKBOX} mt-0.5`} />
       <span><span className="font-semibold">{title}</span> <span className="text-[#4A4E55]">{hint}</span></span>
     </label>
   );

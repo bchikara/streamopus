@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from 'react';
 import { FileText, ImagePlus, Loader2, X } from 'lucide-react';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 import { CertificatePreview } from './CertificatePreview';
 import { openPreview, saveDesign, uploadSignature, PLACEHOLDERS, type CertificateDesign, type CertificatesData, type CertRule } from './certApi';
 
@@ -41,8 +41,8 @@ function RuleRow({ d, set, rule }: { d: CertificateDesign; set: (p: Partial<Cert
           onChange={(e) => set({ minMinutes: e.target.value && Number(e.target.value) >= 1 ? Math.floor(Number(e.target.value)) : null })} className={`${INPUT} max-w-[140px]`} />
         minutes watched
       </label>
-      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replayCounts} onChange={(e) => set({ replayCounts: e.target.checked })} className="h-4 w-4 accent-black" /> Watching the replay counts too</label>
-      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.autoSend} onChange={(e) => set({ autoSend: e.target.checked })} className="h-4 w-4 accent-black" /> Email each certificate by itself after the show</label>
+      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replayCounts} onChange={(e) => set({ replayCounts: e.target.checked })} className={CHECKBOX} /> Watching the replay counts too</label>
+      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.autoSend} onChange={(e) => set({ autoSend: e.target.checked })} className={CHECKBOX} /> Email each certificate by itself after the show</label>
     </Row>
   );
 }

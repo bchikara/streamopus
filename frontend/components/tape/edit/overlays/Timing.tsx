@@ -7,7 +7,7 @@ import { DEFAULT_OVERLAY_SEC, isWholeEdit, moveOverlay, overlayPieces, setOverla
 import { timecode } from '@/lib/edit/timeline';
 import { assetUrl } from '@/lib/stage/assets';
 import { FIELD, LABEL } from '@/components/tape/setups/scenes/SourceFields';
-import { FOCUS } from '@/components/tape/ui';
+import { CHECKBOX, FOCUS } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 
 /**
@@ -79,7 +79,7 @@ export function Timing({ editor, overlay }: { editor: Editor; overlay: EditOverl
   };
   const wholeBox = (
     <label className="flex items-center gap-2 text-[13px]">
-      <input type="checkbox" checked={whole} onChange={(e) => { if (e.target.checked) { const next = setOverlaySpan(doc, overlay.id, 0, end, end); if (next) store.commit(next, `Showed ${name} for the whole edit`); } else toPlayhead(); }} />
+      <input type="checkbox" className={CHECKBOX} checked={whole} onChange={(e) => { if (e.target.checked) { const next = setOverlaySpan(doc, overlay.id, 0, end, end); if (next) store.commit(next, `Showed ${name} for the whole edit`); } else toPlayhead(); }} />
       Show for the whole edit
     </label>
   );

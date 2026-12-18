@@ -78,6 +78,12 @@ export const SEGMENT = `rounded-full px-4 py-1.5 text-[14px] font-medium hover:b
  * whose track shows a scale (a hue) keeps this thumb and draws the scale as a strip under it.
  */
 export const RANGE = `h-1 min-w-0 cursor-pointer accent-black disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`;
+/**
+ * A checkbox (app/globals.css .tape-check): white box with a 1.5px black outline; ticked, lime with a black
+ * tick (lime is the main action, as a switch that is on); the same black focus ring as every control. Never the
+ * browser's own blue box. Use with any margin classes the row needs.
+ */
+export const CHECKBOX = `tape-check ${FOCUS}`;
 /** White card for a list or setting rows. */
 export const LIST_CARD = 'divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white';
 export const KBD = 'inline-block whitespace-nowrap rounded-md border border-[#C9CDD2] bg-white px-1.5 py-0.5 text-[12px] font-medium text-[#4A4E55]';

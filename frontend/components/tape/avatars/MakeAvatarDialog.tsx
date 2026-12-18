@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT } from '../ui';
 import { makeAvatar } from '@/lib/avatars/avatarApi';
 import type { AvatarItem } from '@/lib/avatars/avatarView';
 import type { LibraryItem } from '../library/data';
@@ -80,7 +80,7 @@ export function MakeAvatarDialog({ open, onClose, consent, provider, takes, onMa
         </label>
         <div className="rounded-[14px] bg-[#F6F7F8] p-3 text-[14px] leading-relaxed" data-testid="avatar-consent-text">{consent.text}</div>
         <label className="flex items-start gap-2.5 text-[14px]">
-          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 accent-black" data-testid="avatar-consent-agree" />
+          <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className={`${CHECKBOX} mt-0.5`} data-testid="avatar-consent-agree" />
           <span>I am the person in this clip and I agree to the statement above.</span>
         </label>
         <label className="block">

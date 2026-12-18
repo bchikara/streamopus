@@ -6,7 +6,7 @@ import { spoken } from '@/lib/edit/doc';
 import { countStates, mapWords, type TextOptions, type TextWord } from '@/lib/edit/text';
 import { toTurns, wordAtTime, type WordRange } from '@/lib/edit/textSearch';
 import { playJumps, wordRanges, type EditedRange } from '@/lib/edit/textMove';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, KBD, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, KBD, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import { CleanupView } from './CleanupView';
 import { FindBar } from './FindBar';
 import { RemoveReview } from './RemoveReview';
@@ -181,7 +181,7 @@ export function TranscriptPanel(props: TranscriptPanelProps) {
         {tab === 'transcript' && !empty && <FindBar find={find} input={searchInput} onLeave={() => view.current?.focus()} onReview={() => setReviewing(true)} />}
         {tab === 'transcript' && !empty && props.fillers && props.fillers.length > 0 && (
           <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-[#4A4E55]">
-            <input type="checkbox" data-testid="show-fillers" checked={showFillers} onChange={(e) => setShowFillers(e.target.checked)} className="size-4 accent-black" />
+            <input type="checkbox" data-testid="show-fillers" checked={showFillers} onChange={(e) => setShowFillers(e.target.checked)} className={CHECKBOX} />
             Show fillers ({props.fillers.length})
           </label>
         )}

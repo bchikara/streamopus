@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT, LIST_CARD } from '../ui';
 import { LmsPanel } from '../lms/LmsPanel';
 import { RemindersEditor } from './RemindersEditor';
 import { AudienceSettingsRow, audienceDraftOf, audiencePatchOf, type AudienceDraft } from './AudienceSettingsRow';
@@ -56,7 +56,7 @@ function ReplayRow({ d, set, choices, sessionId, saved }: { d: Draft; set: (p: P
   const [lms, setLms] = useState(false);
   return (
     <Row title="Replay" hint="After the show, registrants watch the replay on their page and get a Replay is ready email.">
-      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replayEnabled} onChange={(e) => set({ replayEnabled: e.target.checked })} className="h-4 w-4 accent-black" /> Share a replay</label>
+      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.replayEnabled} onChange={(e) => set({ replayEnabled: e.target.checked })} className={CHECKBOX} /> Share a replay</label>
       {d.replayEnabled && (
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-[14px]"><span className="mb-1 block text-[#4A4E55]">Play</span>
@@ -102,7 +102,7 @@ export function RegistrationSettings({ sessionId, settings, choices, onSaved }: 
         </Row>
         <Row title="Reminders" hint="Emailed to everyone registered who has not turned emails off.">
           <RemindersEditor offsets={d.reminderOffsets} onChange={(reminderOffsets) => set({ reminderOffsets })} />
-          <label className="flex items-center gap-2 pt-1 text-[14px]"><input type="checkbox" checked={d.liveEmail} onChange={(e) => set({ liveEmail: e.target.checked })} className="h-4 w-4 accent-black" /> Email &ldquo;We&apos;re live&rdquo; when the stream starts</label>
+          <label className="flex items-center gap-2 pt-1 text-[14px]"><input type="checkbox" checked={d.liveEmail} onChange={(e) => set({ liveEmail: e.target.checked })} className={CHECKBOX} /> Email &ldquo;We&apos;re live&rdquo; when the stream starts</label>
         </Row>
         <Row title="Where to watch live" hint="A YouTube link plays right on the watch page; any other link becomes a Watch on button.">
           <input type="url" aria-label="Watch link" placeholder="https://www.youtube.com/live/..." value={d.watchUrl} onChange={(e) => set({ watchUrl: e.target.value })} className={INPUT} />

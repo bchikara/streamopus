@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { setOwnFor, type PictureKind } from '@/lib/edit/pictureOps';
-import { FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { CHECKBOX, FOCUS, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { BackgroundSection } from './BackgroundSection';
 import { MaskSection } from './MaskSection';
@@ -70,7 +70,7 @@ export function PicturePanel({ editor, personId, onBack }: { editor: Editor; per
       </div>
       {inAdded && target.here && (
         <label className="flex items-center gap-2 px-3.5 py-2.5 text-[12px] text-[#4A4E55]">
-          <input type="checkbox" className="accent-black" checked={target.src !== null} data-testid="picture-own"
+          <input type="checkbox" className={CHECKBOX} checked={target.src !== null} data-testid="picture-own"
             onChange={(e) => store.commit(setOwnFor(store.doc, personId, target.here as string, e.target.checked), e.target.checked ? `${target.name}: own settings in ${editor.sources.name(target.here)}` : `${target.name}: same settings everywhere`)} />
           <span>Only in {editor.sources.name(target.here)} (a different camera or room)</span>
         </label>

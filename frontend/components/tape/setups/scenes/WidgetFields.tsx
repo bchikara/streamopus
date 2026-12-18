@@ -4,6 +4,7 @@ import type { Layer } from '@/lib/stage/scene';
 import { FIELD, LABEL, type Edit } from './SourceFields';
 import { ColorField } from './ColorField';
 import { PLATFORM_LABEL, SOCIAL_PLATFORMS, type SocialPlatform } from '@/lib/stage/handles';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /** Settings for the widgets Cue draws itself (countdown, clock, lower third, ticker, goal, custom). */
 
@@ -79,7 +80,7 @@ function ArtFields({ p, set, t }: { p: Layer['props']; set: (props: Layer['props
     <div data-testid="art-fields" className="space-y-2">
       <p className="text-[13px] font-medium">{info.label}</p>
       {info.fields.map(([label, k]) => <div key={k}>{t(label, k)}</div>)}
-      {piece === 'sky' && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={p.variant === 'night'} onChange={(e) => set({ variant: e.target.checked ? 'night' : 'dusk' })} /> Night sky</label>}
+      {piece === 'sky' && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className={CHECKBOX} checked={p.variant === 'night'} onChange={(e) => set({ variant: e.target.checked ? 'night' : 'dusk' })} /> Night sky</label>}
       <p className="text-[12px] text-[#6B6F76]">{info.note} Change the pack, palette or fonts in Look.</p>
     </div>
   );
@@ -101,7 +102,7 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
     );
     case 'clock': return (
       <>
-        <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={Boolean(p.hour12)} onChange={(e) => set({ hour12: e.target.checked })} /> 12-hour time</label>
+        <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className={CHECKBOX} checked={Boolean(p.hour12)} onChange={(e) => set({ hour12: e.target.checked })} /> 12-hour time</label>
         {t('Time zone', 'tz')}
         <Look p={p} set={set} />
       </>

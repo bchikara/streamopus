@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { describeLook, extractTemplate, PART_LABEL, pickParts, type EditTemplate, type TemplatePart } from '@/lib/edit/templates';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, FOCUS, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import type { Templates } from './useTemplates';
 
@@ -53,7 +53,7 @@ export function SaveForm({ editor, templates, onDone, onCancel }: { editor: Edit
           {lines.map((l) => (
             <li key={l.part}>
               <label className={`flex cursor-pointer items-start gap-2 px-3 py-2 text-[13px] hover:bg-[#F6F7F8] ${FOCUS}`}>
-                <input type="checkbox" data-testid="template-save-part" data-part={l.part} checked={parts.has(l.part)} onChange={() => toggle(l.part)} className="mt-0.5 h-4 w-4 accent-black" />
+                <input type="checkbox" data-testid="template-save-part" data-part={l.part} checked={parts.has(l.part)} onChange={() => toggle(l.part)} className={`${CHECKBOX} mt-0.5`} />
                 <span className="min-w-0"><span className="font-medium">{PART_LABEL[l.part]}</span><span className="block text-[12px] text-[#6B6F76]">{l.text}</span></span>
               </label>
             </li>

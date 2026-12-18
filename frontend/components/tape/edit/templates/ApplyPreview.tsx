@@ -5,7 +5,7 @@ import { ArrowLeft, Check, Copy, Loader2, RefreshCw, Trash2, X } from 'lucide-re
 import type { Talk } from '@/lib/edit/follow';
 import { applyTemplate } from '@/lib/edit/templateApply';
 import { describeLook, extractTemplate, pickParts, TEMPLATE_PARTS, type EditTemplate, type TemplatePart } from '@/lib/edit/templates';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, FOCUS, LIST_CARD } from '@/components/tape/ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, CHIP, FOCUS, LIST_CARD } from '@/components/tape/ui';
 import { Editable } from '@/components/tape/home/Editable';
 import type { Editor } from '../editor';
 import { HINT } from './SaveForm';
@@ -53,7 +53,7 @@ function OwnDetails({ editor, template: t, templates }: Pick<Props, 'editor' | '
         </div>
       )}
       <label className="flex items-center gap-2 px-1 text-[13px]">
-        <input type="checkbox" checked={Boolean(t.showOnly)} onChange={(e) => void run('scope', () => templates.update(t.id, { showOnly: e.target.checked }))} className="h-4 w-4 accent-black" />
+        <input type="checkbox" checked={Boolean(t.showOnly)} onChange={(e) => void run('scope', () => templates.update(t.id, { showOnly: e.target.checked }))} className={CHECKBOX} />
         Only offer it in this show
       </label>
       <ul aria-label="In this template" className={`${LIST_CARD} overflow-hidden !rounded-[16px]`}>
@@ -128,7 +128,7 @@ export function ApplyPreview({ editor, template: t, templates, talks, onBack, on
             {changes.map((c) => (
               <li key={c.part}>
                 <label className={ROW}>
-                  <input type="checkbox" data-testid="template-change" data-part={c.part} checked={!off.has(c.part)} onChange={() => toggle(c.part)} className="mt-0.5 h-4 w-4 accent-black" />
+                  <input type="checkbox" data-testid="template-change" data-part={c.part} checked={!off.has(c.part)} onChange={() => toggle(c.part)} className={`${CHECKBOX} mt-0.5`} />
                   <span className="min-w-0"><span className="font-medium">{c.label}</span><span className="block text-[12px] text-[#6B6F76]">{c.detail}</span></span>
                 </label>
               </li>

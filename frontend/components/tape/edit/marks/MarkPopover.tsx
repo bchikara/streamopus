@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { Trash2 } from 'lucide-react';
 import { MARKER_COLORS } from '@/lib/edit/markers';
 import type { MarkerColor } from '@/lib/edit/doc';
-import { BTN_SECONDARY, FOCUS, INPUT, MENU } from '@/components/tape/ui';
+import { BTN_SECONDARY, CHECKBOX, FOCUS, INPUT, MENU } from '@/components/tape/ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 
 /**
@@ -53,7 +53,7 @@ export function MarkPopover({ target, onRename, onColor, onSponsor, onDelete, on
       {target.kind === 'marker' && onSponsor && (
         // YouTube Studio's "includes paid promotion" box, kept on the moment itself: posts of an export with a sponsor read say #ad.
         <label className="mt-2.5 flex items-center gap-2 text-[13px]">
-          <input type="checkbox" checked={Boolean(target.sponsor)} onChange={(e) => onSponsor(e.target.checked)} className="h-4 w-4 accent-black" data-sponsor-read />
+          <input type="checkbox" checked={Boolean(target.sponsor)} onChange={(e) => onSponsor(e.target.checked)} className={CHECKBOX} data-sponsor-read />
           Sponsor read <span className="text-[#6B6F76]">(posts get #ad)</span>
         </label>
       )}

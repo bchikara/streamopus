@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Modal } from '@/components/cue/Modal';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, SEGMENT, SEGMENTED } from '../../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT, SEGMENT, SEGMENTED } from '../../ui';
 import { createKey, type KeyList } from '@/lib/developer/api';
 import { EXPIRY_LABEL, SCOPE_GROUPS, scopeAllowed } from '@/lib/developer/view';
 import { SecretOnce } from './SecretOnce';
@@ -32,7 +32,7 @@ function Permissions({ me, picked, toggle }: { me: KeyList; picked: string[]; to
               const allowed = scopeAllowed(s, me);
               return (
                 <label key={s.id} className={`flex items-center gap-2 rounded-[10px] px-2 py-1.5 text-[14px] ${allowed ? 'hover:bg-[#F6F7F8]' : 'text-[#9A9EA5]'}`}>
-                  <input type="checkbox" checked={picked.includes(s.id)} disabled={!allowed} onChange={() => toggle(s.id)} className="h-4 w-4 accent-black" />
+                  <input type="checkbox" checked={picked.includes(s.id)} disabled={!allowed} onChange={() => toggle(s.id)} className={CHECKBOX} />
                   <span>{s.label}</span>
                   <code className="ml-auto font-mono text-[12px] text-[#6B6F76]">{s.id}</code>
                 </label>

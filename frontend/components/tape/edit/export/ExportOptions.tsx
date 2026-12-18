@@ -3,7 +3,7 @@
 import { Check, HardDrive } from 'lucide-react';
 import { CODECS, codecsOffered, GIF_RATES, GIF_WIDTHS, PRESETS, presetText, QUALITIES, qualityHint, rangeText, rateHint, rateOptions, stamp, type Codec, type EditedRange, type GifRate, type GifWidth, type Preset, type PresetId, type Quality, type RateChoice } from '@/lib/edit/exportOptions';
 import { clock, TIMELINE_FORMATS, type TimelineFormat } from '@/lib/edit/exports';
-import { FOCUS } from '../../ui';
+import { CHECKBOX, FOCUS } from '../../ui';
 import { Choice } from './Choice';
 
 /**
@@ -123,7 +123,7 @@ export function StillNote({ at }: { at: number }) {
 export function ChaptersToggle({ on, onChange, count }: { on: boolean; onChange: (on: boolean) => void; count: number }) {
   return (
     <label className="flex items-start gap-2.5 text-[13px] leading-snug">
-      <input type="checkbox" data-testid="export-chapters" checked={on} onChange={(e) => onChange(e.target.checked)} className={`mt-0.5 h-4 w-4 accent-black ${FOCUS}`} />
+      <input type="checkbox" data-testid="export-chapters" checked={on} onChange={(e) => onChange(e.target.checked)} className={`${CHECKBOX} mt-0.5`} />
       <span><span className="font-semibold">Add chapters to the file</span> <span className="text-[#4A4E55]">({count} in this take, placed where they play in the edit; cut ones are left out). Players and podcast apps show them.</span></span>
     </label>
   );
@@ -141,7 +141,7 @@ export function TimelineSettings({ format, onFormat, withMedia, onMedia }: { for
       <Choice label="Timeline file" value={format} options={TIMELINE_FORMATS} onPick={onFormat} />
       <p data-testid="export-timeline-hint" className={HINT}>{TIMELINE_FORMATS.find((f) => f.id === format)?.hint} Each person gets their own tracks with this edit&apos;s cuts, speed changes, markers and chapters, to the frame.</p>
       <label className="flex items-start gap-2.5 text-[13px] leading-snug">
-        <input type="checkbox" data-testid="export-timeline-media" checked={withMedia} onChange={(e) => onMedia(e.target.checked)} className={`mt-0.5 h-4 w-4 accent-black ${FOCUS}`} />
+        <input type="checkbox" data-testid="export-timeline-media" checked={withMedia} onChange={(e) => onMedia(e.target.checked)} className={`${CHECKBOX} mt-0.5`} />
         <span><span className="font-semibold">Download media too</span> <span className="text-[#4A4E55]">(copies every original file into the export; large). Without it, a list with a download link per file comes with the timeline, good for 7 days.</span></span>
       </label>
     </div>

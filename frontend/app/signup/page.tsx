@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/auth';
 import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { noteRefVisit, takePrefill } from '@/lib/growth/api';
+import { CHECKBOX } from '@/components/tape/ui';
 
 
 export default function SignupPage() {
@@ -230,7 +231,7 @@ export default function SignupPage() {
             name="agreeToTerms"
             checked={formData.agreeToTerms}
             onChange={handleChange}
-            className="mt-0.5 h-4 w-4 rounded border-[#E3E5E8] bg-white accent-[#C7F000]"
+            className={`${CHECKBOX} mt-0.5`}
           />
           <span className="text-sm text-[#4A4E55]">
             I agree to the{' '}

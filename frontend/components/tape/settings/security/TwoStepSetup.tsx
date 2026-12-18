@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Download, Loader2 } from 'lucide-react';
 import { QrCode } from '../../library/QrCode';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT } from '../../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, INPUT } from '../../ui';
 import { enable, startSetup, type Enabled } from '@/lib/auth/twoStepApi';
 import { rememberToken } from '@/lib/auth/rememberToken';
 import { ConfirmIdentity, useSudo } from '../developer/ConfirmIdentity';
@@ -51,7 +51,7 @@ export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () =
         <a href={href} download="cue-recovery-codes.txt" className={BTN_SECONDARY}><Download size={15} aria-hidden />Download</a>
       </div>
       <label className="flex items-center gap-2 text-[14px]">
-        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className={`h-4 w-4 accent-[#C7F000] ${FOCUS}`} />
+        <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className={CHECKBOX} />
         I saved these codes somewhere safe
       </label>
       <button type="button" disabled={!saved} onClick={onDone} className={BTN_PRIMARY_SM}>Done</button>

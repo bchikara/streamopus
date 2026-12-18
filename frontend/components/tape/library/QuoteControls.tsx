@@ -1,7 +1,7 @@
 'use client';
 
 import { LAYOUT_LABELS, QUOTE_FONTS, QUOTE_LAYOUTS, QUOTE_SIZES, QUOTE_SIZE_IDS, type QuoteDefaults, type QuoteDraft, type QuotePicture, type QuoteStyle } from '@/lib/quotes/quotes';
-import { INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { CHECKBOX, INPUT, SEGMENT, SEGMENTED } from '../ui';
 
 /**
  * A quote card's choices, one row each (Canva's and Headliner's quote card
@@ -104,7 +104,7 @@ export function QuoteControls({ draft, defaults, speakerPhoto, onDraft, onStyle 
           </select>
         </label>
         <label className={`inline-flex items-center gap-2 pb-2 text-[14px] ${defaults.logo ? '' : 'opacity-50'}`} title={defaults.logo ? undefined : 'Add a logo to your brand kit to use it here'}>
-          <input type="checkbox" checked={s.logo} disabled={!defaults.logo} onChange={(e) => onStyle({ logo: e.target.checked })} className="h-4 w-4 accent-black" />
+          <input type="checkbox" checked={s.logo} disabled={!defaults.logo} onChange={(e) => onStyle({ logo: e.target.checked })} className={CHECKBOX} />
           Brand logo
         </label>
       </div>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Pause, Play, Upload } from 'lucide-react';
 import { ACCEPT_AUDIO, listSounds, uploadSound, type LibrarySound } from '@/lib/edit/soundsApi';
 import { MUSIC_BEDS, type MusicBed } from '@/lib/webinar/musicBeds';
-import { BTN_SECONDARY, INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_SECONDARY, CHECKBOX, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { useWaitingMusic } from './waiting/useWaitingMusic';
 import type { WaitingMusicKind, WaitingRoomSettings } from './api';
 
@@ -93,7 +93,7 @@ export function WaitingRoomRow({ d, set, audienceChat }: { d: WaitingDraft; set:
         </label>
       )}
       <label className="flex items-center gap-2 text-[14px]">
-        <input type="checkbox" checked={d.wrChat} disabled={!audienceChat} onChange={(e) => set({ wrChat: e.target.checked })} className="h-4 w-4 accent-black" />
+        <input type="checkbox" checked={d.wrChat} disabled={!audienceChat} onChange={(e) => set({ wrChat: e.target.checked })} className={CHECKBOX} />
         Registrants can chat before the show {audienceChat ? '' : '(turn on attendee chat above)'}
       </label>
     </div>

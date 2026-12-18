@@ -4,7 +4,7 @@ import { Play, Trash2 } from 'lucide-react';
 import { joinsOf, lookOf, placedOf, setTransition, TRANSITION_NAMES, transitionInto } from '@/lib/edit/transitionOps';
 import { MAX_TRANSITION_SEC, MIN_TRANSITION_SEC, showsBoth, TRANSITION_KINDS, type PlacedTransition, type TransitionKind } from '@/lib/edit/transitions';
 import { timecode } from '@/lib/edit/timeline';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, CARD_PICK, FOCUS } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CARD_PICK, CHECKBOX } from '@/components/tape/ui';
 import type { Editor } from '../editor';
 import { SoundAcross } from './SoundAcross';
 import { changeTransition, clearTransitions, makeDefault, playAround, removeTransition, transitionAll } from './ops';
@@ -97,7 +97,7 @@ function Picked({ editor, clip, placed }: { editor: Editor; clip: string; placed
           <FootageNote p={placed} hold={t.hold === true} />
           {showsBoth(t.kind) && (
             <label className="flex items-center gap-2 text-[12px]">
-              <input type="checkbox" checked={t.hold === true} data-testid="edit-transition-hold" onChange={(e) => changeTransition(editor, clip, { hold: e.target.checked }, e.target.checked ? 'Held the edge frames' : 'Used the cut footage')} className={`h-4 w-4 accent-black ${FOCUS}`} />
+              <input type="checkbox" checked={t.hold === true} data-testid="edit-transition-hold" onChange={(e) => changeTransition(editor, clip, { hold: e.target.checked }, e.target.checked ? 'Held the edge frames' : 'Used the cut footage')} className={CHECKBOX} />
               Never show footage I cut (hold the edge frames)
             </label>
           )}

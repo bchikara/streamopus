@@ -10,6 +10,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
 import { SocialSignIn } from '@/components/tape/auth/SocialSignIn';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /** Where to go once signed in: the page that sent them here (this site only, lib/auth/safeRedirect), else home. */
 function afterSignInPath(): string {
@@ -181,7 +182,7 @@ export default function SignInPage() {
               name="rememberMe"
               checked={formData.rememberMe}
               onChange={handleChange}
-              className="h-4 w-4 rounded border-[#E3E5E8] bg-white accent-[#C7F000]"
+              className={CHECKBOX}
             />
             Keep me signed in
           </label>

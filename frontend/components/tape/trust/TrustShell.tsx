@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { tapeFontVars } from '../fonts';
 import { SiteFooter, SiteNav } from '../SiteChrome';
-import { INPUT } from '../ui';
+import { CHECKBOX, INPUT } from '../ui';
 
 /**
  * The frame of the public trust pages (/report, /dmca, /dmca/counter/<id>):
@@ -41,7 +41,7 @@ export function Field({ label, hint, invalid, children }: { label: string; hint?
 export function Statement({ checked, onChange, children, invalid }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; invalid?: boolean }) {
   return (
     <label className={`flex cursor-pointer items-start gap-3 rounded-[14px] border-[1.5px] bg-white px-3 py-3 text-[14px] leading-relaxed ${invalid ? 'border-[#C42A14]' : 'border-[#E3E5E8]'}`}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 accent-black" />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className={`${CHECKBOX} mt-1`} />
       <span>{children}</span>
     </label>
   );

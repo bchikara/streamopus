@@ -8,7 +8,7 @@ import type { EditDoc } from '@/lib/edit/doc';
 import { DOCX_TYPE, transcriptDocx } from '@/lib/edit/docx';
 import { srtOf, vttOf } from '@/lib/edit/subtitleFile';
 import { download } from '../../library/transcriptText';
-import { FOCUS, LIST_CARD, SEGMENT, SEGMENTED } from '../../ui';
+import { CHECKBOX, FOCUS, LIST_CARD, SEGMENT, SEGMENTED } from '../../ui';
 
 /**
  * Captions and transcript as files, made at the click (no render, no wait).
@@ -37,7 +37,6 @@ export interface FileDownloadsProps {
 }
 
 const BTN = `inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-black bg-white px-3 py-1 text-[13px] font-medium text-black hover:bg-[#F6F7F8] disabled:opacity-50 ${FOCUS}`;
-const CHECK = `h-4 w-4 accent-black ${FOCUS}`;
 const HINT = 'text-[12px] leading-snug text-[#4A4E55]';
 
 export function FileDownloads({ name, cuesFor, chapters, names, layouts }: FileDownloadsProps) {
@@ -82,7 +81,7 @@ export function FileDownloads({ name, cuesFor, chapters, names, layouts }: FileD
         </p>
         {hasSpeakers && (
           <label className="flex items-center gap-2 text-[13px]">
-            <input type="checkbox" data-testid="caption-speakers" checked={speakers} onChange={(e) => setSpeakers(e.target.checked)} className={CHECK} /> Speaker names
+            <input type="checkbox" data-testid="caption-speakers" checked={speakers} onChange={(e) => setSpeakers(e.target.checked)} className={CHECKBOX} /> Speaker names
           </label>
         )}
       </section>
@@ -94,7 +93,7 @@ export function FileDownloads({ name, cuesFor, chapters, names, layouts }: FileD
           <button type="button" data-testid="transcript-docx" disabled={none} onClick={() => transcript('docx')} className={BTN}><Download size={13} aria-hidden /> Word</button>
         </div>
         <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" data-testid="transcript-timestamps" checked={timestamps} onChange={(e) => setTimestamps(e.target.checked)} className={CHECK} /> Timestamps
+          <input type="checkbox" data-testid="transcript-timestamps" checked={timestamps} onChange={(e) => setTimestamps(e.target.checked)} className={CHECKBOX} /> Timestamps
         </label>
         <p className={HINT}>{hasSpeakers ? 'Each turn under the speaker’s name' : 'Paragraphs of what is said'}{chapters.length ? ', chapters as headings' : ''}.</p>
       </section>

@@ -7,7 +7,7 @@ import { createVoice, deleteVoice, loadVoices, type VoiceView } from '@/lib/aiTr
 import { asLoadError } from '@/lib/net/loadError';
 import { useLibrary, useSessionDetail } from '../library/data';
 import { LoadFailed } from '../states/LoadFailed';
-import { BTN_PRIMARY, BTN_SECONDARY, CHIP, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, CHIP, INPUT, LIST_CARD, SEGMENT, SEGMENTED } from '../ui';
 
 /**
  * Settings > Voice clones (ux-ai-trust). ElevenLabs' voice verification and
@@ -86,7 +86,7 @@ function NewVoice({ statement, onMade }: { statement: string; onMade: () => void
       {whose === 'mine' ? (
         <div className="space-y-3">
           <label className="flex items-start gap-2 text-[14px]">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 h-4 w-4 accent-black" data-testid="voice-agree" />
+            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className={`${CHECKBOX} mt-1`} data-testid="voice-agree" />
             <span>{statement}</span>
           </label>
           <input value={signed} onChange={(e) => setSigned(e.target.value)} maxLength={80} placeholder="Type your full name to sign" aria-label="Your full name" className={SELECT} data-testid="voice-signed" />

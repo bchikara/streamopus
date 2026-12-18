@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { BTN_SECONDARY, FOCUS, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_SECONDARY, CHECKBOX, FOCUS, SEGMENT, SEGMENTED } from '../ui';
 import { PLATFORM_NAME as ACCOUNT_NAME, startConnect, twitchCategories, type Account, type Platforms, type TwitchCategory } from '@/lib/social/socialApi';
 import type { DestinationDraft, SignInPlatform } from './api';
 import { comingSoonLine } from '@/lib/availability';
@@ -83,7 +83,7 @@ function YoutubeFields({ d, onChange }: { d: DestinationDraft; onChange: (d: Des
         </div>
       </fieldset>
       <label className="flex items-center gap-2 pb-2 text-[14px] text-black">
-        <input type="checkbox" checked={d.madeForKids} onChange={(e) => onChange({ ...d, madeForKids: e.target.checked })} className="h-4 w-4 accent-black" />
+        <input type="checkbox" checked={d.madeForKids} onChange={(e) => onChange({ ...d, madeForKids: e.target.checked })} className={CHECKBOX} />
         Made for kids <span className="text-[#6B6F76]">(YouTube asks every stream)</span>
       </label>
     </div>

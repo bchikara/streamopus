@@ -9,6 +9,7 @@ import { useUserProfile } from '@/contexts/UserProfileContext';
 import { rememberToken } from '@/lib/auth/rememberToken';
 import { safeRedirect } from '@/lib/auth/safeRedirect';
 import { pendingSignIn, verifyCode } from '@/lib/auth/twoStepApi';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /**
  * The second step of a sign-in (GitHub's "Two-factor authentication" page and
@@ -81,7 +82,7 @@ export default function TwoStepPage() {
           />
         </div>
         <label className="flex items-center gap-2 text-sm text-[#4A4E55]">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded accent-[#C7F000]" />
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className={CHECKBOX} />
           Remember this device for 30 days
         </label>
         {problem && <p id="two-step-error" role="alert" className="rounded-[12px] border-[1.5px] border-[#FF3B1F] bg-white px-3 py-2 text-[14px] text-[#C42A14]">{problem}</p>}

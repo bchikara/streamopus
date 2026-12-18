@@ -11,6 +11,7 @@ import { ColorField } from './ColorField';
 import { FONTS } from '@/lib/stage/brand';
 import { assetForScene } from '@/lib/assets/api';
 import { FromLibrary } from '@/components/tape/library/assets/FromLibrary';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /** The settings that belong to one kind of source (OBS's Properties dialog). */
 
@@ -166,10 +167,10 @@ function GridFields({ p, set }: { p: Layer['props']; set: (v: Layer['props']) =>
         ))}
       </div>
       <label className={LABEL}>Cameras<select value={String(p.fit || 'fill')} onChange={(e) => set({ fit: e.target.value })} className={`${FIELD} mt-0.5`}><option value="fill">Fill the tile (crop edges)</option><option value="fit">Show the whole picture</option></select></label>
-      <label className={CHECK}><input type="checkbox" checked={Boolean(p.edge)} onChange={(e) => set({ edge: e.target.checked })} /> Edge to edge (no gaps or corners)</label>
-      <label className={CHECK}><input type="checkbox" checked={p.avoid !== false} onChange={(e) => set({ avoid: e.target.checked })} /> Make room for titles and banners</label>
-      <label className={CHECK}><input type="checkbox" checked={Boolean(p.nameTags)} onChange={(e) => set({ nameTags: e.target.checked })} /> Name tags</label>
-      <label className={CHECK}><input type="checkbox" checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror everyone's video (name tags stay readable)</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.edge)} onChange={(e) => set({ edge: e.target.checked })} /> Edge to edge (no gaps or corners)</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={p.avoid !== false} onChange={(e) => set({ avoid: e.target.checked })} /> Make room for titles and banners</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.nameTags)} onChange={(e) => set({ nameTags: e.target.checked })} /> Name tags</label>
+      <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror everyone's video (name tags stay readable)</label>
       <p className="text-[12px] text-[#6B6F76]">Everyone on stage who isn’t placed in a Person source. The host comes first.</p>
     </>
   );
@@ -214,7 +215,7 @@ function WebFields({ layer, set }: { layer: Layer; set: (p: Layer['props']) => v
       {embed ? (
         <>
           {found && <p className="text-[12px] text-[#4A4E55]">{EMBED_LABEL[found.provider]}, ready to play</p>}
-          <label className={CHECK}><input type="checkbox" checked={Boolean(layer.props.sound)} onChange={(e) => set({ sound: e.target.checked })} /> Play its sound in the stream</label>
+          <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(layer.props.sound)} onChange={(e) => set({ sound: e.target.checked })} /> Play its sound in the stream</label>
           <p className="text-[12px] text-[#6B6F76]">Only YouTube, Vimeo, Twitch clips and Google Slides, played in a sandbox. Slides must be shared with anyone who has the link.</p>
         </>
       ) : layer.props.widget ? (
@@ -236,8 +237,8 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
             {Array.from({ length: 8 }, (_, i) => <option key={i} value={`guest-${i + 1}`}>Guest {i + 1}</option>)}
           </select>
         </label>
-        <label className={CHECK}><input type="checkbox" checked={Boolean(p.nameTag)} onChange={(e) => set({ nameTag: e.target.checked })} /> Name tag</label>
-        <label className={CHECK}><input type="checkbox" checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror (video only, the name tag stays readable)</label>
+        <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.nameTag)} onChange={(e) => set({ nameTag: e.target.checked })} /> Name tag</label>
+        <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror (video only, the name tag stays readable)</label>
       </>
     );
     case 'grid': return <GridFields p={p} set={set} />;
@@ -258,13 +259,13 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
         <DevicePick kind="audioinput" label="Sound from this device" optional="No sound (most webcams)" value={String(p.audioDeviceId ?? '')} onPick={(id, name) => set({ audioDeviceId: id, audioDevice: name })} />
         <p className="text-[12px] text-[#6B6F76]">For a console or a second PC through a capture card, pick the card here and its sound. It appears in the mixer.</p>
         <Fit value={p.fit} set={(v) => set({ fit: v })} />
-        <label className={CHECK}><input type="checkbox" checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror</label>
+        <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.mirror)} onChange={(e) => set({ mirror: e.target.checked })} /> Mirror</label>
       </>
     );
     case 'display': return (
       <>
         <Fit value={p.fit} set={(v) => set({ fit: v })} />
-        <label className={CHECK}><input type="checkbox" checked={Boolean(p.audio)} onChange={(e) => set({ audio: e.target.checked })} /> Include its sound</label>
+        <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={Boolean(p.audio)} onChange={(e) => set({ audio: e.target.checked })} /> Include its sound</label>
         <p className="text-[12px] text-[#6B6F76]">When you go live, your browser asks which screen, window or tab to show. Turn on “Share audio” to bring the game’s sound.</p>
         <CaptureTest kind="display" onTest={onTest} />
       </>
@@ -279,7 +280,7 @@ export function SourceFields({ layer, preview, commit, onTest, scenes = [] }: { 
     case 'image': return (
       <>
         <FilePick want="image" accept={IMAGE_ACCEPT} label={p.src ? 'Replace image' : 'Choose an image'} onFiles={([u]) => set({ src: u })} />
-        <label className={CHECK}><input type="checkbox" checked={p.src === '@logo'} onChange={(e) => set({ src: e.target.checked ? '@logo' : '' })} /> Use the brand logo (changes with the brand)</label>
+        <label className={CHECK}><input type="checkbox" className={CHECKBOX} checked={p.src === '@logo'} onChange={(e) => set({ src: e.target.checked ? '@logo' : '' })} /> Use the brand logo (changes with the brand)</label>
         <Fit value={p.fit} set={(v) => set({ fit: v })} />
       </>
     );

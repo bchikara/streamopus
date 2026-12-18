@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { BTN_PRIMARY_SM, INPUT } from '../ui';
+import { BTN_PRIMARY_SM, CHECKBOX, INPUT } from '../ui';
 import type { ReleaseText, Signed } from '@/lib/booking/api';
 
 /**
@@ -30,7 +30,7 @@ export function ReleaseFields({ value, onChange, optional }: { value: ReleaseVal
   return (
     <div className="space-y-2">
       <label className="flex items-start gap-2 text-[14px]">
-        <input type="checkbox" checked={value.agree} onChange={(e) => onChange({ ...value, agree: e.target.checked })} className="mt-1 h-4 w-4 accent-black" data-testid="release-agree" />
+        <input type="checkbox" checked={value.agree} onChange={(e) => onChange({ ...value, agree: e.target.checked })} className={`${CHECKBOX} mt-1`} data-testid="release-agree" />
         <span>I have read the release and agree to it.</span>
       </label>
       <label htmlFor={`${id}-sig`} className="block text-[14px] font-medium">Type your full name to sign{optional ? <span className="font-normal text-[#4A4E55]"> (or sign later, before the show)</span> : null}</label>

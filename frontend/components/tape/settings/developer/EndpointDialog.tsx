@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Modal } from '@/components/cue/Modal';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT } from '../../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT } from '../../ui';
 import { addEndpoint } from '@/lib/developer/api';
 import { EVENT_LABEL } from '@/lib/developer/view';
 import { SecretOnce } from './SecretOnce';
@@ -44,7 +44,7 @@ function Form({ events, onMade }: { events: string[]; onMade: (secret: string) =
         <legend className="mb-1 text-[14px] font-medium">Events to send</legend>
         {events.map((e) => (
           <label key={e} className="flex items-center gap-2 rounded-[10px] px-2 py-1.5 text-[14px] hover:bg-[#F6F7F8]">
-            <input type="checkbox" checked={picked.includes(e)} onChange={() => toggle(e)} className="h-4 w-4 accent-black" />
+            <input type="checkbox" checked={picked.includes(e)} onChange={() => toggle(e)} className={CHECKBOX} />
             <span>{EVENT_LABEL[e] ?? e}</span>
             <code className="ml-auto font-mono text-[12px] text-[#6B6F76]">{e}</code>
           </label>

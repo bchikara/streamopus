@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, FOCUS } from '../ui';
 import { listSources, PLATFORM_NAME, type SourceItem } from '@/lib/social/socialApi';
 import { usePublishing } from '@/lib/social/usePublishing';
 import { formatInZone } from '@/lib/social/zoned';
@@ -35,7 +35,7 @@ function Pick({ clips, picked, toggle }: { clips: SourceItem[]; picked: string[]
       {clips.map((c) => (
         <li key={c.id}>
           <label className="flex items-center gap-2 rounded-[10px] px-2 py-1.5 text-[14px] hover:bg-[#F6F7F8]">
-            <input type="checkbox" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} data-testid="drip-clip" />
+            <input type="checkbox" className={CHECKBOX} checked={picked.includes(c.id)} onChange={() => toggle(c.id)} data-testid="drip-clip" />
             <span className="truncate">{c.name}</span><span className="ml-auto shrink-0 text-[12px] text-[#6B6F76]">{c.showName}</span>
           </label>
         </li>

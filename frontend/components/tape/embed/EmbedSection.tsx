@@ -5,7 +5,7 @@ import { Check, Code2, Copy, ExternalLink } from 'lucide-react';
 import { useApiData } from '@/lib/net/useApiData';
 import { loadEmbedSettings, saveEmbedSettings, type EmbedAccess, type EmbedSettings } from '@/lib/growth/api';
 import { embedSnippet } from '@/lib/embed/snippet';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { Switch } from '../settings/parts';
 
 /**
@@ -37,8 +37,8 @@ function Options({ e, title }: { e: EmbedSettings; title: string }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[14px]">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={autoplay} onChange={(ev) => setAutoplay(ev.target.checked)} className="h-4 w-4 accent-[#C7F000]" /> Start playing by itself (muted)</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={chat} onChange={(ev) => setChat(ev.target.checked)} className="h-4 w-4 accent-[#C7F000]" /> Chat beside the player</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={autoplay} onChange={(ev) => setAutoplay(ev.target.checked)} className={CHECKBOX} /> Start playing by itself (muted)</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={chat} onChange={(ev) => setChat(ev.target.checked)} className={CHECKBOX} /> Chat beside the player</label>
         <label className="flex items-center gap-2">Replay starts at <input value={start} onChange={(ev) => setStart(ev.target.value)} placeholder="0:00" aria-label="Replay start time" className={`${INPUT} !w-20 !py-1`} /></label>
       </div>
       <textarea readOnly value={code} rows={3} aria-label="Embed code" data-testid="embed-code" className={`${INPUT} font-mono text-[12px]`} onFocus={(ev) => ev.currentTarget.select()} />

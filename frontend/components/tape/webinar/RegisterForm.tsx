@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
-import { FOCUS, INPUT } from '../ui';
+import { CHECKBOX, INPUT } from '../ui';
 import { BRAND_BUTTON } from './EventShell';
 import { checkoutKeyFor, rememberCheckoutKey } from './ticketApi';
 import { sendRegistration, visitorZone, type PublicPage, type RegisterAnswer, type WebinarField } from './api';
@@ -33,7 +33,7 @@ function BoxField({ f, value, onChange, error }: { f: WebinarField; value: Value
   const id = `field-${f.id}`;
   return (
     <label htmlFor={id} className={`flex items-start gap-3 ${f.type === 'consent' ? 'text-[14px] text-[#4A4E55]' : 'text-[15px]'}`}>
-      <input id={id} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} aria-invalid={Boolean(error)} className={`mt-0.5 h-5 w-5 shrink-0 accent-black ${FOCUS}`} />
+      <input id={id} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} aria-invalid={Boolean(error)} className={`${CHECKBOX} mt-0.5`} />
       <span>{f.label}{f.required ? '' : ' (optional)'}{error && <span className="mt-1 block text-[14px] text-[#C42A14]">{error}</span>}</span>
     </label>
   );
@@ -48,7 +48,7 @@ function MultiField({ f, value, onChange, error }: { f: WebinarField; value: Val
       <div className="space-y-2">
         {f.options.map((o) => (
           <label key={o} className="flex items-center gap-3 text-[15px]">
-            <input type="checkbox" checked={picked.includes(o)} onChange={(e) => flip(o, e.target.checked)} className={`h-5 w-5 shrink-0 accent-black ${FOCUS}`} /> {o}
+            <input type="checkbox" checked={picked.includes(o)} onChange={(e) => flip(o, e.target.checked)} className={CHECKBOX} /> {o}
           </label>
         ))}
       </div>
@@ -129,7 +129,7 @@ export function RegisterForm({ publicId, page, onDone, preview = false }: FormPr
         <input id="reg-website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
       </div>
       <label htmlFor="reg-consent" className="flex items-start gap-3 text-[14px] text-[#4A4E55]">
-        <input id="reg-consent" type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={Boolean(errFor('consent'))} className={`mt-0.5 h-5 w-5 shrink-0 accent-black ${FOCUS}`} />
+        <input id="reg-consent" type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={Boolean(errFor('consent'))} className={`${CHECKBOX} mt-0.5`} />
         <span>{page.consentText} See the <a href="/privacy" target="_blank" className="underline underline-offset-2">privacy policy</a>.{errFor('consent') && <span className="mt-1 block text-[#C42A14]">{errFor('consent')}</span>}</span>
       </label>
       {error && !error.field && <p role="alert" className="text-[15px] text-[#C42A14]">{error.message}</p>}

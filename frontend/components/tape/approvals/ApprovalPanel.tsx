@@ -7,7 +7,7 @@ import {
   decide, loadApproval, reopen, requestApproval, withdraw,
   type ApprovalKind, type ApprovalPage, type ApprovalStatus, type ApprovalView, type Sent,
 } from '@/lib/approvals/api';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, INPUT } from '../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, INPUT } from '../ui';
 import { ApprovalBadge } from './ApprovalBadge';
 import { LoadFailed } from '../states/LoadFailed';
 
@@ -71,7 +71,7 @@ function RequestForm({ page, busy, onSend, onCancel }: { page: ApprovalPage; bus
             <legend className="mb-1 text-[13px] font-semibold">Who approves</legend>
             {page.candidates.map((c) => (
               <label key={c.userId} className="flex items-center gap-2 text-[13px]">
-                <input type="checkbox" checked={picked.includes(c.userId)} onChange={() => toggle(c.userId)} className="h-4 w-4 accent-black" data-testid="approval-candidate" />
+                <input type="checkbox" checked={picked.includes(c.userId)} onChange={() => toggle(c.userId)} className={CHECKBOX} data-testid="approval-candidate" />
                 {c.name} <span className="text-[#6B6F76]">{c.role === 'owner' ? 'Owner' : c.role === 'admin' ? 'Admin' : 'Editor'}</span>
               </label>
             ))}
@@ -79,7 +79,7 @@ function RequestForm({ page, busy, onSend, onCancel }: { page: ApprovalPage; bus
         )
         : <p className="text-[13px] text-[#4A4E55]">Nobody else in this workspace can approve. Invite an editor in Settings, or let review link holders decide.</p>}
       <label className={`flex items-start gap-2 text-[13px] ${page.linkReady ? '' : 'text-[#6B6F76]'}`}>
-        <input type="checkbox" checked={viaLink} disabled={!page.linkReady} onChange={(e) => setViaLink(e.target.checked)} className="mt-0.5 h-4 w-4 accent-black" data-testid="approval-via-link" />
+        <input type="checkbox" checked={viaLink} disabled={!page.linkReady} onChange={(e) => setViaLink(e.target.checked)} className={`${CHECKBOX} mt-0.5`} data-testid="approval-via-link" />
         <span>People with a review link that allows comments can approve too{page.linkReady ? '' : ' (make one with Share for review first)'}.</span>
       </label>
       <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} rows={2} placeholder="A note for the approvers (optional)" className={`${INPUT} !py-2 !text-[13px]`} />

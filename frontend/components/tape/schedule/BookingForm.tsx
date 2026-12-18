@@ -9,7 +9,7 @@ import { useSession, type Session } from '@/contexts/SessionContext';
 import { useLibrary } from '../library/data';
 import { API_BASE_URL } from '@/lib/api-config';
 import { clock, slotOf, zoneName } from './time';
-import { SEGMENT, SEGMENTED } from '../ui';
+import { CHECKBOX, SEGMENT, SEGMENTED } from '../ui';
 import { RepeatFields, ScopeChoice, type RepeatState } from './RepeatFields';
 import { DEFAULT_COUNT, repeatBody, type RepeatFreq } from '@/lib/series/repeat';
 import { createSeries, editFollowing, type SeriesInput, type SeriesView } from '@/lib/series/seriesApi';
@@ -44,7 +44,7 @@ function RegistrationOption({ editingId, on, setOn }: { editingId?: string; on: 
   }
   return (
     <label className="flex items-start gap-2.5 text-[14px]">
-      <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} className={`mt-0.5 h-5 w-5 shrink-0 accent-black ${FOCUS}`} />
+      <input type="checkbox" checked={on} onChange={(e) => setOn(e.target.checked)} className={`${CHECKBOX} mt-0.5`} />
       <span><span className="font-medium">Audience registration</span><span className="block text-[#4A4E55]">After booking, open its sign-up page for viewers: questions, reminders, who came.</span></span>
     </label>
   );

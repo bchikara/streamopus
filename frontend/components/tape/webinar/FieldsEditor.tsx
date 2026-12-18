@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Lock, Plus, Trash2 } from 'lucide-react';
-import { BTN_SECONDARY, ICON_BTN_SM, INPUT, LIST_CARD } from '../ui';
+import { BTN_SECONDARY, CHECKBOX, ICON_BTN_SM, INPUT, LIST_CARD } from '../ui';
 import type { FieldType, WebinarField } from './api';
 
 /**
@@ -51,7 +51,7 @@ function FieldRow({ f, index, count, onChange, onRemove, onMove }: { f: WebinarF
             {TYPES.map((t) => <option key={t} value={t}>{FIELD_TYPE_LABEL[t]}</option>)}
           </select>
         </label>
-        <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={f.required} onChange={(e) => onChange({ ...f, required: e.target.checked })} className="h-4 w-4 accent-black" /> Required</label>
+        <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={f.required} onChange={(e) => onChange({ ...f, required: e.target.checked })} className={CHECKBOX} /> Required</label>
       </div>
       {hasOptions(f.type) && (
         <label className="block">

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, FOCUS, INPUT, SEGMENT, SEGMENTED } from '../ui';
 import { extrasLine, makeBlock, modeHint, readPercent, VERSION_LABEL, type HostingMode, type LmsChoice, type LmsOptions, type ScormVersion } from '@/lib/lms/view';
 
 /**
@@ -86,7 +86,7 @@ export function LmsForm({ o, onMake }: { o: LmsOptions; onMake: (c: LmsChoice) =
       </div>
       {pass === null && <p role="alert" className="font-medium text-[#C42A14]">Type a whole percent from 10 to 100.</p>}
       {o.quizQuestions > 0 && (
-        <label className="flex items-center gap-2"><input type="checkbox" checked={c.quiz} onChange={(e) => setC({ ...c, quiz: e.target.checked })} className="h-4 w-4 accent-black" /> Add the webinar&apos;s quiz ({o.quizQuestions} {o.quizQuestions === 1 ? 'question' : 'questions'}, scored to the LMS)</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={c.quiz} onChange={(e) => setC({ ...c, quiz: e.target.checked })} className={CHECKBOX} /> Add the webinar&apos;s quiz ({o.quizQuestions} {o.quizQuestions === 1 ? 'question' : 'questions'}, scored to the LMS)</label>
       )}
       <p className="text-[#4A4E55]">{extrasLine(o)}</p>
       <div className="flex items-center justify-end gap-2">

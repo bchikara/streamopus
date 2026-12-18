@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ImageUp } from 'lucide-react';
-import { BTN_DANGER_SM, BTN_PRIMARY, BTN_SECONDARY, INPUT, LIST_CARD } from '../ui';
+import { BTN_DANGER_SM, BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, INPUT, LIST_CARD } from '../ui';
 import { podcastApi, type Podcast, type PodcastMeta } from '@/lib/podcast/api';
 
 /**
@@ -93,8 +93,8 @@ function ShowFields({ form, set, meta }: { form: Form; set: (p: Partial<Form>) =
       <Field id="podcast-owner-name" label="Owner name"><input id="podcast-owner-name" maxLength={255} {...text('ownerName')} /></Field>
       <Field id="podcast-website" label="Website"><input id="podcast-website" type="url" placeholder="https://" maxLength={2000} {...text('website')} /></Field>
       <div className="space-y-2 p-4 text-[15px]">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={form.explicit} onChange={(e) => set({ explicit: e.target.checked })} className="h-4 w-4 accent-black" /> Explicit content</label>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={form.locked} onChange={(e) => set({ locked: e.target.checked })} className="h-4 w-4 accent-black" /> Locked: other hosts cannot import this feed without you</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={form.explicit} onChange={(e) => set({ explicit: e.target.checked })} className={CHECKBOX} /> Explicit content</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={form.locked} onChange={(e) => set({ locked: e.target.checked })} className={CHECKBOX} /> Locked: other hosts cannot import this feed without you</label>
       </div>
     </>
   );

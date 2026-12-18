@@ -1,6 +1,6 @@
 'use client';
 
-import { INPUT } from '../ui';
+import { CHECKBOX, INPUT } from '../ui';
 
 /**
  * The view-only audience settings in Registration (Zoom Webinars' attendee
@@ -24,13 +24,13 @@ export function AudienceSettingsRow({ d, set }: { d: AudienceDraft; set: (p: Par
     <div className="space-y-2 p-4 sm:p-5">
       <p className="text-[15px] font-semibold">Watch on the event page</p>
       <p className="text-[14px] text-[#4A4E55]">Registrants watch the show right on their watch page and can chat, ask questions, answer polls and raise a hand. They never join the studio unless you invite them to the stage.</p>
-      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.audienceOn} onChange={(e) => set({ audienceOn: e.target.checked })} className="h-4 w-4 accent-black" /> Play the show on the watch page</label>
+      <label className="flex items-center gap-2 text-[14px]"><input type="checkbox" checked={d.audienceOn} onChange={(e) => set({ audienceOn: e.target.checked })} className={CHECKBOX} /> Play the show on the watch page</label>
       {d.audienceOn && (
         <div className="flex flex-wrap items-end gap-4">
           <label className="block text-[14px]"><span className="mb-1 block text-[#4A4E55]">Most watching at once</span>
             <input type="number" min={1} max={20000} aria-label="Most watching at once" value={d.audienceCap} onChange={(e) => set({ audienceCap: e.target.value })} className={`${INPUT} max-w-[180px]`} />
           </label>
-          <label className="flex items-center gap-2 pb-3 text-[14px]"><input type="checkbox" checked={d.audienceChat} onChange={(e) => set({ audienceChat: e.target.checked })} className="h-4 w-4 accent-black" /> Attendee chat</label>
+          <label className="flex items-center gap-2 pb-3 text-[14px]"><input type="checkbox" checked={d.audienceChat} onChange={(e) => set({ audienceChat: e.target.checked })} className={CHECKBOX} /> Attendee chat</label>
         </div>
       )}
     </div>

@@ -7,7 +7,7 @@ import { Txt } from '@/components/tape/setups/scenes/WidgetFields';
 import type { EditFormat } from '@/lib/edit/doc';
 import { lookOf, templateOf, titleBox, TITLE_STYLES, type TitleStyle } from '@/lib/edit/titles';
 import type { Layer } from '@/lib/stage/scene';
-import { FOCUS } from '@/components/tape/ui';
+import { CHECKBOX, FOCUS } from '@/components/tape/ui';
 
 /**
  * Settings of a title template (lib/edit/titles.ts), shown in the Added
@@ -49,7 +49,7 @@ export function TitleFields({ layer, format, preview, commit }: { layer: Layer; 
           {p.style === 'brand' && <p className="mt-1 text-[12px] text-[#6B6F76]">Follows the name tag style of your brand kit.</p>}
         </div>
       )}
-      {full && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={Boolean(p.logo)} onChange={(e) => set({ logo: e.target.checked })} /> Show the brand logo</label>}
+      {full && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" className={CHECKBOX} checked={Boolean(p.logo)} onChange={(e) => set({ logo: e.target.checked })} /> Show the brand logo</label>}
       <label className={`flex items-center gap-2.5 text-[12px] text-[#4A4E55]`}>
         <span className="w-16 shrink-0">Text size</span>
         <input type="range" min={50} max={200} step={5} value={size} aria-label="Text size" aria-valuetext={`${size}%`}

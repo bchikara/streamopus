@@ -6,7 +6,7 @@ import { setHold, spoken } from '@/lib/edit/doc';
 import { clampFreeze, MAX_FREEZE_SEC, MIN_FREEZE_SEC } from '@/lib/edit/clipTime';
 import { EASE_LABEL, EASES, type Ease } from '@/lib/edit/keyframes';
 import { setImageEase, setImageLook, setKenBurns } from '@/lib/edit/images';
-import { FOCUS, MENU } from '@/components/tape/ui';
+import { CHECKBOX, FOCUS, MENU } from '@/components/tape/ui';
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import type { Editor } from '../editor';
 import { imageTarget, imageUi, useEditingImage, type ImageTarget } from './imageUi';
@@ -65,7 +65,7 @@ function Panel({ editor, t, onClose }: { editor: Editor; t: ImageTarget; onClose
       </div>
       <Length editor={editor} t={t} />
       <label className="flex items-start gap-2 text-[13px]">
-        <input type="checkbox" data-testid="kb-toggle" checked={kb} onChange={(e) => commit(setKenBurns(store.doc, t.clip.id, e.target.checked), e.target.checked ? 'Ken Burns on' : 'Ken Burns off')} className="mt-0.5 accent-black" />
+        <input type="checkbox" data-testid="kb-toggle" checked={kb} onChange={(e) => commit(setKenBurns(store.doc, t.clip.id, e.target.checked), e.target.checked ? 'Ken Burns on' : 'Ken Burns off')} className={`${CHECKBOX} mt-0.5`} />
         <span><span className="font-medium">Ken Burns</span><span className="block text-[12px] text-[#4A4E55]">A slow pan and zoom from a start to an end framing.</span></span>
       </label>
       {kb && (

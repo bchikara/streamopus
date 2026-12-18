@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useApiData } from '@/lib/net/useApiData';
-import { SEGMENT, SEGMENTED } from '../ui';
+import { CHECKBOX, SEGMENT, SEGMENTED } from '../ui';
 import { loadTiers, type TierView } from '@/lib/money/api';
 import type { WebinarSettings } from './api';
 
@@ -43,7 +43,7 @@ export function MembersOnlyRow({ d, set, tiers }: { d: MembersDraft; set: (p: Pa
           <legend className="mb-1 text-[14px] text-[#4A4E55]">Tiers that open it (none ticked = every tier)</legend>
           {tiers.map((t) => (
             <label key={t.id} className="flex items-center gap-2 text-[14px]">
-              <input type="checkbox" checked={d.memberTierIds.includes(t.id)} onChange={(e) => toggle(t.id, e.target.checked)} className="h-4 w-4 accent-black" /> {t.name} ({t.priceText} a month)
+              <input type="checkbox" checked={d.memberTierIds.includes(t.id)} onChange={(e) => toggle(t.id, e.target.checked)} className={CHECKBOX} /> {t.name} ({t.priceText} a month)
             </label>
           ))}
           <p className="pt-1 text-[13px] text-[#6B6F76]">Members open it and its replay from their member page; registration is closed to everyone else. Access ends when a membership does.</p>
