@@ -20,7 +20,7 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations,
-      preRecordedMediaIds, streamDestinations, kind,
+      preRecordedMediaIds, streamDestinations, kind, waitingRoom,
     } = req.body;
 
     if (!name || !date || !startTime || !endTime) {
@@ -58,6 +58,8 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
       name,
       // A team meeting: live transcript, nothing recorded (services/meetingLive.ts).
       kind: kind === 'meeting' ? 'meeting' : 'show',
+      // A meeting booked with its waiting room on: each new person knocks (utils/meetingRoom.ts).
+      ...(kind === 'meeting' && waitingRoom === true ? { meetingRoom: { locked: false, waitingRoom: true } } : {}),
       date: sessionDate,
       startTime,
       endTime,

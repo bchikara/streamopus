@@ -47,6 +47,10 @@ export interface MediaEnv {
   EGRESS_STUB: boolean;
   /** Largest video an Export for LMS package carries inside its zip (services/lms/); larger ones stream from Cue instead. At most 3800 (zip without zip64). */
   LMS_PACKAGE_MAX_MB: number;
+  /** Large meetings: tiles on one gallery page on a desktop (4-49; phones show fewer). The client receives video only for these. */
+  MEETING_PAGE_SIZE: number;
+  /** Large meetings: how many of the latest speakers each person hears at once (1-12). Everyone else's audio is not received. */
+  MEETING_TOP_SPEAKERS: number;
 }
 
 export const mediaEnv: MediaEnv = {
@@ -75,4 +79,6 @@ export const mediaEnv: MediaEnv = {
   STREAM_DELAY_MAX_RELAYS: Math.max(0, num('STREAM_DELAY_MAX_RELAYS', 20)),
   EGRESS_STUB: !IS_PROD && bool('EGRESS_STUB', false),
   LMS_PACKAGE_MAX_MB: Math.min(3800, Math.max(1, num('LMS_PACKAGE_MAX_MB', 2048))),
+  MEETING_PAGE_SIZE: num('MEETING_PAGE_SIZE', 25),
+  MEETING_TOP_SPEAKERS: num('MEETING_TOP_SPEAKERS', 5),
 };

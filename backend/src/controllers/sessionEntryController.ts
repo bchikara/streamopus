@@ -14,6 +14,8 @@ import { notifyGuestJoined } from '../services/notifyEvents';
 import { isInvitedProducer, producerSeat } from '../utils/producerSeat';
 import { isProducerLink } from '../utils/sessionVisibility';
 import { producerSeatFree } from '../services/roleChange';
+import { entryVerdict, meetingRoomOf } from '../utils/meetingRoom';
+import { knock } from '../services/meetingLobby';
 
 /**
  * Entering a session through its join link (Riverside / StreamYard pattern:
@@ -180,6 +182,10 @@ async function producerSeatOpen(res: Response, session: ISession, userId: string
   return null;
 }
 
+function lockedOut(session: ISession, userId: string | undefined): boolean {
+  return entryVerdict({ kind: session.kind, room: meetingRoomOf(session.meetingRoom), seated: roleInSession(session, userId) !== null }) === 'locked';
+}
+
 export const enterSession = async (req: Request, res: Response): Promise<void> => {
   try {
     // A series link (services/series/seriesLink.ts) enters its current date.
@@ -199,6 +205,12 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
     const viaProducerLink = isProducerLink(session.producerToken, token);
     if (viaProducerLink && !producerLinkAllowed(res, session, caller)) return;
 
+    // A locked meeting takes nobody new: refused before a guest identity is even made.
+    if (lockedOut(session, caller?.userId)) {
+      res.status(423).json({ success: false, locked: true, message: 'The host locked this meeting. Ask them to unlock it, then try again.' });
+      return;
+    }
+
     let userId = caller?.userId;
     let email = caller?.email;
     const name = typedName ?? caller?.name ?? null;
@@ -210,6 +222,8 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
         return;
       }
       const guest = await createGuest(typedName);
+      // Counted by the per-connection guest limit whatever the answer turns out to be (middleware/meetingLimits.ts).
+      res.locals.guestCreated = true;
       // Their own invite link names them (?i=): kept only to pre-fill their own sign-up on the end screen.
       await rememberGuestContact(guest._id, invitedAddress(session._id, req.body?.invite, session.invitees)).catch(() => undefined);
       accessToken = await startSignIn(res, guest);
@@ -225,6 +239,14 @@ export const enterSession = async (req: Request, res: Response): Promise<void> =
     const invitedProducer = caller ? isInvitedProducer({ ...caller, signedIn: true }, session.invitees) : false;
     const seatProducer = await producerSeatOpen(res, session, String(userId), viaProducerLink || invitedProducer, viaProducerLink);
     if (seatProducer === null) return;
+    // A meeting's waiting room: they knock instead of taking a seat (services/meetingLobby.ts).
+    if (entryVerdict({ kind: session.kind, room: meetingRoomOf(session.meetingRoom), seated: roleInSession(session, String(userId)) !== null }) === 'wait') {
+      // A producer seat is only asked for here; admitting checks the link (by hash) or the invite again (services/meetingLobby.ts).
+      const via = viaProducerLink ? 'link' as const : invitedProducer ? 'invite' as const : undefined;
+      const status = await knock(String(session._id), { userId: String(userId), name: name ?? 'Guest', role: seatProducer && via ? 'producer' : 'guest', via, linkToken: viaProducerLink ? token : undefined });
+      res.status(status === 'full' ? 503 : 202).json({ success: status !== 'full', waiting: true, status, sessionId: String(session._id), name, ...(status === 'full' ? { message: 'The waiting room is full. Try again in a few minutes.' } : {}), ...(accessToken ? { accessToken } : {}) });
+      return;
+    }
     const role = await addToCrew(session, { userId, name: name ?? 'Guest', email, viaProducerLink: viaProducerLink && seatProducer, invitedProducer: invitedProducer && seatProducer });
     void notifyGuestJoined(session, { userId: String(userId), name: name ?? 'Guest', role: String(role) });
     // Like sign-in, the token is also returned so the app can keep it the

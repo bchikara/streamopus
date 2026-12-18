@@ -107,12 +107,25 @@ function registerModeration(io: Server, socket: Socket): void {
     logger.info('Muted all guests', { sessionId, count: targets.length, by: callerOf(socket) });
   }));
 
+  // Large meetings (Zoom's "Stop video" for everyone): every guest's camera goes off; each turns it on again themselves.
+  socket.on('participants:video-off-all', guarded('participants:video-off-all', async (p: Payload) => {
+    const c = await check(socket, p, 'video-off-all', false);
+    if (!c) return deny(socket, 'Only the host or a producer can turn off everyone’s video.');
+    const sessionId = String(c.session._id);
+    const crew = (c.session.crew ?? []).map((x) => ({ userId: String(x.userId), role: x.role }));
+    const targets = muteAllTargets({ hostId: String(c.session.userId), crew, caller: String(callerOf(socket)) });
+    for (const id of targets) io.to(`user:${id}`).emit('host-mute-request', { sessionId, kind: 'camera' });
+    logger.info('Turned off every guest video', { sessionId, count: targets.length, by: callerOf(socket) });
+  }));
+
   socket.on('spotlight:set', guarded('spotlight:set', async (p: Payload) => {
     const clearing = p?.userId === null;
     const c = await check(socket, p, clearing ? 'clear-spotlight' : 'spotlight', !clearing);
     if (!c) return deny(socket, 'Only the host or a producer can spotlight someone on stage.');
     const sessionId = String(c.session._id);
-    if (c.targetId && c.target !== 'host' && !(c.session.stage ?? []).map(String).includes(c.targetId)) return deny(socket, 'Bring them on stage first, then spotlight them.');
+    // A meeting has no stage: anyone seated may be spotlit for everyone (Zoom's Spotlight).
+    const onStage = c.session.kind === 'meeting' || (c.session.stage ?? []).map(String).includes(c.targetId ?? '');
+    if (c.targetId && c.target !== 'host' && !onStage) return deny(socket, 'Bring them on stage first, then spotlight them.');
     await setSpotlight(sessionId, c.targetId);
     await broadcastStage(io, sessionId);
   }));

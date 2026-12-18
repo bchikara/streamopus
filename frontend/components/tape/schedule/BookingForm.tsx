@@ -100,6 +100,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
   const [name, setName] = useState(from?.name ?? '');
   // A meeting is transcribed and never recorded; fixed once booked.
   const [kind, setKind] = useState<'show' | 'meeting'>(editing?.kind === 'meeting' ? 'meeting' : 'show');
+  const [waitingRoom, setWaitingRoom] = useState(false);
   const [date, setDate] = useState(editing ? String(editing.date).slice(0, 10) : template ? nextDay(template) : first.date);
   const [start, setStart] = useState(from?.startTime ?? first.start);
   const [length, setLength] = useState(from ? minutesBetween(from.startTime, from.endTime) : 60);
@@ -155,7 +156,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
     try {
       let id: string;
       if (editing) { await updateSession(editing.id, { ...input, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); id = editing.id; }
-      else { id = (await createSession({ ...input, kind }, showId || undefined)).id; }
+      else { id = (await createSession({ ...input, kind, ...(kind === 'meeting' && waitingRoom ? { waitingRoom: true } : {}) }, showId || undefined)).id; }
       // Riverside and Calendly email guests at booking; only people not emailed before get one.
       const fresh = all.map((e) => e.toLowerCase()).filter((e) => !editing?.invitees?.some((i) => i.email.toLowerCase() === e && i.invitedAt));
       if (fresh.length) await emailInvites(id, fresh).catch(() => undefined);
@@ -213,7 +214,13 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
                   <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={SEGMENT}>{k === 'show' ? 'Recording' : 'Meeting'}</button>
                 ))}
               </div>
-              {kind === 'meeting' && <p className="w-full text-[13px] text-[#4A4E55]">Transcribed live; no audio or video is saved.</p>}
+              {kind === 'meeting' && <p className="w-full text-[13px] text-[#4A4E55]">Everyone can talk and share video, hundreds at once. Transcribed live; nothing is recorded unless you press Record.</p>}
+              {kind === 'meeting' && (
+                <label className="flex w-full items-center gap-2 text-[14px]">
+                  <input type="checkbox" checked={waitingRoom} onChange={(e) => setWaitingRoom(e.target.checked)} className="h-4 w-4 accent-black" />
+                  Waiting room: you let each person in
+                </label>
+              )}
             </div>
           )}
 

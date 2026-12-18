@@ -25,6 +25,7 @@ import { useAudioClock } from '@/hooks/useAudioClock';
 import { tapeFontVars } from '@/components/tape/fonts';
 import { SupportChat } from '@/components/support';
 import { BookedRelease } from './BookedRelease';
+import { useQuietEntry } from './useQuietEntry';
 import { fetchConsent, sendConsent, type ConsentNotice } from '@/lib/studio/consent';
 import { canPickSpeaker } from '@/lib/media/speaker';
 import { facingOf, flipTarget } from '@/lib/mobile/camera';
@@ -148,6 +149,8 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
     toggleCamera, toggleMicrophone,
   } = useMediaDevices();
 
+  // A big meeting starts with the switches off; whatever the person leaves them at is what they join with.
+  const quietEntry = useQuietEntry({ sessionId, meeting: isMeeting, role: serverRole, ready: Boolean(stream), cameraOn: cameraEnabled, micOn: microphoneEnabled, toggleCamera, toggleMic: toggleMicrophone });
   const micLevel = useMicLevel(stream, microphoneEnabled);
   // iOS stops the preview camera while the tab is in the background: offer the one-tap way back.
   const cameraResume = useCameraResume(stream, cameraEnabled);
@@ -350,8 +353,8 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
                   stream={previewStream || stream}
                   cameraEnabled={cameraEnabled}
                   microphoneEnabled={microphoneEnabled}
-                  onToggleCamera={toggleCamera}
-                  onToggleMicrophone={toggleMicrophone}
+                  onToggleCamera={() => { quietEntry.touched(); void toggleCamera(); }}
+                  onToggleMicrophone={() => { quietEntry.touched(); toggleMicrophone(); }}
                   quality={getQualityLabel()}
                   photo={user?.picture}
                 />
@@ -399,6 +402,7 @@ export function GreenRoom({ sessionId, onEnter }: GreenRoomProps) {
             {isMeeting && (
               <p role="note" data-testid="green-room-meeting" className="mt-3 rounded-[12px] bg-[#F6F7F8] px-3 py-2 text-[14px] text-black">
                 <span className="font-semibold">Transcribing this meeting — no audio or video is saved.</span> What people say is kept as text for the host. You can turn off transcription of your mic once you are in.
+                {quietEntry.quiet && <span data-testid="green-room-quiet"> This is a big meeting, so your mic and camera start off. Turn them on if you like; you join as you leave them.</span>}
               </p>
             )}
             {serverRole === 'guest' && !isMeeting && <BookedRelease sessionId={sessionId} fromUrl={searchParams.get('b')} isGuest />}

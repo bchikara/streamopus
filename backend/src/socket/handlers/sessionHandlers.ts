@@ -8,6 +8,7 @@ import { endMeetingOf } from '../../services/meetingLive';
 import { broadcastStage } from '../../services/stageState';
 import { endOnAir, overlayAtRest } from '../../services/showEnd';
 import { noticeHostOfRecap } from '../../services/recap/hostRecapNotice';
+import { stopProgramRecording } from '../../services/programRecording';
 
 /** The host ends the session; a producer may too once the host has been gone past the grace period (services/hostPresence.ts). */
 async function mayEnd(socket: Socket, sessionId: string): Promise<'host' | 'producer' | null> {
@@ -58,6 +59,8 @@ export function registerSessionHandlers(io: Server, socket: Socket): void {
       // orchestrator finalizes its upload — otherwise guests would be left recording
       // until they happen to handle session-ended.
       await stopTakeForEveryone(io, sessionId);
+      // A recorded meeting's composite (services/meetingRecording.ts); a no-op when nothing records.
+      await stopProgramRecording(sessionId);
       await endMeetingOf(sessionId);
       // Ending while live ends the stream too (StreamYard's End broadcast): egress stopped, live setup and show cleared.
       const { setupId } = await endOnAir(io, sessionId);

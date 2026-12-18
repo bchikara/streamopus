@@ -1,0 +1,30 @@
+import { call } from '@/lib/meeting/api';
+
+/** REST for a large meeting's room (backend controllers/meetingRoomController.ts). */
+
+export interface MeetingRoomState {
+  sessionId: string;
+  locked: boolean;
+  waitingRoom: boolean;
+  recording: boolean;
+  /** Tiles a page on a desktop (backend MEETING_PAGE_SIZE). */
+  pageSize: number;
+  /** Voices received at once (backend MEETING_TOP_SPEAKERS). */
+  topSpeakers: number;
+}
+
+/** Someone waiting; `role` is the seat they would take (a co-host only if the server confirms it again at admit). */
+export interface Knocker { userId: string; name: string; at: number; role?: 'producer' | 'guest' }
+
+export type KnockStatus = 'admitted' | 'waiting' | 'denied' | 'locked' | 'none';
+
+const send = (method: 'POST' | 'PATCH', body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const base = (id: string) => `/api/sessions/${encodeURIComponent(id)}/meeting-room`;
+
+/** `present`: people in the room now (the green room starts quiet in a big meeting, lib/meeting/large/joinDefaults.ts). */
+export const readRoom = (id: string) => call<{ room?: MeetingRoomState; waiting?: Knocker[]; present?: number; message?: string }>(base(id));
+export const changeRoom = (id: string, patch: Partial<Pick<MeetingRoomState, 'locked' | 'waitingRoom'>>) => call<{ room?: MeetingRoomState; message?: string }>(base(id), send('PATCH', patch));
+export const admitPeople = (id: string, who: { all: true } | { userIds: string[] }) => call<{ admitted?: string[]; message?: string }>(`${base(id)}/admit`, send('POST', who));
+export const denyPerson = (id: string, who: { userId: string } | { all: true }) => call<{ denied?: number; message?: string }>(`${base(id)}/deny`, send('POST', who));
+export const recordMeeting = (id: string, on: boolean) => call<{ recording?: boolean; message?: string }>(`${base(id)}/record`, send('POST', { on }));
+export const knockStatus = (id: string) => call<{ status?: KnockStatus }>(`${base(id)}/knock`);

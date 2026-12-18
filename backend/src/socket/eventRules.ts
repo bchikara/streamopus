@@ -118,6 +118,7 @@ export const EVENT_RULES: Record<string, EventRule> = {
   'hand:lower': bySession({ userId: 'id?' }),
   'hand:bring-on': bySession({ userId: 'id?' }),
   'participants:mute-all': bySession({ userId: 'id?' }),
+  'participants:video-off-all': session,
   'spotlight:set': bySession({ userId: 'id?' }),
   'presenter:set': bySession({ userId: 'id?' }),
   // presenterHandlers
