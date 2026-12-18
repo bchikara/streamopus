@@ -5,6 +5,7 @@ import { planFor } from '../usage';
 import { createLlmClient, type LlmClient } from './client';
 import { fetchTransport } from './transport';
 import { brandVoiceFor } from '../brandKits';
+import { creatorPostSamples } from './styleSource';
 import type { CapCheck, UsageMeter } from './types';
 import { comingSoon } from '../../utils/comingSoon';
 
@@ -96,7 +97,7 @@ let client: LlmClient | null = null;
 
 export function getLlm(): LlmClient {
   if (!client) {
-    client = createLlmClient({ apiKey: env.ANTHROPIC_API_KEY, transport: fetchTransport(env.ANTHROPIC_API_KEY), meter: mongoMeter, cap: planCap, voice: brandVoiceFor });
+    client = createLlmClient({ apiKey: env.ANTHROPIC_API_KEY, transport: fetchTransport(env.ANTHROPIC_API_KEY), meter: mongoMeter, cap: planCap, voice: brandVoiceFor, examples: creatorPostSamples });
   }
   return client;
 }

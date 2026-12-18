@@ -54,7 +54,7 @@ export function SeoHints<T extends PlatformInput>({ platform, input, source, onA
 
   const fix = async () => {
     setBusy(true); setProblem('');
-    const r = await fixCopy(copyOf(platform, input, source, keyword));
+    const r = await fixCopy(copyOf(platform, input, source, keyword), source);
     setBusy(false);
     if (!r.ok) { setProblem(r.message); return; }
     before.current = input;

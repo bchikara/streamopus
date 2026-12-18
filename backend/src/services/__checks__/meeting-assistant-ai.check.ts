@@ -28,7 +28,7 @@ function fake(answer: unknown): { llm: LlmClient; calls: Array<JsonCall<unknown>
       calls.push(call as JsonCall<unknown>);
       const value = answer as T;
       const problem = call.check?.(value);
-      if (problem) throw new LlmError('invalid-output', problem);
+      if (problem) throw new LlmError('invalid-output', typeof problem === 'string' ? problem : problem.message);
       return { value, model: 'fake', inputTokens: 1, outputTokens: 1 };
     },
   };

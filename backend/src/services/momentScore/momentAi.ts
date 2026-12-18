@@ -1,5 +1,5 @@
 import type { LlmClient } from '../llm';
-import type { JsonSchema } from '../llm/types';
+import type { CheckProblem, JsonSchema } from '../llm/types';
 import { MOMENT_LABELS, isMomentLabel, type MomentLabel } from '../../utils/momentLabels';
 import { figuresProblem } from '../llm/factCheck';
 
@@ -94,11 +94,11 @@ export function checkAnswer(ids: ReadonlySet<string>, moments: ReadonlyArray<{ i
 }
 
 /** Null when every hook uses only figures its own moment says ("$39" for "39 pounds" is asked for again). */
-export function hooksProblem(batch: ReadonlyArray<MomentCandidate>, moments: ReadonlyArray<{ id: string; hook: string }>): string | null {
+export function hooksProblem(batch: ReadonlyArray<MomentCandidate>, moments: ReadonlyArray<{ id: string; hook: string }>): CheckProblem | null {
   for (const m of moments) {
     const c = batch.find((x) => x.id === m.id);
     const problem = c ? figuresProblem(m.hook, c.text) : null;
-    if (problem) return `Hook for ${m.id}: ${problem}`;
+    if (problem) return { code: 'figures', message: `Hook for ${m.id}: ${problem.message}` };
   }
   return null;
 }

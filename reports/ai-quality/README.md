@@ -66,9 +66,9 @@ The full side-by-side, with 3 examples of every type before and after, is in [ba
 - **The judge is Haiku and makes mistakes.** It flagged "4 times as much" as invented, but the speaker said it. Spot-check judge reasons before trusting a single item's score.
 - **Coverage is thin.** There are only 4 recordings, all in English, all short, and none long enough to be summarised. The blog, newsletter, LinkedIn repurpose, quotes, meeting notes and directed clips are not in the eval.
 
-## Spend
+## Spend (first round)
 
-The total was **$2.58**, logged per call in [spend.log](spend.log) with a running total, against a $4.50 stop. That covers 2 single runs, 4 full runs at 3 repetitions each, a metadata re-run, an effort experiment, a judge-noise re-judge and a 2-call caching probe. A full 3-repetition run costs about $0.50, and a single run about $0.17.
+The total was **$2.58**, logged per call in [spend.log](spend.log) with a running total, against a $4.50 stop (raised to $5.60 for round 2). That covers 2 single runs, 4 full runs at 3 repetitions each, a metadata re-run, an effort experiment, a judge-noise re-judge and a 2-call caching probe. A full 3-repetition run costs about $0.50, and a single run about $0.17.
 
 Run it again with:
 
@@ -77,3 +77,50 @@ cd backend
 ANTHROPIC_API_KEY=... npx tsx src/services/llm/__eval__/run.ts --spend-ok --label=next --reps=3
 npx tsx src/services/llm/__eval__/run.ts --compare=final,next
 ```
+
+# Round 2 (2026-12-18): retries with feedback, creator examples, SEO, Engager
+
+Same eval, same judge, same rubrics. "Before" is the first round's `final` run (3 repetitions). "After" is the final code: `round4` for the writing outputs it re-ran (metadata, clip post, show notes, X thread, SEO "Fix it"), `round2` for chapters, Engager replies and moments (their code did not change after round 2). `round4-no-examples` is the same final code with the creators' past posts switched off (`--no-examples`), to measure the examples alone. Judge noise is about ±0.13 per type, so treat smaller changes as noise.
+
+## What changed
+
+- **Retries tell the model what was wrong** (`llm/retryFeedback.ts`, `client.ts`). A failed check used to re-send the identical request. Now the second try sends the model's own answer back with the specific problem as a follow-up turn ("you wrote $ (dollars) but the speaker says pounds (£)"). A cut-off answer is not echoed: the request is sent again with a note to answer more briefly. There is still one retry, then the caller's fallback. A new `JsonCall.prefer` covers wishes that should not sink a call (lengths, counts, chapter rules, figures in long copy): a miss is asked for once more, but if the retry is no better, the answer is still used and the caller fits it. Only the answer used counts against the plan. Wishes now in use: chapter titles (missing, generic, repeated, not 2-6 words), clip caption length, X thread post count and length, show-notes takeaway count, metadata (5 distinct titles under 70 characters, LinkedIn 600-1200 characters), and numbers and currencies in metadata, threads and notes. In round 2, 15 of 219 calls were second tries. None ended in a no-AI fallback.
+- **The creator's past posts as voice examples** (`llm/styleExamples.ts`, `llm/styleSource.ts`). Writing calls that set `JsonCall.style` get up to 3 posts in the prompt. The posts come from published posts and approved Publisher drafts, and the same platform is used when the output has one (X thread, LinkedIn, SEO). Rejected drafts are never used. Posts the creator wrote or edited come before unedited AI or rules drafts, then the newest first. Each post is capped at 500 characters and all of them at 1,200 in total. Links, chapter lines and Cue's own label lines are removed. The posts are quoted as data with the instruction "manner, not content": never copy their facts, and never invent a feeling the speaker did not say. The eval has past posts for the playful reviewer (solo) and the streamer (stream), about other videos, plus a rejected and an accepted AI draft (`__eval__/pastPosts.ts`).
+- **SEO "Fix it"** (`utils/seoKeyword.ts`, `services/seo/seoFix.ts`, `seoSource.ts`). The keyword now comes from the transcript's term frequency, with stop words, filler and names left out. Names are speaker labels and words capitalised mid-sentence. Words in the copy and in the recording's name get extra weight. The keywords changed: marcus -> discount, died -> boss, first -> invoice (mic was kept). The rewrite now leads with the keyword and may add up to two short sentences of true detail from a transcript excerpt. It keeps the creator's casing and slang. The composer sends the post's `source {kind, id}`. The server reads that transcript only for someone who can view the show, and only when the take is not in the Trash.
+- **Engager replies never cite internal sources.** The prompt forbids "the description" and similar wording, and `internalSourceProblem` sends such a draft back once (prefer).
+
+## Results
+
+| Output | Judge before | Judge after | Change | Notes |
+|---|---|---|---|---|
+| Titles and platform copy | 3.68 | 3.64 | -0.04 | Noise. Short lines now follow the examples' lowercase style |
+| Clip post | 4.00 | 3.97 | -0.03 | 4.13 in round 2. Noise |
+| Show notes | 3.77 | 3.79 | +0.02 | |
+| X thread | 3.97 | 4.07 | +0.10 | Rule checks 98% -> 100% |
+| Chapter titles | 3.92 | 3.89 | -0.03 | Rule checks 96% -> 98% (retry with the generic/repeated titles named) |
+| SEO "Fix it" | 3.43 | 3.73 | **+0.30** | discoverable 3.08 -> 3.42, meaning kept 3.50 -> 3.75 (3 repetitions twice: +0.20 and +0.30) |
+| Engager replies | 4.38 | 4.31 | -0.06 | Replies citing "the description": 1 of 24 -> 0 of 24 |
+| Moment ranking | 0.92 | 0.94 | +0.02 | |
+
+Voice, the weakest criterion, on the writing outputs (metadata, clip post, show notes, thread, SEO):
+
+| Creator | Before | After | Change |
+|---|---|---|---|
+| Playful reviewer (has past posts) | 3.07 | 3.47 | **+0.40** (round 3: +0.47) |
+| Streamer (has past posts) | 3.13 | 3.33 | +0.20 (round 3: +0.33) |
+| Podcast (no past posts) | 3.07 | 3.00 | -0.07 |
+| Webinar (no past posts) | 3.87 | 3.73 | -0.13 |
+
+Same code with the examples on and off (clip post, show notes and thread, 3 repetitions each): voice on the two creators with posts is 3.11 off and 3.33 on, and truthful is 3.89 off and 4.17 on. The examples did not make the copy less true. Voice on the other two is 3.39 either way.
+
+## Remaining weaknesses
+
+- **Voice is still about 3.4 overall.** The examples help only creators who have posts (+0.2 to +0.4). Show notes and metadata keep a template structure ("Summary", "Key takeaways", the LinkedIn post), and the judge marks that as not their voice. Podcast and webinar copy are unchanged. A next step could use the creator's own earlier show notes or descriptions as examples per output kind, not only social posts.
+- **Truthful is 4.06 against 4.25**, mostly on the solo review. About half of it is the known judge error: the speaker says "4 times as much" and the judge counts that as invented. The rest is copy that adds a feeling ("still a bit annoyed"). The examples prompt now forbids that, and the on/off run shows the examples are not the cause, but it is not gone.
+- **The SEO keyword skips names**, and that includes products and games (Samson Q2U, Hades 2). For a review or a game clip, the product name is often the best search term. Telling people apart from products needs more than capitalisation. "Fix it" now rewrites more, and on one LinkedIn case in 12 the rewrite passed fewer checks than the rules' fix, so Cue correctly used the rules.
+- **Exports made from edits read only the source take's transcript.** The SEO source has not been tested in the composer UI (no e2e).
+- **Second tries are rare** (15 in 219 calls), so the retry-with-feedback path has run on real answers only a few dozen times. It is unit-checked (`llm/__checks__/ai-feedback.check.ts`).
+
+## Spend (round 2)
+
+This round cost **$2.37** ($2.58 -> $4.94, logged in spend.log), against the $5.60 stop. That covers a smoke run, one full 3-repetition run (round2), two 3-repetition runs of the writing outputs (round3 and round4, after prompt tweaks) and the examples-off run. Comparisons: [final-vs-round2.md](final-vs-round2.md), [final-vs-round4.md](final-vs-round4.md).

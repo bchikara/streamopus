@@ -61,6 +61,16 @@ export interface UsageMeter {
 /** A reason to refuse the call before it is made (monthly plan cap), or null. */
 export type CapCheck = (userId: string) => Promise<string | null>;
 
+/**
+ * What a check found. `code` is a short fixed label ('figures', 'caption-length')
+ * and the only part ever logged; `message` may quote the model's answer or the
+ * transcript, so it stays in memory for the retry turn (llm/retryFeedback.ts)
+ * and never reaches a log or an error message.
+ */
+export interface CheckProblem { code: string; message: string }
+/** A check's answer: null when it passes; a plain string is treated as a problem with code 'check'. */
+export type CheckResult = string | CheckProblem | null;
+
 export interface JsonCall<T> {
   userId: string;
   /** What the call is for, stored with its usage ("metadata", "metadata-chunk"). */
@@ -72,7 +82,14 @@ export interface JsonCall<T> {
   maxTokens: number;
   effort?: 'low' | 'medium' | 'high';
   /** Further checks after the schema passes; return a message to reject the output. */
-  check?: (value: T) => string | null;
+  check?: (value: T) => CheckResult;
+  /**
+   * A wish, not a rule (length, a title style): an answer that misses it is
+   * asked for once more with the problem, but if the retry misses it too (or
+   * fails), an answer that passed the schema and `check` is still used and
+   * the caller fits it. Return a message, or null when it is met.
+   */
+  prefer?: (value: T) => CheckResult;
   /**
    * A usable answer is held under this key until the person applies what it
    * proposed (services/editAssist): `countPending` then counts it for good.
@@ -80,6 +97,11 @@ export interface JsonCall<T> {
    * aiWritingSpentUsd); one not applied within PENDING_HOLD_MS is refunded.
    */
   countLater?: string;
+  /**
+   * Writing features only: put up to 3 of the creator's past posts in the
+   * prompt as voice examples (llm/styleExamples.ts), from this platform when set.
+   */
+  style?: { platform?: string; workspaceId?: string };
 }
 
 export interface JsonResult<T> {

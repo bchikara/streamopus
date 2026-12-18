@@ -30,8 +30,9 @@ export async function scoreCopy(copy: SeoCopy): Promise<Result<SeoReport>> {
   return r.success && r.report ? { ok: true, value: r.report } : fail(r, 'Could not check the words.');
 }
 
-export async function fixCopy(copy: SeoCopy): Promise<Result<SeoFix>> {
-  const r = (await api.post('/api/seo/fix', copy)) as Reply<SeoFix>;
+/** `source`: the post's clip or export, so the server can read its transcript for the keyword and true detail. */
+export async function fixCopy(copy: SeoCopy, source?: Pick<ComposeSource, 'kind' | 'id'>): Promise<Result<SeoFix>> {
+  const r = (await api.post('/api/seo/fix', source ? { ...copy, source: { kind: source.kind, id: source.id } } : copy)) as Reply<SeoFix>;
   return r.success && r.fields && r.report && r.by ? { ok: true, value: { fields: r.fields, by: r.by, report: r.report, note: r.note, ai: Boolean(r.ai) } } : fail(r, 'Could not fix the words.');
 }
 

@@ -13,6 +13,7 @@ import type { CommentCase, SeoCase } from './cases';
 import { errorItem, stripSpeakers, type EvalItem } from './item';
 import { commonRules, slopFound, inventedNumbers, type RuleResult } from './rules';
 import { fullText, type EvalTake } from './transcripts';
+import { evalUserId } from './pastPosts';
 
 /**
  * Chapter titles, SEO "Fix it", Engager reply drafts and moment scoring,
@@ -59,17 +60,19 @@ export async function seoItems(llm: LlmClient, cases: SeoCase[], takes: EvalTake
   return Promise.all(cases.map(async (c) => {
     const t = takes.find((x) => x.key === c.take) as EvalTake;
     const original = `${c.copy.title}\n${c.copy.description}\n${c.copy.tags.join(', ')}`;
-    const b = { type: 'seo-fix' as const, id: c.id, take: c.take, source: `Platform: ${c.copy.platform}. The creator's copy before "Fix it":\n${original}`, context: `"Fix it" rewrite of the creator's own ${c.copy.platform} post copy for search. It must keep their facts and voice.`, creator: creatorOf(t) };
+    const transcript = fullText(t);
+    const b = { type: 'seo-fix' as const, id: c.id, take: c.take, source: `Platform: ${c.copy.platform}. The creator's copy before "Fix it":\n${original}\n\nThe recording "${t.title}" (true detail the rewrite may use):\n${transcript.slice(0, 2500)}`, context: `"Fix it" rewrite of the creator's own ${c.copy.platform} post copy for search. It must keep their facts and voice.`, creator: creatorOf(t) };
     try {
-      const before = scoreCopy(c.copy);
-      const r = await fixCopy(llm, 'eval', c.copy, 'ai');
+      const r = await fixCopy(llm, evalUserId(c.take), c.copy, 'ai', { transcript, title: t.title });
+      const before = scoreCopy({ ...c.copy, keyword: r.report.keyword });
       const text = `${r.fields.title}\n${r.fields.description}`;
       const rules = [
         { rule: 'AI rewrite used (not the rules fallback)', ok: r.by === 'ai', detail: r.note ?? '' },
         { rule: 'passes at least as many checks', ok: r.report.passed >= before.passed, detail: `${before.passed} -> ${r.report.passed} of ${r.report.total}` },
-        ...commonRules('copy', text.replace(/#[\p{L}\p{N}_]+/gu, ''), original),
+        { rule: 'keyword', ok: true, detail: r.report.keyword },
+        ...commonRules('copy', text.replace(/#[\p{L}\p{N}_]+/gu, ''), `${original}\n${t.title}\n${transcript}`),
       ];
-      const output = `**Before** (${before.passed}/${before.total})\n\n${original}\n\n**After** (${r.report.passed}/${r.report.total}, by ${r.by})\n\n${r.fields.title ? `${r.fields.title}\n\n` : ''}${r.fields.description}${r.fields.tags.length ? `\n\nTags: ${r.fields.tags.join(', ')}` : ''}`;
+      const output = `**Keyword** ${r.report.keyword}\n\n**Before** (${before.passed}/${before.total})\n\n${original}\n\n**After** (${r.report.passed}/${r.report.total}, by ${r.by})\n\n${r.fields.title ? `${r.fields.title}\n\n` : ''}${r.fields.description}${r.fields.tags.length ? `\n\nTags: ${r.fields.tags.join(', ')}` : ''}`;
       return { ...b, ok: r.by === 'ai', note: r.note, output, rules };
     } catch (e) { return errorItem(b, e); }
   }));

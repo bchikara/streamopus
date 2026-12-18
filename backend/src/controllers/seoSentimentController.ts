@@ -3,6 +3,7 @@ import { logger } from '../utils/logger';
 import { readCopy, scoreCopy } from '../utils/seoRules';
 import { getLlm, LlmError } from '../services/llm';
 import { fixCopy } from '../services/seo/seoFix';
+import { keywordSourceFor, readSourceRef } from '../services/seo/seoSource';
 import { InboxError } from '../services/engage/inbox';
 import { readWithAi, scopeOf, sentimentSummary } from '../services/engage/sentiment';
 
@@ -22,14 +23,18 @@ export const postSeoScore = (req: Request, res: Response): void => {
   res.json({ success: true, report: scoreCopy(copy) });
 };
 
-/** POST /api/seo/fix {...copy, mode?: 'ai'|'rules'}: the rewritten fields, who wrote them and the new checklist. */
+/**
+ * POST /api/seo/fix {...copy, mode?: 'ai'|'rules', source?: {kind: clip|export, id}}: the rewritten fields, who
+ * wrote them and the new checklist. With a source the caller may view, its transcript picks the keyword and gives true detail.
+ */
 export const postSeoFix = async (req: Request, res: Response): Promise<void> => {
   const copy = readCopy(req.body);
   if (!copy) { res.status(400).json({ success: false, message: 'Name a platform: youtube, tiktok, instagram, facebook, linkedin or x.' }); return; }
   const mode = (req.body as { mode?: unknown }).mode === 'rules' ? 'rules' : 'ai';
   try {
     const llm = getLlm();
-    res.json({ success: true, ai: llm.available, ...(await fixCopy(llm, userIdOf(req), copy, mode)) });
+    const src = await keywordSourceFor(userIdOf(req), readSourceRef(req.body));
+    res.json({ success: true, ai: llm.available, ...(await fixCopy(llm, userIdOf(req), copy, mode, src)) });
   } catch (error) {
     logger.error('POST /api/seo/fix failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not fix the copy. Try again.' });
