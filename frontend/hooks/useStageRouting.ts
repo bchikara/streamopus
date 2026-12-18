@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { Socket } from 'socket.io-client';
 import type { LiveKitManager } from '@/lib/streaming/LiveKitManager';
 import { canHear, canSee, type NextScene, type StageState, type Talkback } from '@/lib/studio/routing';
@@ -6,6 +6,7 @@ import { stageStore, type GuestStatus } from '@/lib/studio/stageStore';
 import { parseReport } from '@/lib/recording/uploadProgress';
 import { inBreakout, subscribeRoomTarget } from '@/lib/streaming/roomSwitch';
 import { meetingPolicy } from '@/lib/meeting/large/meetingPolicy';
+import { receivePatch, receiveState, type Held, type StagePatchMessage } from '@/lib/studio/stagePatch';
 
 /**
  * Keeps this client's LiveKit subscriptions in line with the backstage rules.
@@ -40,9 +41,29 @@ export function useStageRouting(options: {
   useEffect(() => subscribeRoomTarget(apply), [apply]);
   useEffect(() => meetingPolicy.subscribe(apply), [apply]);
 
+  // A meeting's stage state arrives numbered, then as small changes (lib/studio/stagePatch.ts).
+  const held = useRef<Held<StageState> | null>(null);
+  const asked = useRef(false);
+
   useEffect(() => {
     if (!socket) return;
-    const onState = (state: StageState) => stageStore.setState(state);
+    const onState = (raw: StageState) => {
+      const h = receiveState(raw);
+      held.current = h;
+      asked.current = false;
+      stageStore.setState(h.state);
+    };
+    const onPatch = (msg: StagePatchMessage) => {
+      if (!msg || msg.sessionId !== sessionIdRef.current) return;
+      const r = receivePatch(held.current, msg);
+      if ('refetch' in r) {
+        // Not the copy this patch applies to: ask once for the whole state; patches meanwhile wait for it.
+        if (!asked.current) { asked.current = true; socket.emit('stage:get', { sessionId: msg.sessionId }); }
+        return;
+      }
+      held.current = r.held;
+      stageStore.setState(r.held.state);
+    };
     const onStatus = ({ userId, status, at }: { userId: string; status: Omit<GuestStatus, 'at'>; at: number }) => stageStore.setStatus(userId, { ...status, at });
     const onUpload = ({ userId, report, at }: { userId: string; report: unknown; at: number }) => {
       const parsed = parseReport(report);
@@ -52,6 +73,7 @@ export function useStageRouting(options: {
     const onTalkback = ({ sessionId, talkback }: { sessionId: string; talkback: Talkback[] }) => stageStore.setTalkback(sessionId, talkback);
     const onNext = ({ sessionId, next }: { sessionId: string; next: NextScene | null }) => stageStore.setNext(sessionId, next ?? null);
     socket.on('stage-state', onState);
+    socket.on('stage-patch', onPatch);
     socket.on('next-scene', onNext);
     socket.on('talkback-state', onTalkback);
     socket.on('backstage-status', onStatus);
@@ -59,13 +81,14 @@ export function useStageRouting(options: {
     socket.on('stage-error', onStageError);
     return () => {
       socket.off('stage-state', onState);
+      socket.off('stage-patch', onPatch);
       socket.off('talkback-state', onTalkback);
       socket.off('next-scene', onNext);
       socket.off('backstage-status', onStatus);
       socket.off('upload-status', onUpload);
       socket.off('stage-error', onStageError);
     };
-  }, [socket, onError]);
+  }, [socket, onError, sessionIdRef]);
 
   return apply;
 }

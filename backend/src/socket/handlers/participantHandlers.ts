@@ -11,6 +11,7 @@ import { recordingSyncWithPolicy } from './recordingHandlers';
 import { ensureBackupCopy } from '../../services/backupCopy';
 import { revokeCamerasQuietly } from '../../services/phoneCamera';
 import { hostAway, hostBack, producerJoined, producerLeft, tellJoiner } from '../../services/hostPresence';
+import { isMeetingSession, sendStageNumbered } from '../../services/stagePatches';
 import {
   socketToParticipant,
   disconnectTimeouts,
@@ -93,7 +94,8 @@ export function registerParticipantHandlers(io: Server, socket: Socket): void {
       // claim), so everyone already in the room needs the new producers list: their
       // push-to-talk routing and the "talking to you" chip read it.
       if (stage) {
-        if (role === 'producer') await emitStage(io, stage);
+        if (await isMeetingSession(sessionId)) await sendStageNumbered(io, socket, stage, role, broadcastStage);
+        else if (role === 'producer') await emitStage(io, stage);
         else sendStage(socket, stage, role);
         // Forced: the LiveKit room may be new since the last write (services/stageState.ts mirrorStageToRoom).
         await mirrorStageToRoom(stage, { force: true });
