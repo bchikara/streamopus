@@ -97,7 +97,7 @@ async function run(): Promise<void> {
 /** Locked while assembly runs: every media write matches nothing and the old media stays (security review TOCTOU). */
 async function midway(db: Db, id: () => import('mongoose').Types.ObjectId, show: unknown): Promise<void> {
   const { markStreamDone, setTakePart } = await import('../takeParts');
-  const { swapTracks } = await import('../../queues/takeAssemblyQueue');
+  const { swapTracks } = await import('../takeTracks');
   const user = String(id());
   const oldTrack = id(); const newTrack = id();
   const rec = { _id: id(), projectId: show, tempRecordingId: 'take-midway', name: 'M', duration: 30, status: 'processing', trackIds: [oldTrack], tracks: [], participants: [], takeParts: { [user]: { status: 'assembling', at: new Date() } } };
@@ -118,6 +118,31 @@ async function midway(db: Db, id: () => import('mongoose').Types.ObjectId, show:
   await swapTracks(rec._id, [{ _id: oldTrack as never }], [fresh as never]);
   const open = await db.collection('recordings').findOne({ _id: rec._id });
   t('reopened: the swap goes through in one write, old track gone', String(open?.trackIds) === String([fresh]) && !(await db.collection('tracks').findOne({ _id: oldTrack })));
+  await backupFill(db, id, show);
+}
+
+/** The backup fill's own write (fallback.ts replaceStreamTracks) follows the same swap: a take locked midway keeps its tracks. */
+async function backupFill(db: Db, id: () => import('mongoose').Types.ObjectId, show: unknown): Promise<void> {
+  const r2 = await import('../r2Service');
+  // No storage in this check: the upload of the rendered file is answered here; nothing else reads it.
+  (r2.R2FileManager as { uploadToR2: unknown }).uploadToR2 = async () => ({ key: `uploads/fake-${Date.now()}` });
+  const { replaceStreamTracks } = await import('../backupCopy/fallback');
+  const user = String(id());
+  const oldTrack = id();
+  const rec = { _id: id(), projectId: show, tempRecordingId: 'take-fill', name: 'F', duration: 30, status: 'ready', trackIds: [oldTrack], tracks: [], participants: [], takeParts: { [user]: { status: 'ready', at: new Date() } }, mediaLockedAt: new Date() };
+  await db.collection('recordings').insertOne(rec);
+  await db.collection('tracks').insertOne({ _id: oldTrack, recordingId: rec._id, sourceId: `take-${user}-camera`, type: 'video', status: 'ready', s3Key: 'k/old-fill' });
+  const file = { outputPath: '/nonexistent', durationSec: 40, size: 10, mimeType: 'video/webm', hasAudio: false, covered: [{ fromSec: 0, toSec: 40 }] };
+  let threw = '';
+  try { await replaceStreamTracks(String(rec._id), user, 'camera', file, 'backup copy'); } catch (e) { threw = (e as Error).constructor.name; }
+  const locked = await db.collection('recordings').findOne({ _id: rec._id });
+  const tracks = await db.collection('tracks').find({ recordingId: rec._id }).toArray();
+  t('backup fill on a take approved midway: refused, the old track stays linked and alone', threw === 'TakeLocked' && String(locked?.trackIds) === String([oldTrack]) && tracks.length === 1 && locked?.duration === 30, `${threw} ${String(locked?.trackIds)} ${tracks.length}`);
+  await db.collection('recordings').updateOne({ _id: rec._id }, { $unset: { mediaLockedAt: 1 } });
+  await replaceStreamTracks(String(rec._id), user, 'camera', file, 'backup copy');
+  const open = await db.collection('recordings').findOne({ _id: rec._id });
+  const now = await db.collection('tracks').find({ recordingId: rec._id }).toArray();
+  t('backup fill on an open take: the new track replaces the old one in one write', now.length === 1 && String(open?.trackIds) === String([now[0]._id]) && String(now[0]._id) !== String(oldTrack) && open?.duration === 40, `${String(open?.trackIds)} ${now.length}`);
 }
 
 type Db = NonNullable<typeof import('mongoose').default.connection.db>;

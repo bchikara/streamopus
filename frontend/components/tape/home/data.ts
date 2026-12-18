@@ -6,7 +6,7 @@ import { API_BASE_URL } from '@/lib/api-config';
 import { useSession } from '@/contexts/SessionContext';
 import { getData } from '@/lib/net/loadError';
 import { useApiData } from '@/lib/net/useApiData';
-import { uploadNeed, type TakeSafety, type TakeUpload } from '@/lib/recording/takeUploadView';
+import { inFlightNotOnTakes, uploadNeed, uploadsSummary, type TakeSafety, type TakeUpload } from '@/lib/recording/takeUploadView';
 
 /**
  * Everything the call sheet needs, from APIs that exist today: shows with
@@ -114,7 +114,7 @@ export function useHome() {
   const showsQ = useShows();
   const loadedShows = showsQ.data;
   const { sessions, refetchSessions } = useSession();
-  const inFlight = useInFlight();
+  const inFlightRows = useInFlight();
   const present = usePresence();
   const [clips, setClips] = useState<ClipRow[]>([]);
   useEffect(() => {
@@ -128,6 +128,8 @@ export function useHome() {
   const takes: Take[] = shows
     .flatMap((s) => (s.recordings ?? []).map((r) => ({ ...r, showId: s.id, showName: s.name })))
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  // A take the sheet already shows as paused or unfinished is not said again by the per-person upload row.
+  const inFlight = inFlightNotOnTakes(inFlightRows, takes);
   const now = Date.now();
   const hereIn = new Set(present.map((p) => `${p.sessionId}:${p.userId}`));
   const all: Booking[] = sessions.map((s) => ({
@@ -184,10 +186,12 @@ export function useHome() {
   const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
   const safeToday = takes.filter((t) => +new Date(t.createdAt) >= +dayStart && t.status === 'ready' && !t.tracks.some((k) => k.status !== 'ready')).length;
   const waiting = clips.length;
+  // Counted from Needs you itself, so the subtitle and the list never disagree.
+  const uploads = uploadsSummary(needs);
 
   // The link to hand out when nothing is booked: the newest session that is still open, so repeated
   // "copy guest link" never creates a pile of empty sessions.
   const openLink = all.filter((b) => b.shareToken && (b.status === 'scheduled' || b.status === 'active' || b.status === 'live')).sort((a, b) => b.at - a.at)[0];
 
-  return { present, inFlight, openLink, loading: showsQ.loading, showsQ, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting };
+  return { present, inFlight, openLink, loading: showsQ.loading, showsQ, shows, takes, groups: groups.slice(0, 6), live, upcoming, needs, momentsByTake: byTake, safeToday, waiting, uploads };
 }

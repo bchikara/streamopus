@@ -10,6 +10,8 @@ import { R2FileManager } from '../services/r2Service';
 import { stitchTakeSegments, removeStitchOutput, NoSoundToKeepError } from '../services/takeStitchService';
 import { createAudioTracks, createVideoTracks } from '../services/uploadRecordingService';
 import { enqueueTakePreview } from './mediaPrepareQueue';
+import { swapTracks } from '../services/takeTracks';
+import { deleteObject } from '../services/r2Service';
 import { primaryStream, withBackup } from '../services/backupCopy/fallback';
 import { removeRendered } from '../services/backupCopy/apply';
 import { getIOSafe } from '../services/socketService';
@@ -22,7 +24,6 @@ import { musicStreamIsSilent } from '../services/musicFilter';
 import type { TakeAssemblyJob } from '../types/jobs';
 import { streamPlan, type StreamPlan } from '../utils/recordSelection';
 import { stampForSession } from '../services/takeSelection';
-import { deleteObject } from '../services/r2Service';
 import { monitorQueue } from '../services/monitoring/jobs';
 import { step, tag } from '../services/monitoring/context';
 import { hashed } from '../services/monitoring/tags';
@@ -134,25 +135,6 @@ export async function dropLeftOutSegments(data: Pick<TakeAssemblyJob, 'recording
   }
   if (deleted) logger.info('Left-out segments deleted', { recordingClientId: data.recordingClientId, count: deleted });
   return deleted;
-}
-
-/**
- * The new tracks replace the stream's old ones (an earlier attempt's, or what the server built while the device
- * was away) in ONE write conditional on the take still being open (takeParts.ts OPEN_TAKE). A take approved or
- * trashed meanwhile matches nothing: the new tracks are removed and the old media stays exactly as it was.
- */
-export async function swapTracks(recordingId: unknown, old: Array<{ _id: mongoose.Types.ObjectId; s3Key?: string }>, added: mongoose.Types.ObjectId[]): Promise<void> {
-  const oldIds = old.map((t) => t._id);
-  const done = await Recording.updateOne({ _id: recordingId, ...OPEN_TAKE }, [
-    { $set: { trackIds: { $setUnion: [{ $setDifference: [{ $ifNull: ['$trackIds', []] }, oldIds] }, added] } } },
-  ]);
-  if (done.matchedCount !== 1) {
-    await Track.deleteMany({ _id: { $in: added } });
-    throw new TakeLocked('approved');
-  }
-  if (!old.length) return;
-  await Track.deleteMany({ _id: { $in: oldIds } });
-  await Promise.all(old.map((t) => (t.s3Key?.startsWith('uploads/') ? deleteObject(t.s3Key).catch(() => false) : false)));
 }
 
 /** Uploads one assembled stream and saves its tracks on the take. */

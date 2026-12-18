@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types lib/recording/__checks__/take-upload-view.check.mjs
 // The words for an unfinished take upload on Today, the Library and Needs you (lib/recording/takeUploadView.ts):
 // a spinner only while it really moves, Resume only where the local copy is, Keep/Remove once it will not finish.
-import { takeUploadLine, groupUploadLine, uploadNeed, safetyLine, copyAction } from '../takeUploadView.ts';
+import { takeUploadLine, groupUploadLine, uploadNeed, safetyLine, copyAction, uploadsSummary, inFlightNotOnTakes } from '../takeUploadView.ts';
 
 let fail = 0;
 const t = (name, got, want) => {
@@ -42,6 +42,17 @@ t('copy: no take yet for a take with no session, send it', copyAction('gone', fa
 t('copy: finished by the server without it, send the rest', copyAction('auto', true), 'send');
 t('copy: never declared, send it', copyAction('none', true), 'send');
 t('copy: server unreachable, send (it reconciles parts first)', copyAction(undefined, true), 'send');
+
+// The subtitle counts from the Needs you list, so the two never disagree.
+const needs = [{ key: 'p-1', tone: 'grey' }, { key: 'p-2', tone: 'red' }, { key: 'p-3', tone: 'red' }, { key: 'm-4', tone: 'lime' }];
+t('subtitle: 2 did not finish, 1 paused', uploadsSummary(needs), '2 uploads didn’t finish, 1 paused');
+t('subtitle: only paused', uploadsSummary([{ key: 'p-1', tone: 'grey' }]), '1 upload paused');
+t('subtitle: a gap and a failed upload in flight count as not finished', uploadsSummary([{ key: 'e-m-1', tone: 'red' }, { key: 'u-x:y', tone: 'red' }]), '2 uploads didn’t finish');
+t('subtitle: moments only, no upload part', uploadsSummary([{ key: 'm-1', tone: 'lime' }]), null);
+// One stuck take is said once.
+const rows = [{ takeKey: 'take-1:u1' }, { takeKey: 'take-2:u1' }];
+t('in flight: a take already shown as paused is not listed again', inFlightNotOnTakes(rows, [{ upload: u('stalled') }]).map((r) => r.takeKey), ['take-2:u1']);
+t('in flight: a take still uploading keeps its progress row', inFlightNotOnTakes(rows, [{ upload: u('uploading') }]).length, 2);
 
 process.stdout.write(fail ? `\n${fail} failed\n` : '\nall passed\n');
 process.exit(fail ? 1 : 0);

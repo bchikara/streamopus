@@ -80,3 +80,29 @@ export function copyAction(state: string | undefined, sessionTake: boolean): Cop
   if (state === 'trashed' || state === 'approved') return 'keep';
   return 'send';
 }
+
+/** Needs-you keys that are an upload (see components/tape/home/data.ts): p- paused or unfinished take, e-m- gap, u- failed in flight. */
+const UNFINISHED_KEY = /^(e-m-|u-)/;
+
+/**
+ * The page subtitle's upload part, counted from the Needs you list itself so the two can never disagree:
+ * "2 uploads didn't finish, 1 paused". Null when no upload needs anything.
+ */
+export function uploadsSummary(needs: Array<{ key: string; tone: string }>): string | null {
+  const unfinished = needs.filter((n) => UNFINISHED_KEY.test(n.key) || (n.key.startsWith('p-') && n.tone === 'red')).length;
+  const paused = needs.filter((n) => n.key.startsWith('p-') && n.tone !== 'red').length;
+  const bits: string[] = [];
+  if (unfinished) bits.push(`${unfinished === 1 ? '1 upload' : `${unfinished} uploads`} didn’t finish`);
+  if (paused) bits.push(unfinished ? `${paused} paused` : `${paused === 1 ? '1 upload' : `${paused} uploads`} paused`);
+  return bits.length ? bits.join(', ') : null;
+}
+
+/**
+ * In-flight rows (per person, from /api/upload/in-flight) for takes the call sheet already shows as paused or
+ * unfinished are left out: the take's own line says it, so the page never says one stuck take twice. A take
+ * still uploading keeps its row (that row is the per-person progress).
+ */
+export function inFlightNotOnTakes<T extends { takeKey: string }>(rows: T[], takes: Array<{ upload?: TakeUpload }>): T[] {
+  const said = new Set(takes.filter((t) => t.upload && t.upload.state !== 'uploading' && t.upload.clientId).map((t) => t.upload!.clientId));
+  return rows.filter((r) => !said.has(r.takeKey.split(':')[0]));
+}
