@@ -13,7 +13,8 @@ import { autopilotLater } from './connectors/autopilot';
 import { workspaceIdOfSession } from './meetingPolicy';
 import MeetingMemory from '../models/MeetingMemory';
 import { readBreakouts } from './breakouts';
-import { roomOfPerson } from '../utils/breakouts';
+import { peopleIn, roomOfPerson } from '../utils/breakouts';
+import { publicLine, pushTargets } from '../utils/meetingRoomLines';
 
 /**
  * A meeting's live transcript (sessions of kind 'meeting'). Each browser sends
@@ -85,24 +86,29 @@ export async function createLiveMeeting(M: Model<IMeeting>, f: LiveMeetingFields
   }
 }
 
-/** In a breakout room a line says which one, live and in the notes after the call; null in the main room. */
-export async function lineRoom(sessionId: string, userId: string): Promise<{ id: string; name: string } | null> {
+/**
+ * In a breakout room a line says which one, live and in the notes after the call, and who was in the
+ * room then: only they (and the crew) ever read it (utils/meetingRoomLines.ts). Null in the main room.
+ */
+export async function lineRoom(sessionId: string, userId: string): Promise<{ id: string; name: string; audience: string[] } | null> {
   const state = await readBreakouts(sessionId).catch(() => null);
-  return roomOfPerson(state, userId);
+  const r = roomOfPerson(state, userId);
+  return r && state ? { id: r.id, name: r.name, audience: [...new Set([...peopleIn(state, r.id), userId])] } : null;
 }
 
-async function saveLines(meeting: IMeeting, userId: string, name: string, words: MeetWord[]): Promise<void> {
+export async function saveLines(meeting: IMeeting, userId: string, name: string, words: MeetWord[]): Promise<void> {
   const line = lineOf(words);
   if (!line) return;
   const where = await lineRoom(String(meeting.sessionId), userId);
-  const full: IMeetingLine = { id: crypto.randomBytes(6).toString('hex'), userId, name, ...line, ...(where ? { roomId: where.id, room: where.name } : {}) };
+  const full: IMeetingLine = { id: crypto.randomBytes(6).toString('hex'), userId, name, ...line, ...(where ? { roomId: where.id, room: where.name, audience: where.audience } : {}) };
   const known = meeting.people.some((p) => p.userId === userId);
   await Meeting.updateOne(
     { _id: meeting._id, [`lines.${MAX_MEETING_LINES}`]: { $exists: false } },
     { $push: { lines: full }, ...(known ? {} : { $addToSet: { people: { userId, name } } }) },
   );
   if (!known) meeting.people.push({ userId, name });
-  getIOSafe()?.to(room(String(meeting.sessionId))).emit('meeting:lines', { sessionId: String(meeting.sessionId), lines: [full] });
+  // A breakout line reaches the people in that room and the crew, never the other rooms.
+  getIOSafe()?.to(pushTargets(String(meeting.sessionId), full)).emit('meeting:lines', { sessionId: String(meeting.sessionId), lines: [publicLine(full)] });
 }
 
 function scheduleQuietFlush(meeting: IMeeting, userId: string, name: string): void {

@@ -14,6 +14,8 @@ import { llmAvailable } from '../services/llm';
 import { chunkWindow } from '../utils/meetingRules';
 import { logger } from '../utils/logger';
 import { meetingReader } from '../services/meetingReaders';
+import { linesFor } from '../utils/meetingRoomLines';
+import Session from '../models/Session';
 
 /**
  * Meetings (sessions of kind 'meeting'): the live transcript while it runs
@@ -61,7 +63,7 @@ export const getLiveMeeting = async (req: Request, res: Response): Promise<void>
     if (!access) return;
     const m = await liveMeetingOf(access.session);
     const policy = await livePolicy(m, access.session, String(caller(req)));
-    res.json({ success: true, role: access.role, serverNow: Date.now(), meeting: { ...meetingState(m), lines: m.lines }, policy });
+    res.json({ success: true, role: access.role, serverNow: Date.now(), meeting: { ...meetingState(m), lines: linesFor(m.lines, String(caller(req)), access.role !== 'guest') }, policy });
   } catch (error) {
     logger.error('GET live meeting failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not open the meeting transcript' });
@@ -168,7 +170,9 @@ export async function readable(req: Request, res: Response) {
   // The host, the people who were in it, and workspace owners/admins; not everyone on the session now (services/meetingReaders.ts).
   const reader = m ? await meetingReader(m, caller(req)) : null;
   if (!m || !reader) { res.status(404).json({ success: false, message: 'Meeting not found' }); return null; }
-  return { m, owner: reader.owner };
+  // The crew (host, co-hosts) read every breakout room's lines; everyone else only the rooms they were in (utils/meetingRoomLines.ts).
+  const crew = reader.owner || Boolean(await Session.exists({ _id: m.sessionId, crew: { $elemMatch: { userId: caller(req), role: 'producer' } } }));
+  return { m, owner: reader.owner, crew };
 }
 
 export const getMeeting = async (req: Request, res: Response): Promise<void> => {
@@ -179,7 +183,7 @@ export const getMeeting = async (req: Request, res: Response): Promise<void> => 
     const { policy } = await policyFor(m);
     res.json({
       success: true, owner, aiAvailable: llmAvailable() && policy.aiWriting, aiOff: !policy.aiWriting, shareByLink: policy.shareByLink, memoryAllowed: policy.memory,
-      meeting: { id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, language: m.language, pauses: m.pauses, people: m.people, lines: m.lines },
+      meeting: { id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, language: m.language, pauses: m.pauses, people: m.people, lines: linesFor(m.lines, String(caller(req)), found.crew) },
     });
   } catch (error) {
     logger.error('Get meeting failed', { error: (error as Error).message });

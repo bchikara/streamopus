@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import Meeting from '../models/Meeting';
 import { getLlm, LlmError, LLM_UNAVAILABLE_MESSAGE } from '../services/llm';
 import { writeNotesAi } from '../services/meetingNotesAi';
-import { ensureShareToken, MAX_SHARED, notesOf, setActionDone, shareViewOf, storeNotes, tokenMatches } from '../services/meetingNotesStore';
+import { ensureShareToken, MAX_SHARED, notesForReader, notesOf, setActionDone, shareViewOf, storeNotes, tokenMatches } from '../services/meetingNotesStore';
 import { writeNotes } from '../utils/meetingNotes';
 import { checkEditedNotes } from '../utils/meetingNotesText';
 import { logger } from '../utils/logger';
@@ -46,7 +46,8 @@ export const getNotes = async (req: Request, res: Response): Promise<void> => {
     const found = await readable(req, res);
     if (!found) return;
     const { policy } = await policyFor(found.m);
-    res.json({ success: true, ...notesOf(found.m), canEdit: found.owner, aiAvailable: getLlm().available && policy.aiWriting, aiOff: !policy.aiWriting });
+    const view = notesOf(found.m);
+    res.json({ success: true, ...view, notes: notesForReader(view.notes, found.m, caller(req), found.crew), canEdit: found.owner, aiAvailable: getLlm().available && policy.aiWriting, aiOff: !policy.aiWriting });
   } catch (error) { fail(res, 'Load the notes', error); }
 };
 
@@ -73,7 +74,7 @@ export const patchAction = async (req: Request, res: Response): Promise<void> =>
     if (!notes) { res.status(404).json({ success: false, message: 'That action item is gone' }); return; }
     await syncReminders(found.m._id);
     rememberLater(found.m._id);
-    res.json({ success: true, notes, saved: true });
+    res.json({ success: true, notes: notesForReader(notes, found.m, caller(req), found.crew), saved: true });
   } catch (error) { fail(res, 'Save the tick', error); }
 };
 

@@ -4,6 +4,7 @@ import Meeting, { type IMeeting, type IMeetingNotes } from '../models/Meeting';
 import User from '../models/User';
 import { keepDone, writeNotes, type WrittenNotes } from '../utils/meetingNotes';
 import { withRooms } from '../utils/meetingNotesRooms';
+import { hidesAny, itemsFor, mayRead } from '../utils/meetingRoomLines';
 
 /**
  * Where a meeting's notes and share link are kept (controllers/
@@ -23,6 +24,19 @@ export function autoNotes(m: MeetingDoc, now = new Date()): IMeetingNotes {
 
 export function notesOf(m: MeetingDoc): NotesView {
   return m.notes?.writtenAt ? { notes: m.notes, saved: true } : { notes: autoNotes(m), saved: false };
+}
+
+/**
+ * The notes as one reader may see them. The crew see them whole. Anyone else
+ * loses the items that came from breakout rooms they were not in, and when
+ * such rooms exist, a summary read by rules from the lines they may read
+ * (the stored summary covers every room).
+ */
+export function notesForReader(notes: IMeetingNotes, m: Pick<MeetingDoc, 'lines' | 'people' | 'startedAt'>, userId: string, crew: boolean): IMeetingNotes {
+  if (!hidesAny(m.lines, userId, crew)) return notes;
+  const visible = m.lines.filter((l) => mayRead(l, userId, false));
+  const summary = withRooms(writeNotes(visible, m.people, new Date(m.startedAt)), visible, { summary: true }).summary;
+  return { ...notes, summary, decisions: itemsFor(notes.decisions, m.lines, userId, false), actions: itemsFor(notes.actions, m.lines, userId, false) };
 }
 
 /** Stores written notes, keeping the ticks of items that are still there. */

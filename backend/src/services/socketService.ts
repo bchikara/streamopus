@@ -7,7 +7,7 @@ import { tokenStillValid } from './tokenVersion';
 import { logger } from '../utils/logger';
 import { redisOptions } from '../config/redis';
 import { initializeStudioSignaling } from '../socket/studioSignaling';
-import { setSocketRef } from './socketRef';
+import { setSocketRef, socketRef } from './socketRef';
 import { authOverlaySocket, joinOverlaySocket, overlayTokenOf } from '../socket/overlaySocket';
 import { isAllowedOrigin } from '../middleware/origin';
 import { socketHostAllowed, socketOnCustomHost } from '../middleware/customHost';
@@ -160,5 +160,6 @@ export function getIO(): Server {
  * Prefer this over getIO() anywhere outside the request/connection lifecycle.
  */
 export function getIOSafe(): Server | null {
-  return io ?? null;
+  // The same server: initializeSocket sets both. A check that runs its own server sets only the ref.
+  return io ?? socketRef();
 }

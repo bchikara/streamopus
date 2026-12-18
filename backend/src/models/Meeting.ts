@@ -19,6 +19,8 @@ export interface IMeetingLine {
   /** Said in a breakout room (utils/breakouts.ts roomOfPerson): its id and name. Unset = the main room. */
   roomId?: string;
   room?: string;
+  /** Breakout lines only: who was in that room when it was said, the only guests who may read it (utils/meetingRoomLines.ts). Never sent to a browser. */
+  audience?: string[];
 }
 
 export interface IMeetingNoteItem { id: string; text: string; lineId?: string; startMs?: number; /** The breakout room its line was said in. */ room?: string }
@@ -123,7 +125,7 @@ const MeetingSchema = new Schema<IMeeting>(
     optedOut: { type: [String], default: [] },
     people: { type: [{ _id: false, userId: String, name: String }], default: [] },
     lines: {
-      type: [{ _id: false, id: String, userId: String, name: String, startMs: Number, endMs: Number, text: String, roomId: String, room: String }],
+      type: [{ _id: false, id: String, userId: String, name: String, startMs: Number, endMs: Number, text: String, roomId: String, room: String, audience: { type: [String], default: undefined } }],
       default: [],
     },
     notes: {

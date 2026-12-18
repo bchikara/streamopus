@@ -148,9 +148,12 @@ export function peopleHere<T>(people: Map<string, T>, view: BreakoutView | null)
 export interface RoomLine { roomId?: string }
 
 /**
- * The live transcript per room: while rooms run, the lines of the room you
- * are in (the main room's when you are there); otherwise every line, each
- * turn labelled with its room (lib/meeting/files.ts groupTurns).
+ * Display only: which of the lines this browser was sent to show while rooms
+ * run (the room you are in, or the main room's when you are there); otherwise
+ * every line, each turn labelled with its room (lib/meeting/files.ts
+ * groupTurns). Who may read a room's lines at all is the server's rule: a
+ * breakout line is only ever sent to the people in that room and the crew
+ * (backend utils/meetingRoomLines.ts), so this never hides anything private.
  */
 export function linesForRoom<L extends RoomLine>(lines: L[], view: BreakoutView | null): L[] {
   if (!roomsRunning(view) || !view) return lines;
