@@ -8,6 +8,16 @@ _Last updated: 2026-12-17 (adv-scorm-lms, see START HERE); 2026-12-12 (edit-mask
 
 ## START HERE
 
+**2026-12-17: large meetings, phase 1 (tracker live-large-meetings; branch `worktree-agent-ae4f6f7a339e3059d`, not merged).** Design references: Zoom gallery, speaker view and Participants panel; Teams lobby and hand order; Meet's People panel and reactions; Discord stage vs voice. Full write-up, measured numbers and the phase 2 LiveKit Cloud plan: docs/LARGE_MEETINGS.md. Server details: backend/CLAUDE.md "Large meetings, phase 1".
+- Meeting mode is now a room where everyone takes part. People join muted with the camera off. The gallery is paged (25 a page on a desktop, 4 to 6 on a phone), and there is a speaker view, pin and spotlight.
+- The client receives only what is on screen, at a layer set by tile size, plus the latest 5 voices (`lib/meeting/large/`, `lib/streaming/subscriptions.ts`, now split out of LiveKitManager).
+- Raise hand works as a queue. People has search and counts.
+- Host controls: Mute all, Stop all video, Lock, a waiting room (Admit, Deny, Admit all, Deny all, and a banner), and Record. Record makes one active-speaker plus screen composite through egress.
+- The security review fixes are in: a producer seat is re-checked at admit, denials no longer count toward the cap, and the join link has per-connection limits.
+- Tests: e2e `e2e/large-meeting.spec.ts` is green (it ran on the build before the review fixes; the db check covers the fixes). Checks and db checks are green.
+- Not run: the recording (no egress worker locally), and half the load runs (the machine reached a load average of 200).
+- Note for the merge stack: the join link has new rate-limit keys `rl:meeting-guest-create:*` and `rl:meeting-knock:*`. Long local e2e runs should clear them, or set E2E_RESET_RATE_LIMITS=1.
+
 **2026-12-17: live mic processing, voice effects and live TTS (trackers audio-live-dsp, live-tts-voice-fx, P3; branch `worktree-agent-a2f26e52e0812e463`, not merged).** Research: OBS audio filters (fixed chain, gain-reduction meter), NVIDIA Broadcast / Discord Krisp (named switches, no knobs), Riverside/StreamYard (per-device mic settings, host sees guests' settings), Voicemod (preset grid, labelled voice), StreamElements/Streamlabs TTS (char cap, cooldown, blocked words). Details backend/CLAUDE.md "Live mic processing, voice effects and live TTS".
 - Studio More > Voice (guests: Voice tab): Process my mic (gate + threshold, EQ Voice clarity/Warmth, de-ess, compressor Light/Medium/Strong, limiter -1 dBFS, low-CPU mode), live meter with gain reduction and gate state, kept per microphone. Runs as a LiveKit processor before publish, so stream and local recording are the same track. Chain order documented in `frontend/lib/audio/liveDsp/settings.ts`; no gate while browser noise suppression is on, no browser auto volume under the compressor. Crew sees everyone's processing.
 - Voice effects (Higher, Deeper, Robot, Radio, Megaphone): off by default, guests only while the host allows, "Voice effect: X" label on the tile for everyone. No cloning path.

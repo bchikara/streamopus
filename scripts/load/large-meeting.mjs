@@ -7,9 +7,9 @@
 //   - inbound media bitrate (sum of bytesReceived on every subscribed track's receiver, getStats)
 //   - subscriptions (video, audio) and publishers seen
 // and the LiveKit server's CPU over the same window. Mode `plan` is Cue's large-meeting receive plan;
-// mode `all` subscribes every track at full layer (what a naive client would do), for comparison.
+// mode `all` subscribes every track at the full layer (what a naive client would do), for comparison.
 //
-//   node scripts/load/large-meeting.mjs --publishers 20 --mode plan --window 20
+//   node scripts/load/large-meeting.mjs --publishers 20 --mode plan --window 20 [--width 1600 --height 1000]
 //
 // Env: BASE (https://localhost:3613), API (https://localhost:8613), LK_URL (http://localhost:7613),
 // LIVEKIT_API_KEY/SECRET (devkey/secret), LK_BIN (lk), LIVEKIT_PID (the server's pid, for its CPU),
@@ -25,6 +25,8 @@ const arg = (name, d) => { const i = process.argv.indexOf(`--${name}`); return i
 const N = Number(arg('publishers', '20'));
 const MODE = arg('mode', 'plan');
 const WINDOW = Number(arg('window', '20'));
+const WIDTH = Number(arg('width', '1600'));
+const HEIGHT = Number(arg('height', '1000'));
 const BASE = process.env.BASE ?? 'https://localhost:3613';
 const LK_URL = process.env.LK_URL ?? 'http://localhost:7613';
 const KEY = process.env.LIVEKIT_API_KEY ?? 'devkey';
@@ -33,6 +35,7 @@ const LK = process.env.LK_BIN ?? 'lk';
 const EMAIL = process.env.E2E_EMAIL ?? 'e2e-host@test.local';
 const PASSWORD = process.env.E2E_PASSWORD ?? 'TestPass123';
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const say = (m) => process.stderr.write(`[${new Date().toISOString().slice(11, 19)}] ${m}\n`);
 
 /** Cumulative CPU seconds of a process and all its descendants (macOS/Linux ps). */
 function cpuSeconds(rootPid) {
@@ -94,18 +97,19 @@ async function main() {
   const marker = `cue-lm-${process.pid}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${marker}-`));
   const ctx = await chromium.launchPersistentContext(dir, {
-    channel: 'chrome', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1600, height: 1000 },
+    channel: 'chrome', headless: true, ignoreHTTPSErrors: true, viewport: { width: WIDTH, height: HEIGHT },
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'],
   });
   const page = ctx.pages()[0] ?? await ctx.newPage();
   const room = await enterMeeting(page);
+  say(`in the meeting, room ${room}`);
   const bots = spawn(LK, ['perf', 'load-test', '--url', LK_URL, '--api-key', KEY, '--api-secret', SECRET, '--room', room,
     '--video-publishers', String(N), ...(process.env.AUDIO === '1' ? ['--audio-publishers', String(N), '--simulate-speakers'] : []),
     '--identity-prefix', 'bot', '--num-per-second', '10', '--duration', `${WINDOW + 90}s`], { stdio: 'ignore' });
   try {
-    for (let i = 0; i < 90; i++) { if ((await inbound(page)).publishers >= N) break; await pause(1000); }
+    for (let i = 0; i < 90; i++) { const s = await inbound(page); if (i % 10 === 0) say(`publishers seen ${s.publishers}/${N}`); if (s.publishers >= N) break; await pause(1000); }
     if (MODE === 'all') {
-      await page.evaluate(() => { const r = window.__cueMeetingRoom?.(); r?.remoteParticipants.forEach((p) => p.trackPublications.forEach((t) => { t.setSubscribed(true); })); });
+      await page.evaluate(() => { const r = window.__cueMeetingRoom?.(); r?.remoteParticipants.forEach((p) => p.trackPublications.forEach((t) => { t.setSubscribed(true); if (t.kind === "video") { t.setEnabled(true); t.setVideoQuality(2); } })); });
     }
     await pause(8000);
     const pid = browserPid(dir);
@@ -115,7 +119,7 @@ async function main() {
     const c1 = pid ? cpuSeconds(pid) : 0; const l1 = lkPid ? cpuSeconds(lkPid) : 0; const s1 = await inbound(page); const t1 = Date.now();
     const secs = (t1 - t0) / 1000;
     const out = {
-      publishers: N, mode: MODE, window: secs, seen: s1.publishers,
+      publishers: N, mode: MODE, viewport: `${WIDTH}x${HEIGHT}`, window: secs, seen: s1.publishers,
       browserCpuPct: Math.round(((c1 - c0) / secs) * 1000) / 10,
       livekitCpuPct: lkPid ? Math.round(((l1 - l0) / secs) * 1000) / 10 : null,
       inboundKbps: Math.round(((s1.bytes - s0.bytes) * 8) / secs / 1000),
@@ -131,4 +135,6 @@ async function main() {
   }
 }
 
+// A run that hangs (a stuck page) is reported, not left running.
+setTimeout(() => { say('timed out'); process.exit(2); }, (WINDOW + 240) * 1000).unref();
 main().catch((e) => { process.stderr.write(`${e.stack}\n`); process.exit(1); });
