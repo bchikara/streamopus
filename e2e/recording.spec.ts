@@ -22,7 +22,11 @@ test('host and guest: hands, mute everyone, a take saved for both in line', asyn
   await bringOn(host, 'E2E Guest');
 
   // Raised hands queue in order, Mute everyone reaches the guest.
+  // bringOn only clicks: the guest's move to the stage (and the studio settling after it) is still on its way.
+  // Raise the hand once the guest shows On stage, and see it stay up on the guest's side before looking at the host.
+  await expect(guest.getByText('On stage', { exact: true })).toBeVisible({ timeout: 30_000 });
   await guest.getByRole('button', { name: /Raise hand/ }).click();
+  await expect(guest.getByRole('button', { name: 'Lower hand' })).toHaveAttribute('aria-pressed', 'true');
   await host.getByRole('tab', { name: 'People' }).click();
   await expect(host.getByText('Hands raised')).toBeVisible();
   await host.getByRole('button', { name: /Mute everyone/ }).click();
