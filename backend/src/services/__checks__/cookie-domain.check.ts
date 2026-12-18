@@ -11,7 +11,7 @@ import http from 'node:http';
 import net from 'node:net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 
-process.env.MONGODB_URI ??= 'mongodb://localhost:27017/never-used';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/never-used' /* never backend/.env's dev database; port 1 refuses any stray connect */;
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 process.env.FRONTEND_URL = 'https://app.cue.example';

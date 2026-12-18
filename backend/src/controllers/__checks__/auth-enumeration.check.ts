@@ -14,7 +14,7 @@ import type { Request, Response } from 'express';
 const outbox = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-auth-check-'));
 process.env.EMAIL_MODE = 'outbox';
 process.env.EMAIL_OUTBOX_DIR = outbox;
-process.env.MONGODB_URI ??= 'mongodb://localhost:27017/never-used';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/never-used' /* never backend/.env's dev database; port 1 refuses any stray connect */;
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 
