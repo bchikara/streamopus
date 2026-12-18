@@ -70,7 +70,16 @@ export function mayUnmuteSelf(i: { role: Role; guestsMayUnmute: boolean; askedTo
   return i.guestsMayUnmute || i.askedToUnmute;
 }
 
-/** The spotlight in force: only someone who is on stage. Anyone else clears it. */
+/**
+ * Who can hold the spotlight. A show: the people on stage. A meeting has no
+ * stage (live-large-meetings): anyone seated, the host and the crew, which is
+ * what spotlight:set already allows for a meeting (socket/handlers/attendeeHandlers.ts).
+ */
+export function spotlightCandidates(i: { meeting: boolean; stage: readonly string[]; hostId: string; crew: readonly string[] }): string[] {
+  return i.meeting ? [i.hostId, ...i.crew] : [...i.stage];
+}
+
+/** The spotlight in force: only someone who may hold it (spotlightCandidates). Anyone else clears it. */
 export function activeSpotlight(spotlight: string | null | undefined, stage: readonly string[]): string | null {
   return spotlight && stage.includes(spotlight) ? spotlight : null;
 }

@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import Session from '../models/Session';
 import { StreamRun } from '../models/Usage';
 import { readRehearsal, type Rehearsal } from '../utils/rehearsal';
-import { activeSpotlight, readHands, visibleHands, type HandEntry } from '../utils/attendeeControls';
+import { activeSpotlight, readHands, spotlightCandidates, visibleHands, type HandEntry } from '../utils/attendeeControls';
 import { consentedAmong } from './recordingConsent';
 import { endTalksOf } from './talkStore';
 
@@ -29,17 +29,19 @@ interface StoredControls {
   spotlight?: unknown;
   presenters?: unknown[];
   crew?: Array<{ userId: unknown }>;
+  kind?: unknown;
 }
 
 /** The fields readStageState selects for this view. */
-export const ATTENDEE_FIELDS = 'rehearsal hands spotlight presenters';
+export const ATTENDEE_FIELDS = 'rehearsal hands spotlight presenters kind';
 
 export function attendeeViewOf(s: StoredControls, hostId: string, stage: string[]): AttendeeView {
   const crew = new Set([hostId, ...(s.crew ?? []).map((c) => String(c.userId))]);
   return {
     rehearsal: readRehearsal(s.rehearsal),
     hands: visibleHands(readHands(s.hands), crew),
-    spotlight: activeSpotlight(s.spotlight ? String(s.spotlight) : null, stage),
+    // A meeting has no stage: anyone seated may hold the spotlight.
+    spotlight: activeSpotlight(s.spotlight ? String(s.spotlight) : null, spotlightCandidates({ meeting: s.kind === 'meeting', stage, hostId, crew: [...crew] })),
     presenters: (s.presenters ?? []).map(String).filter((id) => crew.has(id)),
   };
 }

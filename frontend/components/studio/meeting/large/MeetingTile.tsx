@@ -50,7 +50,7 @@ export const MeetingTile = memo(function MeetingTile(p: TileProps) {
   const label = p.me ? `${p.name} (you)` : p.name;
   return (
     <div
-      data-testid="meeting-tile" data-person={p.id} data-video={hasVideo ? 'on' : 'off'} data-speaking={p.speaking ? 'yes' : 'no'}
+      data-testid="meeting-tile" data-person={p.id} data-size={p.size} data-video={hasVideo ? 'on' : 'off'} data-speaking={p.speaking ? 'yes' : 'no'}
       className={`group relative h-full w-full overflow-hidden rounded-[14px] border-2 bg-[#16181C] transition-shadow ${p.speaking ? 'border-[#C7F000] shadow-[0_0_0_3px_#C7F000]' : 'border-black'}`}
     >
       {hasVideo && p.stream ? <Video stream={p.stream} mirror={p.me} /> : (

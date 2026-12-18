@@ -128,20 +128,49 @@ function useTranscript(sessionId: string, s: Session, myId: string) {
   };
 }
 
+/** How long after a press (or a host's mute) the mic or camera may take to change and still count as that choice. */
+const CHOICE_MS = 15_000;
+
 /**
  * A refresh or a rejoin skips the green room (the tab remembers it went in), so it joins with the saved
- * mic and camera choice. Keep that choice current with what the person (or the host's Mute all) last set
- * here, so coming back never turns on a mic they had turned off.
+ * mic and camera choice. Saved only for a choice: the person's own press in the dock (`chose`) or the
+ * host's mute (`host-mute-request`), once the device really changed. Leaving, a reload or a dropped
+ * connection unpublishes everything and flips the flags off; those changes are never a choice, so they
+ * are never saved (merge test 2026-12-18: saving every change made a reload come back muted).
  */
-function useKeepDeviceChoice(micOn: boolean, cameraOn: boolean) {
+function useKeepDeviceChoice(s: Session, sessionId: string) {
   const { updateSettings } = useMediaSettings();
   const update = useRef(updateSettings);
   update.current = updateSettings;
-  useEffect(() => { update.current({ microphoneEnabled: micOn, cameraEnabled: cameraOn }); }, [micOn, cameraOn]);
+  const intent = useRef<{ mic: number; camera: number }>({ mic: 0, camera: 0 });
+  const leaving = useRef(false);
+  useEffect(() => {
+    const away = () => { leaving.current = true; };
+    window.addEventListener('pagehide', away);
+    window.addEventListener('beforeunload', away);
+    return () => { window.removeEventListener('pagehide', away); window.removeEventListener('beforeunload', away); };
+  }, []);
+  useEffect(() => {
+    const { socket } = s;
+    if (!socket) return;
+    const onMute = (e: { sessionId: string; kind: 'mic' | 'camera' }) => { if (e?.sessionId === sessionId) intent.current[e.kind] = Date.now(); };
+    socket.on('host-mute-request', onMute);
+    return () => { socket.off('host-mute-request', onMute); };
+  }, [s.socket, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps -- only the socket matters
+  const save = (key: 'mic' | 'camera', on: boolean) => {
+    if (leaving.current || Date.now() - intent.current[key] > CHOICE_MS) return;
+    intent.current[key] = 0;
+    update.current(key === 'mic' ? { microphoneEnabled: on } : { cameraEnabled: on });
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => { saveRef.current('mic', s.isMicOn); }, [s.isMicOn]);
+  useEffect(() => { saveRef.current('camera', s.isCameraOn); }, [s.isCameraOn]);
+  return useCallback((key: 'mic' | 'camera') => { intent.current[key] = Date.now(); }, []);
 }
 
 function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId: string) {
-  useKeepDeviceChoice(s.isMicOn, s.isCameraOn);
+  const chose = useKeepDeviceChoice(s, sessionId);
   const { showToast } = s;
   const notify = useCallback((m: string) => showToast('info', m, 5000), [showToast]);
   const share = useScreenShare({ socket: s.socket, contextStartScreenShare: s.contextStartScreenShare, contextStopScreenShare: s.contextStopScreenShare, showToast: s.showToast });
@@ -154,7 +183,7 @@ function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId:
     sessionId, socket: s.socket, participants: s.participants, localScreen: s.localScreenStream ?? null, notify,
     me: { id: myId, name: resolveUserName(s.user, 'You'), stream: s.localStream, cameraOn: s.isCameraOn, micOn: s.isMicOn, role },
   });
-  return { notify, share, rules, large };
+  return { notify, share, rules, large, chose };
 }
 
 function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string; role: MeetingSeat; title: string; session: Session }) {
@@ -168,7 +197,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
   const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId);
   const runs = role === 'host' || role === 'producer';
   const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
-  const { notify, share, rules, large: L } = useRoomControls(sessionId, role, s, myId);
+  const { notify, share, rules, large: L, chose } = useRoomControls(sessionId, role, s, myId);
   const close = () => setPanel(null);
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
@@ -195,8 +224,8 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
       </div>
       <MeetingDock
         isHost={role === 'host'}
-        mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: rules.toggleMic }}
-        camera={{ on: s.isCameraOn, toggle: s.toggleCamera }}
+        mic={{ on: s.isMicOn, stream: s.localMicStream ?? null, toggle: () => { chose('mic'); rules.toggleMic(); } }}
+        camera={{ on: s.isCameraOn, toggle: () => { chose('camera'); s.toggleCamera(); } }}
         share={{ on: s.contextIsScreenSharing, start: () => void rules.startScreenShare(), stop: share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
         speakers={speakers} transcribed={{ on: !t.optedOut && t.allowed, toggle: () => { if (t.allowed) t.setOptOut(!t.optedOut); } }}

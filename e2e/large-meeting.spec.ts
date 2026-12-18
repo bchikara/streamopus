@@ -209,7 +209,8 @@ async function joinAsChosen(page: Page, choice: { mic: boolean; camera: boolean 
   const allow = page.getByRole('button', { name: /Allow camera and mic/i });
   const join = page.getByRole('button', { name: /^Join now/i });
   await expect(allow.or(join).first()).toBeVisible({ timeout: 120_000 });
-  if (await allow.count()) await allow.click().catch(() => undefined);
+  // The green room can swap Allow for Join by itself (permission already granted): never wait on a button that left.
+  if (await allow.isVisible().catch(() => false)) await allow.click({ timeout: 5_000 }).catch(() => undefined);
   await expect(join.first()).toBeVisible({ timeout: 60_000 });
   // The preview's switches (components/studio/VideoPreview.tsx) start on in a small meeting.
   await expect(page.getByTitle('Mute your mic')).toBeVisible({ timeout: 30_000 });
@@ -218,13 +219,13 @@ async function joinAsChosen(page: Page, choice: { mic: boolean; camera: boolean 
   await expect(page.getByTitle(choice.mic ? 'Mute your mic' : 'Unmute your mic')).toBeVisible();
   await join.first().click();
   await expect(page.getByTestId('meeting-gallery')).toBeVisible({ timeout: 120_000 });
-  const gotIt = page.getByRole('button', { name: 'Got it' });
-  if (await gotIt.isVisible({ timeout: 5_000 }).catch(() => false)) await gotIt.click();
+  // The transcript notice comes up a moment after the room and covers the layout switch: wait for it, then close it.
+  await page.getByRole('button', { name: 'Got it' }).click({ timeout: 15_000 }).catch(() => undefined);
 }
 
 const myTile = (page: Page) => page.locator('[data-testid="meeting-tile"]').filter({ hasText: '(you)' });
 
-test('large meeting: each guest joins with the mic and camera they chose, and keeps the last choice on a refresh', async ({ page: host }) => {
+test('large meeting: each guest joins with the mic and camera they chose, spotlight without a stage, and the last choice kept on a refresh', async ({ page: host }) => {
   test.setTimeout(360_000);
   const m = await hostStartsMeeting(host);
   others = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
@@ -241,6 +242,17 @@ test('large meeting: each guest joins with the mic and camera they chose, and ke
   await expect(off.page.getByTitle(/^Unmute your mic/)).toBeVisible({ timeout: 30_000 });
   await expect(myTile(off.page)).toHaveAttribute('data-video', 'off');
   await expect(host.getByTestId('meeting-count')).toHaveText('3 in the meeting', { timeout: 60_000 });
+
+  // Spotlight in a meeting (no stage): the host spotlights Olivia; her star is pressed for the host, and
+  // Oscar's speaker view features her.
+  await host.getByRole('tab', { name: 'People' }).click();
+  await host.getByRole('button', { name: 'Spotlight On Olivia' }).click();
+  await expect(host.getByRole('button', { name: 'Stop spotlighting On Olivia' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+  await off.page.getByRole('button', { name: 'Speaker', exact: true }).click();
+  await expect(off.page.locator('[data-testid="meeting-tile"][data-size="stage"]')).toContainText('On Olivia', { timeout: 30_000 });
+  await off.page.getByRole('button', { name: 'Gallery', exact: true }).click();
+  await host.getByRole('button', { name: 'Stop spotlighting On Olivia' }).click();
+  await expect(host.getByRole('button', { name: 'Spotlight On Olivia' })).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 });
 
   // A refresh skips the green room: it comes back with the last choice made in the meeting (mic now on, camera still off).
   await off.page.getByTitle(/^Unmute your mic/).click();
