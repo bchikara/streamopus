@@ -9,7 +9,8 @@ import { logger } from '../utils/logger';
  * ANTHROPIC_API_KEY is set. The model gets each chapter's own words (up to
  * PART_CHARS, never times) and names it in 2-6 words. Its answer is checked:
  * one title per part, none generic ("Introduction", "Part 2"), none repeated,
- * none too long; any title that fails, and every title if the call fails,
+ * none too long; an answer with such titles is asked for once more with what
+ * was wrong (chapterProblem, a JsonCall `prefer`), then any title that still fails, and every title if the call fails,
  * falls back to the transcript's key phrases (chapterTitler.ts), so chapters
  * are never held up by the model. The host's own mark names always win.
  */
@@ -35,6 +36,30 @@ export function acceptTitles(out: ChapterTitleOutput, count: number): string[] {
   return got;
 }
 
+/**
+ * What the client's retry should tell the model about titles that would be
+ * thrown away (llm/retryFeedback.ts): parts missing, generic, repeated, too
+ * long, or outside 2-6 words. Null when every asked part has a usable title.
+ */
+export function chapterProblem(out: ChapterTitleOutput, asked: readonly number[]): string | null {
+  const notes: string[] = [];
+  const seen = new Map<string, number>();
+  const byIndex = new Map(out.titles.map((t) => [t.index, t.title.replace(/\s+/g, ' ').trim()]));
+  const missing = asked.filter((i) => !byIndex.get(i));
+  if (missing.length) notes.push(`parts ${missing.join(', ')} have no title`);
+  for (const i of asked) {
+    const title = byIndex.get(i);
+    if (!title) continue;
+    const words = title.split(' ').length;
+    if (isGenericTitle(title)) notes.push(`part ${i} "${title}" is generic: name what that part says`);
+    else if (title.length > MAX_AI_TITLE_CHARS || words > 6 || words < 2) notes.push(`part ${i} "${title}" must be 2 to 6 words`);
+    const key = title.toLowerCase();
+    if (seen.has(key)) notes.push(`parts ${seen.get(key)} and ${i} share the title "${title}": make each distinct`);
+    else seen.set(key, i);
+  }
+  return notes.length ? `${notes.join('; ')}.` : null;
+}
+
 export function aiChapterTitler(llm: LlmClient, userId: string, language = ''): ChapterTitler {
   return {
     name: 'llm-v1',
@@ -44,7 +69,10 @@ export function aiChapterTitler(llm: LlmClient, userId: string, language = ''): 
       if (!ask.length) return rules;
       try {
         const prompt = chapterTitlePrompt({ language, parts: ask.map(({ s, i }) => ({ index: i, text: textOf(s) })) });
-        const r = await llm.generateJson<ChapterTitleOutput>({ userId, feature: 'chapter-titles', tier: 'cheap', effort: 'low', maxTokens: MAX_TOKENS, ...prompt });
+        const asked = ask.map(({ i }) => i);
+        const r = await llm.generateJson<ChapterTitleOutput>({
+          userId, feature: 'chapter-titles', tier: 'cheap', effort: 'low', maxTokens: MAX_TOKENS, ...prompt, prefer: (v) => chapterProblem(v, asked),
+        });
         const ai = acceptTitles(r.value, segments.length);
         return segments.map((s, i) => (s.markLabel ? rules[i] : (ai[i] || rules[i]).slice(0, MAX_TITLE_CHARS)));
       } catch (e) {

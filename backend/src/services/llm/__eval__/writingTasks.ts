@@ -7,6 +7,7 @@ import { THREAD_SEPARATOR, X_POST_LIMIT } from '../../repurpose/starter';
 import { errorItem, type EvalItem } from './item';
 import { commonRules, hashtagRule, lengthRule, noHashtags, type RuleResult } from './rules';
 import { fullText, type EvalTake } from './transcripts';
+import { evalUserId } from './pastPosts';
 
 /**
  * The writing outputs, produced by the app's own functions (the same calls,
@@ -51,7 +52,7 @@ export async function metadataItems(llm: LlmClient, takes: EvalTake[]): Promise<
   return Promise.all(takes.map(async (t) => {
     const b = base('metadata', t, 'Titles, description, tags and a version for YouTube, TikTok, Instagram, X, LinkedIn and Facebook for the full recording.');
     try {
-      const r = await writeMetadataWithAi(llm, 'eval', { takeName: t.title, language: 'en', text: fullText(t), chapterTitles: [] });
+      const r = await writeMetadataWithAi(llm, evalUserId(t.key), { takeName: t.title, language: 'en', text: fullText(t), chapterTitles: [] });
       return { ...b, ok: true, output: renderMetadata(r.value), rules: metadataRules(r.value, b.source) };
     } catch (e) { return errorItem(b, e); }
   }));
@@ -63,7 +64,7 @@ export async function clipCopyItems(llm: LlmClient, takes: EvalTake[]): Promise<
     const detectorTitle = m.text.split(/[.?!]/)[0].slice(0, 60);
     const b = { ...base('clip-copy', t, 'The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.'), source: m.text };
     try {
-      const r = await writeClipCopy(llm, 'eval', { title: detectorTitle, transcript: m.text });
+      const r = await writeClipCopy(llm, evalUserId(t.key), { title: detectorTitle, transcript: m.text });
       const c = r.copy;
       const rules = [
         lengthRule('title', c.title, 10, 70), lengthRule('caption', c.caption, 20, 200), noHashtags('caption', c.caption),
@@ -74,7 +75,7 @@ export async function clipCopyItems(llm: LlmClient, takes: EvalTake[]): Promise<
   }));
 }
 
-const repurposeInput = (t: EvalTake) => ({ userId: 'eval', title: t.title, language: 'en', transcript: fullText(t), chapters: [], links: [] });
+const repurposeInput = (t: EvalTake) => ({ userId: evalUserId(t.key), title: t.title, language: 'en', transcript: fullText(t), chapters: [], links: [] });
 
 export async function showNotesItems(llm: LlmClient, takes: EvalTake[]): Promise<EvalItem[]> {
   return Promise.all(takes.map(async (t) => {

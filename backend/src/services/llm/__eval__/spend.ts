@@ -13,6 +13,8 @@ export class SpendLedger {
   calls = 0;
   /** Answers by model and stop reason ("claude-haiku-5-5 max_tokens"): cut-offs show here. */
   readonly stops = new Map<string, number>();
+  /** Second tries with feedback (llm/retryFeedback.ts) per feature: how often a check sent an answer back. */
+  readonly retries = new Map<string, number>();
 
   constructor(private readonly logPath: string, private readonly limitUsd: number, private readonly label: string) {
     if (fs.existsSync(logPath)) {
@@ -36,9 +38,19 @@ export class SpendLedger {
 
   readonly cap: CapCheck = async () => (this.exhausted ? `Eval budget of $${this.limitUsd} reached ($${this.total.toFixed(4)} spent).` : null);
 
-  /** Wraps a transport to count stop reasons per model. */
+  /** The request's kind, from its system prompt's opening words (the transport does not see the feature). */
+  private featureOf(body: Record<string, unknown>): string {
+    return String(body.system ?? '').split(/[.,:]/)[0].slice(0, 60) || 'unknown';
+  }
+
+  /** Wraps a transport to count stop reasons per model and retries with feedback. */
   watch(transport: LlmTransport): LlmTransport {
     return async (req) => {
+      const messages = Array.isArray(req.body.messages) ? req.body.messages as Array<{ content?: unknown }> : [];
+      if (messages.length > 1 || /previous answer/.test(String(messages[0]?.content ?? '').slice(-400))) {
+        const feature = this.featureOf(req.body);
+        this.retries.set(feature, (this.retries.get(feature) ?? 0) + 1);
+      }
       const res = await transport(req);
       const body = (res.body ?? {}) as { model?: unknown; stop_reason?: unknown };
       if (res.status === 200) {

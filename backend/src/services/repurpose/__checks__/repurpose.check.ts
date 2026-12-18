@@ -127,11 +127,11 @@ const AI_INPUT: AiInput = { userId: '000000000000000000000001', title: 'Bread at
 async function aiChecks(): Promise<void> {
   await check('AI show notes: model text plus the real chapters and links', async () => {
     const sent: TransportRequest[] = [];
-    const llm = createLlmClient({ apiKey: 'test', transport: async (r) => { sent.push(r); return reply({ summary: 'About bread.', takeaways: ['Feed it'], resources: ['Flour Water Salt Yeast'] }); }, meter: { record: async () => undefined } });
+    const llm = createLlmClient({ apiKey: 'test', transport: async (r) => { sent.push(r); return reply({ summary: 'About bread.', takeaways: ['Feed it', 'Keep it warm', 'Bake it hot'], resources: ['Flour Water Salt Yeast'] }); }, meter: { record: async () => undefined } });
     const d = await writeWithAi(llm, 'show-notes', AI_INPUT);
     assert.equal(sent.length, 1);
     assert.equal(d.transcriptMode, 'full');
-    assert.match(d.body, /## Summary\n\nAbout bread\.\n\n## Key takeaways\n\n- Feed it\n\n## Chapters\n\n- 0:00 Sourdough starter/);
+    assert.match(d.body, /## Summary\n\nAbout bread\.\n\n## Key takeaways\n\n- Feed it\n- Keep it warm\n- Bake it hot\n\n## Chapters\n\n- 0:00 Sourdough starter/);
     assert.match(d.body, /## Links mentioned[\s\S]*ovenhero\.io[\s\S]*## Mentioned\n\n- Flour Water Salt Yeast/);
     const user = String((sent[0].body.messages as Array<{ content: string }>)[0].content);
     assert.ok(user.includes('"Dutch ovens"') && user.includes('<transcript>'));

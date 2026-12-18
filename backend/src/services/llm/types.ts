@@ -74,12 +74,24 @@ export interface JsonCall<T> {
   /** Further checks after the schema passes; return a message to reject the output. */
   check?: (value: T) => string | null;
   /**
+   * A wish, not a rule (length, a title style): an answer that misses it is
+   * asked for once more with the problem, but if the retry misses it too (or
+   * fails), an answer that passed the schema and `check` is still used and
+   * the caller fits it. Return a message, or null when it is met.
+   */
+  prefer?: (value: T) => string | null;
+  /**
    * A usable answer is held under this key until the person applies what it
    * proposed (services/editAssist): `countPending` then counts it for good.
    * While held it still counts towards the monthly cap (llm/index.ts
    * aiWritingSpentUsd); one not applied within PENDING_HOLD_MS is refunded.
    */
   countLater?: string;
+  /**
+   * Writing features only: put up to 3 of the creator's past posts in the
+   * prompt as voice examples (llm/styleExamples.ts), from this platform when set.
+   */
+  style?: { platform?: string; workspaceId?: string };
 }
 
 export interface JsonResult<T> {

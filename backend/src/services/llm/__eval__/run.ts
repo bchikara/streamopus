@@ -7,12 +7,13 @@
  *
  * It calls the real Messages API and costs money, so it refuses to run
  * without --spend-ok. Every call is priced and logged with a running total
- * (reports/ai-quality/spend.log); past --limit (default $4.50, across runs)
+ * (reports/ai-quality/spend.log); past --limit (default DEFAULT_LIMIT_USD, across runs)
  * every further call is refused.
  *
  *   run (from backend/):
  *     ANTHROPIC_API_KEY=... npx tsx src/services/llm/__eval__/run.ts --spend-ok --label=before [--only=metadata,moments] [--reps=3]
  *     ... run.ts --spend-ok --label=before-rejudge --rejudge=before        (judge saved outputs again: judge noise)
+ *     ... --no-examples   (write without the creators' past posts, pastPosts.ts)
  *     npx tsx src/services/llm/__eval__/run.ts --compare=before,after      (no calls, no key)
  *
  * The key is read from this process's environment only (not config/env.ts,
@@ -32,6 +33,10 @@ import { SpendLedger } from './spend';
 import { TAKES } from './transcripts';
 import { clipCopyItems, metadataItems, showNotesItems, xThreadItems } from './writingTasks';
 import { logger } from '../../../utils/logger';
+import { evalPastPosts } from './pastPosts';
+
+/** The spend stop across all runs (spend.log's running total), raised once per round of work. */
+const DEFAULT_LIMIT_USD = 5.6;
 
 const OUT = path.resolve(__dirname, '../../../../../reports/ai-quality');
 const arg = (name: string): string | undefined => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
@@ -84,11 +89,11 @@ async function run(): Promise<void> {
   const label = arg('label') ?? 'run';
   const only = arg('only')?.split(',') ?? Object.keys(TASKS);
   fs.mkdirSync(path.join(OUT, label), { recursive: true });
-  const ledger = new SpendLedger(path.join(OUT, 'spend.log'), Number(arg('limit') ?? 4.5), label);
+  const ledger = new SpendLedger(path.join(OUT, 'spend.log'), Number(arg('limit') ?? DEFAULT_LIMIT_USD), label);
   const startTotal = ledger.total;
   if (ledger.exhausted) throw new Error(`Budget already used: $${ledger.total.toFixed(4)}.`);
   const transport = ledger.watch(fetchTransport(key));
-  const llm = createLlmClient({ apiKey: key, transport, meter: ledger.meter, cap: ledger.cap });
+  const llm = createLlmClient({ apiKey: key, transport, meter: ledger.meter, cap: ledger.cap, examples: has('no-examples') ? undefined : evalPastPosts });
   const items: EvalItem[] = arg('rejudge') ? await rejudge(llm, arg('rejudge') as string) : [];
   const reps = Math.max(1, Number(arg('reps') ?? 1));
   for (const name of arg('rejudge') ? [] : only) {
@@ -101,17 +106,17 @@ async function run(): Promise<void> {
     }
   }
   const result: RunResult = {
-    label, at: new Date().toISOString(), spendRunUsd: ledger.total - startTotal, spendTotalUsd: ledger.total, calls: ledger.calls, stops: Object.fromEntries(ledger.stops), items,
+    label, at: new Date().toISOString(), spendRunUsd: ledger.total - startTotal, spendTotalUsd: ledger.total, calls: ledger.calls, stops: Object.fromEntries(ledger.stops), retries: Object.fromEntries(ledger.retries), items,
   };
   fs.writeFileSync(path.join(OUT, label, 'results.json'), JSON.stringify(result, null, 2));
   fs.writeFileSync(path.join(OUT, label, 'outputs.md'), runMarkdown(result));
-  process.stdout.write(`${summaryTable(summarise(items))}\n\nRun $${result.spendRunUsd.toFixed(4)}, total $${ledger.total.toFixed(4)}. Stops: ${JSON.stringify(result.stops)}\n`);
+  process.stdout.write(`${summaryTable(summarise(items))}\n\nRun $${result.spendRunUsd.toFixed(4)}, total $${ledger.total.toFixed(4)}. Stops: ${JSON.stringify(result.stops)}. Retries: ${JSON.stringify(result.retries)}\n`);
 }
 
 async function main(): Promise<void> {
   if (arg('compare')) return compare();
   if (!has('spend-ok')) {
-    process.stderr.write('This eval calls the paid Anthropic API. Re-run with --spend-ok to confirm (spend is capped by --limit, default $4.50).\n');
+    process.stderr.write('This eval calls the paid Anthropic API. Re-run with --spend-ok to confirm (spend is capped by --limit, default $${DEFAULT_LIMIT_USD.toFixed(2)}).\n');
     process.exit(2);
   }
   await run();

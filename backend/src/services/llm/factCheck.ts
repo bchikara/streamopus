@@ -13,10 +13,10 @@ const WORDS: Record<string, string> = {
   eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19',
   twenty: '20', thirty: '30', forty: '40', fifty: '50', sixty: '60', seventy: '70', eighty: '80', ninety: '90', hundred: '100', thousand: '1000',
 };
-const CURRENCIES: Array<{ symbol: string; said: RegExp }> = [
-  { symbol: '$', said: /\$|dollar|\busd\b|bucks/i },
-  { symbol: '£', said: /£|pound|\bgbp\b|quid/i },
-  { symbol: '€', said: /€|euro|\beur\b/i },
+const CURRENCIES: Array<{ symbol: string; name: string; said: RegExp }> = [
+  { symbol: '$', name: 'dollars', said: /\$|dollar|\busd\b|bucks/i },
+  { symbol: '£', name: 'pounds', said: /£|pound|\bgbp\b|quid/i },
+  { symbol: '€', name: 'euros', said: /€|euro|\beur\b/i },
 ];
 
 const norm = (n: string): string => n.replace(',', '.');
@@ -35,8 +35,20 @@ export function unsaidFigures(text: string, source: string): string[] {
   return [...new Set(out)];
 }
 
-/** A check message for JsonCall, or null when every figure is said. */
+/**
+ * A check message for JsonCall, or null when every figure is said. It names
+ * what was wrong in words the model can act on ("you wrote $ (dollars) but
+ * the speaker says pounds"), since the client's retry sends it back.
+ */
 export function figuresProblem(text: string, source: string): string | null {
   const unsaid = unsaidFigures(text, source);
-  return unsaid.length ? `Use only numbers and currencies said in the transcript, exactly as said (not said: ${unsaid.join(', ')}).` : null;
+  if (!unsaid.length) return null;
+  const notes: string[] = [];
+  const numbers = unsaid.filter((n) => !CURRENCIES.some((c) => c.symbol === n));
+  if (numbers.length) notes.push(`you wrote ${numbers.join(', ')}, which the transcript never says`);
+  for (const c of CURRENCIES.filter((x) => unsaid.includes(x.symbol))) {
+    const said = CURRENCIES.filter((x) => x.said.test(source)).map((x) => `${x.name} (${x.symbol})`);
+    notes.push(`you wrote ${c.symbol} (${c.name}) but the speaker ${said.length ? `says ${said.join(' and ')}` : 'names no currency'}`);
+  }
+  return `${notes.join('; ')}. Use only numbers and currencies said in the transcript, exactly as said.`;
 }

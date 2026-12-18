@@ -6,6 +6,8 @@ import {
   type CapCheck, type JsonCall, type JsonResult, type LlmTransport, type TransportResponse, type UsageMeter,
 } from './types';
 import { comingSoon } from '../../utils/comingSoon';
+import { retryMessages, type TurnMessage } from './retryFeedback';
+import { pickStyleExamples, styleExamplesBlock, type StyleCandidate, type StyleScope } from './styleExamples';
 
 /**
  * One client for every language-model call in Cue. It asks for JSON that
@@ -30,6 +32,8 @@ export interface LlmClientOptions {
   sleep?: (ms: number) => Promise<void>;
   /** The brand kit's voice notes for this person (services/brandKits.ts brandVoiceFor); '' when none. Read for writing features only. */
   voice?: (userId: string) => Promise<string>;
+  /** The person's past posts (services/llm/styleSource.ts): voice examples for calls that set `style`. */
+  examples?: (userId: string, scope: StyleScope) => Promise<StyleCandidate[]>;
 }
 
 /** Features that write words the creator publishes: they follow the brand kit's voice notes. */
@@ -56,7 +60,7 @@ const DEFAULT_TIMEOUT_MS = 90_000;
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_BASE_DELAY_MS = 1_000;
 const DEFAULT_MAX_DELAY_MS = 20_000;
-/** A schema-breaking answer is asked for once more, then given up on. */
+/** A schema-breaking or check-failing answer is asked for once more (with what was wrong, retryFeedback.ts), then given up on. */
 const OUTPUT_ATTEMPTS = 2;
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
@@ -120,12 +124,12 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
     }
   }
 
-  function requestBody<T>(call: JsonCall<T>, model: string): { body: Record<string, unknown>; headers: Record<string, string> } {
+  function requestBody<T>(call: JsonCall<T>, model: string, messages: TurnMessage[]): { body: Record<string, unknown>; headers: Record<string, string> } {
     const body: Record<string, unknown> = {
       model,
       max_tokens: call.maxTokens,
       system: call.system,
-      messages: [{ role: 'user', content: call.user }],
+      messages,
       output_config: { format: { type: 'json_schema', schema: call.schema }, effort: call.effort ?? 'medium' },
     };
     // On a safety decline the API re-runs the request on a fallback model it picks.
@@ -146,13 +150,27 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
     }
   }
 
-  function readOutput<T>(call: JsonCall<T>, reply: ParsedReply): { value?: T; problem?: string } {
+  /** The answer, or what was wrong with it. `soft`: it passed the schema and `check` but not `prefer` (usable if the retry fails too). */
+  function readOutput<T>(call: JsonCall<T>, reply: ParsedReply): { value?: T; problem?: string; soft?: boolean } {
     if (reply.stopReason === 'refusal') throw new LlmError('refused', 'The writing service declined this transcript.');
     if (reply.stopReason === 'max_tokens') return { problem: 'the answer was cut off' };
     let parsed: unknown;
     try { parsed = JSON.parse(reply.text); } catch { return { problem: 'the answer was not JSON' }; }
     const problem = validateJson(parsed, call.schema) ?? call.check?.(parsed as T) ?? null;
-    return problem ? { problem } : { value: parsed as T };
+    if (problem) return { problem };
+    const wish = call.prefer?.(parsed as T) ?? null;
+    return wish ? { value: parsed as T, problem: wish, soft: true } : { value: parsed as T };
+  }
+
+  /** The system prompt with brand voice notes and the user text with the creator's past posts, for writing features. */
+  async function prepared<T>(call: JsonCall<T>): Promise<JsonCall<T>> {
+    if (!writesForCreator(call.feature)) return call;
+    const [voice, cands] = await Promise.all([
+      opts.voice ? opts.voice(call.userId).catch(() => '') : Promise.resolve(''),
+      opts.examples && call.style ? opts.examples(call.userId, call.style).catch(() => []) : Promise.resolve([]),
+    ]);
+    const block = styleExamplesBlock(pickStyleExamples(cands, { platform: call.style?.platform }));
+    return { ...call, system: voice ? withBrandVoice(call.system, voice) : call.system, user: block ? `${call.user}\n\n${block}` : call.user };
   }
 
   async function generateJson<T>(call: JsonCall<T>): Promise<JsonResult<T>> {
@@ -160,18 +178,33 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
     const refused = opts.cap ? await opts.cap(call.userId) : null;
     if (refused) throw new LlmError('limit', refused);
     const model = LLM_MODELS[call.tier ?? 'default'];
-    const voice = opts.voice && writesForCreator(call.feature) ? await opts.voice(call.userId).catch(() => '') : '';
-    const { body, headers } = requestBody(voice ? { ...call, system: withBrandVoice(call.system, voice) } : call, model);
+    const ready = await prepared(call);
+    let messages: TurnMessage[] = [{ role: 'user', content: ready.user }];
     let lastProblem = '';
+    /** An answer that missed only a `prefer` wish: used when the retry is no better. */
+    let kept: { reply: ParsedReply; value: T } | null = null;
+    const done = (reply: ParsedReply, value: T): JsonResult<T> => ({ value, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens });
     for (let n = 0; n < OUTPUT_ATTEMPTS; n++) {
+      const { body, headers } = requestBody(ready, model, messages);
       const reply = parseReply((await send(body, headers)).body, model);
-      // Only a usable answer counts against the plan's AI writing; a refused or broken one is recorded for cost only.
-      let out: { value?: T; problem?: string };
+      // Only the answer used counts against the plan's AI writing; a refused, broken or replaced one is recorded for cost only.
+      let out: { value?: T; problem?: string; soft?: boolean };
       try { out = readOutput(call, reply); } catch (e) { await meter(call.userId, call.feature, reply, false); throw e; }
-      await meter(call.userId, call.feature, reply, out.value !== undefined, call.countLater);
-      if (out.value !== undefined) return { value: out.value, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens };
+      const last = n === OUTPUT_ATTEMPTS - 1;
+      if (out.value !== undefined && (!out.problem || last)) {
+        if (kept) await meter(call.userId, call.feature, kept.reply, false);
+        await meter(call.userId, call.feature, reply, true, call.countLater);
+        return done(reply, out.value);
+      }
+      if (out.value !== undefined) kept = { reply, value: out.value };
+      else await meter(call.userId, call.feature, reply, false);
       lastProblem = out.problem ?? 'unknown';
-      logger.warn('LLM answer did not fit the schema', { feature: call.feature, problem: lastProblem, attempt: n });
+      logger.warn('LLM answer did not pass its checks', { feature: call.feature, problem: lastProblem, attempt: n, soft: Boolean(out.soft) });
+      messages = retryMessages(ready.user, { text: reply.text, cutOff: reply.stopReason === 'max_tokens' }, lastProblem);
+    }
+    if (kept) {
+      await meter(call.userId, call.feature, kept.reply, true, call.countLater);
+      return done(kept.reply, kept.value);
     }
     throw new LlmError('invalid-output', `The writing service gave an unusable answer (${lastProblem}).`);
   }

@@ -59,7 +59,7 @@ async function alreadyDone(accountId: Id, clipIds: Id[]): Promise<{ done: Set<st
 function copyOf(ctx: RunCtx, c: ClipRow): Promise<{ copy: ClipCopy; by: 'ai' | 'rules' }> {
   const key = String(c._id);
   let p = ctx.copies.get(key);
-  if (!p) { p = writeClipCopy(ctx.llm, String(c.userId), { title: c.title, transcript: c.transcript }); ctx.copies.set(key, p); }
+  if (!p) { p = writeClipCopy(ctx.llm, String(c.userId), { title: c.title, transcript: c.transcript }, { workspaceId: String(ctx.wsId) }); ctx.copies.set(key, p); }
   return p;
 }
 

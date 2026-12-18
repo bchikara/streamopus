@@ -6,6 +6,7 @@ import { fitTranscript } from '../llm/transcriptBudget';
 import type { JsonSchema } from '../llm/types';
 import { chapterLines, linkLines, LINKEDIN_LIMIT, THREAD_SEPARATOR, usableChapters, X_POST_LIMIT, type RepurposeChapter } from './starter';
 import { fit, type FoundLink } from './transcriptFacts';
+import { figuresProblem } from '../llm/factCheck';
 
 /**
  * The AI version of each draft (services/llm): one structured call per kind
@@ -35,7 +36,13 @@ const SYSTEM = [
   'Never write timestamps or web addresses: the app adds the real ones.',
 ].join('\n');
 
-interface Spec { schema: JsonSchema; ask: string; maxTokens: number; render: (v: Record<string, unknown>, i: AiInput) => string; check?: (v: Record<string, unknown>) => string | null }
+interface Spec {
+  schema: JsonSchema; ask: string; maxTokens: number;
+  render: (v: Record<string, unknown>, i: AiInput) => string;
+  check?: (v: Record<string, unknown>) => string | null;
+  /** A retry wish (JsonCall.prefer): counts, lengths and figures the answer should keep; `source` is the transcript. */
+  prefer?: (v: Record<string, unknown>, source: string) => string | null;
+}
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
@@ -53,6 +60,11 @@ const SPECS: Record<RepurposeKind, Spec> = {
     ask: 'Write show notes for this recording as the host: a summary of two or three sentences in first person (we or I) that opens with the most specific thing said, 3 to 6 key takeaways that each name a concrete number, action or opinion from the recording, and the books, tools, products, companies or people mentioned by name.',
     maxTokens: 1500,
     schema: objectSchema({ summary: stringSchema('Two or three sentences'), takeaways: stringList('3 to 6 key takeaways, one concrete sentence each, in the speakers\' terms'), resources: stringList('Books, tools, products, companies or people a listener could look up, named in the recording; never the show itself; empty when none') }),
+    prefer: (v, source) => {
+      const n = list(v.takeaways).length;
+      if (n < 3 || n > 6) return `there are ${n} takeaways; give 3 to 6`;
+      return figuresProblem([str(v.summary), ...list(v.takeaways)].join('\n'), source);
+    },
     render: (v, i) => [
       `# ${i.title}`, '## Summary', str(v.summary),
       ...(list(v.takeaways).length ? ['## Key takeaways', list(v.takeaways).map((t) => `- ${t}`).join('\n')] : []),
@@ -89,6 +101,13 @@ const SPECS: Record<RepurposeKind, Spec> = {
       return posts.map((p, n) => { const tag = ` ${n + 1}/${posts.length}`; return `${fit(p, X_POST_LIMIT - tag.length)}${tag}`; }).join(THREAD_SEPARATOR);
     },
     check: (v) => (list(v.posts).length >= 2 ? null : 'fewer than two posts'),
+    prefer: (v, source) => {
+      const posts = list(v.posts);
+      if (posts.length < 5 || posts.length > 9) return `the thread has ${posts.length} posts; write 5 to 8`;
+      const long = posts.map((p, n) => ({ p, n })).filter(({ p }) => p.length > X_POST_LIMIT - 40);
+      if (long.length) return `post ${long.map(({ n }) => n + 1).join(', ')} ${long.length === 1 ? 'is' : 'are'} over ${X_POST_LIMIT - 40} characters; keep each to one or two short sentences`;
+      return figuresProblem(posts.join('\n'), source);
+    },
   },
   linkedin: {
     ask: 'Write a LinkedIn post about this recording as the creator in first person (not a listener), 800 to 1500 characters: a specific first line, short paragraphs, the most useful point the speakers actually made (never a lesson or reflection they did not say). End with a genuine question for readers only if it follows from the lesson.',
@@ -106,6 +125,9 @@ function userText(kind: RepurposeKind, i: AiInput, mode: 'full' | 'summarised'):
     + `Below is ${what}.\n\n<transcript>\n${i.transcript}\n</transcript>`;
 }
 
+/** Voice examples from the creator's posts on the platform a kind is written for (X, LinkedIn), else from any platform. */
+const styleFor = (kind: RepurposeKind): { platform?: string } => (kind === 'x-thread' ? { platform: 'x' } : kind === 'linkedin' ? { platform: 'linkedin' } : {});
+
 /** The draft of one kind written by the model; throws LlmError (unavailable without a key). */
 export async function writeWithAi(llm: LlmClient, kind: RepurposeKind, input: AiInput): Promise<AiDraft> {
   const prepared = await fitTranscript(input.transcript, async (chunk, index, total) => {
@@ -116,7 +138,8 @@ export async function writeWithAi(llm: LlmClient, kind: RepurposeKind, input: Ai
   const spec = SPECS[kind];
   const result = await llm.generateJson<Record<string, unknown>>({
     userId: input.userId, feature: `repurpose-${kind}`, system: SYSTEM, user: userText(kind, input, prepared.mode),
-    schema: spec.schema, maxTokens: spec.maxTokens, check: spec.check,
+    schema: spec.schema, maxTokens: spec.maxTokens, check: spec.check, style: styleFor(kind),
+    prefer: spec.prefer ? (v) => spec.prefer?.(v, input.transcript) ?? null : undefined,
   });
   return { body: spec.render(result.value, input).trim(), model: result.model, transcriptMode: prepared.mode };
 }

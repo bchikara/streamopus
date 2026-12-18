@@ -7,7 +7,7 @@ import { ruleScore } from './rules';
  * failed rules and judge reasons) and two runs into a before/after page.
  */
 
-export interface RunResult { label: string; at: string; spendRunUsd: number; spendTotalUsd: number; calls: number; stops: Record<string, number>; items: EvalItem[] }
+export interface RunResult { label: string; at: string; spendRunUsd: number; spendTotalUsd: number; calls: number; stops: Record<string, number>; retries?: Record<string, number>; items: EvalItem[] }
 
 export interface TypeSummary { type: OutputType; n: number; aiOk: number; rules: number; judge: number | null; metrics: Record<string, number> }
 
@@ -50,7 +50,7 @@ export function runMarkdown(r: RunResult): string {
   const stops = Object.entries(r.stops).map(([k, v]) => `${k}: ${v}`).join(', ');
   return [
     `# AI quality eval: ${r.label}`,
-    `Run ${r.at}. ${r.calls} model calls, $${r.spendRunUsd.toFixed(4)} this run, $${r.spendTotalUsd.toFixed(4)} in total so far. Stop reasons: ${stops}.`,
+    `Run ${r.at}. ${r.calls} model calls, $${r.spendRunUsd.toFixed(4)} this run, $${r.spendTotalUsd.toFixed(4)} in total so far. Stop reasons: ${stops}.${r.retries ? ` Second tries with feedback: ${Object.entries(r.retries).map(([k, v]) => `${k}: ${v}`).join(', ') || 'none'}.` : ''}`,
     summaryTable(s),
     ...TYPES.filter((t) => r.items.some((i) => i.type === t)).map((t) => `## ${t}\n\n${r.items.filter((i) => i.type === t).map(itemBlock).join('\n\n---\n\n')}`),
   ].join('\n\n');

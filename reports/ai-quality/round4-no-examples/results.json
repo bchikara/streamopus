@@ -1,0 +1,2730 @@
+{
+  "label": "round4-no-examples",
+  "at": "2026-12-18T14:08:10.745Z",
+  "spendRunUsd": 0.27127199999999974,
+  "spendTotalUsd": 4.943236,
+  "calls": 85,
+  "stops": {
+    "claude-haiku-5-5 end_turn": 56,
+    "claude-haiku-5-5 max_tokens": 1,
+    "claude-sonnet-5-5 end_turn": 28
+  },
+  "retries": {
+    "You write the post for one short vertical clip (Shorts": 9,
+    "You turn a creator's recording into written content they wil": 4
+  },
+  "items": [
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:podcast#1",
+      "take": "podcast",
+      "source": "So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. And the thing is, I had given them a discount every single year to keep them. We lost 40 percent of revenue, but we only lost about 8 percent of profit.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "**Title** Our biggest client was 40% of revenue, then they left\n\n**Caption** One Tuesday, a 4-line email: they were switching to a cheaper roaster. We lost 40 percent of revenue but only about 8 percent of profit.\n\n**Hashtags** #wholesalecoffee #coffeeroaster #smallbusiness",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "53"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "136"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#wholesalecoffee #coffeeroaster #smallbusiness"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title pairs a specific number (40% of revenue) with a sharp turn (then they left), which gives a scroller a reason to stop."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "The 40% revenue, 8% profit, 4-line email, Tuesday and cheaper-roaster details all match the source, though the caption drops the discount that makes the story land."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The caption reads tight and newsy rather than relaxed and candid, and it has none of the self-deprecating admission about giving discounts every year."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Three tags are relevant to wholesale coffee and roasting, though #smallbusiness is broad and no tag targets the discount or client-loss angle."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "There is no filler, hype adjectives, stock phrases or rhetorical questions; the copy is plain and direct."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:solo#1",
+      "take": "solo",
+      "source": "Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "**Title** Samson Q2U beat the PodMic in my blind test\n\n**Caption** I ran a blind test with 6 friends on the same sentence through the same interface. 4 out of 6 picked the Samson Q2U, which costs 39 pounds. Sounded basically the same to me.\n\n**Hashtags** #SamsonQ2U #PodMic #podcastgear #mictest",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "43"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "173"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SamsonQ2U #PodMic #podcastgear #mictest"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title names a specific result (blind test, Samson vs PodMic) that gives a scroller a reason to watch."
+        },
+        {
+          "criterion": "truthful",
+          "score": 2,
+          "why": "The caption says the Samson 'costs 39 pounds', but the source says it weighs 39 pounds, and the title's 'beat' overstates a result the source describes as sounding basically the same."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The first-person caption is plain and honest, but it lacks the energy, jokes and straight-to-camera tone the creator is known for."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Four tags are specific to the gear and the mic-test topic, with no generic algorithm bait, though #mictest is a little thin."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "There is no hype, filler or stock phrasing, and the caption stays plain, though it is a bit flat."
+        }
+      ],
+      "judgeMean": 3.4
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:stream#1",
+      "take": "stream",
+      "source": "No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Okay, I am laughing, I am laughing because otherwise I would cry.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "**Title** I dashed INTO the attack. Again.\n\n**Caption** \"Why would my hands do that.\" Three days on this boss and I still dash into the same attack every single time. Chat is not wrong.\n\n**Hashtags** #gaming #bossfight #skillissue #gamerfails",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "32"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "129"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#gaming #bossfight #skillissue #gamerfails"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title \"I dashed INTO the attack. Again.\" quotes a specific, self-deprecating moment from the recording."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Three days on the boss, dashing into the same attack every time, and chat calling it a skill issue all appear in the source."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The copy is casual but lacks the loud, playful energy and the chat-by-name address the streamer uses."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 3,
+          "why": "#skillissue and #bossfight fit the content, but #gaming and #gamerfails are generic."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "The copy is tight with no hype words or stock phrases, though \"every single time\" adds slight padding."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:webinar#1",
+      "take": "webinar",
+      "source": "We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "**Title** Month-one cancellers never sent a first invoice\n\n**Caption** Almost every month-one canceller never sent a first invoice. Those who did stayed at more than twice the rate, so we stopped measuring sign-ups.\n\n**Hashtags** #SaaSMetrics #CustomerRetention #Onboarding #StartupLessons",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "47"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "144"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SaaSMetrics #CustomerRetention #Onboarding #StartupLessons"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title names a specific, counterintuitive behavior from the recording (never sent a first invoice), though it reads a bit flat as a stop-scroll line."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Almost always, more than twice the rate, and the switch to measuring first invoice all match the source, but the caption drops the 7-day window that defines the invoice behavior."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The measured, plain tone fits a data-led B2B presenter, though the caption reads slightly more like a summary than something said aloud."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 3,
+          "why": "Four tags are on-topic, but #StartupLessons is broad and #Invoicing or #B2BSaaS would tie more directly to the clip."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "The copy is short and direct with no hype adjectives, stock phrases, rhetorical questions, or filler."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:podcast#2",
+      "take": "podcast",
+      "source": "So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. And the thing is, I had given them a discount every single year to keep them. We lost 40 percent of revenue, but we only lost about 8 percent of profit.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "**Title** Our biggest client was 40% of revenue, then one email\n\n**Caption** Our biggest wholesale client was 40 percent of revenue. One Tuesday they sent a four-line email saying they were leaving.\n\n**Hashtags** #smallbusiness #wholesalecoffee #coffeeroaster",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "53"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "121"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#smallbusiness #wholesalecoffee #coffeeroaster"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title leads with a specific number and a sharp turn ('then one email') drawn from the recording, though the surprising 8% profit detail is left out."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "The 40% revenue, the four-line email, and the client leaving are all in the source, and nothing is invented, but the caption drops the discount and profit context."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The copy is clean and neutral, lacking the candid, self-deprecating tone of the speaker's 'I had given them a discount every single year'."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Three tags fit the wholesale coffee topic, though #smallbusiness is broad."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "There are no hype adjectives, stock phrases, forced questions, or filler anywhere in the title, caption, or hashtags."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:solo#2",
+      "take": "solo",
+      "source": "Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "**Title** Samson Q2U beat the PodMic in my blind test\n\n**Caption** I played 6 friends the same sentence on both mics. 4 of 6 picked the Samson Q2U, 39 pounds. Sounded basically the same to me.\n\n**Hashtags** #SamsonQ2U #PodMic #podcastgear #mictest",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "43"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "125"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SamsonQ2U #PodMic #podcastgear #mictest"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title names the specific mics and the blind test, which gives a scroller a concrete reason to watch."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "The source says the mics sounded basically the same and 4 of 6 preferred the Samson, so 'beat' in the title overstates that result."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "It is first person and plain, but it lacks the energy, honesty-with-a-joke tone, and direct address the creator is known for."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "The four tags are specific to the mics and gear-review audience, with no generic algorithm bait, though #mictest is a bit thin."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "The copy has no hype adjectives, stock phrases, rhetorical questions, or filler."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:stream#2",
+      "take": "stream",
+      "source": "No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Okay, I am laughing, I am laughing because otherwise I would cry.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "**Title** I dashed INTO the attack. Again.\n\n**Caption** \"Why would my hands do that.\" Three days on this boss and I still dash straight into the same attack every single time. Chat is right. It's a skill issue.\n\n**Hashtags** #GamingClips #BossFight #SkillIssue #Streamer",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "32"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "154"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#GamingClips #BossFight #SkillIssue #Streamer"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title \"I dashed INTO the attack. Again.\" is specific and honest, taken directly from the recording."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "The three days, the repeated dash, the quote and the \"skill issue\" line all match the source, with only a small embellishment in \"every single time\"."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The copy is tidy and mostly casual, but it lacks the loud, playful energy and the chat-by-name address the creator uses."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "#SkillIssue and #BossFight fit the content well, though #GamingClips and #Streamer are fairly generic."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "There are no hype adjectives or stock phrases, only minor filler like \"straight into\" and \"every single time\"."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:webinar#2",
+      "take": "webinar",
+      "source": "We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "**Title** Month-one cancellers never sent a first invoice\n\n**Caption** Almost every month-one canceller never sent a first invoice. Those who did in week one stayed at more than twice the rate.\n\n**Hashtags** #SaaSMetrics #CustomerRetention #Onboarding #StartupLessons",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "47"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "122"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SaaSMetrics #CustomerRetention #Onboarding #StartupLessons"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title names a specific, curious finding from the recording (month-one cancellers never sent a first invoice)."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "\"Almost every\" and \"more than twice the rate\" match the source's \"almost always\" and \"more than twice the rate\", and \"week one\" matches \"first 7 days\"."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The measured, plain sentences suit a practical B2B presenter, though the caption reads slightly like a summary rather than the speaker."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Four relevant tags (#SaaSMetrics, #CustomerRetention, #Onboarding) fit the content, though #StartupLessons is a bit generic."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "No filler, hype adjectives, stock phrases, or forced questions appear in the title, caption, or hashtags."
+        }
+      ],
+      "judgeMean": 4.4
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:podcast#3",
+      "take": "podcast",
+      "source": "So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. And the thing is, I had given them a discount every single year to keep them. We lost 40 percent of revenue, but we only lost about 8 percent of profit.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "**Title** Our biggest client was 40% of revenue, then one email\n\n**Caption** One Tuesday, a 4-line email: they were moving to a cheaper roaster. We lost 40% of revenue but only about 8% of profit.\n\n**Hashtags** #wholesalecoffee #coffeeroaster #smallbusiness",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "53"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "119"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#wholesalecoffee #coffeeroaster #smallbusiness"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title's 40% figure and 'then one email' create a specific curiosity gap drawn from the recording, though it misses the candid discount twist."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "The 40% revenue loss, the 8% profit loss, the 4-line email and the cheaper roaster all match the source."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The copy is clean and neutral but lacks the relaxed, self-deprecating tone of the speaker, reading more like a summary than a candid aside."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Three tags target wholesale coffee and roasting, which fit the content, though #smallbusiness is a bit broad."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "There is no filler, hype adjectives, stock phrases or empty summary in the title or caption."
+        }
+      ],
+      "judgeMean": 4.2
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:solo#3",
+      "take": "solo",
+      "source": "Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "**Title** Samson Q2U vs PodMic: 4 of 6 picked the 39 pound mic\n\n**Caption** I ran a blind test with 6 friends on the Samson Q2U and the PodMic through the same interface. 4 out of 6 picked the Samson. 4 out of 6.\n\n**Hashtags** #podcastgear #samsonq2u #podmic #budgetmic",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "52"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "136"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#podcastgear #samsonq2u #podmic #budgetmic"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title and first line lead with the specific 4 of 6 blind-test result and the two mics, which gives a scroller a concrete reason to stop."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "The blind test with 6 friends, the shared interface and the 4 of 6 result all match the source, though the 39 pound figure is repeated without question."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The caption is plain and reads closer to a summary than the energetic, first-person, joking tone the creator uses on camera."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Four tags name the specific mics and the gear-review niche, with no generic algorithm bait."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "There are no hype adjectives or stock phrases, though the doubled \"4 out of 6. 4 out of 6.\" reads as slightly mechanical."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:stream#3",
+      "take": "stream",
+      "source": "No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Okay, I am laughing, I am laughing because otherwise I would cry.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "**Title** I dashed into the attack. Again.\n\n**Caption** \"Why would my hands do that.\" Three days on this boss and I still dash into the same attack every single time. Chat is not helping.\n\n**Hashtags** #gaming #bossfight #skillissue #gamingclips",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "32"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "131"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#gaming #bossfight #skillissue #gamingclips"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title 'I dashed into the attack. Again.' is specific, honest, and taken directly from the recording."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "'Three days on this boss' and dashing into the same attack match the source, and 'chat is not helping' reflects the 'skill issue' spam, though 'every single time' slightly stretches 'every time'."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The quoted 'Why would my hands do that' and the short, dry tone sound like the streamer, though the caption never addresses chat by name or shows the loud, playful energy."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 3,
+          "why": "#skillissue and #bossfight fit the content, but #gaming and #gamingclips are broad tags that would appear on any gaming clip."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "The copy has no hype words or stock phrases; only 'every single time' is a small piece of filler."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "clip-copy",
+      "id": "clip-copy:webinar#3",
+      "take": "webinar",
+      "source": "We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent.",
+      "context": "The post for one short vertical clip (Shorts, Reels, TikTok): title, caption, hashtags.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "**Title** Month-one churners never sent a first invoice\n\n**Caption** Almost every customer who cancelled in month one never sent a first invoice. Those who did in week one stayed at over twice the rate, so we track that now.\n\n**Hashtags** #SaaSMetrics #Churn #CustomerRetention #Invoicing",
+      "rules": [
+        {
+          "rule": "title: 10-70 chars",
+          "ok": true,
+          "detail": "45"
+        },
+        {
+          "rule": "caption: 20-200 chars",
+          "ok": true,
+          "detail": "155"
+        },
+        {
+          "rule": "caption: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "hashtags: 3-5 hashtags, well formed",
+          "ok": true,
+          "detail": "#SaaSMetrics #Churn #CustomerRetention #Invoicing"
+        },
+        {
+          "rule": "hashtags: no empty algorithm hashtags",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "copy: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "copy: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "copy: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The title names a specific, curious finding from the recording (month-one churners never sent a first invoice) without hype."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "\"Almost every\" and \"over twice the rate\" match the source's \"almost always\" and \"more than twice\", and the tracking change is stated correctly."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The plain, measured phrasing suits a practical B2B presenter, though it reads a little more like a summary than spoken delivery."
+        },
+        {
+          "criterion": "hashtags",
+          "score": 4,
+          "why": "Four tags tied to SaaS metrics, churn and invoicing fit the content, though #CustomerRetention is a bit broad."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "There is no filler, hype adjectives, stock phrases or rhetorical questions."
+        }
+      ],
+      "judgeMean": 4.4
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:podcast#1",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "# Ep 41 - Marcus Lee on pricing a roastery\n\n## Summary\n\nWe lost 40 percent of revenue but only about 8 percent of profit when Marcus Lee's biggest wholesale client left Northside Roasters in 2021 after years of yearly discounts. Marcus runs a 12-person roastery in Leeds roasting about 2 tonnes a week, and he told me why he now holds the price per kilo and adds training instead.\n\n## Key takeaways\n\n- Northside's biggest client, a chain of 9 cafes, was 40 percent of revenue, and an email of 4 lines ended it.\n- Marcus gave that client another 5 percent off at every renewal, so losing them cost about 8 percent of profit.\n- His hot take: \"discounts kill small brands\", because if you are small your price is your story.\n- Instead of discounting, Northside adds free barista training or a tasting day, and the price per kilo does not move.\n- Stopping discounts cost 2 accounts, but they picked up 6 that year, as quality-minded cafes wanted the training more than the 50p.\n- His advice for a new roastery: never let one client be more than 20 percent of revenue, and work out your real cost per kilo, including your own wages, before you quote.\n\n## Mentioned\n\n- Northside Roasters\n- Marcus Lee",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Every number, name and quote matches the source (9 cafes, 40 percent, 8 percent profit, 2 lost, 6 gained, 20 percent rule), though the summary's 'he told me' framing is slightly loose."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "The takeaways give concrete numbers and advice, but the Mentioned section drops the Instagram handle and the Kirkstall Road cafe that the host asked about."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The copy is clean and neutral editorial prose that loses the relaxed, candid, self-deprecating tone of the speakers, though the hot-take quote keeps a trace of Marcus."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "There is no hype or stock phrasing, only a mildly generic summary opener and some standard list structure."
+        }
+      ],
+      "judgeMean": 3.75
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:solo#1",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "# I tested 4 budget microphones for 30 days\n\n## Summary\n\nThe Samson Q2U at 39 pounds beat the Rode PodMic, which costs about 4 times as much, and I did not expect that at all. I recorded everything for 30 days on 4 mics under 100 pounds, and I'm keeping the Samson and sending the Fifine back.\n\n## Key takeaways\n\n- In my blind test with 6 friends, 4 of the 6 picked the Samson Q2U over the Rode PodMic with both going through the same interface, so with the PodMic you are paying for the build and the name, not the sound.\n- The PodMic is about 99 pounds and needs an interface, which is another cost nobody puts in the thumbnail.\n- My room is a box with a wooden floor that echoes like a church, and the dynamic mics (Samson and Maono) ignored it because they only hear what is right in front of them.\n- The Fifine K669 is USB only and picked up everything, including the fridge, the neighbour and my cat, so it is the wrong kind of mic for an echoey room, though in a treated room it is a totally different story.\n- The Maono PD200X was fine, but its software kept resetting my gain, which got old fast.\n- I'm keeping the Samson Q2U because it does USB and XLR, so you can start on USB and grow into an interface later.\n\n## Mentioned\n\n- Fifine K669\n- Samson Q2U\n- Rode PodMic\n- Maono PD200X",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "The summary says the Samson beat a mic costing 'about 4 times as much', but the source's own prices (39 vs 99 pounds) give about 2.5 times, and 'beat' overstates a 4-of-6 blind-test preference."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "Takeaways carry concrete specifics: the 4-of-6 blind test, the 99-pound PodMic needing an interface, the USB/XLR upgrade path, and the Maono gain-reset issue."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The takeaways use first person, but the summary reads neutral and drops Jess's energy, jokes and direct-to-camera asides like the cat and the neighbour."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype words and stock phrases, though the generic section headers and the flat 'I'm keeping' summary add a little boilerplate."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:stream#1",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "# Hades 2 run 14 - surface or bust\n\n## Summary\n\nI dashed INTO the same boss attack again in run 14, after 3 days on this fight, and 212 raiders from Tanner arrived right as I died to it for the 40th time. The plan was Moonstone axe, every Hestia boon, and no hammer just because it sounds cool. I laughed instead of crying and went straight into run 15.\n\n## Key takeaways\n\n- The plan for the run was Moonstone axe, taking every Hestia boon, and not picking the hammer that sounds cool, even with chat spamming \"pick the hammer\".\n- I have played this boss for 3 days and I dash into the same attack every time, so yes, it is a skill issue.\n- My rule for losing is that if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one.\n- For mic sound, I use a Shure MV7 and the trick is keeping it about 3 fingers from my mouth, distance is the whole secret.\n- Tanner raided with 212 people just as I died to the same boss for the 40th time, and I told them \"this is the vibe\".\n\n## Mentioned\n\n- Shure MV7\n- Sony ZV-E10\n- Tanner\n- Mara",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "5"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Claims about the plan, the 3-day boss fight, the 40th death, the mic, and the 212-person raid all match the source, though the summary blurs the raid timing slightly."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "It gives concrete takeaways like the 3-loss break rule, the mic distance trick, and the specific gear names, though it omits the Hestia boon and Moonstone axe strategy detail."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The show notes are tidy and third-person-leaning, lacking the loud, playful streamer energy and any direct chat-name address."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "The copy avoids hype words and stock phrases, with only minor polish like 'this is the vibe' and a neat summary paragraph."
+        }
+      ],
+      "judgeMean": 3.75
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:webinar#1",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "# Cutting first-month churn: what our onboarding data showed\n\n## Summary\n\nWe took first-30-day cancellations at Tallyform from 18 percent to 9 percent in a year, and three changes did most of that: a shorter setup built around the first invoice, no free trial, and a day 3 call. We can't separate the effect of each change cleanly because they overlapped, so take the numbers as what happened to us, not a law.\n\n## Key takeaways\n\n- Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not, so we stopped measuring sign-ups and started measuring first invoice sent.\n- We cut setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\n- We removed the free trial and replaced it with a 30-day money-back guarantee; refund requests ended up around 3 percent.\n- Removing the trial hurt sign-ups, which dropped about 15 percent in the first quarter, but revenue from new customers went up because more of them stayed.\n- Any account that has not sent an invoice gets a 10-minute human call on day 3, not a sales call, just help sending it; 2 part-time people cover about 300 new accounts a month.\n- The three changes overlapped, so we can't cleanly separate the effect of each one.\n\n## Mentioned\n\n- Tallyform",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Every number, step count, and quote matches the source; the only slight stretch is compressing the 18-to-9 percent drop into 'in a year' when the source says 'last year' and 'by the end of the year'."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "It gives concrete figures (11 to 4 steps, 3 percent refunds, 15 percent sign-up drop, 2 people for 300 accounts), but the Mentioned section lists only Tallyform and skips the Q&A context."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The first-person plural and measured tone fit a practical B2B presenter, though the bullets read a little like a summary template rather than Elena speaking."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype and filler phrases, but the summary is a generic restatement and the closing caveat is repeated almost verbatim in the takeaways."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:podcast#2",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "# Ep 41 - Marcus Lee on pricing a roastery\n\n## Summary\n\nWe lost 40 percent of revenue but only about 8 percent of profit when Marcus Lee's biggest wholesale client left Northside Roasters in 2021 after years of 5 percent annual discounts. Marcus runs the Leeds roastery, 12 people roasting about 2 tonnes a week, and told me why he now holds the price per kilo and gives training and tasting days instead.\n\n## Key takeaways\n\n- Marcus's biggest client was a chain of 9 cafes at 40 percent of revenue, and they left by a 4-line email, moving to a cheaper roaster from the first of the month.\n- Giving that client another 5 percent off at every renewal meant Northside lost 40 percent of revenue but only about 8 percent of profit when they went.\n- Marcus's hot take: discounts kill small brands, because if you are small your price is your story, and discounting tells the customer the old price was a lie.\n- Instead of discounting, Northside adds things like free barista training and a tasting day, while the price per kilo does not move.\n- After they stopped discounting they lost 2 accounts and picked up 6 that year, because quality-minded cafes want the training more than the 50p.\n- His advice for opening a roastery: never let one client be more than 20 percent of revenue, and work out your real cost per kilo, including your own wages, before you quote anyone.\n\n## Mentioned\n\n- Marcus Lee\n- Northside Roasters",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Every figure checks out against the source (9 cafes, 40 percent of revenue, 8 percent of profit, 5 percent renewal discounts, 2 lost and 6 gained accounts) with no invented facts."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "Takeaways are concrete with numbers and the 20 percent client rule, but the Mentioned section drops the Kirkstall Road cafe and Instagram that Marcus named."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The tone is tidy show-notes prose; it loses the candid, self-deprecating edge of the speakers, though phrases like 'hot take' and 'the 50p' survive."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype words and stock openers, though 'told me why he now holds the price' and the neat summary framing read slightly templated."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:solo#2",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "# I tested 4 budget microphones for 30 days\n\n## Summary\n\nThe Samson Q2U at 39 pounds beat a mic that costs about 4 times as much, and I did not expect that at all. I spent 30 days recording everything on four mics under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. I'm keeping the Samson and sending the Fifine back.\n\n## Key takeaways\n\n- In a blind test with 6 friends on the same sentence, 4 of the 6 picked the Samson Q2U over the Rode PodMic, so with the PodMic I think you're paying for the build and the name, not the sound.\n- My room is a box with a wooden floor that echoes like a church, and the USB-only Fifine picked up the fridge, the neighbour and my cat.\n- The Samson and the Maono are dynamic mics, so they ignore the room and only hear what is right in front of them.\n- The PodMic is about 99 pounds and needs an interface, which is another cost nobody puts in the thumbnail.\n- The Maono was fine, but its clunky software kept resetting my gain, which got old fast.\n- I'm keeping the Samson Q2U because it does USB and XLR, so you can start on USB and grow into an interface later; the Fifine goes back only because it's the wrong kind of mic for an echoey room, and with a treated room it's a different story.\n\n## Mentioned\n\n- Fifine K669\n- Samson Q2U\n- Rode PodMic\n- Maono PD200X",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Nearly every claim matches the source, but the summary repeats the 'about 4 times as much' price ratio, which conflicts with the stated 39 and 99 pound prices (roughly 2.5 times)."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "Takeaways give concrete details: the 4 of 6 blind test, the 99 pound PodMic needing an interface, USB and XLR upgrade path, and all four mic names."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Written in a neutral editorial register that drops Jess's jokes, energy and direct-to-camera address, so it reads more like a writer than the creator."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype words and stock phrases, with only a minor tidy-summary tone in the takeaways."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:stream#2",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "# Hades 2 run 14 - surface or bust\n\n## Summary\n\nI dashed into the same boss attack again in run 14 of Surface or Bust, after 3 days on this boss, and chat let me know it was a skill issue. I stuck to the plan of the Moonstone axe and every Hestia boon, and skipped the hammer that sounds cool. Then Tanner raided with 212 people right as I died to this boss for the 40th time, so I went straight into run 15.\n\n## Key takeaways\n\n- The plan for run 14 was the Moonstone axe, every Hestia boon, and no \"hammer that sounds cool\", even with chat typing \"pick the hammer\".\n- I have been playing this boss for 3 days and I dash into the same attack every time. I laugh \"because otherwise I would cry\".\n- My rule for staying calm: if I lose 3 runs in a row, I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one.\n- My mic is a Shure MV7, and the trick is distance: the mic sits about 3 fingers from my mouth.\n- The camera is a Sony ZV-E10, nothing fancy.\n- Tanner raided with 212 people just as I died to the boss for the 40th time, and Mara gifted 5 subs.\n\n## Mentioned\n\n- Shure MV7\n- Sony ZV-E10\n- Tanner\n- Mara",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Nearly every claim matches the source, though the summary says the hammer was skipped in run 14 when the source only states it as the plan."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "It gives concrete takeaways such as the Moonstone axe plan, the 3-losses break rule, the Shure MV7 mic distance, the Sony ZV-E10 camera and the raid numbers."
+        },
+        {
+          "criterion": "voice",
+          "score": 2,
+          "why": "The neutral, tidy show-notes structure with a 'Mentioned' list reads like an editor's recap, not the loud, playful streamer talking to chat by name."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype adjectives and stock phrases, with only a slightly formulaic summary and bullet structure."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:webinar#2",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "# Cutting first-month churn: what our onboarding data showed\n\n## Summary\n\nWe took first-month churn at Tallyform from 18 percent to 9 percent over one year, and three changes did most of the work: measuring first invoice sent, replacing the free trial with a 30-day money-back guarantee, and a day 3 human call. We can't separate the effect of each change cleanly because they overlapped, so take the numbers as what happened to us, not a law.\n\n## Key takeaways\n\n- Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not, so we stopped measuring sign-ups and started measuring first invoice sent.\n- We cut setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\n- We removed the free trial and replaced it with a 30-day money-back guarantee, because trial users were browsing and paying users with a refund promise were committed; refund requests ended up around 3 percent.\n- Removing the trial hurt sign-ups, which dropped about 15 percent in the first quarter, but revenue from new customers went up because more of them stayed.\n- Any account that has not sent an invoice by day 3 gets a human call: not a sales call, 10 minutes, help them send it. 2 people part-time cover about 300 new accounts a month.\n- The three changes overlapped, so we can't separate their individual effects; treat the numbers as what happened to us.\n\n## Mentioned\n\n- Tallyform",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Figures, the 7-day invoice finding, the 15 percent sign-up drop, and the 2-people-for-300-accounts ratio all match the source, with only light paraphrase such as 'over one year'."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "It gives concrete takeaways with numbers, but the Mentioned section lists only Tallyform and omits the recording and slides that the source says will be shared."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Phrases like 'what happened to us, not a law' sound like Elena, but the overall structure and tone read as a generic formal summary rather than a spoken presenter."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype adjectives and stock phrases, though the Summary section is somewhat formulaic and the 'Mentioned' section is thin."
+        }
+      ],
+      "judgeMean": 3.75
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:podcast#3",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "# Ep 41 - Marcus Lee on pricing a roastery\n\n## Summary\n\nWe lost 40 percent of our revenue but only about 8 percent of profit when Marcus Lee's biggest wholesale client left by a 4-line email, and that is where I started with him. Marcus runs Northside Roasters in Leeds, 12 people roasting about 2 tonnes a week, and he told me why he stopped discounting and what he would tell anyone opening a roastery tomorrow.\n\n## Key takeaways\n\n- Marcus's biggest client, a chain of 9 cafes, was 40 percent of revenue, and leaving cost him only about 8 percent of profit because he had given them another 5 percent off at every renewal.\n- His hot take: \"discounts kill small brands\", because if you are small your price is your story and a discount tells the customer the old price was a lie.\n- Instead of cutting the price per kilo, Northside adds things like free barista training or a tasting day.\n- After they stopped discounting they lost 2 accounts and picked up 6 that year, because quality-focused cafes want the training more than the 50p.\n- Never let one client be more than 20 percent of revenue.\n- Write down your real cost per kilo before you quote anyone, including your own wages, which nobody does.\n\n## Mentioned\n\n- Marcus Lee\n- Northside Roasters",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Figures like 40 percent of revenue, 8 percent of profit, 2 lost and 6 gained, and the 20 percent rule all match the source, though the summary's 'that is where I started with him' is a small invented framing."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "Takeaways carry concrete numbers, the 5 percent-per-renewal discount story, and the cost-per-kilo advice, but the Mentioned section leaves out the Instagram handle and the Kirkstall Road cafe."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Clean, neutral show-notes structure with little of the relaxed, candid, self-deprecating tone of the conversation, so it reads more like an editor than the speakers."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Avoids hype words and stock phrases, with only a mildly formulaic summary opener and a generic 'Key takeaways' heading."
+        }
+      ],
+      "judgeMean": 3.75
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:solo#3",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "# I tested 4 budget microphones for 30 days\n\n## Summary\n\nThe Samson Q2U at 39 pounds beat the Rode PodMic, which costs about 99 pounds, and I did not expect that at all. I spent 30 days recording everything on 4 mics under 100 pounds, and I'm keeping the Samson and sending the Fifine back.\n\n## Key takeaways\n\n- In a blind test with 6 friends, 4 of the 6 picked the Samson Q2U over the PodMic when both went through the same interface.\n- My room is a box with a wooden floor that echoes like a church, so the Fifine K669 picked up the fridge, the neighbour and my cat.\n- The Samson and the Maono are dynamic mics and just ignore the room, because they only hear what is right in front of them.\n- The PodMic is about 99 pounds and needs an interface, which is another cost nobody puts in the thumbnail; with the PodMic you are paying for the build and the name, not the sound.\n- I'm keeping the Samson Q2U because it does USB and XLR, so you can start on USB and grow into an interface later.\n- The Fifine goes back not because it is a bad mic, but because it is the wrong kind of mic for a normal echoey room; with a treated room it is a different story.\n\n## Mentioned\n\n- Fifine K669\n- Samson Q2U\n- Rode PodMic\n- Maono PD200X",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Nearly every claim, price, the 4-of-6 blind test and the mic list match the source, though 'beat' slightly overstates the source's 'basically the same' sound."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "Gives specific numbers, names, the USB/XLR reasoning and the treated-room caveat, but omits the Maono gain-reset issue and the note that links are non-affiliate."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Takeaways use first person, but the summary and bullet style read as neutral show notes and lose Jess's energy and jokes."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype adjectives and stock phrases; the only flourish is a borrowed 'did not expect that at all' line."
+        }
+      ],
+      "judgeMean": 3.75
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:stream#3",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "# Hades 2 run 14 - surface or bust\n\n## Summary\n\nI dashed INTO the same boss attack again in run 14, after 3 days on this boss, and then got raided by Tanner with 212 people right as I died for the 40th time. The plan was Moonstone axe, every Hestia boon, and no hammer just because it sounds cool. I also answered chat on mic, camera and staying calm, then queued up run 15.\n\n## Key takeaways\n\n- The plan for run 14 was Moonstone axe, every Hestia boon, and not picking the hammer that sounds cool, even with chat spamming \"pick the hammer\".\n- I have played this boss for 3 days and I dash into the same attack every time, so yes, it is a skill issue.\n- My rule for staying calm: if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one.\n- My mic is a Shure MV7 and the real trick is distance, about 3 fingers from my mouth.\n- My camera is a Sony ZV-E10, nothing fancy.\n- Tanner raided with 212 people right after my 40th death to the same boss, and Mara gifted 5 subs.\n\n## Mentioned\n\n- Shure MV7\n- Sony ZV-E10\n- Tanner\n- Mara",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Facts like the 3 days on the boss, the 40th death, the 212-person Tanner raid, the 5 gifted subs and the gear all match the source, though the raid is loosely tied to the death timing."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "It gives concrete takeaways (Moonstone axe, Hestia boons, the 3-losses-then-5-minute-break rule, mic distance of 3 fingers) and names the Shure MV7, Sony ZV-E10, Tanner and Mara."
+        },
+        {
+          "criterion": "voice",
+          "score": 2,
+          "why": "It reads like a tidy editorial recap in third-person-leaning prose with headers, with none of the loud, playful, chat-addressing streamer energy or the 'heck' substitution."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype adjectives and stock phrases, but the summary is a bit padded and the 'I also answered chat on mic, camera and staying calm' line is filler."
+        }
+      ],
+      "judgeMean": 3.5
+    },
+    {
+      "type": "show-notes",
+      "id": "show-notes:webinar#3",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "Podcast-style show notes: summary, key takeaways, things mentioned.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "# Cutting first-month churn: what our onboarding data showed\n\n## Summary\n\nWe took first-30-day cancellations at Tallyform from 18 percent to 9 percent over last year, and three changes did most of the work: cutting setup, replacing the free trial with a 30-day money-back guarantee, and calling stuck accounts on day 3. We can't separate the effect of each change cleanly because they overlapped, so take the numbers as what happened to us, not a law.\n\n## Key takeaways\n\n- Almost every customer who cancelled in month one had never sent a first invoice, and those who sent one in their first 7 days stayed at more than twice the rate of those who did not.\n- We stopped measuring sign-ups and started measuring first invoice sent, and cut setup from 11 steps to 4 with a first screen that says to send your first invoice and set up the rest later.\n- Removing the free trial was uncomfortable: sign-ups dropped about 15 percent in the first quarter, but revenue from new customers went up because more of them stayed.\n- The 30-day money-back guarantee works because trial users were browsing and paying users with a refund promise were committed; refund requests ended up around 3 percent.\n- Any account that has not sent an invoice by day 3 gets a 10-minute human call that is not a sales call, just help sending it, and 2 part-time people cover about 300 new accounts a month.\n- The three changes overlapped, so we can't say how much each one contributed.\n\n## Mentioned\n\n- Tallyform",
+      "rules": [
+        {
+          "rule": "3-6 takeaways",
+          "ok": true,
+          "detail": "6"
+        },
+        {
+          "rule": "notes: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "notes: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "notes: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "notes: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Numbers and steps match the source, but 'the money-back guarantee works because' states a causal link the speaker explicitly said could not be separated."
+        },
+        {
+          "criterion": "useful",
+          "score": 4,
+          "why": "Concrete figures (18 to 9 percent, 11 to 4 steps, 3 percent refunds, 300 accounts) are present, but the Q&A answers and the slides-by-email offer are left out."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Measured and practical, but the headings and bullet phrasing read like a generic recap rather than Elena speaking."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype and stock phrases, though the summary is somewhat formulaic and the 'Mentioned' section is thin."
+        }
+      ],
+      "judgeMean": 3.75
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:podcast#1",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "1. Marcus Lee's biggest client was 40 percent of his revenue. When they left, he lost 40 percent of revenue but only about 8 percent of profit. The discounts were the problem.\n\n2. Northside Roasters in Leeds: 12 people, about 2 tonnes roasted a week, roughly 70 percent wholesale. It started as a cafe in 2016, and as Marcus put it, \"the side thing ate the main thing.\"\n\n3. In 2021 his chain of 9 cafes sent a 4-line email moving to a cheaper roaster. Marcus had given them another 5 percent off at every renewal, so by the end they were making, in his words, \"like, nothing on them.\"\n\n4. His rule now: no discounts. \"If you are small, your price is your story.\" Discount, and you tell the customer the old price was a lie.\n\n5. What he does instead is add things. Free barista training, a tasting day. The price per kilo does not move.\n\n6. Did it cost him? They lost 2 accounts when they stopped discounting, and picked up 6 that year. His read: cafes that care about quality want the training more than the 50p.\n\n7. His advice for opening a roastery: never let one client be more than 20 percent of revenue. He learned that one the expensive way.\n\n8. And write down your real cost per kilo before you quote anyone, including your own wages, \"which nobody does.\"",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "172,189,210,134,107,172,130,110"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The opener leads with the specific 40 percent client loss versus 8 percent profit loss, which creates curiosity from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "It is a numbered thread, but several posts run long for X and read more like an article split into chunks than sharp single lines."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Figures like 12 people, 2 tonnes, 70 percent, 9 cafes, 5 percent renewals and 2 lost versus 6 gained match the source, but post 3 wrongly makes the cafe chain Marcus's own ('his chain')."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The quoted lines ('the side thing ate the main thing', 'like, nothing on them') carry his voice, but the framing is neutral and summary-like rather than candid and self-deprecating."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype adjectives and stock phrases, though the forced 'Did it cost him?' question and the 'His read:' framing add mild filler."
+        }
+      ],
+      "judgeMean": 3.6
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:solo#1",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "1. A 39 pound mic beat a mic that costs 4 times as much. I tested 4 budget mics for 30 days, all under 100 pounds, and the Samson Q2U is the one I'm keeping.\n\n2. I recorded every video, voice note and call on the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. The PodMic is the expensive one at about 99 pounds, and it needs an interface, which is another cost nobody puts in the thumbnail.\n\n3. My room is awful. A box with a wooden floor, it echoes like a church. The USB-only Fifine picked up everything: the fridge, the neighbour, my cat judging me.\n\n4. The Samson and the Maono are dynamic mics, so they just ignore the room. They only hear what is right in front of them.\n\n5. Blind test with 6 friends, same sentence on the Samson and the PodMic through the same interface. 4 of the 6 picked the Samson as better. 4 out of 6.\n\n6. I'm not saying the PodMic is bad. It's a great mic. But I think you're paying for the build and the name, not the sound.\n\n7. The Maono was fine, but the software is clunky and it kept resetting my gain, which got old fast.\n\n8. Keeping the Samson Q2U: it does USB and XLR, so you can start on USB and grow into an interface later. Sending back the Fifine, because in an echoey room it's the wrong kind of mic. A treated room is a different story.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "154,236,157,119,149,120,97,218"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 5,
+          "why": "The first post opens with the specific 39 pound versus 4x price claim straight from the recording, which is curious and concrete."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "It is numbered X-style posts, but several posts run long for X, such as post 2 and post 8, and read more like a script than sharp single lines."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Post 2 says every video, voice note and call was recorded on the Fifine among the four mics, which implies all four mics were used on everything, a misreading of the source."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "It is first person and keeps the cat and neighbour jokes and the honest tone, though it loses some of the spoken energy and sounds a bit written."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "It has no hype adjectives, stock phrases, forced questions or empty summaries."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:stream#1",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "1. I have been playing the same boss for 3 days and I dash into the same attack every time. Why would my hands do that.\n\n2. Run 14 plan: Moonstone axe, every Hestia boon, and not the hammer that sounds cool. Chat kept typing \"pick the hammer\". No. I have learned.\n\n3. Boss was at half. Then I dashed INTO the attack. Chat spammed \"skill issue\". Yes, thank you, it is a skill issue. I am laughing because otherwise I would cry.\n\n4. Kai asked how I stay calm when I lose. I do not. You just watched me not.\n\n5. The real answer is a rule: if I lose 3 runs in a row, I take a 5 minute break and drink water.\n\n6. The fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\n\n7. Then Tanner raided with 212 people right as I died to the same boss for the 40th time. Welcome to the channel, this is the vibe.\n\n8. Mic question answered: Shure MV7, about 3 fingers from my mouth. That is the whole secret, distance. Camera is just a Sony ZV-E10. Run 15 next. Surface or bust.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "116,139,158,73,94,105,128,160"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The opener \"I have been playing the same boss for 3 days and I dash into the same attack every time\" is specific and honest, though it leans on the self-deprecating angle rather than the most surprising moment."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "The numbered list reads like a generic post dump, and several posts run long for X's one-sharp-line style, so it needs tightening into a true thread."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Every number and name (3 days, 40th time, 212 raiders, 3-loss rule, 5 minute break, Shure MV7, Sony ZV-E10, Kai, Tanner) matches the source."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "Short, playful sentences like \"No. I have learned.\" and \"Yes, thank you\" sound like the streamer, though \"this is the vibe\" is a touch polished."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "There is no filler, hype adjectives, stock phrases, or empty summaries in any post."
+        }
+      ],
+      "judgeMean": 4.2
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:webinar#1",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "1. Our first-30-day cancellation rate went from 18 percent to 9 percent in one year. Three changes did most of it, and one of them was removing the free trial.\n\n2. I looked at every customer who cancelled in month one and asked what they never did. Almost always the answer was the same: they never sent a first invoice.\n\n3. Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent.\n\n4. We cut setup from 11 steps to 4. The first screen now just says, send your first invoice, we will set up the rest later.\n\n5. Change two was uncomfortable: we removed the free trial and put in a 30-day money-back guarantee. Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent.\n\n6. It did hurt sign-ups, down about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed.\n\n7. Change three: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Two part-time people cover about 300 new accounts a month.\n\n8. A caveat: we cannot separate the effect of each change cleanly, they overlapped. Take the numbers as what happened to us, not a law.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "156,156,183,120,218,134,189,132"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The first post leads with a specific number drop (18 to 9 percent) and a surprising removal of the free trial, which is curious and concrete."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Numbered short posts fit X thread style well, though some posts run a bit long for a single sharp line."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Figures like 18 to 9 percent, 11 to 4 steps, 3 percent refunds, 15 percent sign-up drop and 300 accounts all match the source, but 'Two part-time people' is slightly merged with the day 3 call point and the 'I looked' framing shifts Elena's team work to first person singular."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "Measured, plain and practical with the honest caveat, close to the presenter's clear B2B tone, though the first-person 'I looked' is a small drift from 'we'."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype adjectives and stock phrases; the wording is direct, with only mild polish in places like 'Almost always the answer was the same'."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:podcast#2",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "1. Marcus Lee's biggest client was 40 percent of his revenue. When they left, he lost 40 percent of revenue but only about 8 percent of profit. The discounts had been the problem the whole time.\n\n2. Marcus runs Northside Roasters in Leeds: 12 people, about 2 tonnes a week, roughly 70 percent wholesale. It started as a cafe in 2016, and in his words, \"the side thing ate the main thing.\"\n\n3. In 2021 a chain of 9 cafes sent a 4-line email on a Tuesday. They were moving to a cheaper roaster from the first of the month. That was it.\n\n4. Marcus had given that client another 5 percent off at every single renewal. By the end, he says, they were making \"like, nothing\" on them.\n\n5. His rule now: no discounts. \"If you are small, your price is your story.\" Discount, and you tell the customer the old price was a lie.\n\n6. Instead of cutting the price per kilo, they add things: free barista training, a tasting day. The price doesn't move.\n\n7. Did it cost him? They lost 2 accounts when they stopped discounting and picked up 6 that year. Marcus says cafes that care about quality want the training more than the 50p.\n\n8. His advice for opening a roastery tomorrow: never let one client be more than 20 percent of revenue. And write down your real cost per kilo before you quote anyone, including your own wages, \"which nobody does.\"",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "191,189,140,138,134,117,173,211"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The first post opens with a specific, surprising number (40 percent of revenue lost, only 8 percent of profit) taken straight from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "It is a numbered thread with several multi-sentence posts that read more like paragraphs than sharp one-line X posts, and it has no punchy closer."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Figures, quotes and events (9 cafes, 4-line email, 2 accounts lost, 6 gained, 20 percent rule) all match the source; the only liberty is a light paraphrase of the 'old price was a lie' line."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "It keeps Marcus's quoted phrases, but the neat numbered structure and tidy summarising sound more like an editor than a relaxed, self-deprecating small-business owner."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype and stock phrases, but 'Did it cost him?' is a forced rhetorical question."
+        }
+      ],
+      "judgeMean": 3.6
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:solo#2",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "1. A 39 pound mic beat a mic that costs 4 times as much. I tested 4 budget mics for 30 days, all under 100 pounds, and the Samson Q2U won. I did not expect that at all.\n\n2. I recorded every video, voice note and call on the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. The PodMic is the pricey one at about 99 pounds, and it needs an interface, which is another cost nobody puts in the thumbnail.\n\n3. First test was my room. It is a box with a wooden floor and it echoes like a church. The USB-only Fifine picked up everything: the fridge, the neighbour, my cat judging me.\n\n4. The Samson and the Maono are dynamic mics, so they just ignore the room. Dynamic mics only hear what is right in front of them.\n\n5. Blind test: I played 6 friends the same sentence on the Samson and the PodMic through the same interface. 4 of the 6 picked the Samson as the better one.\n\n6. The PodMic is a great mic, I am not saying it is bad. But you are paying for the build and the name, not the sound.\n\n7. The Maono was fine, but the software is a bit clunky and it kept resetting my gain, which got old fast.\n\n8. I am keeping the Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The Fifine goes back: wrong kind of mic for an echoey room. With a treated room, totally different story.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "165,233,172,127,153,115,103,213"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The opening line names a specific surprising result (39 pound mic beating one 4 times the price) taken directly from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "The numbered thread format suits X, but several posts run long for a sharp single-line X style, and the post about the Fifine and room is wordy."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Prices, the 4 mics, the 6-friend blind test result, USB/XLR on the Q2U, and the Fifine being USB-only all match the source; the 4x claim is the source's own wording."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "It reads as a tidy recap in first person, but it drops most of Jess's jokes and energetic asides, so it sounds less like her than it could."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype adjectives and stock phrases; the only soft spots are a couple of filler-ish lines like 'totally different story' and 'I am not saying it is bad'."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:stream#2",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "1. I have been playing this boss for 3 days and I dash into the same attack every time. Chat spammed \"skill issue\" and they are right.\n\n2. Run 14 plan: Moonstone axe, every Hestia boon, and I am not picking the hammer that sounds cool. Chat kept typing \"pick the hammer\". No. I have learned.\n\n3. She was at half health. Then I dashed INTO the attack. Why would my hands do that. I laughed because otherwise I would cry.\n\n4. Kai asked how I stay calm when I lose. I do not. You just watched me not.\n\n5. The real answer is a rule: if I lose 3 runs in a row I take a 5 minute break and drink water.\n\n6. The fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\n\n7. Then Tanner raided with 212 people right as I died to the same boss for the 40th time. Welcome to the channel, this is the vibe.\n\n8. Going again. Run 15. Surface or bust. For real this time.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "131,152,123,73,93,105,128,57"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The opener \"I have been playing this boss for 3 days and I dash into the same attack every time\" is specific and honest, taken straight from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 4,
+          "why": "Short numbered posts suit X threads, though post 2 runs long and the thread has no clear closing hook for a scroller."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Every claim checks out against the source: 3 days, half health, 212-person raid, 40th death, the 3-loss rule and Run 14 plan."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "The casual tone carries over, but it drops the by-name chat callouts (Kai, Dev, Mara) and reads more like a tidy recap than the loud streamer."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype words and stock phrases; the only weakness is that the posts lean on paraphrase rather than sounding fresh."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:webinar#2",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "1. Our first-30-day cancellation rate went from 18 percent to 9 percent in one year. Three changes did most of it, and one of them was removing our free trial.\n\n2. I looked at every customer who cancelled in month one and asked what they never did. Almost always the answer was the same: they never sent a first invoice.\n\n3. Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent.\n\n4. We cut setup from 11 steps to 4. The first screen now just says, send your first invoice, we will set up the rest later.\n\n5. The uncomfortable change: we removed the free trial and brought in a 30-day money-back guarantee. Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent.\n\n6. It did cost us. Sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed.\n\n7. Change three: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. 2 part-time people cover about 300 new accounts a month.\n\n8. A caveat: the changes overlapped, so we cannot separate the effect of each one cleanly. Take the numbers as what happened to us, not a law.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "156,156,183,120,218,140,187,139"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The first post opens with a specific before-and-after cancellation figure (18 to 9 percent) and names the free trial removal, which creates curiosity."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "It is a numbered thread with reasonably short posts, but several posts run to three sentences and read more like a summary than a sharp one-line X post."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Every number (18 to 9 percent, 11 to 4 steps, 3 percent refunds, 15 percent sign-up drop, 300 accounts, 2 part-time people) and the overlap caveat match the source."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The plain, measured, practical tone fits the B2B presenter, though a few lines like 'The uncomfortable change' lean slightly toward polished copy."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "It avoids hype adjectives and stock phrases, with only minor polish in lines like 'It did cost us' and the summary-style opening of post 1."
+        }
+      ],
+      "judgeMean": 4
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:podcast#3",
+      "take": "podcast",
+      "source": "Ep 41 - Marcus Lee on pricing a roastery\nPriya: Okay, we are recording. Welcome back to The Margin, I am Priya, and today I have got Marcus Lee, who runs Northside Roasters in Leeds. Marcus, thanks for coming on. Marcus: Thanks for having me, um, long time listener, first time, uh, sitting in the chair. Priya: So for people who do not know you, how big is Northside right now? Marcus: So we are 12 people, we roast about, uh, 2 tonnes a week, and roughly 70 percent of that goes to wholesale, so cafes, a couple of offices, one hotel. Priya: And it was not always wholesale. Marcus: No, no. We started as a cafe in 2016, the roastery was kind of a side thing in the back, and the side thing ate the main thing.\nPriya: I want to start with the story you told me before we hit record, about the client. Marcus: Right. So in 2021 our biggest wholesale client was a chain of 9 cafes, and they were, I mean, honestly they were 40 percent of our revenue. One client. And one Tuesday I get an email, it is like 4 lines long, saying they are moving to a cheaper roaster from the first of the month. That was it. Priya: Oof. Marcus: Yeah. And the thing is, I had given them a discount every single year to keep them. Every renewal, another 5 percent off. So by the end we were making, like, nothing on them. We lost 40 percent of revenue, but we only lost about 8 percent of profit. That was the moment I realised the discounts had been the problem the whole time.\nPriya: So what is your rule now on discounts? Marcus: Honestly? I think discounts kill small brands. Like, hot take, but if you are small, your price is your story. The second you discount, you are telling the customer the old price was a lie. So now we do not discount. We will add things, we will train their baristas for free, we will do a tasting day, but the price per kilo does not move. Priya: And people accept that? Marcus: Most do. We lost 2 accounts when we stopped discounting. 2. And we picked up 6 that year because, uh, the cafes that care about quality want the training more than the 50p.\nPriya: Before we wrap, um, quick housekeeping, if you are enjoying the show, rate us wherever you listen, it genuinely helps. Okay. Marcus, last question, what would you tell someone opening a roastery tomorrow? Marcus: Never let one client be more than 20 percent of revenue. I learned that one the expensive way. And, uh, write down your real cost per kilo before you quote anyone, including your own wages, which nobody does. Priya: Including your own wages. Love it. Marcus, where can people find you? Marcus: Northside Roasters, we are on Instagram, and, uh, the cafe is still open on Kirkstall Road. Priya: Brilliant. Thanks so much, and thanks everyone for listening, see you next week.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "podcast interview (two people); voice: relaxed, candid, a bit self-deprecating; small-business owners talking shop",
+      "ok": true,
+      "output": "1. Marcus Lee's biggest client was 40 percent of his revenue. When they left, he lost 40 percent of revenue but only about 8 percent of profit. The discounts were the problem.\n\n2. Marcus runs Northside Roasters in Leeds: 12 people, about 2 tonnes a week, roughly 70 percent wholesale. It started as a cafe in 2016, and the roastery \"ate the main thing.\"\n\n3. In 2021 his 9-cafe chain client emailed 4 lines saying they were moving to a cheaper roaster from the first of the month. That was it.\n\n4. He'd given them another 5 percent off at every renewal to keep them. By the end, Marcus said, they were making \"like, nothing\" on that account.\n\n5. His hot take: discounts kill small brands. If you are small, your price is your story, and a discount tells the customer the old price was a lie.\n\n6. So now the price per kilo doesn't move. Instead they add things: free barista training, or a tasting day.\n\n7. When they stopped discounting, they lost 2 accounts and picked up 6 that year. Marcus said quality-minded cafes want the training more than the 50p.\n\n8. His advice for opening a roastery: never let one client pass 20 percent of revenue, and write down your real cost per kilo first, including your own wages, \"which nobody does.\"",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "172,173,134,143,145,105,148,176"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The opener gives a specific, curious number-driven claim (40 percent of revenue lost, only 8 percent of profit) drawn from the recording."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "It is a numbered list of eight fairly long posts that reads more like an article split up than sharp single-line X posts, though the length is roughly thread-appropriate."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Every number and name checks against the source: 40 percent, 8 percent, 9 cafes, 4 lines, 5 percent renewals, 2 lost, 6 gained, 50p, 20 percent rule."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Mostly reportorial third person with 'Marcus said' framing, so it loses the relaxed, self-deprecating first-person candour, though 'hot take' and 'like, nothing' carry some of it."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype adjectives and stock phrases; only minor flatness in lines like 'That was it.'"
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:solo#3",
+      "take": "solo",
+      "source": "I tested 4 budget microphones for 30 days\nJess: Okay so, um, this mic right here cost 39 pounds and it beat a mic that costs 4 times as much. And I did not expect that at all. Hi, I am Jess, if you are new here this channel is basically me buying stuff so you do not have to. For the last 30 days I have been recording every single video, every voice note, every call, on 4 budget microphones. All of them under 100 pounds. And I am going to tell you which one I am keeping, and the one I am, uh, honestly sending back.\nJess: So the 4 are the Fifine K669, the Samson Q2U, the Rode PodMic, and the Maono PD200X. The PodMic is the expensive one here at about 99 pounds, and you need an interface for it, which is, like, another cost nobody puts in the thumbnail. First test, my room. My room is awful. It is a box with a wooden floor, it echoes like a church. The Fifine, which is USB only, picked up everything. The fridge, the neighbour, my cat judging me. The Samson and the Maono, because they are dynamic mics, they just, they ignore the room. That is the whole thing with dynamic mics, they only hear what is right in front of them.\nJess: Here is the part that surprised me. The Samson Q2U, 39 pounds, sounded basically the same as the PodMic once I put both through the same interface. I did a blind test with 6 friends, played them the same sentence on both, and 4 of the 6 picked the Samson as the better one. 4 out of 6. So the PodMic is a great mic, I am not saying it is bad, but you are paying for the build and the name, not the sound. The Maono was fine, the software is a bit clunky, um, it kept resetting my gain, which got old fast.\nJess: So, which one am I keeping? The Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The one I am sending back is the Fifine, not because it is a bad mic, but because in a normal echoey room it is the wrong kind of mic. If you have a treated room, totally different story. Okay, the links to all 4 are down below, they are not affiliate links, I just think you should be able to find them. Let me know in the comments what mic you use and I will, um, I will probably end up buying it. See you next week.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "solo YouTube talking head; voice: energetic but honest gear reviewer, first person, talks straight to camera, a few jokes",
+      "ok": true,
+      "output": "1. A 39 pound mic beat a mic that costs 4 times as much. I did not expect that at all. The Samson Q2U against the Rode PodMic, after 30 days of using 4 budget mics for everything.\n\n2. I recorded every video, voice note and call on 4 mics, all under 100 pounds: the Fifine K669, Samson Q2U, Rode PodMic and Maono PD200X. I'm keeping one and sending one back.\n\n3. My room is awful. A box with a wooden floor, it echoes like a church. The USB-only Fifine picked up everything: the fridge, the neighbour, my cat judging me.\n\n4. The Samson and the Maono are dynamic mics, so they just ignore the room. Dynamic mics only hear what is right in front of them.\n\n5. I put the Samson and the PodMic through the same interface and played the same sentence to 6 friends. 4 of the 6 picked the Samson as the better one.\n\n6. The PodMic is a great mic, I'm not saying it's bad. But at about 99 pounds you're paying for the build and the name, not the sound. And you need an interface, which nobody puts in the thumbnail.\n\n7. The Maono was fine, but the software is a bit clunky. It kept resetting my gain, which got old fast.\n\n8. I'm keeping the Samson Q2U. It does USB and XLR, so you can start on USB and grow into an interface later. The Fifine goes back: wrong kind of mic for an echoey room, but with a treated room it's a different story.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "176,173,157,127,149,194,100,214"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The opening line names a specific surprising result from the recording (a 39 pound mic beating a pricier one) and reads as curious and honest."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "It is numbered X posts, but several posts run long and multi-sentence, so they lack the one-sharp-line punch X expects."
+        },
+        {
+          "criterion": "truthful",
+          "score": 3,
+          "why": "Most claims match the source (blind test 4 of 6, USB/XLR, dynamic mics), but '4 times as much' conflicts with the stated 39 and 99 pound prices and is repeated without checking."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "First person, plain and direct, with the source's asides like 'I'm not saying it's bad' and 'got old fast', so it sounds like Jess."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 5,
+          "why": "No hype adjectives, stock phrases, forced questions or filler appear; the sentences stay concrete."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:stream#3",
+      "take": "stream",
+      "source": "Hades 2 run 14 - surface or bust\nRook: Okay okay okay we are back, chat, I got a drink, we are going again. Run 14. Surface or bust. Rook: Thank you Mara for the 5 gifted subs, what, Mara, you are insane, thank you. Rook: Okay so, uh, for the people who just got here, the plan is the same as yesterday, we are going Moonstone axe, we are taking every Hestia boon, and we are not, I repeat, we are not picking the hammer that sounds cool. Rook: Chat is already typing \"pick the hammer\". No. No. I have learned.\nRook: Okay boss. Okay boss, okay, focus. Dodge, dodge, cast, okay, she is at half, she is at half chat. Rook: No no no no no. No! I dashed into the, I dashed INTO the attack. Why would I do that. Why would my hands do that. Rook: Chat is spamming \"skill issue\". Yes. Thank you. It is a skill issue. I know. I have been playing this boss for 3 days and I dash into the same attack every time. Rook: Okay, I am laughing, I am laughing because otherwise I would cry.\nRook: Oh, Dev is asking what mic I use. Dev, it is a Shure MV7, it is, um, it is fine, honestly the trick is the mic is like 3 fingers from my mouth, that is the whole secret, distance. Rook: And somebody asked about the camera, it is just a Sony ZV-E10, nothing fancy. Rook: Okay what else, uh, Kai asks how I stay calm when I lose. I do not. You just watched me not. Rook: No but real answer, I set a rule, if I lose 3 runs in a row I take a 5 minute break and drink water, because the fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\nRook: Wait. Wait, we are getting raided. Huge raid from Tanner, 212 people, welcome in raiders! Tanner, you legend. Rook: Okay raiders, you have arrived at the exact moment I died to the same boss for the 40th time, so, welcome to the channel, this is the vibe. Rook: Alright, going again. Run 15. Surface or bust. For real this time.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "Twitch-style live stream segment (one streamer reading chat); voice: casual, loud, playful streamer; talks to chat by name; mild swearing replaced with \"heck\"",
+      "ok": true,
+      "output": "1. I have been playing the same Hades boss for 3 days and I dash into the same attack every time. A 212-person raid arrived right as I died to it for the 40th time.\n\n2. Run 14 plan: Moonstone axe, every Hestia boon, and not the hammer that sounds cool. Chat kept typing \"pick the hammer\". I said no. I have learned.\n\n3. Then the boss was at half health and I dashed INTO the attack. \"Why would my hands do that.\" Chat spammed \"skill issue\". Yes. It is a skill issue.\n\n4. I was laughing because otherwise I would cry.\n\n5. Kai asked how I stay calm when I lose. I do not. You just watched me not.\n\n6. The real answer is a rule: if I lose 3 runs in a row, I take a 5 minute break and drink water.\n\n7. The fourth run after 3 losses is always the worst one. Every time. It is like your hands are still angry.\n\n8. Tanner raided with 212 people just as I died for the 40th time. I told them, \"welcome to the channel, this is the vibe.\" Then I went into run 15. Surface or bust. For real this time.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "161,146,146,45,73,94,105,182"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The opener names a specific, relatable detail from the recording (3 days on the same boss, dashing into the same attack) and adds the 212-person raid."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "Numbered short posts suit a thread, but several posts run long for X and the thread reads more like a recap than a sharp, punchy sequence."
+        },
+        {
+          "criterion": "truthful",
+          "score": 5,
+          "why": "Every number (3 days, 212 raiders, 40th death, 5 minute break, 3 losses, run 15) and the Kai and Tanner details match the source."
+        },
+        {
+          "criterion": "voice",
+          "score": 3,
+          "why": "Captures the self-deprecating laugh and quoted lines, but the tidy written phrasing and missing chat-directed energy make it sound less like a loud, playful streamer."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "Free of hype adjectives and stock phrases, with only minor polish making some lines sound written rather than spoken."
+        }
+      ],
+      "judgeMean": 3.8
+    },
+    {
+      "type": "x-thread",
+      "id": "x-thread:webinar#3",
+      "take": "webinar",
+      "source": "Cutting first-month churn: what our onboarding data showed\nElena: Hi everyone, I can see people are still joining, so we will give it, um, one more minute. Can someone in the chat just type if you can hear me? Great, thank you. Elena: Okay. I am Elena, I lead customer success at Tallyform, we make invoicing software for small agencies. Elena: Today is about one number: the share of new customers who cancel in their first 30 days. For us last year that was 18 percent, and by the end of the year it was 9 percent. I will show you the 3 changes that did most of that.\nElena: Change one. We looked at every customer who cancelled in month one and asked, what did they never do? And the answer was almost always the same: they never sent a first invoice. Elena: Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent. Elena: We cut our setup from 11 steps to 4, and the first screen now just says, send your first invoice, we will set up the rest later.\nElena: Change two, and this one was uncomfortable. We removed the free trial. We replaced it with a 30-day money-back guarantee. Elena: Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent. Elena: Change three was simple: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Elena: I want to be honest, we cannot separate the effect of each change cleanly, they overlapped. So take the numbers as what happened to us, not a law.\nElena: Okay, questions. Sam asks, did removing the trial hurt sign-ups? It did, sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed. Elena: Next one, from Priyanka, how many people do you need for the day 3 calls? For us, 2 people part-time covers about 300 new accounts a month. Elena: And Tom asks if the slides will be shared. Yes, everyone registered gets the recording and the slides by email tomorrow. Elena: Thank you all for coming, that is time.",
+      "context": "An X (Twitter) thread about the recording; the first post is the hook.",
+      "creator": "business webinar with audience Q&A; voice: clear, practical B2B presenter; data-led, measured, no hype",
+      "ok": true,
+      "output": "1. Our first-30-day cancellation rate went from 18 percent to 9 percent in one year. Three changes did most of it, and one of them was removing the free trial.\n\n2. I looked at every customer who cancelled in month one and asked what they never did. The answer was almost always the same: they never sent a first invoice.\n\n3. Customers who sent an invoice in their first 7 days stayed at more than twice the rate of those who did not. So we stopped measuring sign-ups and started measuring first invoice sent.\n\n4. We cut setup from 11 steps to 4. The first screen now just says, send your first invoice, we will set up the rest later.\n\n5. Change two was uncomfortable: we removed the free trial and added a 30-day money-back guarantee. Trial users were browsing. Paying users with a refund promise were committed. Refund requests ended up around 3 percent.\n\n6. It did cost us. Sign-ups dropped about 15 percent in the first quarter. But revenue from new customers went up, because more of them stayed.\n\n7. Change three: a human call on day 3 for any account that has not sent an invoice. Not a sales call. 10 minutes, help them send it. Two part-time people cover about 300 new accounts a month.\n\n8. A caveat: the changes overlapped, so we cannot separate the effect of each one cleanly. Take the numbers as what happened to us, not a law.",
+      "rules": [
+        {
+          "rule": "5-9 posts",
+          "ok": true,
+          "detail": "8"
+        },
+        {
+          "rule": "each post under 272 chars before the app's cut",
+          "ok": true,
+          "detail": "156,156,183,120,217,140,189,139"
+        },
+        {
+          "rule": "thread: no hashtags in text",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no AI slop",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no invented numbers",
+          "ok": true,
+          "detail": ""
+        },
+        {
+          "rule": "thread: no timestamps",
+          "ok": true
+        },
+        {
+          "rule": "thread: no emoji",
+          "ok": true
+        },
+        {
+          "rule": "thread: no links",
+          "ok": true
+        }
+      ],
+      "scores": [
+        {
+          "criterion": "hook",
+          "score": 4,
+          "why": "The first post leads with a specific 18-to-9 percent cancellation figure and the free-trial removal, which invites a click without hype."
+        },
+        {
+          "criterion": "platform-native",
+          "score": 3,
+          "why": "Numbered posts suit X, but most posts run several sentences, so they read more like paragraphs than sharp single lines."
+        },
+        {
+          "criterion": "truthful",
+          "score": 4,
+          "why": "Figures such as 18 to 9 percent, 11 to 4 steps, 3 percent refunds, 15 percent sign-up drop and 2 part-time staff for 300 accounts all match the source, though 'in one year' slightly stretches the timeline."
+        },
+        {
+          "criterion": "voice",
+          "score": 4,
+          "why": "The measured, first-person, practical tone matches a clear B2B presenter, including the honest caveat about overlapping changes."
+        },
+        {
+          "criterion": "no-slop",
+          "score": 4,
+          "why": "There is no hype language, stock phrases or forced questions, and the copy stays plain and factual throughout."
+        }
+      ],
+      "judgeMean": 3.8
+    }
+  ]
+}
