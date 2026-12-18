@@ -2,6 +2,7 @@ import { Server, Socket } from 'socket.io';
 import { logger } from '../../utils/logger';
 import SessionStateService from '../../services/SessionStateService';
 import { closeIdleSession } from '../../services/sessionIdle';
+import { endMeetingRecording } from '../../services/meetingRecording';
 
 export const socketToParticipant = new Map<string, string>();
 
@@ -25,6 +26,8 @@ async function endIfStillEmpty(io: Server, sessionId: string): Promise<void> {
   try {
     const stillActive = await SessionStateService.getActiveParticipants(sessionId);
     if (stillActive.length > 0) return;
+    // Everyone left a recorded meeting: the recording stops and is saved (services/meetingRecording.ts).
+    await endMeetingRecording(sessionId, io);
     if ((await closeIdleSession(sessionId)) !== 'ended') return;
     io.to(`studio:${sessionId}`).emit('session-ended', { sessionId });
   } catch (error) {

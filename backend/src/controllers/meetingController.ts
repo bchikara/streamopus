@@ -14,6 +14,7 @@ import { llmAvailable } from '../services/llm';
 import { chunkWindow } from '../utils/meetingRules';
 import { logger } from '../utils/logger';
 import { meetingReader } from '../services/meetingReaders';
+import { meetingVideoOf } from '../services/meetingRecording';
 
 /**
  * Meetings (sessions of kind 'meeting'): the live transcript while it runs
@@ -177,8 +178,10 @@ export const getMeeting = async (req: Request, res: Response): Promise<void> => 
     if (!found) return;
     const { m, owner } = found;
     const { policy } = await policyFor(m);
+    // Whether the host recorded it (services/meetingRecording.ts); the Library link only for those who may open the show.
+    const video = await meetingVideoOf(m.sessionId, caller(req));
     res.json({
-      success: true, owner, aiAvailable: llmAvailable() && policy.aiWriting, aiOff: !policy.aiWriting, shareByLink: policy.shareByLink, memoryAllowed: policy.memory,
+      success: true, owner, video, aiAvailable: llmAvailable() && policy.aiWriting, aiOff: !policy.aiWriting, shareByLink: policy.shareByLink, memoryAllowed: policy.memory,
       meeting: { id: String(m._id), name: m.name, status: m.status, startedAt: m.startedAt, endedAt: m.endedAt, language: m.language, pauses: m.pauses, people: m.people, lines: m.lines },
     });
   } catch (error) {

@@ -580,6 +580,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-live-unique-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/session-idle-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-lobby-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-recording-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/phone-camera-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/load-query-plans-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/password-hash.check.ts']],

@@ -102,17 +102,15 @@ export const postRecord = async (req: Request, res: Response): Promise<void> => 
     const sessionId = String(session._id);
     const byUserId = req.user?.userId ? String(req.user.userId) : null;
     if (!req.body.on) {
-      const was = Boolean(session.programRecording?.egressId);
-      await stopMeetingRecording(sessionId);
-      if (was) await announceRecording(sessionId, { on: false, byUserId });
+      // Stop with nothing running is fine and says nothing; two Stops at once announce once.
+      if (await stopMeetingRecording(sessionId)) await announceRecording(sessionId, { on: false, byUserId });
       res.json({ success: true, recording: false });
       return;
     }
-    const already = Boolean(session.programRecording?.egressId);
     const started = await startMeetingRecording(sessionId);
     if (!started.ok) { res.status(started.status).json({ success: false, message: started.message }); return; }
     // The room's chip and banner follow the meeting room state; the chat line is the written record (services/recordingAnnounce.ts).
-    if (!already) await announceRecording(sessionId, { on: true, byUserId });
+    if (started.started) await announceRecording(sessionId, { on: true, byUserId });
     logger.info('Meeting recording asked', { sessionId, by: req.user?.userId });
     res.json({ success: true, recording: true });
   } catch (error) { fail(res, 'record', error); }

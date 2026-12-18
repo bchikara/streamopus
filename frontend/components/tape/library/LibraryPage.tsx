@@ -194,7 +194,7 @@ export function LibraryPage() {
             {tab === 'trash'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Deleted work waits here for 30 days.</p>
               : tab === 'meetings'
-              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Meeting notes and transcripts. No audio or video is kept.</p>
+              ? <p className="mt-2 text-[16px] text-[#4A4E55]">Meeting notes and transcripts. Video is kept only when the host records a meeting.</p>
               : tab === 'avatar'
               ? <p className="mt-2 text-[16px] text-[#4A4E55]">Make a video from text with your AI avatar. Every one is marked AI-generated.</p>
               : tab === 'assets'
