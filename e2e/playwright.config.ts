@@ -12,6 +12,14 @@ function viewportFromEnv(v: string | undefined): { width: number; height: number
   return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
 }
 
+/**
+ * Every run names its own stack: no default ever points at https://localhost:3000, :8000 or Mongo on :27017
+ * (the owner's dev servers; specs' own `?? 'https://localhost:8000'` fallbacks never apply past this).
+ */
+const missing = ['E2E_BASE_URL', 'E2E_API_URL'].filter((k) => !process.env[k]);
+if (!process.env.E2E_MONGO_URI && !process.env.E2E_MONGO_DB) missing.push('E2E_MONGO_URI (or E2E_MONGO_DB)');
+if (missing.length) throw new Error(`Set ${missing.join(', ')} for this stack. The e2e tests never fall back to the shared dev servers on 3000/8000/27017.`);
+
 export default defineConfig({
   testDir: '.',
   testMatch: /.*\.spec\.ts/,
@@ -24,7 +32,7 @@ export default defineConfig({
   reporter: [['list']],
   globalSetup: './support/global-setup.ts',
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'https://localhost:3000',
+    baseURL: process.env.E2E_BASE_URL,
     // The host is signed in once (support/global-setup.ts); guests use SIGNED_OUT.
     storageState: path.join(__dirname, '.auth/host.json'),
     ignoreHTTPSErrors: true,

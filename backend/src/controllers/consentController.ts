@@ -39,7 +39,8 @@ export const getConsent = async (req: Request, res: Response): Promise<void> => 
 async function settleAsk(sessionId: string, userId: string, agreed: boolean): Promise<void> {
   const change = agreed
     ? await Session.updateOne({ _id: sessionId, stageAsk: userId }, { $addToSet: { stage: userId }, $pull: { stageAsk: userId } })
-    : await Session.updateOne({ _id: sessionId }, { $pull: { stageAsk: userId } });
+    // Matched only when they were asked: Session has timestamps, so modifiedCount counts updatedAt alone.
+    : await Session.updateOne({ _id: sessionId, stageAsk: userId }, { $pull: { stageAsk: userId } });
   if (change.modifiedCount === 0 && !agreed) return;
   if (agreed && change.modifiedCount) await endTalksOf(sessionId, userId);
   const io = getIOSafe();

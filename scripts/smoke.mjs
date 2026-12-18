@@ -5,7 +5,7 @@
 // code 1 if any step fails. Steps that need something not set up (the
 // transcription service, test streaming) say SKIP with the reason.
 //
-//   npm run smoke                                   local dev (https://localhost:3000 / :8000)
+//   SMOKE_WEB=https://localhost:<web> SMOKE_API=https://localhost:<api> npm run smoke   a local stack
 //   SMOKE_WEB=https://app.example SMOKE_API=https://api.example \
 //   SMOKE_EMAIL=smoke@... SMOKE_PASSWORD=... npm run smoke
 //
@@ -18,8 +18,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WEB = (process.env.SMOKE_WEB ?? 'https://localhost:3000').replace(/\/$/, '');
-const API = (process.env.SMOKE_API ?? 'https://localhost:8000').replace(/\/$/, '');
+// Never a default: it makes and deletes things, and https://localhost:3000 / :8000 are the shared dev servers.
+if (!process.env.SMOKE_WEB || !process.env.SMOKE_API) {
+  process.stderr.write('Set SMOKE_WEB and SMOKE_API for the stack to test. The smoke test never falls back to https://localhost:3000 / :8000.\n');
+  process.exit(1);
+}
+const WEB = process.env.SMOKE_WEB.replace(/\/$/, '');
+const API = process.env.SMOKE_API.replace(/\/$/, '');
 const local = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(API);
 const EMAIL = process.env.SMOKE_EMAIL ?? (local ? 'e2e-host@test.local' : '');
 const PASSWORD = process.env.SMOKE_PASSWORD ?? (local ? 'TestPass123' : '');

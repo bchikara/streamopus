@@ -18,7 +18,7 @@ const t = (name: string, ok: boolean, extra?: unknown): void => {
 
 async function main(): Promise<void> {
   // env.ts refuses to load without these; the values are never used.
-  process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:1/check';
+  process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/check' /* never backend/.env's dev database; port 1 refuses any stray connect */;
   process.env.JWT_SECRET ??= 'check';
   process.env.JWT_REFRESH_SECRET ??= 'check';
   const { redisOptionsFrom } = await import('../redis');

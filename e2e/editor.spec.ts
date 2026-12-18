@@ -16,7 +16,7 @@ import { E2E, mongo, signIn } from './support/helpers';
 const API = process.env.E2E_API_URL ?? 'https://localhost:8000';
 const NAME = 'E2E editor';
 
-/** The newest ready take of the test account with two people, both on camera (`video`, 17 s or longer: the shorter video takes come from the lossless and mid-take refresh tests, whose pictures have gaps) or both sound only. */
+/** The newest ready take of the test account with two people, both on camera (`video`, 17 s or longer: the shorter video takes come from the lossless and mid-take refresh tests, whose pictures have gaps) or both sound only (no video track at all, screen and program pictures included). */
 function findTake(video: boolean): string {
   return mongo(`
     const u=db.users.findOne({email:"${E2E.email}"})._id;
@@ -27,9 +27,11 @@ function findTake(video: boolean): string {
       const ts=db.tracks.find({recordingId:r._id}).toArray();
       if (ts.some(t=>t.status!=="ready")) return;
       const who=[...new Set(ts.map(t=>String(t.participantId)))];
-      const cams=ts.filter(t=>t.type==="video"&&t.sourceType!=="screen").length;
+      const pictures=ts.filter(t=>t.type==="video");
+      const cams=pictures.filter(t=>t.sourceType!=="screen").length;
       const mics=new Set(ts.filter(t=>t.type==="audio").map(t=>String(t.participantId))).size;
-      if (who.length===2 && mics===2 && cams===(${video}?2:0)) hit=r._id.toString();
+      // Sound only means no picture of any kind: a screen share or program picture in the take is a <video> in the editor.
+      if (who.length===2 && mics===2 && (${video} ? cams===2 : pictures.length===0)) hit=r._id.toString();
     });
     print(hit)`);
 }
@@ -178,7 +180,7 @@ test('editor: a take with sound only shows voice tiles, plays, and mutes a perso
     await page.goto(`/dashboard/edit/${id}`);
     await editorUp(page);
     await expect(page.locator('[data-seat]')).toHaveCount(2);
-    expect(await page.evaluate(() => document.querySelectorAll('video').length)).toBe(0);
+    expect(await page.evaluate(() => [...document.querySelectorAll('video')].map((v) => v.outerHTML.slice(0, 300)))).toEqual([]);
     await expect(page.getByRole('button', { name: /^Hide / })).toHaveCount(0); // nothing to hide without a picture
 
     await page.keyboard.press('Space');

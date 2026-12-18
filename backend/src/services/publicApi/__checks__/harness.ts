@@ -5,9 +5,10 @@
  * from utils/__checks__/checkDb.ts), and a small HTTP client for an Express app on a free port.
  * Not a check itself.
  */
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
+import { startOwnRedis } from '../../../utils/__checks__/ownRedis';
 
 let failed = 0;
 let passed = 0;
@@ -38,19 +39,15 @@ export async function freePort(): Promise<number> {
   });
 }
 
-/** Starts redis-server on a free port and points REDIS_HOST/PORT at it. No redis-server: stops the check (never the shared Redis). */
+/** Starts this check's own redis-server (utils/__checks__/ownRedis.ts) and points REDIS_HOST/PORT at it. No redis-server: stops the check (never the shared Redis). */
 export async function throwawayRedis(): Promise<ChildProcess> {
   if (spawnSync('redis-server', ['--version']).status !== 0) {
     process.stdout.write('FAIL redis-server is not installed; this check never uses the shared Redis\n');
     process.exit(1);
   }
-  const port = await freePort();
-  const child = spawn('redis-server', ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'], { stdio: 'ignore' });
-  process.env.REDIS_HOST = '127.0.0.1';
-  process.env.REDIS_PORT = String(port);
-  const up = await until(async () => new Promise<boolean>((r) => { const s = net.connect(port, '127.0.0.1', () => { s.end(); r(true); }); s.on('error', () => r(false)); }), 5000);
-  if (!up) { process.stdout.write('FAIL throwaway redis-server did not start\n'); process.exit(1); }
-  return child;
+  const own = await startOwnRedis();
+  if (!own) { process.stdout.write('FAIL throwaway redis-server did not start\n'); process.exit(1); }
+  return own.child;
 }
 
 export interface Answer { status: number; headers: http.IncomingHttpHeaders; body: Record<string, unknown> & { error?: { code?: string; type?: string } } }

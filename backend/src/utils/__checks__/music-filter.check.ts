@@ -56,7 +56,7 @@ t('filter names each stretch', muteFilter([{ startSec: 1, endSec: 2 }]) === "vol
 t('silence threshold', musicIsSilent(null) && musicIsSilent(-Infinity) && musicIsSilent(-80) && !musicIsSilent(-20));
 
 async function withFfmpeg(): Promise<void> {
-  process.env.JWT_SECRET ||= 'check-only'; process.env.JWT_REFRESH_SECRET ||= 'check-only'; process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:1/never';
+  process.env.JWT_SECRET ||= 'check-only'; process.env.JWT_REFRESH_SECRET ||= 'check-only'; process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/never' /* never backend/.env's dev database; port 1 refuses any stray connect */;
   const { maxVolumeDb, musicStreamIsSilent } = await import('../../services/musicFilter');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cue-music-check-'));
   const ff = (args: string[]) => execFileSync('ffmpeg', ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', ...args]);

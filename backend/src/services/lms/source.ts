@@ -4,7 +4,7 @@ import Session, { type ISession } from '../../models/Session';
 import Webinar, { type IWebinar } from '../../models/Webinar';
 import Interaction from '../../models/Interaction';
 import { Track } from '../../models/Track';
-import { exportFor } from '../workspaceAccess';
+import { canInProject, exportFor } from '../workspaceAccess';
 import { downloadAllowed } from '../approvals/gates';
 import { trashedAny } from '../trash/links';
 import { replayFile } from '../webinarWatch';
@@ -107,6 +107,17 @@ function webinarFacts(w: IWebinar, session: ISession): PrivateReason[] {
   return out;
 }
 
+/**
+ * The show a replay file is filed under: its export's, or the take's that holds the program
+ * recording. Set by the server; Session.projectId is the host's to change, so it never decides this.
+ */
+async function replayShow(fromExport: ExportLean | null, key: string): Promise<Id | null> {
+  if (fromExport) return fromExport.projectId ?? null;
+  const track = await Track.findOne({ s3Key: key, sourceType: 'program' }).select('recordingId').lean<{ recordingId?: Id }>();
+  const take = track?.recordingId ? await Recording.findById(track.recordingId).select('projectId').lean<{ projectId?: Id }>() : null;
+  return take?.projectId ?? null;
+}
+
 /** The replay of the caller's own webinar (session id), and what is known about it. */
 export async function webinarSource(sessionId: unknown, userId: string): Promise<SourceResult> {
   if (!mongoose.Types.ObjectId.isValid(String(sessionId)) || !mongoose.Types.ObjectId.isValid(userId)) return { ok: false, status: 404, message: 'Not found' };
@@ -118,6 +129,9 @@ export async function webinarSource(sessionId: unknown, userId: string): Promise
   const ex = w.replay.exportId ? await Export.findOne({ _id: w.replay.exportId, userId: w.userId, status: { $in: READY } }).select('+subtitleCues').lean<ExportLean>() : null;
   const fromExport = ex?.files?.[0]?.key === file.key ? ex : null;
   if (!/\.mp4$/i.test(file.name) && !fromExport) return { ok: false, status: 422, message: 'LMS packages need an MP4 replay.' };
+  // The host must still be able to edit the show the recording is filed under (leaving a workspace ends it).
+  const show = await replayShow(fromExport, file.key);
+  if (!show || !(await canInProject(userId, show, 'edit'))) return { ok: false, status: 404, message: 'Not found' };
   const privacy = webinarFacts(w, session);
   if (fromExport) {
     privacy.push(...(await takeFacts(fromExport.recordingId)));
@@ -128,7 +142,7 @@ export async function webinarSource(sessionId: unknown, userId: string): Promise
   return {
     ok: true,
     source: {
-      kind: 'webinar', ownerId: String(w.userId), projectId: String(session.projectId ?? ''), exportId: fromExport ? String(fromExport._id) : null, webinarId: String(w._id), sessionId: String(session._id),
+      kind: 'webinar', ownerId: String(w.userId), projectId: String(show), exportId: fromExport ? String(fromExport._id) : null, webinarId: String(w._id), sessionId: String(session._id),
       recordingId: fromExport?.recordingId ? String(fromExport.recordingId) : null, editId: fromExport?.editId ? String(fromExport.editId) : null,
       title: cleanTitle(session.name, 'Webinar replay'),
       video: { key: file.key, name: file.name, sizeBytes: fromExport?.files?.[0]?.sizeBytes ?? track?.size ?? (await objectSize(file.key)) ?? 0, durationSec: fromExport?.durationSec ?? track?.duration ?? 0 },

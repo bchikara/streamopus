@@ -11,7 +11,7 @@
  */
 import { check, finish, throwawayRedis } from './harness';
 
-process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:1/unused';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/unused' /* never backend/.env's dev database; port 1 refuses any stray connect */;
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 

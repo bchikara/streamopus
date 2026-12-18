@@ -5,11 +5,13 @@ import { knownKind, kindOfSource, measureVideoTurn, subscribeVideoTurn, videoTur
 
 /**
  * This browser's curve for the video at `src` (videoTurn.ts): the source's kind is read and that kind measured on first
- * use; re-renders when either lands. Without a source yet (or before its kind is read), the H.264 curve.
+ * use; re-renders when either lands. Without a source yet (or before its kind is read), the H.264 curve as known.
+ * Nothing is measured without a source: an edit with sound only has no picture to correct, and the measurement
+ * puts a hidden probe <video> on the page and wakes the GPU for nothing.
  */
 export function useVideoTurn(src: string | null | undefined): { turn: VideoTurn; kind: TurnKind } {
   useEffect(() => {
-    if (!src) { void measureVideoTurn('h264'); return; }
+    if (!src) return;
     void kindOfSource(src).then((k) => measureVideoTurn(k));
   }, [src]);
   useSyncExternalStore(subscribeVideoTurn, videoTurnVersion, () => 0);

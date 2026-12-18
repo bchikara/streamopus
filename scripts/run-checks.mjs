@@ -192,6 +192,7 @@ const CHECKS = [
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/socket-rejoin.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/live-state.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/join-mode.check.mjs']],
+  ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/recording-mode-notice.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/scene-visibility.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/studio/__checks__/end-session.check.mjs']],
   ['frontend', 'node', [...STRIP, 'lib/stage/__checks__/placeholder-handle.check.mjs']],
@@ -653,7 +654,8 @@ for (const [dir, cmd, args, needs] of CHECKS) {
   if (needs === 'db' && !withServices) { skipped++; console.log(`skip  ${name} (needs Mongo + Redis: --services)`); continue; }
   if (needs === 'r2' && !withR2) { skipped++; console.log(`skip  ${name} (needs Mongo, Redis and R2 keys: --r2)`); continue; }
   const started = Date.now();
-  const r = spawnSync(cmd, args, { cwd: path.join(root, dir), encoding: 'utf8', env: process.env });
+  // No check may reach the Anthropic API: a blank key wins over backend/.env (dotenv keeps a set value).
+  const r = spawnSync(cmd, args, { cwd: path.join(root, dir), encoding: 'utf8', env: { ...process.env, ANTHROPIC_API_KEY: '' } });
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   const lines = out.split('\n').reverse();
   const summary = lines.find((l) => /\d+ passed|ALL PASS/i.test(l)) ?? (ok0(r) ? '' : lines[0] ?? '');

@@ -16,7 +16,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const srv = net.createServer();
-    srv.listen(0, () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); });
+    srv.listen(0, '127.0.0.1', () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); });
   });
 }
 
@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   process.env.REDIS_PORT = String(port);
   process.env.REDIS_URL = '';
   process.env.SOCIAL_QUEUE_PREFIX = `check-${process.pid}`;
-  process.env.MONGODB_URI ??= 'mongodb://127.0.0.1:1/check';
+  process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/check' /* never backend/.env's dev database; port 1 refuses any stray connect */;
   process.env.JWT_SECRET ??= 'check';
   process.env.JWT_REFRESH_SECRET ??= 'check';
   const redis = await rateLimits(port);

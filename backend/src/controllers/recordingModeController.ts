@@ -43,14 +43,20 @@ export const putRecordingMode = async (req: Request, res: Response): Promise<voi
       res.status(403).json({ success: false, message: 'Only the host or a producer can change this' });
       return;
     }
-    // Checked in the same write, so a take that starts at this moment wins.
-    const changed = await Session.updateOne({ _id: access.session._id, recordingActive: { $ne: true } }, { $set: { audioOnly: on } });
-    if (changed.matchedCount === 0) {
+    // Checked in the same write, so a take that starts at this moment wins. The write matches only a session
+    // in the other mode: modifiedCount cannot tell, since timestamps adds updatedAt to every $set.
+    const free = { _id: access.session._id, recordingActive: { $ne: true } };
+    // A session without the field is off.
+    const isOn = { audioOnly: true };
+    const isOff = { audioOnly: { $ne: true } };
+    const flipped = await Session.updateOne({ ...free, ...(on ? isOff : isOn) }, { $set: { audioOnly: on } });
+    if (flipped.matchedCount === 0 && !(await Session.exists({ ...free, ...(on ? isOn : isOff) }))) {
       res.status(409).json({ success: false, message: 'Stop the take first. A take stays in one mode from start to stop.' });
       return;
     }
     const sessionId = String(access.session._id);
-    getIOSafe()?.to(`studio:${sessionId}`).emit('recording-mode', { sessionId, audioOnly: on });
+    // `changed`: false when it already was in this mode, so nobody is told about a change that did not happen.
+    getIOSafe()?.to(`studio:${sessionId}`).emit('recording-mode', { sessionId, audioOnly: on, changed: flipped.matchedCount > 0 });
     res.json({ success: true, audioOnly: on });
   } catch (error) {
     logger.error('PUT /api/sessions/:id/recording-mode failed', { error: (error as Error).message });

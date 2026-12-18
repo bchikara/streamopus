@@ -74,11 +74,12 @@ async function setup(): Promise<Ctx> {
     { userId: b._id, stripeAccountId: 'acct_PB', cardPayments: 'active', requirementsDue: false, checkedAt: new Date() },
   ]);
   const showId = new mongoose.Types.ObjectId();
-  const { Export } = await import('../../../models/Project');
+  const { Export, Project } = await import('../../../models/Project');
   const Session = (await import('../../../models/Session')).default;
-  await Session.collection.insertOne({ _id: showId, shareToken: String(showId), userId: a._id, name: 'Launch show', date: new Date(), startTime: '10:00', endTime: '11:00', timezone: 'UTC', status: 'ended', createdAt: new Date() });
+  const own = await Project.create({ userId: a._id, name: 'Ana show' });
+  await Session.collection.insertOne({ _id: showId, projectId: own._id, shareToken: String(showId), userId: a._id, name: 'Launch show', date: new Date(), startTime: '10:00', endTime: '11:00', timezone: 'UTC', status: 'ended', createdAt: new Date() });
   const exportId = new mongoose.Types.ObjectId();
-  await Export.collection.insertOne({ _id: exportId, userId: a._id, name: 'Launch cut', status: 'ready', files: [{ key: 'exports/launch.mp4', name: 'launch.mp4', sizeBytes: 10, contentType: 'video/mp4' }], createdAt: new Date() });
+  await Export.collection.insertOne({ _id: exportId, projectId: own._id, userId: a._id, name: 'Launch cut', status: 'ready', files: [{ key: 'exports/launch.mp4', name: 'launch.mp4', sizeBytes: 10, contentType: 'video/mp4' }], createdAt: new Date() });
   const file = await Product.create({ userId: a._id, kind: 'file', title: 'Preset pack', price: 1200, currency: 'usd', downloadCap: 3, sessionId: showId, file: { key: `money/products/${String(a._id)}/x.zip`, name: 'p.zip', ext: 'zip', size: 10, contentType: 'application/zip', label: 'ZIP' } });
   const { createVideoProduct } = await import('../products');
   const video = await createVideoProduct(String(a._id), { title: 'Watch the launch', price: 800, currency: 'usd', source: { type: 'export', id: String(exportId) } });
@@ -221,6 +222,64 @@ async function sponsors(c: Ctx): Promise<void> {
   check((await dealsOf(c.a)).length === 1 && (await dealsOf(c.b)).length === 0, 'deals are per creator');
 }
 
+/** Pay-per-view of a workspace export follows the workspace: its approval rule, and the seller still being a member. */
+async function workspaceGate(c: Ctx): Promise<void> {
+  const { Export, Project } = await import('../../../models/Project');
+  const { Workspace } = await import('../../../models/Workspace');
+  const { createVideoProduct, sourcesOf } = await import('../products');
+  const { publicProduct } = await import('../purchases');
+  const now = new Date();
+  const editor = new mongoose.Types.ObjectId(c.b);
+  const team = await Workspace.create({ name: 'Gate team', ownerId: new mongoose.Types.ObjectId(c.a), members: [{ userId: new mongoose.Types.ObjectId(c.a), role: 'owner', joinedAt: now }, { userId: editor, role: 'editor', joinedAt: now }], settings: { requireApproval: true } });
+  const show = await Project.create({ userId: new mongoose.Types.ObjectId(c.a), workspaceId: team._id, name: 'Team show' });
+  const ex = { _id: new mongoose.Types.ObjectId() };
+  await Export.collection.insertOne({ _id: ex._id, projectId: show._id, userId: editor, name: 'Team cut', format: 'mp4', kind: 'video', status: 'ready', files: [{ key: 'exports/team.mp4', name: 'team.mp4', sizeBytes: 10, contentType: 'video/mp4' }], createdAt: now });
+  const ask = () => createVideoProduct(c.b, { title: 'Team cut', price: 500, currency: 'usd', source: { type: 'export', id: String(ex._id) } });
+  check(!(await ask()).ok && !(await sourcesOf(c.b)).some((x) => x.id === String(ex._id)), 'an unapproved export of a workspace that requires approval cannot be sold');
+  await Workspace.updateOne({ _id: team._id }, { $set: { 'settings.requireApproval': false } });
+  const made = await ask();
+  check(made.ok && (await publicProduct(made.ok ? made.value.publicId : ''))?.open === true, 'without the rule an editor sells it', made);
+  await Workspace.updateOne({ _id: team._id }, { $pull: { members: { userId: editor } } });
+  check((await publicProduct(made.ok ? made.value.publicId : ''))?.open !== true, 'a seller removed from the workspace stops selling its export at once');
+}
+
+/**
+ * A replay belongs where its take is filed, never where the session says: Session.projectId is the
+ * host's to change. A seller removed from a workspace who points their session at a show of their own
+ * (directly, or through PUT /api/sessions/:id) still cannot sell the workspace's recording.
+ */
+async function replayBinding(c: Ctx): Promise<void> {
+  const { Project, Recording } = await import('../../../models/Project');
+  const { Track } = await import('../../../models/Track');
+  const { Workspace } = await import('../../../models/Workspace');
+  const Session = (await import('../../../models/Session')).default;
+  const { createVideoProduct } = await import('../products');
+  const { publicProduct } = await import('../purchases');
+  const { updateSession } = await import('../../../controllers/sessionController');
+  const oid = (x: string) => new mongoose.Types.ObjectId(x);
+  const now = new Date();
+  const team = await Workspace.create({ name: 'Replay team', ownerId: oid(c.a), members: [{ userId: oid(c.a), role: 'owner', joinedAt: now }, { userId: oid(c.b), role: 'editor', joinedAt: now }] });
+  const teamShow = await Project.create({ userId: oid(c.a), workspaceId: team._id, name: 'Team live' });
+  const mine = await Project.create({ userId: oid(c.b), name: 'Ben own show' });
+  const sessionId = new mongoose.Types.ObjectId();
+  await Session.collection.insertOne({ _id: sessionId, projectId: teamShow._id, shareToken: String(sessionId), userId: oid(c.b), name: 'Team episode', date: now, startTime: '10:00', endTime: '11:00', timezone: 'UTC', status: 'ended', createdAt: now });
+  const take = new mongoose.Types.ObjectId();
+  await Recording.collection.insertOne({ _id: take, projectId: teamShow._id, sessionId, name: 'Take 1', status: 'ready', createdAt: now });
+  await Track.collection.insertOne({ recordingId: take, participantId: oid(c.b), sourceType: 'program', type: 'video', s3Key: 'program/team.mp4', createdAt: now });
+  const sell = () => createVideoProduct(c.b, { title: 'Team episode', price: 500, currency: 'usd', source: { type: 'replay', id: String(sessionId) } });
+  const made = await sell();
+  check(made.ok, 'a member who can edit the show sells its replay', made);
+  await Workspace.updateOne({ _id: team._id }, { $pull: { members: { userId: oid(c.b) } } });
+  check(!(await sell()).ok && (await publicProduct(made.ok ? made.value.publicId : ''))?.open !== true, 'removed from the workspace: no new sale, the old product stops');
+  let code = 0;
+  const res = { status(n: number) { code = n; return res; }, json() { return res; }, setHeader() { return res; } } as unknown as Response;
+  await updateSession({ params: { id: String(sessionId) }, body: { projectId: String(mine._id) }, user: { userId: oid(c.b) }, headers: {} } as unknown as Request, res);
+  const after = await Session.findById(sessionId).select('projectId').lean<{ projectId: mongoose.Types.ObjectId }>();
+  check(code === 403 && String(after?.projectId) === String(teamShow._id), 'the session cannot be moved out of a show the host can no longer edit', { code });
+  await Session.updateOne({ _id: sessionId }, { $set: { projectId: mine._id } });
+  check(!(await sell()).ok && (await publicProduct(made.ok ? made.value.publicId : ''))?.open !== true, 'a session pointed at the seller\'s own show still cannot sell the workspace take');
+}
+
 async function deletion(c: Ctx): Promise<void> {
   const Product = (await import('../../../models/Product')).default;
   const Purchase = (await import('../../../models/Purchase')).default;
@@ -241,6 +300,8 @@ async function main(): Promise<void> {
     await links(c);
     await revenue(c);
     await sponsors(c);
+    await workspaceGate(c);
+    await replayBinding(c);
     await deletion(c);
   } finally {
     await closeCheckDb();

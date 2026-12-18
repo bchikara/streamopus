@@ -19,7 +19,7 @@ import type { LlmClient } from '../../llm/client';
 import { check, done } from '../../social/__checks__/stub';
 
 // The platform registry and the AI writer read config/env: give it check-only values first.
-process.env.MONGODB_URI ??= 'mongodb://localhost:27017/opus-check-unused';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/opus-check-unused' /* never backend/.env's dev database; port 1 refuses any stray connect */;
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 

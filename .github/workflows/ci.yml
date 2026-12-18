@@ -93,6 +93,8 @@ jobs:
     env:
       NODE_ENV: test
       MONGODB_URI: mongodb://localhost:27017/opus-e2e
+      # The job's own Mongo service (checks refuse to run without it named).
+      CHECK_MONGO_URI: mongodb://localhost:27017
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: '6379'
       JWT_SECRET: ci-only-not-a-secret
@@ -123,8 +125,15 @@ jobs:
       - uses: ./.github/actions/node-deps
       - uses: ./.github/actions/e2e-stack
       - name: Checks that need storage and the running API (MinIO stands in for R2)
+        env:
+          CHECK_MONGO_URI: mongodb://localhost:27017
+          CHECK_API: https://localhost:8000
+          MONGODB_URI: mongodb://localhost:27017/opus
         run: node scripts/run-checks.mjs --only=r2
       - name: Smoke test (API end to end, then cleans up)
+        env:
+          SMOKE_WEB: https://localhost:3000
+          SMOKE_API: https://localhost:8000
         run: npm run smoke -- --no-ai --no-stream
       - name: Keep server logs
         if: failure()
@@ -152,6 +161,9 @@ jobs:
         ports: ['6379:6379']
     env:
       E2E_MONGO_DB: opus
+      # This job's own stack (scripts/ci/e2e-stack.sh); the config refuses to run without them.
+      E2E_BASE_URL: https://localhost:3000
+      E2E_API_URL: https://localhost:8000
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: secret
       URL_IMPORT_ALLOW_PRIVATE: '1'
@@ -239,6 +251,9 @@ jobs:
         ports: ['6379:6379']
     env:
       E2E_MONGO_DB: opus
+      # This job's own stack (scripts/ci/e2e-stack.sh); the config refuses to run without them.
+      E2E_BASE_URL: https://localhost:3000
+      E2E_API_URL: https://localhost:8000
       LIVEKIT_API_KEY: devkey
       LIVEKIT_API_SECRET: secret
       E2E_RESET_RATE_LIMITS: '1'

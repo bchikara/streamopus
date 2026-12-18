@@ -72,7 +72,7 @@ function useAudioOnlySwitch(sessionId: string, onShowToast: Toast) {
   const on = useAudioOnly();
   const [saving, setSaving] = useState(false);
   const change = async (next: boolean) => {
-    recordingModeStore.set(next);
+    recordingModeStore.flip(next);
     setSaving(true);
     const res = (await api.put<never>(`/api/sessions/${sessionId}/recording-mode`, { audioOnly: next })) as { success: boolean; message?: string };
     setSaving(false);

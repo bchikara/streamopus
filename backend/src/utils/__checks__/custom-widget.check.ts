@@ -45,7 +45,7 @@ function get(port: number, p: string): Promise<{ status: number; headers: http.I
 }
 
 async function live(): Promise<void> {
-  process.env.JWT_SECRET ||= 'check-only'; process.env.JWT_REFRESH_SECRET ||= 'check-only'; process.env.MONGODB_URI ||= 'mongodb://127.0.0.1:1/never';
+  process.env.JWT_SECRET ||= 'check-only'; process.env.JWT_REFRESH_SECRET ||= 'check-only'; process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/never' /* never backend/.env's dev database; port 1 refuses any stray connect */;
   const { createPackOrigin } = await import('../../services/packs/origin');
   const server = createPackOrigin('http://127.0.0.1:1').listen(0);
   const port = (server.address() as { port: number }).port;

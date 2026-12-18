@@ -70,6 +70,7 @@ async function app(): Promise<Server> {
   a.use('/api/workspaces', b.brandingRouter);
   a.use('/api/custom-domains', b.customDomainRouter);
   a.use('/api/webinars', (await import('../../../routes/webinarRoutes')).default);
+  a.use('/api/money', (await import('../../../routes/moneyRoutes')).default);
   return new Promise((r) => { const s = a.listen(port, '127.0.0.1', () => r(s)); });
 }
 
@@ -174,6 +175,27 @@ async function gate(w: World): Promise<void> {
   check(plain.status === 200 && pp?.whiteLabel === null && pp?.badge?.show === true, 'white label: another workspace keeps Cue\'s look');
 }
 
+/** The event's calendar file, certificates and tip or member checkouts follow the same rule as its page: never another workspace's on this domain. */
+async function crossTenant(w: World): Promise<void> {
+  const Webinar = (await import('../../../models/Webinar')).default;
+  const Certificate = (await import('../../../models/Certificate')).default;
+  const CreatorMoney = (await import('../../../models/CreatorMoney')).default;
+  check((await call('GET', `/api/webinars/public/${w.publicId}/event.ics`, { host: HOST })).status === 200, 'cross: the workspace\'s own calendar file is served');
+  check((await call('GET', `/api/webinars/public/${w.otherPublicId}/event.ics`, { host: HOST })).status === 404, 'cross: another workspace\'s calendar file is not');
+  const theirs = await Webinar.findOne({ publicId: w.otherPublicId }).lean<{ _id: Id; sessionId: Id }>();
+  await Certificate.create({ webinarId: theirs?._id, sessionId: theirs?.sessionId, userId: w.other, code: 'CUE-AB12-CD34-EF56', name: 'Pat Attendee', event: 'Else Event', issuer: 'Else', eventAt: Date.now(), minutes: 30, issuedAt: new Date(), via: 'live' });
+  check((await call('GET', '/api/webinars/certificates/CUE-AB12-CD34-EF56')).status === 200, 'cross: a certificate verifies on Cue\'s own host');
+  for (const p of ['/api/webinars/certificates/CUE-AB12-CD34-EF56', '/api/webinars/certificates/CUE-AB12-CD34-EF56/pdf']) {
+    check((await call('GET', p, { host: HOST })).status === 404, `cross: another workspace's certificate is not served on this domain (${p.endsWith('pdf') ? 'pdf' : 'verify'})`);
+  }
+  const money = await CreatorMoney.create({ userId: w.other });
+  const tip = await call('POST', `/api/money/public/${money.publicId}/tips`, { host: HOST, body: { amount: 500 } });
+  const join = await call('POST', `/api/money/public/${money.publicId}/members`, { host: HOST, body: { tierId: 'x', email: 'fan@else.io' } });
+  check(tip.status === 404 && join.status === 404, 'cross: no tip or membership checkout for another workspace\'s creator on this domain', { tip: tip.status, join: join.status });
+  const home = await call('POST', `/api/money/public/${money.publicId}/tips`, { body: { amount: 500 } });
+  check(home.status !== 404, 'cross: the same tip request on Cue\'s own host reaches the tip code', home.status);
+}
+
 function latestMail(): { to: string; html: string; text: string; fromName?: string } | null {
   const files = fs.readdirSync(OUTBOX).filter((f) => f.endsWith('.json')).map((f) => path.join(OUTBOX, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   return files[0] ? JSON.parse(fs.readFileSync(files[0], 'utf8')) as { to: string; html: string; text: string; fromName?: string } : null;
@@ -214,6 +236,7 @@ async function main(): Promise<void> {
     await planAndRoles(w);
     const id = await domains(w);
     await gate(w);
+    await crossTenant(w);
     await email(w);
     await askAndRemove(w, id);
   } catch (e) {

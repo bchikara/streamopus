@@ -87,7 +87,7 @@ export const getPublicIcs = async (req: Request, res: Response): Promise<void> =
   try {
     const w = await findWebinarByPublicId(String(req.params.publicId).slice(0, 64));
     const session = w ? await Session.findById(w.sessionId) : null;
-    if (!w || !session) { res.status(404).end(); return; }
+    if (!w || !session || !(await hostServes(customHostMatch(res), await webinarHome(session)))) { res.status(404).end(); return; }
     // Taken down or the host suspended: nothing from the event, the calendar file included (security review 2026-12-10).
     const hold = await holdOf({ ownerId: w.userId, takedown: w.takedown });
     if (hold) { sendHold(res, hold); return; }

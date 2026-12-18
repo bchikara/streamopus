@@ -48,7 +48,7 @@ const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise<v
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const srv = net.createServer();
-    srv.listen(0, () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); });
+    srv.listen(0, '127.0.0.1', () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); });
   });
 }
 

@@ -46,7 +46,7 @@ function check(ok: boolean, name: string, detail?: unknown): void {
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function freePort(): Promise<number> {
-  return new Promise((resolve) => { const srv = net.createServer(); srv.listen(0, () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); }); });
+  return new Promise((resolve) => { const srv = net.createServer(); srv.listen(0, '127.0.0.1', () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); }); });
 }
 
 async function throwawayRedis(): Promise<ChildProcess> {

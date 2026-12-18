@@ -141,6 +141,15 @@ test.describe('content engine', () => {
     await page.goto(`/dashboard/library/rec-${ids.recordingId}?tab=transcript`);
     const words = page.locator('[data-w]');
     await expect(words.nth(40)).toBeVisible({ timeout: 30_000 });
+    // The Chapters card arrives after the words and pushes them down: a drag on positions read before that
+    // started and ended on other words (18 selected instead of 26). Wait for it, then for the words to stay put.
+    await expect(page.getByRole('region', { name: 'Chapters' })).toBeVisible({ timeout: 30_000 });
+    // Both ends well inside the window: a drag that ends near its edge makes Chrome scroll while selecting,
+    // and the end lands on another word (30..47 seen).
+    await words.nth(42).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const spot = async () => JSON.stringify([await words.nth(30).boundingBox(), await words.nth(55).boundingBox()]);
+    let last = '';
+    await expect.poll(async () => { const now = await spot(); const still = now === last; last = now; return still; }, { intervals: [300], timeout: 15_000 }).toBe(true);
     const a = await words.nth(30).boundingBox();
     const b = await words.nth(55).boundingBox();
     if (!a || !b) throw new Error('words not laid out');
@@ -148,6 +157,13 @@ test.describe('content engine', () => {
     await page.mouse.down();
     await page.mouse.move(b.x + b.width - 2, b.y + b.height / 2, { steps: 12 });
     await page.mouse.up();
+    // The words under the drag are the ones meant (the clip is made from exactly these).
+    const picked = await page.evaluate(() => {
+      const range = window.getSelection()?.getRangeAt(0);
+      const ids = [...document.querySelectorAll<HTMLElement>('[data-w]')].filter((el) => range?.intersectsNode(el)).map((el) => Number(el.dataset.w));
+      return [Math.min(...ids), Math.max(...ids)];
+    });
+    expect(picked).toEqual([Number(await words.nth(30).getAttribute('data-w')), Number(await words.nth(55).getAttribute('data-w'))]);
     await page.getByTestId('clip-selection-make').click();
     await expect(page.getByTestId('clip-selection-done')).toBeVisible({ timeout: 30_000 });
     const clips = (await call(page, 'GET', `/api/clips?recordingId=${ids.recordingId}`)).body.clips as Array<{ direction?: { source: string }; transcript: string }>;

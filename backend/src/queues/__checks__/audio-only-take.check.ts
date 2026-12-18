@@ -18,6 +18,8 @@
  * camera or a silent screen. A normal take beside it must keep its picture.
  */
 import dotenv from 'dotenv';
+// The running API's database, named in the shell for this run: backend/.env's MONGODB_URI is the shared dev database.
+const RUN_MONGO = process.env.MONGODB_URI ?? '';
 dotenv.config();
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 import { execSync } from 'child_process';
@@ -29,7 +31,16 @@ import mongoose from 'mongoose';
 import { io as connect, type Socket as ClientSocket } from 'socket.io-client';
 import type { Request, Response } from 'express';
 
-const API = process.env.CHECK_API ?? 'https://localhost:8000';
+// Never a default: https://localhost:8000 is the owner's dev API. Refused unless this run names its own.
+const API = process.env.CHECK_API ?? '';
+if (!API) {
+  process.stdout.write('FAIL CHECK_API is not set. This check talks to a running API and never falls back to https://localhost:8000 (the shared dev server). Set CHECK_API=https://localhost:<your API port>.\n');
+  process.exit(1);
+}
+if (!RUN_MONGO) {
+  process.stdout.write('FAIL MONGODB_URI is not set in the environment. This check writes to the running API\'s database and never takes the one in backend/.env (the shared dev database). Set MONGODB_URI to your stack\'s.\n');
+  process.exit(1);
+}
 const HOST_EMAIL = 'e2e-host@test.local';
 
 let pass = 0;
@@ -113,7 +124,7 @@ async function until<T>(what: () => Promise<T | null | undefined | false>, ms = 
 }
 
 async function main() {
-  await mongoose.connect(process.env.MONGODB_URI as string);
+  await mongoose.connect(RUN_MONGO);
   const { default: User } = await import('../../models/User');
   const { default: Session } = await import('../../models/Session');
   const { MultipartUpload } = await import('../../models/MultipartUpload');
@@ -190,7 +201,7 @@ async function main() {
     ok('the green room payload tells a guest it is audio only', seen.audioOnly === true && !('audioOnlyTakeIds' in seen), Object.keys(seen));
 
     process.stdout.write('\n1b. what the room hears over the socket\n');
-    type Mode = { sessionId: string; audioOnly?: boolean; recordingId?: string | null };
+    type Mode = { sessionId: string; audioOnly?: boolean; recordingId?: string | null; changed?: boolean };
     const hostSock = await socketFor(hostToken);
     const guestSock = await socketFor(guestToken);
     sockets.push(hostSock, guestSock);
@@ -203,7 +214,11 @@ async function main() {
     ok('the guest is told when the host turns it off', (await flipped)?.audioOnly === false);
     const flippedBack = next<Mode>(guestSock, 'recording-mode');
     await http('PUT', url, hostToken, { audioOnly: true });
-    ok('and when it is turned back on', (await flippedBack)?.audioOnly === true);
+    const back = await flippedBack;
+    ok('and when it is turned back on, as a real change', back?.audioOnly === true && back.changed === true, back);
+    const same = next<Mode>(guestSock, 'recording-mode');
+    await http('PUT', url, hostToken, { audioOnly: true });
+    ok('turning on what is already on says nothing changed', (await same)?.changed === false);
     const started = next<Mode>(guestSock, 'recording-started');
     // The server makes the take id and answers it in the acknowledgement (services/takeSelection.ts newTakeId).
     const ack = await new Promise<{ ok?: boolean; recordingId?: string }>((resolve) => {

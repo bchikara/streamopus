@@ -18,7 +18,7 @@ import { boolish, looksLikeScimToken, newScimToken, readFilter, readGroupPatch, 
 import { isOneMailbox } from '../authRules';
 import { checkClaims, idpDidMfa } from '../ssoRules';
 
-process.env.MONGODB_URI ??= 'mongodb://localhost:27017/never-used';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/never-used' /* never backend/.env's dev database; port 1 refuses any stray connect */;
 process.env.JWT_SECRET ??= 'check-only-secret';
 process.env.JWT_REFRESH_SECRET ??= 'check-only-refresh-secret';
 

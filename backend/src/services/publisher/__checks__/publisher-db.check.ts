@@ -20,9 +20,9 @@
  *          configured Redis with a throwaway queue prefix). Throwaway users
  *          on example.test; removes everything it made.
  */
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import net from 'node:net';
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../../utils/__checks__/checkDb';
+import { startOwnRedis } from '../../../utils/__checks__/ownRedis';
 
 let failed = 0;
 let passed = 0;
@@ -39,24 +39,14 @@ async function until(fn: () => Promise<boolean>, ms = 12_000): Promise<boolean> 
   return false;
 }
 
-async function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const srv = net.createServer();
-    srv.listen(0, () => { const port = (srv.address() as net.AddressInfo).port; srv.close(() => resolve(port)); });
-  });
-}
-
 async function throwawayRedis(): Promise<ChildProcess | null> {
   if (spawnSync('redis-server', ['--version']).status !== 0) {
     process.stdout.write('note: redis-server not installed; using the configured Redis with a throwaway queue prefix\n');
     return null;
   }
-  const port = await freePort();
-  const child = spawn('redis-server', ['--port', String(port), '--save', '', '--appendonly', 'no'], { stdio: 'ignore' });
-  process.env.REDIS_HOST = '127.0.0.1';
-  process.env.REDIS_PORT = String(port);
-  await until(async () => new Promise<boolean>((r) => { const s = net.connect(port, '127.0.0.1', () => { s.end(); r(true); }); s.on('error', () => r(false)); }), 5000);
-  return child;
+  const own = await startOwnRedis();
+  if (!own) throw new Error('throwaway redis-server did not start');
+  return own.child;
 }
 
 // Its own database: recoverPublisherDrafts re-delivers every approved draft in the
@@ -354,7 +344,11 @@ async function main(): Promise<void> {
   const pubQ = await import('../../../queues/publisherQueue');
   const render = await import('../../../queues/clipRenderQueue');
   // Renders are simulated here: this process must not pick up the render jobs the Publisher queues.
-  await render.clipRenderQueue.pause(true);
+  // Paused in Redis, not locally: a local pause force-reconnects the worker's blocking connection, and when
+  // that landed while Bull's worker start still had CLIENT SETNAME queued on it, the command was flushed
+  // with "Connection is closed", rejected unhandled inside Bull and ended the check (now and then, more
+  // under load). On this check's own Redis a queue-wide pause reaches no one else; on a shared one, local.
+  if (redis) await render.clipRenderQueue.pause(); else await render.clipRenderQueue.pause(true);
   let ctx: Ctx | null = null;
   try {
     ctx = await fixtures();

@@ -31,8 +31,14 @@ async function signInAs(page: Page, email: string): Promise<void> {
   await page.getByPlaceholder('Enter your password').press('Enter');
 }
 
+/**
+ * Leaves the app before its cookies go: a dashboard page still open when they are cleared gets a 401
+ * on its next call and sends itself to /signin?expired=true (lib/auth/session.ts endSession), which
+ * aborted the next page.goto('/signin') whenever it landed first.
+ */
 async function signOut(page: Page): Promise<void> {
   await page.evaluate(() => localStorage.clear());
+  await page.goto('about:blank');
   await page.context().clearCookies();
 }
 
