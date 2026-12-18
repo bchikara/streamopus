@@ -45,8 +45,25 @@ function transcriptionSecret(): void {
   t('secret: required by config in production', /TRANSCRIPTION_WEBHOOK_SECRET: IS_PROD \? required\('TRANSCRIPTION_WEBHOOK_SECRET'\)/.test(src('config/envGroups/ai.ts')));
 }
 
+function publicLimits(): void {
+  const routes: Array<[string, RegExp]> = [
+    ['embed read', /embedRouter\.get\('\/:embedId', embedReadLimiter, getEmbed\)/],
+    ['embed frame', /embedRouter\.get\('\/:embedId\/frame', embedReadLimiter, getFrame\)/],
+  ];
+  const growth = src('routes/growthRoutes.ts');
+  for (const [name, re] of routes) t(`limits: ${name} is rate limited`, re.test(growth));
+  t('limits: setup asset files are rate limited', /router\.get\('\/assets\/:file', setupAssetReadLimiter, serveSetupAsset\)/.test(src('routes/setupRoutes.ts')));
+  t('limits: avatar files are rate limited', /router\.get\('\/avatar\/:file', avatarReadLimiter, serveAvatar\)/.test(src('routes/userRoutes.ts')));
+  t('limits: the join-by-link read is rate limited', /router\.get\('\/join\/:token', joinLinkReadLimiter,/.test(src('routes/sessionRoutes.ts')));
+  const lim = src('middleware/publicPageLimits.ts');
+  const names = [...lim.matchAll(/limiter\('([a-z-]+)', (\d+)/g)];
+  t('limits: four named stores, each its own name', names.length === 4 && new Set(names.map((m) => m[1])).size === 4);
+  t('limits: generous (300+ per 15 minutes)', names.every((m) => Number(m[2]) >= 300));
+}
+
 markers();
 transcriptionSecret();
+publicLimits();
 
 process.stdout.write(failed ? `\n${failed} failed\n` : '\nALL PASS\n');
 process.exit(failed ? 1 : 0);

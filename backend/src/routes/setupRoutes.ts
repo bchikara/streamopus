@@ -1,6 +1,7 @@
 import express from 'express';
 import { protect } from '../middleware/authMiddleware';
 import { sceneAssetLimiter } from '../middleware/rateLimit';
+import { setupAssetReadLimiter } from '../middleware/publicPageLimits';
 import { createSetup, deleteSetup, listSetups, makeDefault, duplicateSetup, updateSetup, useSetup } from '../controllers/setupController';
 import { assetUpload, serveSetupAsset, slidesUpload, uploadSetupAsset, uploadSlides } from '../controllers/setupAssetController';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
@@ -13,7 +14,7 @@ const router = express.Router();
 // Layer media: upload needs an account; serving is public (unguessable names) so the stream renderer can load it.
 router.post('/assets', protect, sceneAssetLimiter, assetUpload, uploadSetupAsset);
 router.post('/assets/slides', protect, sceneAssetLimiter, slidesUpload, uploadSlides);
-router.get('/assets/:file', serveSetupAsset);
+router.get('/assets/:file', setupAssetReadLimiter, serveSetupAsset);
 // Stream presets: the settings each destination would get, and why it gets less (stream-platform-presets).
 router.post('/presets/preview', protect, previewStreamPresets);
 router.get('/', protect, listSetups);

@@ -2,6 +2,7 @@ import express from 'express';
 import { listPresence } from '../controllers/presenceController';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
 import { inviteLimiter, sessionEntryIpLimiter, sessionEntryLimiter } from '../middleware/rateLimit';
+import { joinLinkReadLimiter } from '../middleware/publicPageLimits';
 import { removeInvite, sendInvites } from '../controllers/inviteController';
 import { enterSession, getInviteLinks, reportCheck, resetInviteLink } from '../controllers/sessionEntryController';
 import {
@@ -38,7 +39,7 @@ const router = express.Router();
 
 // PUBLIC — resolve a share/join link (auth optional: a signed-in browser learns
 // its seat). Declared before the protected '/:id' routes so 'join' isn't captured as a session id.
-router.get('/join/:token', optionalAuth, joinByToken);
+router.get('/join/:token', joinLinkReadLimiter, optionalAuth, joinByToken);
 // Enter by link: signed-in visitors join the crew, others become a named guest.
 router.post('/join/:token/enter', sessionEntryIpLimiter, sessionEntryLimiter, optionalAuth, enterSession);
 // Who is in the caller's sessions right now (live sockets only). Before '/:id'.

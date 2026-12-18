@@ -2,6 +2,7 @@ import express from 'express';
 import { optionalAuth, protect } from '../middleware/authMiddleware';
 import { fullAccountOnly } from '../middleware/fullAccountOnly';
 import { editorLimiter, growthPublicLimiter } from '../middleware/rateLimit';
+import { embedReadLimiter } from '../middleware/publicPageLimits';
 import { getGuestPrefill, getReferrals, postVisit, putBadge } from '../controllers/growthController';
 import { getEmbed, getEmbedSettings, getFrame, postViewer, putEmbedSettings, putViewer } from '../controllers/embedController';
 
@@ -16,7 +17,7 @@ referralRouter.put('/badge', protect, fullAccountOnly, editorLimiter, putBadge);
 export const embedRouter = express.Router();
 embedRouter.get('/session/:sessionId', protect, editorLimiter, getEmbedSettings);
 embedRouter.put('/session/:sessionId', protect, fullAccountOnly, editorLimiter, putEmbedSettings);
-embedRouter.get('/:embedId/frame', getFrame);
-embedRouter.get('/:embedId', getEmbed);
+embedRouter.get('/:embedId/frame', embedReadLimiter, getFrame);
+embedRouter.get('/:embedId', embedReadLimiter, getEmbed);
 embedRouter.post('/:embedId/viewer', growthPublicLimiter, postViewer);
 embedRouter.put('/:embedId/viewer', growthPublicLimiter, putViewer);

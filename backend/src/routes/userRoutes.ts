@@ -2,13 +2,14 @@ import express from 'express';
 import { getProfile, updateProfile, exportData } from '../controllers/userController';
 import { deleteAccount } from '../controllers/passwordController';
 import { accountSecurityLimiter } from '../middleware/rateLimit';
+import { avatarReadLimiter } from '../middleware/publicPageLimits';
 import { protect } from '../middleware/authMiddleware';
 import { avatarUpload, removeAvatar, serveAvatar, uploadAvatar } from '../controllers/avatarController';
 
 const router = express.Router();
 
 /** GET /api/user/avatar/:file: a profile photo (public: guests and the stream show it). */
-router.get('/avatar/:file', serveAvatar);
+router.get('/avatar/:file', avatarReadLimiter, serveAvatar);
 
 // All other user routes require authentication
 router.use(protect);

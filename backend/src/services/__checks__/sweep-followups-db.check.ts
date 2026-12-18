@@ -3,6 +3,7 @@
  * throwaway Redis, through the real routes where there is one:
  *   - suspension holds: the overlay read and the join-by-link page answer 410
  *     while the owner is suspended, and work again after;
+ *   - the join-by-link read is rate limited (429 past 300 per 15 minutes);
  *
  *   run:   npx tsx src/services/__checks__/sweep-followups-db.check.ts
  *   needs: a mongod (CHECK_MONGO_URI's server, default localhost:27017; a
@@ -62,6 +63,16 @@ async function holds(): Promise<void> {
   check((await call('GET', `/api/overlay/${overlay}`)).status === 200, 'overlay: works again after unsuspend');
 }
 
+/** The join-by-link read: 300 in 15 minutes per address, then 429 (Redis-backed, so it holds across servers). Runs last: it spends this address's budget. */
+async function joinLimit(): Promise<void> {
+  let first429 = 0;
+  for (let i = 1; i <= 302 && !first429; i++) {
+    const r = await call('GET', `/api/sessions/join/nope-${i}`);
+    if (r.status === 429) first429 = i;
+  }
+  check(first429 > 290 && first429 <= 302, 'limits: the join read answers 429 just past its limit', first429);
+}
+
 async function app(): Promise<Server> {
   const express = (await import('express')).default;
   const a = express();
@@ -80,6 +91,7 @@ async function main(): Promise<void> {
   const server = await app();
   try {
     await holds();
+    await joinLimit();
   } catch (e) {
     check(false, 'crashed', (e as Error).stack);
   } finally {
