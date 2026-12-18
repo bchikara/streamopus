@@ -92,10 +92,10 @@ export function DecisionList({ meetingId, items, canEdit, onChange }: {
   );
 }
 
-function Tick({ done, label, onToggle }: { done: boolean; label: string; onToggle: () => void }) {
+function Tick({ done, label, onToggle }: { done: boolean; label: string; onToggle?: () => void }) {
   return (
-    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={onToggle}
-      className={`mt-[3px] grid h-5 w-5 shrink-0 place-items-center rounded-[6px] border-[1.5px] border-black ${done ? 'bg-[#C7F000]' : 'bg-white hover:bg-[#F6F7F8]'} ${FOCUS}`}>
+    <button type="button" role="checkbox" aria-checked={done} aria-label={label} onClick={onToggle} disabled={!onToggle}
+      className={`mt-[3px] grid h-5 w-5 shrink-0 place-items-center rounded-[6px] border-[1.5px] border-black disabled:opacity-50 ${done ? 'bg-[#C7F000]' : 'bg-white hover:bg-[#F6F7F8]'} ${FOCUS}`}>
       {done && <Check size={14} strokeWidth={3} aria-hidden />}
     </button>
   );
@@ -143,7 +143,8 @@ function ActionMeta({ a, people, canEdit, onChange, remind }: {
 
 export function ActionList({ meetingId, items, people, canEdit, onChange, onTick, remind }: {
   meetingId: string; items: ActionItem[]; people: Person[]; canEdit: boolean;
-  onChange: (next: ActionItem[]) => void; onTick: (id: string, done: boolean) => void;
+  /** Absent: the reader cannot tick (a meeting with breakout rooms shows them notes from their own rooms only). */
+  onChange: (next: ActionItem[]) => void; onTick?: (id: string, done: boolean) => void;
   /** The host's due-date reminders (ReminderBell.tsx); absent for readers. */
   remind?: ReminderControl;
 }) {
@@ -154,7 +155,7 @@ export function ActionList({ meetingId, items, people, canEdit, onChange, onTick
       <ul className="space-y-3">
         {items.map((a) => (
           <li key={a.id} className="group flex items-start gap-3" data-testid="meeting-action">
-            <Tick done={a.done} label={a.done ? `Mark not done: ${a.text}` : `Mark done: ${a.text}`} onToggle={() => onTick(a.id, !a.done)} />
+            <Tick done={a.done} label={a.done ? `Mark not done: ${a.text}` : `Mark done: ${a.text}`} onToggle={onTick ? () => onTick(a.id, !a.done) : undefined} />
             <div className="min-w-0 flex-1">
               <div className="flex items-start gap-2">
                 {canEdit

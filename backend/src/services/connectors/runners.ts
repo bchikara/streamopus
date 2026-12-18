@@ -52,7 +52,7 @@ async function connected(userId: string, tool: ConnectorTool): Promise<SealedCon
 const pickFirst = (tool: ConnectorTool): ConnectorError => new ConnectorError('fatal', `Pick a ${TOOLS[tool].target.toLowerCase()} for ${TOOLS[tool].name} in Settings > Meeting tools first.`);
 
 function itemOf(ctx: RunCtx) {
-  const item = notesIn(ctx.m).actions.find((a) => a.id === ctx.row.itemId);
+  const item = notesIn(ctx.m, ctx.userId).actions.find((a) => a.id === ctx.row.itemId);
   if (!item) throw new ConnectorError('fatal', 'That action item is no longer in the notes.');
   return item;
 }
@@ -113,7 +113,7 @@ export async function runNotion(ctx: RunCtx): Promise<Outcome> {
   if (!id || (kind !== 'page' && kind !== 'database')) throw pickFirst('notion');
   const ref = await meetingRef(ctx.m, ctx.deps.cfg);
   const marker = `#cue-${refOf(String(ctx.row._id))}`;
-  const blocks = notionBlocks(notesIn(ctx.m), ref, marker);
+  const blocks = notionBlocks(notesIn(ctx.m, String(ctx.m.userId)), ref, marker);
   const title = notionTitle(ref);
   const label = `Added to ${conn.target?.name ?? 'Notion'}`;
   return withToken(conn, ctx.deps.http, async (t) => {

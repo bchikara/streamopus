@@ -30,7 +30,7 @@ export async function runAutopilot(meetingId: string, deps: RunDeps = { http: fe
   const on = await Connection.find({ userId: m.userId, autopilot: true, status: 'connected' }).select('tool').lean<Array<{ tool: ConnectorTool }>>();
   if (!on.length) return 0;
   const tools = new Set(on.map((c) => c.tool).filter((t) => TOOLS[t].autopilot && toolAllowed(policy, t)));
-  const mine = new Set(notesIn(m).actions.filter((a) => a.ownerUserId === host).map((a) => a.id));
+  const mine = new Set(notesIn(m, host).actions.filter((a) => a.ownerUserId === host).map((a) => a.id));
   const { proposals } = await agentView(m, host, true, deps.cfg);
   const due = proposals.filter((p) => p.state === 'ready' && p.tool !== 'cue' && tools.has(p.tool) && (p.kind !== 'task' || (p.itemId !== undefined && mine.has(p.itemId))));
   let ran = 0;

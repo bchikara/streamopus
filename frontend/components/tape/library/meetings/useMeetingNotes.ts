@@ -16,7 +16,7 @@ import { cleanForSave, type MeetingNotes } from '@/lib/meeting/notes';
  */
 
 /** aiOff: the workspace's meeting rules keep this meeting away from AI (not a missing key). */
-export interface NotesReply { notes: MeetingNotes; saved: boolean; canEdit: boolean; aiAvailable: boolean; aiOff: boolean }
+export interface NotesReply { notes: MeetingNotes; saved: boolean; canEdit: boolean; canTick: boolean; aiAvailable: boolean; aiOff: boolean }
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 export type WriteOutcome = 'ok' | 'not-set-up' | 'failed';
 type Body = Pick<MeetingNotes, 'summary' | 'decisions' | 'actions'>;
@@ -25,7 +25,7 @@ const SAVE_DELAY_MS = 700;
 
 function pickNotes(b: Record<string, unknown>): NotesReply | null {
   if (!b.notes || typeof b.notes !== 'object') return null;
-  return { notes: b.notes as MeetingNotes, saved: Boolean(b.saved), canEdit: Boolean(b.canEdit), aiAvailable: Boolean(b.aiAvailable), aiOff: Boolean(b.aiOff) };
+  return { notes: b.notes as MeetingNotes, saved: Boolean(b.saved), canEdit: Boolean(b.canEdit), canTick: b.canTick !== false, aiAvailable: Boolean(b.aiAvailable), aiOff: Boolean(b.aiOff) };
 }
 
 export function useMeetingNotes(meetingId: string) {

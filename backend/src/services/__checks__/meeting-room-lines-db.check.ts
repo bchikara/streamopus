@@ -67,10 +67,10 @@ interface Client { socket: ClientSocket; got: Line[] }
 interface Answer { status: number; body: Record<string, unknown> }
 type Handler = (req: Request, res: Response) => Promise<void>;
 
-async function call(handler: Handler, userId: string, params: Record<string, string>): Promise<Answer> {
+async function call(handler: Handler, userId: string, params: Record<string, string>, body: Record<string, unknown> = {}): Promise<Answer> {
   const out: Answer = { status: 200, body: {} };
   const res = { status(code: number) { out.status = code; return res; }, json(body: Record<string, unknown>) { out.body = body; return res; } };
-  await handler({ params, body: {}, query: {}, headers: {}, user: { userId } } as unknown as Request, res as unknown as Response);
+  await handler({ params, body, query: {}, headers: {}, user: { userId } } as unknown as Request, res as unknown as Response);
   return out;
 }
 
@@ -98,6 +98,45 @@ function client(port: number, userId: string): Promise<Client> {
 
 const texts = (ls: ReadonlyArray<Line>) => ls.map((l) => l.text).sort().join('|');
 const words = (text: string, at: number) => [{ start: at, end: at + 500, text }];
+
+interface NotesCtx { meetingId: string; host: string; cohost: string; ana: string; notesCtl: typeof import('../../controllers/meetingNotesController') }
+
+/**
+ * Security review 2026-12-18 (second finding): AI or hand-written notes may draw on any room whatever line
+ * they cite. A reader who was not in room B never sees an item, a summary sentence, a follow-up, an agent
+ * item or a memory sourced from room B; the crew see the notes as written.
+ */
+async function writtenNotesStayInTheirRooms(c: NotesCtx): Promise<void> {
+  const { default: Meeting } = await import('../../models/Meeting');
+  const { default: MeetingMemory } = await import('../../models/MeetingMemory');
+  const { draftInputOf } = await import('../meetingFollowUp');
+  const { notesIn } = await import('../connectors/agentState');
+  const { syncMeetingMemory } = await import('../meetingMemory');
+  const m = await Meeting.findById(c.meetingId);
+  if (!m) throw new Error('meeting gone');
+  const lineOf = (needle: string) => m.lines.find((l) => l.text.includes(needle))?.id;
+  await Meeting.updateOne({ _id: m._id }, { $set: { memoryOn: [c.ana], notes: {
+    summary: 'Room B decided the hidden launch.', source: 'ai', writtenAt: new Date(),
+    decisions: [{ id: 'd-ai-0', text: 'Ship the hidden launch from room B', lineId: lineOf('main room') }],
+    actions: [{ id: 'a-ai-0', text: 'Bea prepares the hidden launch', lineId: lineOf('room B'), done: false }, { id: 'a-ai-1', text: 'Hidden item without a line', done: false }],
+  } } });
+  const fresh = await Meeting.findById(m._id);
+  if (!fresh) throw new Error('meeting gone');
+  const notes = async (u: string) => JSON.stringify((await call(c.notesCtl.getNotes, u, { id: c.meetingId })).body.notes ?? {});
+  const leaks = (text: string) => /[Hh]idden|room B|B \(Bea\)/.test(text);
+  const anaNotes = await notes(c.ana);
+  check(!leaks(anaNotes), 'notes: Ana sees no item, summary or sentence sourced from room B', anaNotes);
+  check(leaks(await notes(c.host)) && (await notes(c.host)).includes('Room B decided'), 'notes: the host sees the notes as written');
+  check(leaks(await notes(c.cohost)), 'notes: a co-host sees the notes as written');
+  check((await call(c.notesCtl.patchAction, c.ana, { id: c.meetingId, actionId: 'a-ai-0' }, { done: true })).status === 403, 'notes: Ana cannot tick an item she cannot see');
+  const draft = JSON.stringify(await draftInputOf(fresh));
+  check(!leaks(draft), 'follow-up: the email draft (sent to everyone) holds nothing from a room', draft);
+  check(!leaks(JSON.stringify(notesIn(fresh, c.ana))), 'agent: Ana\'s tools see nothing from room B');
+  check(leaks(JSON.stringify(notesIn(fresh, c.host))), 'agent: the host\'s tools see the notes as written');
+  await syncMeetingMemory(c.meetingId, { only: c.ana });
+  const kept = await MeetingMemory.find({ userId: new mongoose.Types.ObjectId(c.ana), meetingId: m._id }).lean();
+  check(!leaks(JSON.stringify(kept.map((k) => k.text))), 'memory: Ana keeps nothing from room B', kept.map((k) => k.text));
+}
 
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
@@ -176,6 +215,7 @@ async function main(): Promise<void> {
     const notes = async (u: string) => JSON.stringify((await call(notesCtl.getNotes, u, { id: String(meeting._id) })).body.notes ?? {});
     check(!(await notes(ben)).includes('Breakout rooms: A') && !(await notes(ben)).includes('room A'), 'after: Ben\'s notes say nothing of the rooms', await notes(ben));
     check((await notes(host)).includes('Breakout rooms: A (Ana); B (Bea).'), 'after: the host\'s notes name every room');
+    await writtenNotesStayInTheirRooms({ meetingId: String(meeting._id), host, cohost, ana, notesCtl });
   } finally {
     clients.forEach((c) => c.socket.close());
     close();

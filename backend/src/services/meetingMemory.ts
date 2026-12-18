@@ -7,8 +7,9 @@ import { logger } from '../utils/logger';
 import { factsOf, itemsFor, mergePlan, seriesKey, type Family, type MemoryItem } from '../utils/meetingMemory';
 import { getLlm, type LlmClient } from './llm';
 import { memoryFactsAi } from './meetingMemoryAi';
-import { autoNotes, notesOf } from './meetingNotesStore';
+import { autoNotes, notesForReader, notesOf } from './meetingNotesStore';
 import { meetingReader, type MeetingFacts } from './meetingReaders';
+import { hidesAny, mayRead as mayReadLine } from '../utils/meetingRoomLines';
 import { llmUnder, policyFor } from './meetingPolicy';
 
 /**
@@ -146,10 +147,21 @@ export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {
   const lines = m.lines.filter((l) => !quiet.has(l.userId));
   const notes = rememberedNotes(m, lines);
   const ai = await aiFacts(m, lines, policy.aiWriting, opts);
-  const facts = [...factsOf(lines), ...(ai ?? [])].filter((f) => !f.about.some((p) => p.userId !== undefined && quiet.has(p.userId)));
+  const notQuiet = (f: MemoryItem) => !f.about.some((p) => p.userId !== undefined && quiet.has(p.userId));
+  const facts = [...factsOf(lines), ...(ai ?? [])].filter(notQuiet);
   const families: Family[] = ai ? ['notes', 'rules', 'ai'] : ['notes', 'rules'];
   const series = await seriesOf(m);
-  for (const owner of owners) await applyItems(owner, m, series, itemsFor(owner, notes, m.people, facts), families);
+  for (const owner of owners) {
+    // Someone not in every breakout room keeps only what they may read (utils/meetingRoomLines.ts), fail closed:
+    // notes read by rules from their lines, facts from their lines, no AI facts (those may draw on any room).
+    if (hidesAny(lines, owner, owner === String(m.userId))) {
+      const mine = lines.filter((l) => mayReadLine(l, owner, false));
+      const own = notesForReader(notes, { lines, people: m.people, startedAt: m.startedAt }, owner, false);
+      await applyItems(owner, m, series, itemsFor(owner, own, m.people, factsOf(mine).filter(notQuiet)), ['notes', 'rules']);
+      continue;
+    }
+    await applyItems(owner, m, series, itemsFor(owner, notes, m.people, facts), families);
+  }
   return owners.length;
 }
 

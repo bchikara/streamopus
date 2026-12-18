@@ -4,7 +4,7 @@ import Meeting, { type IMeeting, type IMeetingNotes } from '../models/Meeting';
 import User from '../models/User';
 import { keepDone, writeNotes, type WrittenNotes } from '../utils/meetingNotes';
 import { withRooms } from '../utils/meetingNotesRooms';
-import { hidesAny, itemsFor, mayRead } from '../utils/meetingRoomLines';
+import { hidesAny, mayRead } from '../utils/meetingRoomLines';
 
 /**
  * Where a meeting's notes and share link are kept (controllers/
@@ -27,17 +27,33 @@ export function notesOf(m: MeetingDoc): NotesView {
 }
 
 /**
- * The notes as one reader may see them. The crew see them whole. Anyone else
- * loses the items that came from breakout rooms they were not in, and when
- * such rooms exist, a summary read by rules from the lines they may read
- * (the stored summary covers every room).
+ * The notes as one reader may see them (security review 2026-12-18, fail
+ * closed). The crew see them whole. When some breakout room's lines are
+ * hidden from this reader, the stored notes are not shown at all: an AI or
+ * hand-written summary or item may draw on any room whatever line it cites.
+ * They get notes read by rules from only the lines they may read (main room
+ * and their own rooms; each rule item comes from exactly one such line), with
+ * the ticks on items still there. With no rooms hidden, nothing changes.
+ * The rest of the notes' uses follow the same rule: the follow-up email
+ * (everyoneNotes), agent actions (connectors/agentState.ts notesIn) and memory.
  */
 export function notesForReader(notes: IMeetingNotes, m: Pick<MeetingDoc, 'lines' | 'people' | 'startedAt'>, userId: string, crew: boolean): IMeetingNotes {
   if (!hidesAny(m.lines, userId, crew)) return notes;
   const visible = m.lines.filter((l) => mayRead(l, userId, false));
-  const summary = withRooms(writeNotes(visible, m.people, new Date(m.startedAt)), visible, { summary: true }).summary;
-  return { ...notes, summary, decisions: itemsFor(notes.decisions, m.lines, userId, false), actions: itemsFor(notes.actions, m.lines, userId, false) };
+  const written = withRooms(writeNotes(visible, m.people, new Date(m.startedAt)), visible, { summary: true });
+  return {
+    summary: written.summary, decisions: written.decisions, actions: keepDone(written.actions, notes.actions),
+    source: 'auto', writtenAt: notes.writtenAt ?? new Date(m.startedAt),
+  };
 }
+
+/** The notes everyone who was in the meeting may read: the main room's lines only, when rooms were used (the follow-up email goes to all). */
+export function everyoneNotes(m: MeetingDoc): IMeetingNotes {
+  return notesForReader(notesOf(m).notes, m, '', false);
+}
+
+/** Can this reader tick items? Not when they see notes rebuilt from their own lines (the ids are not the stored ones). */
+export const mayTick = (m: Pick<MeetingDoc, 'lines'>, userId: string, crew: boolean): boolean => !hidesAny(m.lines, userId, crew);
 
 /** Stores written notes, keeping the ticks of items that are still there. */
 export async function storeNotes(m: MeetingDoc, raw: WrittenNotes, source: IMeetingNotes['source']): Promise<IMeetingNotes> {
