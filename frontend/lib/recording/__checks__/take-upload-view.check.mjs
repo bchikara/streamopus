@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types lib/recording/__checks__/take-upload-view.check.mjs
 // The words for an unfinished take upload on Today, the Library and Needs you (lib/recording/takeUploadView.ts):
 // a spinner only while it really moves, Resume only where the local copy is, Keep/Remove once it will not finish.
-import { takeUploadLine, groupUploadLine, uploadNeed, safetyLine } from '../takeUploadView.ts';
+import { takeUploadLine, groupUploadLine, uploadNeed, safetyLine, copyAction } from '../takeUploadView.ts';
 
 let fail = 0;
 const t = (name, got, want) => {
@@ -32,6 +32,16 @@ t('needs you: still uploading is not a need', uploadNeed(u('uploading'), 'Mornin
 t('safety: backup filled 42 s', safetyLine({ kind: 'backup', sec: 42 }), { text: 'Safe (backup quality for 0:42)', tone: 'safe' });
 t('safety: no backup, honest gap', safetyLine({ kind: 'missing', sec: 42 }), { text: 'Upload didn’t finish · 42 sec missing', tone: 'failed' });
 t('safety: device came back', safetyLine({ kind: 'upgraded', sec: 0 }).text, 'Safe · full quality arrived later');
+
+// The device's copy (security review: the only full copy is never thrown away while the take can come back).
+t('copy: every part on the server, drop it without sending', copyAction('complete', true), 'drop');
+t('copy: take in the Trash, keep it and send nothing', copyAction('trashed', true), 'keep');
+t('copy: approved, keep it and send nothing', copyAction('approved', true), 'keep');
+t('copy: purged session take, drop it', copyAction('gone', true), 'drop');
+t('copy: no take yet for a take with no session, send it', copyAction('gone', false), 'send');
+t('copy: finished by the server without it, send the rest', copyAction('auto', true), 'send');
+t('copy: never declared, send it', copyAction('none', true), 'send');
+t('copy: server unreachable, send (it reconciles parts first)', copyAction(undefined, true), 'send');
 
 process.stdout.write(fail ? `\n${fail} failed\n` : '\nall passed\n');
 process.exit(fail ? 1 : 0);

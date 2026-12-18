@@ -65,3 +65,18 @@ export function safetyLine(s: TakeSafety): { text: string; tone: 'safe' | 'faile
   if (s.kind === 'upgraded') return { text: 'Safe · full quality arrived later', tone: 'safe' };
   return { text: s.sec > 0 ? `Upload didn’t finish · ${s.sec} sec missing` : 'Upload didn’t finish', tone: 'failed' };
 }
+
+/**
+ * What to do with this device's copy of a take, from the server (backend services/takeParts.ts deviceState):
+ *   drop  the server holds every part from this recording ('complete'), or the take no longer exists ('gone',
+ *         purged or deleted for good; only for a session take, whose take the server makes at its start)
+ *   keep  in the Trash or approved: send nothing, but keep the copy (a restore or a reopen may still want it)
+ *   send  anything else: never declared, or finished by the server without it ('auto', the upgrade)
+ */
+export type CopyAction = 'drop' | 'keep' | 'send';
+
+export function copyAction(state: string | undefined, sessionTake: boolean): CopyAction {
+  if (state === 'complete' || (state === 'gone' && sessionTake)) return 'drop';
+  if (state === 'trashed' || state === 'approved') return 'keep';
+  return 'send';
+}

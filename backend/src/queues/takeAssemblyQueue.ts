@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 
 import { MultipartUpload, IMultipartUpload } from '../models/MultipartUpload';
 import { Recording, Project, IRecording } from '../models/Project';
-import { ensureRecording, markStreamDone, readTakePart, setTakeGaps, setTakePart, takePartKey, TakeLocked } from '../services/takeParts';
+import { ensureRecording, markStreamDone, OPEN_TAKE, readTakePart, setTakeGaps, setTakePart, takePartKey, TakeLocked } from '../services/takeParts';
 import { gapsOf, indexesToStitch, missingSegmentIndexes, stillExpected } from '../services/takeGaps';
 import { Track } from '../models/Track';
 import { R2FileManager } from '../services/r2Service';
@@ -136,10 +136,30 @@ export async function dropLeftOutSegments(data: Pick<TakeAssemblyJob, 'recording
   return deleted;
 }
 
+/**
+ * The new tracks replace the stream's old ones (an earlier attempt's, or what the server built while the device
+ * was away) in ONE write conditional on the take still being open (takeParts.ts OPEN_TAKE). A take approved or
+ * trashed meanwhile matches nothing: the new tracks are removed and the old media stays exactly as it was.
+ */
+export async function swapTracks(recordingId: unknown, old: Array<{ _id: mongoose.Types.ObjectId; s3Key?: string }>, added: mongoose.Types.ObjectId[]): Promise<void> {
+  const oldIds = old.map((t) => t._id);
+  const done = await Recording.updateOne({ _id: recordingId, ...OPEN_TAKE }, [
+    { $set: { trackIds: { $setUnion: [{ $setDifference: [{ $ifNull: ['$trackIds', []] }, oldIds] }, added] } } },
+  ]);
+  if (done.matchedCount !== 1) {
+    await Track.deleteMany({ _id: { $in: added } });
+    throw new TakeLocked('approved');
+  }
+  if (!old.length) return;
+  await Track.deleteMany({ _id: { $in: oldIds } });
+  await Promise.all(old.map((t) => (t.s3Key?.startsWith('uploads/') ? deleteObject(t.s3Key).catch(() => false) : false)));
+}
+
 /** Uploads one assembled stream and saves its tracks on the take. */
 async function saveStreamTracks(
   data: TakeAssemblyJob, recording: IRecording, streamType: TakeStream,
   file: { outputPath: string; size: number; mimeType: string; durationSec: number; hasAudio: boolean; width?: number; height?: number },
+  old: Array<{ _id: mongoose.Types.ObjectId; s3Key?: string }>,
 ): Promise<void> {
   const isVideo = file.mimeType.startsWith('video/');
   const { key } = await R2FileManager.uploadToR2(file.outputPath, isVideo ? 'video' : 'audio');
@@ -159,7 +179,7 @@ async function saveStreamTracks(
   // mic track, so the person's own mic is always the voice the editor plays.
   const phone = streamType === 'phone';
   const trackIds = isVideo ? await createVideoTracks(phone ? { ...source, hasAudio: false } : source, recording, key) : phone ? [] : await createAudioTracks(source, recording, key);
-  await Recording.updateOne({ _id: recording._id }, { $addToSet: { trackIds: { $each: trackIds } } });
+  await swapTracks(recording._id, old, trackIds);
   // 4K and 60 fps takes edit from a 720p copy (services/media/takePreview.ts); the original is kept for export.
   if (isVideo && trackIds[0]) {
     void enqueueTakePreview({ recordingId: String(recording._id), userId: data.userId, trackId: String(trackIds[0]) })
@@ -176,13 +196,9 @@ async function assembleStream(
   const part = takePartKey(data.userId, data.part);
   const done = (await readTakePart(String(recording._id), part))?.streams?.[streamType];
   if (done) return done.durationSec;
-  // An earlier attempt may have saved some of this stream's tracks before failing: clear them and redo it whole.
-  const partial = await Track.find({ recordingId: recording._id, sourceId: { $in: [sourceId, `${sourceId}-audio`] } }).select('_id');
-  if (partial.length) {
-    const ids = partial.map((t) => t._id);
-    await Track.deleteMany({ _id: { $in: ids } });
-    await Recording.updateOne({ _id: recording._id }, { $pull: { trackIds: { $in: ids } } });
-  }
+  // An earlier attempt's tracks, or the ones built while the device was away: replaced only once the new ones exist (swapTracks).
+  const old = await Track.find({ recordingId: recording._id, sourceId: { $in: [sourceId, `${sourceId}-audio`] } }).select('_id s3Key')
+    .lean<Array<{ _id: mongoose.Types.ObjectId; s3Key?: string }>>();
 
   const segments = await loadSegments(data.recordingClientId, data.userId, streamType, data.sessionId);
   const lost = data.lost?.[streamType];
@@ -207,12 +223,12 @@ async function assembleStream(
     const stitched = { ...own, ...(backup?.file ?? {}) };
     if (streamType === 'music' && await musicStreamIsSilent(stitched.outputPath)) {
       // The host played no music this take: nothing to keep.
-      await markStreamDone(String(recording._id), data.userId, streamType, 0);
+      if (!(await markStreamDone(String(recording._id), data.userId, streamType, 0))) throw new TakeLocked('approved');
       logger.info('Take music stream skipped: silent', { recordingId: String(recording._id) });
       return 0;
     }
-    await saveStreamTracks(data, recording, streamType, stitched);
-    await markStreamDone(String(recording._id), part, streamType, stitched.durationSec, stitched.covered);
+    await saveStreamTracks(data, recording, streamType, stitched, old);
+    if (!(await markStreamDone(String(recording._id), part, streamType, stitched.durationSec, stitched.covered))) throw new TakeLocked('approved');
 
     logger.info('Take stream assembled', {
       recordingId: String(recording._id), streamType, segments: declared, mode: stitched.mode, durationSec: stitched.durationSec,
@@ -221,7 +237,7 @@ async function assembleStream(
   } catch (error) {
     if (!(error instanceof NoSoundToKeepError)) throw error;
     // Audio-only take, silent picture: there is nothing to keep, and that is not a failure.
-    await markStreamDone(String(recording._id), part, streamType, 0);
+    if (!(await markStreamDone(String(recording._id), part, streamType, 0))) throw new TakeLocked('approved');
     logger.info('Take stream skipped: audio-only take, stream has no sound', { recordingId: String(recording._id), streamType });
     return 0;
   } finally {
@@ -267,10 +283,10 @@ async function assembleOnce(data: TakeAssemblyJob, recording: IRecording, part: 
 
   // $max: participants finish in any order; the take is as long as its longest track.
   await Recording.updateOne(
-    { _id: recording._id },
+    { _id: recording._id, ...OPEN_TAKE },
     { $set: { recordingEndedAt: new Date() }, $max: { duration: Math.round(longest * 1000) / 1000 } },
   );
-  await setTakePart(String(recording._id), part, 'ready');
+  if (!(await setTakePart(String(recording._id), part, 'ready'))) throw new TakeLocked('approved');
   await Project.updateOne(
     { _id: new mongoose.Types.ObjectId(data.projectId) },
     { $addToSet: { recordings: recording._id } },

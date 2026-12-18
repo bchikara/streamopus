@@ -214,7 +214,9 @@ export const getTakeStatus = async (req: Request, res: Response): Promise<void> 
     }
     const status = await takeStatusFor(clientId, takePartKey(String(req.user!.userId), req.phoneCamera ? 'phone' : undefined));
     if (!status) {
-      res.status(404).json({ success: false, message: 'No take of yours with this id' });
+      // No take at all (purged, or deleted for good): the device may forget its copy. Otherwise their part was never declared.
+      const gone = !(await Recording.exists({ tempRecordingId: clientId }));
+      res.status(404).json({ success: false, state: gone ? 'gone' : 'none', message: 'No take of yours with this id' });
       return;
     }
     res.json({ success: true, ...status });

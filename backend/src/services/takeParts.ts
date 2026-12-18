@@ -83,6 +83,12 @@ export class TakeLocked extends Error {
   constructor(readonly reason: 'approved' | 'trashed') { super(reason === 'approved' ? 'This take is approved and locked.' : 'This take is in the Trash.'); }
 }
 
+/**
+ * The filter every write that builds a take's media carries (security review 2026-12-18): not in the Trash and not
+ * approved. A take locked while its assembly runs matches nothing, so the write does nothing and the old media stays.
+ */
+export const OPEN_TAKE = { deletedAt: null, mediaLockedAt: null } as const;
+
 /** Throws TakeLocked for a take in the Trash or approved; every path that builds a take's media asks first. */
 export async function assertTakeOpen(recordingId: unknown): Promise<void> {
   if (await Recording.exists({ _id: recordingId, ...IN_TRASH })) throw new TakeLocked('trashed');
@@ -91,7 +97,12 @@ export async function assertTakeOpen(recordingId: unknown): Promise<void> {
 
 /** The same question without throwing. */
 export async function takeLocked(recordingId: unknown): Promise<boolean> {
-  try { await assertTakeOpen(recordingId); return false; } catch (e) { if (e instanceof TakeLocked) return true; throw e; }
+  return (await lockOf(recordingId)) !== null;
+}
+
+/** Why the take cannot change now, or null. */
+export async function lockOf(recordingId: unknown): Promise<'trashed' | 'approved' | null> {
+  try { await assertTakeOpen(recordingId); return null; } catch (e) { if (e instanceof TakeLocked) return e.reason; throw e; }
 }
 
 const sameSession = (rec: { sessionId?: unknown } | null, sessionId: string | undefined) => String(rec?.sessionId ?? '') === String(sessionId ?? '');
@@ -170,17 +181,20 @@ async function createLooseTake(data: TakeAssemblyJob): Promise<IRecording> {
 }
 
 /** Sets one participant's status (keeping their finished streams) and re-derives the Recording's status. */
-export async function setTakePart(recordingId: mongoose.Types.ObjectId | string, userId: string, status: TakePartStatus, error?: string): Promise<void> {
+export async function setTakePart(recordingId: mongoose.Types.ObjectId | string, userId: string, status: TakePartStatus, error?: string): Promise<boolean> {
   const path = partPath(userId);
-  await Recording.updateOne({ _id: recordingId }, [
+  // 'ready' says the media is in place: only on a take still open (OPEN_TAKE); the others are bookkeeping.
+  const done = await Recording.updateOne({ _id: recordingId, ...(status === 'ready' ? OPEN_TAKE : {}) }, [
     { $set: { [`${path}.status`]: status, [`${path}.error`]: error ?? '', [`${path}.at`]: '$$NOW' } },
     { $set: { status: DERIVED_STATUS } },
   ]);
+  return done.matchedCount === 1;
 }
 
-/** Records that a stream's tracks are saved and linked, so a retry never redoes or half-redoes it. */
-export async function markStreamDone(recordingId: mongoose.Types.ObjectId | string, userId: string, stream: string, durationSec: number, covered?: TakeStreamDone['covered']): Promise<void> {
-  await Recording.updateOne({ _id: recordingId }, { $set: { [`${partPath(userId)}.streams.${stream}`]: { durationSec, ...(covered ? { covered } : {}) } } });
+/** Records that a stream's tracks are saved and linked, so a retry never redoes or half-redoes it. False: the take was locked meanwhile. */
+export async function markStreamDone(recordingId: mongoose.Types.ObjectId | string, userId: string, stream: string, durationSec: number, covered?: TakeStreamDone['covered']): Promise<boolean> {
+  const done = await Recording.updateOne({ _id: recordingId, ...OPEN_TAKE }, { $set: { [`${partPath(userId)}.streams.${stream}`]: { durationSec, ...(covered ? { covered } : {}) } } });
+  return done.matchedCount === 1;
 }
 
 /** Records the holes this participant's take was assembled around (replaces any earlier list). */
@@ -193,16 +207,32 @@ export async function readTakePart(recordingId: mongoose.Types.ObjectId | string
   return doc?.takeParts?.[userId] ?? null;
 }
 
+/**
+ * What the recording device should do with its local copy (frontend lib/recording/backgroundResume.ts):
+ *   complete            every part is on the server, built from its own recording: drop the copy, send nothing
+ *   trashed / approved  nothing may change the take now: send nothing, KEEP the copy (a restore or a reopen may want it)
+ *   auto                the server finished it without the device: send the rest (the upgrade)
+ *   assembling / error  as before
+ * `gone` (no take at all: purged or deleted for good) is answered by the status route.
+ */
+export type TakeDeviceState = 'complete' | 'trashed' | 'approved' | 'auto' | 'assembling' | 'error';
+
+export function deviceState(status: TakePartStatus, auto: boolean, lock: 'trashed' | 'approved' | null): TakeDeviceState {
+  if (lock) return lock;
+  if (status === 'ready') return auto ? 'auto' : 'complete';
+  return status;
+}
+
 /** This participant's view of a take, for the client to poll after it declared the take complete. */
-export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string; gaps: TakeGap[]; truncated: boolean; auto: boolean; locked: boolean } | null> {
+export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string; gaps: TakeGap[]; truncated: boolean; auto: boolean; lock: 'trashed' | 'approved' | null; state: TakeDeviceState } | null> {
   const path = partPath(userId);
   const doc = await Recording.findOne({ tempRecordingId: clientId, [path]: { $exists: true } })
     .select(path).lean<{ _id: mongoose.Types.ObjectId; takeParts?: Record<string, TakePart> }>();
   const part = doc?.takeParts?.[userId];
   if (!doc || !part) return null;
   const gaps = Array.isArray(part.gaps) ? part.gaps : [];
-  // Locked (approved or in the Trash): the device stops trying and forgets its copy; nothing can replace the take now.
-  const locked = await takeLocked(doc._id);
+  // Locked: the device stops sending. In the Trash it keeps its copy (a restore may still want it); approved, it keeps it too.
+  const lock = await lockOf(doc._id);
   // `auto`: the server finished it without the device; the device still sends what it holds (frontend lib/recording/backgroundResume.ts).
-  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined, gaps, truncated: gaps.length > 0, auto: Boolean(part.auto), locked };
+  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined, gaps, truncated: gaps.length > 0, auto: Boolean(part.auto), lock, state: deviceState(part.status, Boolean(part.auto), lock) };
 }

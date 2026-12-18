@@ -90,7 +90,34 @@ async function run(): Promise<void> {
   t('safety: upgraded after the device came back', takeSafety({ ...base, takeParts: { u: { status: 'ready', upgradedAt: new Date() } } })?.kind === 'upgraded');
   t('safety: an ordinary take has none', takeSafety({ ...base, takeParts: { u: { status: 'ready' } } }) === undefined);
   await locked(db, id, show, ended, now);
+  await midway(db, id, show);
   await takeAssemblyQueue.close();
+}
+
+/** Locked while assembly runs: every media write matches nothing and the old media stays (security review TOCTOU). */
+async function midway(db: Db, id: () => import('mongoose').Types.ObjectId, show: unknown): Promise<void> {
+  const { markStreamDone, setTakePart } = await import('../takeParts');
+  const { swapTracks } = await import('../../queues/takeAssemblyQueue');
+  const user = String(id());
+  const oldTrack = id(); const newTrack = id();
+  const rec = { _id: id(), projectId: show, tempRecordingId: 'take-midway', name: 'M', duration: 30, status: 'processing', trackIds: [oldTrack], tracks: [], participants: [], takeParts: { [user]: { status: 'assembling', at: new Date() } } };
+  await db.collection('recordings').insertOne(rec);
+  await db.collection('tracks').insertMany([{ _id: oldTrack, recordingId: rec._id, type: 'video', status: 'ready', s3Key: 'k/old-midway' }, { _id: newTrack, recordingId: rec._id, type: 'video', status: 'ready', s3Key: 'k/new-midway' }]);
+  // Approved while the job was stitching: the approval flow sets mediaLockedAt first (services/approvals/flow.ts saveIf).
+  await db.collection('recordings').updateOne({ _id: rec._id }, { $set: { mediaLockedAt: new Date() } });
+  let threw = '';
+  try { await swapTracks(rec._id, [{ _id: oldTrack as never }], [newTrack as never]); } catch (e) { threw = (e as Error).constructor.name; }
+  const after = await db.collection('recordings').findOne({ _id: rec._id });
+  t('swap on a take locked midway: refused, old track still linked', threw === 'TakeLocked' && String(after?.trackIds) === String([oldTrack]), `${threw} ${String(after?.trackIds)}`);
+  t('swap on a take locked midway: the new track is removed, the old one kept', !(await db.collection('tracks').findOne({ _id: newTrack })) && Boolean(await db.collection('tracks').findOne({ _id: oldTrack })));
+  t('markStreamDone on a locked take writes nothing', !(await markStreamDone(String(rec._id), user, 'camera', 10)) && !(await db.collection('recordings').findOne({ _id: rec._id }))?.takeParts?.[user]?.streams);
+  t('setTakePart ready on a locked take writes nothing', !(await setTakePart(String(rec._id), user, 'ready')) && (await db.collection('recordings').findOne({ _id: rec._id }))?.takeParts?.[user]?.status === 'assembling');
+  await db.collection('recordings').updateOne({ _id: rec._id }, { $unset: { mediaLockedAt: 1 } });
+  const fresh = id();
+  await db.collection('tracks').insertOne({ _id: fresh, recordingId: rec._id, type: 'video', status: 'ready', s3Key: 'k/fresh-midway' });
+  await swapTracks(rec._id, [{ _id: oldTrack as never }], [fresh as never]);
+  const open = await db.collection('recordings').findOne({ _id: rec._id });
+  t('reopened: the swap goes through in one write, old track gone', String(open?.trackIds) === String([fresh]) && !(await db.collection('tracks').findOne({ _id: oldTrack })));
 }
 
 type Db = NonNullable<typeof import('mongoose').default.connection.db>;
@@ -112,7 +139,9 @@ async function locked(db: Db, id: () => import('mongoose').Types.ObjectId, show:
   t('the approved take keeps its part as it was (no upgrade)', JSON.stringify(before?.takeParts) === JSON.stringify(approved.takeParts) && before?.status === 'ready');
   t('backup fill leaves an approved take alone', (await wholeFromBackup(String(approved._id), String(user))).kind === 'none');
   const status = await takeStatusFor('take-approved', String(user));
-  t('the take status tells the device it is locked', status?.locked === true, JSON.stringify(status));
+  t('the take status tells the device it is approved: keep the copy, send nothing', status?.lock === 'approved' && status.state === 'approved', JSON.stringify(status));
+  const inTrash = await takeStatusFor('take-trashed', String(user));
+  t('a take in the Trash reads trashed, not complete (the copy is kept)', inTrash?.state === 'trashed', JSON.stringify(inTrash));
   const other = id();
   await db.collection('multipartuploads').insertOne({ _id: id(), userId: other, projectId: show, sessionId: session, recordingClientId: 'take-trashed', streamType: 'camera', segmentIndex: 0, segmentStartMs: 0, uploadId: 'up-trash', key: 'k/t', bucket: 'b', fileName: 'f', fileSize: 0, fileType: 'video', mimeType: 'video/webm', totalParts: 1, completedParts: [], status: 'completed', createdAt: new Date(now - 5 * MIN), updatedAt: new Date(now - 5 * MIN) });
   await autoDeclareQuietTakes(now + 2000);

@@ -109,6 +109,8 @@ export interface IRecording extends Document, ITrashed {
   multitrack?: IMultitrack;
   /** Studio takes: each participant's assembly, keyed by user id (services/takeParts.ts). */
   takeParts?: Record<string, { status: 'assembling' | 'ready' | 'error'; error?: string; at: Date; streams?: Record<string, { durationSec: number }> }>;
+  /** Set while the take is approved (services/approvals/flow.ts): writes that build its media are conditional on it being absent (takeParts.ts OPEN_TAKE). */
+  mediaLockedAt?: Date;
 
   // DEPRECATED: Old processing metadata (kept for backward compatibility)
   processingMetadata?: IProcessingMetadata;
@@ -356,6 +358,7 @@ const RecordingSchema = new Schema<IRecording>(
     transcriptProgress: { type: Number, min: 0, max: 100 },
     status: { type: String, enum: ['processing', 'ready', 'error'], default: 'processing' },
     takeParts: { type: Schema.Types.Mixed, default: undefined },
+    mediaLockedAt: { type: Date },
     still: {
       type: new Schema({ width: { type: Number, required: true }, height: { type: Number, required: true } }, { _id: false }),
       default: undefined,

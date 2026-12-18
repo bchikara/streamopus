@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { recordingOrchestrator } from './RecordingOrchestrator';
 import { takeJournal } from './takeJournal';
 import { logger } from '@/lib/logger';
+import { copyAction } from './takeUploadView';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { RecordingQualitySettings } from '@/types/recording';
 
@@ -57,20 +58,13 @@ export async function refreshLocal(participantId: string): Promise<ReadonlySet<s
   return local;
 }
 
-/**
- * The server already holds this person's part of the take, assembled from their own recording: the journal
- * is a leftover, so it is deleted without sending anything. A part the server finished without the device
- * (`auto`, services/autoDeclare.ts) is still sent: the device's full recording replaces the backup stretch.
- */
-async function serverHasIt(takeId: string): Promise<boolean> {
+async function serverState(takeId: string): Promise<string | undefined> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/recordings/takes/${encodeURIComponent(takeId)}/status`, { credentials: 'include' });
-    if (!res.ok) return false;
-    const body = (await res.json()) as { status?: string; auto?: boolean; locked?: boolean };
-    // Approved or in the Trash: nothing may replace it now, so the copy here is not sent either.
-    return Boolean(body.locked) || (body.status === 'ready' && !body.auto);
+    if (res.status !== 200 && res.status !== 404) return undefined;
+    return ((await res.json()) as { state?: string }).state;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -78,7 +72,10 @@ async function serverHasIt(takeId: string): Promise<boolean> {
 export async function resumeTake(participantId: string, takeId: string, onSettled: () => void): Promise<'started' | 'busy' | 'none'> {
   watchSettled(onSettled);
   if (state.running.has(takeId)) return 'busy';
-  if (await serverHasIt(takeId)) {
+  const first = (await takeJournal.segmentsOf(takeId, participantId))[0];
+  const action = copyAction(await serverState(takeId), Boolean(first?.sessionId));
+  if (action === 'keep') return 'busy';
+  if (action === 'drop') {
     await takeJournal.dropTake(takeId, participantId);
     await refreshLocal(participantId);
     return 'none';
