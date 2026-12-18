@@ -5,6 +5,8 @@ import type { TakeAssemblyJob } from '../types/jobs';
 import type { TakeGap } from './takeGaps';
 import { recordActivity } from './activity';
 import { TAKE_PLACEHOLDER_NAME } from './takeSelection';
+import { isApproved } from './approvals/gates';
+import { IN_TRASH } from '../utils/trashRules';
 
 /**
  * One studio take is one Recording shared by everyone in it, but each
@@ -73,6 +75,25 @@ export const takePartKey = (userId: string, part?: 'phone'): string => (part ===
 /** A take's Recording belongs to one session for good (rec-selective-mixminus): its selection stamp is read from it. */
 export class TakeSessionMismatch extends Error {}
 
+/**
+ * A take nobody may change now (security review 2026-12-18): in the Trash, or approved and locked. A late device
+ * upload, the server's own finish (services/autoDeclare.ts) and the backup fill never touch its media.
+ */
+export class TakeLocked extends Error {
+  constructor(readonly reason: 'approved' | 'trashed') { super(reason === 'approved' ? 'This take is approved and locked.' : 'This take is in the Trash.'); }
+}
+
+/** Throws TakeLocked for a take in the Trash or approved; every path that builds a take's media asks first. */
+export async function assertTakeOpen(recordingId: unknown): Promise<void> {
+  if (await Recording.exists({ _id: recordingId, ...IN_TRASH })) throw new TakeLocked('trashed');
+  if (await isApproved('take', recordingId)) throw new TakeLocked('approved');
+}
+
+/** The same question without throwing. */
+export async function takeLocked(recordingId: unknown): Promise<boolean> {
+  try { await assertTakeOpen(recordingId); return false; } catch (e) { if (e instanceof TakeLocked) return true; throw e; }
+}
+
 const sameSession = (rec: { sessionId?: unknown } | null, sessionId: string | undefined) => String(rec?.sessionId ?? '') === String(sessionId ?? '');
 
 /**
@@ -107,6 +128,7 @@ export async function ensureRecording(data: TakeAssemblyJob): Promise<IRecording
   const found = await findTake(data);
   if (data.sessionId && !found) throw new TakeSessionMismatch(`Take ${data.recordingClientId} was not started by this session`);
   if (!found) return createLooseTake(data);
+  await assertTakeOpen(found._id);
   // The first part to arrive names a take made at its start.
   if (data.name) await Recording.updateOne({ _id: found._id, name: TAKE_PLACEHOLDER_NAME }, { $set: { name: data.name } });
   const settings = takeSettings(data);
@@ -172,13 +194,15 @@ export async function readTakePart(recordingId: mongoose.Types.ObjectId | string
 }
 
 /** This participant's view of a take, for the client to poll after it declared the take complete. */
-export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string; gaps: TakeGap[]; truncated: boolean; auto: boolean } | null> {
+export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string; gaps: TakeGap[]; truncated: boolean; auto: boolean; locked: boolean } | null> {
   const path = partPath(userId);
   const doc = await Recording.findOne({ tempRecordingId: clientId, [path]: { $exists: true } })
     .select(path).lean<{ _id: mongoose.Types.ObjectId; takeParts?: Record<string, TakePart> }>();
   const part = doc?.takeParts?.[userId];
   if (!doc || !part) return null;
   const gaps = Array.isArray(part.gaps) ? part.gaps : [];
+  // Locked (approved or in the Trash): the device stops trying and forgets its copy; nothing can replace the take now.
+  const locked = await takeLocked(doc._id);
   // `auto`: the server finished it without the device; the device still sends what it holds (frontend lib/recording/backgroundResume.ts).
-  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined, gaps, truncated: gaps.length > 0, auto: Boolean(part.auto) };
+  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined, gaps, truncated: gaps.length > 0, auto: Boolean(part.auto), locked };
 }

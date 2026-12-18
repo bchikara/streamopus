@@ -3,7 +3,7 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { stampForSession } from '../services/takeSelection';
 import Session from '../models/Session';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
-import { ensureRecording, setTakePart, takePartKey, takeStatusFor } from '../services/takeParts';
+import { assertTakeOpen, ensureRecording, setTakePart, takePartKey, takeStatusFor, TakeLocked } from '../services/takeParts';
 import { isAudioOnlyTake } from '../services/recordingMode';
 import { isRehearsalTake } from '../services/attendeeState';
 import { rehearsalTakeName } from '../utils/rehearsal';
@@ -101,6 +101,8 @@ export async function takeRefused(anchorSessionId: unknown, clientId: string, us
  * built from the backup or around the gaps, so assembly builds the part again from the device's full recording.
  */
 async function upgradeAutoPart(recordingId: string, part: string): Promise<void> {
+  // Never on an approved take or one in the Trash: the approved media stays as it is (the upgrade is skipped).
+  await assertTakeOpen(recordingId);
   const doc = await Recording.findById(recordingId).select(`takeParts.${part}.auto`).lean<{ takeParts?: Record<string, { auto?: unknown }> }>();
   if (!doc?.takeParts?.[part]?.auto) return;
   await Recording.updateOne({ _id: recordingId }, { $unset: { [`takeParts.${part}.streams`]: 1, [`takeParts.${part}.auto`]: 1, [`takeParts.${part}.gaps`]: 1 }, $set: { [`takeParts.${part}.upgradedAt`]: new Date() } });
@@ -187,6 +189,10 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
 
     res.status(202).json({ success: true, jobId: String(job.id), status: 'assembling' });
   } catch (error) {
+    if (error instanceof TakeLocked) {
+      res.status(error.reason === 'approved' ? 409 : 404).json({ success: false, code: error.reason, message: error.message });
+      return;
+    }
     logger.error('POST /api/recordings/takes/:clientId/complete failed', { error: (error as Error).message });
     res.status(500).json({ success: false, message: 'Could not complete the take' });
   }

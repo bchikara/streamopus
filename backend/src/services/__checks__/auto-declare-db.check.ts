@@ -12,6 +12,9 @@
  * segment at all: their part is closed as an error so the take never spins ("Upload didn't finish"). When the
  * device comes back and declares, the auto part is upgraded (rebuilt from its own recording). The safety line:
  * backup when the backup copy filled it, missing when it did not, upgraded after the device came back.
+ * Locked takes (security review): an approved take or one in the Trash is never rebuilt: ensureRecording refuses
+ * (so a late device declare and the assembly job do nothing), the server's own finish skips it, the backup fill
+ * leaves it alone, and the take status tells the device it is locked so it forgets its copy.
  */
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 import { throwawayRedis } from '../publicApi/__checks__/harness';
@@ -86,7 +89,35 @@ async function run(): Promise<void> {
   t('safety: no backup, 42 sec missing', JSON.stringify(takeSafety({ ...base, takeParts: { u: { status: 'ready', auto: { lostSec: 42 } } } })) === '{"kind":"missing","sec":42}');
   t('safety: upgraded after the device came back', takeSafety({ ...base, takeParts: { u: { status: 'ready', upgradedAt: new Date() } } })?.kind === 'upgraded');
   t('safety: an ordinary take has none', takeSafety({ ...base, takeParts: { u: { status: 'ready' } } }) === undefined);
+  await locked(db, id, show, ended, now);
   await takeAssemblyQueue.close();
+}
+
+type Db = NonNullable<typeof import('mongoose').default.connection.db>;
+async function locked(db: Db, id: () => import('mongoose').Types.ObjectId, show: unknown, session: unknown, now: number): Promise<void> {
+  const { ensureRecording, takeStatusFor, TakeLocked } = await import('../takeParts');
+  const { autoDeclareQuietTakes } = await import('../autoDeclare');
+  const { wholeFromBackup } = await import('../backupCopy/fallback');
+  const user = id();
+  const approved = { _id: id(), projectId: show, sessionId: session, tempRecordingId: 'take-approved', name: 'A', duration: 30, status: 'ready', trackIds: [], tracks: [], participants: [], takeParts: { [String(user)]: { status: 'ready', at: new Date(), auto: { at: new Date(), lostSec: 10 } } } };
+  const trashed = { ...approved, _id: id(), tempRecordingId: 'take-trashed', deletedAt: new Date() };
+  await db.collection('recordings').insertMany([approved, trashed]);
+  await db.collection('approvals').insertOne({ kind: 'take', targetId: approved._id, status: 'approved', rounds: [], history: [] });
+  await db.collection('sessions').updateOne({ _id: session as never }, { $push: { recordingTakes: { $each: [{ takeId: 'take-approved' }, { takeId: 'take-trashed' }] } } as never });
+  const job = (take: string) => ({ recordingClientId: take, userId: String(user), projectId: String(show), sessionId: String(session), name: 'x', streams: { camera: 1 } });
+  const refused = async (take: string) => { try { await ensureRecording(job(take)); return 'none'; } catch (e) { return e instanceof TakeLocked ? e.reason : (e as Error).message; } };
+  t('late declare on an approved take: refused as approved (media unchanged)', (await refused('take-approved')) === 'approved');
+  t('late declare on a take in the Trash: refused as trashed', (await refused('take-trashed')) === 'trashed');
+  const before = await db.collection('recordings').findOne({ _id: approved._id });
+  t('the approved take keeps its part as it was (no upgrade)', JSON.stringify(before?.takeParts) === JSON.stringify(approved.takeParts) && before?.status === 'ready');
+  t('backup fill leaves an approved take alone', (await wholeFromBackup(String(approved._id), String(user))).kind === 'none');
+  const status = await takeStatusFor('take-approved', String(user));
+  t('the take status tells the device it is locked', status?.locked === true, JSON.stringify(status));
+  const other = id();
+  await db.collection('multipartuploads').insertOne({ _id: id(), userId: other, projectId: show, sessionId: session, recordingClientId: 'take-trashed', streamType: 'camera', segmentIndex: 0, segmentStartMs: 0, uploadId: 'up-trash', key: 'k/t', bucket: 'b', fileName: 'f', fileSize: 0, fileType: 'video', mimeType: 'video/webm', totalParts: 1, completedParts: [], status: 'completed', createdAt: new Date(now - 5 * MIN), updatedAt: new Date(now - 5 * MIN) });
+  await autoDeclareQuietTakes(now + 2000);
+  const tr = await db.collection('recordings').findOne({ _id: trashed._id });
+  t('the server does not finish a part of a take in the Trash', !(tr?.takeParts ?? {})[String(other)]);
 }
 
 main()

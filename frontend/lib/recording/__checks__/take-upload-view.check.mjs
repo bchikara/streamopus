@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types lib/recording/__checks__/take-upload-view.check.mjs
 // The words for an unfinished take upload on Today, the Library and Needs you (lib/recording/takeUploadView.ts):
 // a spinner only while it really moves, Resume only where the local copy is, Keep/Remove once it will not finish.
-import { takeUploadLine, groupUploadLine, uploadNeed } from '../takeUploadView.ts';
+import { takeUploadLine, groupUploadLine, uploadNeed, safetyLine } from '../takeUploadView.ts';
 
 let fail = 0;
 const t = (name, got, want) => {
@@ -28,6 +28,10 @@ t('group: all safe gives no line', groupUploadLine([null, undefined]), null);
 t('needs you: paused', uploadNeed(u('stalled'), 'Morning Show'), { text: 'An upload in Morning Show is paused', tone: 'grey', action: 'See' });
 t('needs you: did not finish is red', uploadNeed(u('abandoned'), 'Morning Show')?.tone, 'red');
 t('needs you: still uploading is not a need', uploadNeed(u('uploading'), 'Morning Show'), null);
+
+t('safety: backup filled 42 s', safetyLine({ kind: 'backup', sec: 42 }), { text: 'Safe (backup quality for 0:42)', tone: 'safe' });
+t('safety: no backup, honest gap', safetyLine({ kind: 'missing', sec: 42 }), { text: 'Upload didn’t finish · 42 sec missing', tone: 'failed' });
+t('safety: device came back', safetyLine({ kind: 'upgraded', sec: 0 }).text, 'Safe · full quality arrived later');
 
 process.stdout.write(fail ? `\n${fail} failed\n` : '\nall passed\n');
 process.exit(fail ? 1 : 0);

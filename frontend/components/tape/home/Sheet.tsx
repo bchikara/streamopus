@@ -10,7 +10,7 @@ import { Editable } from './Editable';
 import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
 import { InviteSheet } from '../invite/InviteSheet';
 import { TakeUploadNote } from './TakeUploadNote';
-import { groupUploadLine } from '@/lib/recording/takeUploadView';
+import { groupUploadLine, safetyLine } from '@/lib/recording/takeUploadView';
 import { useSession } from '@/contexts/SessionContext';
 
 export interface Renames { show: (id: string, name: string) => Promise<boolean>; take: (id: string, name: string) => Promise<boolean> }
@@ -147,6 +147,12 @@ function NothingBooked() {
 function Safety({ t }: { t: Take }) {
   const n = t.tracks.length;
   if (t.upload) return <TakeUploadNote takeId={t.id} upload={t.upload} />;
+  if (t.safety) {
+    const s = safetyLine(t.safety);
+    return s.tone === 'safe'
+      ? <span className="flex items-center gap-1.5 font-medium"><span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} /></span> {s.text}</span>
+      : <span className="flex items-center gap-1.5 font-medium"><AlertTriangle size={15} /> {s.text}</span>;
+  }
   if (t.tracks.some((k) => k.status === 'error')) return <span className="flex items-center gap-1.5 font-medium text-[#C42A14]"><AlertTriangle size={15} /> A track did not finish</span>;
   if (t.status === 'processing' || t.tracks.some((k) => k.status === 'processing')) return <span className="flex items-center gap-1.5 text-[#4A4E55]"><Loader2 size={15} className="animate-spin" /> Uploading…</span>;
   return <span className="flex items-center gap-1.5 font-medium"><span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} /></span> {n ? `All ${n} track${n === 1 ? '' : 's'} safe` : 'Saved'}</span>;

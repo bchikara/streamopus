@@ -3,7 +3,7 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { Recording } from '../models/Project';
 import Session from '../models/Session';
 import { addTakeAssemblyJob } from '../queues/takeAssemblyQueue';
-import { ensureRecording, readTakePart, setTakePart } from './takeParts';
+import { ensureRecording, readTakePart, setTakePart, takeLocked } from './takeParts';
 import { isAudioOnlyTake } from './recordingMode';
 import { takePausesOf } from './takeControl';
 import { takeRefused } from '../controllers/takeController';
@@ -66,6 +66,7 @@ export async function autoDeclare(p: Person, now = Date.now()): Promise<boolean>
   const recording = Boolean(p.sessionId && await Session.exists({ _id: p.sessionId, recordingActive: true, activeRecordingId: p.clientId }));
   if (!autoDeclareDue({ lastActivityMs: p.last, now, recording, declared, connected: await connected(p.userId) })) return false;
   if (await takeRefused(p.sessionId, p.clientId, p.userId)) return false;
+  if (rec && await takeLocked(rec._id)) return false;
   const rows: SegmentRow[] = p.rows.map((r) => ({ streamType: r.streamType, segmentIndex: r.segmentIndex, segmentStartMs: r.segmentStartMs, completed: r.status === 'completed' }));
   const lengthMs = await takeLengthMs(p.clientId, p.sessionId);
   const plan = planDeclare(rows, lengthMs);

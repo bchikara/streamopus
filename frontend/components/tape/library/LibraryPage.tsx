@@ -6,7 +6,7 @@ import { BTN_PRIMARY, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, AudioLines, LayoutGrid, List, Loader2, PauseCircle, PenLine, Search, Upload } from 'lucide-react';
+import { AlertTriangle, AudioLines, Check, LayoutGrid, List, Loader2, PauseCircle, PenLine, Search, Upload } from 'lucide-react';
 import { tapeFontVars } from '../fonts';
 import { AppBar } from '../app/AppBar';
 import { SafetyNote } from './SafetyNote';
@@ -28,7 +28,7 @@ import { useMeetings } from './meetings/data';
 import { uploadQueue } from '@/lib/upload/uploadQueue';
 import { rovingKeyDown } from '@/lib/a11y/roving';
 import { libraryToPublish } from '@/lib/nav/oldRoutes';
-import { groupUploadLine } from '@/lib/recording/takeUploadView';
+import { groupUploadLine, safetyLine } from '@/lib/recording/takeUploadView';
 
 /**
  * The library: everything you've recorded, one line per session. Built like a
@@ -64,6 +64,12 @@ function ItemNote({ item }: { item: LibraryItem }) {
   if (upload) {
     const icon = upload.spinner ? <Loader2 size={15} className="animate-spin" aria-hidden /> : upload.tone === 'failed' ? <AlertTriangle size={15} aria-hidden /> : <PauseCircle size={15} aria-hidden />;
     return <span className={`flex items-center gap-1.5 ${upload.tone === 'failed' ? 'font-medium' : 'text-[#4A4E55]'}`} data-upload-line>{icon} {upload.text}</span>;
+  }
+  // A take finished without a device that left early: the gap first, else the backup line.
+  const safety = item.takes.map((t) => t.safety).filter((s) => s).sort((a, b) => (a!.kind === 'missing' ? -1 : b!.kind === 'missing' ? 1 : 0))[0];
+  if (safety) {
+    const s = safetyLine(safety);
+    return <span className="flex items-center gap-1.5 font-medium" data-safety-line>{s.tone === 'failed' ? <AlertTriangle size={15} aria-hidden /> : <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#C7F000]"><Check size={11} strokeWidth={3} aria-hidden /></span>} {s.text}</span>;
   }
   return <SafetyNote tracks={item.tracks} ready={item.tracksReady} failed={item.tracksFailed} />;
 }

@@ -51,3 +51,17 @@ export function uploadNeed(u: TakeUpload, showName: string): { text: string; ton
   if (u.state === 'abandoned') return { text: `An upload in ${showName} didn’t finish`, tone: 'red', action: 'Fix' };
   return null;
 }
+
+/**
+ * How a finished take came out when a device left early (backend services/takeUploadState.ts takeSafety):
+ * the backup copy filled the missing stretch, nothing could (an honest gap), or the device came back later.
+ */
+export interface TakeSafety { kind: 'backup' | 'missing' | 'upgraded'; sec: number }
+
+const clock = (sec: number) => `${Math.floor(Math.max(0, Math.round(sec)) / 60)}:${String(Math.max(0, Math.round(sec)) % 60).padStart(2, '0')}`;
+
+export function safetyLine(s: TakeSafety): { text: string; tone: 'safe' | 'failed' } {
+  if (s.kind === 'backup') return { text: `Safe (backup quality for ${clock(s.sec)})`, tone: 'safe' };
+  if (s.kind === 'upgraded') return { text: 'Safe · full quality arrived later', tone: 'safe' };
+  return { text: s.sec > 0 ? `Upload didn’t finish · ${s.sec} sec missing` : 'Upload didn’t finish', tone: 'failed' };
+}

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { recordingOrchestrator } from './RecordingOrchestrator';
 import { takeJournal } from './takeJournal';
 import { logger } from '@/lib/logger';
+import { API_BASE_URL } from '@/lib/api-config';
 import type { RecordingQualitySettings } from '@/types/recording';
 
 /**
@@ -56,10 +57,32 @@ export async function refreshLocal(participantId: string): Promise<ReadonlySet<s
   return local;
 }
 
-/** Finishes one take here. 'busy': another tab (or this one) is already on it. */
+/**
+ * The server already holds this person's part of the take, assembled from their own recording: the journal
+ * is a leftover, so it is deleted without sending anything. A part the server finished without the device
+ * (`auto`, services/autoDeclare.ts) is still sent: the device's full recording replaces the backup stretch.
+ */
+async function serverHasIt(takeId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/recordings/takes/${encodeURIComponent(takeId)}/status`, { credentials: 'include' });
+    if (!res.ok) return false;
+    const body = (await res.json()) as { status?: string; auto?: boolean; locked?: boolean };
+    // Approved or in the Trash: nothing may replace it now, so the copy here is not sent either.
+    return Boolean(body.locked) || (body.status === 'ready' && !body.auto);
+  } catch {
+    return false;
+  }
+}
+
+/** Finishes one take here. 'busy': another tab (or this one) is already on it; 'none': nothing left to send. */
 export async function resumeTake(participantId: string, takeId: string, onSettled: () => void): Promise<'started' | 'busy' | 'none'> {
   watchSettled(onSettled);
   if (state.running.has(takeId)) return 'busy';
+  if (await serverHasIt(takeId)) {
+    await takeJournal.dropTake(takeId, participantId);
+    await refreshLocal(participantId);
+    return 'none';
+  }
   try {
     const r = await recordingOrchestrator.recoverTake(participantId, takeId, QUALITY);
     if (r === 'started') set({ running: new Set(state.running).add(takeId) });
@@ -72,7 +95,9 @@ export async function resumeTake(participantId: string, takeId: string, onSettle
 
 /** Every take this device holds, oldest first; called once a signed-in page opens. */
 export async function resumeAll(participantId: string, onSettled: () => void): Promise<void> {
-  for (const takeId of await refreshLocal(participantId)) await resumeTake(participantId, takeId, onSettled);
+  for (const takeId of await refreshLocal(participantId)) {
+    if (!state.running.has(takeId)) await resumeTake(participantId, takeId, onSettled);
+  }
 }
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };

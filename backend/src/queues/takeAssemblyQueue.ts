@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 
 import { MultipartUpload, IMultipartUpload } from '../models/MultipartUpload';
 import { Recording, Project, IRecording } from '../models/Project';
-import { ensureRecording, markStreamDone, readTakePart, setTakeGaps, setTakePart, takePartKey } from '../services/takeParts';
+import { ensureRecording, markStreamDone, readTakePart, setTakeGaps, setTakePart, takePartKey, TakeLocked } from '../services/takeParts';
 import { gapsOf, indexesToStitch, missingSegmentIndexes, stillExpected } from '../services/takeGaps';
 import { Track } from '../models/Track';
 import { R2FileManager } from '../services/r2Service';
@@ -283,7 +283,14 @@ async function assembleOnce(data: TakeAssemblyJob, recording: IRecording, part: 
 
 workOn(takeAssemblyQueue).process(watch(async (job) => {
   const data = job.data;
-  const recording = await ensureRecording(data);
+  let recording: IRecording;
+  try {
+    recording = await ensureRecording(data);
+  } catch (error) {
+    // Approved or in the Trash since the job was queued: its media is not rebuilt, and nothing is marked failed.
+    if (error instanceof TakeLocked) { logger.info('Take assembly skipped: the take is locked', { take: data.recordingClientId, reason: error.reason }); return { skipped: error.reason }; }
+    throw error;
+  }
   const recordingId = String(recording._id);
   const part = takePartKey(data.userId, data.part);
   tag('recording', hashed(recordingId));

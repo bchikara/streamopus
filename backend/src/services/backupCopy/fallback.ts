@@ -3,7 +3,7 @@ import { Project, Recording } from '../../models/Project';
 import { Track } from '../../models/Track';
 import { R2FileManager, deleteObject } from '../r2Service';
 import { probeSegment, type StitchedTake } from '../takeStitchService';
-import { markStreamDone, readTakePart, setTakePart, type TakeStreamDone } from '../takeParts';
+import { markStreamDone, readTakePart, setTakePart, takeLocked, type TakeStreamDone } from '../takeParts';
 import { createAudioTracks, createVideoTracks } from '../uploadRecordingService';
 import { logger } from '../../utils/logger';
 import { decisionFor, noteBackupUse, readBackupCopy, removeRendered, renderWithBackup, scheduleBackupDeletion, type LocalFile, type Rendered } from './apply';
@@ -91,6 +91,7 @@ async function replaceStreamTracks(recordingId: string, userId: string, stream: 
 
 /** A person already assembled from their own file: fill its holes from the saved backup. */
 export async function repairPerson(recordingId: string, userId: string): Promise<FallbackDecision> {
+  if (await takeLocked(recordingId)) return { kind: 'none' };
   const part = await readTakePart(recordingId, userId);
   const stream = primaryStream(part?.streams);
   if (!part || part.status === 'assembling' || !stream) return { kind: 'none' };
@@ -123,6 +124,8 @@ export async function repairPerson(recordingId: string, userId: string): Promise
 
 /** Nothing of this person's own recording arrived (or it failed): the backup becomes their recording. */
 export async function wholeFromBackup(recordingId: string, userId: string): Promise<FallbackDecision> {
+  // Approved or in the Trash: the backup never replaces what is there.
+  if (await takeLocked(recordingId)) return { kind: 'none' };
   const copy = await readBackupCopy(recordingId);
   const decision = decisionFor(copy, userId, null);
   if (!copy || decision.kind === 'none') return decision;
