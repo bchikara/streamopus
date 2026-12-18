@@ -3,7 +3,7 @@ import type { LlmClient } from '../llm/client';
 import { objectSchema, stringList, stringSchema } from '../llm/jsonSchema';
 import { chunkSummaryPrompt, CREATOR_COPY_RULES, type ChunkSummary } from '../llm/prompts';
 import { fitTranscript } from '../llm/transcriptBudget';
-import type { JsonSchema } from '../llm/types';
+import type { CheckResult, JsonSchema } from '../llm/types';
 import { chapterLines, linkLines, LINKEDIN_LIMIT, THREAD_SEPARATOR, usableChapters, X_POST_LIMIT, type RepurposeChapter } from './starter';
 import { fit, type FoundLink } from './transcriptFacts';
 import { figuresProblem } from '../llm/factCheck';
@@ -39,9 +39,9 @@ const SYSTEM = [
 interface Spec {
   schema: JsonSchema; ask: string; maxTokens: number;
   render: (v: Record<string, unknown>, i: AiInput) => string;
-  check?: (v: Record<string, unknown>) => string | null;
+  check?: (v: Record<string, unknown>) => CheckResult;
   /** A retry wish (JsonCall.prefer): counts, lengths and figures the answer should keep; `source` is the transcript. */
-  prefer?: (v: Record<string, unknown>, source: string) => string | null;
+  prefer?: (v: Record<string, unknown>, source: string) => CheckResult;
 }
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -62,7 +62,7 @@ const SPECS: Record<RepurposeKind, Spec> = {
     schema: objectSchema({ summary: stringSchema('Two or three sentences'), takeaways: stringList('3 to 6 key takeaways, one concrete sentence each, in the speakers\' terms'), resources: stringList('Books, tools, products, companies or people a listener could look up, named in the recording; never the show itself; empty when none') }),
     prefer: (v, source) => {
       const n = list(v.takeaways).length;
-      if (n < 3 || n > 6) return `there are ${n} takeaways; give 3 to 6`;
+      if (n < 3 || n > 6) return { code: 'takeaway-count', message: `there are ${n} takeaways; give 3 to 6` };
       return figuresProblem([str(v.summary), ...list(v.takeaways)].join('\n'), source);
     },
     render: (v, i) => [
@@ -84,7 +84,7 @@ const SPECS: Record<RepurposeKind, Spec> = {
       const sections = Array.isArray(v.sections) ? v.sections as Array<Record<string, unknown>> : [];
       return [`# ${str(v.title) || i.title}`, str(v.intro), ...sections.flatMap((s) => [`## ${str(s.heading)}`, str(s.body)]), str(v.conclusion), ...extras(i, false)].filter(Boolean).join('\n\n');
     },
-    check: (v) => (Array.isArray(v.sections) && v.sections.length ? null : 'no sections'),
+    check: (v) => (Array.isArray(v.sections) && v.sections.length ? null : { code: 'no-sections', message: 'no sections' }),
   },
   newsletter: {
     ask: 'Write an email newsletter about this recording for the creator\'s subscribers: a subject line under 60 characters, a preview line under 90 characters, and a body of 200 to 400 words that ends by inviting them to listen.',
@@ -100,12 +100,12 @@ const SPECS: Record<RepurposeKind, Spec> = {
       const posts = list(v.posts);
       return posts.map((p, n) => { const tag = ` ${n + 1}/${posts.length}`; return `${fit(p, X_POST_LIMIT - tag.length)}${tag}`; }).join(THREAD_SEPARATOR);
     },
-    check: (v) => (list(v.posts).length >= 2 ? null : 'fewer than two posts'),
+    check: (v) => (list(v.posts).length >= 2 ? null : { code: 'post-count', message: 'fewer than two posts' }),
     prefer: (v, source) => {
       const posts = list(v.posts);
-      if (posts.length < 5 || posts.length > 9) return `the thread has ${posts.length} posts; write 5 to 8`;
+      if (posts.length < 5 || posts.length > 9) return { code: 'post-count', message: `the thread has ${posts.length} posts; write 5 to 8` };
       const long = posts.map((p, n) => ({ p, n })).filter(({ p }) => p.length > X_POST_LIMIT - 40);
-      if (long.length) return `post ${long.map(({ n }) => n + 1).join(', ')} ${long.length === 1 ? 'is' : 'are'} over ${X_POST_LIMIT - 40} characters; keep each to one or two short sentences`;
+      if (long.length) return { code: 'post-length', message: `post ${long.map(({ n }) => n + 1).join(', ')} ${long.length === 1 ? 'is' : 'are'} over ${X_POST_LIMIT - 40} characters; keep each to one or two short sentences` };
       return figuresProblem(posts.join('\n'), source);
     },
   },

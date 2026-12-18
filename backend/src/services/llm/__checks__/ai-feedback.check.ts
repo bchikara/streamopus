@@ -11,10 +11,12 @@
 // rejected, creator-written first, newest first, capped, links and Cue's
 // label lines out) and quoted into writing calls only; the SEO keyword is
 // a topic noun, never a name ("discount", not "marcus"); chapter, caption
-// and Engager wishes say what to fix.
+// and Engager wishes say what to fix; a failed check logs only its code,
+// feature, attempt and soft flag (no answer or transcript text).
 
 import assert from 'node:assert/strict';
-import { createLlmClient } from '../client';
+import { asProblem, checkLogFields, createLlmClient } from '../client';
+import { logger } from '../../../utils/logger';
 import { figuresProblem } from '../factCheck';
 import { objectSchema, stringSchema } from '../jsonSchema';
 import { feedbackMessage, retryMessages } from '../retryFeedback';
@@ -135,20 +137,55 @@ function keywords(): void {
 
 function wishes(): void {
   const out = { titles: [{ index: 0, title: 'Introduction' }, { index: 1, title: 'Discount rule' }, { index: 2, title: 'Discount rule' }] };
-  const p = chapterProblem(out, [0, 1, 2, 3]) ?? '';
+  const cp = chapterProblem(out, [0, 1, 2, 3]);
+  assert.equal(cp?.code, 'chapter-titles');
+  const p = cp?.message ?? '';
   assert.match(p, /parts 3 have no title/);
   assert.match(p, /part 0 "Introduction" is generic/);
   assert.match(p, /parts 1 and 2 share the title/);
   assert.equal(chapterProblem({ titles: [{ index: 0, title: 'Why discounts kill brands' }] }, [0]), null);
   assert.equal(captionWish({ title: 't', caption: 'Short and fine.', hashtags: [] }), null);
-  assert.match(captionWish({ title: 't', caption: 'word '.repeat(50), hashtags: [] }) ?? '', /at most 25 words/);
-  assert.match(internalSourceProblem('It is in the description!') ?? '', /the description/);
-  assert.match(internalSourceProblem('As mentioned in the video, yes') ?? '', /as mentioned in/i);
+  assert.match(captionWish({ title: 't', caption: 'word '.repeat(50), hashtags: [] })?.message ?? '', /at most 25 words/);
+  assert.match(internalSourceProblem('It is in the description!')?.message ?? '', /the description/);
+  assert.equal(internalSourceProblem('It is in the description!')?.code, 'internal-source');
+  assert.match(internalSourceProblem('As mentioned in the video, yes')?.message ?? '', /as mentioned in/i);
   assert.equal(internalSourceProblem('It is the Samson Q2U, glad it helped!'), null);
   process.stdout.write('ok  chapter, caption and reply wishes name what to fix\n');
 }
 
+/** What the client logs when a check fails: fixed labels and numbers only, never the problem text (it quotes answers and transcripts). */
+async function noFreeTextLogged(): Promise<void> {
+  const logged: unknown[] = [];
+  const warn = logger.warn;
+  logger.warn = (_message, meta) => { logged.push(meta); };
+  try {
+    const secret = 'The Samson cost 39 pounds, said Jess at 12 Kirkstall Road.';
+    const h = harness([ok({ title: 'A $39 mic at Kirkstall Road' }), ok('not json at all Kirkstall')]);
+    await assert.rejects(h.client.generateJson<{ title: string }>({ ...call, check: (v) => figuresProblem(v.title, secret) }),
+      (e: unknown) => e instanceof LlmError && e.message === 'The writing service gave an unusable answer (not-json).');
+    const free = harness([ok({ title: 'x' }), ok({ title: 'y' })]);
+    await free.client.generateJson<{ title: string }>({ ...call, prefer: (v) => (v.title === 'x' ? 'Kirkstall Road was quoted here' : null) });
+    assert.ok(logged.length >= 3);
+    for (const f of logged) {
+      assert.deepEqual(Object.keys(f as object).sort(), ['attempt', 'code', 'feature', 'soft']);
+      const v = f as { feature: string; code: string; attempt: number; soft: boolean };
+      assert.match(v.code, /^[a-z][a-z0-9-]{0,39}$/);
+      assert.match(v.feature, /^[a-z0-9-]*$/i);
+      assert.ok(Number.isInteger(v.attempt) && typeof v.soft === 'boolean');
+      assert.ok(!JSON.stringify(f).includes('Kirkstall') && !JSON.stringify(f).includes('39'));
+    }
+    assert.deepEqual(logged.map((f) => (f as { code: string }).code), ['figures', 'not-json', 'check']);
+  } finally {
+    logger.warn = warn;
+  }
+  assert.deepEqual(asProblem('free text'), { code: 'check', message: 'free text' });
+  assert.equal(asProblem({ code: 'Has Spaces and "quotes"', message: 'm' })?.code, 'check', 'an odd code is never logged as given');
+  assert.equal(checkLogFields('publisher copy "x"', 'BAD CODE', 0, false).code, 'check');
+  process.stdout.write('ok  a failed check logs only its code, feature, attempt and soft flag\n');
+}
+
 async function main(): Promise<void> {
+  await noFreeTextLogged();
   await feedbackRetry();
   await preferWish();
   await styleExamples();

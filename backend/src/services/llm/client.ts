@@ -3,7 +3,7 @@ import { validateJson } from './jsonSchema';
 import { estimateCostUsd } from './pricing';
 import {
   LLM_MODELS, LlmError,
-  type CapCheck, type JsonCall, type JsonResult, type LlmTransport, type TransportResponse, type UsageMeter,
+  type CapCheck, type CheckProblem, type CheckResult, type JsonCall, type JsonResult, type LlmTransport, type TransportResponse, type UsageMeter,
 } from './types';
 import { comingSoon } from '../../utils/comingSoon';
 import { retryMessages, type TurnMessage } from './retryFeedback';
@@ -65,6 +65,20 @@ const OUTPUT_ATTEMPTS = 2;
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The fields logged when an answer misses a check: fixed labels and numbers only. */
+export function checkLogFields(feature: string, code: string, attempt: number, soft: boolean): { feature: string; code: string; attempt: number; soft: boolean } {
+  return { feature: feature.replace(/[^a-z0-9-]/gi, '').slice(0, 40), code: CODE.test(code) ? code : 'check', attempt, soft };
+}
+
+const CODE = /^[a-z][a-z0-9-]{0,39}$/;
+
+/** A check's answer as {code, message}; a plain string (or an odd code) gets the code 'check', so no free text is ever logged. */
+export function asProblem(r: CheckResult): CheckProblem | null {
+  if (r === null || r === undefined) return null;
+  if (typeof r === 'string') return r ? { code: 'check', message: r } : null;
+  return { code: CODE.test(r.code) ? r.code : 'check', message: r.message };
+}
 
 export const isRetryableStatus = (status: number): boolean => status === 408 || status === 429 || status >= 500;
 
@@ -151,14 +165,16 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
   }
 
   /** The answer, or what was wrong with it. `soft`: it passed the schema and `check` but not `prefer` (usable if the retry fails too). */
-  function readOutput<T>(call: JsonCall<T>, reply: ParsedReply): { value?: T; problem?: string; soft?: boolean } {
+  function readOutput<T>(call: JsonCall<T>, reply: ParsedReply): { value?: T; problem?: CheckProblem; soft?: boolean } {
     if (reply.stopReason === 'refusal') throw new LlmError('refused', 'The writing service declined this transcript.');
-    if (reply.stopReason === 'max_tokens') return { problem: 'the answer was cut off' };
+    if (reply.stopReason === 'max_tokens') return { problem: { code: 'truncated', message: 'the answer was cut off' } };
     let parsed: unknown;
-    try { parsed = JSON.parse(reply.text); } catch { return { problem: 'the answer was not JSON' }; }
-    const problem = validateJson(parsed, call.schema) ?? call.check?.(parsed as T) ?? null;
+    try { parsed = JSON.parse(reply.text); } catch { return { problem: { code: 'not-json', message: 'the answer was not JSON' } }; }
+    const schema = validateJson(parsed, call.schema);
+    if (schema) return { problem: { code: 'schema', message: schema } };
+    const problem = asProblem(call.check?.(parsed as T) ?? null);
     if (problem) return { problem };
-    const wish = call.prefer?.(parsed as T) ?? null;
+    const wish = asProblem(call.prefer?.(parsed as T) ?? null);
     return wish ? { value: parsed as T, problem: wish, soft: true } : { value: parsed as T };
   }
 
@@ -180,7 +196,7 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
     const model = LLM_MODELS[call.tier ?? 'default'];
     const ready = await prepared(call);
     let messages: TurnMessage[] = [{ role: 'user', content: ready.user }];
-    let lastProblem = '';
+    let lastProblem: CheckProblem = { code: 'unknown', message: '' };
     /** An answer that missed only a `prefer` wish: used when the retry is no better. */
     let kept: { reply: ParsedReply; value: T } | null = null;
     const done = (reply: ParsedReply, value: T): JsonResult<T> => ({ value, model: reply.model, inputTokens: reply.inputTokens, outputTokens: reply.outputTokens });
@@ -188,7 +204,7 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
       const { body, headers } = requestBody(ready, model, messages);
       const reply = parseReply((await send(body, headers)).body, model);
       // Only the answer used counts against the plan's AI writing; a refused, broken or replaced one is recorded for cost only.
-      let out: { value?: T; problem?: string; soft?: boolean };
+      let out: { value?: T; problem?: CheckProblem; soft?: boolean };
       try { out = readOutput(call, reply); } catch (e) { await meter(call.userId, call.feature, reply, false); throw e; }
       const last = n === OUTPUT_ATTEMPTS - 1;
       if (out.value !== undefined && (!out.problem || last)) {
@@ -198,15 +214,16 @@ export function createLlmClient(opts: LlmClientOptions): LlmClient {
       }
       if (out.value !== undefined) kept = { reply, value: out.value };
       else await meter(call.userId, call.feature, reply, false);
-      lastProblem = out.problem ?? 'unknown';
-      logger.warn('LLM answer did not pass its checks', { feature: call.feature, problem: lastProblem, attempt: n, soft: Boolean(out.soft) });
-      messages = retryMessages(ready.user, { text: reply.text, cutOff: reply.stopReason === 'max_tokens' }, lastProblem);
+      lastProblem = out.problem ?? { code: 'unknown', message: '' };
+      // Only the code: the message can quote the answer or the transcript (people's words never go to logs).
+      logger.warn('LLM answer did not pass its checks', checkLogFields(call.feature, lastProblem.code, n, Boolean(out.soft)));
+      messages = retryMessages(ready.user, { text: reply.text, cutOff: reply.stopReason === 'max_tokens' }, lastProblem.message);
     }
     if (kept) {
       await meter(call.userId, call.feature, kept.reply, true, call.countLater);
       return done(kept.reply, kept.value);
     }
-    throw new LlmError('invalid-output', `The writing service gave an unusable answer (${lastProblem}).`);
+    throw new LlmError('invalid-output', `The writing service gave an unusable answer (${lastProblem.code}).`);
   }
 
   return { available, generateJson };

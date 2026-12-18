@@ -2,6 +2,7 @@ import type { LlmClient } from '../llm/client';
 import { chunkSummaryPrompt, metadataPrompt, type ChunkSummary, type MetadataOutput } from '../llm/prompts';
 import { fitTranscript } from '../llm/transcriptBudget';
 import { figuresProblem } from '../llm/factCheck';
+import type { CheckProblem } from '../llm/types';
 
 /**
  * The model's titles, description and per-platform copy for one take: the
@@ -24,13 +25,13 @@ export interface MetadataAiResult { value: MetadataOutput; model: string; transc
  * titles and short copy. A miss is asked for once more; then the draft is
  * fitted to the limits as before (metadataDraft.ts).
  */
-export function metadataWish(v: MetadataOutput, source: string): string | null {
+export function metadataWish(v: MetadataOutput, source: string): CheckProblem | null {
   const titles = v.titles.map((t) => t.trim()).filter(Boolean);
-  if (new Set(titles.map((t) => t.toLowerCase())).size < 5) return `give 5 distinct titles (got ${titles.length})`;
+  if (new Set(titles.map((t) => t.toLowerCase())).size < 5) return { code: 'title-count', message: `give 5 distinct titles (got ${titles.length})` };
   const long = titles.filter((t) => t.length > 70);
-  if (long.length) return `titles over 70 characters: ${long.map((t) => `"${t}" (${t.length})`).join(', ')}`;
+  if (long.length) return { code: 'titles-too-long', message: `titles over 70 characters: ${long.map((t) => `"${t}" (${t.length})`).join(', ')}` };
   const li = v.linkedin.post.trim().length;
-  if (li < 600 || li > 1200) return `the LinkedIn post is ${li} characters; write 600 to 1100`;
+  if (li < 600 || li > 1200) return { code: 'linkedin-length', message: `the LinkedIn post is ${li} characters; write 600 to 1100` };
   const short = [...titles, v.youtube.title, v.tiktok.caption, v.instagram?.caption ?? '', v.x?.post ?? '', v.facebook?.title ?? ''].join('\n');
   return figuresProblem(short, source);
 }
@@ -46,7 +47,7 @@ export async function writeMetadataWithAi(llm: LlmClient, userId: string, input:
   });
   const result = await llm.generateJson<MetadataOutput>({
     userId, feature: 'metadata', maxTokens: METADATA_MAX_TOKENS, ...prompt, style: {},
-    check: (v) => (v.titles.some((t) => t.trim()) ? null : 'no title options'),
+    check: (v) => (v.titles.some((t) => t.trim()) ? null : { code: 'no-title', message: 'no title options' }),
     prefer: (v) => metadataWish(v, input.text),
   });
   return { value: result.value, model: result.model, transcriptMode: prepared.mode };

@@ -1,4 +1,5 @@
 import type { LlmClient } from './llm/client';
+import type { CheckProblem } from './llm/types';
 import { chapterTitlePrompt, type ChapterTitleOutput } from './llm/prompts';
 import type { ChapterSegment } from './chapterDetectionService';
 import { isGenericTitle, keyPhraseTitler, MAX_TITLE_CHARS, type ChapterTitler } from './chapterTitler';
@@ -41,7 +42,7 @@ export function acceptTitles(out: ChapterTitleOutput, count: number): string[] {
  * thrown away (llm/retryFeedback.ts): parts missing, generic, repeated, too
  * long, or outside 2-6 words. Null when every asked part has a usable title.
  */
-export function chapterProblem(out: ChapterTitleOutput, asked: readonly number[]): string | null {
+export function chapterProblem(out: ChapterTitleOutput, asked: readonly number[]): CheckProblem | null {
   const notes: string[] = [];
   const seen = new Map<string, number>();
   const byIndex = new Map(out.titles.map((t) => [t.index, t.title.replace(/\s+/g, ' ').trim()]));
@@ -57,7 +58,7 @@ export function chapterProblem(out: ChapterTitleOutput, asked: readonly number[]
     if (seen.has(key)) notes.push(`parts ${seen.get(key)} and ${i} share the title "${title}": make each distinct`);
     else seen.set(key, i);
   }
-  return notes.length ? `${notes.join('; ')}.` : null;
+  return notes.length ? { code: 'chapter-titles', message: `${notes.join('; ')}.` } : null;
 }
 
 export function aiChapterTitler(llm: LlmClient, userId: string, language = ''): ChapterTitler {

@@ -2,6 +2,7 @@ import type { LlmClient } from '../llm/client';
 import { objectSchema, stringList, stringSchema } from '../llm/jsonSchema';
 import { CREATOR_COPY_RULES, type Prompt } from '../llm/prompts';
 import { figuresProblem } from '../llm/factCheck';
+import type { CheckProblem } from '../llm/types';
 import { logger } from '../../utils/logger';
 import { fitText, hashtagsFrom, ruleCopy, type ClipCopy } from './rules';
 
@@ -55,16 +56,16 @@ export function fitSentences(text: string, max: number): string {
 }
 
 /** The caption length asked for, as a retry wish (JsonCall.prefer): a long one is still used, cut by fitSentences. */
-export function captionWish(v: AiCopy): string | null {
+export function captionWish(v: AiCopy): CheckProblem | null {
   const c = v.caption.trim();
   const words = c.split(/\s+/).filter(Boolean).length;
   if (c.length <= CAPTION_MAX && words <= 30) return null;
-  return `the caption is ${c.length} characters and ${words} words; write one or two short sentences, at most 25 words and under 160 characters`;
+  return { code: 'caption-length', message: `the caption is ${c.length} characters and ${words} words; write one or two short sentences, at most 25 words and under 160 characters` };
 }
 
 /** Null when the answer is usable: a title, and only figures the clip says. */
-export function copyProblem(v: AiCopy, transcript: string): string | null {
-  if (!v.title.trim()) return 'no title';
+export function copyProblem(v: AiCopy, transcript: string): CheckProblem | null {
+  if (!v.title.trim()) return { code: 'no-title', message: 'no title' };
   return figuresProblem(`${v.title} ${v.caption}`, transcript.slice(0, TRANSCRIPT_CHARS));
 }
 

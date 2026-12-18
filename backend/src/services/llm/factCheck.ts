@@ -1,3 +1,5 @@
+import type { CheckProblem } from './types';
+
 /**
  * A cheap guard for short creator copy (clip posts, moment hooks): numbers
  * and currency symbols in the model's words that the transcript never says.
@@ -40,7 +42,7 @@ export function unsaidFigures(text: string, source: string): string[] {
  * what was wrong in words the model can act on ("you wrote $ (dollars) but
  * the speaker says pounds"), since the client's retry sends it back.
  */
-export function figuresProblem(text: string, source: string): string | null {
+export function figuresProblem(text: string, source: string): CheckProblem | null {
   const unsaid = unsaidFigures(text, source);
   if (!unsaid.length) return null;
   const notes: string[] = [];
@@ -50,5 +52,5 @@ export function figuresProblem(text: string, source: string): string | null {
     const said = CURRENCIES.filter((x) => x.said.test(source)).map((x) => `${x.name} (${x.symbol})`);
     notes.push(`you wrote ${c.symbol} (${c.name}) but the speaker ${said.length ? `says ${said.join(' and ')}` : 'names no currency'}`);
   }
-  return `${notes.join('; ')}. Use only numbers and currencies said in the transcript, exactly as said.`;
+  return { code: 'figures', message: `${notes.join('; ')}. Use only numbers and currencies said in the transcript, exactly as said.` };
 }

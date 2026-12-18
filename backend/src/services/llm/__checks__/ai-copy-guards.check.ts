@@ -24,11 +24,11 @@ assert.deepEqual(unsaidFigures('Costs £39', said), []);
 assert.equal(figuresProblem('4 of 6 picked it', said), null);
 process.stdout.write('ok  unsaid numbers and currencies found; spelled-out numbers count\n');
 
-assert.equal(copyProblem({ title: 'A $39 mic', caption: 'ok', hashtags: [] }, said)?.includes('$'), true);
+assert.equal(copyProblem({ title: 'A $39 mic', caption: 'ok', hashtags: [] }, said)?.message.includes('$'), true);
 assert.equal(copyProblem({ title: 'A 39 pound mic', caption: 'ok', hashtags: [] }, said), null);
-assert.equal(copyProblem({ title: ' ', caption: 'ok', hashtags: [] }, said), 'no title');
+assert.equal(copyProblem({ title: ' ', caption: 'ok', hashtags: [] }, said)?.code, 'no-title');
 const hooks = [{ id: 'm1', text: said, durationSec: 20, hints: [] }];
-assert.equal(hooksProblem(hooks, [{ id: 'm1', hook: 'The $39 mic won' }])?.startsWith('Hook for m1'), true);
+assert.equal(hooksProblem(hooks, [{ id: 'm1', hook: 'The $39 mic won' }])?.message.startsWith('Hook for m1'), true);
 assert.equal(hooksProblem(hooks, [{ id: 'm1', hook: 'The 39 pound mic won' }]), null);
 process.stdout.write('ok  clip post and moment hook checks ask again for unsaid figures\n');
 

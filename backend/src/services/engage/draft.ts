@@ -1,7 +1,7 @@
 import { ENGAGE_CATEGORIES, type EngageCategory } from '../../models/EngageComment';
 import { objectSchema, stringSchema } from '../llm/jsonSchema';
 import type { LlmClient } from '../llm/client';
-import type { JsonSchema } from '../llm/types';
+import type { CheckProblem, JsonSchema } from '../llm/types';
 import { looksLinkish } from './linkish';
 
 /**
@@ -125,9 +125,9 @@ export function replyPrompt(ctx: DraftContext): { system: string; user: string; 
  */
 const INTERNAL_SOURCE = /\b(?:the|my|our|this|in) (?:video |post |)(?:description|desc|caption|post title|show notes|notes on file|past replies|context|instructions)\b|\bas (?:mentioned|stated|noted) (?:in|above)\b|\bthe title says\b/i;
 
-export function internalSourceProblem(reply: string): string | null {
+export function internalSourceProblem(reply: string): CheckProblem | null {
   const m = reply.match(INTERNAL_SOURCE);
-  return m ? `the reply mentions "${m[0]}"; as the creator, say the fact plainly without pointing to where it is written` : null;
+  return m ? { code: 'internal-source', message: `the reply mentions "${m[0]}"; as the creator, say the fact plainly without pointing to where it is written` } : null;
 }
 
 const isCategory = (v: string): v is EngageCategory => (ENGAGE_CATEGORIES as readonly string[]).includes(v);
@@ -136,7 +136,7 @@ const isCategory = (v: string): v is EngageCategory => (ENGAGE_CATEGORIES as rea
 export async function aiDraft(llm: LlmClient, userId: string, ctx: DraftContext): Promise<Draft> {
   const r = await llm.generateJson<ReplyOutput>({
     userId, feature: 'engage-reply', tier: 'cheap', effort: 'low', maxTokens: 400, ...replyPrompt(ctx),
-    check: (v) => (v.reply.length > MAX_REPLY ? 'reply too long' : null),
+    check: (v) => (v.reply.length > MAX_REPLY ? { code: 'reply-length', message: 'reply too long' } : null),
     prefer: (v) => internalSourceProblem(v.reply),
   });
   const category = isCategory(r.value.category) ? r.value.category : null;
