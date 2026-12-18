@@ -25,6 +25,8 @@ export interface Session {
   description?: string;
   /** 'meeting': transcript only, nothing recorded. Missing means a show. */
   kind?: 'show' | 'meeting';
+  /** A meeting's starting state; unset on older sessions (notes on). */
+  meetingNotes?: 'off' | 'on';
   invitees: Invitee[];
   preRecordedContent: boolean;
   audienceRegistration: boolean;
@@ -68,6 +70,8 @@ interface CreateSessionInput {
   kind?: 'show' | 'meeting';
   /** A meeting's waiting room from the start: each new person knocks (backend utils/meetingRoom.ts). */
   waitingRoom?: boolean;
+  /** A meeting's starting state (mtg-plain-call): 'off' = just a call until the host turns notes on (the default). */
+  meetingNotes?: 'off' | 'on';
 }
 
 interface UpdateSessionInput {

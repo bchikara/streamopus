@@ -22,9 +22,9 @@ import { ReactionsLayer } from './large/ReactionsLayer';
 import { PeoplePanel as RawPeople } from './large/PeoplePanel';
 import { useMeeting } from './useMeeting';
 import { useMeetingCapture } from './useMeetingCapture';
-import { JoinNotice, PauseTranscript, TranscribingChip } from './MeetingNotice';
+import { JoinNotice, PauseTranscript, TranscribingChip, TurnOnNotes } from './MeetingNotice';
 import { RecordingNotice, useRecordingNotice } from '@/components/studio/notice/RecordingNotice';
-import { MeetingDock, type MeetingPanel } from './MeetingDock';
+import { MeetingDock, tabsFor, type MeetingPanel } from './MeetingDock';
 // Each side panel in its own error boundary (components/studio/PanelBoundary.tsx).
 import RawChatSidebar from '@/components/studio/ChatSidebar';
 import { withPanelBoundary } from '@/components/studio/PanelBoundary';
@@ -50,6 +50,11 @@ const AssistantPanel = withPanelBoundary(RawAssistant, 'assistant');
  * (components/studio/meeting/large). The host's Record makes one composite
  * of the active speaker and the shared screen on the server, never a file
  * per camera.
+ *
+ * A meeting may start as a plain call (mtg-plain-call, Meet/Zoom/Teams
+ * pattern: notes off until the host turns them on): no chip, no join card,
+ * no transcript or assistant, nothing about AI; the host's "Turn on notes"
+ * then tells everyone at once.
  */
 
 type Session = ReturnType<typeof useHostSession>;
@@ -85,8 +90,8 @@ function SidePanels({ sessionId, session: s, panel, onClose, myId }: { sessionId
   );
 }
 
-/** The host ends: the server saves the transcript, then the host lands on its page in the Library. */
-function useEndMeeting(sessionId: string, s: Session, meetingId: string, endedId: string | null) {
+/** The host ends: the server saves the transcript, then the host lands on its page in the Library (a plain call kept nothing: home). */
+function useEndMeeting(sessionId: string, s: Session, meetingId: string, endedId: string | null, notes: boolean) {
   const router = useRouter();
   const [ending, setEnding] = useState(false);
   // The session object is new on every render and leaving re-renders: with it as a dependency the effect
@@ -100,12 +105,13 @@ function useEndMeeting(sessionId: string, s: Session, meetingId: string, endedId
       if (left.current) return;
       left.current = true;
       leave.current();
+      if (!notes) { router.push('/dashboard'); return; }
       router.push(id ? `/dashboard/library/meeting/${id}` : '/dashboard/library?tab=meetings');
     };
     if (endedId) { go(endedId); return; }
     const t = window.setTimeout(() => go(meetingId), END_WAIT_MS);
     return () => window.clearTimeout(t);
-  }, [ending, endedId, meetingId, router]);
+  }, [ending, endedId, meetingId, router, notes]);
   return () => { setEnding(true); s.socket?.emit('end-session', sessionId); };
 }
 
@@ -116,7 +122,7 @@ function useTranscript(sessionId: string, s: Session, myId: string) {
   const optedOut = meeting.optedOut.includes(myId);
   // The workspace's meeting rules may not transcribe this person or this meeting at all: the mic is then never sent.
   const allowed = meeting.policy ? meeting.policy.you.transcribed : true;
-  const active = shouldTranscribe({ joined: meeting.loaded && meeting.policy !== null, ended: meeting.endedId !== null, paused: meeting.paused, optedOut: optedOut || !allowed, micOn: s.isMicOn, hasMic: Boolean(s.localMicStream ?? s.localStream) });
+  const active = shouldTranscribe({ joined: meeting.loaded && meeting.policy !== null, ended: meeting.endedId !== null, paused: meeting.paused || !meeting.notesOn, optedOut: optedOut || !allowed, micOn: s.isMicOn, hasMic: Boolean(s.localMicStream ?? s.localStream) });
   const trouble = useMeetingCapture(sessionId, s.localMicStream ?? s.localStream, active);
   const people = useMemo(() => [
     { userId: myId, name: resolveUserName(s.user, 'You'), optedOut },
@@ -160,15 +166,34 @@ function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId:
   return { notify, share, rules, large };
 }
 
+/** The top bar: the title, the transcript chip (only once notes are on, or while recording), and the host's notes controls. */
+function MeetingHeader({ title, t, runs, assistantOn, recording, locked }: { title: string; t: ReturnType<typeof useTranscript>; runs: boolean; assistantOn: boolean; recording: boolean; locked: boolean }) {
+  const { meeting } = t;
+  const notes = meeting.notesOn;
+  const allowed = meeting.policy?.transcribe ?? true;
+  return (
+    <header className="relative z-20 flex flex-wrap items-center gap-3 px-3 pb-2 pt-3 sm:px-5">
+      <h1 className="min-w-0 truncate font-tape-display text-[20px] font-medium">{title || 'Meeting'}</h1>
+      {(notes || recording) && <TranscribingChip paused={meeting.paused} optedOut={t.optedOut} policy={meeting.policy} assistantOn={assistantOn} recording={recording} />}
+      {runs && notes && allowed && <PauseTranscript paused={meeting.paused} onToggle={() => void meeting.setPaused(!meeting.paused)} />}
+      {runs && !notes && meeting.loaded && meeting.policy !== null && allowed && <TurnOnNotes onTurnOn={meeting.turnOnNotes} />}
+      {locked && <span className="rounded-full border-[1.5px] border-black px-2.5 py-0.5 text-[12px] font-medium" data-testid="meeting-locked">Locked</span>}
+    </header>
+  );
+}
+
 function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string; role: MeetingSeat; title: string; session: Session }) {
   const myId = resolveUserId(s.user) || '';
   const t = useTranscript(sessionId, s, myId);
   const { meeting } = t;
-  const [panel, setPanel] = useState<MeetingPanel | null>('transcript');
+  const notes = meeting.notesOn;
+  const [picked, setPanel] = useState<MeetingPanel | null>('transcript');
+  // A plain call has no transcript or assistant panel; it opens once notes are on.
+  const panel = picked && tabsFor(notes).includes(picked) ? picked : null;
   const unread = useChatUnread(s.socket, panel === 'chat', myId);
   const reactions = useReactions(s.socket);
   const speakers = useSpeakers(s.localStream);
-  const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId);
+  const end = useEndMeeting(sessionId, s, meeting.id, meeting.endedId, notes);
   const runs = role === 'host' || role === 'producer';
   const assistant = useAssistant(sessionId, s.socket, { on: s.isMicOn, toggle: s.toggleMic, deviceId: (s.localMicStream ?? s.localStream)?.getAudioTracks()[0]?.getSettings().deviceId });
   const { notify, share, rules, large: L } = useRoomControls(sessionId, role, s, myId);
@@ -179,19 +204,14 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-white font-tape text-black">
       <RoomAudio />
-      <header className="relative z-20 flex flex-wrap items-center gap-3 px-3 pb-2 pt-3 sm:px-5">
-        <h1 className="min-w-0 truncate font-tape-display text-[20px] font-medium">{title || 'Meeting'}</h1>
-        <TranscribingChip paused={meeting.paused} optedOut={t.optedOut} policy={meeting.policy} assistantOn={assistant.loaded && assistant.settings.enabled} recording={L.room.room.recording} />
-        {runs && (meeting.policy?.transcribe ?? true) && <PauseTranscript paused={meeting.paused} onToggle={() => void meeting.setPaused(!meeting.paused)} />}
-        {L.room.room.locked && <span className="rounded-full border-[1.5px] border-black px-2.5 py-0.5 text-[12px] font-medium" data-testid="meeting-locked">Locked</span>}
-      </header>
+      <MeetingHeader title={title} t={t} runs={runs} assistantOn={assistant.loaded && assistant.settings.enabled} recording={L.room.room.recording} locked={L.room.room.locked} />
       {runs && <div className="relative z-30 px-3"><LobbyBanner room={L.room} onView={() => setPanel('people')} notify={notify} /></div>}
       <div className="relative z-10 flex min-h-0 flex-1 gap-3 px-2 sm:px-5">
         <section aria-label="People" className="relative flex min-h-0 min-w-0 flex-1 pb-2">
-          <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} onOpenChange={setJoinOpen} />
+          {notes && <JoinNotice meetingId={meeting.id} optedOut={t.optedOut} onOptOut={t.setOptOut} policy={meeting.policy} unremembered={t.unremembered} onRemember={t.setRemembered} onOpenChange={setJoinOpen} />}
           <RecordingNotice notice={rec} who={{ role, place: null, kind: 'meeting' }} hidden={joinOpen} />
           <MeetingGallery media={L.media} person={L.person} me={myId} handOf={L.handOf} screenStream={L.screenStream} screenName={L.screenName}
-            noteOf={(id) => (meeting.optedOut.includes(id) ? 'Not transcribed' : null)} />
+            noteOf={(id) => (notes && meeting.optedOut.includes(id) ? 'Not transcribed' : null)} />
           <ReactionsLayer reactions={reactions.reactions} nameOf={L.nameOfSocket} />
         </section>
         <TranscriptPanel isOpen={panel === 'transcript'} onClose={close} lines={meeting.lines} paused={meeting.paused} people={t.people} trouble={t.trouble} failed={meeting.failed} />
@@ -206,7 +226,7 @@ function MeetingRoom({ sessionId, role, title, session: s }: { sessionId: string
         camera={{ on: s.isCameraOn, toggle: s.toggleCamera }}
         share={{ on: s.contextIsScreenSharing, start: () => void rules.startScreenShare(), stop: share.stopScreenShare }}
         hand={{ up: s.hasRaisedHand, toggle: s.toggleRaiseHand }}
-        speakers={speakers} transcribed={{ on: !t.optedOut && t.allowed, toggle: () => { if (t.allowed) t.setOptOut(!t.optedOut); } }}
+        speakers={speakers} notes={notes} transcribed={{ on: !t.optedOut && t.allowed, toggle: () => { if (t.allowed) t.setOptOut(!t.optedOut); } }}
         connection={{ quality: s.connectionQuality, state: s.connectionState, rtt: s.connectionMetrics?.rtt, loss: s.connectionMetrics?.packetLoss }}
         panel={panel} onPanel={(p) => setPanel((cur) => (cur === p ? null : p))} peopleCount={L.people.length} unread={unread}
         onLeave={s.leaveSession} onEnd={end} onReact={s.sendReaction}

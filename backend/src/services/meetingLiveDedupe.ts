@@ -19,14 +19,14 @@ import { logger } from '../utils/logger';
  * are unions; memory opt-ins survive only when not turned off anywhere and the
  * person can still read the merged meeting; pauses are re-timed onto the kept
  * clock and an open pause anywhere leaves it paused; the assistant takes the
- * narrower setting; the share link stays only where every copy had it. Lines
+ * narrower setting; a plain call anywhere stays one (notes off); the share link stays only where every copy had it. Lines
  * the merged rules would have refused (a speaker opted out, or inside a pause,
  * on another copy) are dropped.
  */
 
-const FIELDS = 'sessionId workspaceId userId startedAt language paused pauses optedOut people lines sharedWith shareToken assistant memoryOff memoryOn unremembered';
+const FIELDS = 'sessionId workspaceId userId startedAt language paused notesOn pauses optedOut people lines sharedWith shareToken assistant memoryOff memoryOn unremembered';
 export type MergeIn = Pick<IMeeting, 'startedAt' | 'paused' | 'pauses' | 'optedOut' | 'people' | 'lines' | 'sharedWith' | 'memoryOff' | 'memoryOn' | 'unremembered'>
-  & Partial<Pick<IMeeting, 'language' | 'shareToken' | 'assistant' | 'workspaceId' | 'userId' | 'sessionId'>> & { _id: Types.ObjectId };
+  & Partial<Pick<IMeeting, 'language' | 'shareToken' | 'assistant' | 'workspaceId' | 'userId' | 'sessionId' | 'notesOn'>> & { _id: Types.ObjectId };
 
 const union = (lists: Array<string[] | undefined>): string[] => [...new Set(lists.flatMap((l) => l ?? []))];
 const overlapsPause = (l: IMeetingLine, p: { fromMs: number; toMs?: number }) => l.startMs < (p.toMs ?? Infinity) && l.endMs > p.fromMs;
@@ -75,6 +75,8 @@ export function mergeMeetings(all: MergeIn[]) {
   return {
     lines, people, pauses, memoryOff,
     paused: all.some((m) => m.paused),
+    // A plain call anywhere (mtg-plain-call) stays a plain call; unset = notes on.
+    notesOn: all.every((m) => m.notesOn !== false),
     optedOut: union(all.map((m) => m.optedOut)),
     unremembered: union(all.map((m) => m.unremembered)),
     memoryOn: union(all.map((m) => m.memoryOn)).filter((id) => !memoryOff.includes(id)),

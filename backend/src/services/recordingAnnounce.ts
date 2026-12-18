@@ -21,7 +21,7 @@ import { getIOSafe } from './socketService';
 type Lean = { userId?: unknown; crew?: Array<{ userId?: unknown; name?: string }> } | null;
 
 /** The name of whoever pressed Record or Stop: their crew name, or the host's account name. */
-async function nameOf(sessionId: string, userId: string | null | undefined): Promise<string | null> {
+export async function nameOf(sessionId: string, userId: string | null | undefined): Promise<string | null> {
   if (!userId) return null;
   const s = await Session.findById(sessionId).select('userId crew').lean<Lean>();
   const crew = s?.crew?.find((c) => String(c.userId) === userId)?.name;
@@ -36,16 +36,20 @@ export interface RecordingChange { on: boolean; byUserId?: string | null }
 export async function announceRecording(sessionId: string, change: RecordingChange, io: Server | null = getIOSafe()): Promise<void> {
   try {
     if (!mongoose.Types.ObjectId.isValid(sessionId)) return;
-    const message = recordingChatLine(await nameOf(sessionId, change.byUserId), change.on);
-    const at = new Date();
-    const row = await ChatMessage.create({
-      sessionId: new mongoose.Types.ObjectId(sessionId), userId: SYSTEM_USER_ID, userName: 'Cue', message, type: 'system', timestamp: at, isEdited: false, isDeleted: false,
-    });
-    io?.to(`studio:${sessionId}`).emit('chat-message-received', {
-      id: String(row._id), sessionId, userId: SYSTEM_USER_ID, userName: 'Cue', message, type: 'system', timestamp: at.getTime(),
-    });
+    await postSystemLine(sessionId, recordingChatLine(await nameOf(sessionId, change.byUserId), change.on), io);
     io?.to(audienceRoomOf(sessionId)).emit('audience:recording', { on: change.on });
   } catch (error) {
     logger.warn('Recording announcement not sent', { sessionId, error: (error as Error).message });
   }
+}
+
+/** A saved system line in the studio chat ("Sam turned on notes"), sent to everyone in the room. Throws; callers catch. */
+export async function postSystemLine(sessionId: string, message: string, io: Server | null = getIOSafe()): Promise<void> {
+  const at = new Date();
+  const row = await ChatMessage.create({
+    sessionId: new mongoose.Types.ObjectId(sessionId), userId: SYSTEM_USER_ID, userName: 'Cue', message, type: 'system', timestamp: at, isEdited: false, isDeleted: false,
+  });
+  io?.to(`studio:${sessionId}`).emit('chat-message-received', {
+    id: String(row._id), sessionId, userId: SYSTEM_USER_ID, userName: 'Cue', message, type: 'system', timestamp: at.getTime(),
+  });
 }

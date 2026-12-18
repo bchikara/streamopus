@@ -558,6 +558,7 @@ const CHECKS = [
   ['backend', 'npx', ['tsx', 'src/services/connectors/__checks__/agent-actions-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/connectors/__checks__/agent-tools-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-policy-db.check.ts'], 'db'],
+  ['backend', 'npx', ['tsx', 'src/services/__checks__/meeting-plain-call-db.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/account-export.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/mediaBin/__checks__/media-bin-folders.check.ts'], 'db'],
   ['backend', 'npx', ['tsx', 'src/services/__checks__/workspace-access.check.ts'], 'db'],

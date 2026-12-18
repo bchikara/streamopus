@@ -77,6 +77,8 @@ test('meeting: notice for everyone, no Record, live transcript with speakers, pa
   host.on('response', (r) => { if (r.status() >= 400 && r.url().includes('/api/')) hostLog.push(`http ${r.status()}: ${r.request().method()} ${r.url().slice(0, 200)}`); });
   await signIn(host);
   await host.goto('/dashboard');
+  // Meetings start as just a call (mtg-plain-call); this one needs the transcript.
+  await host.getByRole('radio', { name: 'With notes' }).click();
   await host.getByRole('button', { name: /Start a meeting/ }).click();
   await host.waitForURL(/\/studio\//, { timeout: 60_000 });
   made = latestMeetingSession();

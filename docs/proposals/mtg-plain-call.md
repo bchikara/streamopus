@@ -1,6 +1,6 @@
 # Proposal: plain meetings ("Just a call") — tracker mtg-plain-call (P1)
 
-Status: design only, waiting for the owner. Nothing is built.
+Status: approved by the owner on 2026-12-18 (default Just a call; labels as written; host and producers turn notes on) and built on branch mtg-plain-call. Differences from this text: the booking row is not hidden when the workspace turns transcription off (the workspace is only known when the call starts; the server then refuses notes and the room says transcription is off), and Notes is chosen only when booking, like Kind and the waiting room.
 
 ## Problem
 

@@ -5,7 +5,9 @@ import type { ISession } from '../models/Session';
 import User from '../models/User';
 import { logger } from '../utils/logger';
 import { EMPTY_STITCH, flushStitch, lineOf, stitchChunk, type MeetWord, type StitchState } from '../utils/meetingStitch';
-import { chunkVerdict, setOptOut, setPaused, speakerName, type ChunkVerdict } from '../utils/meetingRules';
+import { chunkVerdict, notesOnAtStart, setOptOut, setPaused, speakerName, type ChunkVerdict } from '../utils/meetingRules';
+import { notesChatLine } from '../utils/recordingAnnounce';
+import { nameOf, postSystemLine } from './recordingAnnounce';
 import { getIOSafe } from './socketService';
 import { transcribeChunk } from './meetingTranscribe';
 import { rememberLater } from './meetingMemory';
@@ -35,7 +37,7 @@ const room = (sessionId: string) => `studio:${sessionId}`;
 const key = (meetingId: string, userId: string) => `${meetingId}:${userId}`;
 
 export function meetingState(m: IMeeting) {
-  return { id: String(m._id), status: m.status, startedAt: m.startedAt.getTime(), paused: m.paused, optedOut: m.optedOut, unremembered: m.unremembered ?? [] };
+  return { id: String(m._id), status: m.status, startedAt: m.startedAt.getTime(), paused: m.paused, notesOn: m.notesOn !== false, optedOut: m.optedOut, unremembered: m.unremembered ?? [] };
 }
 
 function emitState(m: IMeeting): void {
@@ -60,10 +62,13 @@ async function findOrStartMeeting(session: ISession): Promise<IMeeting> {
   if (found) return found;
   // The workspace whose meeting policy governs it, fixed now (services/meetingPolicy.ts).
   const wsId = await workspaceIdOfSession(session._id);
-  return createLiveMeeting(Meeting, { sessionId: session._id as Types.ObjectId, userId: session.userId, name: session.name, ...(wsId ? { workspaceId: wsId } : {}) });
+  // A plain call (mtg-plain-call) starts with notes off: nothing is transcribed until the host turns them on.
+  return createLiveMeeting(Meeting, {
+    sessionId: session._id as Types.ObjectId, userId: session.userId, name: session.name, notesOn: notesOnAtStart(session), ...(wsId ? { workspaceId: wsId } : {}),
+  });
 }
 
-export interface LiveMeetingFields { sessionId: Types.ObjectId; userId: Types.ObjectId; name: string; workspaceId?: Types.ObjectId | string }
+export interface LiveMeetingFields { sessionId: Types.ObjectId; userId: Types.ObjectId; name: string; notesOn?: boolean; workspaceId?: Types.ObjectId | string }
 
 const isDuplicateKey = (e: unknown): boolean => typeof e === 'object' && e !== null && (e as { code?: unknown }).code === 11000;
 
@@ -122,7 +127,7 @@ export async function addChunk(meeting: IMeeting, c: ChunkIn): Promise<ChunkVerd
   try {
     const heard = await transcribeChunk(c.audio, c.mime, meeting.language);
     // Paused, opted out or ended while Whisper listened: drop it.
-    const now = await Meeting.findById(meeting._id).select('status paused pauses optedOut language');
+    const now = await Meeting.findById(meeting._id).select('status paused pauses optedOut language notesOn');
     if (!now) return 'ended';
     const after = chunkVerdict(now, c.userId, c.startMs, c.startMs + c.durationMs);
     if (after !== 'ok') return after;
@@ -147,6 +152,30 @@ export async function pauseMeeting(meeting: IMeeting, paused: boolean): Promise<
   await meeting.save();
   emitState(meeting);
   return meeting;
+}
+
+/**
+ * Turns notes on in a plain call (mtg-plain-call). One conditional write, so two hosts pressing at once
+ * announce it once; everyone in the room gets the new state (their join card opens) and a chat line.
+ * Returns null when notes were already on.
+ */
+export async function turnOnNotes(meeting: IMeeting, byUserId: string): Promise<IMeeting | null> {
+  const next = await Meeting.findOneAndUpdate(
+    { _id: meeting._id, status: 'live', notesOn: false },
+    { $set: { notesOn: true, notesOnAt: new Date(), notesOnBy: byUserId } },
+    { new: true },
+  );
+  if (!next) return null;
+  emitState(next);
+  const sessionId = String(next.sessionId);
+  // The assistant follows the host's setting from now on: every browser reads it again.
+  getIOSafe()?.to(room(sessionId)).emit('meeting:assistant', { sessionId, ...(next.assistant ?? {}) });
+  try {
+    await postSystemLine(sessionId, notesChatLine(await nameOf(sessionId, byUserId)));
+  } catch (error) {
+    logger.warn('Notes announcement not sent', { sessionId, error: (error as Error).message });
+  }
+  return next;
 }
 
 export async function optOutOfMeeting(meeting: IMeeting, userId: string, optOut: boolean): Promise<IMeeting> {
@@ -195,8 +224,11 @@ export async function endMeetingOf(sessionId: string): Promise<string | null> {
     }
     await Meeting.updateOne({ _id: meeting._id }, { $set: { status: 'ended', endedAt: new Date(), paused: false } });
     getIOSafe()?.to(room(sessionId)).emit('meeting:ended', { sessionId, meetingId: id });
-    rememberLater(id, { ai: true });
-    autopilotLater(id);
+    // A plain call whose notes were never turned on has nothing to remember or act on.
+    if (meeting.notesOn !== false) {
+      rememberLater(id, { ai: true });
+      autopilotLater(id);
+    }
     return id;
   } catch (error) {
     logger.error('Could not end the meeting', { sessionId, error: (error as Error).message });

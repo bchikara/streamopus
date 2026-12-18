@@ -14,6 +14,10 @@ import { FOCUS } from '@/components/tape/ui';
  * meeting keeps nothing but its transcript. "Transcribe me" is a plain
  * switch in the bar (Zoom puts its caption controls there), so stepping out
  * is one click and never buried in a menu.
+ *
+ * A plain call (mtg-plain-call) has no transcript and no assistant until the
+ * host turns notes on, so those tabs and the "Transcribed" switch are not
+ * there at all (Google Meet shows no notes control to attendees while notes are off).
  */
 
 export type MeetingPanel = 'transcript' | 'assistant' | 'people' | 'chat';
@@ -25,10 +29,14 @@ const TABS: ReadonlyArray<{ id: MeetingPanel; label: string; Icon: typeof Users 
   { id: 'chat', label: 'Chat', Icon: MessageCircle },
 ];
 
-export function MeetingTabs({ panel, onPanel, peopleCount, unread }: { panel: MeetingPanel | null; onPanel: (p: MeetingPanel) => void; peopleCount: number; unread: number }) {
+/** The panels a call shows: without notes, only People and Chat. */
+export const tabsFor = (notes: boolean): ReadonlyArray<MeetingPanel> => TABS.filter((t) => notes || (t.id !== 'transcript' && t.id !== 'assistant')).map((t) => t.id);
+
+export function MeetingTabs({ panel, onPanel, peopleCount, unread, notes = true }: { panel: MeetingPanel | null; onPanel: (p: MeetingPanel) => void; peopleCount: number; unread: number; notes?: boolean }) {
+  const shown = tabsFor(notes);
   return (
     <div role="tablist" aria-label="Meeting panels" className="flex items-end gap-2">
-      {TABS.map(({ id, label, Icon }) => {
+      {TABS.filter((t) => shown.includes(t.id)).map(({ id, label, Icon }) => {
         const on = panel === id;
         const badge = id === 'chat' && unread > 0 ? String(Math.min(unread, 9)) : null;
         return (
@@ -43,14 +51,14 @@ export function MeetingTabs({ panel, onPanel, peopleCount, unread }: { panel: Me
   );
 }
 
-function LeaveMeeting({ isHost, onLeave, onEnd }: { isHost: boolean; onLeave: () => void; onEnd: () => void }) {
+function LeaveMeeting({ isHost, onLeave, onEnd, notes }: { isHost: boolean; onLeave: () => void; onEnd: () => void; notes: boolean }) {
   const router = useRouter();
   const { confirm, dialog } = useConfirm();
   const [open, setOpen] = useState(false);
   const leave = () => { setOpen(false); onLeave(); router.push('/dashboard'); };
   const end = async () => {
     setOpen(false);
-    const ok = await confirm({ title: 'End this meeting for everyone?', body: 'The room closes for everyone. The transcript is saved to your Library.', confirmLabel: 'End meeting' });
+    const ok = await confirm({ title: 'End this meeting for everyone?', body: notes ? 'The room closes for everyone. The transcript is saved to your Library.' : 'The room closes for everyone.', confirmLabel: 'End meeting' });
     if (ok) onEnd();
   };
   if (!isHost) return <DockButton label="Leave" danger icon={<PhoneOff size={19} />} onClick={leave} title="Leave the meeting" />;
@@ -60,7 +68,7 @@ function LeaveMeeting({ isHost, onLeave, onEnd }: { isHost: boolean; onLeave: ()
       <DockButton label="End" danger icon={<PhoneOff size={19} />} onClick={() => setOpen((v) => !v)} title="Leave or end the meeting">
         <Popover open={open} onClose={() => setOpen(false)} align="right">
           <button type="button" role="menuitem" className={ITEM} onClick={leave}><ArrowLeft size={16} /> <span><b className="block font-semibold">Leave</b><span className="text-[12px] text-[#4A4E55]">The meeting goes on without you</span></span></button>
-          <button type="button" role="menuitem" className={`${ITEM} text-[#C42A14]`} onClick={() => void end()}><PhoneOff size={16} /> <span><b className="block font-semibold">End meeting</b><span className="text-[12px]">Closes the room, saves the transcript</span></span></button>
+          <button type="button" role="menuitem" className={`${ITEM} text-[#C42A14]`} onClick={() => void end()}><PhoneOff size={16} /> <span><b className="block font-semibold">End meeting</b><span className="text-[12px]">{notes ? 'Closes the room, saves the transcript' : 'Closes the room for everyone'}</span></span></button>
         </Popover>
       </DockButton>
     </div>
@@ -75,6 +83,8 @@ export interface MeetingDockProps {
   hand: { up: boolean; toggle: () => void };
   speakers: { devices: MediaDeviceInfo[]; selected: string; select: (id: string) => void; menuOpen: boolean; setMenuOpen: (v: boolean) => void };
   transcribed: { on: boolean; toggle: () => void };
+  /** False in a plain call: no transcript or assistant controls. */
+  notes: boolean;
   connection: { quality: string; state: string; rtt?: number; loss?: number };
   panel: MeetingPanel | null;
   onPanel: (p: MeetingPanel) => void;
@@ -110,12 +120,12 @@ export function MeetingDock(p: MeetingDockProps) {
             <EmojiReactionPicker isOpen={reacting} onClose={() => setReacting(false)} onSelectEmoji={(e) => { p.onReact?.(e); setReacting(false); }} />
           </DockButton>
         )}
-        <DockButton label={p.transcribed.on ? 'Transcribed' : 'Not transcribed'} active={p.transcribed.on} pressed={p.transcribed.on} onClick={p.transcribed.toggle}
+        {p.notes && <DockButton label={p.transcribed.on ? 'Transcribed' : 'Not transcribed'} active={p.transcribed.on} pressed={p.transcribed.on} onClick={p.transcribed.toggle}
           title={p.transcribed.on ? 'Stop transcribing my mic' : 'Transcribe my mic again'}
-          name={p.transcribed.on ? 'Transcribed, stop transcribing my mic' : 'Not transcribed, transcribe my mic again'} icon={<FileText size={19} />} />
-        <MeetingTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} />
+          name={p.transcribed.on ? 'Transcribed, stop transcribing my mic' : 'Not transcribed, transcribe my mic again'} icon={<FileText size={19} />} />}
+        <MeetingTabs panel={p.panel} onPanel={p.onPanel} peopleCount={p.peopleCount} unread={p.unread} notes={p.notes} />
         <span className="mx-0.5 hidden h-10 w-px self-center bg-black/10 sm:block" aria-hidden />
-        <LeaveMeeting isHost={p.isHost} onLeave={p.onLeave} onEnd={p.onEnd} />
+        <LeaveMeeting isHost={p.isHost} onLeave={p.onLeave} onEnd={p.onEnd} notes={p.notes} />
       </div>
       <div className="hidden sm:block" aria-hidden />
     </footer>

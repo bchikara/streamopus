@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY } from '../ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, SEGMENT, SEGMENTED } from '../ui';
 import Image from 'next/image';
 import Link from 'next/link';
-import { CalendarPlus, ChevronRight, FileText, Clock, Link2, Loader2, Mic, MicOff, Radio, Trash2, Video, VideoOff } from 'lucide-react';
+import { CalendarPlus, ChevronRight, FileText, Clock, Link2, Loader2, Mic, MicOff, Radio, Trash2, Users, Video, VideoOff } from 'lucide-react';
 import { Avatar } from '@/components/cue/Avatar';
 import { API_BASE_URL } from '@/lib/api-config';
 import type { Need, Present, Show } from './data';
@@ -16,7 +16,7 @@ const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outli
  * Engineering / Raycast: one big primary control, shortcuts printed on the
  * keys so people learn them). Red belongs to Record only.
  */
-export function Console({ onRecord, onInvite, onGoLive, onMeeting, busy, show = { goLive: true, book: true, guestLink: true } }: { onRecord: () => void; onInvite: () => void; onGoLive: () => void; onMeeting?: () => void; busy: 'record' | 'invite' | 'meeting' | null; /** Which keys lead, from the start answers (lib/onboarding/defaults); every action stays in the command menu. */ show?: { goLive: boolean; book: boolean; guestLink: boolean } }) {
+export function Console({ onRecord, onInvite, onGoLive, onMeeting, busy, show = { goLive: true, book: true, guestLink: true } }: { onRecord: () => void; onInvite: () => void; onGoLive: () => void; onMeeting?: (notes: boolean) => void; busy: 'record' | 'invite' | 'meeting' | null; /** Which keys lead, from the start answers (lib/onboarding/defaults); every action stays in the command menu. */ show?: { goLive: boolean; book: boolean; guestLink: boolean } }) {
   const key = 'flex w-full items-center justify-between rounded-[16px] border-2 border-black bg-white px-4 py-3.5 text-[16px] font-semibold shadow-[0_4px_0_0_#000] transition-[transform,box-shadow] active:translate-y-[3px] active:shadow-[0_1px_0_0_#000] disabled:opacity-70';
   const kbd = 'rounded-md border border-[#C9CDD2] px-1.5 text-[12px] font-medium text-[#6B6F76]';
   return (
@@ -40,14 +40,33 @@ export function Console({ onRecord, onInvite, onGoLive, onMeeting, busy, show = 
           <span className={kbd}>I</span>
         </button>
       )}
-      {/* A team meeting: transcribed, never recorded. */}
-      {onMeeting && (
-        <button type="button" onClick={onMeeting} disabled={busy === 'meeting'} className={`${key} mt-3 ${FOCUS}`}>
-          <span className="flex items-center gap-2">{busy === 'meeting' ? <Loader2 size={18} className="animate-spin" /> : <FileText size={18} />} Start a meeting</span>
-          <span className="text-[12px] font-medium text-[#6B6F76]">Transcript only</span>
-        </button>
-      )}
+      {onMeeting && <MeetingKey onMeeting={onMeeting} busy={busy === 'meeting'} keyClass={`${key} mt-2 ${FOCUS}`} />}
     </section>
+  );
+}
+
+const NOTES_KEY = 'cue:meeting-notes';
+
+/**
+ * Start a meeting as "Just a call" or "With notes" (mtg-plain-call). Google Meet, Zoom and Teams all
+ * start a call with notes off and put the switch next to the meeting, not in settings; the last
+ * choice is kept on this device so a team that always takes notes picks it once.
+ */
+function MeetingKey({ onMeeting, busy, keyClass }: { onMeeting: (notes: boolean) => void; busy: boolean; keyClass: string }) {
+  const [notes, setNotes] = useState(false);
+  useEffect(() => { try { setNotes(localStorage.getItem(NOTES_KEY) === 'on'); } catch { /* default: just a call */ } }, []);
+  const pick = (v: boolean) => { setNotes(v); try { localStorage.setItem(NOTES_KEY, v ? 'on' : 'off'); } catch { /* kept for this visit only */ } };
+  return (
+    <div className="mt-3" data-testid="home-meeting">
+      <div role="radiogroup" aria-label="Meeting notes" className={`${SEGMENTED} w-fit`}>
+        <button type="button" role="radio" aria-checked={!notes} onClick={() => pick(false)} className={SEGMENT}>Just a call</button>
+        <button type="button" role="radio" aria-checked={notes} onClick={() => pick(true)} className={SEGMENT}>With notes</button>
+      </div>
+      <button type="button" onClick={() => onMeeting(notes)} disabled={busy} className={keyClass}>
+        <span className="flex items-center gap-2">{busy ? <Loader2 size={18} className="animate-spin" /> : notes ? <FileText size={18} /> : <Users size={18} />} Start a meeting</span>
+        <span className="text-[12px] font-medium text-[#6B6F76]">{notes ? 'Transcript + assistant' : 'No transcript'}</span>
+      </button>
+    </div>
   );
 }
 

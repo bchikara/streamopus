@@ -9,13 +9,16 @@ export interface MeetingGate {
   paused: boolean;
   pauses: ReadonlyArray<{ fromMs: number; toMs?: number }>;
   optedOut: ReadonlyArray<string>;
+  /** False while the meeting is a plain call (mtg-plain-call): nobody is transcribed until the host turns notes on. Unset = on. */
+  notesOn?: boolean;
 }
 
-export type ChunkVerdict = 'ok' | 'ended' | 'paused' | 'opted-out';
+export type ChunkVerdict = 'ok' | 'ended' | 'paused' | 'opted-out' | 'notes-off';
 
 /** Whether a chunk from `userId` covering [startMs, endMs) may be transcribed. */
 export function chunkVerdict(m: MeetingGate, userId: string, startMs: number, endMs: number): ChunkVerdict {
   if (m.status !== 'live') return 'ended';
+  if (m.notesOn === false) return 'notes-off';
   if (m.optedOut.includes(userId)) return 'opted-out';
   if (m.paused) return 'paused';
   // Any part of it inside a pause (an upload that started before the host paused): none of it is used.
@@ -62,3 +65,15 @@ export function chunkWindow(q: { start: number; dur: number; sent: number }, ser
   if (startMs + q.dur < 0) return null;
   return { startMs: Math.max(0, startMs), durationMs: Math.round(q.dur) };
 }
+
+/**
+ * How a meeting starts (mtg-plain-call): 'off' is a plain call (no transcript,
+ * no assistant, no AI notice) until the host or a producer turns notes on;
+ * 'on' transcribes from the start. Only these two words are accepted; anything
+ * else in a new booking means the default, a plain call (owner decision 2026-12-18).
+ */
+export type MeetingNotesChoice = 'off' | 'on';
+export const readNotesChoice = (v: unknown): MeetingNotesChoice => (v === 'on' ? 'on' : 'off');
+
+/** Whether a session's meeting starts with notes on. Sessions from before the choice existed (unset) keep notes on. */
+export const notesOnAtStart = (s: { meetingNotes?: string | null }): boolean => s.meetingNotes !== 'off';

@@ -14,6 +14,12 @@ export function recordingChatLine(name: string | null | undefined, on: boolean):
   return `${who} ${on ? 'started' : 'stopped'} recording`;
 }
 
+/** "Sam turned on notes" (mtg-plain-call), or "Notes turned on" without a name. */
+export function notesChatLine(name: string | null | undefined): string {
+  const who = (name ?? '').trim().slice(0, MAX_NAME);
+  return who ? `${who} turned on notes` : 'Notes turned on';
+}
+
 /** Whether the session is recording right now: a show's take, or a meeting's composite recording. */
 export function recordingNow(s: { recordingActive?: boolean | null; programRecording?: { egressId?: string | null } | null; kind?: string | null } | null | undefined): boolean {
   if (!s) return false;

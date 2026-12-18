@@ -21,6 +21,8 @@ export interface ISessionSeries extends Document {
   name: string;
   description?: string;
   kind: 'show' | 'meeting';
+  /** Each date's meeting starting state (Session.meetingNotes); unset = notes on. */
+  meetingNotes?: 'off' | 'on';
   timezone: string;
   startTime: string;
   endTime: string;
@@ -45,6 +47,7 @@ const SessionSeriesSchema = new Schema<ISessionSeries>({
   name: { type: String, required: true, trim: true, maxlength: 200 },
   description: { type: String, trim: true, maxlength: 2000 },
   kind: { type: String, enum: ['show', 'meeting'], default: 'show' },
+  meetingNotes: { type: String, enum: ['off', 'on'] },
   timezone: { type: String, required: true },
   startTime: { type: String, required: true },
   endTime: { type: String, required: true },

@@ -75,6 +75,15 @@ export interface IMeeting extends Document {
   /** Detected from the first words and kept, so short chunks do not flip language. */
   language?: string;
   paused: boolean;
+  /**
+   * False while the meeting is a plain call (mtg-plain-call): no audio is taken, no assistant, no AI notice.
+   * Copied from Session.meetingNotes at start; only the host or a producer turns it on, never back off (that is Pause).
+   * Meetings from before the choice read true (schema default).
+   */
+  notesOn: boolean;
+  /** When and by whom notes were turned on during the call. */
+  notesOnAt?: Date;
+  notesOnBy?: string;
   /** Pauses as offsets from the start; an open pause has toMs unset. */
   pauses: Array<{ fromMs: number; toMs?: number }>;
   /** People who chose not to be transcribed: their mic is never sent. */
@@ -116,6 +125,9 @@ const MeetingSchema = new Schema<IMeeting>(
     endedAt: { type: Date },
     language: { type: String },
     paused: { type: Boolean, default: false },
+    notesOn: { type: Boolean, default: true },
+    notesOnAt: { type: Date },
+    notesOnBy: { type: String },
     pauses: { type: [{ _id: false, fromMs: Number, toMs: Number }], default: [] },
     optedOut: { type: [String], default: [] },
     people: { type: [{ _id: false, userId: String, name: String }], default: [] },

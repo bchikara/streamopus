@@ -53,6 +53,7 @@ export async function createOccurrence(series: ISessionSeries, index: number, da
   try {
     const session = await Session.create({
       userId: series.userId, projectId: series.projectId, name: series.name, kind: series.kind,
+      ...(series.meetingNotes ? { meetingNotes: series.meetingNotes } : {}),
       date: new Date(day), startTime: series.startTime, endTime: series.endTime, timezone: series.timezone,
       description: series.description, invitees, status: 'scheduled',
       seriesId: series._id, seriesIndex: index, seriesDate: day,

@@ -13,13 +13,15 @@ import { purgeSessionData } from '../services/sessionPurge';
 import { ensureSlug, findByIdOrSlug } from '../services/sessionSlug';
 import { hiddenSessionFields, isProducerLink, seesCrewEmails } from '../utils/sessionVisibility';
 import { resolveJoinToken } from '../services/series/seriesLink';
+import { notesOnAtStart, readNotesChoice } from '../utils/meetingRules';
+import Meeting from '../models/Meeting';
 
 export const createSession = async (req: Request, res: Response): Promise<void> => {
   try {
     const {
       name, date, startTime, endTime, timezone, description,
       invitees, preRecordedContent, audienceRegistration, liveStreamDestinations,
-      preRecordedMediaIds, streamDestinations, kind, waitingRoom,
+      preRecordedMediaIds, streamDestinations, kind, waitingRoom, meetingNotes,
     } = req.body;
 
     if (!name || !date || !startTime || !endTime) {
@@ -59,6 +61,9 @@ export const createSession = async (req: Request, res: Response): Promise<void> 
       kind: kind === 'meeting' ? 'meeting' : 'show',
       // A meeting booked with its waiting room on: each new person knocks (utils/meetingRoom.ts).
       ...(kind === 'meeting' && waitingRoom === true ? { meetingRoom: { locked: false, waitingRoom: true } } : {}),
+      // How the meeting starts (mtg-plain-call): a plain call unless 'on' was chosen; always written so the
+      // unset value keeps meaning "a session from before the choice" (notes on).
+      ...(kind === 'meeting' ? { meetingNotes: readNotesChoice(meetingNotes) } : {}),
       date: sessionDate,
       startTime,
       endTime,
@@ -109,7 +114,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
     }
     const session = await Session.findOne({ $or: [{ shareToken: token }, { producerToken: token }] }).select(
       // `kind` must be selected: unselected, it reads undefined and a meeting's join page said nothing about the transcript.
-      'name date startTime endTime timezone status projectId audioOnly producerToken userId crew kind'
+      'name date startTime endTime timezone status projectId audioOnly producerToken userId crew kind meetingNotes'
     );
     if (!session) {
       res.status(404).json({ success: false, message: 'This join link is invalid or has expired' });
@@ -132,7 +137,7 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
         // The producer link: the page tells them they run the show off camera.
         asProducer: isProducerLink(session.producerToken, token),
         // A meeting: what its workspace's rules mean for someone joining by link (utils/meetingPolicy.ts).
-        ...(session.kind === 'meeting' ? await joinNotice(session._id, req.user?.userId) : {}),
+        ...(session.kind === 'meeting' ? await joinNotice(session, req.user?.userId) : {}),
       },
       viewer: await linkViewer(session, req.user?.userId),
     });
@@ -143,11 +148,19 @@ export const joinByToken = async (req: Request, res: Response): Promise<void> =>
 };
 
 /** The lines a meeting's join page lists, before anyone is in the room; the room's own card is exact for each person. */
-async function joinNotice(sessionId: unknown, userId: string | undefined): Promise<{ meetingTranscribed: boolean; meetingNotice: string[] }> {
+/**
+ * What the join page says about the meeting's transcript. A plain call (mtg-plain-call) whose notes nobody
+ * turned on says nothing about AI: `meetingNotes: false`, no notice lines.
+ */
+async function joinNotice(session: { _id: unknown; meetingNotes?: string | null }, userId: string | undefined): Promise<{ meetingTranscribed: boolean; meetingNotice: string[]; meetingNotes: boolean }> {
+  const sessionId = session._id;
+  const live = await Meeting.findOne({ sessionId, status: 'live' }).select('notesOn').lean<{ notesOn?: boolean } | null>();
+  const notes = live ? live.notesOn !== false : notesOnAtStart(session);
+  if (!notes) return { meetingTranscribed: false, meetingNotice: [], meetingNotes: false };
   const { policy: p } = await policyFor({ sessionId });
   const guest = !userId || (await isGuestAccount(userId));
   const transcribed = p.transcribe !== 'off' && !(guest && p.guests === 'skip');
-  return { meetingTranscribed: transcribed, meetingNotice: noticeLines(p, { transcribed, assistantOn: p.assistant !== 'off', guest }) };
+  return { meetingTranscribed: transcribed, meetingNotice: noticeLines(p, { transcribed, assistantOn: p.assistant !== 'off', guest }), meetingNotes: true };
 }
 
 export const getSessions = async (req: Request, res: Response): Promise<void> => {

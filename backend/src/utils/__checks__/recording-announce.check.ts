@@ -2,7 +2,7 @@
 //
 //   run (from backend/):  npx tsx src/utils/__checks__/recording-announce.check.ts
 
-import { SYSTEM_USER_ID, recordingChatLine, recordingNow } from '../recordingAnnounce';
+import { SYSTEM_USER_ID, notesChatLine, recordingChatLine, recordingNow } from '../recordingAnnounce';
 
 let failed = 0;
 let passed = 0;
@@ -13,6 +13,9 @@ const t = (name: string, ok: boolean): void => {
 };
 
 t('started by name', recordingChatLine('Sam', true) === 'Sam started recording');
+t('notes turned on by name', notesChatLine('Sam') === 'Sam turned on notes');
+t('notes turned on without a name', notesChatLine('  ') === 'Notes turned on' && notesChatLine(null) === 'Notes turned on');
+t('a long name is cut', notesChatLine('x'.repeat(200)).length === 80 + ' turned on notes'.length);
 t('stopped by name', recordingChatLine('Sam', false) === 'Sam stopped recording');
 t('nobody pressed Stop', recordingChatLine(null, false) === 'Recording stopped');
 t('blank name', recordingChatLine('  ', true) === 'Recording started');

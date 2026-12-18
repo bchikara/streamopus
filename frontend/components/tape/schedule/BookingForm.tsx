@@ -101,6 +101,8 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
   // A meeting is transcribed and never recorded; fixed once booked.
   const [kind, setKind] = useState<'show' | 'meeting'>(editing?.kind === 'meeting' ? 'meeting' : 'show');
   const [waitingRoom, setWaitingRoom] = useState(false);
+  // A meeting starts as just a call unless notes are chosen (mtg-plain-call); the host can turn them on in the call.
+  const [notes, setNotes] = useState<'off' | 'on'>('off');
   const [date, setDate] = useState(editing ? String(editing.date).slice(0, 10) : template ? nextDay(template) : first.date);
   const [start, setStart] = useState(from?.startTime ?? first.start);
   const [length, setLength] = useState(from ? minutesBetween(from.startTime, from.endTime) : 60);
@@ -156,7 +158,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
     try {
       let id: string;
       if (editing) { await updateSession(editing.id, { ...input, ...(showId && showId !== editing.projectId ? { projectId: showId } : {}) }); id = editing.id; }
-      else { id = (await createSession({ ...input, kind, ...(kind === 'meeting' && waitingRoom ? { waitingRoom: true } : {}) }, showId || undefined)).id; }
+      else { id = (await createSession({ ...input, kind, ...(kind === 'meeting' ? { meetingNotes: notes, ...(waitingRoom ? { waitingRoom: true } : {}) } : {}) }, showId || undefined)).id; }
       // Riverside and Calendly email guests at booking; only people not emailed before get one.
       const fresh = all.map((e) => e.toLowerCase()).filter((e) => !editing?.invitees?.some((i) => i.email.toLowerCase() === e && i.invitedAt));
       if (fresh.length) await emailInvites(id, fresh).catch(() => undefined);
@@ -174,7 +176,7 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
     const body = repeatBody(freq, rep.endKind === 'count' ? { kind: 'count', count: rep.count } : { kind: 'until', until: rep.until }, date);
     if (!body.ok) { setError(body.error); return; }
     const input: SeriesInput = {
-      name: name.trim(), date, startTime: start, endTime: addMinutes(start, length), timezone: zone, description: note.trim() || undefined, kind,
+      name: name.trim(), date, startTime: start, endTime: addMinutes(start, length), timezone: zone, description: note.trim() || undefined, kind, ...(kind === 'meeting' ? { meetingNotes: notes } : {}),
       invitees: all.map((email) => ({ email, role: editing?.invitees?.find((i) => i.email === email)?.role ?? ('guest' as const) })),
       repeat: body.repeat,
     };
@@ -214,7 +216,8 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
                   <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={SEGMENT}>{k === 'show' ? 'Recording' : 'Meeting'}</button>
                 ))}
               </div>
-              {kind === 'meeting' && <p className="w-full text-[13px] text-[#4A4E55]">Everyone can talk and share video, hundreds at once. Transcribed live; nothing is recorded unless you press Record.</p>}
+              {kind === 'meeting' && <p className="w-full text-[13px] text-[#4A4E55]">Everyone can talk and share video, hundreds at once. Nothing is recorded unless you press Record.</p>}
+              {kind === 'meeting' && <NotesChoice notes={notes} onChange={setNotes} />}
               {kind === 'meeting' && (
                 <label className="flex w-full items-center gap-2 text-[14px]">
                   <input type="checkbox" checked={waitingRoom} onChange={(e) => setWaitingRoom(e.target.checked)} className="h-4 w-4 accent-black" />
@@ -302,6 +305,24 @@ export function BookingForm({ editing, template, series, onClose, onBooked }: { 
           </div>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * Notes: Off / On for a booked meeting (mtg-plain-call). Zoom and Teams put "start the summary /
+ * transcription automatically" in the meeting's own options, off by default; so does this.
+ */
+function NotesChoice({ notes, onChange }: { notes: 'off' | 'on'; onChange: (v: 'off' | 'on') => void }) {
+  return (
+    <div role="radiogroup" aria-label="Notes" className="flex w-full flex-wrap items-center gap-3" data-testid="booking-notes">
+      <span className="text-[14px] font-medium">Notes</span>
+      <div className={SEGMENTED}>
+        {(['off', 'on'] as const).map((v) => (
+          <button key={v} type="button" role="radio" aria-checked={notes === v} onClick={() => onChange(v)} className={SEGMENT}>{v === 'off' ? 'Off' : 'On'}</button>
+        ))}
+      </div>
+      <p className="w-full text-[13px] text-[#4A4E55]">{notes === 'on' ? 'Transcribed live, with the assistant. Everyone is told when they join.' : 'Just a call: no transcript. You can turn on notes during the call.'}</p>
     </div>
   );
 }

@@ -49,6 +49,8 @@ async function hostStartsMeeting(host: Page): Promise<{ id: string; token: strin
   await host.addInitScript(() => { try { localStorage.setItem('cue:e2e-hooks', '1'); } catch { /* the hook is optional */ } });
   await signIn(host);
   await host.goto('/dashboard');
+  // Meetings start as just a call (mtg-plain-call); this one needs the transcript.
+  await host.getByRole('radio', { name: 'With notes' }).click();
   await host.getByRole('button', { name: /Start a meeting/ }).click();
   await host.waitForURL(/\/studio\//, { timeout: 60_000 });
   const m = latestMeeting();

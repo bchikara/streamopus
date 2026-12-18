@@ -30,6 +30,8 @@ export interface SeriesInput {
   endTime: string;
   timezone: string;
   kind?: 'show' | 'meeting';
+  /** Each date's meeting starting state (mtg-plain-call). */
+  meetingNotes?: 'off' | 'on';
   invitees: Array<{ email: string; role: 'guest' | 'audience' | 'producer' }>;
   repeat: { freq: RepeatFreq; count?: number; until?: string };
 }
