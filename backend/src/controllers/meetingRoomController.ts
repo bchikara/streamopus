@@ -4,6 +4,8 @@ import { findSessionRole, type SessionRole } from '../services/sessionAccess';
 import { admit, deny, lobbyView, roomStateOf, setMeetingRoom, statusOf } from '../services/meetingLobby';
 import { startMeetingRecording, stopMeetingRecording } from '../services/meetingRecording';
 import { readMeetingRoomPatch } from '../utils/meetingRoom';
+import { presentUserIds } from '../services/stageState';
+import { getIOSafe } from '../services/socketService';
 import { logger } from '../utils/logger';
 import type { ISession } from '../models/Session';
 
@@ -41,12 +43,15 @@ function fail(res: Response, what: string, error: unknown): void {
   res.status(500).json({ success: false, message: 'Something went wrong. Try again.' });
 }
 
-/** The room's state for anyone seated; the waiting list only for the host and co-hosts. */
+/** The room's state and how many are in it, for anyone seated; the waiting list only for the host and co-hosts. */
 export const getMeetingRoom = async (req: Request, res: Response): Promise<void> => {
   try {
     const found = await meetingOf(req, res);
     if (!found) return;
-    res.json({ success: true, room: roomStateOf(found.session), ...(runs(found.role) ? { waiting: lobbyView(found.session) } : {}) });
+    // How many are in the room now: a big meeting's green room starts with the mic and camera off (frontend lib/meeting/large/joinDefaults.ts).
+    const io = getIOSafe();
+    const present = io ? (await presentUserIds(io, String(found.session._id))).size : 0;
+    res.json({ success: true, room: roomStateOf(found.session), present, ...(runs(found.role) ? { waiting: lobbyView(found.session) } : {}) });
   } catch (error) { fail(res, 'read', error); }
 };
 

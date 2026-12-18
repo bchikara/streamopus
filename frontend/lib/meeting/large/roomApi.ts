@@ -21,7 +21,8 @@ export type KnockStatus = 'admitted' | 'waiting' | 'denied' | 'locked' | 'none';
 const send = (method: 'POST' | 'PATCH', body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const base = (id: string) => `/api/sessions/${encodeURIComponent(id)}/meeting-room`;
 
-export const readRoom = (id: string) => call<{ room?: MeetingRoomState; waiting?: Knocker[]; message?: string }>(base(id));
+/** `present`: people in the room now (the green room starts quiet in a big meeting, lib/meeting/large/joinDefaults.ts). */
+export const readRoom = (id: string) => call<{ room?: MeetingRoomState; waiting?: Knocker[]; present?: number; message?: string }>(base(id));
 export const changeRoom = (id: string, patch: Partial<Pick<MeetingRoomState, 'locked' | 'waitingRoom'>>) => call<{ room?: MeetingRoomState; message?: string }>(base(id), send('PATCH', patch));
 export const admitPeople = (id: string, who: { all: true } | { userIds: string[] }) => call<{ admitted?: string[]; message?: string }>(`${base(id)}/admit`, send('POST', who));
 export const denyPerson = (id: string, who: { userId: string } | { all: true }) => call<{ denied?: number; message?: string }>(`${base(id)}/deny`, send('POST', who));

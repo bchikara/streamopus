@@ -9,7 +9,7 @@ _Last updated: 2026-12-17 (adv-scorm-lms, see START HERE); 2026-12-12 (edit-mask
 ## START HERE
 
 **2026-12-17: large meetings, phase 1 (tracker live-large-meetings; branch `worktree-agent-ae4f6f7a339e3059d`, not merged).** Design references: Zoom gallery, speaker view and Participants panel; Teams lobby and hand order; Meet's People panel and reactions; Discord stage vs voice. Full write-up, measured numbers and the phase 2 LiveKit Cloud plan: docs/LARGE_MEETINGS.md. Server details: backend/CLAUDE.md "Large meetings, phase 1".
-- Meeting mode is now a room where everyone takes part. People join muted with the camera off. The gallery is paged (25 a page on a desktop, 4 to 6 on a phone), and there is a speaker view, pin and spotlight.
+- Meeting mode is now a room where everyone takes part. People join with the mic and camera they chose in the green room; in a meeting of 25+ those switches start off (owner decision 2026-12-18), and a refresh keeps the last in-meeting choice. The gallery is paged (25 a page on a desktop, 4 to 6 on a phone), and there is a speaker view, pin and spotlight.
 - The client receives only what is on screen, at a layer set by tile size, plus the latest 5 voices (`lib/meeting/large/`, `lib/streaming/subscriptions.ts`, now split out of LiveKitManager).
 - Raise hand works as a queue. People has search and counts.
 - Host controls: Mute all, Stop all video, Lock, a waiting room (Admit, Deny, Admit all, Deny all, and a banner), and Record. Record makes one active-speaker plus screen composite through egress.

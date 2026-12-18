@@ -8,14 +8,17 @@ import { API_URL, LIVEKIT_HTTP, guestLeavesGreenRoom, mongo, signIn, SIGNED_OUT 
  * backend services/meetingLobby.ts):
  *
  * 1. Eight people in meeting mode: the host, two guests by the link and five simulated
- *    publishers (`lk perf load-test` into the meeting's LiveKit room). Guests join muted
- *    with the camera off. On a small screen the gallery pages (4 a page) and paging
+ *    publishers (`lk perf load-test` into the meeting's LiveKit room). Guests join with
+ *    the mic and camera they left on. On a small screen the gallery pages (4 a page) and paging
  *    changes which cameras this browser receives; audio is received from at most five.
  *    Mute all mutes a guest who unmuted. A raised hand shows in People in order and on
  *    the tile, and the host lowers it.
  * 2. Waiting room: a guest knocks and waits (no seat, no LiveKit token), the host admits
  *    from the banner, a second guest is denied and told so, and a locked meeting refuses
  *    someone new.
+ * 3. Device choice: a guest who leaves the mic and camera on joins with both on, one who
+ *    turns both off joins with both off, and a refresh (which skips the green room) comes
+ *    back with the last choice made in the meeting.
  *
  * Needs the `lk` CLI (LK_BIN, default `lk`) for the simulated publishers, so CI does not
  * run test 1 yet (e2e/support/ci-specs.ts).
@@ -103,10 +106,9 @@ test('large meeting: 8 people, paged gallery changes subscriptions, top voices o
   const b = await guest(others, m.token, 'Guest Beta');
   await into(b.page);
 
-  // Everyone is here; guests came in muted with the camera off.
+  // Everyone is here; the guests left their mic and camera on in the green room, so they joined with them on.
   await expect(host.getByTestId('meeting-count')).toHaveText('8 in the meeting', { timeout: 120_000 });
-  await expect(a.page.getByTitle(/Unmute your mic/)).toBeVisible();
-  await expect(a.page.locator('[data-testid="meeting-tile"][data-video="on"]').filter({ hasText: '(you)' })).toHaveCount(0);
+  await expect(a.page.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 30_000 });
 
   // A small screen: 4 a page, 2 pages. Paging changes what is received. The transcript panel
   // (open by default) covers a phone-width room, so it is closed first.
@@ -126,9 +128,7 @@ test('large meeting: 8 people, paged gallery changes subscriptions, top voices o
   test.info().annotations.push({ type: 'subscriptions', description: JSON.stringify({ page1: first, page2: second }) });
   await host.setViewportSize({ width: 1440, height: 900 });
 
-  // Mute all: a guest who unmuted is muted again.
-  await a.page.getByTitle(/Unmute your mic/).click();
-  await expect(a.page.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 30_000 });
+  // Mute all: a guest whose mic is on is muted.
   await host.getByRole('tab', { name: 'People' }).click();
   const people = host.getByTestId('meeting-people');
   await expect(host.getByTestId('people-counts')).toContainText('8 in the meeting');
@@ -201,4 +201,55 @@ test('large meeting: waiting room knock, admit, deny, lock', async ({ page: host
   await a.ctx.close();
   await b.ctx.close();
   await c.ctx.close();
+});
+
+/** The green room: allow devices if asked, set the mic and camera switches, then join. */
+async function joinAsChosen(page: Page, choice: { mic: boolean; camera: boolean }): Promise<void> {
+  await expect(page.getByText('Ready when you are')).toBeVisible({ timeout: 120_000 });
+  const allow = page.getByRole('button', { name: /Allow camera and mic/i });
+  const join = page.getByRole('button', { name: /^Join now/i });
+  await expect(allow.or(join).first()).toBeVisible({ timeout: 120_000 });
+  if (await allow.count()) await allow.click().catch(() => undefined);
+  await expect(join.first()).toBeVisible({ timeout: 60_000 });
+  // The preview's switches (components/studio/VideoPreview.tsx) start on in a small meeting.
+  await expect(page.getByTitle('Mute your mic')).toBeVisible({ timeout: 30_000 });
+  if (!choice.mic) await page.getByTitle('Mute your mic').click();
+  if (!choice.camera) await page.getByTitle('Turn off your camera').click();
+  await expect(page.getByTitle(choice.mic ? 'Mute your mic' : 'Unmute your mic')).toBeVisible();
+  await join.first().click();
+  await expect(page.getByTestId('meeting-gallery')).toBeVisible({ timeout: 120_000 });
+  const gotIt = page.getByRole('button', { name: 'Got it' });
+  if (await gotIt.isVisible({ timeout: 5_000 }).catch(() => false)) await gotIt.click();
+}
+
+const myTile = (page: Page) => page.locator('[data-testid="meeting-tile"]').filter({ hasText: '(you)' });
+
+test('large meeting: each guest joins with the mic and camera they chose, and keeps the last choice on a refresh', async ({ page: host }) => {
+  test.setTimeout(360_000);
+  const m = await hostStartsMeeting(host);
+  others = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-audio-output'] });
+
+  // Chose on: joins with both on.
+  const on = await guest(others, m.token, 'On Olivia');
+  await joinAsChosen(on.page, { mic: true, camera: true });
+  await expect(on.page.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 30_000 });
+  await expect(myTile(on.page)).toHaveAttribute('data-video', 'on', { timeout: 30_000 });
+
+  // Chose off: joins with both off.
+  const off = await guest(others, m.token, 'Off Oscar');
+  await joinAsChosen(off.page, { mic: false, camera: false });
+  await expect(off.page.getByTitle(/^Unmute your mic/)).toBeVisible({ timeout: 30_000 });
+  await expect(myTile(off.page)).toHaveAttribute('data-video', 'off');
+  await expect(host.getByTestId('meeting-count')).toHaveText('3 in the meeting', { timeout: 60_000 });
+
+  // A refresh skips the green room: it comes back with the last choice made in the meeting (mic now on, camera still off).
+  await off.page.getByTitle(/^Unmute your mic/).click();
+  await expect(off.page.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 30_000 });
+  await off.page.reload();
+  await expect(off.page.getByTestId('meeting-gallery')).toBeVisible({ timeout: 120_000 });
+  await expect(off.page.getByText('Ready when you are')).toHaveCount(0);
+  await expect(off.page.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 60_000 });
+  await expect(myTile(off.page)).toHaveAttribute('data-video', 'off');
+  await on.ctx.close();
+  await off.ctx.close();
 });

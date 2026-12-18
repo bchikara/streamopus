@@ -43,7 +43,7 @@ export function WaitingRoomCard({ sessionId, meetingName, onAdmitted }: { sessio
     <div className="py-4 text-center" role="status" data-testid="waiting-room">
       <span className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full border-2 border-black bg-[#C7F000]"><Hourglass size={20} aria-hidden /></span>
       <h1 className="font-tape-display text-[24px] font-semibold tracking-tight">Waiting for the host to let you in</h1>
-      <p className="mt-2 text-[15px] text-[#4A4E55]">{meetingName ? `${meetingName}. ` : ''}Keep this page open. You join with your mic and camera off.</p>
+      <p className="mt-2 text-[15px] text-[#4A4E55]">{meetingName ? `${meetingName}. ` : ''}Keep this page open. You check your mic and camera before you go in.</p>
     </div>
   );
 }

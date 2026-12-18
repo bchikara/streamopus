@@ -111,15 +111,6 @@ test('meeting: notice for everyone, no Record, live transcript with speakers, pa
   await expect(guest.getByTestId('meeting-chip')).toContainText(NOTICE);
   await expect(guest.getByRole('button', { name: /^Record$/ })).toHaveCount(0);
 
-  // Guests join a meeting muted with the camera off (live-large-meetings, docs/LARGE_MEETINGS.md),
-  // and a muted mic is never sent to the transcript (lib/meeting/capture.ts shouldTranscribe). The
-  // guest unmutes to talk, as in any meeting. Each person's own mic goes to the transcriber
-  // (components/studio/meeting/useMeetingCapture.ts), so who is transcribed never depends on what
-  // anyone's gallery page or voice slots receive.
-  await expect(guest.getByTitle(/^Unmute your mic/)).toBeVisible({ timeout: 30_000 });
-  await guest.getByTitle(/^Unmute your mic/).click();
-  await expect(guest.getByTitle(/^Mute your mic/)).toBeVisible({ timeout: 30_000 });
-
   // Live lines under the guest's name, on both screens.
   const hostPanel = host.getByTestId('meeting-transcript');
   await expect(hostPanel.getByText('Meeting Guest').first()).toBeVisible({ timeout: 90_000 });

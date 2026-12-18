@@ -7,6 +7,7 @@
 import { NO_SLOTS, currentSpeaker, nextSlots, sameHolders } from '../speakers.ts';
 import { gridShape, pageOf, pageSizeFor, stripOf, tileOrder } from '../gallery.ts';
 import { decide, layerForTiles, planKey, planOf } from '../plan.ts';
+import { QUIET_ENTRY_AT, startsQuiet } from '../joinDefaults.ts';
 
 let pass = 0;
 let fail = 0;
@@ -67,6 +68,15 @@ ok('another screen is not received', decide(sharing, 'b', 'video', 'screen') ===
 ok('while a screen is presented the featured camera is not big', decide(sharing, 'a', 'video', 'camera') === false);
 ok('scene sources and others are not received', decide(gallery, 'p01', 'video', 'other') === false);
 ok('plan key ignores order', planKey(planOf({ view: 'gallery', visible: ['a', 'b'], featured: null, screen: null, audible: ['x', 'y'] })) === planKey(planOf({ view: 'gallery', visible: ['b', 'a'], featured: null, screen: null, audible: ['y', 'x'] })));
+
+// The green room's starting switches (owner decision 2026-12-18): off only in a big meeting, never forced.
+ok('a big meeting starts a guest quiet', startsQuiet({ meeting: true, role: 'guest', present: QUIET_ENTRY_AT }));
+ok('a co-host too', startsQuiet({ meeting: true, role: 'producer', present: 300 }));
+ok('a small meeting starts on', !startsQuiet({ meeting: true, role: 'guest', present: QUIET_ENTRY_AT - 1 }));
+ok('the host always starts on', !startsQuiet({ meeting: true, role: 'host', present: 500 }));
+ok('a show never starts quiet', !startsQuiet({ meeting: false, role: 'guest', present: 500 }));
+ok('unknown size: no change', !startsQuiet({ meeting: true, role: 'guest', present: null }));
+ok('unknown role (still loading): no change', !startsQuiet({ meeting: true, role: null, present: 500 }));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

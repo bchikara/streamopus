@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useHostSession } from '@/hooks/useHostSession';
+import { useMediaSettings } from '@/contexts/MediaSettingsContext';
 import { useScreenShare } from '@/hooks/useScreenShare';
 import { resolveUserId, resolveUserName } from '@/lib/auth/user';
 import { shouldTranscribe } from '@/lib/meeting/capture';
@@ -42,8 +43,9 @@ const AssistantPanel = withPanelBoundary(RawAssistant, 'assistant');
  * recorder, egress or scene is ever mounted.
  *
  * Built for hundreds on video (live-large-meetings, docs/LARGE_MEETINGS.md):
- * everyone is a participant (no stage), people join muted with the camera
- * off, the gallery is paged and only what is on screen is received
+ * everyone is a participant (no stage), people join with the mic and camera
+ * they chose in the green room (a big meeting starts those switches off), the
+ * last choice is kept for a refresh, the gallery is paged and only what is on screen is received
  * (components/studio/meeting/large). The host's Record makes one composite
  * of the active speaker and the shared screen on the server, never a file
  * per camera.
@@ -55,8 +57,9 @@ export type MeetingSeat = 'host' | 'producer' | 'guest';
 const END_WAIT_MS = 5000;
 
 export function MeetingStudio({ sessionId, role, title }: { sessionId: string; role: MeetingSeat; title: string }) {
-  // Everyone but the host comes in muted with the camera off (Zoom's "Mute participants upon entry").
-  const session = useHostSession(sessionId, role, { joinMuted: role !== 'host' });
+  // Everyone joins with the mic and camera they left in the green room (owner decision 2026-12-18;
+  // a big meeting's green room starts them off, components/studio/greenroom/useQuietEntry.ts).
+  const session = useHostSession(sessionId, role, { meeting: true });
   if (session.error) return <StudioLoading label="Could not join the meeting" detail={session.error} />;
   if (!session.isJoined) return <StudioLoading label="Joining the meeting" detail="Setting up your camera and mic" />;
   return <MeetingRoom sessionId={sessionId} role={role} title={title} session={session} />;
@@ -125,7 +128,20 @@ function useTranscript(sessionId: string, s: Session, myId: string) {
   };
 }
 
+/**
+ * A refresh or a rejoin skips the green room (the tab remembers it went in), so it joins with the saved
+ * mic and camera choice. Keep that choice current with what the person (or the host's Mute all) last set
+ * here, so coming back never turns on a mic they had turned off.
+ */
+function useKeepDeviceChoice(micOn: boolean, cameraOn: boolean) {
+  const { updateSettings } = useMediaSettings();
+  const update = useRef(updateSettings);
+  update.current = updateSettings;
+  useEffect(() => { update.current({ microphoneEnabled: micOn, cameraEnabled: cameraOn }); }, [micOn, cameraOn]);
+}
+
 function useRoomControls(sessionId: string, role: MeetingSeat, s: Session, myId: string) {
+  useKeepDeviceChoice(s.isMicOn, s.isCameraOn);
   const { showToast } = s;
   const notify = useCallback((m: string) => showToast('info', m, 5000), [showToast]);
   const share = useScreenShare({ socket: s.socket, contextStartScreenShare: s.contextStartScreenShare, contextStopScreenShare: s.contextStopScreenShare, showToast: s.showToast });
