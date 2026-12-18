@@ -4,6 +4,7 @@ import { getIOSafe } from '../services/socketService';
 import { Project, Recording } from '../models/Project';
 import { env } from '../config/env';
 import { logger } from '../utils/logger';
+import { sharedSecretOk } from '../utils/sharedSecret';
 
 /**
  * Progress from the transcription service. It carries the shared secret
@@ -12,7 +13,7 @@ import { logger } from '../utils/logger';
  */
 export const receiveTranscriptionProgress = async (req: Request, res: Response): Promise<void> => {
   try {
-    if (env.TRANSCRIPTION_WEBHOOK_SECRET && req.headers['x-webhook-secret'] !== env.TRANSCRIPTION_WEBHOOK_SECRET) {
+    if (!sharedSecretOk(env.TRANSCRIPTION_WEBHOOK_SECRET, req.headers['x-webhook-secret'], env.NODE_ENV === 'production')) {
       res.status(401).json({ success: false, error: 'Unauthorized' });
       return;
     }

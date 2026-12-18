@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { mayRemoveMarker } from '../markerRules';
+import { sharedSecretOk } from '../sharedSecret';
 
 let failed = 0;
 const t = (name: string, ok: boolean): void => {
@@ -33,7 +34,19 @@ function markers(): void {
   t('marker: the delete is bound to the author', /findOneAndDelete\(\{[^}]*userId/.test(remove));
 }
 
+function transcriptionSecret(): void {
+  t('secret: the right one passes', sharedSecretOk('s3cret', 's3cret', true) && sharedSecretOk('s3cret', 's3cret', false));
+  t('secret: a wrong or missing one is refused', !sharedSecretOk('s3cret', 'nope', false) && !sharedSecretOk('s3cret', undefined, true) && !sharedSecretOk('s3cret', ['s3cret'], true));
+  t('secret: none set fails closed in production', !sharedSecretOk('', 'anything', true) && !sharedSecretOk('', undefined, true));
+  t('secret: none set still works in development', sharedSecretOk('', undefined, false));
+  const ctl = src('controllers/transcriptionController.ts');
+  t('secret: the progress route asks sharedSecretOk', ctl.includes("sharedSecretOk(env.TRANSCRIPTION_WEBHOOK_SECRET, req.headers['x-webhook-secret']"));
+  t('secret: no skip when the secret is empty', !/env\.TRANSCRIPTION_WEBHOOK_SECRET &&/.test(ctl));
+  t('secret: required by config in production', /TRANSCRIPTION_WEBHOOK_SECRET: IS_PROD \? required\('TRANSCRIPTION_WEBHOOK_SECRET'\)/.test(src('config/envGroups/ai.ts')));
+}
+
 markers();
+transcriptionSecret();
 
 process.stdout.write(failed ? `\n${failed} failed\n` : '\nALL PASS\n');
 process.exit(failed ? 1 : 0);
