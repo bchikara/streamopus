@@ -99,7 +99,7 @@ function client(port: number, userId: string): Promise<Client> {
 const texts = (ls: ReadonlyArray<Line>) => ls.map((l) => l.text).sort().join('|');
 const words = (text: string, at: number) => [{ start: at, end: at + 500, text }];
 
-interface NotesCtx { meetingId: string; host: string; cohost: string; ana: string; notesCtl: typeof import('../../controllers/meetingNotesController') }
+interface NotesCtx { meetingId: string; host: string; cohost: string; ana: string; bea: string; notesCtl: typeof import('../../controllers/meetingNotesController') }
 
 /**
  * Security review 2026-12-18 (second finding): AI or hand-written notes may draw on any room whatever line
@@ -136,6 +136,11 @@ async function writtenNotesStayInTheirRooms(c: NotesCtx): Promise<void> {
   await syncMeetingMemory(c.meetingId, { only: c.ana });
   const kept = await MeetingMemory.find({ userId: new mongoose.Types.ObjectId(c.ana), meetingId: m._id }).lean();
   check(!leaks(JSON.stringify(kept.map((k) => k.text))), 'memory: Ana keeps nothing from room B', kept.map((k) => k.text));
+  // Room B's only speaker asked not to be remembered: the room is still hidden from Ana (visibility is read before the quiet filter).
+  await Meeting.updateOne({ _id: m._id }, { $set: { unremembered: [c.bea] } });
+  await syncMeetingMemory(c.meetingId, { only: c.ana });
+  const keptQuiet = await MeetingMemory.find({ userId: new mongoose.Types.ObjectId(c.ana), meetingId: m._id }).lean();
+  check(!leaks(JSON.stringify(keptQuiet.map((k) => k.text))), 'memory: room B spoken only by quiet people still never reaches Ana', keptQuiet.map((k) => k.text));
 }
 
 async function main(): Promise<void> {
@@ -215,7 +220,7 @@ async function main(): Promise<void> {
     const notes = async (u: string) => JSON.stringify((await call(notesCtl.getNotes, u, { id: String(meeting._id) })).body.notes ?? {});
     check(!(await notes(ben)).includes('Breakout rooms: A') && !(await notes(ben)).includes('room A'), 'after: Ben\'s notes say nothing of the rooms', await notes(ben));
     check((await notes(host)).includes('Breakout rooms: A (Ana); B (Bea).'), 'after: the host\'s notes name every room');
-    await writtenNotesStayInTheirRooms({ meetingId: String(meeting._id), host, cohost, ana, notesCtl });
+    await writtenNotesStayInTheirRooms({ meetingId: String(meeting._id), host, cohost, ana, bea, notesCtl });
   } finally {
     clients.forEach((c) => c.socket.close());
     close();

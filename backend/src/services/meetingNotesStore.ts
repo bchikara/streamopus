@@ -39,8 +39,12 @@ export function notesOf(m: MeetingDoc): NotesView {
  */
 export function notesForReader(notes: IMeetingNotes, m: Pick<MeetingDoc, 'lines' | 'people' | 'startedAt'>, userId: string, crew: boolean): IMeetingNotes {
   if (!hidesAny(m.lines, userId, crew)) return notes;
-  const visible = m.lines.filter((l) => mayRead(l, userId, false));
-  const written = withRooms(writeNotes(visible, m.people, new Date(m.startedAt)), visible, { summary: true });
+  return notesFromLines(notes, m.lines.filter((l) => mayRead(l, userId, false)), m);
+}
+
+/** Notes read by rules from exactly these lines (already cut to what one reader may see), keeping the ticks of `notes`. */
+export function notesFromLines(notes: IMeetingNotes, lines: MeetingDoc['lines'], m: Pick<MeetingDoc, 'people' | 'startedAt'>): IMeetingNotes {
+  const written = withRooms(writeNotes(lines, m.people, new Date(m.startedAt)), lines, { summary: true });
   return {
     summary: written.summary, decisions: written.decisions, actions: keepDone(written.actions, notes.actions),
     source: 'auto', writtenAt: notes.writtenAt ?? new Date(m.startedAt),
