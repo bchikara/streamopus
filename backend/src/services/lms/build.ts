@@ -5,7 +5,7 @@ import { randomUUID } from 'crypto';
 import { LmsPackage, type ILmsPackage } from '../../models/LmsPackage';
 import { deleteObject, getFile, getSmallObject, putFileStreamed } from '../r2Service';
 import { cleanQuiz } from '../../utils/scormPlayer';
-import { courseIdentifier, daysFrom, embedVerdict, exportVerdict, newStreamToken, packageFileName, PACKAGE_KEEP_DAYS, streamUrlOf, streamVerdict } from '../../utils/lmsRules';
+import { courseIdentifier, daysFrom, DEFAULT_STREAM_DAYS, embedVerdict, exportVerdict, newStreamToken, packageFileName, PACKAGE_KEEP_DAYS, streamUrlOf, streamVerdict } from '../../utils/lmsRules';
 import { vttOf } from '../../utils/subtitleFile';
 import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
@@ -78,7 +78,7 @@ export async function buildLmsPackage(id: string): Promise<void> {
     const key = `uploads/lms/${id}/${fileName}`;
     await putFileStreamed(key, zipPath, 'application/zip');
     const now = new Date();
-    const streamFields = stream ? { streamHash: stream.hash, streamKey: found.source.video.key, streamUntil: daysFrom(now, row.streamDays ?? 365) } : {};
+    const streamFields = stream ? { streamHash: stream.hash, streamKey: found.source.video.key, streamUntil: daysFrom(now, row.streamDays ?? DEFAULT_STREAM_DAYS) } : {};
     const done = await LmsPackage.updateOne({ _id: id, claim: token, status: 'building' }, {
       $set: { status: 'ready', key, fileName, sizeBytes: size, readyAt: now, zipExpiresAt: daysFrom(now, PACKAGE_KEEP_DAYS), quizQuestions: inside ? cleanQuiz(found.source.quiz).length : 0, ...streamFields },
       $unset: { claim: '', error: '' },

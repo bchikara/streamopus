@@ -33,7 +33,7 @@ const throws = (fn: () => unknown): boolean => { try { fn(); return false; } cat
 
 // Choices.
 const d = readLmsOptions({});
-t('defaults: SCORM 1.2, video inside, 90%, 365 days, no quiz', typeof d !== 'string' && d.version === 'scorm12' && d.mode === 'embedded' && d.passPercent === 90 && d.streamDays === 365 && !d.quiz);
+t('defaults: SCORM 1.2, video inside, 90%, 90 days, no quiz', typeof d !== 'string' && d.version === 'scorm12' && d.mode === 'embedded' && d.passPercent === 90 && d.streamDays === 90 && !d.quiz);
 const s = readLmsOptions({ version: 'scorm2004', mode: 'streamed', passPercent: 75, streamDays: 30, quiz: true });
 t('every choice read', typeof s !== 'string' && s.version === 'scorm2004' && s.mode === 'streamed' && s.passPercent === 75 && s.streamDays === 30 && s.quiz);
 for (const [name, body] of [['version', { version: 'scorm3' }], ['mode', { mode: 'cdn' }], ['percent 5', { passPercent: 5 }], ['percent 101', { passPercent: 101 }], ['percent 90.5', { passPercent: 90.5 }], ['percent text', { passPercent: 'x' }], ['days 7', { streamDays: 7 }], ['quiz string', { quiz: 'yes' }]] as const) {

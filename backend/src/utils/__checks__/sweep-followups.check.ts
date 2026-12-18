@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mayRemoveMarker } from '../markerRules';
 import { sharedSecretOk } from '../sharedSecret';
+import { DEFAULT_STREAM_DAYS, lmsStreamBase, readLmsOptions, STREAM_DAYS } from '../lmsRules';
 
 let failed = 0;
 const t = (name: string, ok: boolean): void => {
@@ -61,9 +62,23 @@ function publicLimits(): void {
   t('limits: generous (300+ per 15 minutes)', names.every((m) => Number(m[2]) >= 300));
 }
 
+function lmsStream(): void {
+  t('lms: PUBLIC_API_URL is the base, trailing slash dropped', lmsStreamBase('https://api.cue.example/', true, 8000) === 'https://api.cue.example');
+  t('lms: production without it fails closed', lmsStreamBase('', true, 8000) === null && lmsStreamBase('  ', true, 8000) === null);
+  t('lms: development falls back to this machine, never a Host header', lmsStreamBase('', false, 8123) === 'http://localhost:8123');
+  const ctl = src('controllers/lmsController.ts');
+  t('lms: the controller never reads the Host header', !/req\.get\('host'\)|req\.headers\.host|req\.hostname/.test(ctl));
+  t('lms: a streamed package is refused when there is no base', ctl.includes("!base && options.mode === 'streamed'"));
+  t('lms: default link life is 90 days, a year still a choice', DEFAULT_STREAM_DAYS === 90 && (STREAM_DAYS as readonly number[]).includes(365));
+  const d = readLmsOptions({ mode: 'streamed' });
+  t('lms: a package with no choice gets the 90-day default', typeof d !== 'string' && d.streamDays === 90);
+  t('lms: the build falls back to the default, not a year', !src('services/lms/build.ts').includes('?? 365'));
+}
+
 markers();
 transcriptionSecret();
 publicLimits();
+lmsStream();
 
 process.stdout.write(failed ? `\n${failed} failed\n` : '\nALL PASS\n');
 process.exit(failed ? 1 : 0);

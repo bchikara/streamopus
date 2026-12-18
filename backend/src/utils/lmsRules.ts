@@ -24,9 +24,9 @@ export type HostingMode = (typeof HOSTING_MODES)[number];
 export const DEFAULT_PASS_PERCENT = 90;
 export const MIN_PASS_PERCENT = 10;
 export const MAX_PASS_PERCENT = 100;
-/** Days a streamed package's link works. */
+/** Days a streamed package's link works (revocable any time). A year stays a choice; the default is 90 (security sweep 2026-12-17). */
 export const STREAM_DAYS = [30, 90, 365] as const;
-export const DEFAULT_STREAM_DAYS = 365;
+export const DEFAULT_STREAM_DAYS = 90;
 /** Quiz questions answered right needed to pass (the webinar's quiz polls), when a quiz is in the package. */
 export const QUIZ_PASS_PERCENT = 70;
 /** Plans with Export for LMS (owner decision, docs/OWNER_ACTIONS.md 3.31). */
@@ -38,6 +38,18 @@ export const PACKAGE_KEEP_DAYS = 7;
 export const MAX_TITLE = 200;
 /** Packages per export or webinar a person can hold at once. */
 export const MAX_PACKAGES_PER_SOURCE = 20;
+
+/**
+ * The public address a streamed package plays from. Never the request's Host
+ * header (a forged one would be baked into a package handed to an LMS):
+ * PUBLIC_API_URL, else in development the API on this machine; in
+ * production without it, null and streamed packages are refused.
+ */
+export function lmsStreamBase(configured: string, production: boolean, port: number): string | null {
+  const base = configured.trim().replace(/\/+$/, '');
+  if (base) return base;
+  return production ? null : `http://localhost:${port}`;
+}
 
 export interface LmsOptions {
   version: ScormVersion;

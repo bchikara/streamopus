@@ -10,7 +10,7 @@ import { streamLink } from '../services/lms/stream';
 import { cleanQuiz } from '../utils/scormPlayer';
 import type { LmsSource } from '../services/lms/source';
 import {
-  cleanTitle, DEFAULT_PASS_PERCENT, DEFAULT_STREAM_DAYS, embedVerdict, exportVerdict, MAX_PACKAGES_PER_SOURCE, readLmsOptions, sizeWarning, STREAM_DAYS, streamVerdict,
+  cleanTitle, DEFAULT_PASS_PERCENT, DEFAULT_STREAM_DAYS, embedVerdict, exportVerdict, lmsStreamBase, MAX_PACKAGES_PER_SOURCE, readLmsOptions, sizeWarning, STREAM_DAYS, streamVerdict,
 } from '../utils/lmsRules';
 import { logger } from '../utils/logger';
 
@@ -76,8 +76,13 @@ export const createLmsPackage = async (req: Request, res: Response): Promise<voi
     if (await refused(res, source, options.mode)) return;
     if ((await heldCount(filterOf(ref))) >= MAX_PACKAGES_PER_SOURCE) { res.status(409).json({ success: false, code: 'too-many', message: `Delete an older package first: ${MAX_PACKAGES_PER_SOURCE} are kept per video.` }); return; }
     const quiz = options.quiz && cleanQuiz(source.quiz).length > 0;
-    const base = env.PUBLIC_API_URL || `${req.protocol}://${req.get('host') ?? 'localhost'}`;
-    const row = await createPackageRow(userIdOf(req), source, { ...options, quiz }, cleanTitle(body.title, source.title), base);
+    const base = lmsStreamBase(env.PUBLIC_API_URL, env.NODE_ENV === 'production', env.PORT);
+    if (!base && options.mode === 'streamed') {
+      logger.error('Streamed LMS package refused: PUBLIC_API_URL is not set');
+      res.status(503).json({ success: false, code: 'not-set-up', message: 'Streaming from Cue is not available right now. Put the video inside the package instead.' });
+      return;
+    }
+    const row = await createPackageRow(userIdOf(req), source, { ...options, quiz }, cleanTitle(body.title, source.title), base ?? '');
     await enqueueLmsPackage(String(row._id));
     res.status(202).json({ success: true, package: viewOf(row) });
   } catch (e) { fail(res, 'createLmsPackage failed', 'Could not start the package')(e); }
