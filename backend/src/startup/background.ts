@@ -18,6 +18,7 @@ import { recoverPublisher } from '../queues/publisherQueue';
 import { recoverCrmSyncs } from '../queues/crmSyncQueue';
 import { startPackSweep } from '../queues/packSweepQueue';
 import { startTrashSweep } from '../queues/trashQueue';
+import { startDomainRecheck } from '../queues/domainRecheckQueue';
 import { startContentExportExpiry } from '../queues/contentExportQueue';
 import { startLmsPackageExpiry } from '../queues/lmsPackageQueue';
 import { startMetricsSweep } from '../queues/socialMetricsQueue';
@@ -73,6 +74,8 @@ function startLoops(): void {
   void startSeriesFill().catch(failed('Series schedule'));
   // Takes, edits and podcast episodes in the Trash for 30 days are deleted forever (services/trash/purge.ts).
   void startTrashSweep().catch(failed('Trash purge schedule'));
+  // Verified custom and SSO domains read again every 6 hours; 4 misses in a row unverify (services/domainRecheck.ts).
+  void startDomainRecheck().catch(failed('Domain re-check schedule'));
   // Download all my content: stored parts removed 7 days after they were ready (services/contentExport/store.ts).
   void startContentExportExpiry().catch(failed('Content export expiry schedule'));
   // Export for LMS: package zips removed 7 days after they were ready (services/lms/store.ts).

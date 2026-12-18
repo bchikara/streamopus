@@ -100,6 +100,8 @@ export interface ISsoDomain extends Document {
   token: string;
   verifiedAt?: Date | null;
   checkedAt?: Date | null;
+  /** Periodic re-checks in a row that did not prove it (utils/domainRecheckRules.ts); reset by a proof. */
+  failedChecks?: number;
   requireSso: boolean;
   addedBy: Id;
   createdAt: Date;
@@ -111,6 +113,7 @@ const DomainSchema = new Schema<ISsoDomain>({
   token: { type: String, required: true },
   verifiedAt: { type: Date, default: null },
   checkedAt: { type: Date, default: null },
+  failedChecks: { type: Number, default: 0 },
   requireSso: { type: Boolean, default: false },
   addedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: { createdAt: true, updatedAt: false } });

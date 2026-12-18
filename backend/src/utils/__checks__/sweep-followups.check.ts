@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mayRemoveMarker } from '../markerRules';
 import { sharedSecretOk } from '../sharedSecret';
+import { MAX_FAILED_CHECKS, RECHECK_EVERY_MS, recheckDueBefore, recheckStep } from '../domainRecheckRules';
 import { DEFAULT_STREAM_DAYS, lmsStreamBase, readLmsOptions, STREAM_DAYS } from '../lmsRules';
 
 let failed = 0;
@@ -75,10 +76,23 @@ function lmsStream(): void {
   t('lms: the build falls back to the default, not a year', !src('services/lms/build.ts').includes('?? 365'));
 }
 
+function domainRecheck(): void {
+  t('recheck: a proof resets the misses', recheckStep(3, 'proved').failedChecks === 0 && !recheckStep(3, 'proved').unverify);
+  t('recheck: a miss counts', recheckStep(0, 'missing').failedChecks === 1 && !recheckStep(0, 'missing').unverify);
+  t(`recheck: the ${MAX_FAILED_CHECKS}th miss in a row unverifies`, recheckStep(MAX_FAILED_CHECKS - 1, 'missing').unverify);
+  t('recheck: a lookup error neither counts nor touches the row', !recheckStep(2, 'error').touched && recheckStep(2, 'error').failedChecks === 2);
+  t('recheck: junk counts as zero', recheckStep(Number.NaN, 'missing').failedChecks === 1);
+  t('recheck: due after 6 hours', recheckDueBefore(1_000_000_000).getTime() === 1_000_000_000 - RECHECK_EVERY_MS && RECHECK_EVERY_MS === 6 * 3_600_000);
+  t('recheck: the queue is registered and scheduled', src('queues/index.ts').includes("import './domainRecheckQueue';") && src('startup/background.ts').includes('startDomainRecheck()'));
+  t('recheck: monitored', src('services/monitoring/specs.ts').includes("'domain-recheck':"));
+  for (const f of ['services/customDomains/resolve.ts', 'services/sso/policy.ts', 'services/sso/managedAddress.ts']) t(`recheck: ${f} uses only verified domains`, src(f).includes("verifiedAt: { $type: 'date' }"));
+}
+
 markers();
 transcriptionSecret();
 publicLimits();
 lmsStream();
+domainRecheck();
 
 process.stdout.write(failed ? `\n${failed} failed\n` : '\nALL PASS\n');
 process.exit(failed ? 1 : 0);

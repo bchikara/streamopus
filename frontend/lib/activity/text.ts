@@ -25,7 +25,7 @@ const VERB: Record<string, string> = {
   'account.signed_in': 'signed in', 'account.sign_in_refused': 'was refused sign-in',
   'two_step.enabled': 'turned on two-step sign-in', 'two_step.disabled': 'changed two-step sign-in', 'two_step.recovery_codes': 'used or renewed recovery codes', 'two_step.reset': 'had two-step sign-in reset',
   'sso.configured': 'changed the single sign-on connection', 'sso.tested': 'tested single sign-on', 'sso.enabled': 'turned on single sign-on', 'sso.disabled': 'turned off single sign-on',
-  'sso.domain_added': 'added the domain', 'sso.domain_verified': 'verified the domain', 'sso.domain_removed': 'removed the domain', 'sso.required': 'required single sign-on for', 'sso.not_required': 'stopped requiring single sign-on for',
+  'sso.domain_added': 'added the domain', 'sso.domain_verified': 'verified the domain', 'sso.domain_unverified': 'stopped trusting the domain (its DNS record is gone)', 'sso.domain_removed': 'removed the domain', 'sso.required': 'required single sign-on for', 'sso.not_required': 'stopped requiring single sign-on for',
   'scim.token_created': 'made the SCIM token', 'scim.token_rotated': 'rotated the SCIM token', 'scim.token_revoked': 'revoked the SCIM token',
   'scim.user_created': 'provisioned', 'scim.user_updated': 'updated', 'scim.user_deactivated': 'deactivated', 'scim.user_reactivated': 'reactivated',
   'scim.user_deleted': 'deprovisioned', 'scim.role_changed': 'changed the role of',
@@ -35,7 +35,7 @@ const VERB: Record<string, string> = {
   'brand_kit.created': 'made the brand kit', 'brand_kit.changed': 'changed the brand kit', 'brand_kit.deleted': 'deleted the brand kit',
   'content_export.requested': 'asked for a download of all content',
   'white_label.on': 'turned on white label for', 'white_label.off': 'turned off white label for', 'white_label.changed': 'changed white label for',
-  'domain.added': 'added the custom domain', 'domain.verified': 'verified the custom domain', 'domain.removed': 'removed the custom domain',
+  'domain.added': 'added the custom domain', 'domain.verified': 'verified the custom domain', 'domain.unverified': 'stopped serving the custom domain (its DNS records are gone)', 'domain.removed': 'removed the custom domain',
   'publishing.settings': 'changed publishing settings for', 'autopilot.on': 'turned on autopilot for', 'autopilot.off': 'turned off autopilot for',
   'pack.enabled': 'turned on the show pack', 'pack.deleted': 'removed the show pack', 'pack.setup_updated': 'updated a setup to the latest version of', 'pack.exported': 'exported the show pack', 'pack.built': 'made the show pack',
 };

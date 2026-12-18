@@ -32,6 +32,8 @@ export const QUEUE_SPECS: Record<string, QueueSpec> = {
   // One job per "Mute computer sound here" (services/musicFilter.ts): a re-encode of a take's computer sound.
   'music-mute': { feature: 'rec-music-filter', label: 'Muting computer sound in a take', maxWaitMin: 15, maxFailed15m: 3 },
   'trash-purge': { feature: 'trash', label: 'Trash: delete forever after 30 days', maxWaitMin: 120, maxFailed15m: 2 },
+  // One repeatable pass an hour: verified custom and SSO domains whose DNS was last read 6 hours ago (services/domainRecheck.ts).
+  'domain-recheck': { feature: 'domains', label: 'Re-checking verified domains', maxWaitMin: 120, maxFailed15m: 2 },
   'lifecycle-email': { feature: 'lifecycle-email', label: 'Renewal reminders and lifecycle email', maxWaitMin: 120, maxFailed15m: 2 },
   'pack-sweep': { feature: 'show-pack-import', label: 'Expired show pack imports', maxWaitMin: 120, maxFailed15m: 2 },
   'backup-copy': { feature: 'backup-copy', label: 'Server backup copy of each person', maxWaitMin: 15, maxFailed15m: 2 },

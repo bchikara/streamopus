@@ -28,7 +28,7 @@ export const ACTIVITY_ACTIONS = [
   // AUDIT_ONLY_TYPES are shown only in the owners' and admins' audit log, never in the members' Activity.
   'account.signed_in', 'account.sign_in_refused',
   'two_step.enabled', 'two_step.disabled', 'two_step.recovery_codes', 'two_step.reset',
-  'sso.configured', 'sso.tested', 'sso.enabled', 'sso.disabled', 'sso.domain_added', 'sso.domain_verified', 'sso.domain_removed', 'sso.required', 'sso.not_required',
+  'sso.configured', 'sso.tested', 'sso.enabled', 'sso.disabled', 'sso.domain_added', 'sso.domain_verified', 'sso.domain_removed', 'sso.domain_unverified', 'sso.required', 'sso.not_required',
   'scim.token_created', 'scim.token_rotated', 'scim.token_revoked',
   'scim.user_created', 'scim.user_updated', 'scim.user_deactivated', 'scim.user_reactivated', 'scim.user_deleted', 'scim.role_changed',
   'audit.exported',
@@ -36,7 +36,7 @@ export const ACTIVITY_ACTIONS = [
   'billing.checkout', 'billing.cancelled', 'billing.reactivated', 'billing.portal',
   'brand_kit.created', 'brand_kit.changed', 'brand_kit.deleted',
   // White label and custom domains (adv-white-label, adv-cdn-custom; services/customDomains/admin.ts).
-  'white_label.on', 'white_label.off', 'white_label.changed', 'domain.added', 'domain.verified', 'domain.removed',
+  'white_label.on', 'white_label.off', 'white_label.changed', 'domain.added', 'domain.verified', 'domain.unverified', 'domain.removed',
   'content_export.requested',
   'publishing.settings', 'autopilot.on', 'autopilot.off',
 ] as const;

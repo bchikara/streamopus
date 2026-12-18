@@ -34,6 +34,7 @@ import './socialMetricsQueue';
 import './socialPublishQueue';
 import './takeAssemblyQueue';
 import './trashQueue';
+import './domainRecheckQueue';
 import './transcriptionQueue';
 import './urlImportQueue';
 import './waveformQueue';

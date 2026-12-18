@@ -16,6 +16,8 @@ export interface ICustomDomain extends Document {
   checkedAt?: Date | null;
   /** What the last check found, for the settings row: txt and cname each true or false. */
   lastCheck?: { txt: boolean; cname: boolean } | null;
+  /** Periodic re-checks in a row that did not prove it (utils/domainRecheckRules.ts); reset by a proof. */
+  failedChecks?: number;
   addedBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -28,6 +30,7 @@ const CustomDomainSchema = new Schema<ICustomDomain>({
   verifiedAt: { type: Date, default: null },
   checkedAt: { type: Date, default: null },
   lastCheck: { type: { txt: Boolean, cname: Boolean }, default: null, _id: false },
+  failedChecks: { type: Number, default: 0 },
   addedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 
