@@ -4,9 +4,13 @@
  * __checks__/meeting-files.check.mjs runs it with nothing started.
  */
 
-export interface MeetingLine { id: string; userId: string; name: string; startMs: number; endMs: number; text: string }
+export interface MeetingLine {
+  id: string; userId: string; name: string; startMs: number; endMs: number; text: string;
+  /** Said in a breakout room (backend services/meetingLive.ts): its id and name. Unset = the main room. */
+  roomId?: string; room?: string;
+}
 /** Lines of one speaker in a row, read as one turn (Otter, Google Meet transcripts). */
-export interface Turn { userId: string; name: string; startMs: number; endMs: number; lines: MeetingLine[] }
+export interface Turn { userId: string; name: string; startMs: number; endMs: number; lines: MeetingLine[]; room?: string }
 
 /** A new turn starts when the speaker changes or after this long without words. */
 const TURN_GAP_MS = 20_000;
@@ -23,11 +27,12 @@ export function groupTurns(lines: ReadonlyArray<MeetingLine>): Turn[] {
   const turns: Turn[] = [];
   for (const l of lines) {
     const last = turns[turns.length - 1];
-    if (last && last.userId === l.userId && l.startMs - last.endMs < TURN_GAP_MS) {
+    // A turn never spans two rooms: each turn says where it was said.
+    if (last && last.userId === l.userId && last.room === l.room && l.startMs - last.endMs < TURN_GAP_MS) {
       last.lines.push(l);
       last.endMs = Math.max(last.endMs, l.endMs);
     } else {
-      turns.push({ userId: l.userId, name: l.name, startMs: l.startMs, endMs: l.endMs, lines: [l] });
+      turns.push({ userId: l.userId, name: l.name, startMs: l.startMs, endMs: l.endMs, lines: [l], ...(l.room ? { room: l.room } : {}) });
     }
   }
   return turns;
@@ -52,7 +57,7 @@ export function searchLines(lines: ReadonlyArray<MeetingLine>, query: string): M
 
 /** Plain text: one paragraph per turn, "Name  0:05" above it. */
 export function toTxt(title: string, lines: ReadonlyArray<MeetingLine>): string {
-  const body = groupTurns(lines).map((t) => `${t.name}  ${clock(t.startMs)}\n${t.lines.map((l) => l.text).join(' ')}`).join('\n\n');
+  const body = groupTurns(lines).map((t) => `${t.name}  ${clock(t.startMs)}${t.room ? `  (${t.room})` : ''}\n${t.lines.map((l) => l.text).join(' ')}`).join('\n\n');
   return `${title}\n\n${body}\n`;
 }
 

@@ -23,6 +23,8 @@ export interface BreakoutView {
   myRoomId: string | null;
   myLivekitRoom: string | null;
   myRoomPeople: string[];
+  /** Everyone away in some breakout room (ids only); older servers leave it out. */
+  away?: string[];
   crew: boolean;
   /** Crew only. */
   assign?: Record<string, string>;
@@ -122,6 +124,39 @@ export function awayFromMain(view: BreakoutView | null): Map<string, string> {
 export function withoutAway<T>(people: Map<string, T>, away: ReadonlyMap<string, string>): Map<string, T> {
   if (away.size === 0 || ![...people.keys()].some((id) => away.has(id))) return people;
   return new Map([...people].filter(([id]) => !away.has(id)));
+}
+
+/** True while rooms are open or closing (people are, or may be, away from the main room). */
+export const roomsRunning = (view: BreakoutView | null): boolean => Boolean(view && view.phase !== 'draft');
+
+/**
+ * A meeting's gallery during breakouts (live-large-meetings phase 2): in a
+ * breakout room only the people in it; in the main room everyone except
+ * those away in a room. The same map back when nothing is filtered.
+ */
+export function peopleHere<T>(people: Map<string, T>, view: BreakoutView | null): Map<string, T> {
+  if (!roomsRunning(view) || !view) return people;
+  if (view.myRoomId) {
+    const mine = new Set(view.myRoomPeople);
+    return [...people.keys()].every((id) => mine.has(id)) ? people : new Map([...people].filter(([id]) => mine.has(id)));
+  }
+  const away = new Set(view.away ?? []);
+  if (away.size === 0 || ![...people.keys()].some((id) => away.has(id))) return people;
+  return new Map([...people].filter(([id]) => !away.has(id)));
+}
+
+export interface RoomLine { roomId?: string }
+
+/**
+ * The live transcript per room: while rooms run, the lines of the room you
+ * are in (the main room's when you are there); otherwise every line, each
+ * turn labelled with its room (lib/meeting/files.ts groupTurns).
+ */
+export function linesForRoom<L extends RoomLine>(lines: L[], view: BreakoutView | null): L[] {
+  if (!roomsRunning(view) || !view) return lines;
+  const here = view.myRoomId ?? null;
+  const out = lines.filter((l) => (l.roomId ?? null) === here);
+  return out.length === lines.length ? lines : out;
 }
 
 /** "Room 1".."Room n" for the setup form. */

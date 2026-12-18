@@ -13,7 +13,7 @@ function clock(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
-export interface NoteItem { id: string; text: string; lineId?: string; startMs?: number }
+export interface NoteItem { id: string; text: string; lineId?: string; startMs?: number; /** The breakout room its line was said in (backend utils/meetingNotesRooms.ts). */ room?: string }
 export interface ActionItem extends NoteItem { owner?: string; ownerUserId?: string; due?: string; dueText?: string; done: boolean }
 export interface MeetingNotes {
   summary: string;

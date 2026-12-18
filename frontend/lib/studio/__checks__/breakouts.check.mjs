@@ -2,10 +2,11 @@
 // Breakout views on the client: which LiveKit room to be in, the moving and countdown lines,
 // who is where for the crew, choosing caps, broadcasts seen once; and the room switch store.
 import {
-  awayFromMain, canChoose, clockText, closingLine, defaultRoomNames, freshBroadcast, movingLine, parseView, roomFull, targetRoom, timerLeft, whoIsWhere, withoutAway,
+  awayFromMain, canChoose, clockText, closingLine, defaultRoomNames, freshBroadcast, linesForRoom, movingLine, parseView, peopleHere, roomFull, targetRoom, timerLeft, whoIsWhere, withoutAway,
 } from '../breakouts.ts';
 import { inBreakout, liveKitRoomFor, setRoomTarget, subscribeRoomTarget } from '../../streaming/roomSwitch.ts';
 import { breakoutAwayOf, setBreakoutAway, subscribeBreakoutAway } from '../breakoutAway.ts';
+import { groupTurns, toTxt } from '../../meeting/files.ts';
 
 let fail = 0;
 const t = (name, got, want) => { if (got !== want) { fail++; console.log('FAIL', name, 'got', got); } else console.log('ok  ', name); };
@@ -91,6 +92,29 @@ setBreakoutAway(SID, new Map());
 t('rooms closed: nobody away', breakoutAwayOf(SID).size, 0);
 t('listeners told on each change', awayCalls, 2);
 offAway();
+
+// Meeting mode: the gallery shows who is in your room, the transcript the lines of your room.
+const crowd = new Map([['me', 1], ['g1', 2], ['g2', 3], ['g3', 4], ['h', 5]]);
+const inRoom = { ...base, myRoomPeople: ['me', 'g1'], away: ['me', 'g1', 'g3'] };
+t('in a room the gallery is that room', [...peopleHere(crowd, inRoom).keys()].join(), 'me,g1');
+const inMain = { ...base, myRoomId: null, myLivekitRoom: null, myRoomPeople: [], away: ['g1', 'g3'] };
+t('in the main room people away are left out', [...peopleHere(crowd, inMain).keys()].join(), 'me,g2,h');
+t('a draft filters nobody', peopleHere(crowd, { ...inMain, phase: 'draft' }), crowd);
+t('no rooms filters nobody', peopleHere(crowd, null), crowd);
+t('nobody away: same map', peopleHere(crowd, { ...inMain, away: [] }), crowd);
+const lines = [
+  { id: 'a', userId: 'u1', name: 'Ana', startMs: 0, endMs: 1, text: 'main' },
+  { id: 'b', userId: 'u1', name: 'Ana', startMs: 2, endMs: 3, text: 'design', roomId: 'r1', room: 'Design' },
+  { id: 'c', userId: 'u2', name: 'Ben', startMs: 4, endMs: 5, text: 'ops', roomId: 'r2', room: 'Ops' },
+];
+t('in a room: that room\'s lines', linesForRoom(lines, inRoom).map((l) => l.id).join(), 'b');
+t('in the main room: main-room lines', linesForRoom(lines, inMain).map((l) => l.id).join(), 'a');
+t('rooms closed: every line', linesForRoom(lines, null), lines);
+const turns = groupTurns(lines);
+t('a turn never spans two rooms', turns.length, 3);
+t('a turn says its room', turns[1].room, 'Design');
+t('a main-room turn has no room', turns[0].room, undefined);
+t('the text export says the room', toTxt('T', lines).includes('Ana  0:00  (Design)\ndesign'), true);
 
 console.log(fail ? `${fail} FAILED` : 'ALL PASS');
 process.exit(fail ? 1 : 0);

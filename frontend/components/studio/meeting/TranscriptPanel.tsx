@@ -5,7 +5,7 @@ import { ArrowDown, X } from 'lucide-react';
 import { Sheet } from '@/components/cue/Sheet';
 import { clock, groupTurns, type MeetingLine } from '@/lib/meeting/files';
 import type { CaptureTrouble } from '@/lib/meeting/recorder';
-import { FOCUS, BTN_SECONDARY } from '@/components/tape/ui';
+import { FOCUS, BTN_SECONDARY, CHIP } from '@/components/tape/ui';
 
 /**
  * The live transcript beside the call. Otter and Google Meet pattern: one
@@ -75,7 +75,7 @@ export function TranscriptPanel({ isOpen, onClose, lines, paused, people, troubl
         <ol className="space-y-4">
           {turns.map((t) => (
             <li key={t.lines[0].id}>
-              <p className="flex items-baseline gap-2 text-[13px]"><span className="font-semibold text-black">{t.name}</span><span className="tabular-nums text-[#6B6F76]">{clock(t.startMs)}</span></p>
+              <p className="flex items-baseline gap-2 text-[13px]"><span className="font-semibold text-black">{t.name}</span><span className="tabular-nums text-[#6B6F76]">{clock(t.startMs)}</span>{t.room && <span className={CHIP} data-testid="meeting-turn-room">{t.room}</span>}</p>
               <p className="mt-0.5 text-[15px] leading-relaxed text-black">{t.lines.map((l) => l.text).join(' ')}</p>
             </li>
           ))}

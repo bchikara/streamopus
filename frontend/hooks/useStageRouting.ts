@@ -26,11 +26,12 @@ export function useStageRouting(options: {
     const me = myIdRef.current?.userId;
     if (!manager || !me) return;
     const state = stageStore.get().state;
-    // In a breakout room there is no stage: everyone in the room hears and sees everyone.
-    if (inBreakout(sessionIdRef.current)) { manager.setSubscriptionPolicy(() => true); return; }
-    // A large meeting decides by what is on screen and who speaks (lib/meeting/large/plan.ts), not by a stage.
+    // A large meeting decides by what is on screen and who speaks (lib/meeting/large/plan.ts), not by a stage,
+    // in its breakout rooms too: a room is the same paged gallery with the latest voices.
     const meeting = meetingPolicy.get();
     if (meeting) { manager.setSubscriptionPolicy(meeting); return; }
+    // In a studio's breakout room there is no stage: everyone in the room hears and sees everyone.
+    if (inBreakout(sessionIdRef.current)) { manager.setSubscriptionPolicy(() => true); return; }
     const current = state && state.sessionId === sessionIdRef.current ? state : null;
     manager.setSubscriptionPolicy((id, kind) => (current ? (kind === 'audio' ? canHear(current, me, id) : canSee(current, me, id)) : false));
   }, [managerRef, myIdRef, sessionIdRef]);
