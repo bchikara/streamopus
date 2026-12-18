@@ -25,7 +25,7 @@ import { llmUnder, policyFor } from './meetingPolicy';
  * never a join-link guest. Each row is private to its owner.
  */
 
-type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'workspaceId' | 'userId' | 'name' | 'status' | 'startedAt' | 'endedAt' | 'lines' | 'people' | 'optedOut' | 'sharedWith' | 'notes' | 'memoryOff' | 'memoryOn' | 'unremembered'>;
+type MemoryMeeting = Pick<IMeeting, '_id' | 'sessionId' | 'workspaceId' | 'userId' | 'name' | 'status' | 'startedAt' | 'endedAt' | 'lines' | 'people' | 'optedOut' | 'sharedWith' | 'notes' | 'memoryOff' | 'memoryOn' | 'unremembered' | 'crew'>;
 
 /** Whether the meeting is in this person's memory by its own lists (the account switch is checked apart). */
 export function remembers(m: { userId: unknown; memoryOff?: string[]; memoryOn?: string[] }, userId: string): boolean {
@@ -134,7 +134,7 @@ function rememberedNotes(m: MemoryMeeting, lines: MemoryMeeting['lines']) {
 /** Builds or updates the memory of an ended meeting for everyone who keeps it. Returns how many people it was kept for. */
 export async function syncMeetingMemory(meetingId: string, opts: SyncOptions = {}): Promise<number> {
   if (!mongoose.Types.ObjectId.isValid(meetingId)) return 0;
-  const m = await Meeting.findById(meetingId).select('sessionId workspaceId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn unremembered').lean<MemoryMeeting>();
+  const m = await Meeting.findById(meetingId).select('sessionId workspaceId userId name status startedAt endedAt lines people optedOut sharedWith notes memoryOff memoryOn unremembered crew').lean<MemoryMeeting>();
   if (!m || m.status !== 'ended') return 0;
   // The workspace's meeting rules (utils/meetingPolicy.ts): memory off keeps nothing new; AI writing off keeps the model out.
   const { policy } = await policyFor(m);

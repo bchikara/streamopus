@@ -64,6 +64,45 @@ async function openRoomsFor(br: Br, rules: Rules, sid: string, guest: string): P
   await br.changeBreakouts(sid, (cur) => (cur ? rules.movePerson(cur, guest, 'r1') : { ok: false, message: 'none' }));
 }
 
+/**
+ * The crew is who the co-hosts were during the meeting (owner decision 2026-12-18): saved when rooms
+ * open and when the meeting ends. A co-host demoted afterwards keeps every room; a guest promoted
+ * afterwards does not get them. A meeting from before the list existed uses the session's co-hosts now.
+ */
+async function crewAtTheTime(user: (name: string) => Promise<string>): Promise<void> {
+  const { default: Session } = await import('../../models/Session');
+  const { default: Meeting } = await import('../../models/Meeting');
+  const { isMeetingCrew, saveMeetingCrew } = await import('../meetingReaders');
+  const { endMeetingOf } = await import('../meetingLive');
+  const { linesFor } = await import('../../utils/meetingRoomLines');
+  const [host, pat, gus, other] = await Promise.all(['Crew Host', 'Pat Cohost', 'Gus Guest', 'Ola Other'].map(user));
+  const s = await Session.create({
+    userId: host, name: 'Crew meeting', kind: 'meeting', date: new Date(), startTime: '10:00', endTime: '11:00', timezone: 'UTC', status: 'active',
+    projectId: new mongoose.Types.ObjectId(), crew: [{ userId: pat, name: 'Pat', role: 'producer' }, { userId: gus, name: 'Gus', role: 'guest' }, { userId: other, name: 'Ola', role: 'guest' }],
+  });
+  const sid = String(s._id);
+  const roomLine = { id: 'r1line', userId: other, name: 'Ola', startMs: 1, endMs: 2, text: 'only room one heard this', roomId: 'r1', room: 'One', audience: [other] };
+  const mainLine = { id: 'mline', userId: host, name: 'Crew Host', startMs: 0, endMs: 1, text: 'welcome' };
+  const m0 = await Meeting.create({ sessionId: sid, userId: host, name: 'Crew meeting', startedAt: new Date(), status: 'live', lines: [mainLine, roomLine] });
+  check(m0.crew === undefined && await isMeetingCrew(m0, pat) && !(await isMeetingCrew(m0, gus)), 'no saved list yet: the session\'s co-hosts now');
+
+  await saveMeetingCrew({ sessionId: sid, status: 'live' }, sid);
+  check((await Meeting.findById(m0._id).lean())?.crew?.join() === pat, 'rooms opening saves the co-hosts');
+  await endMeetingOf(sid);
+  const ended = await Meeting.findById(m0._id).lean();
+  check(ended?.status === 'ended' && ended.crew?.join() === pat, 'the meeting ending keeps the list');
+
+  // After the meeting: Pat is demoted, Gus promoted.
+  await Session.updateOne({ _id: sid }, { $set: { crew: [{ userId: pat, name: 'Pat', role: 'guest' }, { userId: gus, name: 'Gus', role: 'producer' }, { userId: other, name: 'Ola', role: 'guest' }] } });
+  const m = await Meeting.findById(m0._id);
+  if (!m) throw new Error('meeting gone');
+  check(await isMeetingCrew(m, pat), 'a co-host demoted after the meeting is still its crew');
+  check(linesFor(m.lines, pat, await isMeetingCrew(m, pat)).some((l) => l.id === 'r1line'), '...and still reads every room');
+  check(!(await isMeetingCrew(m, gus)), 'a guest promoted after the meeting is not its crew');
+  check(!linesFor(m.lines, gus, await isMeetingCrew(m, gus)).some((l) => l.id === 'r1line'), '...and does not get the rooms');
+  check(await isMeetingCrew(m, host), 'the host always counts');
+}
+
 async function main(): Promise<void> {
   const redis = await throwawayRedis();
   await openCheckDb('meeting-breakouts');
@@ -138,6 +177,7 @@ async function main(): Promise<void> {
     const draft = rules.createDraft(sid, ['A'], {});
     const assigned = draft.ok ? rules.autoAssign(draft.state, [ana]) : draft;
     check(assigned.ok && !rules.openRooms(assigned.state, Date.now(), blocked).ok, 'the open step is refused while it records');
+    await crewAtTheTime(user);
     const show = await Session.create({ userId: host, name: 'A show', kind: 'show', date: new Date(), startTime: '10:00', endTime: '11:00', timezone: 'UTC', status: 'active', projectId: new mongoose.Types.ObjectId(), programRecording: { egressId: 'EG_show', recordingId: 'r', key: 'k', startedAt: new Date() } });
     check(!(await br.recordingBlocksRooms(String(show._id))), 'a show keeps its own rule (only a take blocks its rooms)');
   } finally {

@@ -101,6 +101,12 @@ export interface IMeeting extends Document {
   memoryOff: string[];
   /** People other than the host who chose to keep this meeting in their own memory. */
   memoryOn: string[];
+  /**
+   * The co-hosts during the meeting (the host always counts): saved when breakout rooms open and when the
+   * meeting ends, so someone promoted afterwards never reads its rooms (services/meetingReaders.ts isMeetingCrew).
+   * Unset on meetings from before 2026-12-18.
+   */
+  crew?: string[];
   /** People who asked that what they say is not kept in anyone's meeting memory (services/meetingMemory.ts drops their lines and facts about them). */
   unremembered: string[];
   createdAt: Date;
@@ -153,6 +159,7 @@ const MeetingSchema = new Schema<IMeeting>(
     reminders: { type: [{ _id: false, actionId: String, ownerUserId: String, due: String, at: Date, sentAt: Date }], default: [] },
     memoryOff: { type: [String], default: [] },
     memoryOn: { type: [String], default: [] },
+    crew: { type: [String], default: undefined },
     unremembered: { type: [String], default: [] },
   },
   { timestamps: true },

@@ -14,6 +14,7 @@ import { workspaceIdOfSession } from './meetingPolicy';
 import MeetingMemory from '../models/MeetingMemory';
 import { readBreakouts } from './breakouts';
 import { peopleIn, roomOfPerson } from '../utils/breakouts';
+import { saveMeetingCrew } from './meetingReaders';
 import { publicLine, pushTargets } from '../utils/meetingRoomLines';
 
 /**
@@ -208,6 +209,8 @@ export async function endMeetingOf(sessionId: string): Promise<string | null> {
       if (!meeting.optedOut.includes(userId)) await saveLines(meeting, userId, name, commit);
       forgetSpeaker(id, userId);
     }
+    // Who the co-hosts were, kept with the meeting: they read every breakout room afterwards, someone promoted later does not.
+    await saveMeetingCrew({ _id: meeting._id }, sessionId).catch((e: unknown) => logger.warn('Meeting crew not saved', { error: (e as Error).message }));
     await Meeting.updateOne({ _id: meeting._id }, { $set: { status: 'ended', endedAt: new Date(), paused: false } });
     getIOSafe()?.to(room(sessionId)).emit('meeting:ended', { sessionId, meetingId: id });
     rememberLater(id, { ai: true });

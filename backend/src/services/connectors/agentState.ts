@@ -19,7 +19,7 @@ import type { MeetingPolicy } from '../../utils/meetingPolicy';
  * email that would go. Shared by the meeting page, approve and autopilot.
  */
 
-export type AgentMeeting = Pick<IMeeting, '_id' | 'userId' | 'sessionId' | 'workspaceId' | 'name' | 'startedAt' | 'endedAt' | 'people' | 'optedOut' | 'lines' | 'notes' | 'followUp'>;
+export type AgentMeeting = Pick<IMeeting, '_id' | 'userId' | 'sessionId' | 'workspaceId' | 'name' | 'startedAt' | 'endedAt' | 'people' | 'optedOut' | 'lines' | 'notes' | 'followUp' | 'crew'>;
 
 const oid = (v: string): mongoose.Types.ObjectId => new mongoose.Types.ObjectId(v);
 
