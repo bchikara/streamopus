@@ -180,7 +180,7 @@ test('editor: a take with sound only shows voice tiles, plays, and mutes a perso
     await page.goto(`/dashboard/edit/${id}`);
     await editorUp(page);
     await expect(page.locator('[data-seat]')).toHaveCount(2);
-    expect(await page.evaluate(() => document.querySelectorAll('video').length)).toBe(0);
+    expect(await page.evaluate(() => [...document.querySelectorAll('video')].map((v) => v.outerHTML.slice(0, 300)))).toEqual([]);
     await expect(page.getByRole('button', { name: /^Hide / })).toHaveCount(0); // nothing to hide without a picture
 
     await page.keyboard.press('Space');
