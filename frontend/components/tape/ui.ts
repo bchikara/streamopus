@@ -84,6 +84,8 @@ export const RANGE = `h-1 min-w-0 cursor-pointer accent-black disabled:cursor-no
  * browser's own blue box. Use with any margin classes the row needs.
  */
 export const CHECKBOX = `tape-check ${FOCUS}`;
+/** A radio button in the same look (app/globals.css .tape-radio): white circle, black outline; picked, lime with a black dot. */
+export const RADIO = `tape-radio ${FOCUS}`;
 /** White card for a list or setting rows. */
 export const LIST_CARD = 'divide-y divide-[#E3E5E8] rounded-[20px] border-[1.5px] border-black bg-white';
 export const KBD = 'inline-block whitespace-nowrap rounded-md border border-[#C9CDD2] bg-white px-1.5 py-0.5 text-[12px] font-medium text-[#4A4E55]';

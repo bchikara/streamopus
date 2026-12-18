@@ -317,6 +317,29 @@ html {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
   }
   .tape-check:disabled { opacity: 0.4; cursor: not-allowed; }
+  .tape-radio {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin: 0;
+    border: 1.5px solid #000;
+    border-radius: 9999px;
+    background: #fff;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  .tape-radio:hover { background-color: #F6F7F8; }
+  .tape-radio:checked { background: radial-gradient(circle, #000 0 3.5px, #C7F000 4px); }
+  .tape-radio:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+
+/* The last word on native controls: anything not on CHECKBOX, RADIO or RANGE (components/tape/ui.ts) is still
+   black, never the browser's blue. In the base layer, so a control's own accent class wins. Guarded by
+   lib/a11y/__checks__/native-inputs.check.mjs. */
+@layer base {
+  input[type='checkbox'], input[type='radio'], input[type='range'], progress { accent-color: #000; }
 }
 
 /* Cue-themed Checkbox */

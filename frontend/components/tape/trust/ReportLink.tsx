@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Flag } from 'lucide-react';
 import { Modal } from '@/components/cue/Modal';
 import { REPORT_REASONS, sendReport, type ReportReason, type ReportTarget } from '@/lib/trust/trustApi';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT } from '../ui';
+import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT, RADIO } from '../ui';
 
 /**
  * The Report link on public pages (watch and replay, registration, review
@@ -26,7 +26,7 @@ function ReasonList({ reason, onPick }: { reason: ReportReason | null; onPick: (
       <legend className="mb-2 text-[14px] font-semibold">What is wrong with it?</legend>
       {REPORT_REASONS.map((r) => (
         <label key={r.id} className={`flex cursor-pointer items-start gap-3 rounded-[14px] border-[1.5px] px-3 py-2.5 ${reason === r.id ? 'border-black bg-[#F6F7F8]' : 'border-[#E3E5E8] bg-white hover:border-black'}`}>
-          <input type="radio" name="report-reason" value={r.id} checked={reason === r.id} onChange={() => onPick(r.id)} className="mt-1 accent-black" />
+          <input type="radio" name="report-reason" value={r.id} checked={reason === r.id} onChange={() => onPick(r.id)} className={`${RADIO} mt-1`} />
           <span><span className="block text-[15px] font-medium">{r.label}</span><span className="block text-[13px] text-[#4A4E55]">{r.hint}</span></span>
         </label>
       ))}

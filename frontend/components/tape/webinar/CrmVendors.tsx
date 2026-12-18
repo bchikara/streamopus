@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { comingSoonLine } from '@/lib/availability';
 import { AvailabilityChip } from '../states/Availability';
-import { BTN_SECONDARY, INPUT, LIST_CARD } from '../ui';
+import { BTN_SECONDARY, INPUT, LIST_CARD, RADIO } from '../ui';
 import { connectKey, connectUrl, disconnectVendor, type CrmVendor, type VendorView } from './crmApi';
 
 /**
@@ -64,7 +64,7 @@ function VendorRow({ v, picked, sessionId, onPick, onChanged }: { v: VendorView;
     <li data-testid={`crm-${v.vendor}`} className="p-4">
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex flex-1 items-center gap-3">
-          <input type="radio" name="crm-vendor" checked={picked} disabled={soon} onChange={onPick} className="h-4 w-4 accent-black" />
+          <input type="radio" name="crm-vendor" checked={picked} disabled={soon} onChange={onPick} className={RADIO} />
           <span><span className="text-[15px] font-semibold">{v.name}</span> <span className="block text-[13px] text-[#4A4E55]">{soon ? comingSoonLine(`${v.name} sync`) : DOES[v.vendor]}</span></span>
         </label>
         {soon ? <AvailabilityChip state="soon" />
@@ -85,7 +85,7 @@ export function CrmVendors({ vendors, picked, sessionId, onPick, onChanged }: { 
     <ul className={LIST_CARD} aria-label="CRMs">
       {vendors.map((v) => <VendorRow key={v.vendor} v={v} picked={picked === v.vendor} sessionId={sessionId} onPick={() => onPick(v.vendor)} onChanged={onChanged} />)}
       <li className="p-4">
-        <label className="flex items-center gap-3 text-[15px]"><input type="radio" name="crm-vendor" checked={picked === null} onChange={() => onPick(null)} className="h-4 w-4 accent-black" /> No CRM</label>
+        <label className="flex items-center gap-3 text-[15px]"><input type="radio" name="crm-vendor" checked={picked === null} onChange={() => onPick(null)} className={RADIO} /> No CRM</label>
       </li>
     </ul>
   );

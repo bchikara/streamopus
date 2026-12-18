@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { SeatLook } from '@/lib/studio/routing';
+import { CHECKBOX } from '@/components/tape/ui';
 
 /**
  * One person's framing in the stream. Patterns: Google Meet's "Show my full
@@ -46,7 +47,7 @@ export function SeatFraming({ name, look, onChange, onDone }: { name: string; lo
       </div>
       <label className="flex items-center justify-between text-xs font-semibold text-cue-text">
         <span>Mirror <span className="font-normal text-cue-muted">(viewers and the recording of the show)</span></span>
-        <input type="checkbox" checked={Boolean(look.flip)} onChange={(e) => onChange({ ...look, ...focus, flip: e.target.checked })} className="h-4 w-4 accent-black" />
+        <input type="checkbox" checked={Boolean(look.flip)} onChange={(e) => onChange({ ...look, ...focus, flip: e.target.checked })} className={CHECKBOX} />
       </label>
       <div className={crop ? '' : 'pointer-events-none opacity-40'} aria-disabled={!crop}>
         <p className="mb-1.5 text-xs text-cue-muted">{crop ? 'Focus: click or drag to keep their face in frame' : 'Focus applies to Fill'}</p>

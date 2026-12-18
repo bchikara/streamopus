@@ -4,7 +4,7 @@ import type { Layer } from '@/lib/stage/scene';
 import { FIELD, LABEL, type Edit } from './SourceFields';
 import { ColorField } from './ColorField';
 import { PLATFORM_LABEL, SOCIAL_PLATFORMS, type SocialPlatform } from '@/lib/stage/handles';
-import { CHECKBOX } from '@/components/tape/ui';
+import { CHECKBOX, RADIO } from '@/components/tape/ui';
 
 /** Settings for the widgets Cue draws itself (countdown, clock, lower third, ticker, goal, custom). */
 
@@ -112,7 +112,7 @@ export function WidgetFields({ layer, preview, commit }: { layer: Layer; preview
         {t('Title', 'title')}
         <fieldset className="space-y-1"><legend className={LABEL}>Counts up from</legend>
           {([['live', 'When the show went live'], ['take', 'When the take started (holds while paused)']] as const).map(([v, label]) => (
-            <label key={v} className="flex items-center gap-2 text-[13px]"><input type="radio" name={`timer-from-${layer.id}`} checked={(p.from === 'take' ? 'take' : 'live') === v} onChange={() => set({ from: v })} /> {label}</label>
+            <label key={v} className="flex items-center gap-2 text-[13px]"><input type="radio" name={`timer-from-${layer.id}`} checked={(p.from === 'take' ? 'take' : 'live') === v} onChange={() => set({ from: v })} className={RADIO} /> {label}</label>
           ))}
         </fieldset>
         <p className="text-[12px] text-[#6B6F76]">Shows 00:00 until then. The studio and the stream read the same clock.</p>

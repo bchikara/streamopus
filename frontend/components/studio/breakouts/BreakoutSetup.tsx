@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { BTN_PRIMARY, BTN_SECONDARY, FOCUS, INPUT, LIST_CARD } from '@/components/tape/ui';
+import { BTN_PRIMARY, BTN_SECONDARY, CHECKBOX, FOCUS, INPUT, LIST_CARD } from '@/components/tape/ui';
 import { defaultRoomNames, whoIsWhere, type BreakoutView } from '@/lib/studio/breakouts';
 
 /**
@@ -47,7 +47,7 @@ export function SetupForm({ view, onSave }: { view: BreakoutView | null; onSave:
         ))}
       </div>
       <label className="flex items-center gap-3 text-[15px]">
-        <input type="checkbox" className="h-5 w-5 accent-black" checked={v.allowChoose} onChange={(e) => setV((cur) => ({ ...cur, allowChoose: e.target.checked }))} />
+        <input type="checkbox" className={CHECKBOX} checked={v.allowChoose} onChange={(e) => setV((cur) => ({ ...cur, allowChoose: e.target.checked }))} />
         Let people choose their room
       </label>
       <label className="flex items-center gap-3 text-[15px]">

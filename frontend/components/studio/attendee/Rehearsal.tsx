@@ -3,7 +3,7 @@
 import { useFocusScope } from '@/lib/a11y/useFocusScope';
 import { useEffect, useRef, useState } from 'react';
 import { Radio, Theater } from 'lucide-react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, MENU } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, MENU } from '@/components/tape/ui';
 import { clock } from '@/lib/studio/statusLine';
 import { rehearsalLine, type Rehearsal, type StudioRole } from '@/lib/studio/attendeeControls';
 
@@ -70,7 +70,7 @@ export function RehearseButton({ onStart, recording }: { onStart: (record: boole
           <p className="font-tape-display text-[16px] font-medium">Rehearse the show</p>
           <p className="mt-1 text-[13px] text-[#4A4E55]">Everyone on stage runs through it. Scenes, graphics, media and the Show panel work as live. Nothing is streamed.</p>
           <label className="mt-3 flex cursor-pointer items-start gap-2 text-[14px]">
-            <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} className={`mt-0.5 h-4 w-4 accent-black ${FOCUS}`} />
+            <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} className={`${CHECKBOX} mt-0.5`} />
             <span>Record this rehearsal<span className="block text-[12px] text-[#4A4E55]">Saved as a take named Rehearsal</span></span>
           </label>
           <button type="button" data-testid="rehearsal-start" onClick={() => { setOpen(false); onStart(record); }} className={`${BTN_PRIMARY_SM} mt-3 w-full`}>Start rehearsal</button>

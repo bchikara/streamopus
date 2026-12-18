@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
-import { BTN_PRIMARY_SM, BTN_SECONDARY, FOCUS, TAP, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, BTN_SECONDARY, CHECKBOX, FOCUS, TAP, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import { draftReady, type InteractAction, type PollKind } from '@/lib/studio/interact';
 
 /**
@@ -23,7 +23,7 @@ const MAX_OPTIONS = 10;
 function Toggle({ label, hint, on, onChange }: { label: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-[12px] px-1 py-1">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-4 w-4 accent-black" />
+      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className={`${CHECKBOX} mt-1`} />
       <span className="min-w-0"><span className="block text-[14px] font-medium">{label}</span><span className="block text-[12px] text-[#4A4E55]">{hint}</span></span>
     </label>
   );

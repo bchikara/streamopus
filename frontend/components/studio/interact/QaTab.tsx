@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ArrowUp, Check, EyeOff, Pin, PinOff } from 'lucide-react';
-import { BTN_PRIMARY_SM, CHIP, FOCUS, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
+import { BTN_PRIMARY_SM, CHECKBOX, CHIP, FOCUS, INPUT, SEGMENT, SEGMENTED } from '@/components/tape/ui';
 import { OnAirSwitch } from '@/components/studio/show/ShowCards';
 import { isOnAir, plural, type InteractAction, type InteractView, type QuestionView } from '@/lib/studio/interact';
 import { ExportButtons } from './ExportButtons';
@@ -85,7 +85,7 @@ function AskBox({ view, act }: { view: InteractView; act: Act }) {
     <form className="space-y-2 rounded-[16px] border-[1.5px] border-black bg-white p-3" onSubmit={(e) => { e.preventDefault(); if (text.trim().length >= 3) void send(); }}>
       <textarea aria-label="Your question" value={text} maxLength={300} rows={2} onChange={(e) => setText(e.target.value)} placeholder="Ask a question" className={`${INPUT} resize-none`} />
       <div className="flex items-center gap-2">
-        {view.qa.anonymous && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} className="h-4 w-4 accent-black" /> Ask anonymously</label>}
+        {view.qa.anonymous && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} className={CHECKBOX} /> Ask anonymously</label>}
         <span className="flex-1" />
         <button type="submit" disabled={busy || text.trim().length < 3} className={BTN_PRIMARY_SM}>Ask</button>
       </div>
@@ -98,7 +98,7 @@ function Settings({ view, act }: { view: InteractView; act: Act }) {
   const row = (label: string, key: 'open' | 'moderate' | 'anonymous') => (
     <label className="flex items-center justify-between gap-3 py-1.5 text-[14px]">
       {label}
-      <input type="checkbox" checked={view.qa[key]} onChange={(e) => void act({ type: 'qa:settings', [key]: e.target.checked })} className="h-4 w-4 accent-black" />
+      <input type="checkbox" checked={view.qa[key]} onChange={(e) => void act({ type: 'qa:settings', [key]: e.target.checked })} className={CHECKBOX} />
     </label>
   );
   return (
