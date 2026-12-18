@@ -18,6 +18,10 @@ export interface ICustomDomain extends Document {
   lastCheck?: { txt: boolean; cname: boolean } | null;
   /** Periodic re-checks in a row that did not prove it (utils/domainRecheckRules.ts); reset by a proof. */
   failedChecks?: number;
+  /** When the current run of misses started (unverified only after MIN_FAILING_MS). */
+  firstFailedAt?: Date | null;
+  /** The last periodic re-check attempt, whatever its outcome (orders the re-check queue). */
+  lastAttemptAt?: Date | null;
   addedBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -31,6 +35,8 @@ const CustomDomainSchema = new Schema<ICustomDomain>({
   checkedAt: { type: Date, default: null },
   lastCheck: { type: { txt: Boolean, cname: Boolean }, default: null, _id: false },
   failedChecks: { type: Number, default: 0 },
+  firstFailedAt: { type: Date, default: null },
+  lastAttemptAt: { type: Date, default: null },
   addedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 

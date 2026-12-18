@@ -24,6 +24,8 @@ export const NOTIFICATION_KINDS = [
   'engage_flagged', 'webhook_disabled', 'post_failed', 'account_reconnect', 'account_expiring', 'show_recap', 'voice_consent',
   // Webinar registrants did not reach the host's CRM (services/crm/sync.ts).
   'crm_sync_failed',
+  // A verified custom or SSO domain's DNS records went missing, or Cue unverified it (services/domainRecheckNotice.ts).
+  'domain_check',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -43,6 +45,8 @@ export const EMAIL_BY_DEFAULT: ReadonlyArray<NotificationKind> = [
   'voice_consent',
   // Leads that never reach the CRM are lost sales; Livestorm and HubSpot email on a failed sync.
   'crm_sync_failed',
+  // A lapsed SSO domain stops requiring single sign-on; a lapsed custom domain takes public pages down (owners and admins).
+  'domain_check',
 ];
 
 export const NOTIFICATION_TTL_SECONDS = 90 * 24 * 3600;

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mayRemoveMarker } from '../markerRules';
 import { sharedSecretOk } from '../sharedSecret';
-import { MAX_FAILED_CHECKS, RECHECK_EVERY_MS, recheckDueBefore, recheckStep } from '../domainRecheckRules';
+import { MAX_FAILED_CHECKS, MIN_FAILING_MS, noRecordsCode, RECHECK_CONCURRENCY, RECHECK_EVERY_MS, recheckDueBefore, recheckStep } from '../domainRecheckRules';
 import { DEFAULT_STREAM_DAYS, lmsStreamBase, readLmsOptions, STREAM_DAYS } from '../lmsRules';
 
 let failed = 0;
@@ -77,11 +77,26 @@ function lmsStream(): void {
 }
 
 function domainRecheck(): void {
-  t('recheck: a proof resets the misses', recheckStep(3, 'proved').failedChecks === 0 && !recheckStep(3, 'proved').unverify);
-  t('recheck: a miss counts', recheckStep(0, 'missing').failedChecks === 1 && !recheckStep(0, 'missing').unverify);
-  t(`recheck: the ${MAX_FAILED_CHECKS}th miss in a row unverifies`, recheckStep(MAX_FAILED_CHECKS - 1, 'missing').unverify);
-  t('recheck: a lookup error neither counts nor touches the row', !recheckStep(2, 'error').touched && recheckStep(2, 'error').failedChecks === 2);
-  t('recheck: junk counts as zero', recheckStep(Number.NaN, 'missing').failedChecks === 1);
+  const now = new Date(10 * MIN_FAILING_MS);
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const proof = recheckStep({ failedChecks: 3, firstFailedAt: ago(1000) }, 'proved', now);
+  t('recheck: a proof resets the run', proof.failedChecks === 0 && proof.firstFailedAt === null && !proof.unverify);
+  const firstMiss = recheckStep({}, 'missing', now);
+  t('recheck: the first miss counts, starts the run and warns', firstMiss.failedChecks === 1 && firstMiss.firstFailedAt?.getTime() === now.getTime() && firstMiss.warn && !firstMiss.unverify);
+  t('recheck: later misses do not warn again', !recheckStep({ failedChecks: 1, firstFailedAt: ago(1000) }, 'missing', now).warn);
+  t(`recheck: ${MAX_FAILED_CHECKS}+ misses inside 72 hours do not unverify`, !recheckStep({ failedChecks: 20, firstFailedAt: ago(MIN_FAILING_MS - 1) }, 'missing', now).unverify);
+  t('recheck: misses spanning 72 hours unverify', recheckStep({ failedChecks: MAX_FAILED_CHECKS - 1, firstFailedAt: ago(MIN_FAILING_MS) }, 'missing', now).unverify);
+  t('recheck: a long run with too few misses does not unverify', !recheckStep({ failedChecks: 1, firstFailedAt: ago(5 * MIN_FAILING_MS) }, 'missing', now).unverify);
+  const err = recheckStep({ failedChecks: 2, firstFailedAt: ago(1000) }, 'error', now);
+  t('recheck: a lookup error neither counts nor moves the run', !err.counted && err.failedChecks === 2 && err.firstFailedAt?.getTime() === ago(1000).getTime() && !err.warn);
+  t('recheck: 72 hours, bounded concurrency', MIN_FAILING_MS === 72 * 3_600_000 && RECHECK_CONCURRENCY > 1 && RECHECK_CONCURRENCY <= 16);
+  t('dns strict: only NXDOMAIN / NODATA are "no records"', noRecordsCode('ENOTFOUND', true) && noRecordsCode('ENODATA', true) && noRecordsCode('NXDOMAIN', true));
+  t('dns strict: SERVFAIL, NOTIMP, refused and timeouts throw', !noRecordsCode('ESERVFAIL', true) && !noRecordsCode('ENOTIMP', true) && !noRecordsCode('EREFUSED', true) && !noRecordsCode(undefined, true));
+  t('dns: the lenient mode (manual verify) is unchanged', noRecordsCode('ESERVFAIL', false) && noRecordsCode('ENOTIMP', false));
+  const svc = src('services/domainRecheck.ts');
+  t('recheck: lookups are strict', (svc.match(/strict: true/g) ?? []).length >= 3);
+  t('recheck: every attempt writes lastAttemptAt; due and order follow it', svc.includes('lastAttemptAt: now') && svc.includes('sort({ lastAttemptAt: 1') && svc.includes('lastAttemptAt: { $lte'));
+  t('recheck: junk counts as zero', recheckStep({ failedChecks: Number.NaN }, 'missing', now).failedChecks === 1);
   t('recheck: due after 6 hours', recheckDueBefore(1_000_000_000).getTime() === 1_000_000_000 - RECHECK_EVERY_MS && RECHECK_EVERY_MS === 6 * 3_600_000);
   t('recheck: the queue is registered and scheduled', src('queues/index.ts').includes("import './domainRecheckQueue';") && src('startup/background.ts').includes('startDomainRecheck()'));
   t('recheck: monitored', src('services/monitoring/specs.ts').includes("'domain-recheck':"));

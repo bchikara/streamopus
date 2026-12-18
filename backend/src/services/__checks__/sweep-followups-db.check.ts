@@ -6,9 +6,11 @@
  *   - API keys under "Require SSO": an unmarked key of a managed member is
  *     refused (403 sso_required), new keys only from an SSO sign-in, the
  *     owner exempt, and turning the rule off restores the old key;
- *   - verified custom and SSO domains are read again: still proved = kept,
- *     4 misses in a row = unverified (SSO no longer required, links stop
- *     using the host, audit lines), a proof resets the count;
+ *   - verified custom and SSO domains are read again: still proved = kept;
+ *     resolver failures never count and still record the attempt; misses
+ *     unverify only once they span 72 hours (SSO no longer required, links
+ *     stop using the host, audit lines), with notices to owners and admins
+ *     when misses start and at unverify; a proof resets the run;
  *   - the join-by-link read is rate limited (429 past 300 per 15 minutes);
  *
  *   run:   npx tsx src/services/__checks__/sweep-followups-db.check.ts
@@ -128,57 +130,81 @@ async function ssoKeys(): Promise<void> {
 /** Verified domains read again (services/domainRecheck.ts), against the fake DNS tables. */
 async function domainRecheck(): Promise<void> {
   const owner = await makeUser('owner@recheck.test');
-  const ws = await (await import('../../models/Workspace')).default.create({ name: 'Recheck team', ownerId: owner, members: [{ userId: owner, role: 'owner', joinedAt: new Date() }] });
+  const admin = await makeUser('admin@elsewhere-recheck.test');
+  const ws = await (await import('../../models/Workspace')).default.create({ name: 'Recheck team', ownerId: owner, members: [{ userId: owner, role: 'owner', joinedAt: new Date() }, { userId: admin, role: 'admin', joinedAt: new Date() }] });
   const { CustomDomain } = await import('../../models/CustomDomain');
   const { SsoConnection, SsoDomain } = await import('../../models/Sso');
-  const { setFakeCname, setFakeTxt } = await import('../sso/dns');
+  const { setFakeCname, setFakeTxt, setFakeDnsFailure } = await import('../sso/dns');
   const { recheckDomains } = await import('../domainRecheck');
   const { ssoRequirementFor, forgetSsoRequirements } = await import('../sso/policy');
   const { TXT_NAME, txtValue } = await import('../../utils/ssoRules');
-  const { RECHECK_EVERY_MS, MAX_FAILED_CHECKS } = await import('../../utils/domainRecheckRules');
-  const long = new Date(Date.now() - RECHECK_EVERY_MS - 60_000);
+  const { RECHECK_EVERY_MS, MIN_FAILING_MS } = await import('../../utils/domainRecheckRules');
+  const { Notification } = await import('../../models/Notification');
+  const { Activity } = await import('../../models/Activity');
+  const t0 = Date.now();
+  const long = new Date(t0 - RECHECK_EVERY_MS - 60_000);
   const host = 'live.recheck.test';
   const cd = await CustomDomain.create({ workspaceId: ws._id, host, token: 'ctok', verifiedAt: long, checkedAt: long, addedBy: owner });
   await SsoConnection.collection.insertOne({ workspaceId: ws._id, protocol: 'oidc', provider: 'okta', issuer: 'https://idp.recheck.test', enabled: true, createdBy: owner, updatedBy: owner });
   const sd = await SsoDomain.create({ workspaceId: ws._id, domain: 'recheck.test', token: 'stok', verifiedAt: long, checkedAt: long, requireSso: true, addedBy: owner });
+  // The SSO-keys domain above has no TXT record; take it out of this run's picture.
+  await SsoDomain.updateMany({ _id: { $ne: sd._id } }, { $set: { verifiedAt: null } });
   setFakeTxt(TXT_NAME(host), txtValue('ctok'));
   setFakeCname(host, process.env.CUSTOM_DOMAIN_TARGET ?? '');
   setFakeTxt(TXT_NAME('recheck.test'), txtValue('stok'));
-  const pass = async (i: number) => recheckDomains(new Date(Date.now() + i * (RECHECK_EVERY_MS + 60_000)));
+  const step = RECHECK_EVERY_MS + 60_000;
+  const at = (i: number) => new Date(t0 + i * step);
+  const pass = async (i: number) => recheckDomains(at(i));
+  const mine = { kind: 'domain_check', userId: { $in: [owner, admin] } };
 
   await pass(0);
   let c = await CustomDomain.findById(cd._id).lean();
-  check(Boolean(c?.verifiedAt) && c?.failedChecks === 0 && (c?.checkedAt?.getTime() ?? 0) > long.getTime(), 'recheck: records still there: stays verified, check time moves', c);
+  check(Boolean(c?.verifiedAt) && c?.failedChecks === 0 && c?.lastAttemptAt?.getTime() === at(0).getTime(), 'recheck: records still there: stays verified, attempt recorded', c);
   check(Boolean(await ssoRequirementFor('a@recheck.test')), 'recheck: SSO still required while the TXT proves the domain');
 
+  // Resolver failures (SERVFAIL) are not misses, and the attempt is still recorded so the row moves to the back.
+  setFakeDnsFailure(TXT_NAME('recheck.test'), true);
+  for (let i = 1; i <= 20; i++) await pass(i);
+  let s = await SsoDomain.findById(sd._id).lean();
+  check(Boolean(s?.verifiedAt) && s?.failedChecks === 0 && !s?.firstFailedAt, 'recheck: 20 resolver failures over 5 days never unverify or count', s);
+  check(s?.lastAttemptAt?.getTime() === at(20).getTime(), 'recheck: an erroring row records its attempt (no starvation)', s?.lastAttemptAt);
+  check((await Notification.countDocuments(mine)) === 0, 'recheck: resolver failures alert nobody');
+  setFakeDnsFailure(TXT_NAME('recheck.test'), false);
+
+  // Authoritative misses: unverified only once they span MIN_FAILING_MS (72 h), with notices.
   setFakeTxt(TXT_NAME(host), null);
   setFakeTxt(TXT_NAME('recheck.test'), null);
-  await pass(0);
+  const first = 21;
+  for (let i = first; i < first + 4; i++) await pass(i);
+  s = await SsoDomain.findById(sd._id).lean();
   c = await CustomDomain.findById(cd._id).lean();
-  check(Boolean(c?.verifiedAt) && c?.failedChecks === 0, 'recheck: not due again within 6 hours', c);
-  for (let i = 1; i < MAX_FAILED_CHECKS; i++) await pass(i);
+  check(Boolean(s?.verifiedAt) && s?.failedChecks === 4 && Boolean(c?.verifiedAt), 'recheck: 4 misses within a day do not unverify yet', s);
+  const warned = await Notification.find(mine).lean();
+  check(warned.length === 4 && new Set(warned.map((n) => String(n.userId))).size === 2, 'recheck: owner and admin told once per domain when misses start', warned.map((n) => n.title));
+  let i = first + 4;
+  while (at(i).getTime() - at(first).getTime() < MIN_FAILING_MS) { await pass(i); i++; }
+  s = await SsoDomain.findById(sd._id).lean();
+  check(Boolean(s?.verifiedAt) && Boolean(await ssoRequirementFor('a@recheck.test')), 'recheck: still verified and enforced just short of 72 hours of misses', s);
+  const r = await pass(i);
   c = await CustomDomain.findById(cd._id).lean();
-  check(Boolean(c?.verifiedAt) && c?.failedChecks === MAX_FAILED_CHECKS - 1, `recheck: ${MAX_FAILED_CHECKS - 1} misses in a row still verified`, c);
-  const r = await pass(MAX_FAILED_CHECKS);
-  c = await CustomDomain.findById(cd._id).lean();
-  const s = await SsoDomain.findById(sd._id).lean();
-  check(r.custom === 1 && r.sso === 1, 'recheck: the pass reports both unverified', r);
+  s = await SsoDomain.findById(sd._id).lean();
+  check(r.custom === 1 && r.sso === 1, 'recheck: the pass at 72 hours reports both unverified', r);
   check(!c?.verifiedAt && c?.lastCheck?.txt === false, 'recheck: the custom domain is unverified', c);
   check(!s?.verifiedAt, 'recheck: the SSO domain is unverified', s);
   forgetSsoRequirements();
   check(!(await ssoRequirementFor('a@recheck.test')), 'recheck: an unverified SSO domain requires nothing');
   const { activeHostOf } = await import('../customDomains/resolve');
   check((await activeHostOf(ws._id)) === null, 'recheck: links no longer use the unverified host');
-  const { Activity } = await import('../../models/Activity');
   const lines = await Activity.find({ workspaceId: ws._id, action: { $in: ['domain.unverified', 'sso.domain_unverified'] } }).lean();
-  check(lines.length === 2, 'recheck: one audit line each', lines.map((l) => [l.action, l.target?.name, String(l.workspaceId)]));
+  check(lines.length === 2, 'recheck: one audit line each', lines.map((l) => l.action));
+  check((await Notification.countDocuments({ ...mine, title: /no longer verified/ })) === 4, 'recheck: owner and admin told when each is unverified');
 
-  // A miss then a proof resets the count.
-  await CustomDomain.updateOne({ _id: cd._id }, { $set: { verifiedAt: long, checkedAt: long, failedChecks: 2 } });
+  // A miss then a proof resets the run.
+  await CustomDomain.updateOne({ _id: cd._id }, { $set: { verifiedAt: long, lastAttemptAt: null, failedChecks: 2, firstFailedAt: long } });
   setFakeTxt(TXT_NAME(host), txtValue('ctok'));
-  await pass(MAX_FAILED_CHECKS + 2);
+  await pass(i + 1);
   c = await CustomDomain.findById(cd._id).lean();
-  check(Boolean(c?.verifiedAt) && c?.failedChecks === 0, 'recheck: a proof resets the miss count', c);
+  check(Boolean(c?.verifiedAt) && c?.failedChecks === 0 && !c?.firstFailedAt, 'recheck: a proof resets the run', c);
 }
 
 /** The join-by-link read: 300 in 15 minutes per address, then 429 (Redis-backed, so it holds across servers). Runs last: it spends this address's budget. */

@@ -7,7 +7,7 @@ export type NotificationKind =
   | 'export_ready' | 'export_failed' | 'take_ready' | 'upload_failed' | 'transcript_ready' | 'clips_ready' | 'guest_joined'
   | 'comment_mention' | 'comment_reply' | 'comment_new' | 'approval_request' | 'approval_decision' | 'upload_unfinished'
   | 'engage_flagged' | 'webhook_disabled' | 'post_failed' | 'account_reconnect' | 'account_expiring' | 'show_recap' | 'voice_consent'
-  | 'crm_sync_failed';
+  | 'crm_sync_failed' | 'domain_check';
 
 export interface AppNotification {
   id: string; kind: NotificationKind; title: string; body?: string; link?: string; read: boolean; createdAt: string;
@@ -37,10 +37,11 @@ export const KIND_LABELS: ReadonlyArray<{ kind: NotificationKind; label: string;
   { kind: 'voice_consent', label: 'Voice consent requests', hint: 'Someone asks to make an AI copy of your voice. Only you can agree, signed in, by saying a sentence out loud.' },
   { kind: 'show_recap', label: 'Show recap', hint: 'A producer ended your show while you were away; the recap is ready.' },
   { kind: 'crm_sync_failed', label: 'CRM sync failed', hint: 'Webinar registrants did not reach HubSpot, Salesforce or Mailchimp, with the reason and a Retry.' },
+  { kind: 'domain_check', label: 'Domain records missing', hint: 'A verified custom or single sign-on domain stopped proving itself in DNS (workspace owners and admins).' },
   { kind: 'webhook_disabled', label: 'Webhook turned off', hint: 'Cue stopped sending to an endpoint that failed for 3 days (workspace owners).' },
 ];
 
-export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed', 'upload_unfinished', 'webhook_disabled', 'post_failed', 'account_reconnect', 'crm_sync_failed']);
+export const FAILURE_KINDS: ReadonlySet<NotificationKind> = new Set(['export_failed', 'upload_failed', 'upload_unfinished', 'webhook_disabled', 'post_failed', 'account_reconnect', 'crm_sync_failed', 'domain_check']);
 
 const isPage = (b: Record<string, unknown>): NotificationPage | undefined =>
   Array.isArray(b.notifications) && typeof b.unread === 'number'

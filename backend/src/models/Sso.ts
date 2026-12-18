@@ -102,6 +102,10 @@ export interface ISsoDomain extends Document {
   checkedAt?: Date | null;
   /** Periodic re-checks in a row that did not prove it (utils/domainRecheckRules.ts); reset by a proof. */
   failedChecks?: number;
+  /** When the current run of misses started (unverified only after MIN_FAILING_MS). */
+  firstFailedAt?: Date | null;
+  /** The last periodic re-check attempt, whatever its outcome (orders the re-check queue). */
+  lastAttemptAt?: Date | null;
   requireSso: boolean;
   addedBy: Id;
   createdAt: Date;
@@ -114,6 +118,8 @@ const DomainSchema = new Schema<ISsoDomain>({
   verifiedAt: { type: Date, default: null },
   checkedAt: { type: Date, default: null },
   failedChecks: { type: Number, default: 0 },
+  firstFailedAt: { type: Date, default: null },
+  lastAttemptAt: { type: Date, default: null },
   requireSso: { type: Boolean, default: false },
   addedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
 }, { timestamps: { createdAt: true, updatedAt: false } });

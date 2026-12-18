@@ -138,6 +138,7 @@ const NOTIFY_LABEL: Record<NotificationKind, string> = {
   show_recap: 'A producer ended your show: its recap',
   voice_consent: 'Someone asks to make an AI copy of your voice (your consent link)',
   crm_sync_failed: 'Webinar registrants did not reach your CRM',
+  domain_check: 'A verified domain\'s DNS records went missing, or Cue unverified it (to workspace owners and admins)',
 };
 
 export const notifyKind = (k: NotificationKind): NotifyEmailKind => `notify_${k}`;
