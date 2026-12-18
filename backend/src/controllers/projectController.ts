@@ -10,7 +10,7 @@ import { recordActivity, workspaceIdOfDoc } from '../services/activity';
 import { projectAccess, workspaceScope } from '../services/workspaceAccess';
 import { posterPaths } from '../services/posterUrl';
 import { NOT_TRASHED } from '../utils/trashRules';
-import { takeUploadStates, type TakeRow } from '../services/takeUploadState';
+import { takeSafety, takeUploadStates, type TakeRow } from '../services/takeUploadState';
 
 export const deleteProject = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -102,7 +102,7 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
     const countOf = new Map(counts.map((c) => [String(c._id), c.n]));
     // Bounded like the Library (load test 2026-12-10): Today reads the newest takes; older ones are in the Library.
     const recs = await Recording.find(takeFilter).sort({ createdAt: -1 }).limit(MAX_LISTED_TAKES)
-      .select('projectId sessionId tempRecordingId takeParts name duration status thumbnail posterKey createdAt tracks').lean<Array<TakeRow & { projectId: mongoose.Types.ObjectId; name: string; thumbnail?: string; posterKey?: string; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
+      .select('projectId sessionId tempRecordingId takeParts backupCopy.used name duration status thumbnail posterKey createdAt tracks').lean<Array<TakeRow & { projectId: mongoose.Types.ObjectId; name: string; thumbnail?: string; posterKey?: string; tracks?: Array<{ id?: string; type?: string; status?: string }> }>>();
     const tracks = await Track.find({ recordingId: { $in: recs.map((r) => r._id) } }).select('recordingId type status')
       .lean<Array<{ _id: mongoose.Types.ObjectId; recordingId: mongoose.Types.ObjectId; type: string; status: string }>>();
     const tracksOf = new Map<string, Array<{ id: string; type: string; status: string }>>();
@@ -125,6 +125,7 @@ export const listProjects = async (req: Request, res: Response): Promise<void> =
           tracks: tracksOf.get(String(r._id)) ?? (r.tracks ?? []).map((t, i) => ({ id: t.id ?? String(i), type: t.type ?? 'video', status: t.status ?? 'ready' })),
           // Where a still-processing take really stands (services/takeUploadState.ts).
           ...(uploads.has(String(r._id)) ? { upload: uploads.get(String(r._id)) } : {}),
+          ...(takeSafety(r) ? { safety: takeSafety(r) } : {}),
         })),
       };
     });

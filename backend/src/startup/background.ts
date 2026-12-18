@@ -1,5 +1,6 @@
 import { startInviteReminders } from '../services/inviteReminders';
 import { startUploadWatch } from '../services/uploadNotice';
+import { startAutoDeclareWatch } from '../services/autoDeclare';
 import { startRetentionSweeps } from '../services/retention';
 import { startEngager } from '../services/engage/engine';
 import { startExpiryWatch } from '../services/social/expiryWatch';
@@ -49,6 +50,8 @@ function startLoops(): void {
   startInviteReminders();
   // A take upload that went quiet reaches the host's inbox (services/uploadNotice.ts).
   startUploadWatch();
+  // A closed browser never leaves a take waiting: the server finishes the part with what arrived (services/autoDeclare.ts).
+  startAutoDeclareWatch();
   // Deletes what the retention schedule promises (docs/legal/DATA_RETENTION.md): unused name-only guests.
   startRetentionSweeps();
   startEngager();

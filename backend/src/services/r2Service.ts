@@ -10,6 +10,7 @@ import {
   HeadBucketCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  ListPartsCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { v4 as uuidv4 } from 'uuid';
@@ -319,11 +320,37 @@ export async function abortMultipartUpload(uploadId: string) {
   return { success: true, message: 'Upload aborted' };
 }
 
+/** The parts R2 holds for an open multipart upload (number, size, ETag), first page of up to 1000. */
+async function partsInStorage(key: string, uploadId: string): Promise<Array<{ partNumber: number; size: number; ETag: string }>> {
+  const r = await s3.send(new ListPartsCommand({ Bucket: BUCKET, Key: key, UploadId: uploadId, MaxParts: 1000 }));
+  return (r.Parts ?? []).filter((p) => p.PartNumber && p.ETag).map((p) => ({ partNumber: p.PartNumber!, size: Number(p.Size ?? 0), ETag: String(p.ETag).replace(/"/g, '') }));
+}
+
+/**
+ * A take segment's record adopts parts R2 holds that the browser never reported (the tab closed between the PUT
+ * and POST .../parts), so a resume sends only what is really missing (frontend lib/upload/partReconcile.ts).
+ */
+async function adoptStoredParts(upload: InstanceType<typeof MultipartUpload>): Promise<void> {
+  if (upload.segmentIndex === undefined || upload.segmentIndex === null || upload.status === 'completed' || upload.status === 'aborted') return;
+  try {
+    const known = new Set(upload.completedParts.map((p) => p.partNumber));
+    const extra = (await partsInStorage(upload.key, upload.uploadId)).filter((p) => !known.has(p.partNumber));
+    if (!extra.length) return;
+    upload.completedParts.push(...extra.map((p) => ({ ...p, uploadedAt: new Date() })));
+    upload.completedParts.sort((a, b) => a.partNumber - b.partNumber);
+    await upload.save();
+  } catch (error) {
+    logger.warn('Could not list stored parts', { uploadId: upload.uploadId, error: (error as Error).message });
+  }
+}
+
 export async function getUploadStatus(uploadId: string) {
   const upload = await MultipartUpload.findOne({ uploadId });
   if (!upload) throw new Error('Upload not found');
+  await adoptStoredParts(upload);
 
   return {
+    parts: upload.completedParts.map((p) => ({ partNumber: p.partNumber, size: p.size })),
     success: true,
     status: upload.status,
     progress: upload.getProgress(),

@@ -3,6 +3,9 @@ import { MultipartUpload } from '../models/MultipartUpload';
 import { Recording } from '../models/Project';
 import { Track } from '../models/Track';
 import { takeUploadStates, type TakeRow } from './takeUploadState';
+import { isApproved } from './approvals/gates';
+import { LOCKED_MESSAGE } from '../utils/approvalRules';
+import { NOT_TRASHED } from '../utils/trashRules';
 
 /**
  * "Keep what arrived" on a take whose upload did not finish (Riverside's "continue with what was uploaded"):
@@ -11,11 +14,13 @@ import { takeUploadStates, type TakeRow } from './takeUploadState';
  * something playable; anything still moving is refused, so it can never cut an upload short.
  */
 
-export type KeepResult = { ok: true } | { ok: false; status: number; message: string };
+export type KeepResult = { ok: true } | { ok: false; status: number; message: string; code?: string };
 
 export async function keepWhatArrived(recordingId: string): Promise<KeepResult> {
-  const rec = await Recording.findById(recordingId).select('sessionId tempRecordingId takeParts status duration createdAt').lean<TakeRow>();
+  // The same gates as every other change to a take: nothing in the Trash, nothing an approval locked.
+  const rec = await Recording.findOne({ _id: recordingId, ...NOT_TRASHED }).select('sessionId tempRecordingId takeParts status duration createdAt').lean<TakeRow>();
   if (!rec) return { ok: false, status: 404, message: 'Take not found' };
+  if (await isApproved('take', rec._id)) return { ok: false, status: 409, code: 'approved', message: LOCKED_MESSAGE };
   const upload = (await takeUploadStates([rec])).get(String(rec._id));
   if (!upload || upload.state === 'uploading') return { ok: false, status: 409, message: 'This take is still saving.' };
   if (!upload.arrived) return { ok: false, status: 409, message: 'Nothing playable arrived for this take. Remove it instead.' };

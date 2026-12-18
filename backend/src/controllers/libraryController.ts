@@ -13,7 +13,7 @@ import type { ImportTags } from '../services/media/importTags';
 import { posterPaths } from '../services/posterUrl';
 import { boardOnlyItem, boardOnlyListItems } from '../services/libraryBoards';
 import { NOT_TRASHED } from '../utils/trashRules';
-import { takeUploadStates } from '../services/takeUploadState';
+import { takeSafety, takeUploadStates } from '../services/takeUploadState';
 
 /**
  * The library: everything you have recorded, one item per session (the takes
@@ -136,7 +136,7 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
 
     const items = new Map<string, {
       key: string; sessionId: string | null; name: string; showId: string; showName: string; at: string; durationSec: number;
-      takes: Array<{ id: string; name: string; duration: number; status: string; thumbnail: boolean; poster: string | null; audioOnly: boolean; createdAt: string; prep?: ReturnType<typeof prepOf>; backupUsed?: ReturnType<typeof backupUsedOf>; upload?: ReturnType<typeof uploads.get> }>;
+      takes: Array<{ id: string; name: string; duration: number; status: string; thumbnail: boolean; poster: string | null; audioOnly: boolean; createdAt: string; prep?: ReturnType<typeof prepOf>; backupUsed?: ReturnType<typeof backupUsedOf>; upload?: ReturnType<typeof uploads.get>; safety?: ReturnType<typeof takeSafety> }>;
       people: string[]; tracks: number; tracksReady: number; tracksFailed: number; clipsWaiting: number;
     }>();
     for (const r of recs) {
@@ -152,7 +152,7 @@ export const listLibrary = async (req: Request, res: Response): Promise<void> =>
         };
         items.set(key, item);
       }
-      item.takes.push({ id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), upload: uploads.get(String(r._id)) });
+      item.takes.push({ id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), upload: uploads.get(String(r._id)), safety: takeSafety(r) });
       item.durationSec += r.duration ?? 0;
       item.tracks += own.length;
       item.tracksReady += own.filter((t) => t.status === 'ready').length;
@@ -224,7 +224,7 @@ export const getLibraryItem = async (req: Request, res: Response): Promise<void>
         takes: recs.map((r) => {
           const own = tracks.filter((t) => String(t.recordingId) === String(r._id));
           return {
-            id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), tags: tagsOf(r), upload: uploads.get(String(r._id)),
+            id: String(r._id), name: r.name, duration: r.duration ?? 0, status: r.status ?? 'ready', thumbnail: Boolean(r.thumbnail), poster: posters.get(String(r._id)) ?? null, audioOnly: isAudioOnly(r, own), createdAt: r.createdAt.toISOString(), prep: prepOf(r), backupUsed: backupUsedOf(r), tags: tagsOf(r), upload: uploads.get(String(r._id)), safety: takeSafety(r),
             tracks: own.map((t) => ({
               id: String(t._id), type: t.type, source: t.sourceType ?? t.type, status: t.status,
               person: names.get(String(t.participantId)) ?? 'Guest', duration: t.duration ?? 0, size: t.size ?? 0,

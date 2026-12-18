@@ -28,6 +28,10 @@ export interface TakePart {
   at: Date;
   /** Streams whose tracks are fully saved and linked; a retry skips these. */
   streams?: Record<string, TakeStreamDone>;
+  /** Declared by the server after the device left with parts unsent (services/autoDeclare.ts); `lostSec` of the primary stream did not arrive. */
+  auto?: { at: Date; lostSec: number };
+  /** The device came back and its full recording replaced what the server built without it. */
+  upgradedAt?: Date;
   /** Stretches filled because their segment never arrived: the take is saved but not whole. */
   gaps?: TakeGap[];
 }
@@ -168,12 +172,13 @@ export async function readTakePart(recordingId: mongoose.Types.ObjectId | string
 }
 
 /** This participant's view of a take, for the client to poll after it declared the take complete. */
-export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string; gaps: TakeGap[]; truncated: boolean } | null> {
+export async function takeStatusFor(clientId: string, userId: string): Promise<{ recordingId: string; status: TakePartStatus; error?: string; gaps: TakeGap[]; truncated: boolean; auto: boolean } | null> {
   const path = partPath(userId);
   const doc = await Recording.findOne({ tempRecordingId: clientId, [path]: { $exists: true } })
     .select(path).lean<{ _id: mongoose.Types.ObjectId; takeParts?: Record<string, TakePart> }>();
   const part = doc?.takeParts?.[userId];
   if (!doc || !part) return null;
   const gaps = Array.isArray(part.gaps) ? part.gaps : [];
-  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined, gaps, truncated: gaps.length > 0 };
+  // `auto`: the server finished it without the device; the device still sends what it holds (frontend lib/recording/backgroundResume.ts).
+  return { recordingId: String(doc._id), status: part.status, error: part.error || undefined, gaps, truncated: gaps.length > 0, auto: Boolean(part.auto) };
 }

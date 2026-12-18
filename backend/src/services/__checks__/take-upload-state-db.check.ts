@@ -13,6 +13,8 @@
  * only with a ready track; Keep what arrived refuses a take still moving and one with nothing playable, and makes
  * a take with a ready track ready (unfinished track gone, open uploads closed, length from the track); the tidy-up
  * removes only week-old takes that never received media, never one with a part, a track or a live recording.
+ * Gates (security review): Keep what arrived and Remove take (DELETE /api/recordings/:id, the Trash path) answer
+ * 409 on a take an approval locked and 404 on one already in the Trash, through the controllers and the service.
  */
 import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
 
@@ -65,8 +67,8 @@ async function main(): Promise<void> {
   ]);
   const keptTrack = id(); const lostTrack = id();
   await db.collection('tracks').insertMany([
-    { _id: keptTrack, recordingId: rows.keepable._id, type: 'video', status: 'ready', duration: 42 },
-    { _id: lostTrack, recordingId: rows.keepable._id, type: 'audio', status: 'processing' },
+    { _id: keptTrack, recordingId: rows.keepable._id, type: 'video', status: 'ready', duration: 42, s3Key: 'k/kept' },
+    { _id: lostTrack, recordingId: rows.keepable._id, type: 'audio', status: 'processing', s3Key: 'k/lost' },
   ]);
 
   const states = await takeUploadStates(Object.values(rows) as never, now);
@@ -89,10 +91,53 @@ async function main(): Promise<void> {
   t('keep: the unfinished track is gone, the saved one stays', !(await db.collection('tracks').findOne({ _id: lostTrack })) && Boolean(await db.collection('tracks').findOne({ _id: keptTrack })));
   t('keep: open uploads of the take are closed', (await db.collection('multipartuploads').countDocuments({ recordingClientId: 'take-keepable', status: 'aborted' })) === 1);
 
+  await gates(db, id, show, user, now);
+
   const swept = await sweepUnfinishedEmptyTakes(now);
   const left = new Set((await db.collection('recordings').find({}).project({ tempRecordingId: 1 }).toArray()).map((r) => r.tempRecordingId as string));
   t('tidy-up removes a week-old take that never received media', !left.has('take-empty') && swept >= 1, String(swept));
   t('tidy-up keeps a take with a part, a younger one and a live one', left.has('take-part') && left.has('take-young') && left.has('take-live') && left.has('take-nov27'), JSON.stringify([...left]));
+}
+
+type Db = NonNullable<typeof import('mongoose').default.connection.db>;
+type Res = { code: number; body: Record<string, unknown>; status: (c: number) => Res; json: (b: Record<string, unknown>) => Res };
+const fakeRes = (): Res => {
+  const r: Res = { code: 200, body: {}, status: (c) => { r.code = c; return r; }, json: (b) => { r.body = b; return r; } };
+  return r;
+};
+
+/** The approval lock and the Trash on both ways out of an unfinished take. */
+async function gates(db: Db, id: () => import('mongoose').Types.ObjectId, show: import('mongoose').Types.ObjectId, user: import('mongoose').Types.ObjectId, now: number): Promise<void> {
+  const { keepWhatArrived } = await import('../keepArrived');
+  const { keepArrivedTracks, deleteRecording } = await import('../../controllers/recordingController');
+  await db.collection('users').insertOne({ _id: user, name: 'Host', email: 'host@example.test', provider: 'local' });
+  await db.collection('projects').insertOne({ _id: show, userId: user, name: 'Morning Show', recordings: [] });
+  const take = (key: string, over: Record<string, unknown> = {}) => ({
+    _id: id(), projectId: show, tempRecordingId: key, name: 'Take', duration: 0, status: 'processing', trackIds: [], tracks: [], participants: [],
+    createdAt: new Date(now - 9 * DAY), updatedAt: new Date(now - 9 * DAY), ...over,
+  });
+  const locked = take('take-locked'); const trashed = take('take-trashed', { deletedAt: new Date() });
+  await db.collection('recordings').insertMany([locked, trashed]);
+  await db.collection('tracks').insertMany([locked, trashed].map((r) => ({ _id: id(), recordingId: r._id, type: 'video', status: 'ready', duration: 5, s3Key: `k/${String(r._id)}` })));
+  await db.collection('approvals').insertOne({ kind: 'take', targetId: locked._id, status: 'approved', rounds: [], history: [] });
+  const call = async (fn: (req: never, res: never) => Promise<void>, rid: unknown) => {
+    const res = fakeRes();
+    await fn({ params: { id: String(rid) }, user: { userId: String(user) } } as never, res as never);
+    return res;
+  };
+  const svcLocked = await keepWhatArrived(String(locked._id));
+  t('keep (service): an approved take is locked, 409', !svcLocked.ok && svcLocked.status === 409, JSON.stringify(svcLocked));
+  const svcTrash = await keepWhatArrived(String(trashed._id));
+  t('keep (service): a take in the Trash is 404', !svcTrash.ok && svcTrash.status === 404, JSON.stringify(svcTrash));
+  const keepLocked = await call(keepArrivedTracks, locked._id);
+  t('keep (route): approved take answers 409 approved', keepLocked.code === 409 && keepLocked.body.code === 'approved', JSON.stringify(keepLocked.body));
+  t('keep (route): take in the Trash answers 404', (await call(keepArrivedTracks, trashed._id)).code === 404);
+  const removeLocked = await call(deleteRecording, locked._id);
+  t('remove (route): approved take answers 409 approved', removeLocked.code === 409 && removeLocked.body.code === 'approved', JSON.stringify(removeLocked.body));
+  t('remove (route): take already in the Trash answers 404', (await call(deleteRecording, trashed._id)).code === 404);
+  const still = await db.collection('recordings').findOne({ _id: locked._id });
+  t('the locked take is untouched', still?.status === 'processing' && !still.deletedAt);
+  await db.collection('recordings').deleteMany({ _id: { $in: [locked._id, trashed._id] } });
 }
 
 main()

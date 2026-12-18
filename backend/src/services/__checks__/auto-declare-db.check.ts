@@ -1,0 +1,98 @@
+/**
+ * A closed browser never leaves a take waiting (services/autoDeclare.ts), against a real Mongo and a throwaway
+ * redis-server (the assembly job is read from its queue, never run: PROCESS_ROLE=api).
+ *
+ *   run:   npx tsx src/services/__checks__/auto-declare-db.check.ts
+ *   needs: a local mongod (CHECK_MONGO_URI or :27017) and redis-server; its own database, dropped at the end.
+ *
+ * Asserts: a guest whose tab closed with segment 1 of 2 unsent (quiet 3 minutes, no socket) has their part declared
+ * by the server: assembling, marked auto with 42 missing seconds, and one assembly job that keeps segment 0 and
+ * declares segment 1 lost from its start to the take's end (the backup copy or a gap fills it). Quiet only a minute:
+ * left alone. Still recording: left alone. Already declared by the device: left alone. A person with no finished
+ * segment at all: their part is closed as an error so the take never spins ("Upload didn't finish"). When the
+ * device comes back and declares, the auto part is upgraded (rebuilt from its own recording). The safety line:
+ * backup when the backup copy filled it, missing when it did not, upgraded after the device came back.
+ */
+import { checkDbUri, closeCheckDb, openCheckDb } from '../../utils/__checks__/checkDb';
+import { throwawayRedis } from '../publicApi/__checks__/harness';
+
+process.env.MONGODB_URI = checkDbUri('auto-declare');
+process.env.PROCESS_ROLE = 'api';
+
+let failed = 0;
+const t = (name: string, ok: boolean, extra = ''): void => {
+  if (!ok) failed++;
+  process.stdout.write(`${ok ? 'ok   ' : 'FAIL '}${name}${extra ? `  ${extra}` : ''}\n`);
+};
+const MIN = 60_000;
+
+async function main(): Promise<void> {
+  const redis = await throwawayRedis();
+  try { await run(); } finally { redis.kill(); }
+}
+
+async function run(): Promise<void> {
+  await openCheckDb('auto-declare');
+  const mongoose = (await import('mongoose')).default;
+  const { autoDeclareQuietTakes } = await import('../autoDeclare');
+  const { takeAssemblyQueue } = await import('../../queues/takeAssemblyQueue');
+  const { takeSafety } = await import('../takeUploadState');
+  const db = mongoose.connection.db;
+  if (!db) throw new Error('no database');
+  const id = () => new mongoose.Types.ObjectId();
+  const now = Date.now();
+  const show = id(); const host = id(); const guest = id(); const late = id(); const empty = id(); const typed = id();
+  const ended = id(); const live = id();
+  const takeStart = new Date(now - 10 * MIN);
+  await db.collection('projects').insertOne({ _id: show, userId: host, name: 'Morning Show', recordings: [] });
+  await db.collection('users').insertMany([guest, late, empty, typed, host].map((u) => ({ _id: u, name: 'P', email: `${String(u)}@example.test`, provider: 'local' })));
+  await db.collection('sessions').insertMany([
+    { _id: ended, name: 'Recording – Nov 27', userId: host, projectId: show, recordingActive: false, recordingStartTime: takeStart, recordingEndTime: new Date(+takeStart + 92_000), recordingTakes: [{ takeId: 'take-a' }, { takeId: 'take-b' }, { takeId: 'take-e' }, { takeId: 'take-d' }] },
+    { _id: live, name: 'Live', userId: host, projectId: show, recordingActive: true, activeRecordingId: 'take-live', recordingTakes: [{ takeId: 'take-live' }] },
+  ]);
+  const rec = (take: string, session: unknown, over: Record<string, unknown> = {}) => ({ _id: id(), projectId: show, sessionId: session, tempRecordingId: take, name: 'Recording in progress', duration: 0, status: 'processing', trackIds: [], tracks: [], participants: [], createdAt: takeStart, ...over });
+  await db.collection('recordings').insertMany([rec('take-a', ended), rec('take-b', ended), rec('take-e', ended), rec('take-d', ended, { takeParts: { [String(typed)]: { status: 'ready', at: new Date() } } }), rec('take-live', live)]);
+  let n = 0;
+  const seg = (take: string, user: unknown, session: unknown, index: number, startMs: number, status: string, ago: number) => ({
+    _id: id(), userId: user, projectId: show, sessionId: session, recordingClientId: take, streamType: 'camera', segmentIndex: index, segmentStartMs: startMs,
+    uploadId: `up-${n++}`, key: `k/${n}`, bucket: 'b', fileName: 'f.webm', fileSize: 0, fileType: 'video', mimeType: 'video/webm', totalParts: 1,
+    completedParts: [], status, createdAt: new Date(now - ago), updatedAt: new Date(now - ago),
+  });
+  await db.collection('multipartuploads').insertMany([
+    seg('take-a', guest, ended, 0, 0, 'completed', 4 * MIN), seg('take-a', guest, ended, 1, 50_000, 'uploading', 3 * MIN),
+    seg('take-b', late, ended, 0, 0, 'completed', 1 * MIN),
+    seg('take-e', empty, ended, 0, 0, 'uploading', 5 * MIN),
+    seg('take-d', typed, ended, 0, 0, 'completed', 5 * MIN),
+    seg('take-live', guest, live, 0, 0, 'uploading', 30 * MIN),
+  ]);
+
+  const declared = await autoDeclareQuietTakes(now);
+  const part = async (take: string, user: unknown) => ((await db.collection('recordings').findOne({ tempRecordingId: take }))?.takeParts ?? {})[String(user)] as { status?: string; auto?: { lostSec: number }; error?: string } | undefined;
+  const a = await part('take-a', guest);
+  t('closed tab, quiet 3 min, no socket: the server declares the part', a?.status === 'assembling' && a.auto?.lostSec === 42, JSON.stringify(a));
+  const job = await takeAssemblyQueue.getJob(`take:${String(guest)}:take-a`);
+  t('one assembly job: segment 0 kept, segment 1 lost to the take\'s end', job?.data.streams.camera === 2 && JSON.stringify(job?.data.lost?.camera) === JSON.stringify([{ index: 1, startMs: 50_000, durationMs: 42_000 }]), JSON.stringify(job?.data));
+  t('quiet only a minute: left alone', !(await part('take-b', late)));
+  t('still recording: left alone', !(await part('take-live', guest)));
+  const d = await part('take-d', typed);
+  t('already declared by the device: left alone', d?.status === 'ready' && !d.auto);
+  const e = await part('take-e', empty);
+  t('nothing finished at all: closed as an error with the whole take missing, never spinning', e?.status === 'error' && e.auto?.lostSec === 92, JSON.stringify(e));
+  t('two parts declared in this pass', declared === 2, String(declared));
+  t('a second pass declares nothing again', (await autoDeclareQuietTakes(now + 1000)) === 0);
+
+  const base = { _id: id(), createdAt: new Date(), status: 'ready' };
+  t('safety: backup filled the stretch', takeSafety({ ...base, takeParts: { u: { status: 'ready', auto: { lostSec: 42 } } }, backupCopy: { used: [{ userId: 'u', stretches: [{ fromSec: 50, toSec: 92 }] }] } })?.kind === 'backup');
+  t('safety: no backup, 42 sec missing', JSON.stringify(takeSafety({ ...base, takeParts: { u: { status: 'ready', auto: { lostSec: 42 } } } })) === '{"kind":"missing","sec":42}');
+  t('safety: upgraded after the device came back', takeSafety({ ...base, takeParts: { u: { status: 'ready', upgradedAt: new Date() } } })?.kind === 'upgraded');
+  t('safety: an ordinary take has none', takeSafety({ ...base, takeParts: { u: { status: 'ready' } } }) === undefined);
+  await takeAssemblyQueue.close();
+}
+
+main()
+  .catch((error: Error) => { failed++; process.stdout.write(`FAIL ${error.message}\n`); })
+  .finally(async () => {
+    await closeCheckDb();
+    process.stdout.write(failed ? `${failed} failed\n` : 'auto-declare: all passed\n');
+    process.exit(failed ? 1 : 0);
+  });

@@ -15,7 +15,8 @@ import { takeUploadState, type TakeUploadState } from '../utils/uploadNotice';
 type Id = mongoose.Types.ObjectId;
 export interface TakeRow {
   _id: Id; tempRecordingId?: string; sessionId?: Id | null; status?: string; duration?: number; createdAt: Date;
-  takeParts?: Record<string, { status?: string; at?: Date }>;
+  takeParts?: Record<string, { status?: string; at?: Date; auto?: { lostSec?: number }; upgradedAt?: Date; gaps?: Array<{ fromSec: number; toSec: number }> }>;
+  backupCopy?: { used?: Array<{ userId: string; stretches?: Array<{ fromSec: number; toSec: number }>; whole?: boolean }> };
 }
 /** `clientId`: the take id the recording browser keeps its local copy under (crash journal); `arrived`: something playable came (Keep what arrived). */
 export interface TakeUpload { state: TakeUploadState; lastActivityAt: string; clientId: string | null; arrived: boolean }
@@ -57,4 +58,26 @@ export async function takeUploadStates(recs: TakeRow[], now = Date.now()): Promi
     if (state) out.set(String(r._id), { state, lastActivityAt: new Date(last).toISOString(), clientId: r.tempRecordingId ?? null, arrived });
   }
   return out;
+}
+
+/**
+ * How a finished take came out when a device left early (services/autoDeclare.ts), in one line on Today and the Library:
+ *   backup    the missing stretch came from the server's backup copy ("Safe (backup quality for 0:42)")
+ *   missing   no backup either: the stretch is a gap ("Upload didn't finish · 42 sec missing")
+ *   upgraded  the device came back and its full recording replaced it
+ */
+export interface TakeSafety { kind: 'backup' | 'missing' | 'upgraded'; sec: number }
+
+export function takeSafety(r: TakeRow): TakeSafety | undefined {
+  const parts = Object.entries(r.takeParts ?? {});
+  const auto = parts.filter(([, p]) => p.auto);
+  if (auto.length) {
+    const used = r.backupCopy?.used ?? [];
+    const backupSec = used.filter((u) => auto.some(([id]) => id === u.userId))
+      .reduce((n, u) => n + (u.stretches ?? []).reduce((m, s) => m + Math.max(0, s.toSec - s.fromSec), 0), 0);
+    if (backupSec > 0) return { kind: 'backup', sec: Math.round(backupSec) };
+    const lost = auto.reduce((n, [, p]) => n + (p.auto?.lostSec ?? 0), 0);
+    return lost > 0 || r.status === 'error' ? { kind: 'missing', sec: lost } : undefined;
+  }
+  return parts.some(([, p]) => p.upgradedAt) ? { kind: 'upgraded', sec: 0 } : undefined;
 }

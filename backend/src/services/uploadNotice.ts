@@ -63,6 +63,16 @@ async function uploaderLine(clientId: string, userId: string, event: UploadNotic
   await notify(userId, 'upload_unfinished', { ...uploaderNoticeText(where.showName), link: `/dashboard?resume=${encodeURIComponent(clientId)}`, dedupeKey, stage: 'stalled' }, { mustEmail: true });
 }
 
+/** The person who recorded is told their recording did not finish (the server went on without the rest). Never throws. */
+export async function notifyUploaderUnfinished(clientId: string, userId: string): Promise<void> {
+  try {
+    const where = await whereOf(clientId, userId);
+    if (where) await uploaderLine(clientId, userId, 'stalled', where);
+  } catch (error) {
+    logger.warn('Uploader notice skipped', { clientId, error: (error as Error).message });
+  }
+}
+
 /** Moves the host's line for this person's take on by one event. Never throws. */
 export async function applyUploadNotice(clientId: string, userId: string, event: UploadNoticeEvent, gaps = 0): Promise<void> {
   try {

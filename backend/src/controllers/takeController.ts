@@ -96,6 +96,17 @@ export async function takeRefused(anchorSessionId: unknown, clientId: string, us
   return Boolean(await MultipartUpload.exists({ recordingClientId: clientId, userId, segmentIndex: { $exists: true }, sessionId: { $ne: anchorSessionId } }));
 }
 
+/**
+ * The device came back after the server finished its part without it (services/autoDeclare.ts): forget what was
+ * built from the backup or around the gaps, so assembly builds the part again from the device's full recording.
+ */
+async function upgradeAutoPart(recordingId: string, part: string): Promise<void> {
+  const doc = await Recording.findById(recordingId).select(`takeParts.${part}.auto`).lean<{ takeParts?: Record<string, { auto?: unknown }> }>();
+  if (!doc?.takeParts?.[part]?.auto) return;
+  await Recording.updateOne({ _id: recordingId }, { $unset: { [`takeParts.${part}.streams`]: 1, [`takeParts.${part}.auto`]: 1, [`takeParts.${part}.gaps`]: 1 }, $set: { [`takeParts.${part}.upgradedAt`]: new Date() } });
+  logger.info('Take part upgraded: the device came back with its recording', { recordingId });
+}
+
 export const completeTake = async (req: Request, res: Response): Promise<void> => {
   try {
     const userId = req.user!.userId;
@@ -170,6 +181,7 @@ export const completeTake = async (req: Request, res: Response): Promise<void> =
     // Registered before the job runs, so the Recording stays "processing" until
     // every participant who declared a take has been assembled.
     const recording = await ensureRecording(data);
+    await upgradeAutoPart(String(recording._id), takePartKey(data.userId, data.part));
     await setTakePart(String(recording._id), takePartKey(data.userId, data.part), 'assembling');
     const job = await addTakeAssemblyJob(data);
 
