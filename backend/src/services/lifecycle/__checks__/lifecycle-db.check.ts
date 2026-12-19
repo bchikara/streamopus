@@ -87,7 +87,9 @@ async function usageAndDigest(m: M, ana: string): Promise<void> {
   const uid = new mongoose.Types.ObjectId(ana);
   const email = (await m.User.findById(uid).lean<{ email: string }>())?.email ?? '';
   const { period } = await import('../../usage');
-  await m.Usage.create({ userId: uid, period: period(), aiSeconds: Math.round(2 * 3600 * 0.85), streamSeconds: 0 });
+  // Creator (10 recording hours a month; no free plan since 2026-12-19).
+  await m.User.updateOne({ _id: uid }, { $set: { plan: 'creator' } });
+  await m.Usage.create({ userId: uid, period: period(), aiSeconds: Math.round(10 * 3600 * 0.85), streamSeconds: 0 });
   await m.passes.usagePass();
   await m.passes.usagePass();
   const near = mails(email, 'lifecycle_usage_near');
@@ -140,7 +142,7 @@ async function cancelAndRenew(m: M): Promise<void> {
   await m.renewals.renewalReminderPass();
   await m.renewals.renewalReminderPass();
   const r = mails(p.email, 'billing_renewal_reminder');
-  check(r.length === 1 && (r[0].text ?? '').includes('$59.00') && /do=cancel/.test(r[0].text ?? ''), 'renewal reminder 3 days ahead: amount and cancel link, once', r.map((x) => x.text));
+  check(r.length === 1 && (r[0].text ?? '').includes('$49.00') && /do=cancel/.test(r[0].text ?? ''), 'renewal reminder 3 days ahead: amount and cancel link, once', r.map((x) => x.text));
 }
 
 async function concurrentEvents(m: M): Promise<void> {

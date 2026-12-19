@@ -148,7 +148,8 @@ async function capStep(m: M, w: W): Promise<void> {
   const enforce = m.env.USAGE_ENFORCE;
   (m.env as { USAGE_ENFORCE: boolean }).USAGE_ENFORCE = true;
   try {
-    await heldRow(m, w, 'k2', m.plans.PLANS.free.aiWritingUsd);
+    // The owner is on the trial (no free plan since 2026-12-19).
+    await heldRow(m, w, 'k2', m.plans.PLANS.trial.aiWritingUsd);
     check(await askFake(m, w) === 402, 'many unapplied runs reach the plan cap: the next ask is refused');
   } finally {
     (m.env as { USAGE_ENFORCE: boolean }).USAGE_ENFORCE = enforce;
