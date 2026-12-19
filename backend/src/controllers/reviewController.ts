@@ -181,7 +181,7 @@ export const postReviewHere = async (req: Request, res: Response): Promise<void>
   try {
     const o = await openedReview(req, res);
     if (!o) return;
-    await markReviewer(o, req.body);
+    await markReviewer(o, req.body, req.ip ?? '');
     res.status(204).end();
   } catch (error) {
     logger.error('Review presence failed', error as Error);

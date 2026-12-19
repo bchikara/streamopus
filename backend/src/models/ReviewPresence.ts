@@ -16,6 +16,8 @@ export interface IReviewPresence {
   signedIn: boolean;
   /** The edits the link shows (an export's edit, or every edit of a shared take). */
   editIds: mongoose.Types.ObjectId[];
+  /** Anonymous viewers only: HMAC of the link and the visitor's address (never the address); goes with the row (TTL). */
+  ipHash?: string;
   seenAt: Date;
 }
 
@@ -25,11 +27,13 @@ const ReviewPresenceSchema = new Schema<IReviewPresence>({
   name: { type: String, default: '' },
   signedIn: { type: Boolean, default: false },
   editIds: { type: [Schema.Types.ObjectId], default: [] },
+  ipHash: { type: String },
   seenAt: { type: Date, default: Date.now },
 });
 
 ReviewPresenceSchema.index({ shareId: 1, key: 1 }, { unique: true });
 ReviewPresenceSchema.index({ editIds: 1, seenAt: -1 });
+ReviewPresenceSchema.index({ shareId: 1, signedIn: 1, seenAt: 1 });
 ReviewPresenceSchema.index({ seenAt: 1 }, { expireAfterSeconds: 60 });
 
 export const ReviewPresence = mongoose.model<IReviewPresence>('ReviewPresence', ReviewPresenceSchema);

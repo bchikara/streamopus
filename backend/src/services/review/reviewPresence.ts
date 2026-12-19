@@ -5,6 +5,7 @@ import { ReviewPresence } from '../../models/ReviewPresence';
 import { NOT_TRASHED } from '../../utils/trashRules';
 import { cleanReviewerName } from '../../utils/reviewToken';
 import { logger } from '../../utils/logger';
+import { env } from '../../config/env';
 import { editRoomName } from '../editRoom';
 import { socketRef } from '../socketRef';
 import type { Opened } from '../../controllers/reviewController';
@@ -26,8 +27,10 @@ export interface ReviewViewer { key: string; name: string; signedIn: boolean }
 export const HERE_MS = 50_000;
 const MAX_EDITS = 50;
 const MAX_LISTED = 20;
-/** Live viewers stored per link; a new key past this is not stored. */
-export const MAX_PER_LINK = 50;
+/** Live anonymous viewers kept per link (signed-in ones are not counted); a new one past this pushes out the oldest. */
+export const MAX_ANON = 50;
+/** Anonymous viewers kept per address per link; a new one past this pushes out that address's oldest. */
+export const MAX_PER_IP = 3;
 
 const hashKey = (shareId: string, raw: string) => crypto.createHash('sha256').update(`rv:${shareId}:${raw}`).digest('hex').slice(0, 16);
 
@@ -57,31 +60,57 @@ async function tell(editIds: mongoose.Types.ObjectId[], projectId: mongoose.Type
   for (const id of editIds) io.to(editRoomName(project, String(id))).emit('edit:viewer', { editId: String(id), viewer, gone });
 }
 
-/**
- * Stores a heartbeat. A key already here is refreshed; a NEW key is stored
- * only while the link has fewer than MAX_PER_LINK live viewers, so a client
- * inventing browser keys cannot grow the table (security review 2026-12-19).
- * False when the beat was not stored (nothing is announced then).
- */
-async function storeBeat(shareId: mongoose.Types.ObjectId, who: { raw: string; viewer: ReviewViewer }, editIds: mongoose.Types.ObjectId[]): Promise<boolean> {
-  const set = { name: who.viewer.name, signedIn: who.viewer.signedIn, editIds, seenAt: new Date() };
-  const known = await ReviewPresence.updateOne({ shareId, key: who.raw }, { $set: set });
-  if (known.matchedCount > 0) return true;
-  const live = await ReviewPresence.countDocuments({ shareId, seenAt: { $gt: new Date(Date.now() - HERE_MS) } });
-  if (live >= MAX_PER_LINK) return false;
-  await ReviewPresence.updateOne({ shareId, key: who.raw }, { $set: set }, { upsert: true });
-  return true;
+/** The visitor's address as stored: an HMAC per link, so it cannot be read back or matched across links. */
+export const ipHashOf = (shareId: string, ip: string): string => crypto.createHmac('sha256', env.JWT_SECRET).update(`review-presence:${shareId}:${ip}`).digest('hex').slice(0, 32);
+
+const liveSince = () => new Date(Date.now() - HERE_MS);
+
+/** Removes the oldest anonymous rows matching `where` until fewer than `cap` are left; answers their keys. */
+async function evictOldest(where: Record<string, unknown>, cap: number): Promise<string[]> {
+  const rows = await ReviewPresence.find({ ...where, signedIn: false }).sort({ seenAt: -1 }).select('_id key').lean<Array<{ _id: mongoose.Types.ObjectId; key: string }>>();
+  const out = rows.slice(Math.max(0, cap - 1));
+  if (out.length) await ReviewPresence.deleteMany({ _id: { $in: out.map((r) => r._id) } });
+  return out.map((r) => r.key);
 }
 
-/** A heartbeat (or `gone`) from a review page. Past the cap a new viewer is simply not listed (the page still gets 204). */
-export async function markReviewer(o: Opened, body: unknown): Promise<void> {
+/**
+ * Stores a heartbeat; answers the keys of anonymous rows it pushed out.
+ * Security review 2026-12-19 (a signed-out visitor's key is whatever the
+ * browser sends): a known key is refreshed; a signed-in viewer is always
+ * stored (bounded by real accounts); a new anonymous key evicts the oldest
+ * anonymous row of the same address past MAX_PER_IP, then the oldest
+ * anonymous row of the link past MAX_ANON, so one person inventing keys only
+ * churns their own rows and can never keep real viewers out.
+ */
+async function storeBeat(shareId: mongoose.Types.ObjectId, who: { raw: string; viewer: ReviewViewer }, editIds: mongoose.Types.ObjectId[], ip: string): Promise<string[]> {
+  const set = { name: who.viewer.name, signedIn: who.viewer.signedIn, editIds, seenAt: new Date() };
+  const known = await ReviewPresence.updateOne({ shareId, key: who.raw }, { $set: set });
+  if (known.matchedCount > 0) return [];
+  let evicted: string[] = [];
+  let ipHash: string | undefined;
+  if (!who.viewer.signedIn) {
+    ipHash = ipHashOf(String(shareId), ip);
+    evicted = await evictOldest({ shareId, ipHash }, MAX_PER_IP);
+    evicted.push(...(await evictOldest({ shareId, seenAt: { $gt: liveSince() } }, MAX_ANON)));
+  }
+  await ReviewPresence.updateOne({ shareId, key: who.raw }, { $set: { ...set, ...(ipHash ? { ipHash } : {}) } }, { upsert: true });
+  return evicted;
+}
+
+/** A heartbeat (or `gone`) from a review page, from address `ip` (only its per-link hash is kept). */
+export async function markReviewer(o: Opened, body: unknown, ip = ''): Promise<void> {
   const who = viewerOf(o, body);
   if (!who) return;
   const gone = (body as { gone?: unknown } | null)?.gone === true;
   const editIds = await editsOf(o);
+  const shareId = String(o.share._id);
+  let evicted: string[] = [];
   if (gone) await ReviewPresence.deleteOne({ shareId: o.share._id, key: who.raw });
-  else if (!(await storeBeat(o.share._id, who, editIds))) return;
-  try { await tell(editIds, o.target.projectId, who.viewer, gone); } catch (error) { logger.warn('review presence notice failed', { error: (error as Error).message }); }
+  else evicted = await storeBeat(o.share._id, who, editIds, ip);
+  try {
+    for (const raw of evicted) await tell(editIds, o.target.projectId, { key: hashKey(shareId, raw), name: '', signedIn: false }, true);
+    await tell(editIds, o.target.projectId, who.viewer, gone);
+  } catch (error) { logger.warn('review presence notice failed', { error: (error as Error).message }); }
 }
 
 interface Row { shareId: mongoose.Types.ObjectId; key: string; name?: string; signedIn?: boolean }
