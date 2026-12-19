@@ -15,9 +15,12 @@
  *   land; the same word corrected twice keeps the first and answers the
  *   second with it (`skipped`); every editor hears `edit:words` with a rev
  * - review page viewers show in the room and in a joiner's list; invented
- *   browser keys cannot lock real viewers out: one address keeps at most 3
- *   anonymous rows, past 50 the oldest anonymous row goes, a signed-in viewer
- *   is always stored, a known key refreshes, only a hash of the address is kept
+ *   browser keys cannot lock real viewers out (services/review/reviewAdmission.ts):
+ *   one network (IPv4 /24, IPv6 /64) keeps at most 3 anonymous rows, an
+ *   established viewer of another network survives a flood, concurrent new
+ *   keys settle under the caps, new keys are rate limited per link, a
+ *   signed-in viewer is always stored, a known key refreshes, only a hash of
+ *   the network is kept
  *
  *   run (from backend/):  npx tsx src/services/__checks__/coedit-db.check.ts
  *   needs: Mongo (CHECK_MONGO_URI or localhost:27017).
@@ -215,36 +218,66 @@ async function reviewers(port: number, c: Record<string, Client>, f: Fixture): P
   await capped(opened);
 }
 
+type Opened = { share: { _id: mongoose.Types.ObjectId } } & Record<string, unknown>;
+const anonOf = (opened: Opened, id: string) => ({ ...opened, actor: { kind: 'reviewer', reviewerId: id, link: { access: 'comment' } } });
+
+/** Rows seen on several beats from many networks, straight into the table. */
+async function seedEstablished(shareId: mongoose.Types.ObjectId, n: number, editIds: mongoose.Types.ObjectId[]): Promise<void> {
+  const { ReviewPresence } = await import('../../models/ReviewPresence');
+  const { groupHashOf } = await import('../review/reviewAdmission');
+  await ReviewPresence.insertMany(Array.from({ length: n }, (_, i) => ({
+    shareId, key: `r:est-${i}`, name: '', signedIn: false, editIds, beats: 3, ipHash: groupHashOf(String(shareId), `10.${i}.0.1`), seenAt: new Date(Date.now() - 5000),
+  })));
+}
+
 /** Invented browser keys cannot fill the link or keep real viewers out (security review 2026-12-19). */
-async function capped(opened: { share: { _id: mongoose.Types.ObjectId } } & Record<string, unknown>): Promise<void> {
-  const { markReviewer, MAX_ANON, MAX_PER_IP } = await import('../review/reviewPresence');
+async function capped(opened: Opened): Promise<void> {
+  const { markReviewer } = await import('../review/reviewPresence');
+  const A = await import('../review/reviewAdmission');
+  const { memoryHits } = await import('../socketRateLimit');
   const { ReviewPresence } = await import('../../models/ReviewPresence');
   const shareId = opened.share._id;
-  const anon = (id: string) => ({ ...opened, actor: { kind: 'reviewer', reviewerId: id, link: { access: 'comment' } } });
+  const editIds = [new mongoose.Types.ObjectId()];
   const rows = (extra: Record<string, unknown> = {}) => ReviewPresence.countDocuments({ shareId, ...extra });
   const has = async (key: string) => (await rows({ key })) === 1;
+  const fresh = () => { A.setNewKeyHitsForChecks(async () => ({ count: 1, ttlMs: 60_000 })); return ReviewPresence.deleteMany({ shareId }); };
 
-  for (let i = 0; i < 40; i++) await markReviewer(anon(`flood-${i}`) as never, {}, '203.0.113.9');
-  t('a flood from one address keeps only its own few rows', (await rows()) === MAX_PER_IP && await has('r:flood-39') && !(await has('r:flood-0')), await rows());
-  const stored = await ReviewPresence.findOne({ shareId, key: 'r:flood-39' }).lean<{ ipHash?: string }>();
-  t('only a hash of the address is stored', typeof stored?.ipHash === 'string' && stored.ipHash.length === 32 && !JSON.stringify(stored).includes('203.0.113.9'), stored);
+  t('networks: IPv6 by /64, IPv4 by /24', A.ipGroup('2001:db8:1:2::1') === A.ipGroup('2001:0db8:0001:0002:ffff:1:2:3') && A.ipGroup('2001:db8:1:2::1') !== A.ipGroup('2001:db8:1:3::1')
+    && A.ipGroup('198.51.100.7') === A.ipGroup('::ffff:198.51.100.200') && A.ipGroup('198.51.100.7') !== A.ipGroup('198.51.101.7'), [A.ipGroup('2001:db8:1:2::1'), A.ipGroup('::ffff:198.51.100.200')]);
+  await fresh();
+  for (let i = 0; i < 12; i++) await markReviewer(anonOf(opened, `v6-${i}`) as never, {}, `2001:db8:1:2::${(i + 1).toString(16)}`);
+  t('many addresses in one /64 count as one network', (await rows()) === A.MAX_PER_GROUP && await has('r:v6-11'), await rows());
+  const stored = await ReviewPresence.findOne({ shareId, key: 'r:v6-11' }).lean<{ ipHash?: string }>();
+  t('only a hash of the network is stored', typeof stored?.ipHash === 'string' && stored.ipHash.length === 32 && !JSON.stringify(stored).includes('2001:db8'), stored);
+
+  await fresh();
+  await seedEstablished(shareId, A.MAX_ANON - 1, editIds);
+  for (let i = 0; i < 30; i++) await markReviewer(anonOf(opened, `flood-${i}`) as never, {}, `2001:db8:${(i + 16).toString(16)}::1`);
+  t('a flood from many networks never pushes out an established viewer', (await rows({ key: /^r:est-/ })) === A.MAX_ANON - 1 && (await rows()) <= A.MAX_ANON, await rows());
+
+  await fresh();
+  await seedEstablished(shareId, A.MAX_ANON - 5, editIds);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => markReviewer(anonOf(opened, `race-${i}`) as never, {}, `203.0.${i}.9`)));
+  t('20 new keys at once from many networks settle under the link cap', (await rows()) <= A.MAX_ANON && (await rows({ key: /^r:est-/ })) === A.MAX_ANON - 5, await rows());
+  await fresh();
+  await Promise.all(Array.from({ length: 20 }, (_, i) => markReviewer(anonOf(opened, `same-${i}`) as never, {}, `192.0.2.${i + 1}`)));
+  t('20 new keys at once from one network settle under its cap', (await rows()) <= A.MAX_PER_GROUP && (await rows()) >= 1, await rows());
+
   await ReviewPresence.deleteMany({ shareId });
+  A.setNewKeyHitsForChecks(memoryHits());
+  for (let i = 0; i < A.NEW_PER_MIN + 5; i++) await markReviewer(anonOf(opened, `rate-${i}`) as never, {}, `100.64.${i}.1`);
+  t('new anonymous keys are rate limited per link', (await rows()) === A.NEW_PER_MIN, await rows());
+  await markReviewer(anonOf(opened, 'rate-0') as never, { name: 'Still here' }, '100.64.0.1');
+  t('a known key still refreshes past the limit and counts a beat', ((await ReviewPresence.findOne({ shareId, key: 'r:rate-0' }).lean<{ name: string; beats: number }>()) ?? { name: '', beats: 0 }).beats === 2);
 
-  for (let i = 0; i < MAX_ANON; i++) {
-    await markReviewer(anon(`a-${i}`) as never, {}, `198.51.100.${i}`);
-    await ReviewPresence.updateOne({ shareId, key: `r:a-${i}` }, { $set: { seenAt: new Date(Date.now() - 40_000 + i * 100) } });
-  }
-  t('the link holds its anonymous cap', (await rows()) === MAX_ANON, await rows());
-  await markReviewer(anon('newcomer') as never, { name: 'New' }, '192.0.2.1');
-  t('past the cap a new anonymous viewer pushes out the oldest anonymous row', (await rows()) === MAX_ANON && await has('r:newcomer') && !(await has('r:a-0')) && await has('r:a-1'));
+  await fresh();
+  await seedEstablished(shareId, A.MAX_ANON, editIds);
+  await markReviewer(anonOf(opened, 'turned-away') as never, {}, '198.18.0.1');
+  t('nothing may go: the newcomer is turned away', !(await has('r:turned-away')) && (await rows()) === A.MAX_ANON);
   const member = { ...opened, userName: 'Sam Signed', actor: { kind: 'member', userId: String(oid()), link: { access: 'comment' } } };
-  await markReviewer(member as never, {}, '192.0.2.1');
-  t('a signed-in viewer is stored after the anonymous cap is reached', (await rows({ signedIn: true })) === 1 && (await rows()) === MAX_ANON + 1);
-  const old = new Date(Date.now() - 30_000);
-  await ReviewPresence.updateOne({ shareId, key: 'r:a-5' }, { $set: { seenAt: old } });
-  await markReviewer(anon('a-5') as never, { name: 'Still here' }, '198.51.100.5');
-  const row = await ReviewPresence.findOne({ shareId, key: 'r:a-5' }).lean<{ seenAt: Date; name: string }>();
-  t('a known key still refreshes past the cap', row !== null && row.seenAt > old && row.name === 'Still here' && (await rows()) === MAX_ANON + 1, row);
+  await markReviewer(member as never, {}, '198.18.0.1');
+  t('a signed-in viewer is stored after the anonymous cap is reached', (await rows({ signedIn: true })) === 1 && (await rows()) === A.MAX_ANON + 1);
+  A.setNewKeyHitsForChecks(null);
   await ReviewPresence.deleteMany({ shareId });
 }
 
