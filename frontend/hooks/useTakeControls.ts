@@ -55,7 +55,8 @@ export function useTakeControls({ socket, sessionId, startNow, mustWait, takeId 
     return () => window.clearTimeout(id);
   }, [control.countdown]);
 
-  // Refused (someone on stage has not agreed yet): no countdown is coming.
+  // Refused (someone on stage has not agreed yet, or the account is read-only): no countdown is coming.
+  // useConsentGate says why, with "Choose a plan" when the trial has ended.
   useEffect(() => {
     if (!socket) return;
     const onBlocked = () => { mineRef.current = false; };

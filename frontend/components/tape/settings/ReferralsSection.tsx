@@ -15,8 +15,8 @@ import { Group, Row, Switch } from './parts';
  * page: the link with one Copy button, three plain counts (invited, signed
  * up, started a paid plan), what the reward is (or that it is not set yet,
  * never a promise), and the last few referrals by state, without names. The
- * "Made with Cue" switch sits here too: paid plans can turn it off; on Free
- * the row says why it stays.
+ * "Made with Cue" switch sits here too: paid plans can turn it off; on the
+ * trial and when read-only the row says why it stays.
  */
 
 const VIA: Record<string, string> = { link: 'your link', badge: 'Made with Cue', 'guest-end': 'a show they joined' };

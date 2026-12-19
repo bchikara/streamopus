@@ -223,7 +223,7 @@ export function useHostSession(sessionId: string, role: 'host' | 'guest' | 'prod
   const hostStoppingRef = useRef(false);
   // Everyone on stage agrees to be recorded before a take starts (hooks/useConsentGate.ts).
   const takeMustWait = useConsentGate({
-    socket, participants, notify: (m) => showToast('info', m, 5000),
+    socket, participants, notify: (m, action) => showToast('info', m, action ? 10000 : 5000, action),
   });
 
   // A booked guest on stage has not signed the release: warn, never block (hooks/useReleaseWarning.ts).

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 
 /**
- * The sign-up address for the public pages' "Start free" buttons. A visitor
+ * The sign-up address for the public pages' "Start free trial" buttons. A visitor
  * who arrives with a referral (?ref=<8-char code>&via=badge|link|guest-end,
  * the growth loops' links and the /made-with-cue landing) keeps it on the way
  * to /signup, where the sign-up page records it. Anything else is dropped, so

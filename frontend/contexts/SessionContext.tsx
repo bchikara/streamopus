@@ -2,6 +2,7 @@
 
 import { apiOrigin } from '@/lib/api-config';
 import { logger } from '@/lib/logger';
+import { PaywallError } from '@/lib/billing/paywall';
 import { onReachability } from '@/lib/net/reachability';
 import { useUserProfile } from '@/contexts/UserProfileContext';
 
@@ -149,6 +150,8 @@ async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<
   });
   if (!res.ok) {
     const body = await res.text();
+    // A refused action (trial ended): the upgrade dialog says why (lib/billing/paywall.ts), so callers stay quiet.
+    if (res.status === 402) throw new PaywallError(body || res.statusText);
     throw new Error(body || res.statusText);
   }
   return res.json();

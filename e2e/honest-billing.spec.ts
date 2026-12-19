@@ -5,7 +5,8 @@ import { E2E, mongo } from './support/helpers';
 
 /**
  * Honest billing and lifecycle email (backend services/billing/, services/lifecycle/):
- *  1. the pricing page shows exactly what GET /api/billing/plans (config/plans.ts) says;
+ *  1. the pricing page shows exactly what GET /api/billing/plans (config/plans.ts) says:
+ *     the three paid plans (no free card), the trial as the call to action;
  *  2. a plan is cancelled from Settings at the end of the period, with one confirmation email;
  *  3. it is reactivated with one click (one email);
  *  4. the renewal reminder lands in the outbox once, with the amount;
@@ -36,7 +37,7 @@ async function api(page: Page, method: string, url: string, body?: unknown): Pro
   }, { api: API, method, url, body });
 }
 
-interface PlanRow { id: string; name: string; price: number; aiHours: number; streamHours: number; storageGb: number }
+interface PlanRow { id: string; name: string; price: number; yearlyMonthly: number; aiHours: number; streamHours: number; storageGb: number }
 
 test.describe.configure({ mode: 'serial' });
 
@@ -45,14 +46,21 @@ test('pricing page shows the plans the server applies', async ({ page }) => {
   const plans = await api(page, 'GET', '/api/billing/plans');
   expect(plans.status).toBe(200);
   const rows = plans.json.plans as PlanRow[];
-  expect(rows.length).toBe(4);
+  const trialDays = Number(plans.json.trialDays);
+  expect(rows.map((p) => p.id)).toEqual(['creator', 'pro', 'business']);
+  await expect(page.locator('[data-plan="free"]')).toHaveCount(0);
   for (const p of rows) {
     const card = page.locator(`[data-plan="${p.id}"]`);
     await expect(card.getByTestId('plan-price')).toHaveText(`$${p.price}`);
-    await expect(card).toContainText(`${p.aiHours} AI hour`);
-    await expect(card).toContainText(`${p.streamHours} streaming hour`);
+    await expect(card).toContainText(`${p.aiHours} recording hour`);
+    await expect(card).toContainText(`${p.streamHours} live hour`);
+    await expect(card).toContainText('No Made with Cue mark');
+    await expect(card.getByRole('link', { name: `Start ${trialDays}-day free trial` })).toBeVisible();
   }
-  await expect(page.getByText(/real-time translation|watermark|2 months free/i)).toHaveCount(0);
+  await expect(page.getByTestId('pricing-trial')).toContainText(`${trialDays} days of everything, no card needed`);
+  await page.getByRole('radio', { name: 'Yearly' }).click();
+  for (const p of rows) await expect(page.locator(`[data-plan="${p.id}"]`).getByTestId('plan-price')).toHaveText(`$${p.yearlyMonthly}`);
+  await expect(page.getByText(/real-time translation|watermark|2 months free|free plan|Free forever/i)).toHaveCount(0);
 });
 
 async function stubOrSkip(page: Page): Promise<void> {
@@ -97,7 +105,9 @@ test('the renewal reminder lands in the outbox once, with the amount', async ({ 
   expect((await api(page, 'POST', '/api/dev/time/lifecycle-tick')).status).toBe(200);
   const mails = outbox('billing_renewal_reminder');
   expect(mails.length).toBe(1);
-  expect(mails[0].text).toContain('$59.00');
+  // The Pro plan bought above, at its monthly price from plans.ts.
+  const pro = ((await api(page, 'GET', '/api/billing/plans')).json.plans as PlanRow[]).find((p) => p.id === 'pro');
+  expect(mails[0].text).toContain(`$${pro?.price}.00`);
   expect(mails[0].text).toContain('do=cancel');
 });
 

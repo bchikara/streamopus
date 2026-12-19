@@ -30,7 +30,8 @@ export function useRecordLock(sessionId: string, role: 'host' | 'producer' | 'gu
   useEffect(() => {
     if (!socket || role !== 'producer') return;
     const onPolicy = (d: { sessionId?: string; hostOnly?: boolean }) => { if (d.sessionId === sessionId) setHostOnly(d.hostOnly === true); };
-    const onBlocked = (d: { message?: string }) => { if (d.message?.startsWith('Only the host can record')) setHostOnly(true); };
+    // A read-only refusal (code 'read-only', the trial ended) is said by useConsentGate with "Choose a plan"; it is not a host-only lock.
+    const onBlocked = (d: { message?: string; code?: string }) => { if (d.code !== 'read-only' && d.message?.startsWith('Only the host can record')) setHostOnly(true); };
     socket.on('recording-policy', onPolicy);
     socket.on('recording-blocked', onBlocked);
     return () => { socket.off('recording-policy', onPolicy); socket.off('recording-blocked', onBlocked); };

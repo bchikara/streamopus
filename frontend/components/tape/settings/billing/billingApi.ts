@@ -1,5 +1,6 @@
 import { api } from '@/lib/api';
 import { getData } from '@/lib/net/loadError';
+import type { Access } from '@/lib/billing/accessView';
 
 /** GET /api/billing, the plan list, and the billing actions (backend controllers/billingController.ts). */
 
@@ -8,8 +9,14 @@ export type Interval = 'month' | 'year';
 
 /** One plan exactly as backend config/plans.ts has it (GET /api/billing/plans and GET /api/billing). */
 export interface PlanInfo {
-  id: 'free' | PaidPlanId; name: string; price: number; aiHours: number; streamHours: number; storageGb: number;
+  /** `trial` is the 14-day trial and `free` the read-only state after it; neither is sold. */
+  id: 'free' | 'trial' | PaidPlanId; name: string; price: number; aiHours: number; streamHours: number; storageGb: number;
+  /** Per month when billed yearly (0 on the trial and read-only). */
+  yearlyMonthly?: number;
   members?: number; producers?: number; maxQuality?: string; maxFps?: number; avatarMinutes?: number; backupCopy?: boolean; aiWritingUsd?: number;
+  proCodecs?: boolean; autopilot?: boolean; webinars?: boolean; largeMeetings?: boolean; watermark?: boolean; readOnly?: boolean;
+  /** Not in plans.ts yet; shown only when the server sends it. */
+  whiteLabel?: boolean;
 }
 
 export interface UsageReport {
@@ -28,16 +35,26 @@ export interface BillingSummary {
   configured: boolean;
   message?: string;
   effectivePlan: PlanInfo['id'];
+  /** Trial, read-only or paid, with the trial's end and how long files are kept. */
+  access?: Access;
   subscription: Subscription | null;
   canManage: boolean;
   offered: Record<PaidPlanId, Interval[]>;
 }
 
-export interface BillingData { billing: BillingSummary; usage: UsageReport; plans: PlanInfo[] }
+/** `plans` are the paid plans only; `trial` is what the trial includes. */
+export interface BillingData { billing: BillingSummary; usage: UsageReport; plans: PlanInfo[]; trial: PlanInfo | null; enforced: boolean }
 
 export function loadBilling(): Promise<BillingData> {
   return getData('/api/billing', (b) => (b.billing && b.usage && Array.isArray(b.plans)
-    ? { billing: b.billing as BillingSummary, usage: b.usage as UsageReport, plans: b.plans as PlanInfo[] }
+    ? { billing: b.billing as BillingSummary, usage: b.usage as UsageReport, plans: b.plans as PlanInfo[], trial: (b.trial ?? null) as PlanInfo | null, enforced: b.enforced === true }
+    : undefined));
+}
+
+/** GET /api/billing/access: the account's trial or read-only state (cheap; the banners and the upgrade dialog read it). */
+export function loadAccess(): Promise<{ access: Access; enforced: boolean }> {
+  return getData('/api/billing/access', (b) => (b.access && typeof b.access === 'object'
+    ? { access: b.access as Access, enforced: b.enforced === true }
     : undefined));
 }
 
@@ -82,12 +99,12 @@ export const cancelPlan = (reason?: string) => change('/api/billing/cancel', rea
 /** Undo a cancel before the period ends. */
 export const reactivatePlan = () => change('/api/billing/reactivate');
 
-export interface PublicPlans { plans: PlanInfo[]; trialDays: number; graceDays: number; configured: boolean; offered: Record<PaidPlanId, Interval[]> }
+export interface PublicPlans { plans: PlanInfo[]; trialDays: number; trial: PlanInfo | null; keepDays: number; graceDays: number; configured: boolean; offered: Record<PaidPlanId, Interval[]> }
 
 /** GET /api/billing/plans: the plans as the server applies them (public, no sign-in). */
 export function loadPublicPlans(): Promise<PublicPlans> {
   return getData('/api/billing/plans', (b) => (Array.isArray(b.plans)
-    ? { plans: b.plans as PlanInfo[], trialDays: Number(b.trialDays) || 0, graceDays: Number(b.graceDays) || 0, configured: b.configured === true, offered: (b.offered ?? {}) as Record<PaidPlanId, Interval[]> }
+    ? { plans: (b.plans as PlanInfo[]).filter((p) => p.price > 0), trialDays: Number(b.trialDays) || 0, trial: (b.trial ?? null) as PlanInfo | null, keepDays: Number(b.keepDays) || 0, graceDays: Number(b.graceDays) || 0, configured: b.configured === true, offered: (b.offered ?? {}) as Record<PaidPlanId, Interval[]> }
     : undefined));
 }
 
@@ -97,11 +114,11 @@ export const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateStr
 export function statusLine(b: BillingSummary): { text: string; urgent: boolean } | null {
   const s = b.subscription;
   if (!s?.status) return null;
-  if (s.status === 'trialing') return { text: `Free trial until ${day(s.trialEnd)}.${s.cancelAtPeriodEnd ? ' It will not renew.' : ''}`, urgent: false };
+  if (s.status === 'trialing') return { text: `Trial until ${day(s.trialEnd)}.${s.cancelAtPeriodEnd ? ' It will not renew.' : ''}`, urgent: false };
   if (s.status === 'past_due') {
     const over = s.graceEnds ? new Date(s.graceEnds).getTime() <= Date.now() : false;
     return over
-      ? { text: 'Your last payment did not go through, so the account is on Free for now. Update your card in Manage billing and the plan comes back.', urgent: true }
+      ? { text: 'Your last payment did not go through, so the account is read-only for now: you can still watch and download everything. Update your card in Manage billing and the plan comes back.', urgent: true }
       : { text: `Your last payment did not go through. Update your card by ${day(s.graceEnds)} to keep the plan.`, urgent: false };
   }
   if (s.status === 'active') return { text: s.cancelAtPeriodEnd ? `Ends on ${day(s.currentPeriodEnd)}. You will not be charged again, and you keep everything in the plan until then.` : `Renews on ${day(s.currentPeriodEnd)}. We email you before it does.`, urgent: false };

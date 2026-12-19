@@ -8,6 +8,7 @@ import type {
 } from './types';
 
 import { API_BASE_URL } from '@/lib/api-config';
+import { notePaywall } from '@/lib/billing/paywall';
 
 class ApiClient {
   private baseUrl: string;
@@ -46,6 +47,8 @@ class ApiClient {
       if (data === null) return response.ok ? { success: true } : { success: false, status: response.status, message: 'Request failed' };
 
       if (!response.ok) {
+        // A refused action (trial ended, plan feature, hours used up) opens the one upgrade dialog (lib/billing/paywall.ts).
+        notePaywall(options.method, response.status, data);
         return {
           ...data,
           success: false,

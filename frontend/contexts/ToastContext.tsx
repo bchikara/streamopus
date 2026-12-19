@@ -1,22 +1,27 @@
 'use client';
 
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { AlertTriangle, Check, Info, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useModalOpen } from '@/lib/a11y/useModalOpen';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
+/** One link after the message, for a refusal with a way out ("Choose a plan"). */
+export interface ToastAction { label: string; href: string }
+
 export interface Toast {
   id: string;
   type: ToastType;
   message: string;
   duration?: number;
+  action?: ToastAction;
 }
 
 interface ToastContextType {
   toasts: Toast[];
-  showToast: (type: ToastType, message: string, duration?: number) => void;
+  showToast: (type: ToastType, message: string, duration?: number, action?: ToastAction) => void;
   removeToast: (id: string) => void;
 }
 
@@ -54,7 +59,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (duration > 0) timers.current.set(id, setTimeout(() => removeToast(id), duration));
   }, [removeToast]);
 
-  const showToast = useCallback((type: ToastType, message: string, duration?: number) => {
+  const showToast = useCallback((type: ToastType, message: string, duration?: number, action?: ToastAction) => {
     const ms = duration ?? (type === 'error' ? 6000 : 4000);
     const id = Math.random().toString(36).substring(2, 9);
     setToasts((prev) => {
@@ -62,7 +67,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const same = prev.find((t) => t.type === type && t.message === message);
       if (same) { arm(same.id, ms); return prev; }
       arm(id, ms);
-      const next = [...prev, { id, type, message, duration: ms }];
+      const next = [...prev, { id, type, message, duration: ms, action }];
       next.slice(0, Math.max(0, next.length - MAX_VISIBLE)).forEach((t) => { const tm = timers.current.get(t.id); if (tm) clearTimeout(tm); timers.current.delete(t.id); });
       return next.slice(-MAX_VISIBLE);
     });
@@ -110,7 +115,10 @@ function ToastStack({ toasts, onClose }: { toasts: Toast[]; onClose: (id: string
             >
               <div className="flex w-max max-w-[min(440px,calc(100vw-32px))] items-center gap-2.5 rounded-full border-[1.5px] border-black bg-white py-1.5 pl-1.5 pr-2 font-tape text-black shadow-[0_3px_0_0_#000]">
                 <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${bg}`} role="img" aria-label={label}><Icon size={15} strokeWidth={2.5} /></span>
-                <span className="min-w-0 text-[14px] font-medium leading-snug">{toast.message}</span>
+                <span className="min-w-0 text-[14px] font-medium leading-snug">
+                  {toast.message}
+                  {toast.action && <>{' '}<Link href={toast.action.href} target="_blank" rel="noopener" className="whitespace-nowrap font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">{toast.action.label}</Link></>}
+                </span>
                 <button
                   type="button"
                   onClick={() => onClose(toast.id)}

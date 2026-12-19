@@ -16,6 +16,7 @@ import { endSignedIn, LiveDetails, prepareSignedIn, type SignedInRef } from './s
 import { AddDestination, emptyDraft, registerDestination, type NewDest } from './AddDestination';
 import type { TargetRef } from '@/lib/studio/liveTargets';
 import { guidePath, streamGuideId } from '@/lib/help/connectGuideTypes';
+import { CHOOSE_PLAN_HREF } from '@/lib/billing/accessView';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -95,6 +96,12 @@ function authHeaders(): HeadersInit {
   };
 }
 
+/**
+ * A 402 at go-live: the trial ended (read-only) or the plan's live hours are used up. Said as one calm line
+ * with "Choose a plan" (opened in a new tab, so the host stays in the room), never as a red failure: nothing broke.
+ */
+class PlanRefusal extends Error {}
+
 async function apiFetch(path: string, init?: RequestInit) {
   const res = await fetch(`${apiBase()}${path}`, {
     ...init,
@@ -103,7 +110,8 @@ async function apiFetch(path: string, init?: RequestInit) {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(body.error || res.statusText);
+    const message = body.message || body.error || res.statusText;
+    throw res.status === 402 ? new PlanRefusal(message) : new Error(message);
   }
   return res.json();
 }
@@ -115,6 +123,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
   const [showAddForm, setShowAddForm] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+  const [planNote, setPlanNote] = useState<string | null>(null);
 
   const [newDest, setNewDest] = useState<NewDest>(emptyDraft());
   const [adding, setAdding] = useState(false);
@@ -285,6 +294,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
       return;
     }
     setGlobalError(null);
+    setPlanNote(null);
     setIsStreaming(true);
     chosen.forEach(d => setDestStatus(d.id, 'connecting'));
     const enabled = await prepareEnabled(chosen);
@@ -302,6 +312,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
         group.forEach(d => setDestStatus(d.id, 'live'));
         return true;
       } catch (err) {
+        if (err instanceof PlanRefusal) { group.forEach(d => setDestStatus(d.id, 'idle')); setPlanNote(err.message); return false; }
         group.forEach(d => setDestStatus(d.id, 'error', (err as Error).message));
         setGlobalError((err as Error).message);
         return false;
@@ -371,6 +382,7 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
         setDestinations(prev => prev.map(d => d.id === id ? { ...d, enabled: true, status: 'live' } : d));
         window.dispatchEvent(new Event(STREAM_STARTED_EVENT));
       } catch (err) {
+        if (err instanceof PlanRefusal) { setDestStatus(id, 'idle'); setPlanNote(err.message); return; }
         setDestStatus(id, 'error', (err as Error).message);
       }
       return;
@@ -418,6 +430,12 @@ export default function LiveStreamPanel({ isOpen, onClose, sessionId, roomName, 
     >
       <div className="max-h-[62vh] space-y-5 overflow-y-auto pr-1">
         {globalError && <p role="alert" className="rounded-[12px] border-[1.5px] border-[#FF3B1F] px-3 py-2 text-[13px] text-[#C42A14]">{globalError}</p>}
+        {planNote && (
+          <p role="status" data-testid="golive-plan-note" className="rounded-[12px] bg-[#F4FBD0] px-3 py-2 text-[13px] text-black">
+            {planNote}{' '}
+            <a href={CHOOSE_PLAN_HREF} target="_blank" rel="noopener" className="whitespace-nowrap font-semibold underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">Choose a plan</a>
+          </p>
+        )}
 
         {!isStreaming && preflight && <GoLiveChecks {...preflight} />}
 
